@@ -120,6 +120,8 @@ pub async fn workspace_overview(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CheckSummaryQuery {
     limit: Option<u16>,
+    group_by_result: Option<bool>,
+    after_result: Option<checks::CheckStatus>,
     after_checked_at: Option<DateTime<Utc>>,
     after_id: Option<String>,
     search: Option<String>,
@@ -138,11 +140,13 @@ pub struct CheckSummaryQuery {
         ("provider" = Option<String>, Query, description = "Comma-separated connector providers to keep (for example github, aws, google_workspace). Absent keeps every connector and self-reported check."),
         ("repository" = Option<String>, Query, description = "Repository or target name to keep, ignoring case and surrounding whitespace."),
         ("current" = Option<bool>, Query, description = "true keeps only current checks, which the overview totals count: the latest run of each rule on each target and every self-reported check. Absent or false keeps earlier runs too."),
+        ("groupByResult" = Option<bool>, Query, description = "Group by failed, insufficient_evidence, passed, then not_applicable and include filtered resultCounts. Defaults to false."),
+        ("afterResult" = Option<checks::CheckStatus>, Query, description = "Copy status from nextCursor with afterCheckedAt and afterId. Required only for grouped cursors, otherwise omit."),
         ("afterCheckedAt" = Option<DateTime<Utc>>, Query, description = "Copy checkedAt verbatim from nextCursor. Requires afterId."),
         ("afterId" = Option<String>, Query, description = "Copy id from nextCursor. Requires afterCheckedAt.")
     ),
     responses(
-        (status = 200, description = "Authorized check summaries ordered by checkedAt descending and ID ascending. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event", body = CheckSummaries),
+        (status = 200, description = "Authorized check summaries ordered by checkedAt descending and ID ascending within each optional result group. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event", body = CheckSummaries),
         (status = 400, description = "Invalid page size, result, provider, repository or exclusive cursor", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 500, description = "Check summaries could not be read", body = ApiError)
@@ -197,12 +201,13 @@ pub async fn list_check_summaries(
     if repository.is_some_and(|repository| repository.contains('\0')) {
         return Err(errors::invalid());
     }
-    let cursor = match (query.after_checked_at, query.after_id) {
-        (None, None) => None,
-        (Some(checked_at), Some(id))
-            if checked_at.timestamp_subsec_nanos().is_multiple_of(1_000) && !id.contains('\0') =>
+    let group_by_result = query.group_by_result.unwrap_or(false);
+    let cursor = match (query.after_checked_at, query.after_id, query.after_result) {
+        (None, None, None) => None,
+        (Some(checked_at), Some(id), status)
+            if status.is_some() == group_by_result && !id.is_empty() && checked_at.timestamp_subsec_nanos().is_multiple_of(1_000) && !id.contains('\0') =>
         {
-            Some(CheckCursor { checked_at, id })
+            Some(CheckCursor { checked_at, id, status })
         }
         _ => return Err(errors::invalid()),
     };
@@ -218,6 +223,7 @@ pub async fn list_check_summaries(
         limit,
         cursor,
         CheckSummaryFilters {
+            group_by_result,
             search,
             results: results.as_deref(),
             providers: providers.as_deref(),

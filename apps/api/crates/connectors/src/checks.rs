@@ -370,6 +370,9 @@ pub struct CheckSummary {
 #[serde(rename_all = "camelCase")]
 pub struct CheckSummaries {
     checks: Vec<CheckSummary>,
+    /// Authorized totals by status before pagination when grouped. Missing statuses have zero checks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    result_counts: Option<std::collections::BTreeMap<String, i64>>,
     #[schema(required = true)]
     next_cursor: Option<CheckCursor>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -379,6 +382,9 @@ pub struct CheckSummaries {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckCursor {
+    /// Present only for result-grouped pages.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<CheckStatus>,
     pub checked_at: DateTime<Utc>,
     pub id: String,
 }
@@ -602,6 +608,7 @@ fn current_check() -> &'static str {
 /// Server-side filters applied to [`summaries`].
 #[derive(Default)]
 pub struct CheckSummaryFilters<'a> {
+    pub group_by_result: bool,
     pub search: Option<&'a str>,
     pub results: Option<&'a [CheckStatus]>,
     pub providers: Option<&'a [Provider]>,
@@ -610,7 +617,7 @@ pub struct CheckSummaryFilters<'a> {
     pub current: bool,
 }
 
-/// One page of authorized check summaries, newest first. `search` keeps checks whose title,
+/// One page of authorized check summaries, newest first within each optional result band. `search` keeps checks whose title,
 /// repository, target name, rule ID or identifier contains the text, ignoring case; `results`,
 /// `providers` and `repository`, when given, keep matching checks.
 pub async fn summaries(
@@ -621,21 +628,39 @@ pub async fn summaries(
     filters: CheckSummaryFilters<'_>,
 ) -> Result<CheckSummaries, sqlx::Error> {
     let Some((workspace, reviewer)) = scope(member) else {
-        return Ok(CheckSummaries::default());
+        return Ok(CheckSummaries {
+            result_counts: filters.group_by_result.then(Default::default),
+            ..Default::default()
+        });
     };
-    let after = if cursor.is_some() {
-        "AND checks.checked_at <= $9 AND (checks.checked_at < $9 OR checks.id > $10)"
+    // Keep the chronological query for pickers. Grouped pages and their totals share one
+    // authorized, filtered snapshot. Only the page needs the self-reported source lookup.
+    let rank = |status: &str| {
+        format!("array_position(ARRAY['failed','insufficient_evidence','passed','not_applicable']::check_status[], {status})")
+    };
+    let band = if filters.group_by_result { rank("checks.status") } else { "0".to_owned() };
+    let after = match &cursor {
+        None => String::new(),
+        Some(c) => {
+            let later = "(checked_at < $9 OR (checked_at = $9 AND id > $10))";
+            if c.status.is_some() {
+                let previous = rank("$11::check_status");
+                format!("WHERE band > {previous} OR (band = {previous} AND {later})")
+            } else {
+                format!("WHERE {later}")
+            }
+        }
+    };
+    let counts = if filters.group_by_result {
+        "(SELECT coalesce(jsonb_object_agg(status, total), '{}'::jsonb)
+          FROM (SELECT status, count(*) AS total FROM filtered GROUP BY status) totals)"
     } else {
-        ""
+        "NULL::jsonb"
     };
     let sql = format!(
-        "WITH {latest_runs}
-         SELECT jsonb_build_object(
-                    'id', checks.id, 'title', checks.title, 'repository', checks.repository,
-                    'checkedAt', checks.checked_at, 'status', checks.status,
-                    'provider', record.provider, 'selfReported', {self_reported},
-                    'retentionDueAt', checks.retention_due_at
-                )
+        "WITH {latest_runs}, filtered AS (
+         SELECT checks.workspace_id, checks.id, checks.title, checks.repository, checks.checked_at,
+                checks.status, checks.retention_due_at, record.provider, {band} AS band
          FROM checks
          LEFT JOIN connector_check_records record
            ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
@@ -663,8 +688,17 @@ pub async fn summaries(
                 OR lower(checks.repository) = lower($7)
                 OR (record.target_name IS NOT NULL AND lower(record.target_name) = lower($7)))
            AND (NOT $8 OR {current})
-           {after}
-         ORDER BY checks.checked_at DESC, checks.id LIMIT $3",
+         ), page AS (
+             SELECT * FROM filtered {after}
+             ORDER BY band, checked_at DESC, id LIMIT $3
+         )
+         SELECT coalesce(jsonb_agg(jsonb_build_object(
+                    'id', checks.id, 'title', checks.title, 'repository', checks.repository,
+                    'checkedAt', checks.checked_at, 'status', checks.status,
+                    'provider', checks.provider, 'selfReported', {self_reported},
+                    'retentionDueAt', checks.retention_due_at
+                ) ORDER BY band, checked_at DESC, id), '[]'::jsonb), {counts}
+         FROM page checks",
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
         current = current_check(),
@@ -675,7 +709,7 @@ pub async fn summaries(
             .map(|provider| provider.as_str().to_owned())
             .collect::<Vec<_>>()
     });
-    let query = sqlx::query_scalar::<_, Json<CheckSummary>>(sqlx::AssertSqlSafe(&sql[..]))
+    let mut query = sqlx::query_as(sqlx::AssertSqlSafe(&sql[..]))
         .bind(workspace)
         .bind(reviewer)
         .bind(i64::from(limit) + 1)
@@ -684,20 +718,18 @@ pub async fn summaries(
         .bind(provider_names)
         .bind(filters.repository)
         .bind(filters.current);
-    let query = if let Some(cursor) = cursor {
-        query.bind(cursor.checked_at).bind(cursor.id)
-    } else {
-        query
-    };
-    let mut checks: Vec<CheckSummary> = query
-        .fetch_all(connection)
-        .await?
-        .into_iter()
-        .map(|Json(summary)| summary)
-        .collect();
+    if let Some(cursor) = cursor {
+        query = query.bind(cursor.checked_at).bind(cursor.id);
+        if let Some(status) = cursor.status {
+            query = query.bind(status);
+        }
+    }
+    let (Json(mut checks), counts): (Json<Vec<CheckSummary>>, Option<Json<_>>) =
+        query.fetch_one(connection).await?;
     let next_cursor = if checks.len() > usize::from(limit) {
         checks.truncate(usize::from(limit));
         checks.last().map(|check| CheckCursor {
+            status: filters.group_by_result.then_some(check.status),
             checked_at: check.checked_at,
             id: check.id.clone(),
         })
@@ -706,6 +738,7 @@ pub async fn summaries(
     };
     Ok(CheckSummaries {
         checks,
+        result_counts: counts.map(|Json(counts)| counts),
         next_cursor,
         access: None,
     })
