@@ -3286,8 +3286,8 @@ The **Connect Bitbucket Cloud** form asks for one value: **Scoped API token**. B
 
 1. Use a dedicated Atlassian account that is a **workspace administrator** of your Bitbucket workspace. Without that role the two-step verification and administrator checks read insufficient evidence.
 2. Signed in as that account, open [id.atlassian.com](https://id.atlassian.com) > **Account settings** > **Security** > **Create and manage API tokens** > **Create API token with scopes**.
-3. Name it, set an expiry, choose **Bitbucket** as the app, and tick only `read:pullrequest:bitbucket`, `read:repository:bitbucket` and `read:workspace:bitbucket`.
-4. Copy the token (shown once).
+3. Name it, set an expiry and select **Next**. Choose **Bitbucket** as the app and select **Next**. Restrict the token to the intended workspace where available. Select only `read:pullrequest:bitbucket`, `read:repository:bitbucket` and `read:workspace:bitbucket`.
+4. Select **Next**, review the scopes and choose **Create token**. Copy the token (shown once).
 5. In Open Compliance, open **Connectors** > **Bitbucket Cloud**, choose **Connect Bitbucket Cloud**, paste the token and choose **Save and connect**.
 6. On the **Bitbucket Cloud** page, choose **Connect workspace**. Enter the workspace slug (the part after `bitbucket.org/`) and the Atlassian account email of the token's owner.
 
@@ -3312,8 +3312,8 @@ Never grant `admin:repository:bitbucket` or any repository or workspace write sc
 | Scope (legacy name) | Access | Used by |
 | --- | --- | --- |
 | `read:pullrequest:bitbucket` (`pullrequest`) | Read + PR comments (GET only) | Merged pull requests, participants, and activity logs (`bitbucket-merged-pr-approved`, using `pagelen=50` on pull request and activity endpoints). Atlassian's `read:pullrequest:bitbucket` scope also permits commenting on pull requests; Open Compliance issues `GET` requests only |
-| `read:repository:bitbucket` (`repository`) | Read-only | Workspace repositories, visibility (`is_private`), and effective repository permissions (`bitbucket-repository-visibility-approved`, `bitbucket-in-scope-repositories-covered`, `bitbucket-members-2fa`) |
-| `read:workspace:bitbucket` (`account`) | Read-only | Workspace verification, workspace members (batched `q=user.email IN (...)` with `fields=+values.user.email`), workspace permissions (`/permissions`), and repository permissions (`/permissions/repositories`, whose OpenAPI schema lists legacy OAuth `account` and `read:repository:bitbucket`) (`bitbucket-workspace-admins-approved`, `bitbucket-accounts-linked-to-current-people`, `bitbucket-members-2fa`) |
+| `read:repository:bitbucket` (`repository`) | Read-only | Workspace repositories, visibility (`is_private`), and effective repository permissions (`/permissions/repositories`, legacy OAuth `account`) (`bitbucket-repository-visibility-approved`, `bitbucket-in-scope-repositories-covered`, `bitbucket-members-2fa`) |
+| `read:workspace:bitbucket` (`account`) | Read-only | Workspace verification, workspace members (batched `q=user.email IN (...)` with `fields=+values.user.email`), and workspace permissions (`/permissions`) (`bitbucket-workspace-admins-approved`, `bitbucket-accounts-linked-to-current-people`, `bitbucket-members-2fa`) |
 
 ### Workspace administrator role, manual evidence, and limits
 

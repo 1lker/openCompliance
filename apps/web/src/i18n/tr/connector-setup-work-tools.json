@@ -23,9 +23,9 @@
     "address": "“GitLab bağla”yı bir kez daha seçin, GitLab adresiniz https://gitlab.com değilse girin ve kapsamdaki projeleri belirleyin."
   },
   "bitbucket": {
-    "admin": "Bitbucket'ta çalışma alanı yöneticisi olan ayrı bir Atlassian hesabı kullanın. Bu rol olmadan iki adımlı doğrulama ve yönetici kontrolleri yetersiz kanıt okur.",
+    "admin": "Üye e-postalarını sorgulamak ve depo izinlerini görmek için çalışma alanı yöneticisi olan ayrı bir Atlassian hesabı kullanın. Bu yetki olmadan iki adımlı doğrulama ve yönetici denetimlerinde kanıt yetersiz görünebilir.",
     "openTokens": "O hesapla giriş yapıp Create API token with scopes'u seçin.",
-    "create": "Ad ve bitiş tarihi verin, Bitbucket'ı seçin ve yalnızca read:pullrequest:bitbucket, read:repository:bitbucket ve read:workspace:bitbucket kapsamlarını işaretleyin. Belirteci kopyalayın.",
+    "create": "Belirtece ad verin, son kullanma tarihini belirleyip Next'i seçin. Bitbucket'ı seçip Next'e tıklayın. Mümkünse erişimi ilgili çalışma alanıyla sınırlayın. Yalnızca read:pullrequest:bitbucket, read:repository:bitbucket ve read:workspace:bitbucket kapsamlarını seçin. İlk kapsam yorum eklemeye de izin verir ancak bağlayıcı yalnızca okuma yapar. Next'i seçin, izinleri gözden geçirip Create token'a tıklayın. Belirteç yalnızca bir kez gösterilir. Hemen kopyalayın.",
     "connect": "“Bitbucket Cloud bağlantısını kur”u seçin, belirteci yapıştırın ve kaydedin.",
     "workspace": "“Çalışma alanını bağla”yı seçin; çalışma alanı kısa adını (bitbucket.org/ sonrası) ve belirtecin sahibi olan Atlassian hesabının e-postasını girin."
   },
