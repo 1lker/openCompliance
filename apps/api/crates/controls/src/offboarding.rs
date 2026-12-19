@@ -773,7 +773,10 @@ impl ServiceAccountRow {
         [
             (self.revoked_at, OffboardingServiceAccountEnd::Revoked),
             (self.expired_at, OffboardingServiceAccountEnd::Expired),
-            (self.handed_over_at, OffboardingServiceAccountEnd::HandedOver),
+            (
+                self.handed_over_at,
+                OffboardingServiceAccountEnd::HandedOver,
+            ),
         ]
         .into_iter()
         .filter_map(|(at, how)| at.map(|at| (at, how)))

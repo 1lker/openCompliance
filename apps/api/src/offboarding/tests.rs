@@ -595,7 +595,12 @@ async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
         .await;
         let body = json_of(&bytes);
         assert_eq!(status, StatusCode::OK, "{body}");
-        accounts.push(body["token"]["serviceAccountId"].as_str().unwrap().to_owned());
+        accounts.push(
+            body["token"]["serviceAccountId"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
     }
     let [nightly, sync, old, _] = accounts.as_slice() else {
         unreachable!()
@@ -629,7 +634,11 @@ async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
     let record = f.record(departure).await;
     let items = services(&record);
     let names: Vec<_> = items.iter().map(|item| item["name"].clone()).collect();
-    assert_eq!(names, [json!("Nightly export"), json!("Ticket sync")], "{record}");
+    assert_eq!(
+        names,
+        [json!("Nightly export"), json!("Ticket sync")],
+        "{record}"
+    );
     for (item, account) in items.iter().zip([nightly, sync]) {
         assert_eq!(item["key"], format!("service-account:{account}"));
         assert_eq!(item["serviceAccountId"], account.as_str());
@@ -700,6 +709,9 @@ async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
         csv.contains("Service account (hand over or revoke)"),
         "{csv}"
     );
-    assert!(csv.contains("Service account handed to Priya Shah"), "{csv}");
+    assert!(
+        csv.contains("Service account handed to Priya Shah"),
+        "{csv}"
+    );
     assert!(csv.contains("Service account revoked"), "{csv}");
 }
