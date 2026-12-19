@@ -198,6 +198,8 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
             .await
             .unwrap();
 
+        open_compliance_audit::workspace_export::assert_inventory(&src_pool).await;
+
         let temp = tempfile::tempdir().unwrap();
         let src_evidence_dir = temp.path().join("src-evidence");
         let dst_evidence_dir = temp.path().join("dst-evidence");

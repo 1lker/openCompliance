@@ -33,3 +33,7 @@ use open_compliance_identity::{assignment_members, members};
 use open_compliance_remediation::remediation_tasks;
 
 pub use routes::{routes, trust_center_site_routes};
+
+// Only the recovery schema check consumes the inventory until the format is reviewed.
+#[cfg(any(test, feature = "test-support"))]
+pub mod workspace_export;
