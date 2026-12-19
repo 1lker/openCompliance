@@ -11,7 +11,7 @@ import {
   deleteComment,
   editComment,
   loadComments,
-  loadOpenThreadCounts,
+  loadCommentCounts,
   markMentionDone,
   type CommentFile,
   type CommentThread,
@@ -40,11 +40,11 @@ export function useCommentThread(access: WorkspaceAccess, kind: RecordKind, reco
   });
 }
 
-/** How many threads that are not resolved each record of `kind` has, as the record itself counts them. */
-export function useOpenThreadCounts(access: WorkspaceAccess, kind: RecordKind, enabled = true) {
+/** Comment totals and open threads, scoped to readable records. */
+export function useCommentCounts(access: WorkspaceAccess, kind: RecordKind, enabled = true) {
   return useQuery({
     queryKey: commentKeys.openThreads(access, kind),
-    queryFn: ({ signal }) => loadOpenThreadCounts(access, kind, withRequestTimeout(signal)),
+    queryFn: ({ signal }) => loadCommentCounts(access, kind, withRequestTimeout(signal)),
     enabled,
   });
 }
@@ -142,7 +142,7 @@ export function useAddComment(access: WorkspaceAccess, kind: RecordKind, recordI
       }, withRequestTimeout(input.signal)),
     onSuccess: (comment) => {
       queryClient.setQueryData<ThreadData>(key, (data) => writeNewComment(closeOwnMentions(data), comment));
-      if (comment.replyToId === null) void queryClient.invalidateQueries({ queryKey: commentKeys.openThreads(access, kind) });
+      void queryClient.invalidateQueries({ queryKey: commentKeys.openThreads(access, kind) });
       void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
     },
   });

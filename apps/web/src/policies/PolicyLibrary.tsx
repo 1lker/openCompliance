@@ -9,7 +9,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { useOpenThreadCounts } from "../comments/queries";
+import { useCommentCounts } from "../comments/queries";
 import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import { SECTION_PREVIEW_ROWS } from "../controls/controlSections";
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem } from "../controls/ownerBatch";
@@ -111,7 +111,7 @@ export default function PolicyLibrary({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
-  const openThreads = useOpenThreadCounts(access, "policy").data;
+  const commentCounts = useCommentCounts(access, "policy").data;
   const route = useMemo(() => parsePoliciesRoute(search), [search]);
   const routeQuery = route.kind === "list" ? route.q : "";
   const routeTab: PolicyListTab = route.kind === "list" ? route.tab : "all";
@@ -984,7 +984,7 @@ export default function PolicyLibrary({
         <>
           {(records.page || hasAnyFilter || hasLoadedOnce) && (
             <PolicyRegister
-              openThreads={openThreads}
+              commentCounts={commentCounts}
               policies={policies}
               hasPage={records.page !== undefined}
               searching={records.status === "loading" && !records.page}
