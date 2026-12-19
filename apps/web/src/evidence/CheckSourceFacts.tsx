@@ -65,9 +65,14 @@ function settingsLink(source: CheckSource, access?: WorkspaceAccess) {
 export function checkGap(check: Check, access: WorkspaceAccess) {
   const { source, selfReported } = check;
   if (selfReported) {
-    return selfReported.coverageReason ? (
-      <MetadataListItem label={translate("source")}><Text>{selfReported.coverageReason}</Text></MetadataListItem>
-    ) : null;
+    return (
+      <MetadataListItem label={translate("source")}>
+        <TightStack>
+          <Text>{translate("selfReportedThroughTheAPIToken")} <bdi>{selfReported.tokenName}</bdi></Text>
+          {selfReported.coverageReason && <Text color="secondary">{selfReported.coverageReason}</Text>}
+        </TightStack>
+      </MetadataListItem>
+    );
   }
   if (!source || source.coverage === "complete" || !source.coverageReasons.length) return null;
   const detail = source.coverageReasons

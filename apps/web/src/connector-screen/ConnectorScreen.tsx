@@ -18,8 +18,7 @@ import { ConnectionSetOnServerError, removeConnection } from "../connectors/conn
 import { providerDisplay } from "../connectors/providerDisplay";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionCause, connectionState } from "../connectors/connectionState";
-import { exampleInventoryQuery } from "../connectors/exampleConnector";
+import { connectionCause, connectionInventoryQuery, connectionState } from "../connectors/connectionState";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { isInventoryProvider, setConnected, type ConnectorProvider } from "../connectors/transport";
@@ -404,10 +403,12 @@ function InventoryStatus({ access, provider, health }: {
   provider: ConnectorProvider;
   health: ConnectionHealthState;
 }) {
-  const inventory = useQuery(exampleInventoryQuery(access, true));
+  const inventory = useQuery(connectionInventoryQuery(access));
   const connector = inventory.data?.find((item) => item.provider === provider);
-  const cause = connector && connectionState(connector);
-  if (cause?.cause) return <ConnectorHealthText state={cause.state} cause={cause.cause} />;
+  const status = connector && connectionState(connector);
+  if (status?.cause && (status.state !== "verified" || health === "verified")) {
+    return <ConnectorHealthText state={status.state} cause={status.cause} />;
+  }
   return <ConnectorHealthText state={health} cause={connectionCause(health)} />;
 }
 
@@ -489,21 +490,25 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
     if (testsErrored) void refetchTests();
   }, [connectionErrored, refetchConnection, testsErrored, refetchTests]);
 
+  const refreshResults = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: keys.tests, exact: true });
+    void queryClient.invalidateQueries({ queryKey: connectionInventoryQuery(access).queryKey, exact: true });
+  }, [access, keys, queryClient]);
   const wasRunning = useRef(false);
   const isRunning = configured && (connection?.running ?? false);
   useEffect(() => {
-    if (wasRunning.current && !isRunning) void queryClient.invalidateQueries({ queryKey: keys.tests, exact: true });
+    if (wasRunning.current && !isRunning) refreshResults();
     wasRunning.current = isRunning;
-  }, [isRunning, keys, queryClient]);
+  }, [isRunning, refreshResults]);
 
   const setConnection = useCallback((next: C) => {
     queryClient.setQueryData(keys.connection, next);
-    void queryClient.invalidateQueries({ queryKey: keys.tests, exact: true });
-  }, [keys, queryClient]);
+    refreshResults();
+  }, [keys, queryClient, refreshResults]);
   const refresh = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: keys.connection, exact: true });
-    void queryClient.invalidateQueries({ queryKey: keys.tests, exact: true });
-  }, [keys, queryClient]);
+    refreshResults();
+  }, [keys, queryClient, refreshResults]);
 
   const { mutate: startRun, isPending: starting } = useMutation({
     mutationFn: () => postRun<C>(access, path, label, definition.isValid),

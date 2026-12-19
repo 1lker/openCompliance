@@ -123,6 +123,7 @@ function RunLink({ run, href }: { run: TestRun; href?: string }) {
   const pullRequest = t("tests.pullRequest", { number: run.pullRequest });
   return href ? <Link href={href}>{pullRequest}</Link> : <Text>{pullRequest}</Text>;
 }
+
 /** One empty state for a test without runs: what happens next, and where to act when the member can. */
 function NoRuns({
   entry,

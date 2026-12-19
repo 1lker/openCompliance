@@ -1,9 +1,21 @@
+import { queryOptions } from "@tanstack/react-query";
+import type { WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
 import { connectorText } from "./connectorText";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
-import type { Connector, HealthReason, SecretProblem } from "./transport";
+import { loadInventory, type Connector, type HealthReason, type SecretProblem } from "./transport";
 import type { ConnectorListRow } from "./useConnectorRows";
 
-/** A connection's state as one status and, where one applies, the supporting phrase that says which state it is. */
+/** Both real and example connection headers use the same inventory as the list. */
+export function connectionInventoryQuery(access: WorkspaceAccess) {
+  return queryOptions({
+    queryKey: ["connector-inventory", ...sessionScopeKey(access)] as const,
+    queryFn: ({ signal }) => loadInventory(access, withRequestTimeout(signal)),
+  });
+}
+
+/** Keep the underlying health for grouping even when the chip reports an incomplete run. */
 export type ConnectionState = { state: ConnectionHealthState; cause?: string; detail?: string };
 
 /** Own-read providers may report a state without an inventory reason. */
@@ -85,7 +97,7 @@ export function connectionState({
         case "degraded":
           return { state: "degraded", cause: healthReason ? reasonDetails[healthReason].degraded : connectorText("connectors.partialRead") };
         case "failing":
-          return { state: "failing", cause: healthReason ? reasonDetails[healthReason].failing : connectorText("connectors.credentialsRefused") };
+          return { state: "failing", cause: healthReason ? reasonDetails[healthReason].failing : connectionCause("failing") };
       }
   }
 }

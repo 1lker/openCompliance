@@ -23,8 +23,9 @@ export function ResultWithCoverage({ result, partial }: { result: CheckResult; p
 
 export function connectorFixHref(access: WorkspaceAccess, provider: ConnectorProvider) {
   const { href } = providerDisplay[provider].setup;
-  const view = href && viewForPath(href);
-  return access.role === "operator" && view && !lacksViewCapability(access, view) ? href ?? undefined : undefined;
+  if (!href || access.role !== "operator") return undefined;
+  const view = viewForPath(href);
+  return view && !lacksViewCapability(access, view) ? href : undefined;
 }
 
 export function isSourceGap(reason: HealthReason) {

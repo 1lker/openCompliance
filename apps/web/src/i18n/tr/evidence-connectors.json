@@ -614,7 +614,7 @@
     "secretProblem": "Kimlik bilgisi hatası",
     "connectionFailed": "Bağlantı kurulamadı",
     "fix": "Düzelt",
-    "permissionLimit": "{{provider}} için gereken bir izin eksik olduğundan bu sonuç eksik olabilir.",
+    "permissionLimit": "{{provider}} için gerekli izin verilmediğinden sonuç eksik olabilir.",
     "rateLimitResult": "{{provider}} istekleri sınırladığı için bu sonuç eksik olabilir.",
     "unreachableResult": "{{provider}} kaynağına ulaşılamadığı için bu sonuç eksik olabilir.",
     "limitedResult": "{{provider}} için sonuç eksik olabilir ({{detail}}).",

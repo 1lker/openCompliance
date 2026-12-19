@@ -140,8 +140,9 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, provi
   ruleId?: string;
 }) {
   const partial = scope.coverage === "partial";
-  const reason = partial && !scope.coverageReasons.length && !scope.runReason && scope.result !== "insufficient_evidence"
-    ? undefined : scopeReason(scope, ruleId);
+  const reason = scope.coverage === "complete"
+    ? scopeReason(scope, ruleId)
+    : partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings, scope.overlappingSettings);
   return (
     <TightStack>
       <InlineRow>

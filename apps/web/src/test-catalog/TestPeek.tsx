@@ -170,7 +170,6 @@ export default function TestPeek({
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
       subtitle={t("tests.providerVersion", { provider: provider.label, version: versionLabel(entry.version) })}
-
       size="wide"
       isOpen
       onClose={onClose}

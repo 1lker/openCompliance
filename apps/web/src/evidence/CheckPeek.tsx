@@ -11,13 +11,12 @@ import type { RemediationTask } from "../connector-remediation/transport";
 import { useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { ResultWithCoverage } from "../connectors/ResultSource";
-import { InlineRow } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { checkGap, checkSubjectText } from "./CheckSourceFacts";
@@ -94,8 +93,8 @@ export default function CheckPeek({
   const title = check?.title
     ?? fallbackTitle
     ?? (loading ? t("evidence.loadingCheck") : loadFailed ? t("evidence.couldNotLoadCheck") : t("evidence.check"));
-  // A summary that already names the subject (Google Workspace's) is not followed by the same name under the title.
   const gap = check && checkGap(check, access);
+  // A summary that already names the subject (Google Workspace's) is not followed by the same name under the title.
   const subtitle = omitRowFacts ? undefined : check
     ? (!check.selfReported && namesSubject(check.description, check.repository)
       ? undefined
