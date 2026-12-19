@@ -1575,7 +1575,7 @@
       },
       "JUMPCLOUD_REGION": {
         "label": "Region",
-        "hint": "us (default) or eu"
+        "hint": "us (default), eu or in"
       },
       "KANDJI_URL": {
         "label": "API address",

@@ -1575,7 +1575,7 @@
       },
       "JUMPCLOUD_REGION": {
         "label": "Bölge",
-        "hint": "us (varsayılan) veya eu"
+        "hint": "us (varsayılan), eu veya in"
       },
       "KANDJI_URL": {
         "label": "API adresi",
