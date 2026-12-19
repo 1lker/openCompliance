@@ -11,6 +11,7 @@ import {
   isCheckStatus,
   isConnectorProvider,
   type CheckCursor,
+  type CheckPage,
   type CheckSource,
   type CheckStatus,
   type CheckSummary,
@@ -20,9 +21,10 @@ import { hrefForViewSearch } from "../routes/paths";
 import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { Mark } from "../ui/marks/Mark";
-import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, NarrowFilters, Rows } from "../ui/layout";
+import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, NarrowFilters, Rows, RowSection, RowSections } from "../ui/layout";
+import type { PageGroups } from "../ui/layout/GroupedRegister";
 import { useIsNarrow } from "../ui/breakpoints";
-import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_FORMS, CheckResultBadge, CheckResultText } from "../ui/status/CheckResultBadge";
 import { clearReturnFocus, pendingReturnFocus } from "./returnFocus";
 import {
   EMPTY_EVIDENCE_FILTERS,
@@ -51,6 +53,8 @@ export type CheckSearchBridge = { draft: () => string; cancel: () => void };
 
 export function CheckTable({
   checks,
+  groups,
+  resultCounts,
   cursor,
   selectedId,
   filters = EMPTY_EVIDENCE_FILTERS,
@@ -63,6 +67,8 @@ export function CheckTable({
   onFiltersChange,
 }: {
   checks: CheckSummary[];
+  groups: PageGroups<CheckSummary>;
+  resultCounts?: CheckPage["resultCounts"];
   cursor: CheckCursor | null;
   selectedId: string;
   /** The active URL filters for the Checks list. */
@@ -228,10 +234,10 @@ export function CheckTable({
       <ListRow
         key={check.id}
         // One line, as in Linear: the source's logo leads the title; what was checked, when, and the result end the
-        // line. Below 640 px the row's end slot drops under the title by itself, so a phone keeps two lines.
+        // line. Below 640 px the row's end slot drops under the title by itself, and the badge can wrap in full.
         title={check.provider ? <Mark kind="connector" id={check.provider} label={providerDisplay[check.provider].label}>{check.title}</Mark> : check.title}
         status={(
-          <InlineRow wrap="nowrap">
+          <InlineRow>
             <InlineFacts
               items={[
                 <bdi key="subject">{check.repository}</bdi>,
@@ -316,7 +322,22 @@ export function CheckTable({
         />
       ) : (
         <ContentStack>
-          <Rows aria-label={t("evidence.checks")}>{checks.map(renderRow)}</Rows>
+          <RowSections aria-label={t("evidence.checks")}>
+            {groups.sections.map(({ key, rows, open }) => {
+              const result = rows[0]!.status;
+              return (
+                <RowSection
+                  key={key}
+                  label={<CheckResultText result={result} />}
+                  count={resultCounts?.[result]}
+                  isOpen={open}
+                  onOpenChange={(isOpen) => groups.toggle(key, isOpen)}
+                >
+                  <Rows aria-label={CHECK_RESULT_FORMS[result].label}>{rows.map(renderRow)}</Rows>
+                </RowSection>
+              );
+            })}
+          </RowSections>
           {footer}
         </ContentStack>
       )}

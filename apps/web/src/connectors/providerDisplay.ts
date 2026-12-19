@@ -388,11 +388,29 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "code",
     get setup() { return connectorSetup("openai", connectorText("connectors.openOpenai"), "openai-setup"); },
   },
+  clerk: {
+    get label() { return connectorText("connectors.clerk"); },
+    get resources() { return connectorText("connectors.clerkResources"); },
+    category: "identity",
+    get setup() { return connectorSetup("clerk", connectorText("connectors.openClerk"), "clerk-setup"); },
+  },
+  kubernetes: {
+    get label() { return connectorText("connectors.kubernetes"); },
+    get resources() { return connectorText("connectors.kubernetesResources"); },
+    category: "cloud",
+    get setup() { return connectorSetup("kubernetes", connectorText("connectors.openKubernetes"), "kubernetes-setup"); },
+  },
   sentry: {
     get label() { return connectorText("connectors.sentry"); },
     get resources() { return connectorText("connectors.membersAndTwoFactor"); },
     category: "code",
     get setup() { return connectorSetup("sentry", connectorText("connectors.openSentry"), "sentry-setup"); },
+  },
+  posthog: {
+    get label() { return connectorText("connectors.posthog"); },
+    get resources() { return connectorText("connectors.posthogResources"); },
+    category: "code",
+    get setup() { return connectorSetup("posthog", connectorText("connectors.openPosthog"), "posthog-setup"); },
   },
   notion: {
     get label() { return connectorText("connectors.notion"); },

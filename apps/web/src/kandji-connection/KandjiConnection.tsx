@@ -1,21 +1,21 @@
 import { connectorCount, connectorText } from "../connectors/connectorText";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -23,23 +23,19 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
-  InlineFacts,
-  InlineRow,
   MachineText,
   Page,
   PageFailure,
   PageHeaderMenu,
   Region,
-  RegisterTable,
   Rows,
   TightStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import KandjiManagedComputers, { hasCompleteCollection } from "./KandjiManagedComputers";
@@ -55,8 +51,6 @@ import {
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 const KANDJI_MARK = { kind: "connector", id: "kandji" } as const;
 
@@ -212,90 +206,7 @@ function buildTestRows(
 
 function KandjiTestsTable({ rows, running }: { rows: readonly KandjiTestRow[]; running: boolean }) {
   const { t } = useTranslation("evidence-connectors");
-  const resultCell = (row: KandjiTestRow) => {
-    if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable" || row.result === null) {
-      return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    }
-    return (
-      <TightStack>
-        <CheckResultBadge result={row.result} />
-        {row.coverage && (
-          <CoverageText
-            coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
-          />
-        )}
-      </TightStack>
-    );
-  };
-
-  const checkedTime = (row: KandjiTestRow) => (
-    row.status !== "ready"
-      ? null
-      : row.checkedAt
-        ? <DateText value={row.checkedAt} withTime />
-        : running
-          ? <LifecycleText kind="connector_run" state="running" />
-          : null
-  );
-
-  const checkedCell = (row: KandjiTestRow) => {
-    if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable") return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    return row.checkedAt ? (
-      <TightStack>
-        <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
-      </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
-  };
-
-  const narrowColumns: TableColumn<KandjiTestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => {
-      const time = checkedTime(row);
-      return (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
-          <InlineRow>
-            {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
-          </InlineRow>
-        </TightStack>
-      );
-    },
-  }];
-
-  const columns: TableColumn<KandjiTestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
-        </TightStack>
-      ),
-    },
-    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
-  ];
-
-  return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.kandji.kandjiIruTests")}
-      data={rows}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
-    />
-  );
+  return <ConnectorTestsTable label={t("providers.kandji.kandjiIruTests")} rows={rows} running={running} />;
 }
 
 function AccessRegion({ permissions, description }: {
@@ -350,6 +261,7 @@ function scheduleErrorMessage(error: unknown): string {
 export default function KandjiConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "kandji");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -370,6 +282,7 @@ export default function KandjiConnection({ access }: {
           : { kind: "error" }
       : { kind: "loading" };
   const configured = load.kind === "ready" && load.connection.configured;
+  const credentials = useCredentialChange(access, "kandji", configured && !query.data?.disconnected);
   const testsQuery = useQuery(kandjiTestsQuery(access, configured));
   const catalogState: CatalogLoadState = testsQuery.data
     ? "ready"
@@ -569,7 +482,7 @@ export default function KandjiConnection({ access }: {
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -582,6 +495,7 @@ export default function KandjiConnection({ access }: {
                 setConfirmingDisconnect(true);
               },
             }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -627,6 +541,8 @@ export default function KandjiConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="kandji" access={access} onReplacementClose={credentials.close} />}
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

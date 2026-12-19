@@ -366,10 +366,15 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
  */
 export default function LinearTicketsRegion({
   connection,
+  settingsNamed = false,
 }: {
   connection: LinearConnection;
+  /** The page's notice names this test's unset or overlapping settings: the region does not repeat them. */
+  settingsNamed?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  // A setting the notice already names as missing is left out here, not said again.
+  const unset = (key: string) => settingsNamed && (assessment?.missingParameters.includes(key) ?? false);
   const { parameters, latestRun: run } = connection;
   const assessment = run && (run.failure === null || run.assessment.tickets.length > 0)
     ? run.assessment
@@ -392,18 +397,18 @@ export default function LinearTicketsRegion({
     >
       <Facts placement="page" aria-label={t("providers.common.changeApprovalCheckParameters")}>
         <MetadataListItem label={t("providers.common.teams")}>
-          <BreakAtSeparators value={listText(parameters.teamKeys, "teams")} />
+          {unset("team_keys") ? null : <BreakAtSeparators value={listText(parameters.teamKeys, "teams")} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.linear.issueLabels")}>
-          <BreakAtSeparators value={labelsText(parameters.ticketLabels)} />
+          {unset("ticket_labels") ? null : <BreakAtSeparators value={labelsText(parameters.ticketLabels)} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.linear.approvedStates")}>
-          <BreakAtSeparators value={listText(parameters.approvedStates, "states")} />
+          {unset("approved_states") ? null : <BreakAtSeparators value={listText(parameters.approvedStates, "states")} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.linear.implementedStates")}>
-          <BreakAtSeparators value={listText(parameters.implementedStates, "states")} />
+          {unset("implemented_states") ? null : <BreakAtSeparators value={listText(parameters.implementedStates, "states")} />}
         </MetadataListItem>
-        <MetadataListItem label={t("providers.common.auditPeriod")}>{daysText(parameters.lookbackDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.auditPeriod")}>{unset("lookback_days") ? null : daysText(parameters.lookbackDays)}</MetadataListItem>
       </Facts>
 
       {emergencyPolicy && (
@@ -412,7 +417,7 @@ export default function LinearTicketsRegion({
 
       {tickets.length > 0 ? (
         <TicketsTable tickets={tickets} kind="change" />
-      ) : (
+      ) : settingsNamed ? null : (
         <Text color="secondary">{changeEmptyReason(connection)}</Text>
       )}
     </Region>
@@ -424,10 +429,15 @@ export default function LinearTicketsRegion({
  */
 export function LinearAccessRequestsRegion({
   connection,
+  settingsNamed = false,
 }: {
   connection: LinearConnection;
+  /** The page's notice names this test's unset or overlapping settings: the region does not repeat them. */
+  settingsNamed?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  // A setting the notice already names as missing is left out here, not said again.
+  const unset = (key: string) => settingsNamed && (assessment?.missingParameters.includes(key) ?? false);
   const { accessRequestParameters: parameters, latestRun: run } = connection;
   const accessRun = run?.accessRequests ?? null;
   const assessment = accessRun && (run?.failure === null || accessRun.assessment.tickets.length > 0)
@@ -450,23 +460,23 @@ export function LinearAccessRequestsRegion({
     >
       <Facts placement="page" aria-label={t("providers.common.accessRequestApprovalCheckParameters")}>
         <MetadataListItem label={t("providers.common.teams")}>
-          <BreakAtSeparators value={listText(parameters.teamKeys, "teams")} />
+          {unset("team_keys") ? null : <BreakAtSeparators value={listText(parameters.teamKeys, "teams")} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.linear.issueLabels")}>
-          <BreakAtSeparators value={labelsText(parameters.ticketLabels)} />
+          {unset("ticket_labels") ? null : <BreakAtSeparators value={labelsText(parameters.ticketLabels)} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.linear.approvedStates")}>
-          <BreakAtSeparators value={listText(parameters.approvedStates, "states")} />
+          {unset("approved_states") ? null : <BreakAtSeparators value={listText(parameters.approvedStates, "states")} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.linear.grantedStates")}>
-          <BreakAtSeparators value={listText(parameters.grantedStates, "states")} />
+          {unset("granted_states") ? null : <BreakAtSeparators value={listText(parameters.grantedStates, "states")} />}
         </MetadataListItem>
-        <MetadataListItem label={t("providers.common.auditPeriod")}>{daysText(parameters.lookbackDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.auditPeriod")}>{unset("lookback_days") ? null : daysText(parameters.lookbackDays)}</MetadataListItem>
       </Facts>
 
       {tickets.length > 0 ? (
         <TicketsTable tickets={tickets} kind="access" />
-      ) : (
+      ) : settingsNamed ? null : (
         <Text color="secondary">{accessEmptyReason(connection)}</Text>
       )}
     </Region>

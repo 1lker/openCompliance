@@ -936,6 +936,12 @@
     "actions": "Verbindungsaktionen für {{label}}",
     "scheduleHint": "Geplante Läufe lesen {{label}} in diesem Intervall (UTC), bis Sie den Zeitplan deaktivieren.",
     "confirmDisconnect": "Verbindung zu {{label}} trennen?",
+    "remove": "Verbindung entfernen",
+    "confirmRemove": "Verbindung zu {{label}} entfernen?",
+    "removeHint": "Die gespeicherten Schlüssel und Kontodaten werden von diesem Server gelöscht, und die Tests laufen nicht mehr. Bisherige Läufe, Prüfungen und Belege bleiben lesbar und exportierbar. Verbinden Sie erneut, um die Tests wieder auszuführen.",
+    "removed": "Verbindung zu {{label}} entfernt.",
+    "removeFailed": "Verbindung zu {{label}} konnte nicht entfernt werden. Versuchen Sie es erneut.",
+    "removeServerSet": "{{label}} ist in der Serverumgebung eingerichtet und kann hier nicht entfernt werden.",
     "refreshFailed": "Daten von {{label}} konnten nicht aktualisiert werden",
     "testHint": "Prüfungsverknüpfungen und Katalogergebnisse für Tests von {{label}} konnten nicht geladen werden. Versuchen Sie es erneut.",
     "reconnectHint": "Geplante Läufe sind angehalten. Frühere Ergebnisse bleiben erhalten. Verbinden Sie {{label}} hier oder auf <linkTo/> erneut, um die Tests wieder auszuführen.",
@@ -989,7 +995,10 @@
     "loginDate": "Angemeldet am <date/>",
     "scanDate": "Gescannt am <date/>",
     "connectorLink": "Konnektoren",
-    "settingsLink": "Testeinstellungen"
+    "settingsLink": "Testeinstellungen",
+    "useDomain": "{{domain}} verwenden",
+    "domainSet": "Zulässige E-Mail-Domains auf {{domain}} gesetzt. Erneut ausführen, um die Mitglieder zu prüfen.",
+    "domainSetFailed": "Die zulässige E-Mail-Domain konnte nicht gesetzt werden"
   },
   "lifecycle": {
     "scope": {

@@ -8,7 +8,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
@@ -377,6 +379,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const removal = useConnectionRemoval(access, "google_cloud");
   const { t } = useTranslation("evidence-connectors");
   const { state, action, verification, scheduleError, refresh, verify, run, changeSchedule } =
     useGoogleCloudConnection(access, onAccessChange);
@@ -389,6 +392,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
     setEditingSchedule(true);
   }, [toast]);
 
+  const credentials = useCredentialChange(access, "google_cloud", state.kind === "ready" && state.connection.configured && !state.connection.disconnected);
   if (state.kind === "loading") return <WorkspacePending view="google-cloud" />;
   if (state.kind === "error") {
     return (
@@ -448,7 +452,8 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
+          ...removal.items(disconnected, true),
         ]}
       />
     </>
@@ -507,7 +512,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
         />
       )}
       facts={facts}
-      overlays={overlays}
+      overlays={<>{overlays}{removal.dialog}{credentials.isOpen && <ConnectorConnect provider="google_cloud" access={access} onReplacementClose={credentials.close} />}</>}
     >
       <Region
         title={t("providers.common.tests")}

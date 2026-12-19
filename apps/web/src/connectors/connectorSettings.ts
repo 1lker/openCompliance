@@ -4,7 +4,7 @@ import { requestControlPayload } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
-import type { ConnectorProvider } from "./transport";
+import { setConnected, type ConnectorProvider } from "./transport";
 
 /** Where a connection setting's value comes from. */
 export type ConnectorSettingSource = "environment" | "app" | "unset";
@@ -28,6 +28,7 @@ export type ConnectorSettings = {
   turnedOff: boolean;
   refusal?: string;
   canSaveSecrets: boolean;
+  verifiedAccount: boolean;
   unreadable: string[];
   /** When the server last loaded its connectors; null before it reports one. */
   loadedAt: string | null;
@@ -133,6 +134,7 @@ export function decodeConnectorSettings(payload: unknown): ConnectorSettings {
     turnedOff: payload.turnedOff,
     ...(payload.refusal === undefined ? {} : { refusal: payload.refusal }),
     canSaveSecrets: payload.canSaveSecrets,
+    verifiedAccount: payload.verifiedAccount === true,
     unreadable: payload.unreadable,
     loadedAt: payload.loadedAt,
   };
@@ -159,6 +161,37 @@ export async function saveConnectorSettings(access: WorkspaceAccess, provider: C
   }));
 }
 
+/** Thrown when every setting of the connector comes from the server's environment: the app holds nothing to remove. */
+export class ConnectionSetOnServerError extends Error {}
+
+/**
+ * Removes a connection: every setting the app saved for the connector (account details and keys) is forgotten, so
+ * the server stops running it and its page offers Connect again. Earlier runs and results are not touched. Resolves
+ * once the server has loaded its connectors again, or after the wait for it ran out.
+ */
+export async function removeConnection(
+  access: WorkspaceAccess,
+  provider: ConnectorProvider,
+  isDisconnected: boolean,
+  signal: AbortSignal,
+): Promise<void> {
+  const current = decodeConnectorSettings(await requestControlPayload(settingsPath(provider), access, { signal }));
+  const changes = current.fields.filter((field) => field.source === "app").map((field) => ({ key: field.key, value: null }));
+  if (changes.length === 0) throw new ConnectionSetOnServerError();
+  // A removed connection must not stay "disconnected": connecting it again would otherwise save its keys and still
+  // show it stopped, with Reconnect as one more step.
+  if (isDisconnected) await setConnected(access, provider, true);
+  let saved: ConnectorSettings;
+  try {
+    saved = await saveConnectorSettings(access, provider, changes);
+  } catch (error) {
+    // Nothing was removed, so the connection goes back to stopped rather than quietly running again.
+    if (isDisconnected) await setConnected(access, provider, false).catch(() => undefined);
+    throw error;
+  }
+  await settingsAfterReload(access, provider, saved.loadedAt, signal);
+}
+
 export async function switchConnector(access: WorkspaceAccess, provider: ConnectorProvider, on: boolean): Promise<ConnectorSettings> {
   return decodeConnectorSettings(await requestControlPayload(`/api/connectors/${encodeURIComponent(provider)}/switch`, access, {
     method: "PUT",
@@ -169,5 +202,5 @@ export async function switchConnector(access: WorkspaceAccess, provider: Connect
 
 /** A secret that holds several lines (a PEM key or certificate, a JSON key file) gets a multi-line field. */
 export function isMultilineSecret(field: ConnectorSettingField): boolean {
-  return field.secret && /PRIVATE_KEY|CERTIFICATE|CREDENTIALS/.test(field.key);
+  return field.secret && /PRIVATE_KEY|CERTIFICATE|CREDENTIALS|KUBERNETES_CA_FILE/.test(field.key);
 }

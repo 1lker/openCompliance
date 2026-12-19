@@ -7,6 +7,7 @@
 //! its first statement. No handler compares roles or looks up sessions directly, and no API key
 //! ever passes through an HTTP request body, response, log, check or receipt.
 
+use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
 use std::sync::Arc;
 
 use axum::{
@@ -84,6 +85,63 @@ pub fn configured_for(jumpcloud: &JumpcloudExt, workspace: &str) -> Option<Arc<C
         .as_ref()
         .map(|Extension(config)| config.clone())
         .filter(|config| config.workspace() == workspace)
+}
+
+/// Verify the proposed credentials against the existing target. Drop the pool lease
+/// before calling the provider and leave all writes to the guarded settings transaction.
+pub async fn prepare_replacement(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    ext: &Option<Extension<Arc<Config>>>,
+    candidate: &Candidate<'_>,
+) -> Result<Option<CredentialUpdate>, AppError> {
+    let stored = {
+        let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+        store::connection(&mut conn, workspace, false)
+            .await
+            .map_err(errors::database_unavailable)?
+    };
+    let Some(stored) = stored else {
+        return Ok(None);
+    };
+    let config = configured_for(ext, workspace)
+        .ok_or_else(|| errors::conflict(ErrorCode::ConnectorUnavailable))?;
+    let refused = || errors::conflict(ErrorCode::SecretReferenceUnverified);
+    let field = "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE";
+    if !candidate.only(&[field]) {
+        return Err(errors::invalid());
+    }
+    let key = candidate
+        .get(field)
+        .and_then(ApiKey::parse)
+        .ok_or_else(refused)?;
+    let deadline = Instant::now() + schedule::budget();
+    if stored.send_org_header {
+        let org = config
+            .jumpcloud()
+            .get_organization(&key, &stored.org_id, Some(&stored.org_id), deadline)
+            .await
+            .map_err(|_| refused())?;
+        if org.id != stored.org_id {
+            return Err(refused());
+        }
+    } else {
+        let orgs = config
+            .jumpcloud()
+            .list_organizations(&key, None, deadline)
+            .await
+            .map_err(|_| refused())?;
+        if !matches!(orgs.as_slice(), [one] if one.id == stored.org_id) {
+            return Err(refused());
+        }
+    }
+    let sealed = config
+        .seal()
+        .seal(workspace, &stored.org_id, &key)
+        .ok_or_else(refused)?;
+    Ok(Some(sqlx::query("UPDATE jumpcloud_connections SET sealed_api_key = $3,
+        claim_fence = nextval('jumpcloud_connection_fence') WHERE workspace_id = $1 AND claim_fence = $2")
+        .bind(workspace.to_owned()).bind(stored.claim_fence).bind(sealed)))
 }
 
 /// Request body for `POST /api/connectors/jumpcloud/connect`. Contains no secret: the API key is

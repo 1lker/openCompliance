@@ -113,6 +113,7 @@ pub(crate) struct Role {
 pub(crate) struct AccessKey {
     pub(crate) id: String,
     pub(crate) secret: String,
+    file: std::path::PathBuf,
 }
 
 /// The deployment's AWS settings. The only secret material here is an access key's secret, which
@@ -184,7 +185,10 @@ fn access_key_id_shape(value: &str) -> bool {
 
 /// The secret access key from its file: 40 characters of base64 in practice, checked loosely.
 fn read_secret_access_key(path: &str) -> Option<String> {
-    let secret = std::fs::read_to_string(path).ok()?;
+    parse_secret(&std::fs::read_to_string(path).ok()?)
+}
+
+fn parse_secret(secret: &str) -> Option<String> {
     let secret = secret.trim();
     let shaped = (16..=128).contains(&secret.len())
         && secret
@@ -271,6 +275,34 @@ fn positive_setting(
 }
 
 impl Config {
+    pub async fn accepts_replacement(
+        &self,
+        changes: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        id: &str,
+    ) -> bool {
+        let Some(previous) = &self.access_key else {
+            return false;
+        };
+        let id_key = "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID";
+        let secret_key = "OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE";
+        if !changes.only(&[id_key, secret_key]) {
+            return false;
+        }
+        if !access_key_id_shape(id) {
+            return false;
+        }
+        let Some(secret) = changes.get(secret_key).and_then(parse_secret) else {
+            return false;
+        };
+        let mut candidate = self.clone();
+        candidate.access_key = Some(AccessKey {
+            id: id.to_owned(),
+            secret,
+            file: previous.file.clone(),
+        });
+        Session::open_configured(&candidate).await.is_ok()
+    }
+
     /// Reads `OPEN_COMPLIANCE_AWS_*`. None when no such setting is set. It refuses the public
     /// demo and any setting that is missing or of the wrong shape: one setting alone, such as
     /// `OPEN_COMPLIANCE_AWS_REGIONS`, is refused for the settings it lacks.
@@ -311,7 +343,11 @@ impl Config {
                 let secret = read_secret_access_key(&file).ok_or(ConfigError::Invalid(
                     "OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE",
                 ))?;
-                Some(AccessKey { id, secret })
+                Some(AccessKey {
+                    id,
+                    secret,
+                    file: file.into(),
+                })
             }
             (Some(_), None) => {
                 return Err(ConfigError::Invalid(

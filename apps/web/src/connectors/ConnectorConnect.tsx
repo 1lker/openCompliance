@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { connectorText } from "./connectorText";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Code } from "@astryxdesign/core/Code";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -11,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, TightStack } from "../ui/layout";
+import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
@@ -181,9 +182,10 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   // The wait stops when the page goes away.
   const waiting = useRef<AbortController | null>(null);
   useEffect(() => () => waiting.current?.abort(), []);
-  const [draft, setDraft] = useState<Draft>({});
+  const [draft, setDraft] = useState<Draft>(() => replacing ? draftOf(settings.data?.fields ?? []) : {});
   // Saved secrets the administrator chose to remove with this save.
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const [zendeskMethod, setZendeskMethod] = useState("oauth");
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
 
@@ -235,10 +237,29 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   });
 
   if (settings.status !== "success") return null;
-  const current = settings.data;
+  // Keep target identifiers and authentication modes fixed during replacement.
+  const zendeskSetup = provider === "zendesk" && !replacing;
+  const pinned = zendeskSetup && settings.data.fields.find((field) =>
+    field.key !== "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN" && field.source !== "unset");
+  const method = pinned ? (pinned.key.includes("_CLIENT_") ? "oauth" : "token") : zendeskMethod;
+  const replacePair = replacing && (provider === "datadog" || provider === "tenable_vm" || provider === "qualys_vmdr");
+  const current = replacing ? {
+    ...settings.data,
+    fields: settings.data.fields.filter((field) => field.source === "app"
+      && field.key !== "OPEN_COMPLIANCE_KUBERNETES_CA_FILE"
+      && (field.secret || field.key === "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID"
+        || field.key === "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID" || field.key === "OPEN_COMPLIANCE_OCI_FINGERPRINT"))
+      .map((field) => replacePair ? { ...field, source: "unset" as const } : field),
+  } : zendeskSetup ? {
+    ...settings.data,
+    fields: settings.data.fields.filter((field) => field.key === "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN"
+      || field.key.includes("_CLIENT_") === (method === "oauth"))
+      .map((field) => ({ ...field, optional: false, alternative: false })),
+  } : settings.data;
 
   function open() {
-    setDraft(draftOf(current.fields));
+    setZendeskMethod("oauth");
+    setDraft(draftOf(settings.data?.fields ?? []));
     setRemoved(new Set());
     setSubmitted(false);
     setError("");
@@ -325,6 +346,25 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
           </ContentStack>
         )}
         <FormSection title={t("providers.common.credentials")} description={t("connectors.keysAreEncryptedOnTheServerAnd")}>
+        {zendeskSetup && (
+          <InlineRow role="group" aria-label={t("connectors.zendeskMethod")}>
+            {["oauth", "token"].map((value) => (
+              <ToggleButton
+                key={value}
+                label={value === "oauth" ? t("connectors.zendeskOAuth") : t("connectors.apiToken")}
+                isPressed={method === value}
+                isDisabled={save.isPending || Boolean(pinned)}
+                onPressedChange={(pressed) => {
+                  if (!pressed) return;
+                  setZendeskMethod(value);
+                  setSubmitted(false);
+                  setError("");
+                  setDraft((before) => ({ OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN: before.OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN ?? "" }));
+                }}
+              />
+            ))}
+          </InlineRow>
+        )}
         {current.fields.map((field) => {
           const name = field.key.slice("OPEN_COMPLIANCE_".length);
           const label = t(`connectors.fields.${name}.label`, { defaultValue: field.label });
@@ -342,7 +382,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
               : undefined,
           };
           // A connector that takes one of two credentials refuses both: the saved one must be removable here.
-          const removal = isRemovable(field) && (
+          const removal = !replacing && isRemovable(field) && (
             <Actions>
               <Button
                 label={isRemoved ? t("connectors.keepTheSavedValue") : t("connectors.removeTheSavedValue")}

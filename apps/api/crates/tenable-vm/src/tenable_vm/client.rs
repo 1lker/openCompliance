@@ -846,6 +846,48 @@ impl fmt::Debug for TenableVmClient {
     }
 }
 
+impl super::Config {
+    /// Best-effort account metadata only. Provider responses and credentials stay local.
+    pub async fn verified_account(&self) -> Option<String> {
+        self.account_for(self.active_credential().await?).await
+    }
+
+    pub(super) async fn active_credential(&self) -> Option<ApiKeys> {
+        open_compliance_connectors::saved_settings::secret_pair(
+            open_compliance_connectors::connector_contract::Provider::TenableVm,
+            (super::ACCESS_KEY_FILE, &self.access_key_file),
+            (super::SECRET_KEY_FILE, &self.secret_key_file),
+            ApiKeys::new,
+        )
+        .await
+    }
+
+    pub async fn accepts_replacement(
+        &self,
+        candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        expected: &str,
+    ) -> bool {
+        let Some(value) =
+            candidate.pair(super::ACCESS_KEY_FILE, super::SECRET_KEY_FILE, ApiKeys::new)
+        else {
+            return false;
+        };
+        self.account_for(value).await.as_deref() == Some(expected)
+    }
+
+    async fn account_for(&self, keys: ApiKeys) -> Option<String> {
+        let until = super::deadline();
+        let url = self.tenable.endpoint_url(&["users", "me"]).ok()?;
+        let bytes = self
+            .tenable
+            .fetch_request(Method::GET, url, None, &keys, until)
+            .await
+            .ok()?;
+        let user: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        Some(user["container_uuid"].as_str()?.to_owned())
+    }
+}
+
 impl TenableVmClient {
     /// Creates a production client strictly validated against the two official Tenable VM HTTPS
     /// origins (`cloud.tenable.com` and `fedcloud.tenable.com`).

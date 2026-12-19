@@ -508,7 +508,13 @@ pub async fn review_accounts(
 ) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
     use crate::connector_contract::identity_evidence::Enrollment;
     use futures_util::{StreamExt, stream};
-    let key = super::PrivateKey::new(tokio::fs::read_to_string(&config.key_file).await.ok()?);
+    let key = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Okta,
+        super::PRIVATE_KEY_FILE,
+        &config.key_file,
+        |pem| Some(super::PrivateKey::new(pem.to_owned())),
+    )
+    .await?;
     let client = &config.okta;
     let token = client
         .token_for_scope(

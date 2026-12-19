@@ -620,6 +620,51 @@ impl fmt::Debug for QualysClient {
     }
 }
 
+impl super::Config {
+    /// Best-effort account metadata only. Provider responses and credentials stay local.
+    pub async fn verified_account(&self) -> Option<String> {
+        self.account_for(self.active_credential().await?).await
+    }
+
+    pub(super) async fn active_credential(&self) -> Option<BasicCredentials> {
+        open_compliance_connectors::saved_settings::secret_pair(
+            open_compliance_connectors::connector_contract::Provider::QualysVmdr,
+            (super::USERNAME_FILE, &self.username_file),
+            (super::PASSWORD_FILE, &self.password_file),
+            BasicCredentials::new,
+        )
+        .await
+    }
+
+    pub async fn accepts_replacement(
+        &self,
+        candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        expected: &str,
+    ) -> bool {
+        let Some(value) = candidate.pair(
+            super::USERNAME_FILE,
+            super::PASSWORD_FILE,
+            BasicCredentials::new,
+        ) else {
+            return false;
+        };
+        self.account_for(value).await.as_deref() == Some(expected)
+    }
+
+    async fn account_for(&self, credentials: BasicCredentials) -> Option<String> {
+        let until = super::deadline();
+        let url = self
+            .qualys
+            .endpoint_url(
+                "/api/2.0/fo/subscription/",
+                &[("action", "export"), ("export_type", "scan")],
+            )
+            .ok()?;
+        let bytes = self.qualys.fetch_get(url, &credentials, until).await.ok()?;
+        super::xml::subscription_id(std::str::from_utf8(&bytes).ok()?)
+    }
+}
+
 impl QualysClient {
     /// Creates a production client strictly validated against the 13 official Qualys HTTPS
     /// platform origins.

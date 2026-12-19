@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 81,
+  "version": 83,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1877,6 +1877,8 @@
       "evidenceType": "policy",
       "reviewInterval": "yearly",
       "connectorTests": [
+        "posthog.restrict-invitations@1",
+        "posthog.default-access@1",
         "google-cloud.iam-basic-roles-not-used@1",
         "google-cloud.bucket-not-public@1",
         "google-cloud.bucket-uniform-access@1",
@@ -2549,6 +2551,8 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
       "connectorTests": [
+        "kubernetes.cluster-admin-bindings@1",
+        "kubernetes.privileged-pods@1",
         "google-cloud.iam-basic-roles-not-used@1",
         "slack.admins-2fa-or-sso@1",
         "slack.owner-admin-count@1",
@@ -2879,10 +2883,14 @@
       "evidenceType": "policy",
       "reviewInterval": "yearly",
       "connectorTests": [
+        "posthog.privileged-two-factor@1",
+        "posthog.require-two-factor@1",
+        "posthog.domain-sso@1",
         "google-cloud.iam-sa-keys-rotated@1",
         "oci.api-key-age@1",
         "openai.project-keys@1",
         "slack.all-users-2fa-or-sso@1",
+        "clerk.admin-mfa@1",
         "sentry.members-two-factor@1",
         "oci.user-mfa@1",
         "zendesk.team-members-two-factor@1",
@@ -4887,6 +4895,7 @@
       "evidenceType": "record",
       "reviewInterval": "quarterly",
       "connectorTests": [
+        "kubernetes.pod-security@1",
         "google-cloud.no-default-network@1",
         "email-domain-spf-record-published@1",
         "email-domain-spf-fails-unapproved-senders@1",
@@ -5405,6 +5414,7 @@
       "evidenceType": "record",
       "reviewInterval": "yearly",
       "connectorTests": [
+        "kubernetes.secrets-encryption@1",
         "google-cloud.sql-ssl-enforced@1",
         "azure-storage-secure-transfer@1",
         "azure-storage-min-tls@1",
@@ -6818,6 +6828,7 @@
       "evidenceType": "record",
       "reviewInterval": "yearly",
       "connectorTests": [
+        "kubernetes.network-policies@1",
         "google-cloud.no-default-network@1",
         "google-cloud.fw-no-public-ssh@1",
         "google-cloud.fw-no-public-rdp@1",
@@ -9899,6 +9910,9 @@
         }
       ],
       "connectorTests": [
+        "posthog.discard-ips@1",
+        "posthog.recording-disabled@1",
+        "posthog.event-retention@1",
         "mongodb-atlas-project-ai-and-data-explorer-settings@1"
       ]
     },

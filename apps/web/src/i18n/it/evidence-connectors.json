@@ -4119,7 +4119,8 @@
       "unexpected": "Inatteso",
       "value2StepVerification": "Verifica in due passaggi",
       "value2StepVerificationEnforced": "Verifica in due passaggi obbligatoria",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Era già amministratore alla prima lettura dei ruoli in questa installazione, ma non è nell’elenco."
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Era già amministratore alla prima lettura dei ruoli in questa installazione, ma non è nell’elenco.",
+      "signInAndRun": "Accedi a Google ed esegui"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "È già in corso un’esecuzione di Heroku.",

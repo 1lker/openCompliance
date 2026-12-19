@@ -1,4 +1,6 @@
 import { connectorCount, connectorText, severityName } from "../connectors/connectorText";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -22,8 +24,8 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { CHECK_RESULT_COLUMN_WIDTH,  type CheckResult } from "../ui/status/CheckResultBadge";
+import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText, type LifecycleState } from "../ui/status/LifecycleText";
 import { views } from "../workspace-nav";
 import {
@@ -201,16 +203,14 @@ function sameStringList(a: readonly string[], b: readonly string[]): boolean {
 /** The two shipped Snyk checks with results, coverage reasons, and check links. */
 export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]; running: boolean }) {
   const { t } = useTranslation("evidence-connectors");
+  // Why the result is short of decided, under the test's title (one chip in the result column).
+  const reasonLine = (row: SnykTestRow) => {
+    const reason = row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined;
+    return reason ? <Text type="supporting" color="secondary">{reason}</Text> : null;
+  };
+
   const resultCell = (row: SnykTestRow) => (
-    <TightStack>
-      <CheckResultBadge result={row.result} />
-      {row.coverage && (
-        <CoverageText
-          coverage={row.coverage}
-          detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
-        />
-      )}
-    </TightStack>
+    <TestResultCell result={row.result} coverage={row.coverage} />
   );
 
   const checkedTime = (row: SnykTestRow) => (
@@ -223,10 +223,7 @@ export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]
 
   const checkedCell = (row: SnykTestRow) => (
     row.checkedAt ? (
-      <TightStack>
-        <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
-      </TightStack>
+      (row.checkId ? <TextLink href={evidenceHref(row.checkId)}><DateText value={row.checkedAt} withTime /><VisuallyHidden>{` · ${t("providers.common.openCheck")}`}</VisuallyHidden></TextLink> : <DateText value={row.checkedAt} withTime />)
     ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
 
@@ -239,6 +236,7 @@ export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]
       return (
         <TightStack>
           <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+          {reasonLine(row)}
           {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
           <InlineRow>
             {resultCell(row)}
@@ -257,6 +255,7 @@ export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]
       renderCell: (row) => (
         <TightStack>
           <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+          {reasonLine(row)}
           {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
         </TightStack>
       ),

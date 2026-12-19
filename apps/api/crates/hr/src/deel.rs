@@ -18,7 +18,7 @@ use utoipa::ToSchema;
 
 pub use self::rules::{CATALOG, COLLECTOR_VERSION, RULE};
 use self::{
-    client::{Deel, Token},
+    client::Deel,
     rules::{Inputs, Receipt, SourceError},
 };
 use crate::{
@@ -223,7 +223,7 @@ pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collect
         redacted_fields: Vec::new(),
     };
 
-    let failure = match Token::read_from_file(&config.token_file).await {
+    let failure = match config.active_credential().await {
         None => {
             inputs.people_error = Some(SourceError::Authentication);
             Some(Failure::TokenUnreadable)

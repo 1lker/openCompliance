@@ -449,6 +449,45 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Clerk,
+        "Clerk",
+        "OPEN_COMPLIANCE_CLERK_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_CLERK_INSTANCE_ID",
+                "Instance ID",
+                "The ID starting with ins_ returned by GET /v1/instance."
+            ),
+            secret(
+                "OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE",
+                "Secret key",
+                "Clerk has no read-only instance key. This key also allows writes. Open Compliance only sends GET requests."
+            ),
+        ]
+    ),
+    connection!(
+        Kubernetes,
+        "Kubernetes",
+        "OPEN_COMPLIANCE_KUBERNETES_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_KUBERNETES_URL",
+                "API server",
+                "HTTPS address with a DNS name and optional port"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
+                "Cluster CA",
+                "PEM certificate for the API server"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_KUBERNETES_AUTH_TOKEN_FILE",
+                "ServiceAccount token",
+                "Bound to the view ClusterRole and the additional binding list rule"
+            ),
+        ]
+    ),
+    connection!(
         Sentry,
         "Sentry",
         "OPEN_COMPLIANCE_SENTRY_WORKSPACE",
@@ -467,6 +506,33 @@ pub const CONNECTIONS: &[Connection] = &[
                 "OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE",
                 "Auth token",
                 "From Settings > Custom Integrations: an internal integration with Member set to Read"
+            ),
+        ]
+    ),
+    connection!(
+        Posthog,
+        "PostHog",
+        "OPEN_COMPLIANCE_POSTHOG_WORKSPACE",
+        [
+            optional(
+                "OPEN_COMPLIANCE_POSTHOG_URL",
+                "PostHog address",
+                "Leave empty for US Cloud, enter https://eu.posthog.com for EU Cloud or use your public HTTPS origin"
+            ),
+            text(
+                "OPEN_COMPLIANCE_POSTHOG_ORGANIZATION",
+                "Organization UUID",
+                "The ID of the organization that owns the project"
+            ),
+            text(
+                "OPEN_COMPLIANCE_POSTHOG_PROJECT",
+                "Project ID",
+                "Numeric ID from project settings"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_POSTHOG_AUTH_TOKEN_FILE",
+                "Personal API key",
+                "Read scopes only: organization:read, organization_member:read, project:read, access_control:read"
             ),
         ]
     ),
@@ -519,15 +585,25 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Subdomain",
                 "The first part of your zendesk.com address, such as example"
             ),
-            text(
+            optional(
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_ID",
+                "OAuth client ID",
+                "Identifier of the confidential OAuth client"
+            ),
+            either_secret(
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE",
+                "OAuth client secret",
+                "Use the client secret with the client ID for users:read"
+            ),
+            optional(
                 "OPEN_COMPLIANCE_ZENDESK_EMAIL",
                 "Admin email",
-                "Of the admin the API token belongs to"
+                "Only for an existing API token"
             ),
-            secret(
+            either_secret(
                 "OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE",
                 "API token",
-                "From Admin Center > Apps and integrations > APIs > Zendesk API"
+                "Use an existing token with the admin email instead of OAuth"
             ),
         ]
     ),

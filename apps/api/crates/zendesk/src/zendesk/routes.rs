@@ -32,7 +32,7 @@ use crate::{
 /// Each Zendesk permission the connector's credential needs and why.
 pub const PERMISSION_PURPOSES: [(&str, &str); 1] = [(
     rules::READ_PERMISSION,
-    "List the account's admins and agents (name, email, role, suspension and two-factor state) via GET /api/v2/users. The token only reads; it belongs to an admin, because Zendesk shows the two-factor state to admins only.",
+    "List the account's admins and agents (name, email, role, suspension and two-factor state) via GET /api/v2/users. The OAuth client needs users:read only. Use an admin-owned client or an existing admin API token to see two-factor status.",
 )];
 
 /// The activity event an operator's schedule change records.

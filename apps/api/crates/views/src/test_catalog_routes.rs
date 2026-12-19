@@ -31,7 +31,9 @@ use crate::{
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     test_owners, vercel,
 };
-use crate::{anthropic, confluence, notion, oci, openai, sentry, zendesk};
+use crate::{
+    anthropic, clerk, confluence, kubernetes, notion, oci, openai, posthog, sentry, zendesk,
+};
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "test_catalog::routes";
@@ -69,7 +71,10 @@ pub(crate) type SentineloneConfig = Option<Extension<Arc<sentinelone::Config>>>;
 pub(crate) type OciConfig = Option<Extension<Arc<oci::Config>>>;
 pub(crate) type AnthropicConfig = Option<Extension<Arc<anthropic::Config>>>;
 pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Config>>>;
+pub(crate) type ClerkConfig = Option<Extension<Arc<clerk::Config>>>;
+pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
 pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Config>>>;
+pub(crate) type PosthogConfig = Option<Extension<Arc<posthog::Config>>>;
 pub(crate) type NotionConfig = Option<Extension<Arc<notion::Config>>>;
 pub(crate) type ConfluenceConfig = Option<Extension<Arc<confluence::Config>>>;
 pub(crate) type ZendeskConfig = Option<Extension<Arc<zendesk::Config>>>;
@@ -97,6 +102,10 @@ pub(crate) type QualysVmdrConfig = Option<Extension<Arc<qualys_vmdr::Config>>>;
 /// extractor so handlers stay within Axum's extractor limit.
 #[derive(Clone, Default)]
 pub struct PlatformConfigs {
+    pub aws: AwsConfig,
+    pub azure: AzureConfig,
+    pub entra: EntraConfig,
+    pub okta: OktaConfig,
     pub google_cloud: GoogleCloudConfig,
     pub supabase: SupabaseConfig,
     pub vercel: VercelConfig,
@@ -117,7 +126,10 @@ pub struct PlatformConfigs {
     pub oci: OciConfig,
     pub anthropic: AnthropicConfig,
     pub openai: OpenaiConfig,
+    pub clerk: ClerkConfig,
+    pub kubernetes: KubernetesConfig,
     pub sentry: SentryConfig,
+    pub posthog: PosthogConfig,
     pub notion: NotionConfig,
     pub confluence: ConfluenceConfig,
     pub zendesk: ZendeskConfig,
@@ -134,6 +146,7 @@ pub struct PlatformConfigs {
     pub deel: DeelConfig,
     pub jira: JiraConfig,
     pub linear: LinearConfig,
+    pub rippling: RipplingConfig,
     pub snyk: SnykConfig,
     pub sophos_central: SophosCentralConfig,
     pub snowflake: SnowflakeConfig,
@@ -146,6 +159,26 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         Ok(Self {
+            okta: parts
+                .extensions
+                .get::<Arc<crate::okta_connector::Config>>()
+                .cloned()
+                .map(Extension),
+            azure: parts
+                .extensions
+                .get::<Arc<crate::azure::Config>>()
+                .cloned()
+                .map(Extension),
+            entra: parts
+                .extensions
+                .get::<Arc<crate::entra::Config>>()
+                .cloned()
+                .map(Extension),
+            aws: parts
+                .extensions
+                .get::<Arc<aws_connector::Config>>()
+                .cloned()
+                .map(Extension),
             google_cloud: parts
                 .extensions
                 .get::<Arc<google_cloud::Config>>()
@@ -246,9 +279,24 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .get::<Arc<openai::Config>>()
                 .cloned()
                 .map(Extension),
+            clerk: parts
+                .extensions
+                .get::<Arc<clerk::Config>>()
+                .cloned()
+                .map(Extension),
+            kubernetes: parts
+                .extensions
+                .get::<Arc<kubernetes::Config>>()
+                .cloned()
+                .map(Extension),
             sentry: parts
                 .extensions
                 .get::<Arc<sentry::Config>>()
+                .cloned()
+                .map(Extension),
+            posthog: parts
+                .extensions
+                .get::<Arc<posthog::Config>>()
                 .cloned()
                 .map(Extension),
             notion: parts
@@ -329,6 +377,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             linear: parts
                 .extensions
                 .get::<Arc<linear::Config>>()
+                .cloned()
+                .map(Extension),
+            rippling: parts
+                .extensions
+                .get::<Arc<rippling::Config>>()
                 .cloned()
                 .map(Extension),
             snyk: parts
@@ -893,12 +946,36 @@ pub(crate) async fn sources(
         "openai_check_schedules",
     )
     .await?;
+    let (clerk, clerk_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Clerk,
+        clerk::routes::configured_for(&platforms.clerk, workspace).is_some(),
+        "clerk_check_schedules",
+    )
+    .await?;
+    let (kubernetes, kubernetes_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Kubernetes,
+        kubernetes::routes::configured_for(&platforms.kubernetes, workspace).is_some(),
+        "kubernetes_check_schedules",
+    )
+    .await?;
     let (sentry, sentry_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
         Provider::Sentry,
         sentry::routes::configured_for(&platforms.sentry, workspace).is_some(),
         "sentry_check_schedules",
+    )
+    .await?;
+    let (posthog, posthog_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Posthog,
+        posthog::routes::configured_for(&platforms.posthog, workspace).is_some(),
+        "posthog_check_schedules",
     )
     .await?;
     let (notion, notion_interval_hours) = inventory_connector_health_and_schedule(
@@ -1518,7 +1595,10 @@ pub(crate) async fn sources(
             (Provider::Oci, oci),
             (Provider::Anthropic, anthropic),
             (Provider::Openai, openai),
+            (Provider::Clerk, clerk),
+            (Provider::Kubernetes, kubernetes),
             (Provider::Sentry, sentry),
+            (Provider::Posthog, posthog),
             (Provider::Notion, notion),
             (Provider::Confluence, confluence),
             (Provider::Zendesk, zendesk),
@@ -1570,7 +1650,10 @@ pub(crate) async fn sources(
         oci_interval_hours,
         anthropic_interval_hours,
         openai_interval_hours,
+        clerk_interval_hours,
+        kubernetes_interval_hours,
         sentry_interval_hours,
+        posthog_interval_hours,
         notion_interval_hours,
         confluence_interval_hours,
         zendesk_interval_hours,

@@ -261,11 +261,50 @@ impl OptionalConfiguration {
         }
     }
 
+    pub(super) async fn clerk(result: io::Result<Option<Arc<crate::clerk::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::clerk::token_readable(Path::new(&config.token_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    pub(super) async fn kubernetes(
+        result: io::Result<Option<Arc<crate::kubernetes::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if crate::kubernetes::client::ca(config.ca_file())
+            .await
+            .is_some()
+            && live::kubernetes::token_readable(Path::new(&config.token_file())).await
+        {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
     pub(super) async fn sentry(result: io::Result<Option<Arc<crate::sentry::Config>>>) -> Self {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
         if live::sentry::token_readable(Path::new(&config.token_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    pub(super) async fn posthog(result: io::Result<Option<Arc<crate::posthog::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::posthog::token_readable(Path::new(&config.token_file())).await {
             Self::Configured
         } else {
             Self::Invalid

@@ -86,6 +86,208 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
     use std::sync::atomic::{AtomicU16, Ordering};
 
     let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    {
+        use crate::zendesk::{
+            Config,
+            client::{Credential, Zendesk},
+            deadline,
+        };
+        use open_compliance_connectors::{
+            connector_contract::Provider,
+            saved_settings::{self, Change, Current, Source},
+        };
+        let connection = saved_settings::connection(Provider::Zendesk).unwrap();
+        let mut fields: Vec<_> = connection
+            .fields
+            .iter()
+            .map(|field| Current {
+                field,
+                source: Source::Unset,
+                value: None,
+            })
+            .collect();
+        let mut changes = vec![
+            (
+                "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN".to_owned(),
+                Change::Set("northwind".to_owned()),
+            ),
+            (
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_ID".to_owned(),
+                Change::Set("northwind-app".to_owned()),
+            ),
+            (
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE".to_owned(),
+                Change::Set(crate::access::random_token().unwrap()),
+            ),
+        ];
+        assert!(crate::zendesk::valid_setup(&fields, &changes));
+        let key = EncryptionSecret::from_bytes(&[7; 32]);
+        let rows = saved_settings::validate(connection, &changes, Some(&key)).unwrap();
+        assert!(rows[2].1.is_some() && rows[2].2.is_none());
+        changes.push((
+            "OPEN_COMPLIANCE_ZENDESK_EMAIL".to_owned(),
+            Change::Set("admin@example.com".to_owned()),
+        ));
+        assert!(!crate::zendesk::valid_setup(&fields, &changes));
+        changes.pop();
+        for field in &mut fields {
+            if changes.iter().any(|(name, _)| name == field.field.key) {
+                field.source = Source::App;
+            }
+        }
+        assert!(!crate::zendesk::valid_setup(&fields, &changes));
+        for (_, change) in &mut changes {
+            *change = Change::Clear;
+        }
+        assert!(crate::zendesk::valid_setup(&fields, &changes));
+        assert!(!crate::zendesk::valid_setup(&fields, &changes[..2]));
+        let mut settings = vec![
+            ("OPEN_COMPLIANCE_ZENDESK_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN", "northwind"),
+            ("OPEN_COMPLIANCE_ZENDESK_CLIENT_ID", "northwind-app"),
+        ];
+        assert!(Config::from_settings(&policy, true, lookup(&settings)).is_err());
+        settings.push((
+            "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE",
+            "/run/secrets/client",
+        ));
+        let config = Config::from_settings(&policy, true, lookup(&settings))
+            .unwrap()
+            .unwrap();
+        assert_eq!(config.secret_setting(), settings[3].0);
+        assert!(!format!("{config:?}").contains("northwind-app"));
+        settings.push(("OPEN_COMPLIANCE_ZENDESK_EMAIL", "admin@example.com"));
+        settings.push(("OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE", "/run/secrets/api"));
+        assert!(Config::from_settings(&policy, true, lookup(&settings)).is_err());
+        settings.drain(2..4);
+        let legacy = Config::from_settings(&policy, true, lookup(&settings))
+            .unwrap()
+            .unwrap();
+        assert_eq!(legacy.secret_setting(), settings[3].0);
+
+        let server = serve(Router::new()
+            .route("/oauth/tokens", post(|body: String| async move {
+                let form = url::form_urlencoded::parse(body.as_bytes()).collect::<std::collections::BTreeMap<_,_>>();
+                assert_eq!(form["grant_type"], "client_credentials");
+                assert_eq!(form["scope"], "users:read");
+                assert!(!form["client_secret"].is_empty());
+                let scope = if form["client_id"] == "northwind-app" { "users:read" } else { "read" };
+                Json(json!({"access_token":crate::access::random_token().unwrap(),"token_type":"bearer","scope":scope}))
+            }))
+            .route("/api/v2/users", get(|headers: axum::http::HeaderMap| async move {
+                let auth = headers["authorization"].to_str().unwrap();
+                assert!(auth.starts_with("Bearer ") || auth.starts_with("Basic "));
+                Json(json!({"users":[{"id":if auth.starts_with("Bearer ") {1} else {2}}],"meta":{"has_more":false}}))
+            }))).await;
+        let client =
+            Zendesk::new(Url::parse(&format!("http://{}", server.address)).unwrap()).unwrap();
+        let secret = crate::access::random_token().unwrap();
+        let bearer = client
+            .client_credentials("northwind-app", &secret, deadline())
+            .await
+            .unwrap();
+        assert_eq!(format!("{bearer:?}"), "Credential(..)");
+        assert_eq!(
+            client.list_members(&bearer, deadline()).await.members[0].id,
+            "1"
+        );
+        assert!(
+            client
+                .client_credentials("broader", &secret, deadline())
+                .await
+                .is_err()
+        );
+        let basic = Credential::new("admin@example.com", &secret).unwrap();
+        assert_eq!(
+            client.list_members(&basic, deadline()).await.members[0].id,
+            "2"
+        );
+    }
+    {
+        use crate::kubernetes::{
+            Config as Cluster,
+            rules::{Outcome, SourceError},
+        };
+        for address in [
+            "http://api.example.com",
+            "https://169.254.169.254",
+            "https://localhost",
+            "https://user@api.example.com",
+            "https://api.example.com/path",
+        ] {
+            assert!(
+                Cluster::from_settings(&policy, true, |key| Some(
+                    match key {
+                        "OPEN_COMPLIANCE_KUBERNETES_URL" => address,
+                        _ => "synthetic",
+                    }
+                    .to_owned()
+                ))
+                .is_err()
+            );
+        }
+        let server = serve(Router::new().fallback(|req: axum::extract::Request| async move {
+            assert_eq!(req.method(), axum::http::Method::GET);
+            assert!(req.headers().contains_key("authorization"));
+            let body = match req.uri().path() {
+                "/api/v1/namespaces" if req.uri().query().unwrap().contains("continue=more") => json!({
+                    "kind":"NamespaceList", "metadata":{}, "items":[{"metadata":{"name":"second"}}]
+                }),
+                "/api/v1/namespaces" => json!({
+                    "kind":"NamespaceList", "metadata":{"continue":"more"},
+                    "items":[{"metadata":{"name":"first","labels":{"pod-security.kubernetes.io/enforce":"baseline"}}}]
+                }),
+                "/api/v1/pods" => json!({
+                    "kind":"PodList", "metadata":{}, "items":[{
+                        "metadata":{"name":"debug","namespace":"first"},
+                        "spec":{
+                            "containers":[{"name":"worker","env":[{"value":"unrelated-private-value"}]}],
+                            "ephemeralContainers":[{"name":"debug","securityContext":{"privileged":true}}]
+                        }
+                    }]
+                }),
+                "/apis/networking.k8s.io/v1/networkpolicies" => json!({
+                    "kind":"NetworkPolicyList", "metadata":{},
+                    "items":[{"metadata":{"name":"deny","namespace":"first"}}]
+                }),
+                "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings" => return StatusCode::FORBIDDEN.into_response(),
+                _ => panic!("unexpected Kubernetes request"),
+            };
+            Json(body).into_response()
+        })).await;
+        let token = crate::access::random_token().unwrap();
+        let mut receipt = crate::kubernetes::client::fixture(
+            server
+                .address
+                .parse::<std::net::SocketAddr>()
+                .unwrap()
+                .port(),
+            &token,
+        )
+        .await;
+        let stored = serde_json::to_string(&receipt).unwrap();
+        assert!(!stored.contains(&token) && !stored.contains("unrelated-private-value"));
+        let results = receipt.replay().unwrap();
+        assert_eq!(results[0].outcome, Outcome::InsufficientEvidence);
+        assert_eq!(results[1].failing, ["second"]);
+        assert_eq!(results[2].failing, ["first/debug"]);
+        assert_eq!(results[3].failing, ["second"]);
+        assert_eq!(results[4].outcome, Outcome::InsufficientEvidence);
+        for index in 0..results.len() {
+            use crate::kubernetes::rules::{JUDGES, RULES};
+            use open_compliance_connectors::connector_contract::portable;
+            let check = receipt.check("example", index, receipt.inputs.observed_at);
+            portable::export("example", &check)
+                .unwrap()
+                .replay_judged(RULES, &JUDGES)
+                .unwrap();
+        }
+        receipt.inputs.errors[2] = Some(SourceError::PaginationGap);
+        assert_eq!(
+            receipt.replay().unwrap()[1].outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
     let demo_policy =
         crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     let dir = tempfile::tempdir().unwrap();
@@ -239,6 +441,24 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
                 return code.into_response();
             }
             match req.uri().path() {
+                path if path.starts_with("/v1/") && path != "/v1/owners" => {
+                    assert_eq!(req.method(), axum::http::Method::GET);
+                    assert!(req.headers().contains_key("authorization"));
+                    match path {
+                        "/v1/instance" => Json(json!({"id":"ins_Test"})).into_response(),
+                        "/v1/organization_memberships" => {
+                            let first = req.uri().query().unwrap().contains("offset=0");
+                            let id = if first { "First" } else { "Second" };
+                            Json(json!({"total_count":2,"data":[{
+                                "id":format!("orgmem_{id}"), "role":"org:admin",
+                                "public_user_data":{"user_id":format!("user_{id}")}
+                            }]})).into_response()
+                        }
+                        "/v1/users/user_First" => Json(json!({"id":"user_First","two_factor_enabled":true})).into_response(),
+                        "/v1/users/user_Second" => Json(json!({"id":"user_Second","two_factor_enabled":false,"private_metadata":{"ignored":"discard-me"}})).into_response(),
+                        _ => StatusCode::NOT_FOUND.into_response(),
+                    }
+                }
                 "/account" => Json(json!({
                     "id": "acc-probe-1",
                     "email": "ops@example.test",
@@ -278,6 +498,52 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
     .await;
     let origin = Url::parse(&format!("http://{}", server.address)).unwrap();
 
+    {
+        use crate::clerk::{
+            client::{AuthToken, Clerk},
+            rules::{Inputs, Outcome, Receipt, SourceError},
+        };
+        let client = Clerk::new(origin.join("/v1/").unwrap()).unwrap();
+        let sentinel = format!("synthetic-{}", origin.port().unwrap());
+        let key = AuthToken::new(&sentinel).unwrap();
+        let until = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        let wrong = client.list_members(&key, "ins_Other", until).await;
+        assert_eq!(wrong.error, Some(SourceError::InvalidResponse));
+        assert!(wrong.members.is_empty());
+        let listing = client.list_members(&key, "ins_Test", until).await;
+        assert_eq!(listing.error, None);
+        let mut inputs = Inputs {
+            target: "ins_Test".into(),
+            observed_at: Utc::now(),
+            members: listing.members,
+            source_error: listing.error,
+        };
+        let receipt = Receipt::new(inputs.clone());
+        assert_eq!(receipt.replay(), Some(Outcome::Failed));
+        assert_eq!(receipt.assessment.members[1].member_id, "user_Second");
+        let result = crate::clerk::rules::check_result(
+            "northwind",
+            &inputs,
+            &receipt.assessment,
+            &Default::default(),
+            inputs.observed_at,
+        );
+        assert_eq!(result.failing_resources()[0].id, "user/user_Second");
+        let encoded = serde_json::to_string(&receipt).unwrap();
+        assert!(!encoded.contains(&sentinel) && !encoded.contains("discard-me"));
+        inputs.members[1].two_factor = None;
+        assert_eq!(
+            Receipt::new(inputs.clone()).replay(),
+            Some(Outcome::InsufficientEvidence)
+        );
+        inputs.members[1].two_factor = Some(true);
+        assert_eq!(Receipt::new(inputs.clone()).replay(), Some(Outcome::Passed));
+        inputs.source_error = Some(SourceError::PaginationGap);
+        assert_eq!(
+            Receipt::new(inputs).replay(),
+            Some(Outcome::InsufficientEvidence)
+        );
+    }
     let h_cfg = ConnectorSetup::Ready(crate::heroku_connector::Config::fixture(
         "northwind",
         origin.clone(),
@@ -998,7 +1264,10 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
+        posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
         zendesk: ConnectorSetup::Disabled,
@@ -1401,7 +1670,10 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
+        posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
         zendesk: ConnectorSetup::Disabled,

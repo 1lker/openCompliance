@@ -32,6 +32,7 @@ pub(crate) mod azure;
 pub(crate) mod azure_devops;
 pub(crate) mod bamboohr;
 pub(crate) mod bitbucket;
+pub(crate) mod clerk;
 pub(crate) mod cloudflare;
 pub(crate) mod confluence;
 pub(crate) mod crowdstrike_falcon;
@@ -53,6 +54,7 @@ pub(crate) mod jira;
 pub(crate) mod jumpcloud;
 pub(crate) mod kandji;
 pub(crate) mod knowbe4;
+pub(crate) mod kubernetes;
 pub(crate) mod linear;
 pub(crate) mod microsoft_defender_endpoint;
 pub(crate) mod mongodb_atlas;
@@ -65,6 +67,7 @@ pub(crate) mod onepassword;
 pub(crate) mod openai;
 pub(crate) mod pagerduty;
 pub(crate) mod personio;
+pub(crate) mod posthog;
 pub(crate) mod qualys_vmdr;
 pub(crate) mod render;
 pub(crate) mod rippling;
@@ -155,9 +158,15 @@ pub(crate) enum ProbeId {
     AnthropicConnection,
     AnthropicWorkspace,
     OpenaiConnection,
+    ClerkConnection,
+    ClerkWorkspace,
+    KubernetesConnection,
     SentryConnection,
+    PosthogConnection,
     OpenaiWorkspace,
+    KubernetesWorkspace,
     SentryWorkspace,
+    PosthogWorkspace,
     NotionConnection,
     NotionWorkspace,
     ConfluenceConnection,
@@ -419,7 +428,10 @@ pub(crate) struct Target {
     pub(crate) oci: ConnectorSetup<Arc<crate::oci::Config>, oci::Issue>,
     pub(crate) anthropic: ConnectorSetup<Arc<crate::anthropic::Config>, anthropic::Issue>,
     pub(crate) openai: ConnectorSetup<Arc<crate::openai::Config>, openai::Issue>,
+    pub(crate) clerk: ConnectorSetup<Arc<crate::clerk::Config>, clerk::Issue>,
+    pub(crate) kubernetes: ConnectorSetup<Arc<crate::kubernetes::Config>, kubernetes::Issue>,
     pub(crate) sentry: ConnectorSetup<Arc<crate::sentry::Config>, sentry::Issue>,
+    pub(crate) posthog: ConnectorSetup<Arc<crate::posthog::Config>, posthog::Issue>,
     pub(crate) notion: ConnectorSetup<Arc<crate::notion::Config>, notion::Issue>,
     pub(crate) confluence: ConnectorSetup<Arc<crate::confluence::Config>, confluence::Issue>,
     pub(crate) zendesk: ConnectorSetup<Arc<crate::zendesk::Config>, zendesk::Issue>,
@@ -493,7 +505,10 @@ impl Target {
             oci: oci::load(policy),
             anthropic: anthropic::load(policy),
             openai: openai::load(policy),
+            clerk: clerk::load(policy),
+            kubernetes: kubernetes::load(policy),
             sentry: sentry::load(policy),
+            posthog: posthog::load(policy),
             notion: notion::load(policy),
             confluence: confluence::load(policy),
             zendesk: zendesk::load(policy),
@@ -653,7 +668,10 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         oci,
         anthropic,
         openai,
+        clerk,
+        kubernetes,
         sentry,
+        posthog,
         notion,
         confluence,
         zendesk,
@@ -676,7 +694,10 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         oci::probes(&target.oci, scope),
         anthropic::probes(&target.anthropic, scope),
         openai::probes(&target.openai, scope),
+        clerk::probes(&target.clerk, scope),
+        kubernetes::probes(&target.kubernetes, scope),
         sentry::probes(&target.sentry, scope),
+        posthog::probes(&target.posthog, scope),
         notion::probes(&target.notion, scope),
         confluence::probes(&target.confluence, scope),
         zendesk::probes(&target.zendesk, scope),
@@ -700,7 +721,10 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(oci);
     probes.extend(anthropic);
     probes.extend(openai);
+    probes.extend(clerk);
+    probes.extend(kubernetes);
     probes.extend(sentry);
+    probes.extend(posthog);
     probes.extend(notion);
     probes.extend(confluence);
     probes.extend(zendesk);

@@ -10,8 +10,8 @@
     "answered_other": "{{total}} yanıtlanan takip talebi",
     "waiting_one": "{{total}} operatör bekleyen takip talebi",
     "waiting_other": "{{total}} operatör bekleyen takip talebi",
-    "showing_one": "Yeniden eskiye {{total}} test gösteriliyor",
-    "showing_other": "Yeniden eskiye {{total}} test gösteriliyor",
+    "showing_one": "{{total}} test gösteriliyor. Her sonuç grubunda en yeni testler önce gelir.",
+    "showing_other": "{{total}} test gösteriliyor. Her sonuç grubunda en yeni testler önce gelir.",
     "unloaded_one": "Bir denetim yüklenemedi",
     "unloaded_other": "{{total}} denetim yüklenemedi",
     "updated_one": "Başlangıç kitaplığında bu kontrol için {{total}} yeni veya güncellenmiş kanıt öğesi var.",
@@ -250,13 +250,13 @@
     "uploadedLabel": "· Yüklenme tarihi",
     "downloadVersionLabel": "{{fileName}} belgesinin {{version}} sürümünü indir",
     "checksPages": "Test sayfaları",
-    "newestChecks": "En yeni testler",
-    "olderChecks": "Daha eski testler",
+    "newestChecks": "İlk sayfa",
+    "olderChecks": "Sonraki sayfa",
     "filterChecks": "Testleri filtrele",
     "searchChecks": "Testlerde ara",
     "noChecksOnThisPage": "Bu sayfada test yok",
     "noChecksMatch": "Eşleşen test yok",
-    "theChecksChangedSinceThisPageWas": "Sayfa yüklendikten sonra testler değişti. Liste en yeni sayfadan başlıyor.",
+    "theChecksChangedSinceThisPageWas": "Testler değişti. Güncel listeyi görmek için ilk sayfaya dönün.",
     "tryAnotherSearchOrClearTheActive": "Başka bir arama yapın veya etkin filtreleri temizleyin.",
     "clearFilters": "Filtreleri temizle",
     "result": "Sonuç",
@@ -580,6 +580,8 @@
     "apiKeyApplicationKey": "API anahtarı, uygulama anahtarı",
     "organizationAPIToken": "Kuruluş API belirteci",
     "readOnlyToken": "Salt okunur belirteç",
+    "zendeskMethod": "Oturum açma yöntemi",
+    "zendeskOAuth": "OAuth",
     "apiToken": "API belirteci",
     "privateKey": "Özel anahtar",
     "accessToken": "Erişim belirteci",
@@ -740,6 +742,11 @@
     "ociSigningKey": "API imzalama anahtarı",
     "openAnthropic": "Anthropic sayfasını aç",
     "anthropicResources": "Üyeler, davetler, çalışma alanları ve API anahtarları",
+    "openClerk": "Clerk sayfasını aç",
+    "clerkResources": "Kuruluş yöneticileri ve çok faktörlü kimlik doğrulama",
+    "openKubernetes": "Kubernetes’i aç",
+    "kubernetes": "Kubernetes",
+    "kubernetesResources": "Küme erişimi, ad alanları ve podlar",
     "openSentry": "Sentry sayfasını aç",
     "openNotion": "Notion sayfasını aç",
     "openConfluence": "Confluence sayfasını aç",
@@ -759,10 +766,14 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "posthog": "PostHog",
+    "openPosthog": "PostHog’u aç",
+    "posthogResources": "Kuruluş ve proje ayarları",
     "anthropic": "Anthropic",
     "openai": "OpenAI",
     "openaiResources": "Kullanıcılar, davetler ve proje API anahtarları",
     "openOpenai": "OpenAI bağlantısını aç",
+    "clerk": "Clerk",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1217,7 +1228,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Integrations > Directory > OAuth Application, izin türü Client credentials"
+        "hint": "Integrations bölümünde varsa Directory seçeneğini açın, ardından OAuth Application > Client credentials yolunu izleyin"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
@@ -1305,7 +1316,7 @@
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Hesap API belirteci",
-        "hint": "Salt okunur, Manage account > Account API tokens'tan"
+        "hint": "Salt okunur belirteci şu bölümden alın: Manage account > Settings > Account settings > Access management > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API adresi",
@@ -1345,7 +1356,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Ekip kimliği",
-        "hint": "Ekip sayfasının adresinde team_id='den sonraki sayı. Boşsa tüm ana makineler kontrol edilir"
+        "hint": "Fleet 4 ekip numarası. Fleet 5’te boş bırakın ve kullanıcının erişimini ilgili filoyla sınırlayın."
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API belirteci",
@@ -1360,8 +1371,8 @@
         "hint": "Viewer rolüne sahip bir hizmet kullanıcısına ait olmalıdır"
       },
       "TAILSCALE_TAILNET": {
-        "label": "Tailnet adı",
-        "hint": "Örneğin example.com. Settings > General sayfasında yazar"
+        "label": "Tailnet kimliği",
+        "hint": "Tailscale’de Settings > General bölümündeki Tailnet ID değerini kopyalayın"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
@@ -1385,11 +1396,27 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Ayarlar > Entegrasyonlar > API kimlik bilgileri altındaki bir API kimlik bilgisine ait olmalıdır"
+        "hint": "Marketplace > Connected Integrations bölümündeki özel entegrasyonun Client ID değeri"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
+        "hint": "Employees için okuma izni olan özel entegrasyonun API secret değeri"
+      },
+      "POSTHOG_URL": {
+        "label": "PostHog adresi",
+        "hint": "ABD bulutu için boş bırakın. AB bulutu için https://eu.posthog.com, kendi sunucunuz için herkese açık HTTPS adresini girin. Adresi değiştirirseniz anahtarı yeniden girin."
+      },
+      "POSTHOG_ORGANIZATION": {
+        "label": "Kuruluş UUID’si",
+        "hint": "Projenin bağlı olduğu kuruluşun kimliği"
+      },
+      "POSTHOG_PROJECT": {
+        "label": "Proje kimliği",
+        "hint": "Proje ayarlarındaki sayısal kimlik"
+      },
+      "POSTHOG_AUTH_TOKEN_FILE": {
+        "label": "Kişisel API anahtarı",
+        "hint": "Yalnızca kuruluş, kuruluş üyeleri, proje ve erişim denetimi için okuma izni"
       },
       "OCI_TENANCY": {
         "label": "Kiracılık OCID’si",
@@ -1427,6 +1454,26 @@
         "label": "Yönetici anahtarı",
         "hint": "Yalnızca okuma izni olan API Platform kuruluş anahtarı"
       },
+      "CLERK_INSTANCE_ID": {
+        "label": "Örnek kimliği",
+        "hint": "GET /v1/instance yanıtında ins_ ile başlayan kimlik."
+      },
+      "CLERK_SECRET_KEY_FILE": {
+        "label": "Gizli anahtar",
+        "hint": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir."
+      },
+      "KUBERNETES_URL": {
+        "label": "API sunucusu",
+        "hint": "DNS adı ve isteğe bağlı bağlantı noktası içeren HTTPS adresi"
+      },
+      "KUBERNETES_CA_FILE": {
+        "label": "Küme sertifika yetkilisi",
+        "hint": "API sunucusunun PEM biçimindeki sertifika yetkilisi sertifikası"
+      },
+      "KUBERNETES_AUTH_TOKEN_FILE": {
+        "label": "ServiceAccount belirteci",
+        "hint": "view küme rolüne ve bağlamaları listeleme kuralına sahip hesap için"
+      },
       "SENTRY_URL": {
         "label": "Sentry adresi",
         "hint": "sentry.io için boş bırakın; kendi barındırdığınız Sentry için https://sentry.example.com gibi"
@@ -1441,11 +1488,11 @@
       },
       "NOTION_NAME": {
         "label": "Notion çalışma alanı adı",
-        "hint": "Entegrasyonun ait olduğu çalışma alanının adı"
+        "hint": "Dahili bağlantıyı oluşturduğunuz çalışma alanının adı"
       },
       "NOTION_TOKEN_FILE": {
         "label": "Entegrasyon belirteci",
-        "hint": "E-posta adresleriyle kullanıcı bilgilerini okuyabilen bir entegrasyonun Internal Integration Secret değeri"
+        "hint": "Dahili bağlantının Configuration sekmesindeki API belirteci. User information with email addresses seçili olmalıdır."
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
@@ -1463,13 +1510,21 @@
         "label": "Alt alan adı",
         "hint": "zendesk.com adresinizin ilk kısmı, örneğin example"
       },
+      "ZENDESK_CLIENT_ID": {
+        "label": "OAuth istemci kimliği",
+        "hint": "Confidential türündeki OAuth istemcisinin kimliği"
+      },
+      "ZENDESK_CLIENT_SECRET_FILE": {
+        "label": "OAuth istemcisinin gizli anahtarı",
+        "hint": "İstemciyi kaydederken yalnızca bir kez gösterilir"
+      },
       "ZENDESK_EMAIL": {
         "label": "Yönetici e-postası",
-        "hint": "API belirtecinin ait olduğu yöneticinin"
+        "hint": "Mevcut belirtecin sahibi olan yöneticinin e-posta adresi"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API belirteci",
-        "hint": "Admin Center > Apps and integrations > APIs > Zendesk API sayfasından"
+        "hint": "Mevcut bir belirteci 30 Nisan 2027’den önce kullanın"
       },
       "GITHUB_APP_ID": {
         "label": "Uygulama kimliği",
@@ -1485,7 +1540,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Erişim belirteci",
-        "hint": "Settings > Access tokens sayfasından, yalnızca read_api izniyle"
+        "hint": "Yalnızca read_api kapsamını seçin. Grup veya proje için Settings > Access tokens bölümüne gidin. Kişisel belirteç için Generate token menüsünden Legacy token seçeneğini seçin"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Kuruluş kimliği",
@@ -1501,7 +1556,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Müşteri kimliği",
-        "hint": "Google Yönetici konsolu > Hesap ayarları > Profil. Örneğin C01234567, my_customer değil"
+        "hint": "Google Yönetici konsolu > Hesap > Hesap ayarları > Profil. Örneğin C01234567, my_customer değil"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
@@ -1521,7 +1576,7 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "API istemci kimliği",
-        "hint": "Jamf Pro'da Settings > API roles and clients sayfasından"
+        "hint": "Jamf Pro’da Settings > System > API Roles and Clients > API Clients yolunu izleyin"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API istemci gizli anahtarı",
@@ -1549,7 +1604,7 @@
       },
       "JUMPCLOUD_REGION": {
         "label": "Bölge",
-        "hint": "us (varsayılan) veya eu"
+        "hint": "us (varsayılan), eu veya in"
       },
       "KANDJI_URL": {
         "label": "API adresi",
@@ -1673,7 +1728,7 @@
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Salt okunur API anahtarı",
-        "hint": "Integrations > API Access Keys'ten, salt okunur; veya aşağıda bir OAuth uygulaması"
+        "hint": "Integrations > Developer Tools > API Access Keys bölümünden salt okunur bir anahtar veya aşağıdaki OAuth uygulamasını kullanın."
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Alt alan adı",
@@ -1689,7 +1744,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "Oturum açtığınız adresten: qualysguard.qualys.com US1, qualysguard.qualys.eu EU1"
+        "hint": "Kayıt e-postasındaki platform adresine bakın. qualysguard.qualys.com için US1, qualysguard.qualys.eu için EU1 girin."
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Kullanıcı adı",
@@ -1729,11 +1784,11 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "Kullanıcı OAuth belirteci",
-        "hint": "Uygulamanın Install App sayfasından; xoxp- ile başlar"
+        "hint": "OAuth & Permissions > OAuth Tokens bölümünde xoxp- ile başlayan kullanıcı belirtecini kullanın"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Hesap tanımlayıcısı",
-        "hint": "Örneğin myorg-myaccount, Snowsight'ta hesap menüsü > Account > View account details'ten"
+        "hint": "Snowsight hesap seçicisinde View account details seçeneğini seçip tanımlayıcıyı (ör. myorg-myaccount) kopyalayın"
       },
       "SNOWFLAKE_USER": {
         "label": "Kullanıcı",
@@ -1765,7 +1820,7 @@
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API istemci kimliği",
-        "hint": "Sophos Central'da Global Settings > API Credentials Management sayfasından"
+        "hint": "Sophos Fusion Admin’de Global Settings > Access Control > API Credentials yolunu izleyin"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "API istemci gizli anahtarı",
@@ -1777,11 +1832,11 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Kapsamı sınırlı erişim belirteci",
-        "hint": "Salt okunur, sbp_ ile başlar, Account Settings > Access Tokens'tan"
+        "hint": "Salt okunur, sbp_fc ile başlar, Account Settings > Access Tokens'tan"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Erişim anahtarı",
-        "hint": "Tenable Vulnerability Management'ta Settings > My Account > API Keys sayfasından"
+        "hint": "Tenable VM’de kullanıcı menüsünden My Profile > API Keys yolunu izleyin."
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "Gizli anahtar",
@@ -4138,7 +4193,8 @@
       "wasAlreadyAnAdministratorWhenThisInstallFirst": "Bu kurulum rolleri ilk okuduğunda zaten yöneticiydi ancak listede yok.",
       "runDetails": "Çalıştırma ayrıntıları",
       "allPermissionsGranted_one": "{{amount}} izin verildi",
-      "allPermissionsGranted_other": "{{amount}} iznin tümü verildi"
+      "allPermissionsGranted_other": "{{amount}} iznin tümü verildi",
+      "signInAndRun": "Google'a giriş yap ve çalıştır"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Bir Heroku çalıştırması zaten sürüyor.",
@@ -4830,9 +4886,9 @@
       "peopleEnrolments": "Kişiler ve kayıtlar",
       "readOnlyGETEndpointsCalledOnTheRegional": "Bölgesel KnowBe4 Reporting API üzerinde çağrılan salt okunur GET uç noktaları. Yazma yetkili User Event API asla kullanılmaz.",
       "replaceTheReadOnlyReportingAPIBearerToken": "Salt okunur Reporting API Bearer belirtecinin değiştirileceği dosya:",
-      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting API erişimi için KnowBe4 Platinum, Diamond, SAT Foundation veya SAT Advanced gerekir. Reporting API erişimi etkinleştirilene kadar eğitim tamamlama kanıtı yetersiz kalır.",
+      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting API erişimi için KnowBe4 Platinum, Diamond, SAT Foundations veya SAT Advanced gerekir. Reporting API erişimi etkinleştirilene kadar eğitim tamamlama kanıtı yetersiz kalır.",
       "scheduledRunsReadKnowBe4AtThisIntervalIn": "Zamanlamayı kapatana kadar KnowBe4 verileri UTC saatine göre bu aralıklarla okunur.",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Bir yönetici salt okunur bir Reporting API Bearer belirteciyle KnowBe4 hesabı (Platinum, Diamond, SAT Foundation veya SAT Advanced planı) bağlayana kadar güvenlik farkındalığı eğitimini tamamlama kontrolleri çalıştırılamaz.",
+      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Bir yönetici salt okunur bir Reporting API Bearer belirteciyle KnowBe4 hesabı (Platinum, Diamond, SAT Foundations veya SAT Advanced planı) bağlayana kadar güvenlik farkındalığı eğitimini tamamlama kontrolleri çalıştırılamaz.",
       "setBeforeDecidingTrainingCompletion": "Eğitimin tamamlanmasına karar vermeden önce {{v0}} ayarını yapın",
       "startDateNotReported": "Başlangıç tarihi bildirilmedi",
       "started": "Başlangıç",

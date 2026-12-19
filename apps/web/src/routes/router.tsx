@@ -244,7 +244,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const evidenceRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
-    validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "propose", "section", "document",
+    validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "afterResult", "renew", "propose", "section", "document",
       "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek", "classification",
       "scope", "runs"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
@@ -762,11 +762,29 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("openai", () => import("./screens/OpenaiScreen")),
   });
+  const clerkRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.clerk,
+    validateSearch: searchParams(),
+    ...screenOptions("clerk", () => import("./screens/ClerkScreen")),
+  });
+  const kubernetesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.kubernetes,
+    validateSearch: searchParams(),
+    ...screenOptions("kubernetes", () => import("./screens/KubernetesScreen")),
+  });
   const sentryRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.sentry,
     validateSearch: searchParams(),
     ...screenOptions("sentry", () => import("./screens/SentryScreen")),
+  });
+  const posthogRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.posthog,
+    validateSearch: searchParams(),
+    ...screenOptions("posthog", () => import("./screens/PosthogScreen")),
   });
   const notionRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -1185,7 +1203,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       ociRoute,
       anthropicRoute,
       openaiRoute,
+      clerkRoute,
+      kubernetesRoute,
       sentryRoute,
+      posthogRoute,
       notionRoute,
       confluenceRoute,
       zendeskRoute,

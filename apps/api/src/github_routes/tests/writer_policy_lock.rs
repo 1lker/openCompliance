@@ -65,8 +65,36 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 250] {
+fn writers() -> [Writer; 256] {
     [
+        Writer {
+            name: "run Clerk MFA check",
+            method: Method::POST,
+            path: "/api/connectors/clerk/runs",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
+            event: Some("clerk_collected"),
+        },
+        Writer {
+            name: "schedule Clerk MFA check",
+            method: Method::POST,
+            path: "/api/connectors/clerk/schedule",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"enabled":true,"intervalHours":24}),
+            event: Some("clerk_schedule_configured"),
+        },
+        Writer {
+            name: "kubernetes/runs",
+            method: Method::POST,
+            path: "/api/connectors/kubernetes/runs",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
+            event: Some("kubernetes_collected"),
+        },
+        Writer {
+            name: "kubernetes/schedule",
+            method: Method::POST,
+            path: "/api/connectors/kubernetes/schedule",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"intervalHours":24,"enabled":true}),
+            event: Some("kubernetes_schedule_configured"),
+        },
         Writer {
             name: "workspace/frame-origins",
             method: Method::PUT,
@@ -927,6 +955,20 @@ fn writers() -> [Writer; 250] {
             path: "/api/connectors/supabase/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("supabase_schedule_configured"),
+        },
+        Writer {
+            name: "run the PostHog checks",
+            method: Method::POST,
+            path: "/api/connectors/posthog/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("posthog_collected"),
+        },
+        Writer {
+            name: "configure the PostHog schedule",
+            method: Method::POST,
+            path: "/api/connectors/posthog/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("posthog_schedule_configured"),
         },
         Writer {
             name: "run the Vercel checks",

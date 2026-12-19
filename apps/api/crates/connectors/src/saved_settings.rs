@@ -64,8 +64,8 @@ pub struct Applied {
 
 /// Reads the saved settings and switches and installs them for `config::setting`. Returns which
 /// saved secrets could not be opened; their connectors then read the setting as unset.
-pub async fn apply<'e>(
-    executor: impl PgExecutor<'e> + Copy,
+pub async fn apply(
+    executor: &sqlx::PgPool,
     secret: Option<&EncryptionSecret>,
 ) -> Result<Applied, sqlx::Error> {
     let rows: Vec<Row> = sqlx::query_as(
@@ -79,9 +79,207 @@ pub async fn apply<'e>(
         .await?;
     let directory = runtime_directory();
     let applied = install(&rows, &turned_off, secret, &directory);
+    *ACTIVE.write().unwrap_or_else(PoisonError::into_inner) = secret.map(|secret| {
+        std::sync::Arc::new(ActiveCredentials {
+            pool: executor.clone(),
+            key: secret.key(Purpose::ConnectorSetting),
+            directory,
+        })
+    });
     startup::clear_refusals();
     *LOADED_AT.write().unwrap_or_else(PoisonError::into_inner) = Some(chrono::Utc::now());
     Ok(applied)
+}
+
+// The runtime files remain available to setup checks. For a connector with live
+// rotation the committed setting is authoritative even before the next reload.
+struct ActiveCredentials {
+    pool: sqlx::PgPool,
+    key: ring::aead::LessSafeKey,
+    directory: PathBuf,
+}
+
+static ACTIVE: RwLock<Option<std::sync::Arc<ActiveCredentials>>> = RwLock::new(None);
+
+/// Read a run's app-managed credential at one database snapshot, or use the
+/// deployment's file for an environment-managed connection. Never fall back to a
+/// stale file when a saved credential is gone or cannot be decrypted.
+pub async fn credential<T>(
+    provider: Provider,
+    name: &str,
+    path: &Path,
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> Option<T> {
+    let active = ACTIVE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if let Some(active) = active
+        && path == active.directory.join(name)
+        && !config::set_in_environment(name)
+    {
+        let sealed: Vec<u8> = sqlx::query_scalar(
+            "SELECT sealed_value FROM connector_settings WHERE provider=$1 AND setting=$2",
+        )
+        .bind(provider.as_str())
+        .bind(name)
+        .fetch_optional(&active.pool)
+        .await
+        .ok()??;
+        return open_compliance_core::server_secret::open(
+            &active.key,
+            &aad(provider, name),
+            &sealed,
+            |plain| parse(std::str::from_utf8(plain).ok()?),
+        );
+    }
+    let file = crate::secret_file::read(path).await.ok()?;
+    parse(file.as_str())
+}
+
+// A provider's normal authentication code may read the file more than once
+// (for example ARM and Graph). Override exactly that file only in the verification
+// future. Parallel runs never see the proposal, even if this request is cancelled.
+struct Proposal {
+    path: PathBuf,
+    value: open_compliance_core::secret_wipe::WipedString,
+    used: std::cell::Cell<bool>,
+}
+
+tokio::task_local! { static PROPOSAL: Proposal; }
+
+pub async fn verify_file(
+    name: &str,
+    value: &str,
+    check: impl std::future::Future<Output = bool>,
+) -> bool {
+    let Some(active) = ACTIVE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+    else {
+        return false;
+    };
+    let proposed = Proposal {
+        path: active.directory.join(name),
+        value: open_compliance_core::secret_wipe::WipedString::new(value.to_owned()),
+        used: std::cell::Cell::new(false),
+    };
+    PROPOSAL
+        .scope(proposed, async {
+            check.await && PROPOSAL.with(|candidate| candidate.used.get())
+        })
+        .await
+}
+
+/// Shared authentication clients take just a file path. A scoped probe may read
+/// only its proposed file. A normal run resolves the app-owned setting by name.
+pub async fn auth_file(path: &Path) -> Option<String> {
+    if let Ok(value) = PROPOSAL.try_with(|candidate| {
+        (candidate.path == path).then(|| {
+            candidate.used.set(true);
+            candidate.value.as_str().to_owned()
+        })
+    }) {
+        return value;
+    }
+    let name = path.file_name()?.to_str()?;
+    if let Some(connection) = CONNECTIONS
+        .iter()
+        .find(|c| c.field(name).is_some_and(|f| f.secret))
+    {
+        return credential(connection.provider, name, path, |value| {
+            Some(value.to_owned())
+        })
+        .await;
+    }
+    tokio::fs::read_to_string(path).await.ok()
+}
+
+/// Read two app-owned secrets in one statement. Mixed or external configurations
+/// are not eligible for pair replacement and continue to use their files.
+pub async fn secret_pair<T>(
+    provider: Provider,
+    (first, a): (&str, &Path),
+    (second, b): (&str, &Path),
+    parse: impl FnOnce(&str, &str) -> Option<T>,
+) -> Option<T> {
+    let active = ACTIVE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if let Some(active) = active
+        && a == active.directory.join(first)
+        && b == active.directory.join(second)
+        && !config::set_in_environment(first)
+        && !config::set_in_environment(second)
+    {
+        let (left, right): (Vec<u8>, Vec<u8>) = sqlx::query_as(
+            "SELECT a.sealed_value,b.sealed_value FROM connector_settings a
+             JOIN connector_settings b ON a.provider=b.provider
+             WHERE a.provider=$1 AND a.setting=$2 AND b.setting=$3",
+        )
+        .bind(provider.as_str())
+        .bind(first)
+        .bind(second)
+        .fetch_optional(&active.pool)
+        .await
+        .ok()??;
+        use open_compliance_core::server_secret::open;
+        return open(&active.key, &aad(provider, first), &left, |l| {
+            open(&active.key, &aad(provider, second), &right, |r| {
+                parse(std::str::from_utf8(l).ok()?, std::str::from_utf8(r).ok()?)
+            })
+        });
+    }
+    let left = crate::secret_file::read(a).await.ok()?;
+    let right = crate::secret_file::read(b).await.ok()?;
+    parse(left.as_str(), right.as_str())
+}
+
+/// Read a key and its public identifier in one statement so a concurrent replacement
+/// cannot mix the old identifier with the new secret. Environment fields stay pinned.
+pub async fn credential_pair<T>(
+    provider: Provider,
+    name: &str,
+    identifier: &str,
+    path: &Path,
+    configured_id: &str,
+    parse: impl FnOnce(&str, &str) -> Option<T>,
+) -> Option<T> {
+    let active = ACTIVE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if let Some(active) = active
+        && path == active.directory.join(name)
+        && !config::set_in_environment(name)
+    {
+        let (sealed, id): (Vec<u8>, Option<String>) = sqlx::query_as(
+            "SELECT s.sealed_value, i.value FROM connector_settings s
+             LEFT JOIN connector_settings i ON i.provider=s.provider AND i.setting=$3
+             WHERE s.provider=$1 AND s.setting=$2",
+        )
+        .bind(provider.as_str())
+        .bind(name)
+        .bind(identifier)
+        .fetch_optional(&active.pool)
+        .await
+        .ok()??;
+        let id = if config::set_in_environment(identifier) {
+            configured_id
+        } else {
+            id.as_deref()?
+        };
+        return open_compliance_core::server_secret::open(
+            &active.key,
+            &aad(provider, name),
+            &sealed,
+            |plain| parse(id, std::str::from_utf8(plain).ok()?),
+        );
+    }
+    let file = crate::secret_file::read(path).await.ok()?;
+    parse(configured_id, file.as_str())
 }
 
 /// When the server last loaded its connectors with the saved settings.
@@ -335,6 +533,42 @@ pub enum Change {
     Clear,
 }
 
+/// Prepared with no transaction open. The settings writer executes this compare-and-swap
+/// only after checking the same session again, in the transaction that saves the settings.
+pub type CredentialUpdate =
+    sqlx::query::Query<'static, sqlx::Postgres, sqlx::postgres::PgArguments>;
+
+/// Only submitted values may change. An omitted field retains its active value. Never
+/// validate the first occurrence of a field and then save a different occurrence.
+pub struct Candidate<'a>(pub &'a [(String, Change)]);
+
+impl Candidate<'_> {
+    pub fn only(&self, allowed: &[&str]) -> bool {
+        !self.0.is_empty()
+            && self.0.iter().enumerate().all(|(index, (key, value))| {
+                matches!(value, Change::Set(_))
+                    && allowed.contains(&key.as_str())
+                    && !self.0[..index].iter().any(|(seen, _)| seen == key)
+            })
+    }
+
+    pub fn pair<T>(
+        &self,
+        first: &str,
+        second: &str,
+        parse: impl FnOnce(&str, &str) -> Option<T>,
+    ) -> Option<T> {
+        parse(self.get(first)?, self.get(second)?)
+    }
+
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.0.iter().find_map(|(name, change)| match change {
+            Change::Set(value) if name == key => Some(value.trim()),
+            _ => None,
+        })
+    }
+}
+
 /// Why a save was refused.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SaveError {
@@ -434,6 +668,13 @@ pub async fn save(
             )
             .await?;
         }
+    }
+    if crate::account_identity::tracked(connection.provider) {
+        sqlx::query("SELECT request_connector_identity($1,$2,true)")
+            .bind(workspace_id)
+            .bind(connection.provider.as_str())
+            .execute(&mut *tx)
+            .await?;
     }
     Ok(())
 }

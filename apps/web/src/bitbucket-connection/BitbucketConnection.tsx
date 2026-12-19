@@ -10,7 +10,9 @@ import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { SettingChange, TestSetting } from "../test-catalog/settings";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -121,6 +123,7 @@ function PageNotice({
  * evidence, tests, and required API scopes.
  */
 export default function BitbucketConnection({ access }: { access: WorkspaceAccess }) {
+  const removal = useConnectionRemoval(access, "bitbucket");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -160,6 +163,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
     manualEvidenceMutation,
     emergencySettingMutation,
   } = useBitbucketConnection(access);
+  const credentials = useCredentialChange(access, "bitbucket", canAdminister && load.kind === "ready" && Boolean(load.view.connection?.connected));
 
   const openConnect = useCallback(() => {
     toast.clearFailures();
@@ -396,7 +400,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           ...(isConnected
             ? [{ label: t("providers.bitbucket.editConnection"), isDisabled: connectMutation.isPending, onClick: openConnect }]
             : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           ...(isConnected
             ? [
               { type: "divider" as const },
@@ -411,6 +415,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
               },
             ]
             : []),
+          ...removal.items(isDisconnected, true),
         ]}
       />
     </>
@@ -441,6 +446,8 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
 
   const overlays = (
     <>
+      {removal.dialog}
+      {credentials.isOpen && <ConnectorConnect provider="bitbucket" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={connecting && canAdminister}>
         <ConnectWorkspaceDrawer
           existing={details}

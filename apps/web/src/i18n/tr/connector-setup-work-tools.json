@@ -5,34 +5,34 @@
     "gitlabTokens": "GitLab.com kişisel erişim belirteçlerini aç",
     "linearOAuth": "Linear'da OAuth uygulaması oluştur",
     "linearApi": "Linear API ayarlarını aç",
-    "notionIntegrations": "Notion entegrasyonlarını aç",
+    "notionIntegrations": "Notion geliştirici portalını aç",
     "slackApps": "Slack uygulamalarını aç"
   },
   "github": {
     "owner": "GitHub kuruluşunun sahibi (owner) olmanız ya da kişisel hesabınızı kullanmanız gerekir.",
-    "create": "Bu sayfanın üstündeki “GitHub App oluştur” düğmesine basın. Kuruluşun kullanıcı adını (kişisel hesap için boş) ve içinde şirket adınız geçen bir uygulama adı girin, sonra “GitHub ile devam et”i seçin.",
+    "create": "Bu sayfanın üstündeki “GitHub App oluştur”u seçin. Kuruluşun kullanıcı adını (kişisel hesap için boş bırakın) ve en fazla 34 karakterden oluşan benzersiz bir uygulama adı girin. “GitHub ile devam et”i seçin.",
     "save": "GitHub'da salt okunur izinleri kontrol edip Create GitHub App'i seçin. Buraya dönünce “Bağlantıya kaydet”i seçin.",
-    "install": "“Uygulamayı yükle”yi seçin, kuruluşunuzu seçin, sonra Only select repositories ile kapsamdaki depoları işaretleyip Install'a basın.",
-    "connect": "Kurulum kimliğini kopyalayın: GitHub'da açılan adresin sonundaki sayı. “GitHub bağlantısını kur”u seçin, yapıştırın ve kaydedin."
+    "install": "“Uygulamayı yükle”yi seçin. GitHub’da kuruluşunuzu veya kişisel hesabınızı seçin. Only select repositories seçeneğini işaretleyin, Select repositories listesinden kapsamdaki depoları seçip Install’a basın.",
+    "connect": "GitHub sizi bu sayfaya geri getirir. Tek kurulum varsa bağlantı otomatik olarak kurulur. İstenirse “Kurdum, bağlan”ı seçin. Birden fazla kurulum varsa “GitHub bağlantısını kur”u seçip bu çalışma alanına ait kurulum kimliğini girin."
   },
   "gitlab": {
-    "plan": "GitLab.com'da grup ve proje erişim belirteçleri Premium veya Ultimate ister. GitLab.com Free'de bunun yerine ayrı bir kullanıcının kişisel erişim belirtecini kullanın: onay kuralı kontrolleri o zaman yetersiz kanıt okur.",
-    "openTokens": "Okunacak grubu (veya projeyi) açın, sonra Settings > Access tokens > Add new token. Grubun Owner rolüne (projede Maintainer) sahip olmanız gerekir.",
-    "create": "Adını Open Compliance koyun, bir bitiş tarihi seçin, Maintainer rolünü seçin (Reporter ile korumalı dal kontrolü yetersiz kanıt okur) ve yalnızca read_api'yi işaretleyin: başka kapsamı olan belirteç reddedilir. Belirteci kopyalayın.",
+    "plan": "GitLab.com’da grup ve proje belirteçleri için Premium veya Ultimate gerekir. Deneme süresinde yalnızca bir proje belirteci oluşturabilirsiniz. GitLab.com Free’de bu iş için ayrılmış kullanıcının profil resmine tıklayıp Edit profile > Access > Personal access tokens > Generate token > Legacy token yolunu izleyin. Free planında proje onay kuralları ve ayarları yoktur.",
+    "openTokens": "Self-Managed ve Dedicated sürümlerinde tüm lisanslar grup ve proje belirteçlerini destekler. Grup için Owner, proje için Maintainer veya Owner rolüyle ilgili grubu ya da projeyi açıp Settings > Access tokens > Add new token yolunu izleyin.",
+    "create": "Belirtece Open Compliance adını verip bir son kullanma tarihi seçin. Grup veya proje belirteci için Maintainer rolünü seçin. Reporter rolüyle korumalı dallar için yeterli kanıt toplanamaz. Yalnızca read_api kapsamını seçin. Başka kapsamlar da içeren belirteçler reddedilir. Belirteç türüne göre Create group access token, Create project access token veya Generate token düğmesine tıklayıp belirteci hemen kopyalayın.",
     "connect": "“GitLab bağlantısını kur”u seçin, belirteci yapıştırın ve kaydedin.",
     "address": "“GitLab bağla”yı bir kez daha seçin, GitLab adresiniz https://gitlab.com değilse girin ve kapsamdaki projeleri belirleyin."
   },
   "bitbucket": {
-    "admin": "Bitbucket'ta çalışma alanı yöneticisi olan ayrı bir Atlassian hesabı kullanın. Bu rol olmadan iki adımlı doğrulama ve yönetici kontrolleri yetersiz kanıt okur.",
+    "admin": "Üye e-postalarını sorgulamak ve depo izinlerini görmek için çalışma alanı yöneticisi olan ayrı bir Atlassian hesabı kullanın. Bu yetki olmadan iki adımlı doğrulama ve yönetici denetimlerinde kanıt yetersiz görünebilir.",
     "openTokens": "O hesapla giriş yapıp Create API token with scopes'u seçin.",
-    "create": "Ad ve bitiş tarihi verin, Bitbucket'ı seçin ve yalnızca read:pullrequest:bitbucket, read:repository:bitbucket ve read:workspace:bitbucket kapsamlarını işaretleyin. Belirteci kopyalayın.",
+    "create": "Belirtece ad verin, son kullanma tarihini belirleyip Next'i seçin. Bitbucket'ı seçip Next'e tıklayın. Mümkünse erişimi ilgili çalışma alanıyla sınırlayın. Yalnızca read:pullrequest:bitbucket, read:repository:bitbucket ve read:workspace:bitbucket kapsamlarını seçin. İlk kapsam yorum eklemeye de izin verir ancak bağlayıcı yalnızca okuma yapar. Next'i seçin, izinleri gözden geçirip Create token'a tıklayın. Belirteç yalnızca bir kez gösterilir. Hemen kopyalayın.",
     "connect": "“Bitbucket Cloud bağlantısını kur”u seçin, belirteci yapıştırın ve kaydedin.",
     "workspace": "“Çalışma alanını bağla”yı seçin; çalışma alanı kısa adını (bitbucket.org/ sonrası) ve belirtecin sahibi olan Atlassian hesabının e-postasını girin."
   },
   "azureDevOps": {
-    "permissions": "Kuruluşunuzda ayrı bir kullanıcı kullanın ve Organization settings > Permissions'ta ona View audit log iznini verin. Advanced Security kullanıyorsanız Project settings > Repositories > Security'de Advanced Security: View alerts iznini de verin.",
-    "auditing": "Denetimi açın: Organization settings > Policies > Log Audit Events (kuruluş Microsoft Entra ID'ye bağlı olmalı). GitHub Advanced Security for Azure DevOps ücretli bir eklentidir: o olmadan ilgili kontroller yetersiz kanıt okur.",
-    "openTokens": "O kullanıcıyla dev.azure.com/<kuruluşunuz> adresine girip User settings > Personal access tokens > New Token'ı açın.",
+    "permissions": "Kişisel erişim belirteci oluşturabilen ve kapsamdaki projelerle depoları okuyabilen ayrı bir kuruluş hesabı kullanın. Organization settings > Permissions altında View audit log iznini verin. Advanced Security için Project settings > Repositories altında depoyu seçin ve Security sekmesinde Advanced Security: Read alerts iznini verin.",
+    "auditing": "Microsoft Entra ID'ye bağlı bir kuruluşta Organization settings > Policies > Log Audit Events seçeneğini açın. Gizli bilgi taraması için GitHub Secret Protection, kod ve bağımlılık taramaları için GitHub Code Security gerekir. İlgili özellik yoksa denetimlerde kanıt yetersiz görünür.",
+    "openTokens": "Bu hesapla dev.azure.com/<kuruluşunuz> adresinde oturum açın. User settings > Personal access tokens > + New Token yolunu izleyin. Belirtece ad verin ve son kullanma tarihini seçin.",
     "create": "Organization altında yalnızca kendi kuruluşunuzu seçin. Scopes altında Custom defined'ı seçip yalnızca Code: Read, Project and Team: Read, Graph: Read, Member Entitlement Management: Read, Auditing: Read Audit Log ve Advanced Security: Read'i işaretleyin. Oluşturup belirteci kopyalayın.",
     "connect": "“Azure DevOps bağlantısını kur”u seçin, belirteci Kişisel erişim belirteci alanına yapıştırın ve kaydedin.",
     "organization": "“Azure DevOps bağla”yı bir kez daha seçin ve kuruluş adını girin: dev.azure.com/ sonrasındaki kısım."
@@ -46,24 +46,33 @@
   },
   "slack": {
     "role": "Slack çalışma alanının sahibi veya yöneticisi olmanız gerekir: her üyenin iki adımlı doğrulama durumunu yalnızca onların belirteci gösterir.",
-    "create": "Create New App > From a manifest'i seçin ve çalışma alanınızı seçin.",
-    "manifest": "Bu manifesti yapıştırıp Create'i seçin. HTTPS'te bu Open Compliance'ın yönlendirme adresi içinde hazırdır.",
-    "credentials": "Slack yalnızca HTTPS adrese geri gönderir. Bu adres HTTPS ise Basic Information > App Credentials'tan Client ID ve Client Secret'ı kopyalayın. Değilse Install App > Install to Workspace'i seçip User OAuth Token'ı (xoxp-…) kopyalayın.",
-    "teamId": "Team ID: Slack'i tarayıcıda açın. app.slack.com/client/T…/ adresinde T ile başlayan kısımdır (Enterprise kuruluşunda E).",
-    "connect": "“Slack bağlantısını kur”u seçin, Team ID ile 4. adımdaki değerleri girip kaydedin. İstemci kimliğiyle bağlandıysanız “Slack bağlantısını kur”u tekrar seçip kurulumu onaylayın."
+    "create": "Create New App > From a manifest’i seçin.",
+    "manifest": "Tek bir çalışma alanı için bu manifesti yapıştırın. HTTPS kullanıyorsanız yönlendirme adresiniz zaten eklenmiştir. Enterprise kuruluşunun tamamı için kurulum kılavuzundaki Enterprise manifestini kullanın. Çalışma alanınızı seçip Next’e basın, ayarları kontrol edip Create’i seçin.",
+    "credentials": "HTTPS üzerinden OAuth için Basic Information > App Credentials bölümünden Client ID ve Client Secret değerlerini kopyalayın. Herhangi bir adreste belirteç kullanmak için OAuth & Permissions > Install to Workspace’i seçin, onaylayın ve OAuth Tokens altındaki User OAuth Token’ı (xoxp-…) kopyalayın. Enterprise kurulumunu kuruluş sahibi veya yöneticisi tüm kuruluş için yapmalıdır.",
+    "teamId": "Team ID için tarayıcıda app.slack.com/client/T…/ adresindeki T ile başlayan çalışma alanı kimliğini kopyalayın. Yalnızca kuruluş genelindeki Enterprise kurulumunda E ile başlayan kuruluş kimliğini kullanın ve users:read ile users:read.email kapsamlarına admin.users:read kapsamını ekleyin.",
+    "connect": "“Slack bağlantısını kur”u seçin, Team ID ile 4. adımdaki bilgileri girip kaydedin. Yeniden “Slack bağlantısını kur”u seçin. Yalnızca kuruluş genelinde kurulum yapıyorsanız “Enterprise kuruluşu”nu işaretleyin. “Slack ile devam et”i seçin. OAuth kullanıyorsanız kurulumu onaylayıp Finish connecting Slack’i seçin."
   },
   "notion": {
-    "owner": "Entegrasyon oluşturmak için Notion'da Workspace Owner olmanız gerekir.",
-    "create": "New integration'ı seçin: çalışma alanınız, Open Compliance adı ve Internal türü.",
-    "capabilities": "Capabilities altında kaldırabildiğiniz her içerik yetkisini kaldırın ve Read user information including email addresses'i seçin. Kaydedin, sonra Internal Integration Secret'ı kopyalayın. Hiçbir sayfanın paylaşılması gerekmez.",
-    "connect": "“Notion bağlantısını kur”u seçin, Notion çalışma alanı adını ve gizli anahtarı girip kaydedin. Sonra testin Ayarlar'ında İzin verilen e-posta alan adlarını belirleyin."
+    "owner": "Free ve Plus planlarında yalnızca çalışma alanı sahipleri dahili bağlantı oluşturabilir. Business ve Enterprise planlarında çalışma alanı sahipleri üyelere veya gruplara da bu yetkiyi verebilir.",
+    "create": "Notion’da ilgili çalışma alanına geçin. Geliştirici portalında Developer connections > New connection yolunu izleyin. Bağlantıya Open Compliance adını verin. Authentication method bölümünde API token seçeneğini seçip Create connection düğmesine basın.",
+    "capabilities": "Configuration sekmesinde kaldırabildiğiniz tüm içerik izinlerini kaldırın ve User information with email addresses seçeneğini seçin. Ayarları kaydedip API belirtecini kopyalayın. Sayfa paylaşmanız gerekmez.",
+    "connect": "Notion bağlantısını kur düğmesine basın. Notion çalışma alanı adını girin ve API belirtecini Entegrasyon belirteci alanına yapıştırın. Kaydet ve bağlan düğmesine basın. Ardından testin Ayarlar bölümünde İzin verilen e-posta alan adları listesini belirleyin."
   },
   "zendesk": {
-    "admin": "Zendesk'te Admin rolüne sahip olmanız gerekir: diğer üyelerin iki adımlı doğrulama durumunu yalnızca yöneticinin belirteci gösterir.",
-    "subdomain": "Alt alan adı: Zendesk adresinizin ilk kısmı; https://example.zendesk.com için example.",
-    "turnOn": "Admin Center > Apps and integrations > APIs > Zendesk API'de Token access'i açın.",
-    "token": "Add API token'ı seçip kopyalayın (bir kez gösterilir).",
-    "connect": "“Zendesk bağlantısını kur”u seçin, alt alan adını, yönetici e-postanızı ve belirteci girip kaydedin."
+    "admin": "Yöneticilerin ve temsilcilerin iki adımlı doğrulama durumunu okuyabilmek için Zendesk’e yönetici olarak giriş yapın.",
+    "subdomain": "Alt alan adı olarak Zendesk adresinizin ilk bölümünü kullanın. Örneğin northwind.zendesk.com için northwind girin.",
+    "turnOn": "Admin Center’da Apps and integrations → APIs → OAuth clients yolunu izleyin. Confidential türünde bir istemci ekleyin ve yalnızca users:read iznini verin. Yönlendirme adresi gerekmez.",
+    "guide": "Zendesk OAuth kılavuzu",
+    "token": "İstemciyi kaydedin. İstemci kimliğini ve yalnızca bir kez gösterilen gizli anahtarı kopyalayın.",
+    "connect": "“Zendesk bağlantısını kur”a tıklayıp OAuth’u seçin. Alt alan adını, istemci kimliğini ve gizli anahtarı girip “Kaydet ve bağlan”ı seçin.",
+    "legacy": "Mevcut bir API belirtecini yönetici e-postasıyla da kullanabilirsiniz. Zendesk 27 Ekim 2026’da yeni belirteç oluşturmayı durdurdu. Etkin belirteçler 30 Nisan 2027’de devre dışı kalacak. 30 gün kullanılmayan belirteçler daha önce devre dışı kalabilir."
+  },
+  "posthog": {
+    "role": "Seçtiğiniz projeye ve gizlilik ayarlarına erişebilen bir kuruluş yöneticisi veya sahibi hesabı kullanın. Varsayılan proje erişimini ayarlamak ve bulutta doğrulanmış bir alan adı için tek oturum açmayı zorunlu tutmak üzere Boost, Scale veya Enterprise gerekir. Planınızın iki faktörlü kimlik doğrulamayı zorunlu tutmaya da izin verdiğini kontrol edin.",
+    "create": "PostHog hesap ayarlarında Personal API keys bölümünü açın, Create a personal API Key seçeneğini seçin ve bir ad girin.",
+    "permissions": "Erişimi projenin bağlı olduğu kuruluşla sınırlayın. Yalnızca organization:read, organization_member:read, project:read ve access_control:read izinlerini seçin. Anahtarı hemen kopyalayın.",
+    "ids": "Kuruluş ayarlarından kuruluş UUID’sini, proje ayarlarından sayısal proje kimliğini kopyalayın.",
+    "connect": "PostHog bağlantısını başlatın. ABD bulutu için adresi boş bırakın. AB bulutu için https://eu.posthog.com, kendi sunucunuz için herkese açık HTTPS adresini girin. İki kimliği ve anahtarı girip kaydedin."
   },
   "anthropic": {
     "role": "Claude Console kuruluşunuzda yönetici olarak oturum açın. Bireysel hesaplarda yönetici API anahtarı oluşturulamaz.",
@@ -79,6 +88,20 @@
     "slug": "General sayfasından aynı kuruluşun org- ile başlayan kimliğini kopyalayın.",
     "connect": "OpenAI bağlantı formuna kuruluş kimliğini ve yönetici anahtarını girip kaydedin. Test ayarlarında ayrılan çalışanlar için ek süreyi, anahtar yaşı sınırını ve en fazla kaç kuruluş sahibi olabileceğini belirleyin."
   },
+  "clerk": {
+    "role": "Clerk Dashboard’da uygulamayı ve ortamı seçin. Owner rolünü veya Business planında Admin rolünü kullanın. Bu test yalnızca Clerk kuruluşlarında org:admin rolüne sahip kullanıcıları kapsar.",
+    "create": "Configure → API keys bölümünü açın. Open Compliance için bir gizli anahtar ekleyin ve görüntülendiğinde kopyalayın.",
+    "permissions": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir.",
+    "instance": "Sunucunuzda GET /v1/instance yanıtının id alanından ins_ ile başlayan örnek kimliğini kopyalayın.",
+    "connect": "Clerk’i bağla seçeneğini seçin, örnek kimliğini ve gizli anahtarı girin, ardından kaydedip testi çalıştırın."
+  },
+  "kubernetes": {
+    "role": "Küme yöneticisinden yönettiğiniz bir ad alanında bu bağlantıya özel bir ServiceAccount oluşturmasını isteyin.",
+    "create": "Yerleşik view rolünü tüm ad alanlarında geçerli olacak şekilde bir ClusterRoleBinding ile atayın. Bağlayıcı ad alanlarını, podları ve NetworkPolicy nesnelerini listeler.",
+    "permissions": "cluster-admin bağlamaları için rbac.authorization.k8s.io grubundaki clusterrolebindings kaynağına yalnızca list izni veren ek bir ClusterRole atayın. Secret erişimi gerekmez.",
+    "slug": "Güvenilir kubeconfig dosyasındaki küme kaydından HTTPS sunucu adresini ve PEM biçimindeki CA sertifikasını alın. Gömülü certificate-authority-data değerini Base64 kodundan çözün.",
+    "connect": "Hesap için kubectl -n AD_ALANI create token HESAP_ADI komutunu çalıştırın. Kubernetes bağlantısını açıp sunucu adresini, CA sertifikasını ve belirteci girin. Belirteci süresi dolmadan yenileyin."
+  },
   "sentry": {
     "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",
     "create": "Sentry'de sol üstteki kuruluş menüsünden Settings'i seçerek Organization Settings sayfasını açın. Account Settings'e girmeyin. Yan panelde Custom Integrations > Create New Integration yolunu izleyin ve Internal Integration seçeneğinin yanındaki Get started düğmesine tıklayın.",
@@ -88,9 +111,9 @@
   },
   "pagerduty": {
     "role": "API anahtarı oluşturmak için PagerDuty'de Admin veya Account Owner rolüne sahip olmanız gerekir.",
-    "plan": "Denetim kaydı kontrolü Business veya Enterprise planı, olay sonrası incelemeler Professional ve üstünü ister. Diğer planlarda bu kontroller yetersiz kanıt okur.",
-    "create": "PagerDuty'de Integrations > API Access Keys > Create New API Key'i açın.",
-    "key": "Read-only API Key'i işaretleyin, adını Open Compliance koyun ve anahtarı kopyalayın (bir kez gösterilir). Bunun yerine kapsamlı bir OAuth uygulaması için kılavuzu izleyin.",
+    "plan": "Denetim kayıtları için Business, Enterprise for Incident Management veya eski Digital Operations planı gerekir. Olay sonrası incelemeler Professional, Business ve Enterprise for Incident Management ile PD Reliability Platform planlarında sunulur. Planınıza dahil olmayan özelliklerin kontrollerinde “Yetersiz kanıt” görünür.",
+    "create": "PagerDuty’de Integrations > Developer Tools > API Access Keys yolunu izleyip Create New API Key seçeneğini seçin.",
+    "key": "Description alanına Open Compliance yazın, Read-only API Key kutusunu işaretleyip Create Key düğmesine tıklayın. Pencereyi kapatmadan önce anahtarı kopyalayın. Bunun yerine Scoped OAuth uygulaması kullanacaksanız kılavuzu izleyin.",
     "connect": "“PagerDuty bağlantısını kur”u seçin. Bölge us'tir; PagerDuty adresiniz .eu.pagerduty.com ile bitiyorsa eu. Anahtarı yapıştırıp kaydedin."
   },
   "datadog": {
@@ -103,7 +126,7 @@
     "connect": "“Datadog bağlantısını kur” seçeneğine tıklayın. Site alanına https:// ve app. ön eklerini eklemeden datadoghq.com, datadoghq.eu veya us5.datadoghq.com gibi bir site değeri girin. İki anahtarı da yapıştırıp “Kaydet ve bağlan” seçeneğine tıklayın."
   },
   "linear": {
-    "create": "Kişisel API anahtarı için Linear'da Settings > Account > Security & Access bölümünü açın. Personal API keys altında New API key'i seçip anahtara Open Compliance adını verin. Gerekirse bir yöneticiden Settings > Administration > API > Member API keys seçeneğini etkinleştirmesini isteyin.",
+    "create": "Kişisel API anahtarı için Linear'da Settings > Account > Security & access (kendi hesabınızın ayarları, ayar listesinin en altında; çalışma alanının Administration bölümü değil) bölümünü açın. Personal API keys altında New API key'i seçip anahtara Open Compliance adını verin. Gerekirse bir yöneticiden Settings > Administration > API > Member API keys seçeneğini etkinleştirmesini isteyin.",
     "scope": "Yalnızca Read iznini verin. Anahtarın erişimini belirli takımlarla sınırlarsanız testlerin gerektirdiği tüm takımları seçin. Anahtarı oluşturup kopyalayın. Anahtar sizin yetkilerinizle çalışır. Hesabınız askıya alınırsa veya kaldırılırsa çalışmaz.",
     "oauth": "Kişisel anahtar yerine OAuth uygulaması kullanmak için çalışma alanı yöneticisinden Settings > Administration > API bölümünde bir OAuth uygulaması oluşturup Client credentials seçeneğini etkinleştirmesini isteyin. Open Compliance yalnızca read kapsamını ister.",
     "connect": "“Linear bağlantısını kur”u seçin. Kuruluş alanına adresinizde linear.app/ sonrasındaki ilk bölümü yazın. Anahtarı API anahtarı alanına yapıştırıp OAuth alanlarını boş bırakın veya OAuth istemci kimliği ile gizli anahtarını girip API anahtarı alanını boş bırakın. “Kaydet ve bağlan”ı seçin.",
@@ -111,7 +134,7 @@
   },
   "confluence": {
     "site": "Site: Confluence adresinizin ilk kısmı; https://example.atlassian.net için example.",
-    "token": "Her alanı görebilen ayrı bir Atlassian hesabıyla giriş yapın ve Create API token'ı (kapsamsız, klasik olan) seçin. Kopyalayın.",
-    "connect": "“Confluence bağlantısını kur”u seçin, siteyi, hesabın e-postasını ve belirteci girip kaydedin."
+    "token": "Confluence sitesine erişebilen ve tüm alanları görebilen ayrı bir Atlassian hesabıyla oturum açın. Kapsamsız belirteç için Create API token seçeneğini seçin. Belirtece ad verin, son kullanma tarihini belirleyin ve Create düğmesine tıklayın. Belirteci daha sonra görüntüleyemeyeceğiniz için hemen Copy to clipboard ile kopyalayın.",
+    "connect": "“Confluence bağlantısını kur”u seçin. Siteyi, hesabın e-posta adresini ve API belirtecini girip “Kaydet ve bağlan”ı seçin."
   }
 }

@@ -405,7 +405,8 @@ function decodeCheckCursor(value: unknown): CheckCursor {
   if (!isRecord(value) || !isTimestamp(value.checkedAt) || typeof value.id !== "string" || value.id.length === 0) {
     throw new Error("Invalid check page cursor");
   }
-  return { checkedAt: value.checkedAt, id: value.id };
+  if (value.status !== undefined && !isCheckStatus(value.status)) throw new Error("Invalid check cursor result");
+  return { checkedAt: value.checkedAt, id: value.id, status: value.status };
 }
 
 export function decodeCheckPage(value: unknown): CheckPage {
@@ -414,8 +415,17 @@ export function decodeCheckPage(value: unknown): CheckPage {
   }
 
   const access = decodeOptionalAccess(value.access);
+  const resultCounts: Record<string, number> = {};
+  if (value.resultCounts !== undefined) {
+    if (!isRecord(value.resultCounts)) throw new Error("Invalid check result counts");
+    for (const [status, count] of Object.entries(value.resultCounts)) {
+      if (!isCheckStatus(status) || !isNonNegativeSafeInteger(count)) throw new Error("Invalid check result count");
+      resultCounts[status] = count;
+    }
+  }
 
   return {
+    ...(value.resultCounts !== undefined ? { resultCounts } : {}),
     checks: value.checks.map(decodeCheckSummary),
     nextCursor: value.nextCursor === null ? null : decodeCheckCursor(value.nextCursor),
     ...(access !== undefined ? { access } : {}),
@@ -453,6 +463,7 @@ export async function loadOverview(signal?: AbortSignal): Promise<Overview> {
 }
 
 export type CheckPageRequest = {
+  groupByResult?: boolean;
   cursor?: CheckCursor | null;
   search?: string;
   results?: readonly CheckSummary["status"][];
@@ -462,17 +473,19 @@ export type CheckPageRequest = {
   current?: boolean;
 };
 
-/** One page of check summaries, newest first, from the cursor of the page before it. */
+/** One page of check summaries, newest first within each optional group, from the cursor of the page before it. */
 export async function loadCheckPage(request: CheckPageRequest, signal?: AbortSignal): Promise<CheckPage> {
   const params = new URLSearchParams();
   if (request.search) params.set("search", request.search);
   if (request.results?.length) params.set("result", request.results.join(","));
   if (request.providers?.length) params.set("provider", request.providers.join(","));
   if (request.repository) params.set("repository", request.repository);
+  if (request.groupByResult) params.set("groupByResult", "true");
   if (request.current) params.set("current", "true");
   if (request.cursor) {
     params.set("afterCheckedAt", request.cursor.checkedAt);
     params.set("afterId", request.cursor.id);
+    if (request.cursor.status) params.set("afterResult", request.cursor.status);
   }
   const query = params.size > 0 ? `?${params}` : "";
   const response = await fetch(`/api/check-summaries${query}`, { signal, cache: "no-store" });

@@ -1,10 +1,11 @@
-import type { Check, CheckCursor, CheckSummary, Overview, WorkspaceAccess } from "../api";
+import type { Check, CheckCursor, CheckPage, CheckSummary, Overview, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
 import type { RetentionBlocker } from "../evidence-retention/types";
 
 /** One page of Evidence and the check opened beside it. */
 export type Evidence = {
   checks: CheckSummary[];
+  resultCounts?: CheckPage["resultCounts"];
   nextCursor: CheckCursor | null;
   /** Identifies the cursor and filters this page was read for. */
   pageKey: string;
@@ -97,7 +98,10 @@ export type WorkspaceView =
   | "oci"
   | "anthropic"
   | "openai"
+  | "clerk"
+  | "kubernetes"
   | "sentry"
+  | "posthog"
   | "notion"
   | "confluence"
   | "zendesk"

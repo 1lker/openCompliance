@@ -7007,6 +7007,74 @@
       ]
     },
     {
+      "rule": "clerk.admin-mfa",
+      "source": {
+        "file": "tests-clerk.json",
+        "test": "clerk-admin-mfa"
+      },
+      "review": "Clerk reports two_factor_enabled for each user holding org:admin in at least one organization. This covers MFA enrollment for these administrators only.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "cloudflare-account-2fa-enforced",
       "source": {
         "file": "tests-cloudflare.json",
@@ -15603,6 +15671,181 @@
       ]
     },
     {
+      "rule": "kubernetes.cluster-admin-bindings",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "kubernetes-cluster-admin-bindings"
+      },
+      "review": "Identifies cluster-wide bindings to the unrestricted cluster-admin role.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "kubernetes.network-policies",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "kubernetes-network-policies"
+      },
+      "review": "Tests for a policy object in each namespace. Policy selection, allowed traffic and CNI enforcement require separate review.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "kubernetes.pod-security",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "kubernetes-pod-security"
+      },
+      "review": "Checks explicit namespace enforcement labels against the baseline and restricted profiles, without asserting the admission plugin is active.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.9"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "kubernetes.privileged-pods",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "kubernetes-privileged-pods"
+      },
+      "review": "Detects privileged mode in regular, init and ephemeral containers. This measures elevated workload privileges, not administrator account hygiene.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "kubernetes.secrets-encryption",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "kubernetes-secrets-encryption"
+      },
+      "review": "Records the encryption evidence gap for Secrets at rest. The resource API alone cannot establish the storage state.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.22",
+            "5.2.1.20"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "linear.access-request-approvals",
       "source": {
         "file": "tests-linear.json",
@@ -19420,6 +19663,334 @@
           "requirements": [
             "RTS-1774-ART-10",
             "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "posthog.default-access",
+      "source": {
+        "file": "docs/connector-setup.md#posthog-setup",
+        "test": "posthog-default-access"
+      },
+      "review": "PostHog evidence for project access requires an explicit grant. Reads project_access_level from access_control_defaults. Individual and role overrides are outside this check.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.15"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "posthog.discard-ips",
+      "source": {
+        "file": "docs/connector-setup.md#posthog-setup",
+        "test": "posthog-discard-ips"
+      },
+      "review": "PostHog evidence for project discards client IP addresses. Reads anonymize_ips on the selected project.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.34"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-5",
+            "ART-25"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "posthog.domain-sso",
+      "source": {
+        "file": "docs/connector-setup.md#posthog-setup",
+        "test": "posthog-domain-sso"
+      },
+      "review": "PostHog evidence for verified domains require single sign-on. Reads is_verified and sso_enforcement for each domain. Self-hosted enforcement is outside this API.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.14"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "posthog.event-retention",
+      "source": {
+        "file": "docs/connector-setup.md#posthog-setup",
+        "test": "posthog-event-retention"
+      },
+      "review": "PostHog evidence for project has a finite event query window. Reads retention_months from events_retention after verifying project ownership. This does not establish deletion.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.34"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-5",
+            "ART-25"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "posthog.privileged-two-factor",
+      "source": {
+        "file": "docs/connector-setup.md#posthog-setup",
+        "test": "posthog-privileged-two-factor"
+      },
+      "review": "PostHog evidence for privileged accounts use two-factor authentication. Reads organization membership IDs, levels and is_2fa_enabled.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "posthog.recording-disabled",
+      "source": {
+        "file": "docs/connector-setup.md#posthog-setup",
+        "test": "posthog-recording-disabled"
+      },
+      "review": "PostHog evidence for session recording is disabled. Reads session_recording_opt_in. This checks the project switch only, not individual consent or SDK behavior.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.34"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-5",
+            "ART-25"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "posthog.require-two-factor",
+      "source": {
+        "file": "docs/connector-setup.md#posthog-setup",
+        "test": "posthog-require-two-factor"
+      },
+      "review": "PostHog evidence for organization requires two-factor authentication. Reads enforce_2fa.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "posthog.restrict-invitations",
+      "source": {
+        "file": "docs/connector-setup.md#posthog-setup",
+        "test": "posthog-restrict-invitations"
+      },
+      "review": "PostHog evidence for only administrators and owners can invite members. Reads members_can_invite.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
           ]
         }
       ]

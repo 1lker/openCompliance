@@ -1,4 +1,6 @@
 import { connectorCount, connectorText } from "../connectors/connectorText";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -10,7 +12,7 @@ import { DateText } from "../ui/DateText";
 import { Facts, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
 import type { EntraCatalogState } from "./useEntraConnection";
@@ -124,18 +126,17 @@ export default function EntraResultRegion({
   const running = connection.lastRun?.running ?? false;
   const rows = buildTestRows(connection, catalogEntries);
 
+  // Why the result is short of decided, under the test's title (one chip in the result column).
+  const reasonLine = (row: TestRow) => (
+    row.outcome && row.outcome.coverageReasons.length > 0
+      ? <Text type="supporting" color="secondary">{reasonText(row.outcome.coverageReasons, row.outcome.unsetSettings)}</Text>
+      : null
+  );
+
   const resultCell = (row: TestRow) => (
-    row.outcome ? (
-      <TightStack>
-        <CheckResultBadge result={row.outcome.result} />
-        <CoverageText
-          coverage={row.outcome.coverage}
-          detail={row.outcome.coverageReasons.length > 0
-            ? reasonText(row.outcome.coverageReasons, row.outcome.unsetSettings)
-            : undefined}
-        />
-      </TightStack>
-    ) : <CheckResultBadge result="not_run" />
+    row.outcome
+      ? <TestResultCell result={row.outcome.result} coverage={row.outcome.coverage} />
+      : <CheckResultBadge result="not_run" />
   );
 
   const checkedTime = (row: TestRow) => (
@@ -148,10 +149,7 @@ export default function EntraResultRegion({
 
   const checkedCell = (row: TestRow) => (
     row.outcome ? (
-      <TightStack>
-        <DateText value={row.outcome.checkedAt} withTime />
-        {row.outcome.checkId && <ActionLink isFlush href={evidenceHref(row.outcome.checkId)} label={t("providers.common.openCheck2")} />}
-      </TightStack>
+      (row.outcome.checkId ? <TextLink href={evidenceHref(row.outcome.checkId)}><DateText value={row.outcome.checkedAt} withTime /><VisuallyHidden>{` · ${t("providers.common.openCheck2")}`}</VisuallyHidden></TextLink> : <DateText value={row.outcome.checkedAt} withTime />)
     ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
 
@@ -164,6 +162,7 @@ export default function EntraResultRegion({
       return (
         <TightStack>
           <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+          {reasonLine(row)}
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
@@ -179,7 +178,12 @@ export default function EntraResultRegion({
       key: "test",
       header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
+      renderCell: (row) => (
+        <TightStack>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+          {reasonLine(row)}
+        </TightStack>
+      ),
     },
     { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
     { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },

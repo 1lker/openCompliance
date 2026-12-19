@@ -11,7 +11,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
@@ -332,6 +334,7 @@ function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null 
 export default function AwsConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "aws");
   const { t } = useTranslation("evidence-connectors");
   const toast = useActionToast();
   const headingId = useId();
@@ -349,6 +352,7 @@ export default function AwsConnection({ access }: {
     queryFn: ({ signal }) => loadAwsConnection(access, signal),
     refetchInterval: (current) => awsRunRefetchInterval(current.state.data),
   });
+  const credentials = useCredentialChange(access, "aws", Boolean(query.data?.configured && !query.data.disconnected));
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
@@ -549,11 +553,12 @@ export default function AwsConnection({ access }: {
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{ label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection, onClick: openDisconnect }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -619,6 +624,8 @@ export default function AwsConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="aws" access={access} onReplacementClose={credentials.close} />}
+      {removal.dialog}
       <OverlayPresence value={scheduleOpen}>
         <ScheduleDialog
           enabled={scheduleOn}

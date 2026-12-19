@@ -93,6 +93,13 @@ const CREDENTIAL_CHOICES: Partial<Record<ConnectorProvider, CredentialOverlays>>
       { overlay: "microsoft-defender-endpoint-certificate", get credentials() { return connectorText("connectors.clientCertificate"); } },
     ],
   },
+  zendesk: {
+    pick: "one",
+    overlays: [
+      { overlay: "zendesk-oauth", get credentials() { return connectorText("connectors.oauthAppClientSecret"); } },
+      { overlay: "zendesk", get credentials() { return connectorText("connectors.apiToken"); } },
+    ],
+  },
   pagerduty: {
     pick: "one",
     overlays: [

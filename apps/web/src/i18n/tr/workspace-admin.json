@@ -863,6 +863,21 @@
     "unreachable": "{{label}} hizmetine ulaşılamadı",
     "unreachableHint": "Hiçbir şey okunmadı. Bu sunucunun {{label}} hizmetine ulaşabildiğini doğrulayıp yeniden çalıştırın.",
     "notionUnset": "Ayarlanana kadar üyeler kararsız kalır ve test yetersiz kanıt kaydeder.",
+    "posthogRule0": "Yetkili hesaplarda iki faktörlü kimlik doğrulama",
+    "posthogRule1": "Kuruluşta iki faktörlü kimlik doğrulama zorunluluğu",
+    "posthogRule2": "Davet yetkisinin yöneticiler ve kuruluş sahipleriyle sınırlandırılması",
+    "posthogRule3": "Doğrulanmış alan adlarında tek oturum açma zorunluluğu",
+    "posthogRule4": "Projede istemci IP adreslerinin silinmesi",
+    "posthogRule5": "Projede oturum kaydının kapalı olması",
+    "posthogRule6": "Proje olaylarının sorgulanabileceği sürenin sınırlanması",
+    "posthogRule7": "Projeye erişim için açıkça izin verilmesi",
+    "posthogAccess": "Varsayılan proje erişimini okur.",
+    "posthogSetup": "Kuruluşu, üyelerini ve projeyi okuma izni olan bir kişisel API anahtarı oluşturun.",
+    "posthogRefused": "Anahtarın okuma izinlerini ve seçilen kuruluş ile projeye erişimini kontrol edin.",
+    "posthogRequired": "Kuruluş erişimini ve proje gizlilik ayarlarını incelemek için PostHog bağlantısını kurun.",
+    "posthogOrg": "Güvenlik ilkelerini ve kimlik doğrulama alan adlarını okur.",
+    "posthogMembers": "Üye rollerini ve iki faktörlü kimlik doğrulama durumunu okur.",
+    "posthogProject": "IP adresi, oturum kaydı ve veri saklama ayarlarını okur.",
     "ociMfa": "OCI IAM kullanıcıları için çok faktörlü kimlik doğrulama",
     "ociAge": "OCI API anahtarlarının yaşı",
     "ociBuckets": "OCI özel depolama alanları",
@@ -898,6 +913,24 @@
     "openaiAge": "En yüksek anahtar yaşı (gün)",
     "openaiCount": "En fazla kuruluş sahibi sayısı",
     "openaiGrace": "İşten ayrılma sonrası ek süre (gün)",
+    "clerkRule": "Clerk kuruluş yöneticileri için çok faktörlü kimlik doğrulama",
+    "clerkSetup": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir.",
+    "clerkInstance": "Örnek kimliği",
+    "clerkAdmins": "Kuruluş yöneticileri",
+    "clerkEmpty": "org:admin rolüne sahip kullanıcı bulunamadı.",
+    "clerkRefused": "Örnek kimliğini ve gizli anahtarı kontrol edip testi yeniden çalıştırın.",
+    "clerkRequired": "Kuruluş yöneticilerinin çok faktörlü kimlik doğrulama durumunu kontrol etmek için bir Clerk örneği bağlayın.",
+    "kubernetesCluster": "Küme",
+    "kubernetesBindings": "Cluster-admin rol bağlamaları",
+    "kubernetesPolicies": "Her ad alanında ağ ilkesi",
+    "kubernetesPods": "Ayrıcalıklı kapsayıcılar",
+    "kubernetesLabels": "Pod Security uygulama etiketleri",
+    "kubernetesSecrets": "Depolanan Secret verilerinin şifrelenmesi",
+    "kubernetesSetup": "view rolüne ve ClusterRoleBinding nesnelerini listeleme iznine sahip özel bir ServiceAccount kullanın.",
+    "kubernetesRefused": "İlgili kaynakları listeleme izinlerini kontrol edin.",
+    "kubernetesRequired": "Kubernetes kanıtlarını toplamak için bir küme bağlayın.",
+    "kubernetesUnknown": "API, depolama şifrelemesini doğrulayamaz. Secret nesneleri okunmaz.",
+    "kubernetesCount": "{{total}} kaynak incelendi, {{number}} kaynak işaretlendi",
     "sentryRule": "Sentry üyelerinde iki adımlı doğrulama",
     "sentrySetup": "Sentry'de yalnızca Member: Read izniyle bir dahili entegrasyon oluşturun. Belirteci yalnızca üyeleri listeler; yazma veya yönetici izni vermeyin.",
     "sentryRefused": "Belirteç member:read kapsamına sahip olana kadar iki adımlı doğrulama testi yetersiz kanıt kaydeder.",
@@ -911,9 +944,12 @@
     "confluenceRefused": "Hesap alanları ve izinlerini görebilene kadar anonim erişim testi yetersiz kanıt kaydeder.",
     "confluenceRequired": "Bir yönetici API belirteciyle bir Confluence Cloud sitesi bağlayana kadar anonim erişim denetimi çalışamaz.",
     "zendeskRule": "Zendesk ekip üyelerinde iki adımlı doğrulama",
-    "zendeskSetup": "Yönetim Merkezi'nde bir yönetici için API belirteci oluşturun. Zendesk ekip üyelerinin iki adımlı doğrulama durumunu yalnızca yöneticilere gösterir; bağlayıcı yalnızca yöneticileri ve temsilcileri okur.",
-    "zendeskRefused": "Belirteç bir yöneticiye ait olana kadar iki adımlı doğrulama testi yetersiz kanıt kaydeder.",
-    "zendeskRequired": "Bir yönetici, bir yöneticinin API belirteciyle bir Zendesk hesabı bağlayana kadar ekip üyelerinin iki adımlı doğrulama denetimi çalışamaz.",
+    "zendeskSetup": "Bir yöneticinin oluşturduğu, yalnızca users:read izni olan gizli OAuth istemcisini veya mevcut bir yönetici API belirtecini kullanın.",
+    "zendeskRefused": "Ekip üyelerinin iki adımlı doğrulama durumunu okumak için yönetici yetkisi gerekir.",
+    "zendeskRequired": "Ekip üyelerinin iki adımlı doğrulama durumunu denetlemek için Zendesk’e OAuth veya mevcut bir yönetici API belirteciyle bağlanın.",
+    "zendeskAccess": "Bağlayıcı, users:read izniyle veya mevcut bir yönetici API belirteciyle yöneticileri ve temsilcileri okur.",
+    "zendeskUnreadable": "Zendesk kimlik bilgileri dosyası okunamadı",
+    "zendeskRetry": "OAuth istemcisinin gizli anahtarını ve users:read iznini ya da mevcut yönetici API belirtecini kontrol edin. Gizli anahtarı veya belirteci değiştirmek için bağlantı bilgilerini güncelleyin.",
     "notSet": "Ayarlanmadı",
     "none": "Yok",
     "testSettings": "Test ayarları",
@@ -1089,6 +1125,12 @@
     "actions": "{{label}} bağlantı işlemleri",
     "scheduleHint": "Zamanlamayı kapatana kadar {{label}} verileri UTC saatine göre bu aralıklarla okunur.",
     "confirmDisconnect": "{{label}} bağlantısı kesilsin mi?",
+    "remove": "Bağlantıyı kaldır",
+    "confirmRemove": "{{label}} bağlantısı kaldırılsın mı?",
+    "removeHint": "Kayıtlı anahtarlar ve hesap bilgileri bu sunucudan silinir, testleri çalışmayı bırakır. Önceki tüm çalıştırmalar, kontroller ve makbuzlar okunabilir ve dışa aktarılabilir kalır. Testlerini yeniden çalıştırmak için yeniden bağlayın.",
+    "removed": "{{label}} bağlantısı kaldırıldı.",
+    "removeFailed": "{{label}} bağlantısı kaldırılamadı. Tekrar deneyin.",
+    "removeServerSet": "{{label}} sunucunun ortam ayarlarında kurulmuş, buradan kaldırılamaz.",
     "refreshFailed": "{{label}} verileri yenilenemedi",
     "testHint": "{{label}} testlerine ait kontrol bağlantıları ve katalog sonuçları yüklenemedi. Tekrar deneyin.",
     "reconnectHint": "Zamanlanmış çalıştırmalar durduruldu. Önceki sonuçlar korunuyor. Testleri tekrar çalıştırmak için {{label}} bağlantısını buradan veya <linkTo/> sayfasından yeniden kurun.",
@@ -1150,7 +1192,10 @@
       "grant_other": "{{number}} yetkinin tümü verildi",
       "role_one": "{{number}} rol verildi",
       "role_other": "{{number}} rolün tümü verildi"
-    }
+    },
+    "useDomain": "{{domain}} kullan",
+    "domainSet": "İzin verilen e-posta alan adları {{domain}} olarak ayarlandı. Üyeleri denetlemek için yeniden çalıştırın.",
+    "domainSetFailed": "İzin verilen e-posta alan adı ayarlanamadı"
   },
   "lifecycle": {
     "scope": {
@@ -1319,6 +1364,10 @@
     "openai": {
       "label": "Organization Administration: Read",
       "purpose": "Kullanıcıları, davetleri, projeleri ve etkin proje API anahtarlarının bilgilerini okur."
+    },
+    "clerk": {
+      "label": "Clerk örneğinin gizli anahtarı",
+      "purpose": "Örnek kimliğini, kuruluş üyeliklerini ve yöneticilerin çok faktörlü kimlik doğrulama durumunu okur. Clerk salt okunur bir örnek anahtarı sunmaz. Bağlayıcı yalnızca GET istekleri gönderir."
     },
     "fleet": {
       "label": "Observer",
@@ -1731,6 +1780,8 @@
         "connectors_working": "{{total}} bağlayıcıdan {{done}} tanesi çalışıyor"
       }
     },
+    "overdueOffboardingItems_one": "{{value}} gecikmiş işlem",
+    "overdueOffboardingItems_other": "{{value}} gecikmiş işlem",
     "overdueAcknowledgements": "{{value}} gecikmiş teyit"
   },
   "assistants": {

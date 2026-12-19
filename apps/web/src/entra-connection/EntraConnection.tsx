@@ -5,7 +5,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
@@ -116,6 +118,7 @@ export default function EntraConnection({ access }: {
   access: WorkspaceAccess;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const removal = useConnectionRemoval(access, "entra");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const {
@@ -143,6 +146,7 @@ export default function EntraConnection({ access }: {
     rejectScope,
   );
 
+  const credentials = useCredentialChange(access, "entra", viewState.kind === "ready" && viewState.connection.configured && !viewState.connection.disconnected);
   if (viewState.kind === "loading") return <WorkspacePending view="entra" />;
 
   if (viewState.kind === "unavailable") {
@@ -214,7 +218,7 @@ export default function EntraConnection({ access }: {
           { label: t("providers.common.disableSchedule"), isDisabled: savingSchedule, onClick: () => void submitSchedule(false, intervalHours) },
           { type: "divider" as const },
         ] : []),
-        ...connectionHeaderLinks,
+        ...credentials.items,
         { type: "divider" as const },
         ...(connection.disconnected
           ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: () => void reconnect() }]
@@ -225,12 +229,15 @@ export default function EntraConnection({ access }: {
               setConfirmingDisconnect(true);
             },
           }]),
+        ...removal.items(connection.disconnected),
       ]} />
     </>
   );
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="entra" access={access} onReplacementClose={credentials.close} />}
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

@@ -10,8 +10,8 @@
     "answered_other": "{{total}} answered follow-ups",
     "waiting_one": "{{total}} follow-up awaiting operator",
     "waiting_other": "{{total}} follow-ups awaiting operator",
-    "showing_one": "Showing {{total}} check, newest first",
-    "showing_other": "Showing {{total}} checks, newest first",
+    "showing_one": "Showing {{total}} check, newest first within each result",
+    "showing_other": "Showing {{total}} checks, newest first within each result",
     "unloaded_one": "One audit engagement could not be loaded",
     "unloaded_other": "{{total}} audit engagements could not be loaded",
     "updated_one": "The starter library has {{total}} new or updated evidence item for this control.",
@@ -250,13 +250,13 @@
     "uploadedLabel": "· Uploaded",
     "downloadVersionLabel": "Download {{fileName}}, version {{version}}",
     "checksPages": "Checks pages",
-    "newestChecks": "Newest checks",
-    "olderChecks": "Older checks",
+    "newestChecks": "First page",
+    "olderChecks": "Next page",
     "filterChecks": "Filter checks",
     "searchChecks": "Search checks",
     "noChecksOnThisPage": "No checks on this page",
     "noChecksMatch": "No checks match",
-    "theChecksChangedSinceThisPageWas": "The checks changed since this page was read; they start again on the newest page.",
+    "theChecksChangedSinceThisPageWas": "The checks have changed. Return to the first page to see the updated list.",
     "tryAnotherSearchOrClearTheActive": "Try another search or clear the active filters.",
     "clearFilters": "Clear filters",
     "result": "Result",
@@ -580,6 +580,8 @@
     "apiKeyApplicationKey": "API key, Application key",
     "organizationAPIToken": "Organization API token",
     "readOnlyToken": "Read-only token",
+    "zendeskMethod": "Sign-in method",
+    "zendeskOAuth": "OAuth",
     "apiToken": "API token",
     "privateKey": "Private key",
     "accessToken": "Access token",
@@ -740,6 +742,11 @@
     "ociSigningKey": "API signing key",
     "openAnthropic": "Open Anthropic",
     "anthropicResources": "Members, invitations, workspaces and API keys",
+    "openClerk": "Open Clerk",
+    "clerkResources": "Organization administrators and MFA",
+    "openKubernetes": "Open Kubernetes",
+    "kubernetes": "Kubernetes",
+    "kubernetesResources": "Cluster access, namespaces and pods",
     "openSentry": "Open Sentry",
     "openNotion": "Open Notion",
     "openConfluence": "Open Confluence",
@@ -759,10 +766,14 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "posthog": "PostHog",
+    "openPosthog": "Open PostHog",
+    "posthogResources": "Organization and project settings",
     "anthropic": "Anthropic",
     "openai": "OpenAI",
     "openaiResources": "Users, invitations and project API keys",
     "openOpenai": "Open OpenAI",
+    "clerk": "Clerk",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1217,7 +1228,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "Integrations > Directory > OAuth Application, grant type Client credentials"
+        "hint": "Under Integrations, open Directory if shown, then OAuth Application > Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Client secret",
@@ -1305,7 +1316,7 @@
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Account API token",
-        "hint": "Read-only, from Manage account > Account API tokens"
+        "hint": "Read-only, from Manage account > Settings > Account settings > Access management > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API address",
@@ -1345,7 +1356,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team ID",
-        "hint": "The number after team_id= in the team page's address. Empty checks every host"
+        "hint": "Fleet 4 team number. For Fleet 5, leave empty and limit the user’s access to the intended fleet."
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API token",
@@ -1360,8 +1371,8 @@
         "hint": "Of a service user with the Viewer role"
       },
       "TAILSCALE_TAILNET": {
-        "label": "Tailnet name",
-        "hint": "Such as example.com, from Settings > General"
+        "label": "Tailnet ID",
+        "hint": "Copy Tailnet ID from Settings > General in Tailscale"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth client ID",
@@ -1385,11 +1396,27 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "Of an API credential, from Settings > Integrations > API credentials"
+        "hint": "From the custom integration in Marketplace > Connected Integrations"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "Of an API credential with read access to Persons"
+        "hint": "API secret of the custom integration with Employees read access"
+      },
+      "POSTHOG_URL": {
+        "label": "PostHog address",
+        "hint": "Leave blank for US Cloud. Use https://eu.posthog.com for EU Cloud or your public HTTPS origin. Re-enter the key if you change the address."
+      },
+      "POSTHOG_ORGANIZATION": {
+        "label": "Organization UUID",
+        "hint": "The organization that owns the project"
+      },
+      "POSTHOG_PROJECT": {
+        "label": "Project ID",
+        "hint": "Numeric ID from project settings"
+      },
+      "POSTHOG_AUTH_TOKEN_FILE": {
+        "label": "Personal API key",
+        "hint": "Read access only for organization, organization members, project and access control"
       },
       "OCI_TENANCY": {
         "label": "Tenancy OCID",
@@ -1427,6 +1454,26 @@
         "label": "Admin key",
         "hint": "An API Platform organization admin key with read access only"
       },
+      "CLERK_INSTANCE_ID": {
+        "label": "Instance ID",
+        "hint": "The ID starting with ins_ returned by GET /v1/instance."
+      },
+      "CLERK_SECRET_KEY_FILE": {
+        "label": "Secret key",
+        "hint": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests."
+      },
+      "KUBERNETES_URL": {
+        "label": "API server",
+        "hint": "HTTPS address with a DNS name and optional port"
+      },
+      "KUBERNETES_CA_FILE": {
+        "label": "Cluster CA",
+        "hint": "PEM certificate for the API server"
+      },
+      "KUBERNETES_AUTH_TOKEN_FILE": {
+        "label": "ServiceAccount token",
+        "hint": "Bound to the view ClusterRole and the additional binding list rule"
+      },
       "SENTRY_URL": {
         "label": "Sentry address",
         "hint": "Leave empty for sentry.io; a self-hosted Sentry such as https://sentry.example.com"
@@ -1441,11 +1488,11 @@
       },
       "NOTION_NAME": {
         "label": "Notion workspace name",
-        "hint": "The name of the workspace the integration belongs to"
+        "hint": "The workspace where you created the internal connection"
       },
       "NOTION_TOKEN_FILE": {
         "label": "Integration token",
-        "hint": "The Internal Integration Secret of an integration that may read user information with email addresses"
+        "hint": "Copy the API token from Configuration after selecting User information with email addresses."
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
@@ -1463,13 +1510,21 @@
         "label": "Subdomain",
         "hint": "The first part of your zendesk.com address, such as example"
       },
+      "ZENDESK_CLIENT_ID": {
+        "label": "OAuth client ID",
+        "hint": "Identifier of the confidential OAuth client"
+      },
+      "ZENDESK_CLIENT_SECRET_FILE": {
+        "label": "OAuth client secret",
+        "hint": "Shown once when you save the client"
+      },
       "ZENDESK_EMAIL": {
         "label": "Admin email",
-        "hint": "Of the admin the API token belongs to"
+        "hint": "Email of the admin who owns the existing token"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API token",
-        "hint": "From Admin Center > Apps and integrations > APIs > Zendesk API"
+        "hint": "Use an existing token before April 30, 2027"
       },
       "GITHUB_APP_ID": {
         "label": "App ID",
@@ -1485,7 +1540,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Access token",
-        "hint": "From Settings > Access tokens, with read_api only"
+        "hint": "Use only read_api. For a group or project, go to Settings > Access tokens. For a personal token, choose Legacy token under Generate token"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organization ID",
@@ -1501,7 +1556,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Customer ID",
-        "hint": "Google Admin console > Account settings > Profile. Such as C01234567, not my_customer"
+        "hint": "Google Admin console > Account > Account settings > Profile. Such as C01234567, not my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth client ID",
@@ -1521,7 +1576,7 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "API client ID",
-        "hint": "From Settings > API roles and clients in Jamf Pro"
+        "hint": "In Jamf Pro, open Settings > System > API Roles and Clients > API Clients"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API client secret",
@@ -1549,7 +1604,7 @@
       },
       "JUMPCLOUD_REGION": {
         "label": "Region",
-        "hint": "us (default) or eu"
+        "hint": "us (default), eu or in"
       },
       "KANDJI_URL": {
         "label": "API address",
@@ -1673,7 +1728,7 @@
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Read-only API key",
-        "hint": "From Integrations > API Access Keys, read-only; or an OAuth app below"
+        "hint": "Use a read-only key from Integrations > Developer Tools > API Access Keys or the OAuth app below"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdomain",
@@ -1689,7 +1744,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "From the address you sign in at: qualysguard.qualys.com is US1, qualysguard.qualys.eu is EU1"
+        "hint": "Use the platform URL in your registration email. Enter US1 for qualysguard.qualys.com or EU1 for qualysguard.qualys.eu."
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Username",
@@ -1729,11 +1784,11 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "User OAuth token",
-        "hint": "From the app's Install App page; starts with xoxp-"
+        "hint": "OAuth & Permissions > OAuth Tokens. Use the user token starting with xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Account identifier",
-        "hint": "Such as myorg-myaccount, from your account menu > Account > View account details in Snowsight"
+        "hint": "In the Snowsight account selector, choose View account details and copy the identifier, such as myorg-myaccount"
       },
       "SNOWFLAKE_USER": {
         "label": "User",
@@ -1765,7 +1820,7 @@
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API client ID",
-        "hint": "From Global Settings > API Credentials Management in Sophos Central"
+        "hint": "In Sophos Fusion Admin, open Global Settings > Access Control > API Credentials"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "API client secret",
@@ -1777,11 +1832,11 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Scoped access token",
-        "hint": "Read-only, starts with sbp_, from Account Settings > Access Tokens"
+        "hint": "Read-only, starts with sbp_fc, from Account Settings > Access Tokens"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Access key",
-        "hint": "From Settings > My Account > API Keys in Tenable Vulnerability Management"
+        "hint": "In Tenable VM, open the user menu > My Profile > API Keys"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "Secret key",
@@ -2798,7 +2853,7 @@
       "theTestsCatalogCouldNotBeLoaded": "The tests catalog could not be loaded",
       "theTestsCatalogCouldNotBeRefreshed": "The tests catalog could not be refreshed",
       "thenRunAgain": ", then run again.",
-      "thenRunsAgain": ", then runs again.",
+      "thenRunsAgain": ". Then run the checks again.",
       "thisValueDoesNotFitTheSetting": "This value does not fit the setting.",
       "toRunChecksAgain": "to run checks again.",
       "toRunTheCheckAgain": "to run the check again.",
@@ -3960,6 +4015,7 @@
       "theConnectionCouldNotBeReadTryAgain": "The connection could not be read. Try again."
     },
     "googleWorkspace": {
+      "signInAndRun": "Sign in to Google and run",
       "aReadOnlyScopeWasNotGrantedOr": "Google refused a read. Check that every scope below is granted, that the Admin SDK, Cloud Identity, Chrome Policy and Chrome Management APIs are enabled in the Google Cloud project of the OAuth client, and that a super admin gave the consent. Then run again.",
       "googleApisAreNotEnabled": "Google APIs are not enabled",
       "enableTheseApisInProjectThenRunAgain": "Google refused the reads because these APIs are not enabled in Google Cloud project {{project}}, which holds the OAuth client. Enable each one, then run again.",
@@ -4830,9 +4886,9 @@
       "peopleEnrolments": "People & enrolments",
       "readOnlyGETEndpointsCalledOnTheRegional": "Read-only GET endpoints called on the regional KnowBe4 Reporting API (never the write-capable User Event API).",
       "replaceTheReadOnlyReportingAPIBearerToken": "Replace the read-only Reporting API Bearer token in",
-      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting API access requires KnowBe4 Platinum, Diamond, SAT Foundation, or SAT Advanced. Training completion stays insufficient evidence until Reporting API access is enabled.",
+      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting API access requires KnowBe4 Platinum, Diamond, SAT Foundations, or SAT Advanced. Training completion stays insufficient evidence until Reporting API access is enabled.",
       "scheduledRunsReadKnowBe4AtThisIntervalIn": "Scheduled runs read KnowBe4 at this interval, in UTC, until you turn the schedule off.",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Security awareness training completion checks cannot run until an administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundation, or SAT Advanced plan) with a read-only Reporting API Bearer token.",
+      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Security awareness training completion checks cannot run until an administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundations, or SAT Advanced plan) with a read-only Reporting API Bearer token.",
       "setBeforeDecidingTrainingCompletion": "Set {{v0}} before deciding training completion",
       "startDateNotReported": "Start date not reported",
       "started": "Started",

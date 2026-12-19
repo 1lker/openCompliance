@@ -86,12 +86,13 @@ export const devicesHrSetupSteps: SetupSteps = {
   qualys_vmdr: () => [
     { text: text("qualysVmdr.admin") },
     { text: text("qualysVmdr.user") },
-    { text: text("qualysVmdr.password") },
+    { text: text("qualysVmdr.password"), link: { href: "https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/qapi-user/users/user_registration.htm", label: text("qualysVmdr.registration") } },
     { text: text("qualysVmdr.connect") },
   ],
   tenable_vm: () => [
     { text: text("tenableVm.admin") },
     { text: text("tenableVm.user"), link: guide("narrowest-read-only-role-and-permissions", text("tenableVm.userLink")) },
+    { text: text("tenableVm.govCloud"), link: { href: "https://developer.tenable.com/reference/export-assets-v2", label: text("tenableVm.govCloudLink") } },
     { text: text("tenableVm.keys"), link: { href: "https://cloud.tenable.com", label: "cloud.tenable.com" } },
     { text: text("tenableVm.connect") },
   ],

@@ -114,6 +114,7 @@ pub enum TokenBehavior {
 }
 
 struct Inner {
+    expected_secret: Option<String>,
     token_behavior: TokenBehavior,
     graph_token_behavior: Option<TokenBehavior>,
     token_hits: usize,
@@ -148,6 +149,7 @@ impl Default for Inner {
         let recent_space_utc = format!("{}0", recent_dt.format("%Y-%m-%d %H:%M:%S%.6f"));
         let published_space_utc = format!("{}0", published_dt.format("%Y-%m-%d %H:%M:%S%.6f"));
         Self {
+            expected_secret: None,
             token_behavior: TokenBehavior::Accept,
             graph_token_behavior: None,
             token_hits: 0,
@@ -244,6 +246,10 @@ impl FakeDefender {
 
     pub fn remove(&self, path_and_query: &str) {
         self.inner.lock().unwrap().pages.remove(path_and_query);
+    }
+
+    pub fn accept_only(&self, value: &str) {
+        self.inner.lock().unwrap().expected_secret = Some(value.to_owned());
     }
 
     pub fn set_token_behavior(&self, behavior: TokenBehavior) {
@@ -842,8 +848,8 @@ async fn handle(
                     form.get("grant_type").map(String::as_str) == Some("client_credentials");
                 let scope_ok = requested_scope == DEFENDER_SCOPE || requested_scope == GRAPH_SCOPE;
                 let client_ok = form.get("client_id").map(String::as_str) == Some(CLIENT_ID);
-                let secret_ok =
-                    form.get("client_secret").map(String::as_str) == Some(CLIENT_SECRET);
+                let secret_ok = form.get("client_secret").map(String::as_str)
+                    == Some(inner.expected_secret.as_deref().unwrap_or(CLIENT_SECRET));
                 let assertion_ok = form.get("client_assertion_type").map(String::as_str)
                     == Some("urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
                     && form

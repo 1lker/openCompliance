@@ -46,6 +46,16 @@ pub fn legacy_accounts_setting_present() -> bool {
 }
 
 impl Config {
+    /// Request access using the fixed tenant and application from this connection.
+    pub async fn verify_credential(&self) -> bool {
+        let Ok(client) = schedule::client() else {
+            return false;
+        };
+        auth::token(&client, &self.tenant_id, &self.credentials)
+            .await
+            .is_ok_and(|token| !token.trim().is_empty())
+    }
+
     /// Legacy account object IDs from `OPEN_COMPLIANCE_ENTRA_ACCOUNTS`, if any valid GUIDs parsed.
     pub fn legacy_accounts(&self) -> Option<&[String]> {
         (!self.accounts.is_empty()).then_some(self.accounts.as_slice())

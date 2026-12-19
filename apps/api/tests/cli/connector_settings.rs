@@ -334,6 +334,103 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
         .await
         .unwrap()
     };
+    // Identity discovery is asynchronous. A slow answer must never attach to a
+    // later setup, a different workspace, or a disconnected account.
+    use open_compliance_connectors::account_identity::{claim, finish};
+    let provider = Provider::Datadog;
+    let loaded = chrono::Utc::now() + chrono::Duration::seconds(1);
+    let pending = claim(pool, "globex", provider, loaded)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        claim(pool, "acme", provider, loaded)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    // A completed run queues another lookup without making an upstream call from SQL.
+    sqlx::query("INSERT INTO datadog_runs(workspace_id,site,trigger,started_at,finished_at,outcome,complete,check_id,receipt)
+                 VALUES ('globex','datadoghq.com','scheduled',now(),now(),'passed',true,'identity-check','{}')")
+        .execute(pool)
+        .await
+        .unwrap();
+    assert!(
+        !finish(pool, "globex", provider, pending, Some("previous"))
+            .await
+            .unwrap()
+    );
+    let current = claim(pool, "globex", provider, loaded)
+        .await
+        .unwrap()
+        .unwrap();
+    use open_compliance_datadog::datadog::{self, test_support as dd};
+    let fake = dd::FakeDatadog::start().await;
+    let (_dir, api, app_key) = dd::key_files();
+    let config = datadog::Config::fixture("globex", fake.origin.clone(), api, app_key);
+    fake.set("/api/v2/current_user", vec![
+        dd::Page::ok(json!({"data":{"id":"not-an-organization"}})),
+        dd::Page::ok(json!({"data":{"relationships":{"org":{"data":{"type":"orgs","id":"org-northwind"}}}}})),
+    ]);
+    assert!(config.verified_account().await.is_none());
+    let verified = config.verified_account().await;
+    assert!(
+        finish(pool, "globex", provider, current, verified.as_deref())
+            .await
+            .unwrap()
+    );
+    let recorded: Option<String> = sqlx::query_scalar(
+        "SELECT account_id FROM connector_account_identities WHERE workspace_id='globex' AND provider='datadog'",
+    )
+    .fetch_one(pool).await.unwrap();
+    assert_eq!(recorded.as_deref(), Some("org-northwind"));
+    sqlx::query("SELECT request_connector_identity('globex','datadog',false)")
+        .execute(pool)
+        .await
+        .unwrap();
+    let newer = claim(pool, "globex", provider, loaded)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        finish(pool, "globex", provider, newer, Some("wrong-org"))
+            .await
+            .unwrap()
+    );
+    sqlx::query("SELECT request_connector_identity('globex','datadog',false)")
+        .execute(pool)
+        .await
+        .unwrap();
+    assert!(
+        claim(pool, "globex", provider, loaded)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    sqlx::query("SELECT request_connector_identity('globex','datadog',true)")
+        .execute(pool)
+        .await
+        .unwrap();
+    let active = claim(pool, "globex", provider, loaded)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        !finish(pool, "acme", provider, active, Some("other"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        finish(pool, "globex", provider, active, None)
+            .await
+            .unwrap()
+    );
+    let cleared: Option<String> = sqlx::query_scalar(
+        "SELECT account_id FROM connector_account_identities WHERE workspace_id='globex' AND provider='datadog'",
+    )
+    .fetch_one(pool).await.unwrap();
+    assert!(cleared.is_none());
+
     let before = snapshot().await;
     let update = json!({"changes":[{"key":"OPEN_COMPLIANCE_DATADOG_SITE","value":"datadoghq.eu"}]});
     let drill = json!({"workspaceId":"acme","memberId":"alice","mode":"drill"});
@@ -354,6 +451,10 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             use open_compliance_digitalocean::digitalocean_connector as ocean;
             use open_compliance_heroku::heroku_connector as heroku;
 
+            use open_compliance_render::render_connector::{
+                self as render, test_support as render_test,
+            };
+            let render_api = render_test::FakeRender::start().await;
             let ocean_api = ocean::test_support::FakeDigitalocean::start().await;
             let heroku_api = heroku::test_support::FakeHeroku::start_northwind().await;
             let (dir, pat) = ocean::test_support::token_file();
@@ -372,10 +473,26 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                     heroku_api.origin.clone(),
                     oauth,
                 )))
+                .layer(axum::Extension(render::Config::fixture(
+                    "acme",
+                    render_api.origin.clone(),
+                    render_test::write_secret_file(
+                        dir.path(),
+                        "render",
+                        render_test::WORKSPACE_TOKEN,
+                    ),
+                    Some(render_test::ORG_ID.to_owned()),
+                    Some(render_test::write_secret_file(
+                        dir.path(),
+                        "audit",
+                        render_test::ORG_AUDIT_TOKEN,
+                    )),
+                )))
                 .layer(axum::Extension(secret.clone()));
             for (provider, old) in [
                 ("digitalocean", ocean::test_support::TOKEN),
                 ("heroku", heroku::test_support::TOKEN),
+                ("render", render_test::WORKSPACE_TOKEN),
             ] {
                 let new = format!("{old}-{}", access::random_token().unwrap());
                 let request = |action: &str, body: Value| {
@@ -389,7 +506,23 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                         .unwrap();
                     router.clone().oneshot(req)
                 };
+                let audit = format!(
+                    "{}-{}",
+                    render_test::ORG_AUDIT_TOKEN,
+                    access::random_token().unwrap()
+                );
                 let setting = |value: &str, replace: bool| {
+                    if provider == "render" {
+                        let mut changes = vec![
+                            json!({"key":"OPEN_COMPLIANCE_RENDER_TOKEN_FILE", "value": value}),
+                            json!({"key":"OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
+                                "value": if replace { audit.as_str() } else { render_test::ORG_AUDIT_TOKEN }}),
+                        ];
+                        if !replace {
+                            changes.push(json!({"key":"OPEN_COMPLIANCE_RENDER_ORG_ID","value": render_test::ORG_ID}));
+                        }
+                        return json!({"replace":replace, "changes":changes});
+                    }
                     json!({
                         "replace": replace,
                         "changes": [{"key": format!("OPEN_COMPLIANCE_{}_TOKEN_FILE", provider.to_uppercase()), "value": value}]
@@ -421,7 +554,17 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                 };
                 let original = state().await;
                 for accepted in [false, true] {
-                    if accepted {
+                    if provider == "render" {
+                        // First accept the candidate workspace key but refuse the second key.
+                        render_api.accept_only(
+                            &new,
+                            if accepted {
+                                &audit
+                            } else {
+                                render_test::ORG_AUDIT_TOKEN
+                            },
+                        );
+                    } else if accepted {
                         match provider {
                             "digitalocean" => ocean_api.accept_only(&new),
                             _ => heroku_api.accept_only(&new),
@@ -439,8 +582,12 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
                     let text = std::str::from_utf8(&bytes).unwrap();
                     assert!(!text.contains(old) && !text.contains(&new));
+                    assert!(!text.contains(&audit) && !text.contains(render_test::ORG_AUDIT_TOKEN));
                     if !accepted {
                         assert!(state().await == original);
+                        if provider == "render" {
+                            render_api.accept_only(old, render_test::ORG_AUDIT_TOKEN);
+                        }
                     }
                     let key = format!("OPEN_COMPLIANCE_{}_TOKEN_FILE", provider.to_uppercase());
                     let sealed: Vec<u8> = sqlx::query_scalar(
@@ -468,7 +615,605 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                         StatusCode::OK
                     );
                 }
+                if provider == "render" {
+                    // Neither independently supplied key requires the other to still work.
+                    let workspace_key = access::random_token().unwrap();
+                    let audit_key = access::random_token().unwrap();
+                    render_api.accept_only(&workspace_key, &audit_key);
+                    for (key, value) in [
+                        ("OPEN_COMPLIANCE_RENDER_TOKEN_FILE", &workspace_key),
+                        ("OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE", &audit_key),
+                    ] {
+                        let change = json!({"replace":true,"changes":[{"key":key,"value":value}]});
+                        assert_eq!(
+                            request("settings", change).await.unwrap().status(),
+                            StatusCode::OK
+                        );
+                    }
+                    assert_eq!(
+                        request("verify", json!({})).await.unwrap().status(),
+                        StatusCode::OK
+                    );
+                }
+                // Remove connection must clear the active copy as well as the form values.
+                let mut clear = json!({"changes":[{"key":format!("OPEN_COMPLIANCE_{}_TOKEN_FILE", provider.to_uppercase()),"value":null}]});
+                if provider == "render" {
+                    assert_eq!(
+                        request("settings", clear.clone()).await.unwrap().status(),
+                        StatusCode::CONFLICT
+                    );
+                    assert!(!state().await[0].is_null());
+                    let fields = clear["changes"].as_array_mut().unwrap();
+                    fields.push(json!({"key":"OPEN_COMPLIANCE_RENDER_ORG_ID","value":null}));
+                    fields.push(
+                        json!({"key":"OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE","value":null}),
+                    );
+                }
+                assert_eq!(
+                    request("settings", clear).await.unwrap().status(),
+                    StatusCode::OK
+                );
+                let removed = state().await;
+                assert!(removed[0].is_null());
+                assert!(
+                    removed[3].as_array().is_some_and(|fields| fields
+                        .iter()
+                        .all(|row| row["sealed_value"].is_null()))
+                );
             }
+
+            use open_compliance_gitlab::gitlab::{
+                self,
+                test_support::{FakeGitLab, FakePage},
+            };
+            let old = access::random_token().unwrap();
+            let next = access::random_token().unwrap();
+            let fake = FakeGitLab::start(&old).await;
+            let path = dir.path().join("gitlab");
+            fs::write(&path, &old).unwrap();
+            let router = router.layer(axum::Extension(gitlab::Config::fixture("acme", path)));
+            let request = |action: &str, body: Value| {
+                router.clone().oneshot(
+                    Request::builder()
+                        .method(if action == "settings" { "PUT" } else { "POST" })
+                        .uri(format!("/api/connectors/gitlab/{action}"))
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(body.to_string()))
+                        .unwrap(),
+                )
+            };
+            let save = |value: &str, replace: bool| {
+                request(
+                    "settings",
+                    json!({"replace":replace,
+                "changes":[{"key":"OPEN_COMPLIANCE_GITLAB_TOKEN_FILE","value":value}]}),
+                )
+            };
+            let project = json!({"id":101,"path_with_namespace":"northwind/api","default_branch":"main","archived":false});
+            fake.set("/api/v4/projects", FakePage::ok(json!([project])));
+            fake.set("/api/v4/projects/101", FakePage::ok(project.clone()));
+            fake.set("/api/v4/projects/101/members/all", FakePage::ok(json!([])));
+            assert_eq!(save(&old, false).await.unwrap().status(), StatusCode::OK);
+            assert_eq!(
+                request("connect", json!({"baseUrl":fake.origin}))
+                    .await
+                    .unwrap()
+                    .status(),
+                StatusCode::OK
+            );
+            let select = json!({"decision":"selected"});
+            assert_eq!(
+                request("projects/101", select.clone())
+                    .await
+                    .unwrap()
+                    .status(),
+                StatusCode::OK
+            );
+            let before = snapshot().await;
+            let start = fake.seen_tokens().len();
+            fake.accept_only(&next);
+            fake.set_token_self(2, "service", &["api"], None, true, false);
+            assert_eq!(
+                save(&next, true).await.unwrap().status(),
+                StatusCode::CONFLICT
+            );
+            // A different service account still needs access to the immutable selected IDs.
+            fake.set("/api/v4/personal_access_tokens/self", FakePage::ok(json!({
+                "id":2,"user_id":99,"name":"service","scopes":["read_api"],"active":true,"revoked":false
+            })));
+            fake.set("/api/v4/projects", FakePage::ok(json!([])));
+            assert_eq!(
+                save(&next, true).await.unwrap().status(),
+                StatusCode::CONFLICT
+            );
+            assert!(snapshot().await == before);
+            fake.set("/api/v4/projects", FakePage::ok(json!([project])));
+            let response = save(&next, true).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            let body = std::str::from_utf8(&bytes).unwrap();
+            assert!(!body.contains(&next) && !body.contains(&old));
+            // A new project probe opens the active sealed credential, not the bootstrap file.
+            let calls = fake.seen_tokens().len();
+            assert_eq!(
+                request("projects/101", select).await.unwrap().status(),
+                StatusCode::OK
+            );
+            let seen = fake.seen_tokens();
+            assert!(seen.len() > calls && seen[start..].iter().all(|value| value == &next));
+
+            // A run started immediately after a replacement must not use the old runtime file.
+            use open_compliance_cloudflare::cloudflare::{self, test_support as cf};
+            let cloud = cf::FakeCloudflare::start().await;
+            let runtime = dir.path().join("runtime");
+            let key = "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE";
+            let config = cloudflare::Config::fixture(
+                "acme",
+                cf::ACCOUNT_ID,
+                cloud.origin.clone(),
+                runtime.join(key),
+            );
+            let router = router.layer(axum::Extension(config.clone()));
+            let save = |value: &str, replace: bool| {
+                let mut changes = vec![json!({"key":key,"value":value})];
+                if !replace {
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID","value":cf::ACCOUNT_ID}));
+                }
+                router.clone().oneshot(
+                    Request::put("/api/connectors/cloudflare/settings")
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            json!({"changes": changes, "replace": replace}).to_string(),
+                        ))
+                        .unwrap(),
+                )
+            };
+            assert_eq!(
+                save(cf::TOKEN, false).await.unwrap().status(),
+                StatusCode::OK
+            );
+            open_compliance_core::config::install_saved_settings(
+                [(
+                    saved_settings::RUNTIME_DIRECTORY.to_owned(),
+                    runtime.display().to_string(),
+                )]
+                .into(),
+                Default::default(),
+            );
+            saved_settings::apply(pool, Some(&secret)).await.unwrap();
+            let state = || async {
+                sqlx::query_scalar::<_, Value>("SELECT jsonb_build_array(
+                    (SELECT jsonb_agg(s ORDER BY setting) FROM connector_settings s WHERE provider='cloudflare'),
+                    (SELECT to_jsonb(s) FROM cloudflare_check_schedules s WHERE workspace_id='acme'),
+                    (SELECT jsonb_agg(h ORDER BY id) FROM connector_health_events h WHERE provider='cloudflare'),
+                    (SELECT to_jsonb(i) FROM connector_inventory i WHERE provider='cloudflare' AND workspace_id='acme'))")
+                    .fetch_one(pool).await.unwrap()
+            };
+            let before = state().await;
+            let candidate = access::random_token().unwrap();
+            for accepted in [false, true] {
+                if accepted {
+                    cloud.accept_only(&candidate);
+                }
+                let reply = save(&candidate, true).await.unwrap();
+                assert_eq!(
+                    reply.status(),
+                    if accepted {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::CONFLICT
+                    }
+                );
+                let bytes = to_bytes(reply.into_body(), 1024 * 1024).await.unwrap();
+                let body = std::str::from_utf8(&bytes).unwrap();
+                assert!(!body.contains(cf::TOKEN) && !body.contains(&candidate));
+                if !accepted {
+                    assert!(before == state().await);
+                }
+                let run = cloudflare::observe(
+                    &config,
+                    &cf::configured_settings(),
+                    None,
+                    cloudflare::deadline(),
+                )
+                .await;
+                assert!(run.failure.is_none());
+            }
+            // A partial clear cannot bypass validation. A full removal may clear
+            // both fields and must never make a run fall back to the original file.
+            for all in [false, true] {
+                let mut changes = vec![json!({"key": key, "value": null})];
+                if all {
+                    changes
+                        .push(json!({"key":"OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID","value":null}));
+                }
+                let response = router
+                    .clone()
+                    .oneshot(
+                        Request::put("/api/connectors/cloudflare/settings")
+                            .header(header::ORIGIN, ORIGIN)
+                            .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .body(Body::from(json!({"changes":changes}).to_string()))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    response.status(),
+                    if all {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::BAD_REQUEST
+                    }
+                );
+            }
+            cloud.accept_only(cf::TOKEN);
+            let run = cloudflare::observe(
+                &config,
+                &cf::configured_settings(),
+                None,
+                cloudflare::deadline(),
+            )
+            .await;
+            assert!(run.failure.is_some());
+            // The active reader must see the new Fleet token without waiting for a restart.
+            use open_compliance_fleet::fleet::{self, test_support as fleet_test};
+            let fake = fleet_test::FakeFleet::start().await;
+            fake.all_passing();
+            let key = "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE";
+            let config =
+                fleet::Config::with_origin_for_test("acme", fake.origin.clone(), runtime.join(key));
+            let router = router.layer(axum::Extension(config.clone()));
+            let next = access::random_token().unwrap();
+            for (replace, accepted) in [(false, true), (true, false), (true, true)] {
+                if replace && accepted {
+                    fake.set_expected_token(&next);
+                }
+                let value = if replace {
+                    next.as_str()
+                } else {
+                    fleet_test::API_TOKEN
+                };
+                let mut changes = vec![json!({"key":key, "value":value})];
+                if !replace {
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_FLEET_URL","value":"https://fleet.northwind.example"}));
+                }
+                let response = router
+                    .clone()
+                    .oneshot(
+                        Request::put("/api/connectors/fleet/settings")
+                            .header(header::ORIGIN, ORIGIN)
+                            .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .body(Body::from(
+                                json!({"replace":replace,"changes":changes}).to_string(),
+                            ))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    response.status(),
+                    if accepted {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::CONFLICT
+                    }
+                );
+                let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+                let body = std::str::from_utf8(&bytes).unwrap();
+                assert!(!body.contains(fleet_test::API_TOKEN) && !body.contains(&next));
+                let run =
+                    fleet::observe(&config, &fleet_test::test_settings(), fleet::deadline()).await;
+                assert!(run.failure.is_none());
+            }
+            use open_compliance_jamf_pro::jamf_pro::{self, test_support as jamf_test};
+            let jamf = jamf_test::FakeJamfPro::start().await;
+            jamf.all_passing();
+            let key = "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE";
+            let config = jamf_pro::Config::fixture("acme", jamf.origin.clone(), runtime.join(key));
+            let router = router.layer(axum::Extension(config.clone()));
+            let next = access::random_token().unwrap();
+            for (replace, accepted) in [(false, true), (true, false), (true, true)] {
+                if replace && accepted {
+                    jamf.accept_only(&next);
+                }
+                let value = if replace {
+                    next.as_str()
+                } else {
+                    jamf_test::CLIENT_SECRET
+                };
+                let mut changes = vec![json!({"key":key, "value":value})];
+                if !replace {
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_JAMF_PRO_URL","value":"https://northwind.jamfcloud.com"}));
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID","value":jamf_test::CLIENT_ID}));
+                }
+                let response = router
+                    .clone()
+                    .oneshot(
+                        Request::put("/api/connectors/jamf_pro/settings")
+                            .header(header::ORIGIN, ORIGIN)
+                            .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .body(Body::from(
+                                json!({"replace":replace,"changes":changes}).to_string(),
+                            ))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    response.status(),
+                    if accepted {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::CONFLICT
+                    }
+                );
+                let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+                let body = std::str::from_utf8(&bytes).unwrap();
+                assert!(!body.contains(jamf_test::CLIENT_SECRET) && !body.contains(&next));
+                let run = jamf_pro::observe(
+                    &config,
+                    &jamf_test::filevault_test_settings(),
+                    &jamf_test::antimalware_test_settings(),
+                    jamf_pro::deadline(),
+                )
+                .await;
+                assert!(run.failure.is_none());
+            }
+            use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint::{
+                self as defender, test_support as md,
+            };
+            let api = md::FakeDefender::start().await;
+            let key = "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE";
+            let config = defender::Config::fixture(
+                "acme",
+                md::TENANT_ID,
+                md::CLIENT_ID,
+                api.origin.clone(),
+                api.origin.clone(),
+                defender::FixtureCredentials::ClientSecret(runtime.join(key)),
+            );
+            let router = router.layer(axum::Extension(config.clone()));
+            let next = access::random_token().unwrap();
+            for (replace, accepted) in [(false, true), (true, false), (true, true)] {
+                if replace && accepted {
+                    api.accept_only(&next);
+                }
+                let value = if replace {
+                    next.as_str()
+                } else {
+                    md::CLIENT_SECRET
+                };
+                let mut changes = vec![json!({"key":key, "value":value})];
+                if !replace {
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID","value":md::TENANT_ID}));
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID","value":md::CLIENT_ID}));
+                }
+                let seen = api.observed_secrets().len();
+                let response = router
+                    .clone()
+                    .oneshot(
+                        Request::put("/api/connectors/microsoft_defender_endpoint/settings")
+                            .header(header::ORIGIN, ORIGIN)
+                            .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .body(Body::from(
+                                json!({"replace":replace,"changes":changes}).to_string(),
+                            ))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    response.status(),
+                    if accepted {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::CONFLICT
+                    }
+                );
+                let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+                let body = std::str::from_utf8(&bytes).unwrap();
+                assert!(!body.contains(&next) && !body.contains(md::CLIENT_SECRET));
+                if replace {
+                    let observed = api.observed_secrets();
+                    assert!(observed[seen..].iter().any(|s| s == &next));
+                    assert!(!observed[seen..].iter().any(|s| s == md::CLIENT_SECRET));
+                }
+                let run =
+                    defender::observe(&config, None, &md::default_settings(), defender::deadline())
+                        .await;
+                assert!(run.failure.is_none());
+            }
+            use open_compliance_snyk::snyk::{self, test_support as st};
+            let api = st::FakeSnyk::start().await;
+            api.scanned_and_clean();
+            let key = "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE";
+            let config = snyk::Config::with_origin_for_test(
+                "acme",
+                snyk::Region::Us01,
+                Some(st::ORG_NORTHWIND_ID),
+                api.origin.clone(),
+                runtime.join(key),
+            );
+            let discovery = snyk::Config::with_origin_for_test(
+                "acme",
+                snyk::Region::Us01,
+                None,
+                api.origin.clone(),
+                runtime.join(key),
+            );
+            let discovery_router = router.clone().layer(axum::Extension(discovery.clone()));
+            let router = router.layer(axum::Extension(config.clone()));
+            let next = access::random_token().unwrap();
+            for (replace, accepted) in [(false, true), (true, false), (true, true)] {
+                if replace && accepted {
+                    api.set_expected_token(&next);
+                }
+                let value = if replace {
+                    next.as_str()
+                } else {
+                    st::API_TOKEN
+                };
+                let mut changes = vec![json!({"key":key,"value":value})];
+                if !replace {
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_SNYK_REGION","value":"SNYK-US-01"}));
+                    changes.push(
+                        json!({"key":"OPEN_COMPLIANCE_SNYK_ORG_ID","value":st::ORG_NORTHWIND_ID}),
+                    );
+                }
+                let response = router
+                    .clone()
+                    .oneshot(
+                        Request::put("/api/connectors/snyk/settings")
+                            .header(header::ORIGIN, ORIGIN)
+                            .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .body(Body::from(
+                                json!({"replace":replace,"changes":changes}).to_string(),
+                            ))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    response.status(),
+                    if accepted {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::CONFLICT
+                    }
+                );
+                let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+                let body = std::str::from_utf8(&bytes).unwrap();
+                assert!(!body.contains(&next) && !body.contains(st::API_TOKEN));
+                let run = snyk::observe(
+                    &config,
+                    vec![],
+                    snyk::SnykParameters::default(),
+                    snyk::deadline(),
+                )
+                .await;
+                assert!(
+                    run.failure.is_none()
+                        && run
+                            .inputs
+                            .orgs
+                            .iter()
+                            .any(|org| org.id == st::ORG_NORTHWIND_ID)
+                );
+            }
+            // Simulate discovery mode on an existing connection with no account evidence.
+            sqlx::query("DELETE FROM connector_settings WHERE provider='snyk' AND setting='OPEN_COMPLIANCE_SNYK_ORG_ID'")
+                .execute(pool).await.unwrap();
+            sqlx::query("SELECT request_connector_identity('acme','snyk',true)")
+                .execute(pool)
+                .await
+                .unwrap();
+            let candidate = access::random_token().unwrap();
+            let request = |save: bool| {
+                let path = "/api/connectors/snyk/settings";
+                let req = if save {
+                    Request::put(path)
+                } else {
+                    Request::get(path)
+                };
+                discovery_router.clone().oneshot(
+                    req.header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(if save {
+                            Body::from(
+                                json!({"replace":true,"changes":[{"key":key,"value":candidate}]})
+                                    .to_string(),
+                            )
+                        } else {
+                            Body::empty()
+                        })
+                        .unwrap(),
+                )
+            };
+            let snapshot = || async {
+                sqlx::query_scalar::<_,Value>("SELECT jsonb_build_array(
+                    (SELECT jsonb_agg(s ORDER BY setting) FROM connector_settings s WHERE provider='snyk'),
+                    (SELECT to_jsonb(a) FROM connector_account_identities a WHERE provider='snyk' AND workspace_id='acme'),
+                    (SELECT to_jsonb(s) FROM snyk_check_schedules s WHERE workspace_id='acme'),
+                    (SELECT jsonb_agg(h ORDER BY id) FROM connector_health_events h WHERE provider='snyk'))")
+                    .fetch_one(pool).await.unwrap()
+            };
+            for verified in [false, true] {
+                if verified {
+                    let id = discovery.verified_account().await.unwrap();
+                    assert_eq!(id, st::ORG_NORTHWIND_ID);
+                    let pending = claim(
+                        pool,
+                        "acme",
+                        Provider::Snyk,
+                        chrono::Utc::now() + chrono::Duration::seconds(1),
+                    )
+                    .await
+                    .unwrap()
+                    .unwrap();
+                    assert!(
+                        finish(pool, "acme", Provider::Snyk, pending, Some(&id))
+                            .await
+                            .unwrap()
+                    );
+                    api.set_expected_token(&candidate);
+                    api.multi_org_partial_failure();
+                }
+                let reply = request(false).await.unwrap();
+                let bytes = to_bytes(reply.into_body(), 1024 * 1024).await.unwrap();
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&bytes).unwrap()["verifiedAccount"],
+                    verified
+                );
+                assert!(
+                    !std::str::from_utf8(&bytes)
+                        .unwrap()
+                        .contains(st::ORG_NORTHWIND_ID)
+                );
+                let before = snapshot().await;
+                api.clear_requests();
+                assert_eq!(request(true).await.unwrap().status(), StatusCode::CONFLICT);
+                assert_eq!(!api.requests().is_empty(), verified);
+                assert!(snapshot().await == before);
+                api.set_expected_token(&next);
+                api.scanned_and_clean();
+                assert_eq!(
+                    discovery.verified_account().await.as_deref(),
+                    Some(st::ORG_NORTHWIND_ID)
+                );
+            }
+            api.set_expected_token(&candidate);
+            let response = request(true).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            let body = std::str::from_utf8(&bytes).unwrap();
+            assert!(
+                !body.contains(&candidate)
+                    && !body.contains(&next)
+                    && !body.contains(st::ORG_NORTHWIND_ID)
+            );
+            assert_eq!(
+                serde_json::from_slice::<Value>(&bytes).unwrap()["verifiedAccount"],
+                true
+            );
+            assert_eq!(
+                discovery.verified_account().await.as_deref(),
+                Some(st::ORG_NORTHWIND_ID)
+            );
+            open_compliance_core::config::install_saved_settings(
+                Default::default(),
+                Default::default(),
+            );
         }
         for (method, path, body) in [
             ("GET", IDENTITY, Value::Null),
