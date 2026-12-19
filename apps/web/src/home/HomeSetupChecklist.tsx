@@ -23,7 +23,7 @@ import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
-import { LoadedAt, useHomeRead } from "./homeReads";
+import { GROUP_LIMIT, LoadedAt, useHomeRead } from "./homeReads";
 import {
   rememberedComplete,
   rememberComplete,
@@ -275,11 +275,8 @@ function stageState(stage: SetupStage): SetupStageState {
 function connectorReason(connector: Checklist["connectors"][number]) {
   if (connector.reason) return connectionReason(connector.reason, connector.state === "failing" ? "failing" : "degraded");
   if (connector.state === "failing") return connectorText("connectors.accessRefusedOrUnreachable");
-  return connector.state === "never_run" ? connectorText("connectors.noRunYet") : connectorText("connectors.rateLimitedOrPartlyRead");
+  return connector.state === "never_run" ? connectorText("connectors.notRunYet") : connectorText("connectors.rateLimitedOrPartlyRead");
 }
-
-/** Keep a large workspace from pushing the remaining stages out of reach. */
-const CONNECTOR_PREVIEW = 6;
 
 function issuePriority(item: Checklist["connectors"][number]) {
   if (item.state === "failing" || item.state === "degraded") return 0;
@@ -308,10 +305,10 @@ function ConnectorIssues({ checklist, access }: { checklist: Checklist; access: 
       })}
     </Rows>
   );
-  const more = issues.slice(CONNECTOR_PREVIEW);
+  const more = issues.slice(GROUP_LIMIT);
   return (
     <>
-      {rows(issues.slice(0, CONNECTOR_PREVIEW))}
+      {rows(issues.slice(0, GROUP_LIMIT))}
       {more.length > 0 && (
         <FoldedRows label={t("moreTabs", { value: formatCount(more.length) })}>
           {rows(more)}

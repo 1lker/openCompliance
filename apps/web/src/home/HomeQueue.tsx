@@ -17,7 +17,7 @@ import { EmptyState, HomeGroup, HomePanel, HomeStack } from "../ui/layout";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { workspaceHref } from "../routes/paths";
 import { meets } from "../workspace-session/capabilities";
-import { HOME_PREVIEW_LIMIT, homeQueueKinds, LoadedAt, useHomeRead } from "./homeReads";
+import { GROUP_LIMIT, HOME_PREVIEW_LIMIT, homeQueueKinds, LoadedAt, useHomeRead } from "./homeReads";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -89,9 +89,6 @@ const ISSUE_SECTIONS = [
 ] as const;
 type IssueSection = (typeof ISSUE_SECTIONS)[number];
 const ISSUE_KINDS: readonly WorkKind[] = ISSUE_SECTIONS.map((section) => section.kind);
-
-/** How many rows each open group of Needs attention lists before its link to the rest. */
-const GROUP_LIMIT = 3;
 
 /**
  * The most rows Needs attention can list: each open section (overdue, due work and the issue sections) its group

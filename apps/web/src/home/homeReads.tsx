@@ -14,6 +14,9 @@ export function homeQueueKinds(scope: "everyone" | "mine") {
 
 const t = i18n.getFixedT(null, "shell-home");
 
+/** Rows shown before More in open Needs attention groups and the setup connector list. */
+export const GROUP_LIMIT = 3;
+
 /** How many rows a Home preview lists before its `View all` (DESIGN.md pattern 4): Needs attention and Recent activity. */
 export const HOME_PREVIEW_LIMIT = 5;
 
