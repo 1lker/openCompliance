@@ -2546,18 +2546,39 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         event_count(&pool, &workspace, "pat", "password_reset").await,
         1
     );
-    // One mailbox is sent three links in a quarter of an hour, whoever asks.
-    assert_eq!(ask_for_link(email.clone()).await.0, StatusCode::ACCEPTED);
-    link_in_mail(3).await;
+    // A member is sent three links in a quarter of an hour, whoever asks. Past that the answer
+    // stays the same and nothing more is sent.
+    assert_eq!(ask_for_link(email.clone()).await, nobody);
+    let pending = link_in_mail(3).await;
+    assert_eq!(ask_for_link(email.clone()).await, nobody);
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert_eq!(
-        ask_for_link(email.clone()).await.0,
-        StatusCode::TOO_MANY_REQUESTS
+        event_count(&pool, &workspace, "pat", "password_reset_requested").await,
+        3
     );
-    assert!(
-        outbox.0.lock().unwrap().iter().all(|(to, _)| to == &email),
-        "a link went to somebody who is not a member"
-    );
-    let (changed, by_password) = (reset_to, by_reset);
+    {
+        let sent = outbox.0.lock().unwrap();
+        assert_eq!(sent.len(), 3);
+        assert!(
+            sent.iter().all(|(to, _)| to == &email),
+            "a link went to somebody who is not a member"
+        );
+    }
+    // Changing the password ends a link that was waiting.
+    let after_reset = "a fifth phrase set from the account";
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/api/account/password",
+        &by_reset,
+        Some(json!({"currentPassword": reset_to, "newPassword": after_reset})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, _, _) =
+        reset(json!({"token": pending, "password": reset_to, "recoveryCode": recovery[2]})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (changed, by_password) = (after_reset, by_reset);
 
     // A password nobody remembers is replaced only right after a sign-in by an administrator's
     // link, and the old one is gone at once, with its app and its codes.
@@ -2652,7 +2673,7 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     assert_eq!(left, 0);
     assert_eq!(
         event_count(&pool, &workspace, "pat", "password_changed").await,
-        1
+        2
     );
     assert_eq!(
         event_count(&pool, &workspace, "pat", "password_removed").await,

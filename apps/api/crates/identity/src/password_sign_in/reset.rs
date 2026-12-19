@@ -44,18 +44,18 @@ pub struct PasswordResetRequest {
 
 /// Asks for a reset link. The answer is the same, after the same work, whether a member signs
 /// in with the email or not: the link is looked up and sent after the answer has gone. One
-/// address asks for a few links in a quarter of an hour, and one mailbox is sent a few in a
-/// quarter of an hour and in a day, so nobody fills a member's mailbox; a new link takes the
-/// place of the one before.
+/// address asks for a few links in a quarter of an hour. A member is sent a few in a quarter of
+/// an hour and in a day, whoever asks: past that nothing more is sent and the last link stays,
+/// so nobody fills a member's mailbox or keeps replacing the link before the member uses it.
 #[utoipa::path(
     post, path = "/api/sign-in/reset", operation_id = "requestPasswordReset",
     request_body = PasswordResetRequest,
     responses(
-        (status = 202, description = "Taken. A member who signs in with this email and a password is sent a link that works once, for 30 minutes; anybody else is sent nothing"),
+        (status = 202, description = "Taken. A member who signs in with this email and a password is sent a link that works once, for 30 minutes, unless they were sent three in the last fifteen minutes or ten in the last day; anybody else is sent nothing"),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "Password reset by email is unavailable: the server signs in another way or cannot send email", body = ApiError),
-        (status = 429, description = "Too many reset links asked for from this address or for this email; Retry-After says when to try again", body = ApiError)
+        (status = 429, description = "Too many reset links asked for from this address; Retry-After says when to try again", body = ApiError)
     )
 )]
 pub async fn request(
@@ -77,13 +77,14 @@ pub async fn request(
         return Err(errors::invalid());
     }
     // Counted before anything is read or awaited, for every email alike.
-    if let Some(Extension(throttle)) = throttle {
-        throttle.admit_password_reset(throttle.source_ip(peer, &headers), &email)?;
+    let throttle = throttle.map(|Extension(throttle)| throttle);
+    if let Some(throttle) = throttle.as_ref() {
+        throttle.admit_password_reset(throttle.source_ip(peer, &headers))?;
     }
     // The answer does not wait for the lookup or the mail server, so how long it takes says
     // nothing about whether the email is a member's.
     tokio::spawn(async move {
-        if let Err(failure) = send_link(&state, &mailer, &email).await {
+        if let Err(failure) = send_link(&state, &mailer, throttle.as_ref(), &email).await {
             tracing::warn!(
                 failure = failure.code().as_str(),
                 "a password reset link was not sent"
@@ -104,7 +105,12 @@ struct Recipient {
 
 /// Keeps a new link for the one member who signs in with `email` and a password, and emails it.
 /// Only the link's digest is kept; a member's earlier link stops working.
-async fn send_link(state: &AppState, mailer: &Mailer, email: &str) -> Result<(), AppError> {
+async fn send_link(
+    state: &AppState,
+    mailer: &Mailer,
+    throttle: Option<&SignInThrottle>,
+    email: &str,
+) -> Result<(), AppError> {
     let token = access::random_token().map_err(|_| unavailable())?;
     let digest = access::digest_token(&token).expect("Generated token is valid");
     let mut tx = state
@@ -136,6 +142,11 @@ async fn send_link(state: &AppState, mailer: &Mailer, email: &str) -> Result<(),
     let Some(recipient) = recipients.pop().filter(|_| recipients.is_empty()) else {
         return Ok(());
     };
+    // A member who has been sent their share keeps the last link, and is sent no more.
+    let counted = member_target(&recipient.workspace_id, &recipient.member_id);
+    if throttle.is_some_and(|throttle| !throttle.admit_password_reset_mail(&counted)) {
+        return Ok(());
+    }
     // Links that ran out are swept here, leaving alone any that another request holds.
     sqlx::query(
         "DELETE FROM password_resets WHERE digest IN (
@@ -280,7 +291,7 @@ macro_rules! link_works {
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "`credentials_invalid`: the code is wrong or was used. `sign_in_required`: the workspace no longer signs this member in by password. Or the reviewer's audit access has ended: then the explanation is included and nothing changes", body = AccessEndedRefusal),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
-        (status = 404, description = "The link no longer works: it was used, replaced by a newer one or has run out. Or password sign-in is unavailable in this mode", body = ApiError),
+        (status = 404, description = "The link no longer works: it was used, replaced by a newer one or has run out, the password it was made for was changed, or its member no longer signs in with a password at the email it went to. Or password sign-in is unavailable in this mode", body = ApiError),
         (status = 422, description = "`password_too_short`", body = ApiError),
         (status = 429, description = "Too many failed sign-in attempts, or the server is busy checking passwords; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The password could not be changed", body = ApiError)

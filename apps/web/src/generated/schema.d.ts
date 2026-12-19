@@ -12545,9 +12545,9 @@ export interface paths {
         /**
          * Asks for a reset link. The answer is the same, after the same work, whether a member signs
          *     in with the email or not: the link is looked up and sent after the answer has gone. One
-         *     address asks for a few links in a quarter of an hour, and one mailbox is sent a few in a
-         *     quarter of an hour and in a day, so nobody fills a member's mailbox; a new link takes the
-         *     place of the one before.
+         *     address asks for a few links in a quarter of an hour. A member is sent a few in a quarter of
+         *     an hour and in a day, whoever asks: past that nothing more is sent and the last link stays,
+         *     so nobody fills a member's mailbox or keeps replacing the link before the member uses it.
          */
         post: operations["requestPasswordReset"];
         delete?: never;
@@ -111679,7 +111679,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Taken. A member who signs in with this email and a password is sent a link that works once, for 30 minutes; anybody else is sent nothing */
+            /** @description Taken. A member who signs in with this email and a password is sent a link that works once, for 30 minutes, unless they were sent three in the last fifteen minutes or ten in the last day; anybody else is sent nothing */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -111713,7 +111713,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many reset links asked for from this address or for this email; Retry-After says when to try again */
+            /** @description Too many reset links asked for from this address; Retry-After says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -111771,7 +111771,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The link no longer works: it was used, replaced by a newer one or has run out. Or password sign-in is unavailable in this mode */
+            /** @description The link no longer works: it was used, replaced by a newer one or has run out, the password it was made for was changed, or its member no longer signs in with a password at the email it went to. Or password sign-in is unavailable in this mode */
             404: {
                 headers: {
                     [name: string]: unknown;
