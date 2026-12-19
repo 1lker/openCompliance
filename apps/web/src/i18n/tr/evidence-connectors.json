@@ -1501,7 +1501,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Müşteri kimliği",
-        "hint": "Google Yönetici konsolu > Hesap ayarları > Profil. Örneğin C01234567, my_customer değil"
+        "hint": "Google Yönetici konsolu > Hesap > Hesap ayarları > Profil. Örneğin C01234567, my_customer değil"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",

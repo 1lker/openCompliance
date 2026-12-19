@@ -784,7 +784,7 @@ The **Connect Google Workspace** form asks for three values: **Customer ID**, **
 **1. Copy your Customer ID**
 
 1. Open the [Google Admin console](https://admin.google.com) as a super admin.
-2. Go to **Account** > **Account settings** > **Profile**.
+2. Go to [**Account** > **Account settings** > **Profile**](https://knowledge.workspace.google.com/admin/getting-started/find-your-customer-id). This requires the **Domain settings** privilege.
 3. Copy **Customer ID**, such as `C01234567`. Do not use `my_customer`.
 
 **2. Choose a Google Cloud project**
@@ -838,7 +838,7 @@ These APIs need no extra licence. Without the Chrome APIs only the Chrome and de
 2. In the Google Cloud console, go to **Google Auth Platform** > **Clients** (older consoles: **APIs & Services** > **Credentials** > **Create credentials** > **OAuth client ID**). Choose **Create client**.
 3. **Application type**: **Web application**. **Name**: `Open Compliance`.
 4. Under **Authorized redirect URIs**, choose **Add URI** and paste the address from the form. Leave **Authorized JavaScript origins** empty.
-5. Choose **Create**. Copy the **Client ID** and the **Client secret** now: Google may not show the secret in full again.
+5. Choose **Create**. Copy the **Client ID** and the **Client secret** now: Google [shows the secret only at creation](https://developers.google.com/identity/protocols/oauth2/web-server).
 
 **6. Connect it in Open Compliance**
 
@@ -896,7 +896,7 @@ Google's [Alert Center API](https://developers.google.com/workspace/admin/alertc
 
 1. In your organization-owned Google Cloud project, enable the **Google Workspace Alert Center API** (`alertcenter.googleapis.com`).
 2. Create a dedicated service account with no Google Cloud IAM roles and download its JSON key file. Mount the key file read-only for the app container's UID 10001; it is read per run and wiped from memory after signing.
-3. In Google Admin console under **Security** > **Access and data control** > **API controls** > **Domain-wide delegation**, add the service account's unique Client ID and grant **only** `https://www.googleapis.com/auth/apps.alerts` (and no broader scope).
+3. In Google Admin console under **Security** > **Access and data control** > **API controls**, choose [**Manage Domain Wide Delegation**](https://developers.google.com/identity/protocols/oauth2/service-account#delegatingauthority) > **Add new** and add the service account's unique Client ID and grant **only** `https://www.googleapis.com/auth/apps.alerts` (and no broader scope).
 4. Set both server variables together:
    - `OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_CREDENTIALS_FILE`: container path to the service account JSON key file.
    - `OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_DELEGATED_ADMIN`: primary email of a Google Workspace administrator with Alert Center view privilege (used as the JWT `sub` claim).
