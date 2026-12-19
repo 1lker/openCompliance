@@ -230,6 +230,7 @@ const SCENES = [
     await hold(seconds(1.5));
     await glideTo(page.getByText("ISO/IEC 27001").first());
     await hold(seconds(1));
+    await page.getByRole("button", { name: /^Security\b/, expanded: false }).click();
     await glideTo(page.getByRole("button", { name: "NIS2 Directive and Implementing Regulation", exact: true }), seconds(1.5));
     await hold(seconds(1.2));
   },
@@ -255,8 +256,10 @@ const SCENES = [
   },
 
   async function connectors() {
-    await open("/connectors", () => page.getByRole("link", { name: "AWS", exact: true }));
-    await caption("43 connectors collect evidence on a schedule");
+    const connected = page.getByRole("button", { name: /^Connected\b/, expanded: false });
+    await open("/connectors", () => connected);
+    await connected.click();
+    await caption("Connectors collect evidence on a schedule");
     await hold(seconds(2));
     await glideTo(page.getByRole("link", { name: "AWS", exact: true }), seconds(1.5));
     await hold(seconds(1.5));
@@ -277,15 +280,15 @@ const SCENES = [
 
   async function evidence() {
     await open("/evidence", () => page.getByRole("heading", { name: "Evidence", exact: true }));
-    const check = page.getByRole("link", { name: /DMS replication instances/ }).first();
+    const check = page.getByRole("link", { name: /DocumentDB clusters encrypted at rest/ }).first();
     await check.waitFor({ state: "visible" });
     await caption("Evidence: every check with its rule and observations");
     await hold(seconds(1.5));
     await glideTo(check);
     await check.click();
-    await page.getByRole("heading", { name: /DMS replication instances/ }).waitFor({ state: "visible" });
+    await page.getByRole("heading", { name: /DocumentDB clusters encrypted at rest/ }).waitFor({ state: "visible" });
     await hold(seconds(2));
-    await glideTo(page.getByText("Rule", { exact: true }).first(), seconds(1.5));
+    await glideTo(page.getByText("Observations", { exact: true }).first(), seconds(1.5));
     await hold(seconds(2.5));
   },
 
