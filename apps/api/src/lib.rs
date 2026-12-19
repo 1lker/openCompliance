@@ -57,6 +57,7 @@ mod datadog;
 mod deel;
 mod devices;
 mod digitalocean_connector;
+mod doppler;
 mod email_domain;
 mod entra;
 mod evidence_documents;
