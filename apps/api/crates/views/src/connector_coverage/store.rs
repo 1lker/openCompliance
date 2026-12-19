@@ -404,7 +404,7 @@ pub(crate) async fn states(
         "SELECT rule_id, parameter FROM test_settings WHERE workspace_id = $1",
     )
     .bind(workspace)
-    .fetch_all(connection)
+    .fetch_all(&mut *connection)
     .await?
     .into_iter()
     .collect();
