@@ -17,6 +17,8 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import RecordComments from "../comments/RecordComments";
 import { MemberPerson } from "../people/useMemberPeople";
 import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import OutstandingPolicies from "../policy-acknowledgements/OutstandingPolicies";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
 import PolicyAssignDrawer from "../policy-acknowledgements/PolicyAssignDrawer";
 import PolicyDistributionSettingsDialog from "../policy-acknowledgements/PolicyDistributionSettingsDialog";
@@ -120,6 +122,7 @@ export default function PolicyRecord({
   const { t } = useTranslation("policies-risks-checks");
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
+  const [outstanding, setOutstanding] = useState(false);
   const [tab, setTab] = useState<PolicyRecordTab>(initialTab);
   const [earlier, setEarlier] = useState<PolicyDetail["currentRevision"]>();
   const historical = tab === "revision" ? earlier : undefined;
@@ -277,6 +280,7 @@ export default function PolicyRecord({
 
   function selectTab(next: PolicyRecordTab, nextStatus?: PolicyRecipientState) {
     setEarlier(undefined);
+    setOutstanding(false);
     setTab(next);
     const resolvedStatus = next === "acknowledgements" ? nextStatus : undefined;
     setStatusFilter(resolvedStatus);
@@ -708,7 +712,17 @@ export default function PolicyRecord({
           )}
         </ContentStack>
       )}
-      {tab === "acknowledgements" && (
+      {tab === "acknowledgements" && canManage && (
+        <SegmentedControl label={t("policies.acknowledgements")} value={outstanding ? "all" : "current"}
+          onChange={(value) => setOutstanding(value === "all")}>
+          <SegmentedControlItem value="current" label={t("ack.thisPolicy")} />
+          <SegmentedControlItem value="all" label={t("ack.outstanding")} />
+        </SegmentedControl>
+      )}
+      {tab === "acknowledgements" && canManage && outstanding && (
+        <OutstandingPolicies access={access} onScopeError={vm.rejectScope} />
+      )}
+      {tab === "acknowledgements" && !(canManage && outstanding) && (
         <PolicyAcknowledgements
           access={access}
           policy={policy}

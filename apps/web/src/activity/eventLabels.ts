@@ -589,6 +589,7 @@ const apiTokenRefusalLabels: Record<ApiTokenRefusal, string> = {
 const REVISION_FINGERPRINT = /^sha256:[0-9a-f]{64}$/;
 
 export function actionLabel(event: ActivityEvent): string {
+  if (event.typedName) return translate("events.policyByLink");
   if (event.auditPhaseChange) {
     const { kind, assuranceType } = event.auditPhaseChange;
     return translate("phaseDatesChanged", { phase: phaseName(kind, assuranceType) });
@@ -640,6 +641,7 @@ export function systemActorLabel(id: string): string | null {
 
 /** Who performed the event: the operator who changed a membership, otherwise the recorded member. */
 export function eventActor(event: ActivityEvent) {
+  if (event.typedName) return { id: event.memberId, displayName: event.typedName };
   if (event.actorMemberId !== null) {
     if (event.actorMemberId === SYSTEM_RETENTION_ACTOR) {
       return { id: SYSTEM_RETENTION_ACTOR, displayName: i18n.t("workspace-admin:retention.scheduler") };

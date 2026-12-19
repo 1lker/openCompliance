@@ -550,16 +550,33 @@ function TrustCenterSiteRoot({ slug }: { slug: string }) {
   );
 }
 
+const PublicAcknowledgement = lazy(() => import("./policy-acknowledgements/PublicAcknowledgement"));
+
+function AcknowledgementRoot() {
+  const { appearance, theme } = useAppearance();
+  const [recipientId = "", token = ""] = window.location.hash.slice(1).split(".");
+  return (
+    <Theme theme={theme} mode={appearance.mode}>
+      <LayerProvider>
+        <Suspense fallback={null}>
+          <PublicAcknowledgement proof={{ recipientId, token }} />
+        </Suspense>
+      </LayerProvider>
+    </Theme>
+  );
+}
+
 const queryClient = createWorkspaceQueryClient();
 const siteSlug = trustCenterSiteSlug();
-const router = siteSlug === null ? createWorkspaceRouter(WorkspaceRoot) : null;
+const acknowledgement = siteSlug === null && window.location.pathname === "/acknowledge";
+const router = siteSlug === null && !acknowledgement ? createWorkspaceRouter(WorkspaceRoot) : null;
 
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       {siteSlug !== null
         ? <TrustCenterSiteRoot slug={siteSlug} />
-        : router && <RouterProvider router={router} />}
+        : acknowledgement ? <AcknowledgementRoot /> : router && <RouterProvider router={router} />}
     </QueryClientProvider>
   );
 }
