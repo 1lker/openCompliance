@@ -9466,6 +9466,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/v1/workspaces/{id}/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setWorkspaceBudget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/v1/workspaces/{id}/resume": {
         parameters: {
             query?: never;
@@ -9508,6 +9524,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["suspendPlatformWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/v1/workspaces/{id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["workspaceUsage"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -22209,6 +22241,18 @@ export interface components {
          * @enum {string}
          */
         CustomRuleState: "reported" | "not_reported" | "retired";
+        DailyWorkspaceUsage: {
+            /** Format: int64 */
+            activeMembers?: number | null;
+            /** Format: int64 */
+            apiRequests: number;
+            /** Format: int64 */
+            connectedConnectors?: number | null;
+            /** Format: int32 */
+            requestsPerMinute: number;
+            /** Format: int64 */
+            storedEvidenceBytes?: number | null;
+        };
         /** @enum {string} */
         DataDisposition: "returned" | "deleted";
         /**
@@ -46858,6 +46902,13 @@ export interface components {
         WorkspaceBrandSaved: {
             access: components["schemas"]["Member"];
             brand: components["schemas"]["WorkspaceBrand"];
+        };
+        WorkspaceBudget: {
+            /**
+             * Format: int32
+             * @description A positive override, or null to restore the deployment default.
+             */
+            requestsPerMinute: number | null;
         };
         WorkspaceIdentity: {
             /** @description One of the workspace's paired light and dark palettes. Empty restores personal preferences. */
@@ -95169,6 +95220,64 @@ export interface operations {
             };
         };
     };
+    setWorkspaceBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceBudget"];
+            };
+        };
+        responses: {
+            /** @description Budget updated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid budget */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A platform key is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this deployment or unknown target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Platform request limit reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     resumePlatformWorkspace: {
         parameters: {
             query?: never;
@@ -95288,6 +95397,57 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description A platform key is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this deployment or unknown target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Platform request limit reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    workspaceUsage: {
+        parameters: {
+            query?: {
+                /** @description UTC days before today, default 0 */
+                daysAgo?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyWorkspaceUsage"];
+                };
             };
             /** @description A platform key is required */
             401: {

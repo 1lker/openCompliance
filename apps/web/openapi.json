@@ -59442,6 +59442,78 @@
         "x-required-capability": "platform_key"
       }
     },
+    "/api/platform/v1/workspaces/{id}/budget": {
+      "put": {
+        "tags": [
+          "platform::usage"
+        ],
+        "operationId": "setWorkspaceBudget",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceBudget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Budget updated"
+          },
+          "400": {
+            "description": "Invalid budget"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
     "/api/platform/v1/workspaces/{id}/resume": {
       "post": {
         "tags": [
@@ -59588,6 +59660,82 @@
         "responses": {
           "204": {
             "description": "Suspended"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/workspaces/{id}/usage": {
+      "get": {
+        "tags": [
+          "platform::usage"
+        ],
+        "operationId": "workspaceUsage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "daysAgo",
+            "in": "query",
+            "description": "UTC days before today, default 0",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyWorkspaceUsage"
+                }
+              }
+            }
           },
           "401": {
             "description": "A platform key is required",
@@ -122235,6 +122383,44 @@
           "not_reported",
           "retired"
         ]
+      },
+      "DailyWorkspaceUsage": {
+        "type": "object",
+        "required": [
+          "apiRequests",
+          "requestsPerMinute"
+        ],
+        "properties": {
+          "activeMembers": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "apiRequests": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "connectedConnectors": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "requestsPerMinute": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "storedEvidenceBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
       },
       "DataDisposition": {
         "type": "string",
@@ -209856,6 +210042,23 @@
             "$ref": "#/components/schemas/WorkspaceBrand"
           }
         }
+      },
+      "WorkspaceBudget": {
+        "type": "object",
+        "required": [
+          "requestsPerMinute"
+        ],
+        "properties": {
+          "requestsPerMinute": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A positive override, or null to restore the deployment default."
+          }
+        },
+        "additionalProperties": false
       },
       "WorkspaceIdentity": {
         "type": "object",
