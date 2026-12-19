@@ -54,8 +54,15 @@ export type Finding = { text: string; observations: string[] };
  * test, over several observations that do not say which one failed).
  */
 export function failingFinding(check: Pick<Check, "title" | "description" | "rule"> & {
-  observations: readonly Pick<Check["observations"][number], "label" | "detail">[];
+  observations: readonly Pick<Check["observations"][number], "label" | "detail" | "source">[];
 }): Finding | undefined {
+  // The approval example prefixes the rule with a synthetic-data note. Its Result observation
+  // carries the failure condition, while its Read observation only names the scope.
+  const example = check.observations.find((item) => item.source === "Example data" && item.label === "Result");
+  if (example) {
+    const text = example.detail.trim();
+    return text && text !== check.rule && text !== check.title ? { text, observations: [example.label] } : undefined;
+  }
   const failing = check.observations
     .map((observation) => ({ observation, part: partOf(observation.detail) }))
     .filter(({ part }) => part.passed === false);

@@ -182,18 +182,19 @@ export function ExampleConnectorSummary({ provider, access }: {
   const display = providerDisplay[provider];
   const entries = testsOf(catalog.data.entries, provider);
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
+  const sharedTable = CLOUD_TEST_TABLES.includes(provider);
   const rows = entries
     .map((entry) => {
       const result = testEntryResult(entry) ?? "not_run";
       // A newer pass in another scope must not link a failure to the wrong check.
-      const scopes = entry.scopes.filter((scope) => CLOUD_TEST_TABLES.includes(provider) && scope.result === result);
-      const checkedAt = latestCheckedAt([{ ...entry, scopes }]) ?? latestCheckedAt([entry]);
-      const scope = scopes.find((item) => item.checkedAt === checkedAt);
+      const scope = sharedTable
+        ? entry.scopes.filter((item) => item.result === result).sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))[0]
+        : undefined;
       return {
         ruleId: entry.ruleId,
         title: titleWithoutProvider(entry.title, display.label),
         result,
-        checkedAt,
+        checkedAt: scope?.checkedAt ?? latestCheckedAt([entry]),
         checkId: scope?.checkId ?? null,
         coverageReasons: scope?.coverageReasons,
         coverage: scope?.coverage === "partial" ? "partial" as const : null,
@@ -244,7 +245,7 @@ export function ExampleConnectorSummary({ provider, access }: {
               ] as const).map(([result, variant]) => ({ label: CHECK_RESULT_FORMS[result].label, count: count(result), variant }))
                 .filter((segment) => segment.count > 0)}
             />
-            {CLOUD_TEST_TABLES.includes(provider) ? (
+            {sharedTable ? (
               <ConnectorTestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} running={false} />
             ) : (
               <TestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} />

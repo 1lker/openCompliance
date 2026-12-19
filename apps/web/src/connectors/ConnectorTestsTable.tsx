@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -5,10 +6,8 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
-import type { ReactNode } from "react";
 import { FailingFinding, readsChecks } from "../evidence/FailingFinding";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { formatDateTime } from "../ui/format";
 import { RelativeTime } from "../ui/DateText";
 import { InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
@@ -80,7 +79,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
     status(row) !== "ready"
       ? null
       : row.checkedAt
-        ? <span title={formatDateTime(row.checkedAt)}><RelativeTime value={row.checkedAt} isCompact /></span>
+        ? <RelativeTime value={row.checkedAt} isCompact />
         : running && (runningFor?.(row.ruleId) ?? true)
           ? <LifecycleText kind="connector_run" state="running" />
           : null
@@ -110,7 +109,8 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
     const reason = status(row) !== "ready" || row.result !== "insufficient_evidence"
       ? null
       : reasonOf ? reasonOf(row) : defaultReason(row, settingsNamed?.(row.ruleId) ?? false);
-    const facts = [...(row.facts ?? []), failed ? null : row.summary, reason, narrow ? checkedTime(row) : null];
+    const summary = failed || row.summary === reason ? null : row.summary;
+    const facts = [...(row.facts ?? []), summary, reason, narrow ? checkedTime(row) : null];
     return (
       <TightStack>
         {renderTitle ? renderTitle(row) : <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>}

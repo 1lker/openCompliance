@@ -157,10 +157,6 @@ function PageNotice({
   return null;
 }
 
-function isExampleStatement(result: EmailDomainResult) {
-  return result.description === `Example run on synthetic data. ${result.statement}`;
-}
-
 function TestsTable({
   rows,
   multipleDomains,
@@ -215,7 +211,7 @@ function TestsTable({
           checkId: null,
           openRecords: () => onOpen(domain, result),
           finding: result.outcome === "failed"
-            ? failingFinding({ ...result, description: isExampleStatement(result) ? "" : result.description, rule: result.statement })?.text
+            ? failingFinding({ ...result, rule: result.statement })?.text
             : undefined,
         };
       })}
@@ -556,7 +552,9 @@ export default function EmailDomains({ access }: {
 
   // The approval example seeds each description with the same note and the rule's own statement.
   // Keep individual descriptions for mixed runs and for any result with additional detail.
-  const exampleRun = testRows.length > 0 && testRows.every(({ result }) => isExampleStatement(result));
+  const exampleRun = testRows.length > 0 && testRows.every(({ result }) =>
+    result.description === `Example run on synthetic data. ${result.statement}`
+  );
 
   const overlays = (
     <>
