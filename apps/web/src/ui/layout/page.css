@@ -979,7 +979,6 @@ ol.oc-rows {
 @media (width < 68rem) {
   .oc-rows > .oc-list-row-item[data-rows-kind="assignments"] {
     min-block-size: var(--spacing-11);
-    padding-block: var(--spacing-0-5);
   }
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta-line {
     display: flex;

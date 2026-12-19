@@ -1392,8 +1392,10 @@ export default function PolicyAcknowledgements({
               lead={(
                 <InlineRow>
                   <Person inline person={{ id: recipient.memberId ?? recipient.personId, displayName: recipient.displayName }}
-                    secondary={recipient.email ?? undefined} />
-                  <RecipientStatusCell recipient={recipient} roundDue={activeRound?.dueOn} />
+                    nameContent={recipient.email ? (
+                      <>{recipient.displayName}<DescriptionTip inline title={recipient.displayName} description={recipient.email} /></>
+                    ) : undefined} />
+                  <LifecycleText kind="policy_acknowledgement" state={recipient.state} />
                 </InlineRow>
               )}
               supporting={(
@@ -1401,7 +1403,7 @@ export default function PolicyAcknowledgements({
                   {source}
                   {open && <Trans ns="policies-risks-checks" i18nKey="ack.addedDate"
                     components={{ date: <DateText value={recipient.addedAt} /> }} />}
-                  {recipient.state === "pending" && recipient.dueOn !== activeRound?.dueOn && (
+                  {open && recipient.dueOn !== activeRound?.dueOn && (
                     <Trans ns="policies-risks-checks" i18nKey="ack.dueOn"
                       components={{ date: <DateText value={recipient.dueOn} /> }} />
                   )}
