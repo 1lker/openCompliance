@@ -50,7 +50,6 @@ use crate::{
         CoverageReason,
         health::{HealthChange, HealthState},
     },
-    secret_file,
     test_settings::Settings,
 };
 
@@ -88,6 +87,19 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(org) = self.org_id.as_deref() else {
+            return false;
+        };
+        let Some(token) = ApiToken::new(value) else {
+            return false;
+        };
+        self.snyk
+            .get_org(org, &token, deadline())
+            .await
+            .is_ok_and(|found| found.id == org)
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -353,11 +365,13 @@ pub async fn observe(
         org_errors: Vec::new(),
     };
 
-    let token = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|secret| ApiToken::new(secret.as_str()));
-
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Snyk,
+        API_TOKEN_FILE,
+        &config.token_file,
+        ApiToken::new,
+    )
+    .await;
     let failure = match token {
         None => {
             inputs.orgs_error = Some(SourceError::SecretUnreadable);

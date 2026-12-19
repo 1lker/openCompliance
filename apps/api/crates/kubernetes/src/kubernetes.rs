@@ -9,7 +9,6 @@ pub mod store;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::secret_file;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 use utoipa::ToSchema;
@@ -91,6 +90,25 @@ pub(crate) fn api_origin(value: &str) -> Option<Url> {
 }
 
 impl Config {
+    /// Trust the same API host and CA as first setup. Never upload an existing token
+    /// to a server trusted only by a candidate CA.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = AuthToken::new(value) else {
+            return false;
+        };
+        let until = deadline();
+        tokio::time::timeout_at(until, async {
+            let Ok(http) = client::connect(self).await else {
+                return false;
+            };
+            let mut inputs = Inputs::new(self.target.clone(), Utc::now());
+            client::collect(&http, &self.origin, &token, &mut inputs, until).await;
+            inputs.errors.iter().all(Option::is_none)
+        })
+        .await
+        .unwrap_or(false)
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -247,10 +265,13 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
 
 pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collected {
     let started_at = Utc::now();
-    let token = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|secret| AuthToken::new(secret.as_str()));
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Kubernetes,
+        AUTH_TOKEN_FILE,
+        &config.token_file,
+        AuthToken::new,
+    )
+    .await;
     let mut inputs = Inputs::new(config.target.clone(), started_at);
     let result = async {
         let token = token.ok_or(SourceError::SecretUnreadable)?;

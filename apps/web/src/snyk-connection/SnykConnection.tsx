@@ -8,7 +8,8 @@ import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection } from "../connectors/runCoverage";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -199,6 +200,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
 
   const queryClient = useQueryClient();
   const query = useQuery(snykConnectionQuery(access));
+  const credentials = useCredentialChange(access, "snyk", Boolean(query.data?.configured && !query.data.disconnected && query.data.orgId));
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching
@@ -382,7 +384,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -451,6 +453,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="snyk" access={access} onReplacementClose={credentials.close} />}
       {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog

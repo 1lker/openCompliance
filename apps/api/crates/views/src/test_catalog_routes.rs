@@ -99,6 +99,7 @@ pub(crate) type QualysVmdrConfig = Option<Extension<Arc<qualys_vmdr::Config>>>;
 /// extractor so handlers stay within Axum's extractor limit.
 #[derive(Clone, Default)]
 pub struct PlatformConfigs {
+    pub aws: AwsConfig,
     pub google_cloud: GoogleCloudConfig,
     pub supabase: SupabaseConfig,
     pub vercel: VercelConfig,
@@ -150,6 +151,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         Ok(Self {
+            aws: parts
+                .extensions
+                .get::<Arc<aws_connector::Config>>()
+                .cloned()
+                .map(Extension),
             google_cloud: parts
                 .extensions
                 .get::<Arc<google_cloud::Config>>()

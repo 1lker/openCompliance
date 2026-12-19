@@ -65,6 +65,10 @@ pub(super) async fn verify(
         Provider::Auth0 => configs.auth0.is_some(),
         Provider::Confluence => configs.confluence.is_some(),
         Provider::Zendesk => configs.zendesk.is_some(),
+        Provider::Aws => configs.aws.is_some(),
+        Provider::Oci => configs.oci.is_some(),
+        Provider::Snyk => configs.snyk.is_some(),
+        Provider::Kubernetes => configs.kubernetes.is_some(),
         _ => false,
     };
     if !configured {
@@ -73,7 +77,7 @@ pub(super) async fn verify(
     let field = connection
         .fields
         .iter()
-        .find(|field| field.secret)
+        .find(|field| field.secret && field.key != "OPEN_COMPLIANCE_KUBERNETES_CA_FILE")
         .ok_or_else(changed)?;
     let fence = {
         let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
@@ -109,6 +113,26 @@ pub(super) async fn verify(
         }
         return Ok(Some(fence));
     }
+    if matches!(provider, Provider::Aws | Provider::Oci) {
+        let proposed = open_compliance_connectors::saved_settings::Candidate(changes);
+        let valid = match provider {
+            Provider::Aws => {
+                let config = &configs.aws.as_ref().ok_or_else(changed)?.0;
+                config.workspace() == workspace
+                    && Box::pin(config.accepts_replacement(&proposed)).await
+            }
+            Provider::Oci => {
+                let config = &configs.oci.as_ref().ok_or_else(changed)?.0;
+                config.workspace() == workspace
+                    && Box::pin(config.accepts_replacement(&proposed)).await
+            }
+            _ => false,
+        };
+        if !valid {
+            return Err(errors::conflict(ErrorCode::SecretReferenceUnverified));
+        }
+        return Ok(Some(fence));
+    }
     let [(key, Change::Set(value))] = changes else {
         return Err(errors::invalid());
     };
@@ -125,6 +149,8 @@ pub(super) async fn verify(
         }};
     }
     let accepted = match provider {
+        Provider::Snyk => verify!(snyk),
+        Provider::Kubernetes => verify!(kubernetes),
         Provider::Cloudflare => verify!(cloudflare),
         Provider::Vercel => verify!(vercel),
         Provider::Supabase => verify!(supabase),

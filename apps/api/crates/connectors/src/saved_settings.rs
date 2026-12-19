@@ -137,6 +137,51 @@ pub async fn credential<T>(
     parse(file.as_str())
 }
 
+/// Read a key and its public identifier in one statement so a concurrent replacement
+/// cannot mix the old identifier with the new secret. Environment fields stay pinned.
+pub async fn credential_pair<T>(
+    provider: Provider,
+    name: &str,
+    identifier: &str,
+    path: &Path,
+    configured_id: &str,
+    parse: impl FnOnce(&str, &str) -> Option<T>,
+) -> Option<T> {
+    let active = ACTIVE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if let Some(active) = active
+        && path == active.directory.join(name)
+        && !config::set_in_environment(name)
+    {
+        let (sealed, id): (Vec<u8>, Option<String>) = sqlx::query_as(
+            "SELECT s.sealed_value, i.value FROM connector_settings s
+             LEFT JOIN connector_settings i ON i.provider=s.provider AND i.setting=$3
+             WHERE s.provider=$1 AND s.setting=$2",
+        )
+        .bind(provider.as_str())
+        .bind(name)
+        .bind(identifier)
+        .fetch_optional(&active.pool)
+        .await
+        .ok()??;
+        let id = if config::set_in_environment(identifier) {
+            configured_id
+        } else {
+            id.as_deref()?
+        };
+        return open_compliance_core::server_secret::open(
+            &active.key,
+            &aad(provider, name),
+            &sealed,
+            |plain| parse(id, std::str::from_utf8(plain).ok()?),
+        );
+    }
+    let file = crate::secret_file::read(path).await.ok()?;
+    parse(configured_id, file.as_str())
+}
+
 /// When the server last loaded its connectors with the saved settings.
 static LOADED_AT: RwLock<Option<chrono::DateTime<chrono::Utc>>> = RwLock::new(None);
 

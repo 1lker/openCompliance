@@ -16,6 +16,7 @@ export const connectionHeaderLinks: MoreMenuProps["items"] = [
 ];
 
 const verifiedProviders = new Set<ConnectorProvider>([
+  "aws", "oci", "kubernetes", "snyk",
   "digitalocean", "heroku", "jumpcloud", "render", "mongodb_atlas", "azure_devops", "bitbucket", "gitlab",
   "cloudflare", "vercel", "supabase", "netlify", "auth0", "sentry", "zendesk", "confluence",
 ]);
@@ -27,7 +28,7 @@ export function useCredentialChange(access: WorkspaceAccess, provider: Connector
   const enabled = verifiedProviders.has(provider) && connected && settled && !isExampleWorkspace && !isRoleRestricted(access, "setup-check");
   const settings = useQuery({ ...connectorSettingsQueryOptions(access, provider), enabled });
   const canChange = enabled && settings.isSuccess && settings.data.canSaveSecrets && !settings.data.turnedOff
-    && settings.data.fields.some((field) => field.secret && field.source === "app");
+    && settings.data.fields.some((field) => field.secret && field.key !== "OPEN_COMPLIANCE_KUBERNETES_CA_FILE" && field.source === "app");
   const items: MoreMenuProps["items"] = canChange ? [
     { label: connectorText("connectors.changeCredentials"), onClick: () => setOpen(true) },
     ...connectionHeaderLinks,
