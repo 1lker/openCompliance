@@ -74,8 +74,8 @@
     "connect": "Qualys VMDR bağlantısını kur'u seçin, oturum açtığınız adrese göre platformunuzu seçin (qualysguard.qualys.com US1, qualysguard.qg2.apps.qualys.com US2, qualysguard.qualys.eu EU1 vb.), kullanıcı adı ve parolayı girin ve Kaydet ve bağlan'ı seçin."
   },
   "tenableVm": {
-    "govCloud": "FedRAMP GovCloud (fedcloud) ortamında varlıkları dışa aktarmak için Administrator rolü gerekir. Bu rol yoksa dışa aktarılan verilere ihtiyaç duyan kontrollerde “Yetersiz kanıt” görünür.",
-    "govCloudLink": "Tenable varlık dışa aktarma gereksinimleri",
+    "govCloud": "FedRAMP GovCloud (fedcloud) ortamında varlıkları dışa aktarmak için gereken Administrator rolü yoksa bu verilere bağlı kontrollerde “Yetersiz kanıt” görünür.",
+    "govCloudLink": "Tenable dışa aktarma",
     "admin": "Kullanıcıyı oluşturmak için Tenable Vulnerability Management'ta Administrator olmanız gerekir.",
     "user": "Tenable VM’in ticari sürümünde ayrı bir kullanıcı oluşturun. Bu kullanıcıya Basic rolünü, All Assets ve kapsamdaki taramalar için Can View iznini verin.",
     "userLink": "En dar salt okunur rol",

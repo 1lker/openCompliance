@@ -75,7 +75,7 @@
   },
   "tenableVm": {
     "govCloud": "On FedRAMP GovCloud (fedcloud), asset exports require the Administrator role, and without it checks that need the export show insufficient evidence.",
-    "govCloudLink": "Tenable asset export requirements",
+    "govCloudLink": "Tenable export rules",
     "admin": "You need an Administrator in Tenable Vulnerability Management to create the user.",
     "user": "For commercial Tenable VM, create a dedicated user with the Basic role, Can View on All Assets and Can View on the scans in scope.",
     "userLink": "Narrowest read-only role",
