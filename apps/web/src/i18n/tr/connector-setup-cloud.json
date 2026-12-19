@@ -37,10 +37,10 @@
     "connect": "“Cloudflare bağlantısını kur” düğmesini seçin, hesap kimliğini ve belirteci girip kaydedin."
   },
   "digitalocean": {
-    "createToken": "DigitalOcean'da okunacak ekibe geçin, sonra API > Tokens > Generate New Token'ı açın.",
+    "createToken": "DigitalOcean’da ilgili ekibe geçip Account > API yolunu izleyin. Tokens sekmesinde Personal access tokens bölümünden Generate New Token düğmesine basın.",
     "openTokens": "API belirteçlerini aç",
-    "scopes": "Bir bitiş tarihi koyun, Custom Scopes'u seçin ve yalnızca bu okuma kapsamlarını işaretleyin. Read Only'yi veya secret:read'i asla seçmeyin: gizli değerleri okuyabilirler.",
-    "connect": "Connect DigitalOcean'ı seçin, belirteci (dop_v1_…) yapıştırıp kaydedin. Sonra bu sayfada Connect DigitalOcean'ı bir kez daha seçin."
+    "scopes": "Belirtece bir ad verip geçerlilik süresini belirleyin. Custom Scopes seçeneğini seçin. Kullanabileceğiniz izinleri ekipteki rolünüz belirler. Yalnızca aşağıdaki okuma izinlerini seçin. Listede yoksa insights:read veya microvm:read izinlerini atlayın. Gizli değerleri açığa çıkarabilecek Read Only ve secret:read seçeneklerini kullanmayın.",
+    "connect": "Generate Token düğmesine basın ve belirteci (dop_v1_…) ekrandan ayrılmadan kopyalayın. DigitalOcean’a bağlan düğmesine basıp belirteci yapıştırın ve kaydedin. Ardından bu sayfada aynı düğmeye tekrar basın."
   },
   "heroku": {
     "user": "Çok faktörlü girişi açık, çoklu oturum açma (SSO) kullanıcısı olmayan ayrı bir Heroku kullanıcısı kullanın.",

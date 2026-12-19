@@ -2581,9 +2581,9 @@ The DigitalOcean connector runs **32 automated, strictly read-only** security po
 The **Connect DigitalOcean** form asks for one value: **Read-only token**.
 
 1. In the DigitalOcean Control Panel, switch to the team you want to read.
-2. Go to **API** > **Tokens** > **Generate New Token**, set an expiry, and choose **Custom Scopes**.
+2. Open **Account** > **API**. On **Tokens**, under **Personal access tokens**, select **Generate New Token**. Enter a name, set an expiry and choose **Custom Scopes**. Your team role limits the available scopes.
 3. Start with `account:read` and `firewall:read`, and add only the `…:read` scopes in [2. Custom Read-Only Token Scopes & Mandatory Companion Scopes](#2-custom-read-only-token-scopes--mandatory-companion-scopes). Never choose **Read Only** (`api:read`) or `secret:read`: they can read secret values.
-4. Copy the token (`dop_v1_…`). Scopes cannot be changed later.
+4. Select **Generate Token** and copy the token (`dop_v1_…`) while it is visible. Scopes cannot be changed later.
 5. In Open Compliance, open **Connectors** > **DigitalOcean**, choose **Connect DigitalOcean**, paste the token and choose **Save and connect**.
 6. On the **DigitalOcean** page, choose **Connect DigitalOcean** once more. Then run the checks.
 
@@ -2617,7 +2617,7 @@ Token scopes cannot be edited after creation, and narrowing the creator's team r
 | `ssh_key:read` | None | Reads team SSH public keys and fingerprints (`digitalocean-ssh-keys-strong-algorithms`, `digitalocean-ssh-keys-approved-inventory`; 10 GET req/60s limit). |
 | `tag:read` | None | Reads resource tags across Droplets, Firewalls, Databases, DOKS, Volumes, and Snapshots. |
 | `project:read` | None | Reads project IDs for production database scope matching (`digitalocean-database-high-availability`). |
-| `actions:read`, `regions:read`, `sizes:read` | `sizes:read` requires `regions:read` | Mandatory companion scopes required by DigitalOcean whenever granting resource `:read` scopes below. |
+| `actions:read`, `regions:read`, `sizes:read` | None for `sizes:read` itself | Mandatory companion scopes required by DigitalOcean whenever granting resource `:read` scopes below. |
 | `spaces_key:read` | `spaces:read`, `regions:read`, `sizes:read`, `actions:read` | Reads Spaces key metadata and bucket grants (`digitalocean-spaces-keys-least-privilege`, `digitalocean-spaces-keys-rotated`). Never returns secret keys. |
 | `droplet:read` | `regions:read`, `sizes:read`, `actions:read`, `image:read`, `snapshot:read` | Reads standard & GPU Droplets, backup policies, backups, and firewall attachments (`digitalocean-droplets-have-firewall`, `digitalocean-droplet-backups-enabled`, `digitalocean-monitoring-alert-policies-active`). |
 | `block_storage:read` | `droplet:read`, `regions:read`, `sizes:read`, `actions:read`, `image:read`, `snapshot:read` | Reads Block Storage Volumes (`digitalocean-volume-snapshots-recent`). |
