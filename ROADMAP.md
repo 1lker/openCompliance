@@ -6,20 +6,25 @@ Open Compliance is young: the first release was in December 2026 and versions ar
 
 A release is cut about once a week from `main`, after a maintainer has read the draft notes. Security fixes do not wait for the weekly release. Until 1.0, a release can include database migrations and small interface changes; the changelog's upgrade notes list every migration.
 
+## Recently shipped
+
+[0.1.3](CHANGELOG.md#013-2026-12-18) (18 December 2026) completed the token API (service accounts, writes to controls, risks, policies, vendors and tasks, frameworks, record-event webhooks, the published OpenAPI document and generated clients), the post-quantum work (cryptography inventory, hybrid key exchange on outbound and inbound TLS, an ML-DSA signature on handoff packages), the platform API for shared installations and the embedded view. Everything merged since then is under Unreleased in the changelog until the next release.
+
 ## Now
 
-- **A fuller public demo and a shorter first run.** The [live demo](https://compliance.secoa.ai) gets a richer library of example documents ([#1322](https://github.com/1lker/openCompliance/issues/1322)) and example data that stays fresh ([#1318](https://github.com/1lker/openCompliance/issues/1318)).
-- **Interface consistency.** One pattern for links, badges and cards ([#1071](https://github.com/1lker/openCompliance/issues/1071)), shared page states ([#1059](https://github.com/1lker/openCompliance/issues/1059)) and data screens that work well on phones ([#1060](https://github.com/1lker/openCompliance/issues/1060)).
+- **What you install matches what you read.** The README, the website and the published image name the same release, and the site's numbers come from one place.
+- **Built-in sign-in.** Passwords with a second step, passkeys and password reset by email, with no external identity provider needed.
+- **A fuller public demo.** The [live demo](https://compliance.secoa.ai) gets a richer library of example documents ([#1322](https://github.com/1lker/openCompliance/issues/1322)).
 
 ## Next
 
-- **A complete token API.** Service accounts ([#1331](https://github.com/1lker/openCompliance/issues/1331)), write access to controls, risks, policies, vendors and tasks ([#1332](https://github.com/1lker/openCompliance/issues/1332)), frameworks ([#1333](https://github.com/1lker/openCompliance/issues/1333)), record-event webhooks ([#1334](https://github.com/1lker/openCompliance/issues/1334)), and a published OpenAPI document with generated clients ([#1335](https://github.com/1lker/openCompliance/issues/1335)).
-- **Post-quantum readiness.** A documented cryptography inventory ([#1315](https://github.com/1lker/openCompliance/issues/1315)), hybrid key exchange on outbound and inbound TLS ([#1314](https://github.com/1lker/openCompliance/issues/1314), [#1312](https://github.com/1lker/openCompliance/issues/1312)) and an ML-DSA signature on handoff packages ([#1317](https://github.com/1lker/openCompliance/issues/1317)).
+- **Service accounts in access reviews.** Who answers for each workspace service account, its grants and last use, and a keep, revoke or reassign decision ([#1384](https://github.com/1lker/openCompliance/issues/1384)).
+- **Security questionnaires from real workbooks.** Read every sheet, show what was read and skipped, let you match the columns in any language the app supports, then write the answers back into the original workbook.
+- **Running Open Compliance for several companies.** Per-workspace connector settings ([#1338](https://github.com/1lker/openCompliance/issues/1338)), per-workspace limits and usage counts ([#1339](https://github.com/1lker/openCompliance/issues/1339)) and a recovery export of one workspace ([#1401](https://github.com/1lker/openCompliance/issues/1401)).
 - **More connectors and framework packs**, led by what people ask for. Tell us which one you need in [Discussions](https://github.com/1lker/openCompliance/discussions).
 
 ## Later
 
-- **Running Open Compliance inside another platform.** Workspace management through an API ([#1337](https://github.com/1lker/openCompliance/issues/1337)), per-workspace connector settings and limits ([#1338](https://github.com/1lker/openCompliance/issues/1338), [#1339](https://github.com/1lker/openCompliance/issues/1339)) and an embedded view ([#1340](https://github.com/1lker/openCompliance/issues/1340)).
 - **1.0**, once upgrades, the API and the framework pack format have been stable across several releases.
 
 ## What will not change
