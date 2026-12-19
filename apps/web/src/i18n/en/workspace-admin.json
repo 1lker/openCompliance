@@ -1780,6 +1780,8 @@
         "connectors_working": "{{done}} of {{total}} connectors working"
       }
     },
+    "overdueOffboardingItems_one": "{{value}} overdue",
+    "overdueOffboardingItems_other": "{{value}} overdue",
     "overdueAcknowledgements": "{{value}} overdue"
   },
   "assistants": {

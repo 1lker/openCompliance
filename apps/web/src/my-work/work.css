@@ -191,6 +191,11 @@
   max-inline-size: 100%;
 }
 
+/* Turkish kind names can exceed the column. Override the status slot's single line for text only. */
+.work-kind:lang(tr) {
+  white-space: normal;
+}
+
 .work-date {
   justify-self: end;
   white-space: nowrap;
