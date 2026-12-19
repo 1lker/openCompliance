@@ -190,7 +190,7 @@ function PolicyRow({ policy, commentCounts, hasThreadsColumn, disabled, isCurren
         ? <PolicyNextReview policy={policy} prefix={t("policies.nextReview")} size="supporting" />
         : undefined,
     },
-    ...(hasThreadsColumn ? [{ key: "threads", size: "short" as const, content: commentFact(commentCounts) }] : []),
+    ...(hasThreadsColumn ? [{ key: "threads", size: "text" as const, content: commentFact(commentCounts) }] : []),
   ];
   return (
     <RowSummary

@@ -563,9 +563,10 @@ function CatalogList({
               ...(hasComments ? [{ key: "threads", size: "text" as const, content: comments }] : []),
               { key: "run", size: "person", content: run },
             ]}
+            note={narrow ? comments : undefined}
             meta={<InlineFacts items={reason
-              ? [comments, source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports]
-              : [comments, source, owner, supports]} />}
+              ? [!narrow && comments, source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports]
+              : [!narrow && comments, source, owner, supports]} />}
             date={run}
           />
         );

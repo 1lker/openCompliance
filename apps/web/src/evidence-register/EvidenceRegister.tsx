@@ -657,7 +657,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               </Link>
             )}
             status={<EvidenceRequestStateText state={request.state} />}
-            meta={<InlineFacts items={facts} />}
+            meta={<InlineFacts items={narrow ? [control, owner, requirements] : facts} />}
+            note={narrow ? threads : undefined}
             metaTitle={requestMetaTitle(request, commentCounts?.get(request.id))}
             date={<DueFact request={request} />}
             menu={items.length > 0
@@ -668,7 +669,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               { key: "control", size: "time", content: control },
               { key: "owner", size: "person", content: owner },
               { key: "requirements", size: "reference", content: requirements },
-              ...(showThreads ? [{ key: "threads", size: "short" as const, content: threads }] : []),
+              ...(showThreads ? [{ key: "threads", size: "text" as const, content: threads }] : []),
               { key: "due", size: "date", content: <DueFact request={request} /> },
             ]}
           />

@@ -278,7 +278,7 @@ export function commentFact(counts?: CommentCounts): string | null {
   if (!counts?.total) return null;
   const total = translate("recordComments.total", { count: counts.total, value: inlineCount(counts.total) });
   return counts.openThreads
-    ? translate("recordComments.withOpen", { total, value: inlineCount(counts.openThreads) })
+    ? translate("recordComments.withOpen", { total, count: counts.openThreads, value: inlineCount(counts.openThreads) })
     : total;
 }
 

@@ -828,7 +828,8 @@
   "recordComments": {
     "total_one": "{{value}} yorum",
     "total_other": "{{value}} yorum",
-    "withOpen": "{{total}} · {{value}} açık",
+    "withOpen_one": "{{total}} · {{value}} açık konu",
+    "withOpen_other": "{{total}} · {{value}} açık konu",
     "files_one": "{{value}} dosya",
     "files_other": "{{value}} dosya",
     "wrongType": "Yorumunuz eklendi ancak şu ekler yüklenemedi: {{files}}. Bu dosya türü kabul edilmiyor.",
