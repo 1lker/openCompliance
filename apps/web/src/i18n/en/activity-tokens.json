@@ -568,6 +568,8 @@
     "passkey_removed": "Passkey removed",
     "email_settings_saved": "Email sending set up",
     "email_settings_removed": "Email sending removed",
+    "password_reset_requested": "Password reset link requested",
+    "password_reset": "Password reset by email",
     "workspace_logo_changed": "Workspace logo changed",
     "member_name_changed": "Member changed their name",
     "workspace_name_changed": "Workspace name changed",

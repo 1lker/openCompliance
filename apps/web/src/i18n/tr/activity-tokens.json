@@ -568,6 +568,8 @@
     "passkey_removed": "Geçiş anahtarı kaldırıldı",
     "email_settings_saved": "E-posta gönderimi kuruldu",
     "email_settings_removed": "E-posta gönderimi kaldırıldı",
+    "password_reset_requested": "Şifre sıfırlama bağlantısı istendi",
+    "password_reset": "Şifre e-postayla sıfırlandı",
     "workspace_logo_changed": "Çalışma alanının logosu değiştirildi",
     "member_name_changed": "Üye kendi adını değiştirdi",
     "workspace_name_changed": "Çalışma alanının adı değiştirildi",

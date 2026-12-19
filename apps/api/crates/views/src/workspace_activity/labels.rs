@@ -86,6 +86,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("passkey_removed", "Passkey removed"),
     ("email_settings_saved", "Email sending set up"),
     ("email_settings_removed", "Email sending removed"),
+    ("password_reset_requested", "Password reset link requested"),
+    ("password_reset", "Password reset by email"),
     ("workspace_logo_changed", "Workspace logo changed"),
     ("frame_origins_changed", "Allowed frame origins changed"),
     ("embed_link_issued", "Embedded sign-in link issued"),

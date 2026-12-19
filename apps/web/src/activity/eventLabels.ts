@@ -138,6 +138,8 @@ const labels = new Map<string, () => string>([
   ["passkey_removed", () => translate("events.passkey_removed")],
   ["email_settings_saved", () => translate("events.email_settings_saved")],
   ["email_settings_removed", () => translate("events.email_settings_removed")],
+  ["password_reset_requested", () => translate("events.password_reset_requested")],
+  ["password_reset", () => translate("events.password_reset")],
   ["workspace_logo_changed", () => translate("events.workspace_logo_changed")],
   ["policy_audience_group_updated", () => translate("events.policy_audience_group_updated")],
   [statementExported, () => translate("events.statementExported")],

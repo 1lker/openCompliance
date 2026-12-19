@@ -1,8 +1,8 @@
 # Self-hosting
 
 Everything you need to run Open Compliance on your own server: local and demo installs, deployment checks, external PostgreSQL, HTTPS, the Trust Center on its own address and optional settings. To try role-by-role sign-in with synthetic data, see the [change approval example](approval-example.md).
-See [Rotate the server encryption secret](encryption-rotation.md) for downtime, verification and rollback.
 
+Choose [where to keep the server encryption secret](server-encryption.md) and plan [offline rotation and recovery](encryption-rotation.md).
 
 ## Install on a cloud
 
@@ -218,7 +218,7 @@ These are optional and set up after the server runs over HTTPS:
 
 - [SAML single sign-on](saml.md) lets one workspace trust its own identity provider. A workspace administrator sets it up in **Settings → Workspace**; the server needs only its external HTTPS origin.
 - [SCIM 2.0 provisioning](api.md#scim-20-provisioning) lets the identity provider create and deactivate members and map groups to access, with a token created in **Settings → SCIM provisioning**.
-- [Outgoing email](notifications.md) sends digests, invitations and Trust Center update emails. Without it, visitors can read Trust Center updates but cannot subscribe to them.
+- [Outgoing email](notifications.md) sends digests, invitations, password reset links and Trust Center update emails. Without it, visitors can read Trust Center updates but cannot subscribe to them.
 - [Languages](languages.md): each member picks an interface language, and a workspace administrator sets the default.
 
 ## Connector credentials

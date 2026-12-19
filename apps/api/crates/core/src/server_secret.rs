@@ -1,4 +1,4 @@
-//! The server encryption secret: one file the operator provides, from which each use derives its
+//! The server encryption secret comes from a file or key service. Each use derives its
 //! own AES-256-GCM or HMAC-SHA256 key with HKDF-SHA256 and an info string of its own. A key
 //! derived for one use never opens or verifies another use's output. A new use adds a [`Purpose`]
 //! and its info string.
@@ -149,6 +149,7 @@ fn signing_key_matches(pkcs8: &[u8], public_key: &[u8]) -> bool {
 }
 
 /// The extracted secret. Its bytes never leave this value.
+#[derive(Clone)]
 pub struct EncryptionSecret(Prk);
 
 impl std::fmt::Debug for EncryptionSecret {
@@ -305,9 +306,61 @@ fn open_with_buffer<T>(
         .and_then(|plain| read(plain))
 }
 
+/// Cloud sources are resolved once before loading connector or request configuration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyService {
+    Aws,
+    Google,
+    Azure,
+    Oracle,
+}
+
+const SOURCE: &str = "OPEN_COMPLIANCE_ENCRYPTION_SOURCE";
+static UNWRAPPED: std::sync::OnceLock<EncryptionSecret> = std::sync::OnceLock::new();
+
+fn source(lookup: Lookup<'_>) -> io::Result<Option<KeyService>> {
+    let service = match lookup(SOURCE).as_deref() {
+        None | Some("file") => return Ok(None),
+        Some("aws-kms") => KeyService::Aws,
+        Some("google-kms") => KeyService::Google,
+        Some("azure-vault") => KeyService::Azure,
+        Some("oracle-vault") => KeyService::Oracle,
+        _ => return Err(invalid_setting(SOURCE, "unknown encryption source")),
+    };
+    if lookup(SETTING).is_some() {
+        return Err(invalid_setting(
+            SOURCE,
+            "cannot combine a key service with a secret file",
+        ));
+    }
+    Ok(Some(service))
+}
+
+pub async fn initialize_service(
+    unwrap: impl AsyncFnOnce(KeyService) -> Option<WipedBytes>,
+) -> io::Result<()> {
+    let Some(service) = source(&crate::config::environment)? else {
+        return Ok(());
+    };
+    let bytes = unwrap(service)
+        .await
+        .filter(|v| v.len() >= SHA256_OUTPUT_LEN)
+        .ok_or_else(|| invalid_setting(SOURCE, "could not unwrap the server secret"))?;
+    UNWRAPPED
+        .set(EncryptionSecret::from_bytes(bytes.as_slice()))
+        .map_err(|_| invalid_setting(SOURCE, "encryption source already initialized"))
+}
+
 /// Reads the secret at startup. `None` when unset: what needs it then answers that it is not set
 /// up. A missing, unreadable, empty or short secret stops the server.
 pub fn configure() -> io::Result<Option<EncryptionSecret>> {
+    if source(&crate::config::environment)?.is_some() {
+        return UNWRAPPED
+            .get()
+            .cloned()
+            .map(Some)
+            .ok_or_else(|| invalid_setting(SOURCE, "key service unavailable"));
+    }
     configure_with(&setting)
 }
 
@@ -359,6 +412,20 @@ mod tests {
         let long = directory.path().join("long");
         std::fs::write(&long, format!("{}\n", "k".repeat(SHA256_OUTPUT_LEN))).unwrap();
         let path = |file: &std::path::Path| file.to_str().unwrap().to_owned();
+        assert_eq!(source(&|_| None).unwrap(), None);
+        for (name, service) in [
+            ("aws-kms", KeyService::Aws),
+            ("google-kms", KeyService::Google),
+            ("azure-vault", KeyService::Azure),
+            ("oracle-vault", KeyService::Oracle),
+        ] {
+            assert_eq!(
+                source(&|key| (key == SOURCE).then(|| name.to_owned())).unwrap(),
+                Some(service)
+            );
+            assert!(source(&|_| Some(name.to_owned())).is_err());
+        }
+        assert!(source(&|_| Some("unknown".into())).is_err());
         assert!(configure_with(&|_| None).unwrap().is_none());
         assert!(configure_with(&|_| Some(path(&short))).is_err());
         assert!(configure_with(&|_| Some(path(&directory.path().join("missing")))).is_err());
