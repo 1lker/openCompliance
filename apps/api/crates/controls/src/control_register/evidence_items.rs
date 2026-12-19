@@ -820,7 +820,7 @@ pub(crate) async fn attach_shipped(
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceItemPageQuery {
     /// Use nextAfter from the preceding page.
-    pub(super) after: Option<String>,
+    after: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]

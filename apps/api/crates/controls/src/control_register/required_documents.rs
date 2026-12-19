@@ -5,16 +5,15 @@ use axum::{
     http::HeaderMap,
 };
 use chrono::NaiveDate;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, TODAY_UTC, current_control_definitions,
+    PAGE_SIZE, TITLE_MAX, TODAY_UTC, current_control_definitions,
     evidence_items::{
-        EvidenceItemDefinition, EvidenceItemNeed, EvidenceItemPageQuery, EvidenceItemState,
-        EvidenceItemStatus, due_soon_days, item_state_with_fallback,
-        latest_covering_evidence_on_sql, parse_interval,
+        EvidenceItemDefinition, EvidenceItemNeed, EvidenceItemState, EvidenceItemStatus,
+        due_soon_days, item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
     },
 };
 use crate::{
@@ -71,12 +70,21 @@ pub struct RequiredDocumentPage {
     next_after: Option<String>,
 }
 
+#[derive(Deserialize)]
+pub struct RequiredDocumentQuery {
+    after: Option<String>,
+    search: Option<String>,
+}
+
 #[utoipa::path(
     get, path = "/api/required-documents", operation_id = "listRequiredDocuments",
-    params(("after" = Option<String>, Query, description = "Use nextAfter from the preceding page")),
+    params(
+        ("after" = Option<String>, Query, description = "Use nextAfter from the preceding page"),
+        ("search" = Option<String>, Query, description = "Search item names, controls and providing roles")
+    ),
     responses(
         (status = 200, description = "Active document items by state, required before suggested within each group", body = RequiredDocumentPage),
-        (status = 400, description = "Invalid cursor", body = ApiError),
+        (status = 400, description = "Invalid cursor or search", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Documents unavailable to this role", body = ApiError),
         (status = 404, description = "Cursor item unavailable in this workspace", body = ApiError),
@@ -87,11 +95,19 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
-    query: Result<Query<EvidenceItemPageQuery>, QueryRejection>,
+    query: Result<Query<RequiredDocumentQuery>, QueryRejection>,
 ) -> Result<Json<RequiredDocumentPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let after = query.after.as_deref().map(positive_id).transpose()?;
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|q| !q.is_empty());
+    if search.is_some_and(|q| q.contains('\0') || q.chars().count() > TITLE_MAX) {
+        return Err(invalid());
+    }
     let latest_on = latest_covering_evidence_on_sql("i", "latest.definition", "c.revision", None);
     let rows = sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, i.control_id, c.definition->>'title' AS control_title,
@@ -107,6 +123,10 @@ pub async fn list(
          ) latest
          WHERE i.workspace_id = $1 AND c.definition->>'applicability' <> 'excluded'
            AND latest.status = 'active' AND latest.definition->>'type' = 'document'
+           AND ($3::text IS NULL
+                OR strpos(lower(latest.definition->>'name'), lower($3)) > 0
+                OR strpos(lower(c.definition->>'title'), lower($3)) > 0
+                OR strpos(lower(latest.definition->>'providingRole'), lower($3)) > 0)
            AND EXISTS (
                SELECT 1 FROM framework_requirement_mappings m
                JOIN framework_pack_requirements r
@@ -121,6 +141,7 @@ pub async fn list(
     )))
     .bind(&member.workspace_id)
     .bind(member.contribution_scope())
+    .bind(search)
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
