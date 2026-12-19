@@ -1283,10 +1283,15 @@ ol.oc-rows {
 
 .oc-list-row-head[data-inline-status] .oc-mark {
   flex-wrap: nowrap;
+  column-gap: var(--spacing-1);
 }
 
 .oc-list-row-head[data-inline-status] .oc-mark-name {
   min-inline-size: 0;
+}
+
+.oc-list-row-head[data-inline-status] .oc-mark-name > :is(a, span) {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
