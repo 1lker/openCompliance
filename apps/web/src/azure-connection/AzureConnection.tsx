@@ -1,3 +1,4 @@
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { scheduledHeader } from "../connector-screen/ScheduledHeader";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
@@ -6,7 +7,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -16,24 +16,21 @@ import { useCredentialChange } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
-import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import {
-  ContentStack,
+import {ContentStack,
   EmptyState,
   Facts,
   MachineText,
   PageFailure,
   Region,
-  RegisterTable,
   Rows,
   TightStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { views } from "../workspace-nav";
@@ -182,59 +179,18 @@ function VerificationPanel({ verification }: { verification: AzureVerificationSt
   return <VerificationResult result={verification.result} />;
 }
 
-function TestTitle({ test }: { test: AzureTestResult }) {
-  return <TextLink href={testHref(test.ruleId)}>{test.title}</TextLink>;
-}
-
-function ResultCell({ test }: { test: AzureTestResult }) {
-  return <CheckResultBadge result={test.result} />;
-}
-
-function CoverageCell({ test }: { test: AzureTestResult }) {
-  return (
-    <CoverageText coverage={coverageKinds[test.coverage]}
-      detail={test.coverageReasons.length > 0 ? reasonText(test.coverageReasons) : undefined} />
-  );
-}
-
-function CheckedCell({ test }: { test: AzureTestResult }) {
-  return <Text type="supporting"><DateText value={test.checkedAt} withTime /></Text>;
-}
-
 function SubscriptionResults({ subscription }: { subscription: AzureSubscriptionResults }) {
   const { t } = useTranslation("evidence-connectors");
-  const narrowColumns: TableColumn<AzureTestResult>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (test) => (
-      <TightStack>
-        <TestTitle test={test} />
-        <ResultCell test={test} />
-        <CoverageCell test={test} />
-        <CheckedCell test={test} />
-      </TightStack>
-    ),
-  }];
-  const columns: TableColumn<AzureTestResult>[] = [
-    { key: "test", header: t("providers.common.test"), width: proportional(2, { minWidth: 0 }), renderCell: (test) => <TestTitle test={test} /> },
-    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: (test) => <ResultCell test={test} /> },
-    { key: "coverage", header: t("providers.common.coverage"), width: proportional(1.1, { minWidth: 0 }), renderCell: (test) => <CoverageCell test={test} /> },
-    { key: "checked", header: t("providers.common.checked"), width: proportional(1, { minWidth: 0 }), renderCell: (test) => <CheckedCell test={test} /> },
-  ];
   return (
     <Region
       level={3}
       title={subscription.subscriptionName}
       meta={<MachineText type="supporting" color="secondary">{subscription.subscriptionId}</MachineText>}
     >
-      <RegisterTable
-        kind="log"
-        aria-label={t("providers.azure.testsIn", { v0: subscription.subscriptionName })}
-        data={subscription.tests}
-        idKey="ruleId"
-        columns={columns}
-        narrowColumns={narrowColumns}
+      <ConnectorTestsTable
+        label={t("providers.azure.testsIn", { v0: subscription.subscriptionName })}
+        rows={subscription.tests.map((test) => ({ ...test, coverage: coverageKinds[test.coverage] }))}
+        running={false}
       />
     </Region>
   );

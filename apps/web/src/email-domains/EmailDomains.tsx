@@ -1,3 +1,5 @@
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
+import { failingFinding } from "../evidence/checkFinding";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -15,7 +17,7 @@ import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
-import { DateText, RelativeTime } from "../ui/DateText";
+import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatCount, formatDateTime } from "../ui/format";
 import {
@@ -155,6 +157,10 @@ function PageNotice({
   return null;
 }
 
+function isExampleStatement(result: EmailDomainResult) {
+  return result.description === `Example run on synthetic data. ${result.statement}`;
+}
+
 function TestsTable({
   rows,
   multipleDomains,
@@ -191,73 +197,30 @@ function TestsTable({
       />
     </RowHoverActions>
   );
-  // The description stays in the result panel a row opens; the row is the title, the result and how long ago it ran.
-  const checked = (row: TestRow) => (
-    <Text type="supporting" color="secondary" hasTabularNumbers><RelativeTime value={row.result.checkedAt} isCompact /></Text>
-  );
-  const narrowColumns: TableColumn<TestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => {
-      return (
-        <TightStack>
-          <InlineRow justify="between" vAlign="start">
-            <TightStack>
-              {titleLink(row)}
-              {multipleDomains && <Text type="supporting" color="secondary">{row.domain}</Text>}
-            </TightStack>
-            {rowMenu(row)}
-          </InlineRow>
-          <InlineRow justify="between">
-            <CheckResultBadge result={row.result.outcome as CheckResult} />
-            {checked(row)}
-          </InlineRow>
-        </TightStack>
-      );
-    },
-  }];
-  const columns: TableColumn<TestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(3, { minWidth: 0 }),
-      renderCell: (row) => (
-        <ItemLines
-          lead={titleLink(row)}
-          supporting={multipleDomains ? row.domain : undefined}
-        />
-      ),
-    },
-    {
-      key: "result",
-      header: t("providers.common.result"),
-      width: proportional(1, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
-      renderCell: (row) => <CheckResultBadge result={row.result.outcome as CheckResult} />,
-    },
-    {
-      key: "checked",
-      header: t("providers.common.checked"),
-      width: pixel(104),
-      align: "end",
-      renderCell: checked,
-    },
-    {
-      key: "actions",
-      header: <VisuallyHidden>{t("providers.common.actions")}</VisuallyHidden>,
-      width: pixel(56),
-      align: "end",
-      renderCell: rowMenu,
-    },
-  ];
   return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.emailDomains.emailDomainTests")}
-      data={rows}
-      idKey="id"
-      columns={columns}
-      narrowColumns={narrowColumns}
+    <ConnectorTestsTable
+      label={t("providers.emailDomains.emailDomainTests")}
+      running={false}
+      rows={rows.map((row) => {
+        const { result, domain, id } = row;
+        return {
+          id,
+          source: row,
+          ruleId: result.ruleId,
+          title: result.title,
+          facts: multipleDomains ? [domain] : [],
+          result: result.outcome as CheckResult,
+          coverage: result.coverage === "partial" ? "partial" as const : null,
+          checkedAt: result.checkedAt,
+          checkId: null,
+          openRecords: () => onOpen(domain, result),
+          finding: result.outcome === "failed"
+            ? failingFinding({ ...result, description: isExampleStatement(result) ? "" : result.description, rule: result.statement })?.text
+            : undefined,
+        };
+      })}
+      renderTitle={({ source }) => titleLink(source)}
+      actions={({ source }) => rowMenu(source)}
     />
   );
 }
@@ -593,10 +556,7 @@ export default function EmailDomains({ access }: {
 
   // The approval example seeds each description with the same note and the rule's own statement.
   // Keep individual descriptions for mixed runs and for any result with additional detail.
-  const exampleRun = testRows.length > 0 && testRows.every(({ result }) =>
-    result.description === `Example run on synthetic data. ${result.statement}`
-    && result.observations.some((observation) => observation.source === "Example data"),
-  );
+  const exampleRun = testRows.length > 0 && testRows.every(({ result }) => isExampleStatement(result));
 
   const overlays = (
     <>

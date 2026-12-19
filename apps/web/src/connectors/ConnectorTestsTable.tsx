@@ -5,7 +5,11 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
-import { DateText } from "../ui/DateText";
+import type { ReactNode } from "react";
+import { FailingFinding, readsChecks } from "../evidence/FailingFinding";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { formatDateTime } from "../ui/format";
+import { RelativeTime } from "../ui/DateText";
 import { InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { TextLink } from "../ui/layout/TextLink";
@@ -17,7 +21,11 @@ import { TestResultCell } from "../ui/status/TestResultCell";
 
 /** What a connector's own page knows about one of its tests. */
 export type ConnectorTestRow = {
+  /** Domain results repeat the same rule for each domain. */
+  id?: string;
   ruleId: string;
+  finding?: string;
+  openRecords?: () => void;
   title: string;
   summary?: string | null;
   /** Further facts under the title, before the summary (what the test runs on, its counts). */
@@ -48,8 +56,10 @@ function defaultReason(row: ConnectorTestRow, settingsNamed: boolean): string | 
  * do not say it again; `reasonOf` replaces the default reason for a connector that words its own; `runningFor` says
  * which tests the connector's own run decides, when some rows belong to another connector's run.
  */
-export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, running, settingsNamed, reasonOf, runningFor }: {
+export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, running, settingsNamed, reasonOf, runningFor, renderTitle, actions }: {
   label: string;
+  renderTitle?: (row: T) => ReactNode;
+  actions?: (row: T) => ReactNode;
   rows: readonly T[];
   running: boolean;
   settingsNamed?: (ruleId: string) => boolean;
@@ -57,6 +67,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
   runningFor?: (ruleId: string) => boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  const { access } = useWorkspaceRoute();
   const status = (row: T) => row.status ?? "ready";
 
   const resultCell = (row: T) => {
@@ -69,7 +80,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
     status(row) !== "ready"
       ? null
       : row.checkedAt
-        ? <DateText value={row.checkedAt} withTime />
+        ? <span title={formatDateTime(row.checkedAt)}><RelativeTime value={row.checkedAt} isCompact /></span>
         : running && (runningFor?.(row.ruleId) ?? true)
           ? <LifecycleText kind="connector_run" state="running" />
           : null
@@ -79,42 +90,51 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
   const checkedCell = (row: T) => {
     if (status(row) === "loading") return <CellPendingSkeleton />;
     if (status(row) === "unavailable") return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    if (row.checkedAt && row.checkId) {
-      return (
-        <TextLink href={evidenceHref(row.checkId)}>
-          <DateText value={row.checkedAt} withTime />
+    if (row.checkedAt && (row.checkId || row.openRecords)) {
+      const content = (
+        <>
+          {checkedTime(row)}
           <VisuallyHidden>{` · ${t("providers.common.openCheck")}`}</VisuallyHidden>
-        </TextLink>
+        </>
       );
+      return row.checkId
+        ? <TextLink href={evidenceHref(row.checkId)}>{content}</TextLink>
+        : <TextLink onClick={row.openRecords}>{content}</TextLink>;
     }
+    if (row.checkId) return <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />;
     return checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
   };
 
-  const subline = (row: T) => {
-    const reason = status(row) !== "ready"
+  const testCell = (row: T, narrow = false) => {
+    const failed = status(row) === "ready" && row.result === "failed";
+    const reason = status(row) !== "ready" || row.result !== "insufficient_evidence"
       ? null
       : reasonOf ? reasonOf(row) : defaultReason(row, settingsNamed?.(row.ruleId) ?? false);
-    return [...(row.facts ?? []), row.summary, reason].filter((item): item is string => Boolean(item));
+    const facts = [...(row.facts ?? []), failed ? null : row.summary, reason, narrow ? checkedTime(row) : null];
+    return (
+      <TightStack>
+        {renderTitle ? renderTitle(row) : <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>}
+        {failed && row.checkId && access && readsChecks(access) && <FailingFinding access={access} checkId={row.checkId} />}
+        {failed && row.finding && <Text color="secondary" maxLines={2}>{row.finding}</Text>}
+        {facts.some(Boolean) && <InlineFacts items={facts} />}
+      </TightStack>
+    );
   };
 
   const narrowColumns: TableColumn<T>[] = [{
     key: "test",
     header: t("providers.common.test"),
     width: proportional(1),
-    renderCell: (row) => {
-      const time = checkedTime(row);
-      const facts = subline(row);
-      return (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {(facts.length > 0 || time) && <InlineFacts items={[...facts, time]} />}
-          <InlineRow>
-            {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
-          </InlineRow>
-        </TightStack>
-      );
-    },
+    renderCell: (row) => (
+      <TightStack>
+        {actions ? <InlineRow justify="between" vAlign="start">{testCell(row, true)}{actions(row)}</InlineRow> : testCell(row, true)}
+        <InlineRow>
+          {resultCell(row)}
+          {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
+          {row.openRecords && <ActionLink onClick={row.openRecords} label={t("providers.common.openCheck")} />}
+        </InlineRow>
+      </TightStack>
+    ),
   }];
 
   const columns: TableColumn<T>[] = [
@@ -122,26 +142,28 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
       key: "test",
       header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => {
-        const facts = subline(row);
-        return (
-          <TightStack>
-            <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-            {facts.length > 0 && <InlineFacts items={facts} />}
-          </TightStack>
-        );
-      },
+      renderCell: (row) => testCell(row),
     },
     { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
     { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
+
+  if (actions) {
+    columns.push({
+      key: "actions",
+      header: <VisuallyHidden>{t("providers.common.actions")}</VisuallyHidden>,
+      width: pixel(56),
+      align: "end",
+      renderCell: actions,
+    });
+  }
 
   return (
     <RegisterTable
       kind="log"
       aria-label={label}
       data={rows}
-      idKey="ruleId"
+      idKey={(row) => row.id ?? row.ruleId}
       columns={columns}
       narrowColumns={narrowColumns}
     />

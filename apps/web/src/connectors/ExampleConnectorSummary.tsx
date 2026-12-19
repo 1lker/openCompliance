@@ -1,3 +1,4 @@
+import { ConnectorTestsTable } from "./ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "./connectorText";
 import { Link } from "@astryxdesign/core/Link";
@@ -64,6 +65,11 @@ function resourceFacts(provider: ConnectorProvider, resources: readonly string[]
 
 /** Worst result first: what failed, what could not be read in full, what has not run, then what passed. */
 const RESULT_ORDER: readonly CheckResult[] = ["failed", "insufficient_evidence", "not_run", "not_applicable", "passed"];
+
+/** Examples use the same check links as their connected tables. */
+const CLOUD_TEST_TABLES: readonly ConnectorProvider[] = [
+  "aws", "azure", "google_cloud", "heroku", "render", "digitalocean", "mongodb_atlas",
+];
 
 type TestRow = { ruleId: string; title: string; result: CheckResult; checkedAt: string | null };
 
@@ -176,13 +182,23 @@ export function ExampleConnectorSummary({ provider, access }: {
   const display = providerDisplay[provider];
   const entries = testsOf(catalog.data.entries, provider);
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
-  const rows: TestRow[] = entries
-    .map((entry) => ({
-      ruleId: entry.ruleId,
-      title: titleWithoutProvider(entry.title, display.label),
-      result: testEntryResult(entry) ?? "not_run",
-      checkedAt: latestCheckedAt([entry]),
-    }))
+  const rows = entries
+    .map((entry) => {
+      const result = testEntryResult(entry) ?? "not_run";
+      // A newer pass in another scope must not link a failure to the wrong check.
+      const scopes = entry.scopes.filter((scope) => CLOUD_TEST_TABLES.includes(provider) && scope.result === result);
+      const checkedAt = latestCheckedAt([{ ...entry, scopes }]) ?? latestCheckedAt([entry]);
+      const scope = scopes.find((item) => item.checkedAt === checkedAt);
+      return {
+        ruleId: entry.ruleId,
+        title: titleWithoutProvider(entry.title, display.label),
+        result,
+        checkedAt,
+        checkId: scope?.checkId ?? null,
+        coverageReasons: scope?.coverageReasons,
+        coverage: scope?.coverage === "partial" ? "partial" as const : null,
+      };
+    })
     // Catalog order within each result: `sort` is stable.
     .sort((a, b) => RESULT_ORDER.indexOf(a.result) - RESULT_ORDER.indexOf(b.result));
   const count = (result: CheckResult) => rows.filter((row) => row.result === result).length;
@@ -228,7 +244,11 @@ export function ExampleConnectorSummary({ provider, access }: {
               ] as const).map(([result, variant]) => ({ label: CHECK_RESULT_FORMS[result].label, count: count(result), variant }))
                 .filter((segment) => segment.count > 0)}
             />
-            <TestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} />
+            {CLOUD_TEST_TABLES.includes(provider) ? (
+              <ConnectorTestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} running={false} />
+            ) : (
+              <TestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} />
+            )}
           </ContentStack>
         )}
       </Region>
