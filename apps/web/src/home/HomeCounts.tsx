@@ -161,16 +161,10 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
           />
         )
         : undefined}
-      detail={(
-        <>
-          {gap ? t("home.gap", { countText: count, gap }) : count}
-          {controls && (
-            <><br />{t("home.currentEvidence", {
-              count: controls.total, met: formatCount(controls.met), total: formatCount(controls.total),
-            })}</>
-          )}
-        </>
-      )}
+      detail={gap ? t("home.gap", { countText: count, gap }) : count}
+      secondaryDetail={controls && t("home.currentEvidence", {
+        count: controls.total, met: formatCount(controls.met), total: formatCount(controls.total),
+      })}
     />
   );
 }

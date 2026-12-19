@@ -135569,6 +135569,17 @@
           "evidenceDocuments": {
             "$ref": "#/components/schemas/EvidenceCount"
           },
+          "familyControls": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceCount",
+                "description": "Distinct controls across the active categories when a framework has several."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "policies": {
             "$ref": "#/components/schemas/EvidenceCount"
           }

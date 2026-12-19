@@ -245,7 +245,13 @@ export function PhaseTrack({ steps, current, label, states, note }: {
 }
 
 /** A framework's (or another share's) line: its name and the figure at the end, a bar, then the count it stands for. */
-export function MeterLine({ name, figure, bar, detail }: { name: ReactNode; figure?: ReactNode; bar: ReactNode; detail?: ReactNode }) {
+export function MeterLine({ name, figure, bar, detail, secondaryDetail }: {
+  name: ReactNode;
+  figure?: ReactNode;
+  bar: ReactNode;
+  detail?: ReactNode;
+  secondaryDetail?: ReactNode;
+}) {
   return (
     <div className="oc-home-meter">
       <span className="oc-home-meter-head">
@@ -253,7 +259,12 @@ export function MeterLine({ name, figure, bar, detail }: { name: ReactNode; figu
         {figure && <Text type="supporting" weight="medium" hasTabularNumbers>{figure}</Text>}
       </span>
       {bar}
-      {detail && <Text type="supporting" color="secondary" hasTabularNumbers>{detail}</Text>}
+      {detail && (
+        <Text type="supporting" color="secondary" hasTabularNumbers>
+          {detail}
+          {secondaryDetail && <><br />{secondaryDetail}</>}
+        </Text>
+      )}
     </div>
   );
 }
