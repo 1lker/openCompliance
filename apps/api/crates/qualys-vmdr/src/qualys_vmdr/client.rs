@@ -637,22 +637,7 @@ impl super::Config {
             )
             .ok()?;
         let bytes = self.qualys.fetch_get(url, &credentials, until).await.ok()?;
-        let (tag, record) = super::xml::root_element(std::str::from_utf8(&bytes).ok()?).ok()?;
-        if tag != "RECORD" {
-            return None;
-        }
-        let subscription =
-            super::xml::optional_single_direct_child(record?, "SUBSCRIPTION").ok()??;
-        let mut found = None;
-        for fragment in subscription.split("<INFO key=\"subscription_id\">").skip(1) {
-            let id = super::xml::leaf_text(fragment.split_once("</INFO>")?.0).ok()?;
-            let id = id.trim().parse::<u64>().ok()?;
-            if id == 0 || found.is_some_and(|prior| prior != id) {
-                return None;
-            }
-            found = Some(id);
-        }
-        found.map(|id| id.to_string())
+        super::xml::subscription_id(std::str::from_utf8(&bytes).ok()?)
     }
 }
 
