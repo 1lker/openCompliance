@@ -37,7 +37,6 @@ export function Region({
   meta,
   description,
   isDescriptionShown = false,
-  help,
   actions,
   menu,
   selection,
@@ -62,8 +61,6 @@ export function Region({
   description?: ReactNode;
   /** The description is a caution the reader must see (a refused grant, a read-only warning): it stays drawn. */
   isDescriptionShown?: boolean;
-  /** Optional help when the description itself must stay visible. */
-  help?: string;
   /** Region-level secondary buttons or links. */
   actions?: ReactNode;
   /** Overflow MoreMenu that stays at the end of the heading row at every width. */
@@ -102,10 +99,10 @@ export function Region({
   const markedHeading = mark && !isTitleHidden ? <Mark {...mark} size="md">{heading}</Mark> : heading;
   // Plain help waits behind an (i) after a drawn title; a description with a link or a state, or under a hidden title,
   // stays in view.
-  const showDescription = isTitleHidden || isDescriptionShown;
-  const tipText = !showDescription && isTipDescription(description) ? description : help;
-  const tip = !isTitleHidden && tipText !== undefined ? <DescriptionTip title={title} description={tipText} /> : null;
-  const shownDescription = showDescription ? description : visibleDescription(description);
+  const tip = !isTitleHidden && !isDescriptionShown && isTipDescription(description)
+    ? <DescriptionTip title={title} description={description} />
+    : null;
+  const shownDescription = tip ? null : isTitleHidden || isDescriptionShown ? description : visibleDescription(description);
   const descriptionNode = shownDescription ? <Text color="secondary">{shownDescription}</Text> : null;
   const metaNode = meta ? (
     <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>

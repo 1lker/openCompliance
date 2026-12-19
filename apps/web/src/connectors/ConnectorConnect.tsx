@@ -8,9 +8,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
+import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
@@ -245,24 +246,32 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const { mutate: switchConnectorState, isPending: switching } = turn;
   const fields = settings.status === "success" ? settings.data.fields : undefined;
   const turnedOff = settings.data?.turnedOff;
+  const narrow = useIsNarrow();
+  const connectLabel = t("connectors.connect", { name: label });
+  const turnOffLabel = t("connectors.turnOff");
+  const shortcut = t("connectors.connectDetail");
+  const open = useCallback(() => {
+    setZendeskMethod("oauth");
+    setDraft(draftOf(fields ?? []));
+    setRemoved(new Set());
+    setSubmitted(false);
+    setError("");
+    openNow.current = true;
+    setIsOpenState(true);
+  }, [fields]);
+
   useLayoutEffect(() => {
     if (!setActions || replacing || !fields || turnedOff) return;
-    function open() {
-      setZendeskMethod("oauth");
-      setDraft(draftOf(fields ?? []));
-      setRemoved(new Set());
-      setSubmitted(false);
-      setError("");
-      setIsOpen(true);
-    }
-    setActions(
+    setActions(narrow ? (
+      <Button data-connector-connect="true" label={shortcut} aria-label={connectLabel} variant="primary" onClick={open} isDisabled={switching} />
+    ) : (
       <>
-        <Button data-connector-connect="true" label={t("connectors.connect", { name: label })} variant="primary" onClick={open} isDisabled={switching} />
-        <Button label={t("connectors.turnOff")} variant="secondary" isLoading={switching} onClick={() => switchConnectorState(false)} />
-      </>,
-    );
+        <Button label={connectLabel} variant="primary" onClick={open} isDisabled={switching} />
+        <Button label={turnOffLabel} variant="secondary" isLoading={switching} onClick={() => switchConnectorState(false)} />
+      </>
+    ));
     return () => setActions(null);
-  }, [fields, label, replacing, setActions, switchConnectorState, switching, t, turnedOff]);
+  }, [connectLabel, fields, narrow, open, replacing, setActions, shortcut, switchConnectorState, switching, turnOffLabel, turnedOff]);
 
   if (settings.status !== "success") return null;
   // Keep target identifiers and authentication modes fixed during replacement.
@@ -444,6 +453,12 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   return (
     <>
       {problems}
+      {narrow && (
+        <Actions>
+          <Button label={connectLabel} variant="secondary" onClick={open} isDisabled={switching} />
+          <Button label={turnOffLabel} variant="secondary" isLoading={switching} onClick={() => switchConnectorState(false)} />
+        </Actions>
+      )}
       {drawer}
     </>
   );

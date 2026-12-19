@@ -362,9 +362,13 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
-/* Connect repeats the provider name. Wrap the action group before squeezing a long title. */
+/* Keep the phone shortcut beside the title. Long provider names wrap within the title slot. */
+.oc-page-header-row[data-compact-actions]:has([data-connector-connect]) {
+  flex-wrap: nowrap;
+}
+
 .oc-page-header-row[data-compact-actions]:has([data-connector-connect]) > .oc-header-title-slot {
-  flex-basis: max-content;
+  flex-basis: 0;
 }
 
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
