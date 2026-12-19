@@ -259,6 +259,34 @@ async fn approved_fixture_passes_replays_offline_and_uses_read_only_metadata_que
     let mut moved = state_transition_json("move", now - ChronoDuration::hours(1), None, None, None);
     moved["fromAssignee"] = alice.clone();
     moved["toAssignee"] = priya.clone();
+    // Alice approves Priya's change, then takes ownership before deploying it.
+    let mut takeover =
+        state_transition_json("takeover", now - ChronoDuration::hours(3), None, None, None);
+    takeover["fromAssignee"] = priya.clone();
+    takeover["toAssignee"] = alice.clone();
+    fake.serve_assignment(now, Some(alice.clone()), Some(takeover));
+    let mut inverse = observe(&config, &settings, super::deadline()).await.receipt;
+    assert_eq!(inverse.replay().unwrap().self_approved, 1);
+    let issue = &inverse.assessment.tickets[0];
+    assert_eq!(issue.assignee.as_ref().unwrap().id, CREATOR_ID);
+    assert_eq!(
+        issue
+            .approval_assignment
+            .as_ref()
+            .unwrap()
+            .assignee
+            .as_ref()
+            .unwrap()
+            .id,
+        APPROVER_ID
+    );
+    inverse.collector_version = "linear-collector@1".to_owned();
+    assert_eq!(
+        inverse.replay().unwrap_err(),
+        rules::ReplayError::UnsupportedVersion
+    );
+    assert!(inverse.replay_with_settings(&settings).is_err());
+
     let mut incomplete = moved.clone();
     incomplete["fromAssignee"] = json!({});
     let mut tied = moved.clone();
@@ -282,11 +310,22 @@ async fn approved_fixture_passes_replays_offline_and_uses_read_only_metadata_que
         let receipt = observe(&config, &settings, super::deadline()).await.receipt;
         assert_eq!(receipt.assessment.outcome, outcome);
         assert_eq!(receipt.replay().unwrap().outcome, outcome);
+        if !reassigned {
+            let mut creatorless = receipt.inputs.clone();
+            creatorless.tickets[0].requester = None;
+            assert_eq!(rules::assess(&creatorless, &settings).outcome, outcome);
+            creatorless.tickets[0].assignee = None;
+            assert_eq!(
+                rules::assess(&creatorless, &settings).outcome,
+                Outcome::InsufficientEvidence
+            );
+        }
         if outcome == Outcome::Failed {
             assert_eq!(receipt.assessment.self_approved, 1);
             if reassigned {
                 let mut previous = receipt;
                 previous.rule_version = rules::RULE_V2.version.to_owned();
+                previous.collector_version = "linear-collector@1".to_owned();
                 if let rules::HistoryFetch::Ok { assignments, .. } =
                     &mut previous.inputs.tickets[0].history
                 {

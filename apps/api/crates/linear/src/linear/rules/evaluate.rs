@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Duration, Utc};
 
 use super::types::{
-    AccessJudgedInputs, AccessParameters, Actor, Assessment, AssignmentChange, AttachmentsFetch,
-    HistoryFetch, Inputs, JudgedInputs, ObservedTicket, Outcome, Parameters, ReplayError,
-    SourceError, StateTransition, TicketResult, TicketStanding, coverage_reason,
+    AccessJudgedInputs, AccessParameters, Actor, ApprovalAssignment, Assessment, AssignmentChange,
+    AttachmentsFetch, HistoryFetch, Inputs, JudgedInputs, ObservedTicket, Outcome, Parameters,
+    ReplayError, SourceError, StateTransition, TicketResult, TicketStanding, coverage_reason,
 };
 use crate::{
     connector_contract::{Coverage, CoverageReason, settle},
@@ -91,6 +91,7 @@ const LINEAR_ASSIGNEE_WORKFLOW_COPY: WorkflowCopy = WorkflowCopy {
 fn verified_assignments<'a>(
     ticket: &'a ObservedTicket,
     approved: &BTreeSet<String>,
+    implemented: &BTreeSet<String>,
     observed_at: DateTime<Utc>,
 ) -> Result<&'a [AssignmentChange], SourceError> {
     let HistoryFetch::Ok {
@@ -100,12 +101,19 @@ fn verified_assignments<'a>(
     else {
         return Err(SourceError::PaginationGap);
     };
-    let mut expected = trimmed_actor_id(ticket.assignee.as_ref());
+    let checked_id = |actor: Option<&'a Actor>| match actor {
+        Some(actor) => trimmed_actor_id(Some(actor))
+            .map(Some)
+            .ok_or(SourceError::InvalidResponse),
+        None => Ok(None),
+    };
+    let mut expected = checked_id(ticket.assignee.as_ref())?;
     let mut later = None;
     for change in changes.iter().rev() {
-        if change.to.as_deref() != expected
-            || change.from == change.to
-            || change.from.as_ref().is_some_and(|id| id.trim().is_empty())
+        let from = checked_id(change.from.as_ref())?;
+        let to = checked_id(change.to.as_ref())?;
+        if to != expected
+            || from == to
             || later.is_some_and(|time| change.created_at >= time)
             || change.created_at > observed_at
             || ticket
@@ -114,21 +122,20 @@ fn verified_assignments<'a>(
         {
             return Err(SourceError::PaginationGap);
         }
-        expected = change.from.as_deref();
+        expected = from;
         later = Some(change.created_at);
     }
     for transition in transitions {
-        if transition
-            .to_state
-            .as_deref()
-            .is_some_and(|state| approved.contains(&normalize_token(state)))
-            && (changes
-                .binary_search_by_key(&transition.created_at, |change| change.created_at)
-                .is_ok()
-                || transition.created_at > observed_at
-                || ticket
-                    .created_at
-                    .is_some_and(|created| transition.created_at < created))
+        if transition.to_state.as_deref().is_some_and(|state| {
+            let state = normalize_token(state);
+            approved.contains(&state) || implemented.contains(&state)
+        }) && (changes
+            .binary_search_by_key(&transition.created_at, |change| change.created_at)
+            .is_ok()
+            || transition.created_at > observed_at
+            || ticket
+                .created_at
+                .is_some_and(|created| transition.created_at < created))
         {
             return Err(SourceError::PaginationGap);
         }
@@ -140,16 +147,16 @@ fn assignee_at<'a>(
     ticket: &'a ObservedTicket,
     changes: &'a [AssignmentChange],
     at: DateTime<Utc>,
-) -> Option<&'a str> {
+) -> Option<&'a Actor> {
     match changes.get(changes.partition_point(|change| change.created_at <= at)) {
-        Some(next) => next.from.as_deref(),
-        None => trimmed_actor_id(ticket.assignee.as_ref()),
+        Some(next) => next.from.as_ref(),
+        None => ticket.assignee.as_ref(),
     }
 }
 
 const HISTORICAL_COPY: WorkflowCopy = WorkflowCopy {
-    requester_noun: "assignee at approval (creator if unassigned)",
-    self_approved_by: "the assignee at approval (creator if unassigned)",
+    requester_noun: "assignee at approval or implementation (creator if unassigned)",
+    self_approved_by: "the assignee at approval or implementation (creator if unassigned)",
     ..LINEAR_WORKFLOW_COPY
 };
 
@@ -403,7 +410,7 @@ fn evaluate_domain(
             HistoryFetch::Error { error } => Err(*error),
             HistoryFetch::Ok { transitions, .. } => {
                 let changes = if spec.use_assignment_history {
-                    verified_assignments(ticket, &approved_set, inputs.observed_at)
+                    verified_assignments(ticket, &approved_set, &target_set, inputs.observed_at)
                 } else {
                     Ok(&[][..])
                 };
@@ -437,6 +444,7 @@ fn evaluate_domain(
                     current_state: ticket.current_state.clone(),
                     requester: ticket.requester.clone(),
                     assignee: ticket.assignee.clone(),
+                    approval_assignment: None,
                     approver: None,
                     approval_at: None,
                     implemented_at: None,
@@ -482,6 +490,7 @@ fn evaluate_domain(
                 current_state: ticket.current_state.clone(),
                 requester: ticket.requester.clone(),
                 assignee: ticket.assignee.clone(),
+                approval_assignment: None,
                 approver: None,
                 approval_at: None,
                 implemented_at: None,
@@ -510,6 +519,7 @@ fn evaluate_domain(
                 current_state: ticket.current_state.clone(),
                 requester: ticket.requester.clone(),
                 assignee: ticket.assignee.clone(),
+                approval_assignment: None,
                 approver: None,
                 approval_at: None,
                 implemented_at: Some(future_ts),
@@ -541,7 +551,9 @@ fn evaluate_domain(
         } else {
             (creator, &LINEAR_WORKFLOW_COPY)
         };
-        let Some(requester_id) = separated_from else {
+        if separated_from.is_none()
+            && (!spec.use_assignment_history || (current.is_none() && changes.is_empty()))
+        {
             if let Some(att_error) = attachments_error {
                 coverage = coverage.and(true, coverage_reason(att_error));
             }
@@ -555,6 +567,7 @@ fn evaluate_domain(
                 current_state: ticket.current_state.clone(),
                 requester: ticket.requester.clone(),
                 assignee: ticket.assignee.clone(),
+                approval_assignment: None,
                 approver: None,
                 approval_at: None,
                 implemented_at: Some(entries[first_candidate_idx]),
@@ -577,9 +590,15 @@ fn evaluate_domain(
             approved_states: &approved_set,
             requester_at: &|at| {
                 if spec.use_assignment_history {
-                    assignee_at(ticket, changes, at).unwrap_or(requester_id)
+                    if changes
+                        .binary_search_by_key(&at, |change| change.created_at)
+                        .is_ok()
+                    {
+                        return None;
+                    }
+                    trimmed_actor_id(assignee_at(ticket, changes, at)).or(creator)
                 } else {
-                    requester_id
+                    separated_from
                 }
             },
             entries: &entries,
@@ -620,7 +639,12 @@ fn evaluate_domain(
             title: ticket.title.clone(),
             current_state: ticket.current_state.clone(),
             requester: ticket.requester.clone(),
-            // The Assignee column describes the listing. Only the approval decision uses history.
+            approval_assignment: outcome
+                .approval_at
+                .filter(|_| spec.use_assignment_history)
+                .map(|at| ApprovalAssignment {
+                    assignee: assignee_at(ticket, changes, at).cloned(),
+                }),
             assignee: ticket.assignee.clone(),
             approver: outcome.approver,
             approval_at: outcome.approval_at,

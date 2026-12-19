@@ -104,7 +104,7 @@ pub const HISTORY_BATCH_SIZE: usize = ISSUE_PAGE_SIZE;
 const HISTORY_SELECTION: &str = "nodes {
         id
         createdAt
-        fromAssignee { id }
+        fromAssignee { id name }
         toAssignee { id }
         fromState { name }
         toState { name }
@@ -787,8 +787,8 @@ fn append_transitions(
             .and_then(|state| state.name)
             .map(|name| name.trim().to_owned())
             .filter(|name| !name.is_empty());
-        let from = checked_user(entry.from_assignee)?.map(|user| user.id);
-        let to = checked_user(entry.to_assignee)?.map(|user| user.id);
+        let from = checked_user(entry.from_assignee)?;
+        let to = checked_user(entry.to_assignee)?;
         if from_state.is_none() && to_state.is_none() && from.is_none() && to.is_none() {
             continue;
         }

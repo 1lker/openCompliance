@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     catalog::{
-        ACCESS_RULE_ID, ACCESS_RULE_VERSION, COLLECTOR_VERSION, RULE_ID, RULE_VERSION,
-        RULE_VERSION_V1, RULE_VERSION_V2, SCHEMA_VERSION,
+        ACCESS_RULE_ID, ACCESS_RULE_VERSION, COLLECTOR_VERSION, COLLECTOR_VERSION_V1, RULE_ID,
+        RULE_VERSION, RULE_VERSION_V1, RULE_VERSION_V2, SCHEMA_VERSION,
     },
     evaluate::{evaluate_access_checked, evaluate_checked, fallback_assessment},
     types::{
@@ -19,6 +19,10 @@ use crate::{
     test_settings::Settings,
     ticketing_approval::{OverlapCoverageMode, rule_version_supports_emergency_settings},
 };
+
+fn supported_collector(rule: &str, collector: &str) -> bool {
+    collector == COLLECTOR_VERSION || (collector == COLLECTOR_VERSION_V1 && rule != RULE_VERSION)
+}
 
 /// Stored sub-receipt for the separate Linear access-request approval check
 /// (`linear.access-request-approvals@1`). Never holds tokens, descriptions, comments, or emails.
@@ -66,7 +70,7 @@ impl AccessRequestReceipt {
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != ACCESS_RULE_ID
             || self.rule_version != ACCESS_RULE_VERSION
-            || self.collector_version != COLLECTOR_VERSION
+            || !supported_collector(&self.rule_version, &self.collector_version)
         {
             return Err(ReplayError::UnsupportedVersion);
         }
@@ -88,7 +92,7 @@ impl AccessRequestReceipt {
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != ACCESS_RULE_ID
             || self.rule_version != ACCESS_RULE_VERSION
-            || self.collector_version != COLLECTOR_VERSION
+            || !supported_collector(&self.rule_version, &self.collector_version)
         {
             return Err(ReplayError::UnsupportedVersion);
         }
@@ -191,7 +195,7 @@ impl Receipt {
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != RULE_ID
             || !supported_version
-            || self.collector_version != COLLECTOR_VERSION
+            || !supported_collector(&self.rule_version, &self.collector_version)
         {
             return Err(ReplayError::UnsupportedVersion);
         }
@@ -233,7 +237,7 @@ impl Receipt {
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != RULE_ID
             || !supported_version
-            || self.collector_version != COLLECTOR_VERSION
+            || !supported_collector(&self.rule_version, &self.collector_version)
         {
             return Err(ReplayError::UnsupportedVersion);
         }

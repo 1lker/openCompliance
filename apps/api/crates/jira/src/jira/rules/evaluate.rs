@@ -353,7 +353,7 @@ fn evaluate_ticket_cycles(
                     &WorkflowCycleInput {
                         transitions: ctx.workflow_transitions,
                         approved_states: ctx.approved_set,
-                        requester_at: &|_| requester_id,
+                        requester_at: &|_| Some(requester_id),
                         entries: ctx.entries,
                         first_candidate_idx: ctx.first_candidate_idx,
                         standard_window_start: ctx.standard_window_start,

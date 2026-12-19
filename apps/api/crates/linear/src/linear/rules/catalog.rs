@@ -31,7 +31,8 @@ pub const RULE_VERSION: &str = "linear.change-and-access-approvals@3";
 pub const ACCESS_RULE_ID: &str = "linear.access-request-approvals";
 pub const ACCESS_RULE_VERSION: &str = "linear.access-request-approvals@1";
 pub const SOURCE: &str = "Linear GraphQL API";
-pub const COLLECTOR_VERSION: &str = "linear-collector@1";
+pub const COLLECTOR_VERSION_V1: &str = "linear-collector@1";
+pub const COLLECTOR_VERSION: &str = "linear-collector@2";
 
 pub const RULE: RuleIdentity = RuleIdentity {
     id: RULE_ID,
@@ -80,12 +81,12 @@ pub const RULES: [RuleIdentity; 2] = [RULE, ACCESS_RULE];
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Implemented change issues in the operator-configured Linear teams within the audit period.",
-    how_to_fix: "Require a workflow state transition into an operator-configured approved state by a Linear user other than the issue's assignee at approval time (its creator if then unassigned) before the issue enters an implemented state. For emergency changes approved afterwards, configure both emergency_label and retrospective_approval_days and ensure each labeled emergency issue receives an independent transition into an approved state within that window. When evidence is insufficient, configure a Linear API key created with Read permission only, or a read-only Linear OAuth 2.0 client_credentials app or access token with the read scope, verify the credentials belong to the configured organization and have access to every configured private team, ensure approved_states and implemented_states do not overlap, configure this test's settings, and run the check again.",
+    how_to_fix: "Require a workflow state transition into an operator-configured approved state by a Linear user other than the issue's assignees at approval and implementation (its creator when unassigned) before the issue enters an implemented state. For emergency changes approved afterwards, configure both emergency_label and retrospective_approval_days and ensure each labeled emergency issue receives an independent transition into an approved state within that window. When evidence is insufficient, configure a Linear API key created with Read permission only, or a read-only Linear OAuth 2.0 client_credentials app or access token with the read scope, verify the credentials belong to the configured organization and have access to every configured private team, ensure approved_states and implemented_states do not overlap, configure this test's settings, and run the check again.",
     versions: &[
         RuleVersion {
             version: RULE_VERSION,
-            checks: "Reconstructs assignment from complete issue history for each approval transition, including retrospective emergency approvals and reopened issues.",
-            passes_when: "With complete reads, valid settings and at least one sampled implementation, every change has timely approval by someone other than its assignee at approval time, or its creator if then unassigned. Only labeled emergencies may use the configured retrospective window.",
+            checks: "Reconstructs assignment from complete issue history at implementation and at each approval transition, including retrospective emergency approvals and reopened issues.",
+            passes_when: "With complete reads, valid settings and at least one sampled implementation, every change has timely approval by someone independent of the assignees at both approval and implementation, using the creator at each unassigned point. Only labeled emergencies may use the configured retrospective window.",
             fails_when: "A sampled change was self-approved, implemented without approval, or approved too late for the applicable window.",
             insufficient_when: "Settings or evidence are incomplete, assignment changes conflict or coincide with approval, identity cannot be verified, an emergency approval is pending, or no implemented issue was sampled.",
         },

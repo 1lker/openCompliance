@@ -490,9 +490,9 @@ pub struct LinkedPullRequest {
 pub struct AssignmentChange {
     pub created_at: DateTime<Utc>,
     #[serde(deserialize_with = "Deserialize::deserialize")]
-    pub from: Option<String>,
+    pub from: Option<Actor>,
     #[serde(deserialize_with = "Deserialize::deserialize")]
-    pub to: Option<String>,
+    pub to: Option<Actor>,
 }
 
 /// Result of reading one issue's workflow state history.
@@ -671,6 +671,15 @@ impl From<SharedStanding> for TicketStanding {
     }
 }
 
+/// Present only when the assignment at approval is known. Null assignee means unassigned.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = LinearApprovalAssignment)]
+pub struct ApprovalAssignment {
+    #[schema(required = true)]
+    pub assignee: Option<Actor>,
+}
+
 /// Per-issue evaluation result stored in the receipt and returned by `GET /api/connectors/linear`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -687,6 +696,8 @@ pub struct TicketResult {
     /// Who the issue is assigned to, when Linear named one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assignee: Option<Actor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_assignment: Option<ApprovalAssignment>,
     #[schema(required = true)]
     pub approver: Option<Actor>,
     #[schema(required = true)]
