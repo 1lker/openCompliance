@@ -10,8 +10,8 @@
 //! Where each person stands (complete, due, overdue, excluded) is derived in one place, the
 //! `training_person_status` view, which the People register and My work read too.
 //!
-//! Material can also be a file a program manager uploads: a PDF, slides, a Word document, an
-//! image or a short MP4 video. It is stored in private document storage like evidence files, and
+//! Material can also be a file a program manager uploads: subject to the same type and size
+//! limits as evidence documents. It is stored in private document storage, and
 //! each assigned person downloads it from their own work list.
 //!
 //! A completion a program manager records can name one evidence document as its proof. Every
@@ -187,6 +187,7 @@ impl NamesPeople for Training {
 pub struct TrainingList {
     pub access: Member,
     pub trainings: Vec<Training>,
+    pub unmatched: Vec<crate::people_register::UnmatchedTraining>,
     /// What a material file may be; null when private document storage is not set up, so only
     /// links and video addresses can be used.
     #[schema(required = true)]
@@ -1138,12 +1139,14 @@ pub async fn list(
 ) -> Result<Json<TrainingList>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let trainings = read_trainings(&mut tx, &member, None).await?;
+    let unmatched =
+        crate::people_register::unmatched_training(&mut tx, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(TrainingList {
+        unmatched,
         access: member,
         trainings,
-        file_limits: evidence_documents::offered(&state, limits)
-            .map(|limits| limits.for_training()),
+        file_limits: evidence_documents::offered(&state, limits),
     }))
 }
 
@@ -1818,7 +1821,7 @@ pub async fn upload_material(
     tx.commit().await.map_err(errors::database_unavailable)?;
     let input = input.ok_or_else(errors::invalid)?;
     let store = evidence_documents::storage(&state)?;
-    let limits = evidence_documents::configured(limits).for_training();
+    let limits = evidence_documents::configured(limits);
     let received =
         evidence_documents::receive(&limits, &headers, &input.file_name, None, body).await?;
     let (mut tx, member) = material_upload_scope(&state, &headers, Some(&input)).await?;

@@ -545,9 +545,40 @@ async fn another_workspaces_training_reads_exactly_like_no_training() {
     // A person's training tool records answer the same way across workspaces.
     let sam = fixture.person_id("sam").await;
     let records = |person: &str| format!("/api/program/people/{person}/training-records");
+    let snapshot = json!({
+        "asOf": Utc::now(), "complete": true,
+        "users": [
+            ["primary@example.com", "sam@example.com"],
+            ["unknown@example.com"],
+            ["shared@example.com", "lee@example.com", "priya@example.com"],
+            ["no-course@example.com"]
+        ],
+        "records": ["primary", "unknown", "shared"].map(|name| json!({
+            "workEmail": format!("{name}@example.com"), "recordId": name,
+            "status": "completed", "completedOn": "2026-10-02"
+        }))
+    });
+    sqlx::query(
+        "INSERT INTO training_completion_snapshots (workspace_id, provider, as_of, complete, snapshot)
+         VALUES ($1, 'knowbe4', now(), true, $2)",
+    )
+    .bind(&fixture.workspace)
+    .bind(snapshot)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let (status, panel) = fixture.get(&records(&sam), &fixture.priya).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(panel["records"][0]["completedOn"], "2026-10-02");
+    let (_, list) = fixture.get(TRAININGS, &fixture.priya).await;
+    let unmatched = list["unmatched"].as_array().unwrap();
+    assert_eq!(unmatched.len(), 3);
+    assert_eq!(unmatched[0]["email"], "no-course@example.com");
+    assert_eq!(unmatched[1]["email"], "shared@example.com");
+    assert_eq!(unmatched[2]["records"][0]["status"], "completed");
     assert_eq!(
-        fixture.get(&records(&sam), &fixture.priya).await.0,
-        StatusCode::OK
+        fixture.get(TRAININGS, &other).await.1["unmatched"],
+        json!([])
     );
     let theirs = fixture.get(&records(&sam), &other).await;
     assert_eq!(theirs.0, StatusCode::NOT_FOUND);
