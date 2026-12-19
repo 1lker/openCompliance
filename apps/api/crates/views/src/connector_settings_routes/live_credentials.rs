@@ -7,11 +7,13 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::saved_settings::{Change, Connection};
+use open_compliance_connectors::{account_identity, saved_settings::Candidate};
 
 type Versions = Vec<(String, DateTime<Utc>)>;
 pub(super) struct Fence {
     inventory: Option<DateTime<Utc>>,
     settings: Versions,
+    identity: Option<(i64, String)>,
 }
 
 fn changed() -> AppError {
@@ -24,6 +26,25 @@ async fn versions(conn: &mut sqlx::PgConnection, provider: Provider) -> Result<V
 }
 
 impl Fence {
+    // A save requests a fresh background check. Keep the identity just verified
+    // with the proposed credential on that new revision in the same transaction.
+    pub(super) async fn confirm_identity(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        workspace: &str,
+        provider: Provider,
+    ) -> Result<(), AppError> {
+        if let Some((_, account)) = &self.identity {
+            let result=sqlx::query("UPDATE connector_account_identities SET account_id=$3, verified_at=statement_timestamp()
+                WHERE workspace_id=$1 AND provider=$2 AND pending AND NOT conflicted AND account_id IS NULL")
+                .bind(workspace).bind(provider.as_str()).bind(account).execute(conn).await.map_err(errors::database_unavailable)?;
+            if result.rows_affected() != 1 {
+                return Err(changed());
+            }
+        }
+        Ok(())
+    }
+
     pub(super) async fn check(
         &self,
         conn: &mut sqlx::PgConnection,
@@ -37,6 +58,11 @@ impl Fence {
             .await
             .map_err(errors::database_unavailable)?
             || versions(conn, provider).await? != self.settings
+            || (self.identity.is_some()
+                && account_identity::verified(conn, workspace, provider, true)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                    != self.identity)
             || open_compliance_connectors::saved_settings::turned_off(&mut *conn, provider)
                 .await
                 .map_err(errors::database_unavailable)?
@@ -90,6 +116,14 @@ pub(super) async fn verify(
         Provider::Posthog => configs.posthog.is_some(),
         Provider::Aws => configs.aws.is_some(),
         Provider::Oci => configs.oci.is_some(),
+        Provider::Datadog => configs.datadog.is_some(),
+        Provider::TenableVm => configs.tenable_vm.is_some(),
+        Provider::QualysVmdr => configs.qualys_vmdr.is_some(),
+        Provider::Notion => configs.notion.is_some(),
+        Provider::Deel => configs.deel.is_some(),
+        Provider::Rippling => configs.rippling.is_some(),
+        Provider::Knowbe4 => configs.knowbe4.is_some(),
+        Provider::Pagerduty => configs.pagerduty.is_some(),
         Provider::Snyk => configs.snyk.is_some(),
         Provider::Kubernetes => configs.kubernetes.is_some(),
         _ => false,
@@ -97,6 +131,12 @@ pub(super) async fn verify(
     if !configured {
         return Ok(None);
     }
+    let removing = changes
+        .iter()
+        .all(|(_, change)| matches!(change, Change::Clear));
+    let needs_identity = account_identity::tracked(provider)
+        && !(provider == Provider::Snyk
+            && configs.snyk.as_ref().is_some_and(|c| c.org_id().is_some()));
     let fence = {
         let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
         let settings = versions(&mut conn, provider).await?;
@@ -113,17 +153,25 @@ pub(super) async fn verify(
         else {
             return Err(changed());
         };
+        let identity = if needs_identity && !removing {
+            Some(
+                account_identity::verified(&mut conn, workspace, provider, false)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                    .ok_or_else(changed)?,
+            )
+        } else {
+            None
+        };
         Fence {
+            identity,
             inventory,
             settings,
         }
     };
     // Removing all app-managed fields is distinct from rotating a credential. Keep
     // the same fence for removal so a concurrent save cannot be silently erased.
-    if changes
-        .iter()
-        .all(|(_, change)| matches!(change, Change::Clear))
-    {
+    if removing {
         let saved = fence
             .settings
             .iter()
@@ -131,6 +179,40 @@ pub(super) async fn verify(
         let names: std::collections::BTreeSet<_> = changes.iter().map(|(key, _)| key).collect();
         if names.len() != changes.len() || !saved.map(|(key, _)| key).eq(names) {
             return Err(errors::invalid());
+        }
+        return Ok(Some(fence));
+    }
+    if let Some((_, account)) = &fence.identity {
+        let proposed = Candidate(changes);
+        let keys: Vec<_> = fence
+            .settings
+            .iter()
+            .filter_map(|(name, _)| connection.field(name).filter(|f| f.secret).map(|f| f.key))
+            .collect();
+        if keys.len() != changes.len() || !proposed.only(&keys) {
+            return Err(errors::invalid());
+        }
+        macro_rules! same_account {
+            ($name:ident) => {{
+                let config = &configs.$name.as_ref().ok_or_else(changed)?.0;
+                config.workspace() == workspace
+                    && Box::pin(config.accepts_replacement(&proposed, account)).await
+            }};
+        }
+        let accepted = match provider {
+            Provider::Datadog => same_account!(datadog),
+            Provider::TenableVm => same_account!(tenable_vm),
+            Provider::QualysVmdr => same_account!(qualys_vmdr),
+            Provider::Notion => same_account!(notion),
+            Provider::Deel => same_account!(deel),
+            Provider::Rippling => same_account!(rippling),
+            Provider::Knowbe4 => same_account!(knowbe4),
+            Provider::Pagerduty => same_account!(pagerduty),
+            Provider::Snyk => same_account!(snyk),
+            _ => false,
+        };
+        if !accepted {
+            return Err(errors::conflict(ErrorCode::SecretReferenceUnverified));
         }
         return Ok(Some(fence));
     }
@@ -228,7 +310,15 @@ pub(super) async fn verify(
         }
 
         Provider::Posthog => verify!(posthog),
-        Provider::Snyk => verify!(snyk),
+        Provider::Snyk => {
+            let config = crate::snyk::routes::configured_for(&configs.snyk, workspace)
+                .ok_or_else(changed)?;
+            Box::pin(
+                config
+                    .accepts_replacement(&Candidate(changes), config.org_id().ok_or_else(changed)?),
+            )
+            .await
+        }
         Provider::Kubernetes => verify!(kubernetes),
         Provider::Cloudflare => verify!(cloudflare),
         Provider::Vercel => verify!(vercel),

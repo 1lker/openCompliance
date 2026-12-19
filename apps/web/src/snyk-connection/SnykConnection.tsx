@@ -200,7 +200,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
 
   const queryClient = useQueryClient();
   const query = useQuery(snykConnectionQuery(access));
-  const credentials = useCredentialChange(access, "snyk", Boolean(query.data?.configured && !query.data.disconnected && query.data.orgId));
+  const credentials = useCredentialChange(access, "snyk", Boolean(query.data?.configured && !query.data.disconnected), !query.data?.orgId);
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching

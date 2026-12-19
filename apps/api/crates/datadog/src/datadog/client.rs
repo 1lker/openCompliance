@@ -671,11 +671,34 @@ impl fmt::Debug for Datadog {
 impl super::Config {
     /// Best-effort account metadata only. Provider responses and credentials stay local.
     pub async fn verified_account(&self) -> Option<String> {
-        use open_compliance_connectors::secret_file::read;
-        let until = super::deadline();
+        self.account_for(self.active_credential().await?).await
+    }
 
-        let api = ApiKey::new(read(&self.api_key_file).await.ok()?.as_str())?;
-        let app = AppKey::new(read(&self.app_key_file).await.ok()?.as_str())?;
+    pub(super) async fn active_credential(&self) -> Option<(ApiKey, AppKey)> {
+        open_compliance_connectors::saved_settings::secret_pair(
+            open_compliance_connectors::connector_contract::Provider::Datadog,
+            (super::API_KEY_FILE, &self.api_key_file),
+            (super::APP_KEY_FILE, &self.app_key_file),
+            |a, b| Some((ApiKey::new(a)?, AppKey::new(b)?)),
+        )
+        .await
+    }
+
+    pub async fn accepts_replacement(
+        &self,
+        candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        expected: &str,
+    ) -> bool {
+        let Some(value) = candidate.pair(super::API_KEY_FILE, super::APP_KEY_FILE, |a, b| {
+            Some((ApiKey::new(a)?, AppKey::new(b)?))
+        }) else {
+            return false;
+        };
+        self.account_for(value).await.as_deref() == Some(expected)
+    }
+
+    async fn account_for(&self, (api, app): (ApiKey, AppKey)) -> Option<String> {
+        let until = super::deadline();
         let url = self.datadog.endpoint_url("/api/v2/current_user");
         let bytes = self
             .datadog

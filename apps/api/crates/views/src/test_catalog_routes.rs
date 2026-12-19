@@ -146,6 +146,7 @@ pub struct PlatformConfigs {
     pub deel: DeelConfig,
     pub jira: JiraConfig,
     pub linear: LinearConfig,
+    pub rippling: RipplingConfig,
     pub snyk: SnykConfig,
     pub sophos_central: SophosCentralConfig,
     pub snowflake: SnowflakeConfig,
@@ -376,6 +377,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             linear: parts
                 .extensions
                 .get::<Arc<linear::Config>>()
+                .cloned()
+                .map(Extension),
+            rippling: parts
+                .extensions
+                .get::<Arc<rippling::Config>>()
                 .cloned()
                 .map(Extension),
             snyk: parts

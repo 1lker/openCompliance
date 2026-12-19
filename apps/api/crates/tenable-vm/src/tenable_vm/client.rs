@@ -849,12 +849,34 @@ impl fmt::Debug for TenableVmClient {
 impl super::Config {
     /// Best-effort account metadata only. Provider responses and credentials stay local.
     pub async fn verified_account(&self) -> Option<String> {
-        use open_compliance_connectors::secret_file::read;
-        let until = super::deadline();
+        self.account_for(self.active_credential().await?).await
+    }
 
-        let access = read(&self.access_key_file).await.ok()?;
-        let secret = read(&self.secret_key_file).await.ok()?;
-        let keys = ApiKeys::new(access.as_str(), secret.as_str())?;
+    pub(super) async fn active_credential(&self) -> Option<ApiKeys> {
+        open_compliance_connectors::saved_settings::secret_pair(
+            open_compliance_connectors::connector_contract::Provider::TenableVm,
+            (super::ACCESS_KEY_FILE, &self.access_key_file),
+            (super::SECRET_KEY_FILE, &self.secret_key_file),
+            ApiKeys::new,
+        )
+        .await
+    }
+
+    pub async fn accepts_replacement(
+        &self,
+        candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        expected: &str,
+    ) -> bool {
+        let Some(value) =
+            candidate.pair(super::ACCESS_KEY_FILE, super::SECRET_KEY_FILE, ApiKeys::new)
+        else {
+            return false;
+        };
+        self.account_for(value).await.as_deref() == Some(expected)
+    }
+
+    async fn account_for(&self, keys: ApiKeys) -> Option<String> {
+        let until = super::deadline();
         let url = self.tenable.endpoint_url(&["users", "me"]).ok()?;
         let bytes = self
             .tenable

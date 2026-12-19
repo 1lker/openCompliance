@@ -21,7 +21,7 @@ use url::Url;
 use utoipa::ToSchema;
 
 use self::{
-    client::{Rippling, Token},
+    client::Rippling,
     rules::{Inputs, Parameters, Receipt, SourceError},
 };
 use crate::{
@@ -211,10 +211,8 @@ pub async fn observe(
         devices: Vec::new(),
         devices_error: None,
     };
-    let token = tokio::fs::read_to_string(&config.token_file)
-        .await
-        .ok()
-        .and_then(|value| Token::new(&value));
+    let token = config.active_credential().await;
+
     let failure = match token {
         None => {
             inputs.workers_error = Some(SourceError::Authentication);

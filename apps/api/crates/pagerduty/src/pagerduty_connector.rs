@@ -25,8 +25,8 @@ use self::{
         API_KEY_FILE, AuthHeader, AuthMode, CLIENT_ID, CLIENT_SECRET_FILE, CORE_OAUTH_SCOPES,
         Credentials, EU_API_ORIGIN, OAUTH_TOKEN_ORIGIN, REGION, Region, SCOPE_AUDIT_RECORDS,
         SCOPE_ESCALATION_POLICIES, SCOPE_INCIDENT_REVIEWS, SCOPE_INCIDENTS, SCOPE_ONCALLS,
-        SCOPE_SCHEDULES, SCOPE_SERVICES, SCOPE_USERS, SUBDOMAIN, TokenFailure, US_API_ORIGIN,
-        WORKSPACE, is_official_origin, oauth_token_origin, read_secret_file, valid_client_id,
+        SCOPE_SCHEDULES, SCOPE_SERVICES, SCOPE_USERS, SUBDOMAIN, SecretValue, TokenFailure,
+        US_API_ORIGIN, WORKSPACE, is_official_origin, oauth_token_origin, valid_client_id,
         valid_subdomain,
     },
     client::PagerdutyClient,
@@ -89,8 +89,42 @@ impl fmt::Debug for Config {
 impl Config {
     /// Only accept the account subdomain returned by the authenticated regional API.
     pub async fn verified_account(&self) -> Option<String> {
+        self.account_for(self.active_credential().await?).await
+    }
+
+    fn secret_setting(&self) -> &'static str {
+        match self.credentials {
+            Credentials::ApiKey { .. } => API_KEY_FILE,
+            Credentials::OauthApp { .. } => CLIENT_SECRET_FILE,
+        }
+    }
+
+    async fn active_credential(&self) -> Option<SecretValue> {
+        open_compliance_connectors::saved_settings::credential(
+            Provider::Pagerduty,
+            self.secret_setting(),
+            self.credentials.file_path(),
+            SecretValue::new,
+        )
+        .await
+    }
+
+    pub async fn accepts_replacement(
+        &self,
+        candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        expected: &str,
+    ) -> bool {
+        let Some(secret) = candidate
+            .get(self.secret_setting())
+            .and_then(SecretValue::new)
+        else {
+            return false;
+        };
+        self.account_for(secret).await.as_deref() == Some(expected)
+    }
+
+    async fn account_for(&self, secret: SecretValue) -> Option<String> {
         let until = deadline();
-        let secret = read_secret_file(self.credentials.file_path()).await?;
         let auth = match &self.credentials {
             Credentials::ApiKey { .. } => AuthHeader::from_api_key(&secret)?,
             Credentials::OauthApp {
@@ -741,7 +775,7 @@ pub async fn observe(
     inputs.window_from = Some(window_from);
 
     let failure = match &config.credentials {
-        Credentials::ApiKey { file } => match read_secret_file(file).await {
+        Credentials::ApiKey { .. } => match config.active_credential().await {
             Some(key) => match AuthHeader::from_api_key(&key) {
                 Some(auth_header) => {
                     fetch_core_resources(
@@ -798,8 +832,8 @@ pub async fn observe(
         Credentials::OauthApp {
             subdomain,
             client_id,
-            client_secret_file,
-        } => match read_secret_file(client_secret_file).await {
+            ..
+        } => match config.active_credential().await {
             None => {
                 mark_all_errors(&mut inputs, SourceError::Authentication);
                 Some(Failure::SecretUnreadable)

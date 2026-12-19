@@ -1043,6 +1043,14 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                 api.origin.clone(),
                 runtime.join(key),
             );
+            let discovery = snyk::Config::with_origin_for_test(
+                "acme",
+                snyk::Region::Us01,
+                None,
+                api.origin.clone(),
+                runtime.join(key),
+            );
+            let discovery_router = router.clone().layer(axum::Extension(discovery.clone()));
             let router = router.layer(axum::Extension(config.clone()));
             let next = access::random_token().unwrap();
             for (replace, accepted) in [(false, true), (true, false), (true, true)] {
@@ -1102,6 +1110,106 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                             .any(|org| org.id == st::ORG_NORTHWIND_ID)
                 );
             }
+            // Simulate discovery mode on an existing connection with no account evidence.
+            sqlx::query("DELETE FROM connector_settings WHERE provider='snyk' AND setting='OPEN_COMPLIANCE_SNYK_ORG_ID'")
+                .execute(pool).await.unwrap();
+            sqlx::query("SELECT request_connector_identity('acme','snyk',true)")
+                .execute(pool)
+                .await
+                .unwrap();
+            let candidate = access::random_token().unwrap();
+            let request = |save: bool| {
+                let path = "/api/connectors/snyk/settings";
+                let req = if save {
+                    Request::put(path)
+                } else {
+                    Request::get(path)
+                };
+                discovery_router.clone().oneshot(
+                    req.header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(if save {
+                            Body::from(
+                                json!({"replace":true,"changes":[{"key":key,"value":candidate}]})
+                                    .to_string(),
+                            )
+                        } else {
+                            Body::empty()
+                        })
+                        .unwrap(),
+                )
+            };
+            let snapshot = || async {
+                sqlx::query_scalar::<_,Value>("SELECT jsonb_build_array(
+                    (SELECT jsonb_agg(s ORDER BY setting) FROM connector_settings s WHERE provider='snyk'),
+                    (SELECT to_jsonb(a) FROM connector_account_identities a WHERE provider='snyk' AND workspace_id='acme'),
+                    (SELECT to_jsonb(s) FROM snyk_check_schedules s WHERE workspace_id='acme'),
+                    (SELECT jsonb_agg(h ORDER BY id) FROM connector_health_events h WHERE provider='snyk'))")
+                    .fetch_one(pool).await.unwrap()
+            };
+            for verified in [false, true] {
+                if verified {
+                    let id = discovery.verified_account().await.unwrap();
+                    assert_eq!(id, st::ORG_NORTHWIND_ID);
+                    let pending = claim(
+                        pool,
+                        "acme",
+                        Provider::Snyk,
+                        chrono::Utc::now() + chrono::Duration::seconds(1),
+                    )
+                    .await
+                    .unwrap()
+                    .unwrap();
+                    assert!(
+                        finish(pool, "acme", Provider::Snyk, pending, Some(&id))
+                            .await
+                            .unwrap()
+                    );
+                    api.set_expected_token(&candidate);
+                    api.multi_org_partial_failure();
+                }
+                let reply = request(false).await.unwrap();
+                let bytes = to_bytes(reply.into_body(), 1024 * 1024).await.unwrap();
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&bytes).unwrap()["verifiedAccount"],
+                    verified
+                );
+                assert!(
+                    !std::str::from_utf8(&bytes)
+                        .unwrap()
+                        .contains(st::ORG_NORTHWIND_ID)
+                );
+                let before = snapshot().await;
+                api.clear_requests();
+                assert_eq!(request(true).await.unwrap().status(), StatusCode::CONFLICT);
+                assert_eq!(!api.requests().is_empty(), verified);
+                assert!(snapshot().await == before);
+                api.set_expected_token(&next);
+                api.scanned_and_clean();
+                assert_eq!(
+                    discovery.verified_account().await.as_deref(),
+                    Some(st::ORG_NORTHWIND_ID)
+                );
+            }
+            api.set_expected_token(&candidate);
+            let response = request(true).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            let body = std::str::from_utf8(&bytes).unwrap();
+            assert!(
+                !body.contains(&candidate)
+                    && !body.contains(&next)
+                    && !body.contains(st::ORG_NORTHWIND_ID)
+            );
+            assert_eq!(
+                serde_json::from_slice::<Value>(&bytes).unwrap()["verifiedAccount"],
+                true
+            );
+            assert_eq!(
+                discovery.verified_account().await.as_deref(),
+                Some(st::ORG_NORTHWIND_ID)
+            );
             open_compliance_core::config::install_saved_settings(
                 Default::default(),
                 Default::default(),

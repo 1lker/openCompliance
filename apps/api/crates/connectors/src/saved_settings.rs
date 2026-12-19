@@ -196,6 +196,47 @@ pub async fn auth_file(path: &Path) -> Option<String> {
     tokio::fs::read_to_string(path).await.ok()
 }
 
+/// Read two app-owned secrets in one statement. Mixed or external configurations
+/// are not eligible for pair replacement and continue to use their files.
+pub async fn secret_pair<T>(
+    provider: Provider,
+    (first, a): (&str, &Path),
+    (second, b): (&str, &Path),
+    parse: impl FnOnce(&str, &str) -> Option<T>,
+) -> Option<T> {
+    let active = ACTIVE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if let Some(active) = active
+        && a == active.directory.join(first)
+        && b == active.directory.join(second)
+        && !config::set_in_environment(first)
+        && !config::set_in_environment(second)
+    {
+        let (left, right): (Vec<u8>, Vec<u8>) = sqlx::query_as(
+            "SELECT a.sealed_value,b.sealed_value FROM connector_settings a
+             JOIN connector_settings b ON a.provider=b.provider
+             WHERE a.provider=$1 AND a.setting=$2 AND b.setting=$3",
+        )
+        .bind(provider.as_str())
+        .bind(first)
+        .bind(second)
+        .fetch_optional(&active.pool)
+        .await
+        .ok()??;
+        use open_compliance_core::server_secret::open;
+        return open(&active.key, &aad(provider, first), &left, |l| {
+            open(&active.key, &aad(provider, second), &right, |r| {
+                parse(std::str::from_utf8(l).ok()?, std::str::from_utf8(r).ok()?)
+            })
+        });
+    }
+    let left = crate::secret_file::read(a).await.ok()?;
+    let right = crate::secret_file::read(b).await.ok()?;
+    parse(left.as_str(), right.as_str())
+}
+
 /// Read a key and its public identifier in one statement so a concurrent replacement
 /// cannot mix the old identifier with the new secret. Environment fields stay pinned.
 pub async fn credential_pair<T>(
@@ -511,6 +552,15 @@ impl Candidate<'_> {
             })
     }
 
+    pub fn pair<T>(
+        &self,
+        first: &str,
+        second: &str,
+        parse: impl FnOnce(&str, &str) -> Option<T>,
+    ) -> Option<T> {
+        parse(self.get(first)?, self.get(second)?)
+    }
+
     pub fn get(&self, key: &str) -> Option<&str> {
         self.0.iter().find_map(|(name, change)| match change {
             Change::Set(value) if name == key => Some(value.trim()),
@@ -619,18 +669,7 @@ pub async fn save(
             .await?;
         }
     }
-    if matches!(
-        connection.provider,
-        Provider::Datadog
-            | Provider::TenableVm
-            | Provider::QualysVmdr
-            | Provider::Rippling
-            | Provider::Deel
-            | Provider::Knowbe4
-            | Provider::Notion
-            | Provider::Pagerduty
-            | Provider::Snyk
-    ) {
+    if crate::account_identity::tracked(connection.provider) {
         sqlx::query("SELECT request_connector_identity($1,$2,true)")
             .bind(workspace_id)
             .bind(connection.provider.as_str())

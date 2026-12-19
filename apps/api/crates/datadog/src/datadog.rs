@@ -19,7 +19,7 @@ use url::Url;
 use utoipa::ToSchema;
 
 use self::{
-    client::{ApiKey, AppKey, Datadog, ValidateError},
+    client::{Datadog, ValidateError},
     rules::{Inputs, Outcome, Receipt, SourceError},
 };
 use crate::{
@@ -31,7 +31,7 @@ use crate::{
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
     },
-    connector_inventory::{self, CollectionState, SecretReference, secret_reference},
+    connector_inventory::{self, CollectionState, SecretReference},
     test_settings::{self, Settings},
 };
 
@@ -54,7 +54,7 @@ pub const SETTINGS: [&str; 4] = [WORKSPACE, SITE, API_KEY_FILE, APP_KEY_FILE];
 pub const COLLECTED: &str = "datadog_collected";
 
 /// Deployment settings for one workspace's Datadog connection. Both key files are read fresh at
-/// run time via `connector_inventory::secret_reference::read_path` so key rotation requires no
+/// run time from the current settings or deployment files so key rotation requires no
 /// restart; neither key file paths nor key values ever print in `Debug`.
 pub struct Config {
     workspace: String,
@@ -311,14 +311,7 @@ pub async fn observe(
         missing_permissions: Vec::new(),
     };
 
-    let api_key = secret_reference::read_path(&config.api_key_file)
-        .await
-        .ok()
-        .and_then(|raw| ApiKey::new(&raw));
-    let app_key = secret_reference::read_path(&config.app_key_file)
-        .await
-        .ok()
-        .and_then(|raw| AppKey::new(&raw));
+    let (api_key, app_key) = config.active_credential().await.unzip();
 
     let failure = match (api_key, app_key) {
         (Some(api_key), Some(app_key)) => {

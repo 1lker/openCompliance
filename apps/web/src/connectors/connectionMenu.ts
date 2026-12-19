@@ -24,13 +24,19 @@ const verifiedProviders = new Set<ConnectorProvider>([
   "cloudflare", "vercel", "supabase", "netlify", "auth0", "sentry", "zendesk", "confluence",
 ]);
 
+const identityProviders = new Set<ConnectorProvider>([
+  "datadog", "tenable_vm", "qualys_vmdr", "deel", "rippling", "notion", "knowbe4", "pagerduty",
+]);
+
 /** Only providers that verify and replace the active token in the settings transaction. */
-export function useCredentialChange(access: WorkspaceAccess, provider: ConnectorProvider, connected: boolean) {
+export function useCredentialChange(access: WorkspaceAccess, provider: ConnectorProvider, connected: boolean, needsIdentity = identityProviders.has(provider)) {
   const [open, setOpen] = useState(false);
   const { settled, isExampleWorkspace } = useExampleIdentity(access);
-  const enabled = verifiedProviders.has(provider) && connected && settled && !isExampleWorkspace && !isRoleRestricted(access, "setup-check");
-  const settings = useQuery({ ...connectorSettingsQueryOptions(access, provider), enabled });
-  const canChange = enabled && settings.isSuccess && settings.data.canSaveSecrets && !settings.data.turnedOff
+  const enabled = (verifiedProviders.has(provider) || identityProviders.has(provider)) && connected && settled && !isExampleWorkspace && !isRoleRestricted(access, "setup-check");
+  const settings = useQuery({ ...connectorSettingsQueryOptions(access, provider), enabled, refetchInterval: needsIdentity ? 30_000 : false });
+  const canChange = enabled && settings.isSuccess && (!needsIdentity || (settings.data.verifiedAccount
+    && settings.data.fields.every((field) => !field.secret || field.source !== "environment")))
+    && settings.data.canSaveSecrets && !settings.data.turnedOff
     && settings.data.fields.some((field) => field.secret && field.key !== "OPEN_COMPLIANCE_KUBERNETES_CA_FILE" && field.source === "app");
   const items: MoreMenuProps["items"] = canChange ? [
     { label: connectorText("connectors.changeCredentials"), onClick: () => setOpen(true) },
