@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
 import { useMutation } from "@tanstack/react-query";
 import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
@@ -57,15 +58,15 @@ export default function OutstandingPolicies({ access, onScopeError }: {
   );
   const wide: TableColumn<Pending>[] = [
     { key: "person", header: t("ack.person"), width: proportional(2, { minWidth: 160 }), renderCell: person },
-    { key: "policy", header: t("ack.policyTitle"), width: proportional(3, { minWidth: 200 }), renderCell: policy },
+    { key: "policy", header: t("policies.policy"), width: proportional(3, { minWidth: 200 }), renderCell: policy },
     { key: "since", header: t("ack.since"), width: pixel(140), renderCell: (row) => <DateText value={row.assignedAt} /> },
-    { key: "link", header: "", width: pixel(144), renderCell: action },
+    { key: "link", header: t("ack.actions"), width: pixel(144), renderCell: action },
   ];
   const narrow: TableColumn<Pending>[] = [{
     key: "assignment", header: t("ack.outstanding"), width: proportional(1, { minWidth: 0 }),
     renderCell: (row) => (
-      <ItemLines lead={<InlineRow>{person(row)}{action(row)}</InlineRow>} supporting={policy(row)}
-        body={<Trans ns="policies-risks-checks" i18nKey="ack.sinceDate" components={{ date: <DateText value={row.assignedAt} /> }} />} />
+      <ItemLines lead={<InlineRow justify="between">{person(row)}{action(row)}</InlineRow>} supporting={policy(row)}
+        body={<Text type="supporting" color="secondary"><Trans ns="policies-risks-checks" i18nKey="ack.assignedDate" components={{ date: <DateText value={row.assignedAt} /> }} /></Text>} />
     ),
   }];
   if (list.status === "loading") return <RegionSkeleton label={t("ack.loadingAcknowledgements")} rows={4} />;

@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import type { components } from "../generated/schema";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
-import { Page } from "../ui/layout";
+import { Page, PageFailure } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 
@@ -33,7 +33,7 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
     gcTime: 0,
     queryFn: async ({ signal }): Promise<PublicPolicy> => {
       const response = await submit("read", proof, signal);
-      if (!response.ok) throw new Error();
+      if (!response.ok) throw new Error(String(response.status));
       return response.json();
     },
   });
@@ -45,21 +45,26 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
   });
   if (accept.isSuccess) return <Page type="form" contentRole="main" title={t("ack.acceptedByLink")} />;
   if (policy.isPending) return <PageSkeleton kind="form" label={t("ack.loadingAssigned")} />;
-  if (!policy.data || accept.error?.message === "404") {
+  if (policy.error?.message === "404" || accept.error?.message === "404") {
     return <Page type="form" contentRole="main" title={t("ack.linkUnavailable")} />;
   }
-  const invalid = accept.error?.message === "400";
+  if (!policy.data) return (
+    <Page type="form" contentRole="main">
+      <PageFailure kind="load" title={t("ack.readAssignedFailed")} onRetry={() => void policy.refetch()} />
+    </Page>
+  );
+  const invalid = accept.error?.message === "400" || Array.from(name.trim()).length > TITLE_MAX;
   return (
     <Page type="form" contentRole="main" title={policy.data.title}>
       <WrittenText as="p" dir="auto">{policy.data.content}</WrittenText>
       <FormLayout>
         {accept.isError && !invalid && <Banner status="error" role="alert" title={t("ack.linkFailed")} />}
-        <TextInput label={t("ack.typedName")} value={name} maxLength={TITLE_MAX}
+        <TextInput label={t("ack.typedName")} value={name} isDisabled={accept.isPending}
           status={invalid ? { type: "error", message: t("ack.invalidName") } : undefined}
           onChange={(value) => { setName(value); if (accept.isError) accept.reset(); }}
         />
         <Button variant="primary" label={t("ack.acceptLink")} isLoading={accept.isPending}
-          isDisabled={!name.trim() || accept.isPending} onClick={() => accept.mutate()} />
+          isDisabled={!name.trim() || invalid || accept.isPending} onClick={() => accept.mutate()} />
       </FormLayout>
     </Page>
   );

@@ -448,6 +448,7 @@
     "people_joins_collected": "Prüfung der Personenzuordnungen ausgeführt",
     "people_joins_screening_imported": "Import der Überprüfungen vor der Einstellung erfasst",
     "people_joins_training_imported": "Import der Schulungsabschlüsse erfasst",
+    "policyByLink": "Richtlinie per Link bestätigt",
     "policy_acknowledged": "Richtlinie bestätigt",
     "policy_acknowledgement_assigned": "Richtlinienbestätigung zugewiesen",
     "policy_acknowledgement_reassigned": "Richtlinienbestätigung neu zugewiesen",

@@ -554,12 +554,21 @@ const PublicAcknowledgement = lazy(() => import("./policy-acknowledgements/Publi
 
 function AcknowledgementRoot() {
   const { appearance, theme } = useAppearance();
-  const [recipientId = "", token = ""] = window.location.hash.slice(1).split(".");
+  // Opening a second fragment in this tab must never submit it against the previous text.
+  const [proof] = useState(() => {
+    const [recipientId = "", token = ""] = window.location.hash.slice(1).split(".");
+    return { recipientId, token };
+  });
+  useEffect(() => {
+    const reload = () => window.location.reload();
+    window.addEventListener("hashchange", reload);
+    return () => window.removeEventListener("hashchange", reload);
+  }, []);
   return (
     <Theme theme={theme} mode={appearance.mode}>
       <LayerProvider>
         <Suspense fallback={null}>
-          <PublicAcknowledgement proof={{ recipientId, token }} />
+          <PublicAcknowledgement proof={proof} />
         </Suspense>
       </LayerProvider>
     </Theme>
