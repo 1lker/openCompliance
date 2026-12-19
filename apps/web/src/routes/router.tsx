@@ -1119,6 +1119,9 @@ export function createWorkspaceRouter(layout: RouteComponent) {
 
   const router = createRouter({
     routeTree: rootRoute.addChildren([
+      legacyRedirectRoute("/risks", viewPaths["risk-register"]),
+      legacyRedirectRoute("/policy", viewPaths.policies),
+      legacyRedirectRoute("/vendor", viewPaths.vendors),
       homeRoute,
       overviewRoute,
       inboxRoute,

@@ -41,14 +41,16 @@ function GlyphTile({ icon, size, title }: { icon: OcIconName; size: MarkSize; ti
   );
 }
 
-function MarkSymbol({ mark, size, lazy, title }: { mark: MarkForm; size: MarkSize; lazy: boolean; title?: string }) {
+function MarkSymbol({ mark, size, lazy, title, placeholder }: { mark: MarkForm; placeholder?: boolean; size: MarkSize; lazy: boolean; title?: string }) {
   switch (mark.form) {
     case "file":
       // HTML img width/height attributes require non-negative integers; manifest.ts keeps each file's exact dimensions.
       return (
         <span className={`oc-mark-slot oc-mark-square ${markSizeClass[size]}`} title={title}>
           {mark.assets.map(({ asset, url }) => (
-            <img key={asset.file} src={url} alt="" width={Math.round(asset.width)} height={Math.round(asset.height)} className="oc-mark-image" data-appearance={asset.theme} loading={lazy ? "lazy" : undefined} />
+            <img key={asset.file} src={url} alt="" width={Math.round(asset.width)} height={Math.round(asset.height)} className="oc-mark-image" data-appearance={asset.theme} loading={lazy ? "lazy" : undefined}
+              data-pending={placeholder || undefined}
+              onLoad={placeholder ? (event) => { delete event.currentTarget.dataset.pending; } : undefined} />
           ))}
         </span>
       );
@@ -72,15 +74,17 @@ function MarkSymbol({ mark, size, lazy, title }: { mark: MarkForm; size: MarkSiz
  * size, the file fitted centred inside it one token step smaller without changing its proportions, so every name
  * in a Frameworks or Connectors list starts at the same place. The mark is level with the name's first line, and
  * a name that wraps continues beside it (the stylesheet aligns them by their first baseline). An id the manifest
- * does not know draws a neutral tile; a vendor with no mark omits `Mark` and shows its name alone.
+ * does not know draws a neutral tile; a null id reserves the same tile for a vendor without a logo.
  * The name is always shown, so the mark is hidden from assistive technology. `children` is the name as the
  * screen draws it: text, a link or a heading. `inline` draws spans, for a name that sits inside a heading an
  * Astryx component renders, such as a drawer's title. `lazy` lets the browser fetch the files of a long list as its
  * rows come near the screen, and never the other appearance's file; a short list leaves it off.
  */
-export function Mark({ kind, id, size = "md", inline = false, lazy = false, label, children }: {
+export function Mark({ kind, id, size = "md", inline = false, lazy = false, placeholder = false, label, children }: {
   kind: MarkKind;
-  id: string;
+  id: string | null;
+  /** Keep a neutral tile in the slot until the visible logo loads. */
+  placeholder?: boolean;
   size?: MarkSize;
   inline?: boolean;
   lazy?: boolean;
@@ -91,11 +95,11 @@ export function Mark({ kind, id, size = "md", inline = false, lazy = false, labe
   label?: string;
   children: ReactNode;
 }) {
-  const mark = resolveMarkForm(kind, id, assetUrls);
+  const mark: MarkForm = id === null ? { form: "fallback" } : resolveMarkForm(kind, id, assetUrls);
   const Name = inline ? "span" : "div";
   return (
     <HStack as={inline ? "span" : undefined} gap={2} vAlign="start" wrap="wrap" className="oc-mark" data-mark={mark.form} data-size={size}>
-      <MarkSymbol mark={mark} size={size} lazy={lazy} title={label} />
+      <MarkSymbol mark={mark} size={size} lazy={lazy} title={label} placeholder={placeholder} />
       <Name className="oc-mark-name">{children}{label && <VisuallyHidden>{`, ${label}`}</VisuallyHidden>}</Name>
     </HStack>
   );

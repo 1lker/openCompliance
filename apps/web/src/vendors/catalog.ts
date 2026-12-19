@@ -47,6 +47,7 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   "amazon-web-services": "aws",
   "microsoft-entra-id": "entra",
   okta: "okta",
+  clerk: "clerk",
   rippling: "rippling",
   jumpcloud: "jumpcloud",
   supabase: "supabase",
