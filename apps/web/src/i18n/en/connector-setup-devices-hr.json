@@ -13,10 +13,10 @@
     "connect": "Copy the token, choose Connect Deel, paste it and choose Save and connect. The token expires after 90 days unless you chose otherwise."
   },
   "personio": {
-    "admin": "You need a Personio admin who may manage API credentials.",
-    "credential": "In Personio, open Settings > Integrations > API credentials > Generate new credential and name it Open Compliance.",
-    "scope": "Give it read access to Persons only (personio:persons:read). Nothing else is needed.",
-    "connect": "Choose Connect Personio, paste the Client ID and Client secret and choose Save and connect."
+    "admin": "You need Personio Core Pro and edit rights for Marketplace Integration and API.",
+    "credential": "Go to Marketplace > Connected Integrations > Create custom integration. Name it Open Compliance.",
+    "scope": "Under Access rights, select Read only for Employees (personio:persons:read). In Readable employee attributes, select the fields for person ID, work email, person and employment status, employment start and end dates, termination date and supervisor ID.",
+    "connect": "Copy the Client ID and API secret. Choose Connect Personio, paste them into Client ID and Client secret, then choose Save and connect."
   },
   "rippling": {
     "owner": "Your company needs the Rippling API SKU and Rippling IT for the device check. Sign in with an account that has Create and manage API Tokens and can view all workers, departments and devices. Ideally, use a dedicated service admin account. Rippling revokes the token when its owner leaves.",

@@ -1394,11 +1394,11 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "Of an API credential, from Settings > Integrations > API credentials"
+        "hint": "From the custom integration in Marketplace > Connected Integrations"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "Of an API credential with read access to Persons"
+        "hint": "API secret of the custom integration with Employees read access"
       },
       "POSTHOG_URL": {
         "label": "PostHog address",

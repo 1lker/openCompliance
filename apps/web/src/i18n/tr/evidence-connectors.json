@@ -1394,11 +1394,11 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Ayarlar > Entegrasyonlar > API kimlik bilgileri altındaki bir API kimlik bilgisine ait olmalıdır"
+        "hint": "Marketplace > Connected Integrations bölümündeki özel entegrasyonun Client ID değeri"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
+        "hint": "Employees için okuma izni olan özel entegrasyonun API secret değeri"
       },
       "POSTHOG_URL": {
         "label": "PostHog adresi",
