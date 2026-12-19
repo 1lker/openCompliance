@@ -1,8 +1,9 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
@@ -13,10 +14,9 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu, TightStack } from "../ui/layout";
+import { ContentStack, Facts, PageFailure, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText } from "../ui/status/CoverageText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { EntraAccounts, EntraOtherHolders } from "./EntraAccounts";
@@ -27,10 +27,6 @@ import { useEntraRosterPanel } from "./EntraRosterRegion";
 import { notObservedReads } from "./notObserved";
 import type { EntraConnection as Connection, EntraRun } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { PageUnavailable } from "../routes/ViewUnavailable";
-
-const ENTRA_MARK = { kind: "connector", id: "entra" } as const;
 
 function LatestRun({ connection }: { connection: Connection }) {
   const { t } = useTranslation("evidence-connectors");
@@ -90,37 +86,12 @@ function EntraFacts({ connection }: { connection: Connection }) {
   );
 }
 
-function NotConfigured({ connection, access, headingId }: {
-  connection: Connection;
-  access: WorkspaceAccess;
-  headingId: string;
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  return (
-    <Page type="connection" mark={ENTRA_MARK} headingId={headingId} actions={null}>
-      <ConnectorNotSetUp
-        provider="entra"
-        labelledBy={headingId}
-        consequence={t("providers.entra.microsoftEntraIDTestsDoNotRunUntil")}
-        access={access}
-        permissions={(
-          <EntraPermissions
-            permissions={connection.permissions}
-            description={t("providers.entra.theAppRegistrationReadsWithTheseApplicationPermissions")}
-          />
-        )}
-      />
-    </Page>
-  );
-}
-
 export default function EntraConnection({ access }: {
   access: WorkspaceAccess;
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const removal = useConnectionRemoval(access, "entra");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const {
     viewState,
     catalogEntries,
@@ -151,27 +122,41 @@ export default function EntraConnection({ access }: {
 
   if (viewState.kind === "unavailable") {
     return (
-      <Page type="connection" mark={ENTRA_MARK} actions={null}>
-        <PageUnavailable reason="role" />
-      </Page>
+      <ConnectorScreen provider="entra" denied />
     );
   }
 
   if (viewState.kind === "error") {
     return (
-      <Page type="connection" mark={ENTRA_MARK} actions={null}>
+      <ConnectorScreen provider="entra" actions={null}>
         <PageFailure
           kind="load"
           title={t("providers.entra.couldNotLoadTheMicrosoftEntraIDConnection")}
           description={t("providers.common.tryAgain")}
           onRetry={retry}
         />
-      </Page>
+      </ConnectorScreen>
     );
   }
 
   const { connection } = viewState;
-  if (!connection.configured) return <NotConfigured connection={connection} access={access} headingId={headingId} />;
+  if (!connection.configured) {
+    return (
+      <ConnectorScreen
+        provider="entra"
+        setup={{
+          access,
+          consequence: t("providers.entra.microsoftEntraIDTestsDoNotRunUntil"),
+          permissions: (
+            <EntraPermissions
+              permissions={connection.permissions}
+              description={t("providers.entra.theAppRegistrationReadsWithTheseApplicationPermissions")}
+            />
+          ),
+        }}
+      />
+    );
+  }
 
   const running = connection.lastRun?.running ?? false;
   const scheduleOn = connection.schedule?.enabled ?? false;
@@ -204,35 +189,36 @@ export default function EntraConnection({ access }: {
     if (error) toast.failed(error);
   }
 
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button label={t("providers.common.enableSchedule")} variant="secondary"
-          isDisabled={savingSchedule || connection.disconnected} onClick={openSchedule} />
-      )}
-      <Button label={connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow")} variant="secondary" isLoading={starting || running}
-        isDisabled={connection.disconnected || running || starting} onClick={() => void runNow()} />
-      <PageHeaderMenu label={t("providers.entra.microsoftEntraIDConnectionActions")} items={[
-        ...(scheduleOn ? [
-          { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || connection.disconnected, onClick: openSchedule },
-          { label: t("providers.common.disableSchedule"), isDisabled: savingSchedule, onClick: () => void submitSchedule(false, intervalHours) },
-          { type: "divider" as const },
-        ] : []),
-        ...credentials.items,
-        { type: "divider" as const },
-        ...(connection.disconnected
-          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: () => void reconnect() }]
-          : [{
-            label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
-            onClick: () => {
-              setDisconnectError("");
-              setConfirmingDisconnect(true);
-            },
-          }]),
-        ...removal.items(connection.disconnected),
-      ]} />
-    </>
-  );
+  const headerActions = scheduledHeader({
+    label: t("providers.entra.microsoftEntraIDConnectionActions"),
+    run: {
+      label: connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow"),
+      loading: starting || running,
+      disabled: connection.disconnected || running || starting,
+      start: () => void runNow(),
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: savingSchedule || connection.disconnected,
+      disableDisabled: savingSchedule,
+      edit: openSchedule,
+      disable: () => void submitSchedule(false, intervalHours),
+    },
+    items: [
+      ...credentials.items,
+      { type: "divider" as const },
+      ...(connection.disconnected
+        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: () => void reconnect() }]
+        : [{
+          label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
+          onClick: () => {
+            setDisconnectError("");
+            setConfirmingDisconnect(true);
+          },
+        }]),
+      ...removal.items(connection.disconnected),
+    ],
+  });
 
   const overlays = (
     <>
@@ -265,10 +251,9 @@ export default function EntraConnection({ access }: {
   );
 
   return (
-    <Page
-      type="connection"
-      mark={ENTRA_MARK}
-      status={<ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="entra"
+      health={connection.disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={<EntraNotice connection={connection} dataFailure={dataFailure} />}
       facts={<EntraFacts connection={connection} />}
@@ -297,6 +282,6 @@ export default function EntraConnection({ access }: {
         clientId={connection.clientId}
         credentialSource={connection.credentialSource}
       />
-    </Page>
+    </ConnectorScreen>
   );
 }

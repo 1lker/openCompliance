@@ -12,6 +12,8 @@ pub(crate) mod container_health;
 mod database;
 pub(crate) mod live;
 pub(crate) mod recovery;
+pub(crate) mod rotation;
+mod sealed;
 #[cfg(test)]
 mod tests;
 
