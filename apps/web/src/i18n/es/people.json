@@ -804,6 +804,7 @@
     "loadingTheFrameworks": "Cargando marcos…",
     "alreadyActive": "Ya activos: {{names}}.",
     "suggested": "Sugerido",
+    "otherFrameworks": "Otros marcos",
     "frameworksToActivate": "Marcos para activar",
     "signInTools": "¿Cómo inicia sesión el equipo en las herramientas de trabajo?",
     "whereDoYouHostApplicationsAndData": "¿Dónde aloja las aplicaciones y los datos?",

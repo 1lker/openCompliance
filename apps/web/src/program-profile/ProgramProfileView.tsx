@@ -159,8 +159,6 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
     else headingRef.current?.focus();
   }, [active]);
 
-  const suggestions = suggestedFrameworks(answers);
-  const suggestedKeys = new Set(suggestions.map((entry) => entry.framework));
   const inactive = (packs ?? []).filter((pack) => !pack.active);
   const activeNames = (packs ?? []).filter((pack) => pack.active).map((pack) => pack.name);
   const selectedPacks = inactive.filter((pack) => selected.includes(packKey(pack)));
@@ -271,6 +269,25 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
       </FormLayout>
     );
   } else if (active === 1) {
+    const reasons = new Map(suggestedFrameworks(answers).map(({ framework, reason }) => [framework, reason]));
+    const suggested = inactive.filter((pack) => pack.origin === "shipped" && reasons.has(pack.framework));
+    const others = inactive.filter((pack) => !suggested.includes(pack));
+    const frameworkGroup = (label: string, group: PackSummary[]) => {
+      const keys = new Set(group.map(packKey));
+      return (
+        <CheckboxList label={label} isDisabled={busy} value={selected.filter((key) => keys.has(key))}
+          onChange={(values) => setSelected((previous) => [...previous.filter((key) => !keys.has(key)), ...values])}>
+          {group.map((pack) => {
+            const reason = pack.origin === "shipped" ? reasons.get(pack.framework) : undefined;
+            return (
+              <CheckboxListItem key={packKey(pack)} value={packKey(pack)}
+                label={<Mark kind="framework" id={pack.framework} inline>{packListName(pack)}</Mark>}
+                endContent={reason && <DescriptionTip title={packListName(pack)} description={reason} />} />
+            );
+          })}
+        </CheckboxList>
+      );
+    };
     body = packsFailed ? (
       <PageFailure kind="load" headingLevel={3} title={t("programProfileView.couldNotLoadTheFrameworks")} isRetrying={false} onRetry={onRetryPacks} />
     ) : !packs ? (
@@ -280,18 +297,12 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
         {activeNames.length > 0 && (
           <Text color="secondary">{t("programProfileView.alreadyActive", { names: activeNames.join(", ") })}</Text>
         )}
-        <CheckboxList label={t("programProfileView.frameworksToActivate")} isDisabled={busy} value={selected} onChange={setSelected}>
-          {[...inactive].sort((a, b) => Number(suggestedKeys.has(b.framework)) - Number(suggestedKeys.has(a.framework)))
-            .map((pack) => {
-              const reason = pack.origin === "shipped" ? suggestions.find((entry) => entry.framework === pack.framework)?.reason : undefined;
-              return (
-                <CheckboxListItem key={packKey(pack)} value={packKey(pack)}
-                  label={<Mark kind="framework" id={pack.framework} inline>{packListName(pack)}</Mark>}
-                  description={reason ? t("programProfileView.suggested") : undefined}
-                  endContent={reason && <DescriptionTip title={packListName(pack)} description={reason} />} />
-              );
-            })}
-        </CheckboxList>
+        {suggested.length === 0 ? frameworkGroup(t("programProfileView.frameworksToActivate"), others) : (
+          <>
+            {frameworkGroup(t("programProfileView.suggested"), suggested)}
+            {others.length > 0 && frameworkGroup(t("programProfileView.otherFrameworks"), others)}
+          </>
+        )}
       </ContentStack>
     );
   } else if (active === 2) {

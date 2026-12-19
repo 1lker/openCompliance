@@ -785,6 +785,7 @@
     "loadingTheFrameworks": "Loading the frameworks…",
     "alreadyActive": "Already active: {{names}}.",
     "suggested": "Suggested",
+    "otherFrameworks": "Other frameworks",
     "frameworksToActivate": "Frameworks to activate",
     "signInTools": "How does the team sign in to work tools?",
     "whereDoYouHostApplicationsAndData": "Where do you host applications and data?",

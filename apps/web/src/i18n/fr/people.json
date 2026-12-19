@@ -803,6 +803,7 @@
     "loadingTheFrameworks": "Chargement des référentiels...",
     "alreadyActive": "Déjà actif : {{names}}.",
     "suggested": "Suggestion",
+    "otherFrameworks": "Autres référentiels",
     "frameworksToActivate": "Référentiels à activer",
     "signInTools": "Comment l’équipe se connecte-t-elle aux outils de travail ?",
     "whereDoYouHostApplicationsAndData": "Où hébergez-vous les applications et les données ?",

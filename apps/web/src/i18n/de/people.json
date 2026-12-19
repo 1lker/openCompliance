@@ -785,6 +785,7 @@
     "loadingTheFrameworks": "Regelwerke werden geladen …",
     "alreadyActive": "Bereits aktiv: {{names}}.",
     "suggested": "Vorgeschlagen",
+    "otherFrameworks": "Weitere Regelwerke",
     "frameworksToActivate": "Zu aktivierende Regelwerke",
     "signInTools": "Wie meldet sich das Team bei seinen Arbeitsmitteln an?",
     "whereDoYouHostApplicationsAndData": "Wo hosten Sie Anwendungen und Daten?",

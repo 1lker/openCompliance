@@ -785,6 +785,7 @@
     "loadingTheFrameworks": "Çerçeveler yükleniyor…",
     "alreadyActive": "Zaten etkin: {{names}}.",
     "suggested": "Önerilen",
+    "otherFrameworks": "Diğer çerçeveler",
     "frameworksToActivate": "Etkinleştirilecek çerçeveler",
     "signInTools": "Ekip iş araçlarında nasıl oturum açıyor?",
     "whereDoYouHostApplicationsAndData": "Uygulamaları ve verileri nerede barındırıyorsunuz?",

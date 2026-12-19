@@ -785,6 +785,7 @@
     "loadingTheFrameworks": "Normenkaders laden…",
     "alreadyActive": "Al actief: {{names}}.",
     "suggested": "Voorgesteld",
+    "otherFrameworks": "Andere normenkaders",
     "frameworksToActivate": "Te activeren normenkaders",
     "signInTools": "Hoe meldt het team zich aan bij werktools?",
     "whereDoYouHostApplicationsAndData": "Waar host je applicaties en gegevens?",

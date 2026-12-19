@@ -804,6 +804,7 @@
     "loadingTheFrameworks": "Carregando referenciais…",
     "alreadyActive": "Já ativos: {{names}}.",
     "suggested": "Sugerido",
+    "otherFrameworks": "Outros referenciais",
     "frameworksToActivate": "Referenciais a ativar",
     "signInTools": "Como a equipe acessa as ferramentas de trabalho?",
     "whereDoYouHostApplicationsAndData": "Onde você hospeda aplicativos e dados?",

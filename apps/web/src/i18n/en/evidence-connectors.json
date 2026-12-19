@@ -615,7 +615,7 @@
     "incompleteListing": "Incomplete listing",
     "outsideTheLicence": "Outside the licence",
     "rosterNotConfirmed": "Roster not confirmed",
-    "aTestSettingIsNotSet": "A setting is required.",
+    "aTestSettingIsNotSet": "A setting is required",
     "testSettingsOverlap": "Test settings overlap",
     "lastRunIncomplete": "Last run incomplete",
     "theSecretFileCannotBeRead": "The secret file cannot be read.",
