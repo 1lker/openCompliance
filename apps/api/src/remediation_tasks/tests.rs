@@ -704,7 +704,11 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
 
     // Pause the same upgrade just before connector removal, while its records are still valid.
     const REMOVE_HEROKU: i64 = 573;
-    let index = all.migrations.iter().position(|m| m.version == REMOVE_HEROKU).unwrap();
+    let index = all
+        .migrations
+        .iter()
+        .position(|m| m.version == REMOVE_HEROKU)
+        .unwrap();
     before.migrations = Cow::Owned(all.migrations[..index].to_vec());
     crate::test_support::run_migrations_without_lock_timeout(&pool, &before).await;
     removed_connector::seed(&f).await;
