@@ -1,3 +1,4 @@
+import { DifferenceGroups } from "../connectors/DifferenceGroups";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -339,26 +340,14 @@ function DifferencesRegion({
     );
   };
 
-  const differenceCell = (row: DifferenceRow) => {
+  const pendingCell = (row: DifferenceRow) => {
     const pending = pendingDifferenceNote(row, rosterById.get(row.userId), today);
-    return (
-      <TightStack>
-        {row.nonMemberKind !== null ? (
-          <LifecycleText
-            kind="entra_roster"
-            state="not_evaluated"
-            detail={NON_MEMBER_LABELS[row.nonMemberKind]}
-          />
-        ) : (
-          <LifecycleText
-            kind="entra_roster"
-            state={row.kind === "unexpected" ? "outside_roster" : "holds_no_role"}
-          />
-        )}
-        {pending && <Text type="supporting" color="secondary">{pending}</Text>}
-      </TightStack>
-    );
+    return pending && <Text type="supporting" color="secondary">{pending}</Text>;
   };
+
+  const differenceLabel = (row: DifferenceRow) => row.nonMemberKind !== null
+    ? <LifecycleText kind="entra_roster" state="not_evaluated" detail={NON_MEMBER_LABELS[row.nonMemberKind]} />
+    : <LifecycleText kind="entra_roster" state={row.kind === "unexpected" ? "outside_roster" : "holds_no_role"} />;
 
   const menuCell = (row: DifferenceRow) => {
     const items = menuItemsFor(row);
@@ -390,7 +379,7 @@ function DifferencesRegion({
             />
             {menuCell(row)}
           </InlineRow>
-          {differenceCell(row)}
+          {pendingCell(row)}
           {rolesText && <Text type="supporting" color="secondary"><bdi>{rolesText}</bdi></Text>}
         </TightStack>
       );
@@ -398,22 +387,32 @@ function DifferencesRegion({
   }];
 
   const columns: TableColumn<DifferenceRow>[] = [
-    { key: "account", header: t("providers.common.account"), width: proportional(1.6, { minWidth: 0 }), renderCell: accountCell },
-    { key: "difference", header: t("providers.common.difference"), width: proportional(1.2, { minWidth: 0 }), renderCell: differenceCell },
+    { key: "account", header: t("providers.common.account"), width: proportional(1.6, { minWidth: 0 }), renderCell: (row) => (
+      <TightStack>{accountCell(row)}{pendingCell(row)}</TightStack>
+    ) },
     { key: "actions", header: t("providers.common.actions"), width: pixel(96), align: "end", renderCell: menuCell },
   ];
 
   return (
-    <Region level={3} title={t("providers.common.differences")} meta={t("providers.common.open", { v0: differences.length })}>
-      <RegisterTable
-        kind="log"
-        aria-label={t("providers.entra.rosterDifferences")}
-        data={differences}
-        idKey="id"
-        verticalAlign="top"
-        columns={columns}
-        narrowColumns={narrowColumns}
-      />
+    <Region level={3} title={t("providers.common.differences")} meta={t("providers.common.open", { v0: differences.length })}
+      description={t("providers.entra.coverageStaysPartialUntilEachDifferenceIsDecided")}>
+      <DifferenceGroups
+        rows={differences}
+        groupKey={(row) => row.nonMemberKind ?? row.kind}
+        label={differenceLabel}
+      >
+        {(group) => (
+          <RegisterTable
+            kind="log"
+            aria-label={t("providers.entra.rosterDifferences")}
+            data={group}
+            idKey="id"
+            verticalAlign="top"
+            columns={columns}
+            narrowColumns={narrowColumns}
+          />
+        )}
+      </DifferenceGroups>
     </Region>
   );
 }

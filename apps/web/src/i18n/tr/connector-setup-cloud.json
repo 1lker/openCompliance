@@ -42,13 +42,6 @@
     "scopes": "Belirtece bir ad verip geçerlilik süresini belirleyin. Custom Scopes seçeneğini seçin. Kullanabileceğiniz izinleri ekipteki rolünüz belirler. Yalnızca aşağıdaki okuma izinlerini seçin. Listede yoksa insights:read veya microvm:read izinlerini atlayın. Gizli değerleri açığa çıkarabilecek Read Only ve secret:read seçeneklerini kullanmayın.",
     "connect": "Generate Token düğmesine basın ve belirteci (dop_v1_…) ekrandan ayrılmadan kopyalayın. DigitalOcean’a bağlan düğmesine basıp belirteci yapıştırın ve kaydedin. Ardından bu sayfada aynı düğmeye tekrar basın."
   },
-  "heroku": {
-    "user": "Çok faktörlü girişi açık, çoklu oturum açma (SSO) kullanıcısı olmayan ayrı bir Heroku kullanıcısı kullanın.",
-    "installCli": "Bilgisayarınıza Heroku CLI'ı kurun.",
-    "getCli": "Heroku CLI'ı edinin",
-    "createToken": "Salt okunur bir belirteç oluşturun ve yazdırdığı Token'ı kopyalayın. read-protected, global veya yazma kapsamı asla eklemeyin.",
-    "connect": "Connect Heroku'yu seçin, belirteci yapıştırıp kaydedin. Sonra bu sayfada Connect Heroku'yu bir kez daha seçin."
-  },
   "render": {
     "createKey": "Render Dashboard’da Account Settings > API Keys > Create API key yolunu izleyin. Anahtara bir ad verin ve çalışma alanınızı seçin.",
     "openApiKeys": "API anahtarlarını aç",

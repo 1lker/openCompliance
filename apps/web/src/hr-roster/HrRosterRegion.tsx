@@ -1,3 +1,4 @@
+import { DifferenceGroups } from "../connectors/DifferenceGroups";
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { formatCount } from "../ui/format";
@@ -110,31 +111,22 @@ function RosterPeopleTable({
         : <Text color="secondary">—</Text>
   );
 
-  const missingCell = (person: HrPersonResult) => {
-    const missing = missingSummary(person);
-    return missing ? <Text>{missing}</Text> : <Text color="secondary">{t("hrRosterRegion.none")}</Text>;
-  };
-
   const narrowColumns: TableColumn<HrPersonResult>[] = [{
     key: "person",
     header: t("hrRosterRegion.person"),
     width: proportional(1),
-    renderCell: (person) => {
-      const missing = missingSummary(person);
-      return (
-        <TightStack>
-          <Text weight="semibold">{personDisplayName(person)}</Text>
-          <InlineFacts
-            items={[
-              person.startDate ? <>{t("hrRosterRegion.started")} <DateText value={person.startDate} /></> : t("hrRosterRegion.noStartDate"),
-              person.endDate ? <>{t("hrRosterRegion.ended")} <DateText value={person.endDate} /></> : null,
-              missing,
-            ]}
-          />
-          {statusCell(person)}
-        </TightStack>
-      );
-    },
+    renderCell: (person) => (
+      <TightStack>
+        {personCell(person)}
+        <InlineFacts
+          items={[
+            person.startDate ? <>{t("hrRosterRegion.started")} <DateText value={person.startDate} /></> : null,
+            person.endDate ? <>{t("hrRosterRegion.ended")} <DateText value={person.endDate} /></> : null,
+          ]}
+        />
+        {statusCell(person)}
+      </TightStack>
+    ),
   }];
 
   const columns: TableColumn<HrPersonResult>[] = [
@@ -142,18 +134,25 @@ function RosterPeopleTable({
     { key: "status", header: t("hrRosterRegion.status"), width: proportional(0.9, { minWidth: 0 }), renderCell: statusCell },
     { key: "startDate", header: t("hrRosterRegion.startDate"), width: proportional(0.9, { minWidth: 0 }), renderCell: startDateCell },
     { key: "endDate", header: t("hrRosterRegion.endDate"), width: proportional(0.9, { minWidth: 0 }), renderCell: endDateCell },
-    { key: "missingFields", header: t("hrRosterRegion.missingFields"), width: proportional(1.2, { minWidth: 0 }), renderCell: missingCell },
   ];
 
   return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("hrRosterRegion.providerRoster", { provider: providerName })}
-      data={people}
-      idKey="id"
-      columns={columns}
-      narrowColumns={narrowColumns}
-    />
+    <DifferenceGroups
+      rows={people}
+      groupKey={(person) => missingSummary(person) ?? ""}
+      label={(person) => missingSummary(person) ?? <>{t("hrRosterRegion.missingFields")} · {t("hrRosterRegion.none")}</>}
+    >
+      {(group) => (
+        <RegisterTable
+          kind="log"
+          aria-label={t("hrRosterRegion.providerRoster", { provider: providerName })}
+          data={group}
+          idKey="id"
+          columns={columns}
+          narrowColumns={narrowColumns}
+        />
+      )}
+    </DifferenceGroups>
   );
 }
 

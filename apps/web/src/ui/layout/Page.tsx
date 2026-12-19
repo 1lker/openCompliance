@@ -332,7 +332,7 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
- *   a register, a split and a record or connection page with a Properties panel in a 1200 px one (a register's rows
+ *   a register, a split, a connector and any record with a Properties panel in a 1200 px one (a register's rows
  *   put their facts in columns from a 1040 px box), and short forms in a centred 640 px
  *   column (`contentWidth={640}`). Below that width it fills naturally. Every page under a row of area tabs takes the
  *   1200 px column, so the title, the tabs and the content stay put from tab to tab; a settings page there keeps its
@@ -545,7 +545,10 @@ export function Page({
   const isDetailPage = (isRecord || type === "connection") && activeHost?.titleSize !== "section";
   const pageFacts = facts ?? (slotClaims.facts > 0 ? <div ref={setFactsSlot} className="oc-portal-slot" /> : undefined);
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && pageFacts ? pageFacts : undefined;
-  const typeWidth = asideFacts ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
+  // Keep the connector title and content aligned before and after setup adds Properties.
+  const isConnector = type === "connection" && mark?.kind === "connector";
+  const useRecordColumns = Boolean(asideFacts) || isConnector;
+  const typeWidth = useRecordColumns ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
   // One width for every tab of an area, whatever the type of the page a tab leads to.
   const isAreaColumn = Boolean(resolvedAreaTabs) && effectiveType !== "form" && typeWidth < AREA_WIDTH;
   const contentWidth = isAreaColumn ? AREA_WIDTH : typeWidth;
@@ -647,7 +650,7 @@ export function Page({
         {slotClaims.notice > 0 && <div ref={setNoticeSlot} className="oc-portal-slot" />}
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
-          {asideFacts ? (
+          {useRecordColumns ? (
             <div className="oc-record-columns">
               {!propertiesLast && properties}
               <div className="oc-record-main">

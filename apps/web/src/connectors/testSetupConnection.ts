@@ -48,10 +48,6 @@ export async function testSetupConnection(access: WorkspaceAccess, provider: Con
       const { loadDigitaloceanConnection, verifyDigitaloceanConnection } = await import("../digitalocean-connection/transport");
       return verifyAccount(await loadDigitaloceanConnection(access, withRequestTimeout()), () => verifyDigitaloceanConnection(access));
     }
-    case "heroku": {
-      const { loadHerokuConnection, verifyHerokuConnection } = await import("../heroku-connection/transport");
-      return verifyAccount(await loadHerokuConnection(access, withRequestTimeout()), () => verifyHerokuConnection(access));
-    }
     case "render": {
       const { loadRenderConnection, verifyRenderConnection } = await import("../render-connection/transport");
       return verifyAccount(await loadRenderConnection(access, withRequestTimeout()), () => verifyRenderConnection(access));

@@ -235,7 +235,7 @@ async fn read_connection(
             == CollectionState::Disconnected;
     let latest = latest_receipt(tx, &workspace, config.target()).await?;
     let mut permissions = unread_permissions();
-    let health_reason = None;
+    let mut health_reason = None;
     let latest_run = latest.map(
         |(trigger, started_at, finished_at, failure, check_ids, Stored(receipt))| {
             let failure: Option<Failure> = failure.and_then(|failure| {
@@ -245,6 +245,9 @@ async fn read_connection(
                 permission.granted = receipt.permission(permission.permission);
             }
             let outcome = receipt.overall_outcome();
+            if health == HealthState::Degraded {
+                health_reason = receipt.health_reason().map(str::to_owned);
+            }
             Run {
                 trigger: if trigger == "manual" {
                     Trigger::Manual
