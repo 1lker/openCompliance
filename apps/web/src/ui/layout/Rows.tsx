@@ -357,6 +357,8 @@ export type RowSummaryProps = {
    * Use "none" across the list when no row needs the slot.
    */
   statusSize?: "long" | "none";
+  /** Keep a short state beside the title on phones, reserving the second line for facts. */
+  statusOnTitleLine?: boolean;
   /** The title line's lead: the record's title link or trigger. */
   title: ReactNode;
   /** One status mark in the end slot of the title line. */
@@ -395,7 +397,7 @@ export type RowSummaryProps = {
  * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize,
+  title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, statusOnTitleLine,
 }: RowSummaryProps) {
   const inColumns = useRowColumns() && columns !== undefined && columns.length > 0;
   if (inColumns) {
@@ -432,7 +434,7 @@ export function RowSummary({
   }
   return (
     <div className="oc-list-row-summary">
-      <div className="oc-list-row-head">
+      <div className="oc-list-row-head" data-inline-status={statusOnTitleLine || undefined}>
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}
         {action && <span className="oc-list-row-action">{action}</span>}

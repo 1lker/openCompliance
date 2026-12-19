@@ -1,3 +1,4 @@
+import { translate as securityText } from "../i18n/securityOperations";
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "./connectorText";
 import { Link } from "@astryxdesign/core/Link";
@@ -202,21 +203,14 @@ function FileImportStatus({ row }: { row: FileImportRow }) {
  * The row's one status, at the end of its title line: connection health as a mark, or, for a connector this server has
  * not connected, a quiet "Not connected" (a badge only for a state that needs action).
  */
-function RowStatus({ row, groupId }: { row: ConnectorListRow; groupId?: string }) {
-  // A group named by a state says it once, in its header: its rows do not repeat it (DESIGN.md 4.3, "Groups in a
-  // list"; product owner, 18 Dec 2026, for the Connected group). Every other state keeps its mark.
-  const notConnected = groupId === "not_connected" ? null : <Text type="supporting" color="secondary">{connectorText("connectors.notConnected")}</Text>;
+function RowStatus({ row }: { row: ConnectorListRow }) {
   if (row.kind === "file_import") return <FileImportStatus row={row} />;
-  if (row.kind === "task_sync" && row.connected.length === 0) return notConnected;
   if (row.kind === "not_enabled" && row.refusal !== undefined) return <ConnectorHealthText state="failing" cause={connectorText("connectors.settingsRefused")} size="supporting" />;
-  if (row.kind === "not_enabled") return notConnected;
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
   if (health === "failed") return <Text type="supporting" color="secondary">{connectorText("connectors.notAvailable")}</Text>;
-  if (row.kind === "inventory" && lastRunIncomplete(row.connector)) return <ConnectionStateText connector={row.connector} inRow />;
-  if ((health === "verified" && groupId === "connected") || (health === "not_configured" && groupId === "not_connected")) return null;
   if (row.kind === "inventory") return <ConnectionStateText connector={row.connector} inRow />;
-  return <ConnectorHealthText state={health} cause={connectionCause(health)} size="supporting" />;
+  return <ConnectorHealthText state={health} cause={connectionCause(health)} size="supporting" appearance="plain" />;
 }
 
 /** Keep additional facts only. The chip already names the cause. */
@@ -230,6 +224,13 @@ function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string }
   const notSelected = connector.collectedResource?.selected === false
     ? connectorText("connectors.isTheConfiguredRepositoryAndIsNot", { repository: connector.collectedResource.resource })
     : undefined;
+  if (lastRunIncomplete(connector)) {
+    const title = connectorText("connectors.lastRunIncomplete");
+    const warning = <AttentionFact form="attention">{title}</AttentionFact>;
+    return notSelected
+      ? { fact: <InlineFacts items={[warning, notSelected]} />, title: [title, notSelected].join(" · ") }
+      : { fact: warning, title };
+  }
   if (notSelected) return plain(notSelected);
   if (connector.health === "disconnected") return undefined;
   const { state, detail } = connectionState(connector);
@@ -252,7 +253,7 @@ function lastRunFact(row: ConnectorListRow): ReactNode {
   if (row.kind === "inventory") {
     return row.connector.lastCompleteRunAt
       ? <>{connectorText("connectors.lastCompleteRun")} <DateText value={row.connector.lastCompleteRunAt} /></>
-      : undefined;
+      : <Text type="supporting" color="secondary">{securityText("tests.noCompleteRun")}</Text>;
   }
   if (row.kind !== "own") return undefined;
   if (row.read.status === "failed") return connectorText("connectors.lastRunStatus", { status: connectorText("connectors.notAvailable") });
@@ -282,7 +283,8 @@ function TestsFact({
 }) {
   const { t } = useTranslation("evidence-connectors");
   const testsLabel = testCountLabel(summary.testCount);
-  if (!onInspect) return <>{testsLabel}</>;
+  const count = <Text type="supporting" color="secondary">{testsLabel}</Text>;
+  if (!onInspect) return count;
   return (
     <Link
       href={connectorPeekHref(provider)}
@@ -296,7 +298,7 @@ function TestsFact({
         onInspect(provider);
       }}
     >
-      {testsLabel}
+      {count}
     </Link>
   );
 }
@@ -510,7 +512,7 @@ export default function ConnectorTable({
     ];
   };
   const anyMenu = rows.some((row) => rowItems(row).length > 0);
-  const columnFor = (groupId?: string): TableColumn<ConnectorListRow> => ({
+  const column: TableColumn<ConnectorListRow> = {
     key: "connector",
     header: t("connectors.connector"),
     width: proportional(1, { minWidth: 0 }),
@@ -578,7 +580,8 @@ export default function ConnectorTable({
         <RowSummary
           columns={columns}
           title={<ConnectorTitle row={row} />}
-          status={<RowStatus row={row} groupId={groupId} />}
+          status={<RowStatus row={row} />}
+          statusOnTitleLine
           metaTitle={[
             summaryTone ? summary : undefined,
             detailTitle,
@@ -614,7 +617,7 @@ export default function ConnectorTable({
         />
       );
     },
-  });
+  };
   if (sections && sections.length > 0) {
     return (
       <RowSections>
@@ -632,7 +635,7 @@ export default function ConnectorTable({
               data={section.rows}
               idKey="provider"
               verticalAlign="top"
-              columns={[columnFor(section.id)]}
+              columns={[column]}
               isOneColumnList
             />
           </RowSection>
@@ -647,7 +650,7 @@ export default function ConnectorTable({
       data={rows}
       idKey="provider"
       verticalAlign="top"
-      columns={[columnFor()]}
+      columns={[column]}
       isOneColumnList
       emptyState={emptyState}
     />

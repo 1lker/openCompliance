@@ -11,7 +11,7 @@ import type { RemediationTask } from "../connector-remediation/transport";
 import { useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, PageFailure } from "../ui/layout";
+import { Facts, InlineRow, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -160,6 +160,7 @@ export default function CheckPeek({
         status={check ? (
           <InlineRow>
             <ResultWithCoverage result={check.status} partial={check.source?.coverage === "partial" || check.selfReported?.coverage === "incomplete"} />
+            {gap && <OriginScope origin={originLabel}>{gap}</OriginScope>}
           </InlineRow>
         ) : undefined}
         isOpen={!assignOpen}
@@ -191,30 +192,23 @@ export default function CheckPeek({
         />
       ) : (
         <>
-          <ContentStack>
-            {refreshFailed && (
-              <PageFailure
-                kind="refresh"
-                title={t("evidence.couldNotRefreshTheCheck")}
-                description={query.dataUpdatedAt > 0 ? undefined : t("evidence.showingTheLastLoadedCheck")}
-                loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
-                isRetrying={query.isRefetching}
-                onRetry={() => void query.refetch()}
-              />
-            )}
-            {(gap || !omitRowFacts) && (
-              <OriginScope origin={originLabel}>
-                <Facts placement="peek">
-                  {gap}
-                  {!omitRowFacts && (
-                    <MetadataListItem label={t("evidence.checked")}>
-                      <DateText value={check.checkedAt} withTime />
-                    </MetadataListItem>
-                  )}
-                </Facts>
-              </OriginScope>
-            )}
-          </ContentStack>
+          {refreshFailed && (
+            <PageFailure
+              kind="refresh"
+              title={t("evidence.couldNotRefreshTheCheck")}
+              description={query.dataUpdatedAt > 0 ? undefined : t("evidence.showingTheLastLoadedCheck")}
+              loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
+              isRetrying={query.isRefetching}
+              onRetry={() => void query.refetch()}
+            />
+          )}
+          {!omitRowFacts && (
+            <Facts placement="peek">
+              <MetadataListItem label={t("evidence.checked")}>
+                <DateText value={check.checkedAt} withTime />
+              </MetadataListItem>
+            </Facts>
+          )}
 
           {/* The summary is this run's finding; the test's fixed rule is on the test page, so the peek does not repeat it. */}
           {check.description && (

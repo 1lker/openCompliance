@@ -133,10 +133,11 @@ function scopeReason(scope: TestScopeState, ruleId?: string) {
  * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
  * this release does not describe is said once by its caller, so its version is not repeated.
  */
-export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, provider, fixHref }: {
+export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, provider, fixHref, showReason = true }: {
   scope: TestScopeState;
   showTarget: boolean;
   ruleKnown?: boolean;
+  showReason?: boolean;
   provider?: TestCatalogEntry["provider"];
   fixHref?: string;
   ruleId?: string;
@@ -151,7 +152,7 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, provi
         <ResultWithCoverage result={scope.result} partial={partial} />
         {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
       </InlineRow>
-      {reason && (provider && scope.coverage !== "complete" && scope.coverageReasons.some(isSourceGap) ? (
+      {showReason && reason && (provider && scope.coverage !== "complete" && scope.coverageReasons.some(isSourceGap) ? (
         <ResultLimitation provider={provider} reasons={scope.coverageReasons} detail={reason} href={fixHref} />
       ) : <Text color="secondary">{reason}</Text>)}
       {ruleKnown && !scope.versionKnown && <Text color="secondary">{LIFECYCLES.test_rule.unknown_version.label}</Text>}
@@ -201,11 +202,13 @@ export function EntryState({
   entry,
   settingsHref,
   fixHref,
+  showReason = true,
   reviewer = false,
 }: {
   entry: TestCatalogEntry;
   settingsHref?: string;
-  /** Where the source's gap is fixed (its connector screen), shown when the latest run could not read everything. */
+  /** The full record already explains the latest read in its run row. */
+  showReason?: boolean;
   fixHref?: string;
   reviewer?: boolean;
 }) {
@@ -234,6 +237,7 @@ export function EntryState({
       {entry.scopes.map((scope) => (
         <ScopeResult
           key={scope.targetId}
+          showReason={showReason}
           provider={entry.provider}
           fixHref={fixHref}
           scope={scope}

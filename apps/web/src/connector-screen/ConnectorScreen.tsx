@@ -18,7 +18,8 @@ import { ConnectionSetOnServerError, removeConnection } from "../connectors/conn
 import { providerDisplay } from "../connectors/providerDisplay";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionCause, connectionInventoryQuery, connectionState } from "../connectors/connectionState";
+import { connectionCause, connectionState } from "../connectors/connectionState";
+import { connectionInventoryQuery } from "../connectors/queries";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { isInventoryProvider, setConnected, type ConnectorProvider } from "../connectors/transport";
@@ -411,10 +412,11 @@ function InventoryStatus({ access, provider, health }: {
   health: ConnectionHealthState;
 }) {
   const inventory = useQuery(connectionInventoryQuery(access));
-  const connector = inventory.data?.find((item) => item.provider === provider);
+  const connector = inventory.data?.connectors.find((item) => item.provider === provider);
   const status = connector && connectionState(connector);
-  if (status?.cause && (status.state !== "verified" || health === "verified")) {
-    return <ConnectorHealthText state={status.state} cause={status.cause} />;
+  if (status?.cause) return <ConnectorHealthText state={status.state} cause={status.cause} />;
+  if (status?.state === "verified" && health === "verified") {
+    return <ConnectorHealthText state={health} reason={status.detail} />;
   }
   return <ConnectorHealthText state={health} cause={connectionCause(health)} />;
 }
@@ -445,7 +447,9 @@ function ConnectionContent({ provider, health, healthReason, status, denied, fai
       {...page}
       type="connection"
       mark={mark}
-      status={health === undefined ? status : healthReason ? <ConnectorHealthText state={health} reason={healthReason} /> : <ConnectionStatus provider={provider} health={health} />}
+      status={health === undefined ? status : healthReason
+        ? <ConnectorHealthText state={health} reason={healthReason} />
+        : <ConnectionStatus provider={provider} health={health} />}
     />
   );
 }

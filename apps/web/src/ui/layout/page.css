@@ -1270,6 +1270,28 @@ ol.oc-rows {
   --text-supporting-leading: var(--oc-text-meta-leading);
 }
 
+/* A two-line row keeps its menu and state on the title line. Only the name may elide. */
+.oc-list-row-head[data-inline-status] {
+  flex-wrap: nowrap;
+  gap: var(--spacing-1);
+}
+
+.oc-list-row-head[data-inline-status] > .oc-list-row-status {
+  order: 0;
+  flex-basis: auto;
+}
+
+.oc-list-row-head[data-inline-status] .oc-mark {
+  flex-wrap: nowrap;
+}
+
+.oc-list-row-head[data-inline-status] .oc-mark-name {
+  min-inline-size: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* The facts' own box takes no part in the line: each fact is an item of the title line (the box only names them for `aria-describedby`). */
 .oc-list-row-columns {
   display: contents;

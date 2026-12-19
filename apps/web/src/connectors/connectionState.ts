@@ -1,19 +1,7 @@
-import { queryOptions } from "@tanstack/react-query";
-import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../shared/access";
-import { withRequestTimeout } from "../shared/timeouts";
 import { connectorText } from "./connectorText";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
-import { loadInventory, type Connector, type HealthReason, type SecretProblem } from "./transport";
+import type { Connector, HealthReason, SecretProblem } from "./transport";
 import type { ConnectorListRow } from "./useConnectorRows";
-
-/** Both real and example connection headers use the same inventory as the list. */
-export function connectionInventoryQuery(access: WorkspaceAccess) {
-  return queryOptions({
-    queryKey: ["connector-inventory", ...sessionScopeKey(access)] as const,
-    queryFn: ({ signal }) => loadInventory(access, withRequestTimeout(signal)),
-  });
-}
 
 /** Keep the underlying health for grouping even when the chip reports an incomplete run. */
 export type ConnectionState = { state: ConnectionHealthState; cause?: string; detail?: string };
@@ -92,9 +80,7 @@ export function connectionState({
           // The status already reads "Not checked yet": no phrase repeats it.
           return { state: "configured" };
         case "healthy":
-          return lastRunCoverage === "incomplete"
-            ? { state: "verified", cause: connectorText("connectors.lastRunIncomplete") }
-            : { state: "verified", detail: connectorText("connectors.verified") };
+          return { state: "verified", detail: lastRunCoverage === "incomplete" ? connectorText("connectors.lastRunIncomplete") : undefined };
         case "degraded":
           return { state: "degraded", cause: healthReason ? reasonDetails[healthReason].degraded : connectorText("connectors.partialRead") };
         case "failing":

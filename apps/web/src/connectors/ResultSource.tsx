@@ -2,10 +2,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { viewForPath } from "../routes/paths";
-import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
+import { TightStack } from "../ui/layout";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { COVERAGE_FORMS, coverageBesideResult } from "../ui/status/CoverageText";
-import { lacksViewCapability } from "../workspace-session/capabilities";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { providerDisplay } from "./providerDisplay";
 import type { ConnectorProvider, HealthReason } from "./transport";
 
@@ -23,13 +24,13 @@ export function ResultWithCoverage({ result, partial }: { result: CheckResult; p
 
 export function connectorFixHref(access: WorkspaceAccess, provider: ConnectorProvider) {
   const { href } = providerDisplay[provider].setup;
-  if (!href || access.role !== "operator") return undefined;
+  if (!href || isRoleRestricted(access, "connectors")) return undefined;
   const view = viewForPath(href);
-  return view && !lacksViewCapability(access, view) ? href : undefined;
+  return view && !isRoleRestricted(access, view) ? href : undefined;
 }
 
 export function isSourceGap(reason: HealthReason) {
-  return reason !== "setting_not_set" && reason !== "overlapping_settings";
+  return reason !== "no_people_roster" && reason !== "setting_not_set" && reason !== "overlapping_settings";
 }
 
 /** Use the recorded read, never today's connection health, to qualify a result. */
@@ -43,12 +44,15 @@ export function ResultLimitation({ provider, reasons, detail, href }: {
   const label = providerDisplay[provider].label;
   const reason = reasons.length === 1 ? reasons[0] : undefined;
   const message = reason === "missing_permission" ? t("connectors.permissionLimit", { provider: label })
-    : reason === "rate_limit" ? t("connectors.rateLimitResult", { provider: label })
+    : reason === "rate_limit" ? t("connectors.rateLimitResult")
     : reason === "source_unavailable" ? t("connectors.unreachableResult", { provider: label })
     : t("connectors.limitedResult", { provider: label, detail });
+  const canOpen = reasons.some((gap) => gap === "missing_permission" || gap === "source_unavailable")
+    && !reasons.includes("rate_limit");
   return (
-    <Text color="secondary">
-      {message}{href && <> <TextLink href={href}>{t("connectors.fix")}</TextLink></>}
-    </Text>
+    <TightStack>
+      <Text type="supporting" color="secondary">{message}</Text>
+      {canOpen && href && <ActionLink isFlush href={href} label={providerDisplay[provider].setup.label} />}
+    </TightStack>
   );
 }

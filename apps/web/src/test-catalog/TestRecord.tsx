@@ -734,7 +734,7 @@ export default function TestRecord({
       ) : (
         <MetadataListItem label={t("tests.latestResult")}>
           <TightStack>
-            <EntryState entry={entry} settingsHref={settingsHref} fixHref={connectorAction ? undefined : fixHref} reviewer={reviewer} />
+            <EntryState entry={entry} settingsHref={settingsHref} showReason={false} reviewer={reviewer} />
             <LatestFinding access={access} entry={entry} />
           </TightStack>
         </MetadataListItem>

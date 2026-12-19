@@ -33,14 +33,13 @@ export const CONNECTOR_HEALTH_FORMS: Record<ConnectionHealthState, HealthForm> =
 
 export function ConnectorHealthText({ state, cause, reason, size, appearance }: {
   state: ConnectionHealthState;
-  /** A specific cause replaces the generic attention label. A verified source can still have an incomplete run. */
+  /** A specific cause replaces the generic attention label. */
   cause?: string;
   reason?: ReactNode;
   size?: StatusTextSize;
   appearance?: StatusAppearance;
 }) {
   const health: HealthForm = formOf(CONNECTOR_HEALTH_FORMS, state);
-  if (cause && state === "verified") return <StatusMark form="attention" label={cause} size={size} />;
   return health.form === "badge"
     ? <StatusMark form="badge" tone={health.tone} label={cause ?? health.label} detail={reason} size={size} />
     : <StatusMark form={health.form} appearance={appearance} label={health.label} detail={reason} size={size} />;

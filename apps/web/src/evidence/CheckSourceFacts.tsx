@@ -62,17 +62,15 @@ function settingsLink(source: CheckSource, access?: WorkspaceAccess) {
     : undefined;
 }
 
-/** A peek omits Properties entirely when the row and result already say everything. */
+/** The recorded limitation belongs with the peek result, separate from the connector's current state. */
 export function checkGap(check: Check, access: WorkspaceAccess) {
   const { source, selfReported } = check;
   if (selfReported) {
     return (
-      <MetadataListItem label={translate("source")}>
-        <TightStack>
-          <Text>{translate("selfReportedThroughTheAPIToken")} <bdi>{selfReported.tokenName}</bdi></Text>
-          {selfReported.coverageReason && <Text color="secondary">{selfReported.coverageReason}</Text>}
-        </TightStack>
-      </MetadataListItem>
+      <TightStack>
+        <Text type="supporting" color="secondary">{translate("selfReportedThroughTheAPIToken")} <bdi>{selfReported.tokenName}</bdi></Text>
+        {selfReported.coverageReason && <Text type="supporting" color="secondary">{selfReported.coverageReason}</Text>}
+      </TightStack>
     );
   }
   if (!source || source.coverage === "complete" || !source.coverageReasons.length) return null;
@@ -81,19 +79,17 @@ export function checkGap(check: Check, access: WorkspaceAccess) {
     .join(", ");
   const settingsHref = settingsLink(source, access);
   return (
-    <MetadataListItem label={translate("source")}>
-      <TightStack>
-        {source.coverageReasons.some(isSourceGap) ? (
-          <ResultLimitation
-            provider={source.provider}
-            reasons={source.coverageReasons}
-            detail={detail}
-            href={connectorFixHref(access, source.provider)}
-          />
-        ) : <Text>{detail}</Text>}
-        {settingsHref && <ActionLink isFlush href={settingsHref} label={translate("openTestSettings")} />}
-      </TightStack>
-    </MetadataListItem>
+    <TightStack>
+      {source.coverageReasons.some(isSourceGap) ? (
+        <ResultLimitation
+          provider={source.provider}
+          reasons={source.coverageReasons}
+          detail={detail}
+          href={connectorFixHref(access, source.provider)}
+        />
+      ) : <Text>{detail}</Text>}
+      {settingsHref && <ActionLink isFlush href={settingsHref} label={translate("openTestSettings")} />}
+    </TightStack>
   );
 }
 

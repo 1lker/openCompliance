@@ -18,7 +18,7 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { Notice } from "../ui/states/Notice";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { intervalText } from "./ScheduleDialog";
-import { connectionInventoryQuery } from "./connectionState";
+import { connectionInventoryQuery } from "./queries";
 import { exampleTestsQuery, latestCheckedAt, testsOf } from "./exampleConnector";
 import { providerDisplay } from "./providerDisplay";
 import type { Connector, ConnectorProvider } from "./transport";
@@ -149,7 +149,7 @@ export function ExampleConnectorSummary({ provider, access }: {
   const { t } = useTranslation("evidence-connectors");
   const inventory = useQuery(connectionInventoryQuery(access));
   const catalog = useQuery(exampleTestsQuery(access, true));
-  const connector = inventory.data?.find((item) => item.provider === provider);
+  const connector = inventory.data?.connectors.find((item) => item.provider === provider);
   const header = (
     <>
       {!inventory.isPending && <PageSlot name="status"><ExampleHealth connector={connector} /></PageSlot>}
