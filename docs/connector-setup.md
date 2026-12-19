@@ -3495,9 +3495,9 @@ The Deel connector reads one Deel organization's unfiltered people directory (`G
 
 The **Connect Deel** form asks for one value: **Organization API token**.
 
-1. In Deel, open **Developer Center** > **Access tokens** > **Generate new token**, and choose an **Organization** token.
-2. Choose the **Read-only** preset. Turn on **Hide compensation data**. Leave **Hide personally identifiable information** off: the roster needs work emails.
-3. Copy the token. It expires after 90 days by default.
+1. Sign in as an [Org Admin or IT Developer Admin](https://help.letsdeel.com/hc/en-gb/articles/8801712601233-How-To-Use-Deel-API) with `developer_center.manage` after the organization completes Customer Due Diligence. Open [All Settings (gear icon) > Services > Developer > Tokens](https://developer.deel.com/api/authentication). Choose **Create token** (**Generate new token** in the earlier interface). Enter a **Token name** and select **Organization token**.
+2. Under **Access**, choose **Read-only**. In **Limits and privacy**, turn on **Hide compensation data** and leave **Hide personally identifiable information** off so the roster includes work emails. Check **Expires**. The redesigned drawer defaults to 90 days.
+3. Review the settings and choose **Create token**. Copy the token from **Token created** before choosing **Done**. Deel shows it only once.
 4. In Open Compliance, open **Connectors** > **Deel**, choose **Connect Deel**, paste the token and choose **Save and connect**.
 
 Creating a token needs Deel's Customer Due Diligence check to be complete and the `developer_center.manage` permission. Connected looks like this: the **Deel** row on **Connectors** reads **Connected** and the roster check shows a result.
@@ -3520,13 +3520,15 @@ Create an **Organization API token** in Deel Developer Center using the **`Read-
 | Scope | Status | What it lets the connector read |
 | --- | --- | --- |
 | `people:read` | Required today | Lists every person in the organization with status, start and completion dates, work email, manager, department, and job title (`GET /rest/people`). |
-| `worker:read` | Included in `Read-only` preset | Deel's API reference lists it next to `people:read` for `GET /rest/people`, while its other pages list `people:read` alone. Keep it, as the `Read-only` preset does. |
+| `worker:read` | Included in `Read-only` preset | [List of People](https://developer.deel.com/api/stable/hris-endpoints/people/get-people) lists this alongside `people:read` for the same roster request. |
 | `contracts:read` | Included in `Read-only` preset (future) | Signed worker and client contracts; not read by the people roster check today. |
 | `screenings:read` | Included in `Read-only` preset (future) | Identity verification (KYC) and AML screening records; not read by the people roster check today. |
 
 - **Customer Due Diligence (CDD) requirement:** Creating Deel API tokens requires a completed **Customer Due Diligence (CDD)** check for the organization and the `developer_center.manage` permission. If Deel returns HTTP `403` when creating a token, contact your Deel representative to confirm CDD completion.
 - **Privacy toggles:** Enable **Hide compensation data** when generating the token. Do **not** enable **Hide personally identifiable information** — hiding work emails causes the connector to detect redacted or omitted work emails and mark the roster incomplete (`insufficient_evidence`).
-- **Token expiry:** Deel Organization API tokens default to a **90-day expiry**. Rotate the token file before expiry (the server reads the file fresh on every run so rotation needs no restart).
+- **Token expiry:** Check the expiry shown in Deel and rotate the token before that date. The server reads the token file on each run.
+
+The optional [`organizations:read` lookup](https://developer.deel.com/api/stable/endpoints/organizations/get-organizations) verifies the organization so you can replace the credential later without removing the connection, and is not required for collection or any check.
 
 ### Connect the server
 
