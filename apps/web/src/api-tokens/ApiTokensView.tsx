@@ -65,8 +65,8 @@ function focusElement(target: FocusTarget) {
   return heading;
 }
 
-/** The most controls, requests or rules a row names one by one; past it the row counts them and the panel lists them. */
-const LISTED_TARGETS_MAX = 2;
+/** The most controls, requests or rules a row names; past it the row counts them and the panel lists them. */
+const LISTED_TARGETS_MAX = 1;
 
 /** The controls an upload token is limited to by title, then its evidence requests by their control's title. */
 function uploadTargetNames(token: ApiTokenRow) {
@@ -277,7 +277,7 @@ function TokenTable({ tokens, selfId, isFetching, pagination, onRevoke, onInspec
       aria-busy={isFetching}
       data={tokens}
       idKey="id"
-      verticalAlign="middle"
+      verticalAlign="top"
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={pagination}

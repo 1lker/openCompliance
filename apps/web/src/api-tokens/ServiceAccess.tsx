@@ -43,6 +43,7 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
   const [error, setError] = useState<string>();
   const [query, setQuery] = useState("");
   const service = Boolean(token.serviceAccountId);
+  const scopes = token.scopes.map((scope) => apiTokenScopes[scope].label).join(", ");
   // Only a service account's grants are removed one by one; a plain token is revoked whole from its row.
   const canRemove = service && token.state !== "revoked";
   const allGroups: { label: string; targets: Target[] }[] = [
@@ -67,15 +68,15 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
   }
 
   return (
-    <InfoDrawer isOpen title={token.name} subtitle={service ? t("serviceAccount") : undefined} onClose={onClose} isBusy={busy}>
-      {/* A plain token's drawer is about its access already: its scopes stand as one untitled line. */}
-      <FormSection isDescriptionShown title={service ? t("access") : undefined}
-        description={service && (token.evidenceRequests.length || token.controls.length) ? t("persistentGrant") : undefined}>
+    <InfoDrawer isOpen title={token.name} subtitle={service ? t("serviceAccount") : scopes} onClose={onClose} isBusy={busy}>
+      {/* A plain token's scopes are the panel's subtitle; a service account's sit with who answers for it. */}
+      {service && <FormSection isDescriptionShown title={t("access")}
+        description={token.evidenceRequests.length || token.controls.length ? t("persistentGrant") : undefined}>
         {token.responsible && token.responsible.id !== token.createdBy.id && (
           <Person person={token.createdBy} secondary={t("serviceCreator")} />
         )}
-        <Text as="p">{token.scopes.map((scope) => apiTokenScopes[scope].label).join(", ")}</Text>
-      </FormSection>
+        <Text as="p">{scopes}</Text>
+      </FormSection>}
       {service && <FormSection
         isDescriptionShown
         title={t("responsibleMember")}
