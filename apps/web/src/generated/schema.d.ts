@@ -30809,6 +30809,10 @@ export interface components {
             id: string;
             name: string | null;
         };
+        /** @description Present only when the assignment at approval is known. Null assignee means unassigned. */
+        LinearApprovalAssignment: {
+            assignee: components["schemas"]["LinearActor"] | null;
+        };
         /** @description Full assessment stored in the receipt and returned on the Linear connection view. */
         LinearAssessment: {
             /** Format: int32 */
@@ -30992,6 +30996,7 @@ export interface components {
         };
         /** @description Per-issue evaluation result stored in the receipt and returned by `GET /api/connectors/linear`. */
         LinearTicketResult: {
+            approvalAssignment?: components["schemas"]["LinearApprovalAssignment"] | null;
             /** Format: date-time */
             approvalAt: string | null;
             approver: components["schemas"]["LinearActor"] | null;

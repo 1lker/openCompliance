@@ -4770,6 +4770,8 @@
       "creator2": "Oluşturan",
       "creatorMissing": "Oluşturan eksik",
       "assignee": "Atanan kişi",
+      "assigneeAtApproval": "Onay anında atanan kişi",
+      "unassigned": "Atanmamış",
       "assigneeNamed": "Atanan kişi: {{v0}}",
       "disconnectLinear": "Linear bağlantısı kesilsin mi?",
       "everyLinearPlanIncludingFree": "Free dâhil tüm Linear planları",

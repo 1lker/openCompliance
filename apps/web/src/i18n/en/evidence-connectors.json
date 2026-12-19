@@ -4770,6 +4770,8 @@
       "creator2": "Creator",
       "creatorMissing": "Creator missing",
       "assignee": "Assignee",
+      "assigneeAtApproval": "Assignee at approval",
+      "unassigned": "Unassigned",
       "assigneeNamed": "Assignee {{v0}}",
       "disconnectLinear": "Disconnect Linear?",
       "everyLinearPlanIncludingFree": "Every Linear plan, including Free",

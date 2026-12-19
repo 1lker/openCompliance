@@ -4855,6 +4855,8 @@
       "creator2": "Criador",
       "creatorMissing": "Criador ausente",
       "assignee": "Pessoa designada",
+      "assigneeAtApproval": "Responsável na aprovação",
+      "unassigned": "Sem responsável",
       "assigneeNamed": "Pessoa designada {{v0}}",
       "disconnectLinear": "Desconectar o Linear?",
       "everyLinearPlanIncludingFree": "Todos os planos do Linear, inclusive Free",

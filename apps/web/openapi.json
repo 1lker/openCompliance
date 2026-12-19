@@ -153559,6 +153559,26 @@
         },
         "additionalProperties": false
       },
+      "LinearApprovalAssignment": {
+        "type": "object",
+        "description": "Present only when the assignment at approval is known. Null assignee means unassigned.",
+        "required": [
+          "assignee"
+        ],
+        "properties": {
+          "assignee": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinearActor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "LinearAssessment": {
         "type": "object",
         "description": "Full assessment stored in the receipt and returned on the Linear connection view.",
@@ -154122,6 +154142,16 @@
           "reason"
         ],
         "properties": {
+          "approvalAssignment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinearApprovalAssignment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "approvalAt": {
             "type": [
               "string",

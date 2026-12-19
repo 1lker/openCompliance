@@ -362,6 +362,15 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
+/* A connector health explanation needs the whole title row. Keep the actions below
+ * it on the same leading edge, including when the explanation wraps. */
+.oc-page-type-connection .oc-page-header-row[data-compact-actions]:has(.oc-status-facts) > .oc-header-title-slot {
+  flex-basis: 100%;
+}
+.oc-page-type-connection .oc-page-header-row[data-compact-actions]:has(.oc-status-facts) > .oc-header-actions {
+  margin-inline: 0 auto;
+}
+
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
 .oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
   min-inline-size: min(100%, min-content);

@@ -4770,6 +4770,8 @@
       "creator2": "Erstellt von",
       "creatorMissing": "Ersteller fehlt",
       "assignee": "Zugewiesen an",
+      "assigneeAtApproval": "Zuständig bei Freigabe",
+      "unassigned": "Nicht zugewiesen",
       "assigneeNamed": "Zugewiesen an {{v0}}",
       "disconnectLinear": "Verbindung zu Linear trennen?",
       "everyLinearPlanIncludingFree": "Alle Tarife von Linear einschließlich Free",

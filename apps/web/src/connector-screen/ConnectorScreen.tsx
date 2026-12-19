@@ -420,10 +420,7 @@ function ConnectionContent({ provider, health, healthReason, status, denied, fai
       type="connection"
       mark={mark}
       status={health === undefined ? status : (
-        <>
-          <ConnectorHealthText state={health} reason={narrow ? undefined : healthReason} />
-          {narrow && healthReason && <Text color="secondary">{healthReason}</Text>}
-        </>
+        <ConnectorHealthText state={health} reason={healthReason} size={narrow && healthReason ? "supporting" : undefined} />
       )}
     />
   );

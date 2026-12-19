@@ -124,6 +124,9 @@ function isTicketResult(value: unknown): value is LinearTicketResult {
     && typeof value.title === "string"
     && typeof value.currentState === "string"
     && (value.requester === null || isActor(value.requester))
+    && (value.assignee == null || isActor(value.assignee))
+    && (value.approvalAssignment == null || (isRecord(value.approvalAssignment)
+      && (value.approvalAssignment.assignee === null || isActor(value.approvalAssignment.assignee))))
     && (value.approver === null || isActor(value.approver))
     && isNullableTimestamp(value.approvalAt)
     && isNullableTimestamp(value.implementedAt)

@@ -4770,6 +4770,8 @@
       "creator2": "Maker",
       "creatorMissing": "Maker ontbreekt",
       "assignee": "Toegewezen aan",
+      "assigneeAtApproval": "Toegewezen bij goedkeuring",
+      "unassigned": "Niet toegewezen",
       "assigneeNamed": "Toegewezen aan {{v0}}",
       "disconnectLinear": "Verbinding met Linear verbreken?",
       "everyLinearPlanIncludingFree": "Alle Linear-abonnementen, inclusief Free",
