@@ -74,10 +74,12 @@
     "connect": "Choose Connect Qualys VMDR, pick your platform from the address you sign in at (qualysguard.qualys.com is US1, qualysguard.qg2.apps.qualys.com is US2, qualysguard.qualys.eu is EU1, and so on), enter the username and password and choose Save and connect."
   },
   "tenableVm": {
+    "govCloud": "On FedRAMP GovCloud (fedcloud), asset exports require the Administrator role, and without it checks that need the export show insufficient evidence.",
+    "govCloudLink": "Tenable asset export requirements",
     "admin": "You need an Administrator in Tenable Vulnerability Management to create the user.",
-    "user": "In Tenable Vulnerability Management, create a dedicated user with the Basic role, Can View on All Assets and Can View on scans.",
+    "user": "For commercial Tenable VM, create a dedicated user with the Basic role, Can View on All Assets and Can View on the scans in scope.",
     "userLink": "Narrowest read-only role",
-    "keys": "Signed in as that user, open Settings > My Account > API Keys > Generate and copy both keys (shown once).",
+    "keys": "Sign in as that user and open the user menu > My Profile > API Keys. Select Generate. This replaces any existing keys. Review the warning, select Generate again and copy both keys before closing the tab.",
     "connect": "Choose Connect Tenable VM, paste both keys, leave Deployment empty for cloud.tenable.com (or enter fedcloud) and choose Save and connect."
   },
   "snyk": {

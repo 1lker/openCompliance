@@ -92,6 +92,7 @@ export const devicesHrSetupSteps: SetupSteps = {
   tenable_vm: () => [
     { text: text("tenableVm.admin") },
     { text: text("tenableVm.user"), link: guide("narrowest-read-only-role-and-permissions", text("tenableVm.userLink")) },
+    { text: text("tenableVm.govCloud"), link: { href: "https://developer.tenable.com/reference/export-assets-v2", label: text("tenableVm.govCloudLink") } },
     { text: text("tenableVm.keys"), link: { href: "https://cloud.tenable.com", label: "cloud.tenable.com" } },
     { text: text("tenableVm.connect") },
   ],
