@@ -2551,7 +2551,19 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     assert_eq!(ask_for_link(email.clone()).await, nobody);
     let pending = link_in_mail(3).await;
     assert_eq!(ask_for_link(email.clone()).await, nobody);
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    // The request past the limit is dropped after its answer, so nothing here can wait for it;
+    // the limit itself is held to its numbers directly, and the wait catches a server that
+    // does not ask it.
+    let counted = open_compliance_core::signin_throttle::MemberTarget {
+        workspace_id: workspace.clone(),
+        member_id: "somebody".to_owned(),
+    };
+    let limit = SignInThrottle::new(ThrottleSettings::default());
+    assert_eq!(
+        [(); 5].map(|()| limit.admit_password_reset_mail(&counted)),
+        [true, true, true, false, false]
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
     assert_eq!(
         event_count(&pool, &workspace, "pat", "password_reset_requested").await,
         3

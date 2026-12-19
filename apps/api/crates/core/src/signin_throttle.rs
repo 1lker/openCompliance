@@ -55,7 +55,8 @@ const RESET_MEMBER_LIMIT: u32 = 3;
 const RESET_DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const RESET_MEMBER_DAY_LIMIT: u32 = 10;
 
-/// Prefix grouping applies only to registration. Preserve IPv4-mapped address handling.
+/// Prefix grouping applies to registration and to asking for password reset links. Preserve
+/// IPv4-mapped address handling.
 fn signup_source(source: IpAddr) -> IpAddr {
     match canonical_ip(source) {
         IpAddr::V6(ip) => {
@@ -626,10 +627,12 @@ impl SignInThrottle {
         Ok(())
     }
 
-    /// Counts one password reset link about to be sent to `member`, and answers whether it may
+    /// Counts one password reset link about to be made for `member`, and answers whether it may
     /// go: a member is sent a few in a quarter of an hour and in a day, whoever asks, so nobody
-    /// fills their mailbox. Counted per member, not per email asked about, so what is kept is
-    /// bounded by the members there are. A link that may not go is not counted against the day.
+    /// fills their mailbox. Each window starts with its first link. Counted per member, not per
+    /// email asked about, so what is kept is bounded by the members there are. The link is
+    /// counted before it is kept and mailed, so one that fails on the way still uses its place.
+    /// One refused for the quarter of an hour is not counted against the day.
     pub fn admit_password_reset_mail(&self, member: &MemberTarget) -> bool {
         let now = (self.clock)();
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());

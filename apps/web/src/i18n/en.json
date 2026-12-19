@@ -460,7 +460,7 @@
     "resetBlocked": "Enter your email to continue.",
     "sendResetLink": "Send reset link",
     "resetSent": "If {{email}} signs in with a password here, a reset link is on its way.",
-    "resetSentNext": "The link works once, for 30 minutes. Check your spam folder if it does not arrive.",
+    "resetSentNext": "The link works once, for 30 minutes. If you asked more than once, use the newest link you received. Check your spam folder if none arrives.",
     "resetFailed": "Could not send the reset link. Try again.",
     "backToSignIn": "Back to sign in",
     "newPasswordTitle": "Choose a new password",

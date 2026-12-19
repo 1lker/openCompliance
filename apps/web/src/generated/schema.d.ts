@@ -111679,7 +111679,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Taken. A member who signs in with this email and a password is sent a link that works once, for 30 minutes, unless they were sent three in the last fifteen minutes or ten in the last day; anybody else is sent nothing */
+            /** @description Taken. A member who signs in with this email and a password is sent a link that works once, for 30 minutes, unless three were made for them in the current fifteen-minute window or ten in the current day-long one (each window starts with its first link); anybody else is sent nothing */
             202: {
                 headers: {
                     [name: string]: unknown;

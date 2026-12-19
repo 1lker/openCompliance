@@ -460,7 +460,7 @@
     "resetBlocked": "Devam etmek için e-postanızı girin.",
     "sendResetLink": "Sıfırlama bağlantısı gönder",
     "resetSent": "{{email}} burada şifreyle giriş yapıyorsa sıfırlama bağlantısı yolda.",
-    "resetSentNext": "Bağlantı bir kez ve 30 dakika boyunca çalışır. Gelmezse gereksiz e-posta klasörünüze bakın.",
+    "resetSentNext": "Bağlantı bir kez ve 30 dakika boyunca çalışır. Birden fazla kez istediyseniz size ulaşan en yeni bağlantıyı kullanın. Hiçbiri gelmezse gereksiz e-posta klasörünüze bakın.",
     "resetFailed": "Sıfırlama bağlantısı gönderilemedi. Tekrar deneyin.",
     "backToSignIn": "Girişe dön",
     "newPasswordTitle": "Yeni şifre seçin",

@@ -51,7 +51,7 @@ pub struct PasswordResetRequest {
     post, path = "/api/sign-in/reset", operation_id = "requestPasswordReset",
     request_body = PasswordResetRequest,
     responses(
-        (status = 202, description = "Taken. A member who signs in with this email and a password is sent a link that works once, for 30 minutes, unless they were sent three in the last fifteen minutes or ten in the last day; anybody else is sent nothing"),
+        (status = 202, description = "Taken. A member who signs in with this email and a password is sent a link that works once, for 30 minutes, unless three were made for them in the current fifteen-minute window or ten in the current day-long one (each window starts with its first link); anybody else is sent nothing"),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "Password reset by email is unavailable: the server signs in another way or cannot send email", body = ApiError),
@@ -122,6 +122,8 @@ async fn send_link(
         return Ok(());
     }
     // The same members the password sign-in admits: an email two of them share resets neither.
+    // The password is held as it is until the link is kept: a change, a removal or a
+    // replacement waits and then ends the link, or went first and is what the link is made for.
     let mut recipients = sqlx::query_as::<_, Recipient>(concat!(
         "SELECT w.workspace_id, w.member_id, btrim(p.contact_email) AS contact_email,
                 p.display_name, ws.display_name AS workspace_name
@@ -133,7 +135,8 @@ async fn send_link(
            AND w.confirmed_at IS NOT NULL AND NOT ",
         saml_only!(),
         "
-         ORDER BY w.workspace_id, w.member_id LIMIT 2"
+         ORDER BY w.workspace_id, w.member_id LIMIT 2
+         FOR SHARE OF w"
     ))
     .bind(email)
     .fetch_all(&mut *tx)
@@ -147,15 +150,6 @@ async fn send_link(
     if throttle.is_some_and(|throttle| !throttle.admit_password_reset_mail(&counted)) {
         return Ok(());
     }
-    // Links that ran out are swept here, leaving alone any that another request holds.
-    sqlx::query(
-        "DELETE FROM password_resets WHERE digest IN (
-             SELECT digest FROM password_resets
-             WHERE expires_at <= statement_timestamp() FOR UPDATE SKIP LOCKED)",
-    )
-    .execute(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
     // One link per member. It remembers the email it went to: a member whose email changes
     // before the link is used has no use for it.
     sqlx::query(
@@ -187,6 +181,17 @@ async fn send_link(
         .map_err(errors::database_unavailable)?;
     // The link is kept before the mail server is reached, with no transaction open.
     tx.commit().await.map_err(errors::database_unavailable)?;
+    // Links that ran out are swept in a statement of their own, which waits for nothing: inside
+    // the transaction above, two requests could each hold a row the other's link is about to
+    // replace. A sweep that fails leaves them for the next one.
+    sqlx::query(
+        "DELETE FROM password_resets WHERE digest IN (
+             SELECT digest FROM password_resets
+             WHERE expires_at <= statement_timestamp() FOR UPDATE SKIP LOCKED)",
+    )
+    .execute(&state.pool)
+    .await
+    .ok();
     let logo = match logo {
         Some(stored) => stored.print().await,
         None => None,
