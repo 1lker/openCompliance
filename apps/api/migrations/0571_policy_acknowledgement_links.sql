@@ -9,6 +9,7 @@ CREATE TABLE policy_acknowledgement_links (
     FOREIGN KEY (workspace_id, recipient_id)
         REFERENCES policy_distribution_recipients (workspace_id, id) ON DELETE CASCADE
 );
+CREATE INDEX policy_acknowledgement_links_expiry ON policy_acknowledgement_links (expires_at);
 CREATE INDEX policy_acknowledgement_links_recipient
     ON policy_acknowledgement_links (workspace_id, recipient_id);
 

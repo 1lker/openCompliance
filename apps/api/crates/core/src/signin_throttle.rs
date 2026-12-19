@@ -481,7 +481,8 @@ struct State {
     signup_domains: BucketTable<(IpAddr, String)>,
     confirmation_domains: BucketTable<(IpAddr, String)>,
     signup_mailboxes: BucketTable<String>,
-    acknowledgement_sources: BucketTable<IpAddr>,
+    acknowledgement_reads: BucketTable<IpAddr>,
+    acknowledgement_writes: BucketTable<IpAddr>,
     reset_sources: BucketTable<IpAddr>,
     reset_members: BucketTable<MemberTarget>,
     reset_member_days: BucketTable<MemberTarget>,
@@ -618,16 +619,32 @@ impl SignInThrottle {
         Ok(())
     }
 
-    /// Use the reset-link source budget without consuming anyone's recovery attempts.
-    pub fn admit_acknowledgement(&self, source: IpAddr) -> Result<(), crate::AppError> {
+    /// The public policy-read and confirmation budgets are independent of sign-up
+    /// and of one another. Opening a policy never consumes an acceptance attempt.
+    pub fn admit_acknowledgement(
+        &self,
+        source: IpAddr,
+        write: bool,
+    ) -> Result<(), crate::AppError> {
         let now = (self.clock)();
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
-        let bucket = state
-            .acknowledgement_sources
-            .bump(signup_source(source), RESET_WINDOW, now);
-        if bucket.failures > RESET_SOURCE_LIMIT {
+        let (table, window, limit) = if write {
+            (
+                &mut state.acknowledgement_writes,
+                SIGNUP_WINDOW,
+                SIGNUP_CONFIRMATION_LIMIT,
+            )
+        } else {
+            (
+                &mut state.acknowledgement_reads,
+                SIGNUP_POLICY_WINDOW,
+                SIGNUP_POLICY_LIMIT,
+            )
+        };
+        let bucket = table.bump(signup_source(source), window, now);
+        if bucket.failures > limit {
             return Err(crate::access::ended::rate_limited_error(
-                bucket.remaining_seconds(RESET_WINDOW, now).unwrap_or(1),
+                bucket.remaining_seconds(window, now).unwrap_or(1),
             ));
         }
         Ok(())

@@ -65,6 +65,9 @@ pub async fn run_once_with_seal(
 /// restart. Generate the link after claiming, and release all locks before contacting SMTP.
 async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
     use crate::control_register::policies::{ACKNOWLEDGEMENT_LINK_DAYS, acknowledgement_links};
+    sqlx::query("DELETE FROM policy_acknowledgement_links WHERE expires_at <= now()")
+        .execute(&state.pool)
+        .await?;
     let Some(smtp) = config.smtp.as_ref() else {
         // Installing a relay later should not send a backlog of invitations.
         sqlx::query("UPDATE policy_distribution_recipients SET link_mail_due=NULL WHERE link_mail_due<=now()")
@@ -72,7 +75,7 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
         return Ok(());
     };
     for _ in 0..PAGE_SIZE {
-        let claimed:Option<(String,i64,i32,DateTime<Utc>)>=sqlx::query_as(
+        let claimed: Option<(String, i64, i32, DateTime<Utc>)> = sqlx::query_as(
             "WITH due AS (
                 SELECT workspace_id,id FROM policy_distribution_recipients
                 WHERE link_mail_due<=now() ORDER BY link_mail_due LIMIT 1 FOR UPDATE SKIP LOCKED
@@ -121,7 +124,12 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
         sqlx::query("UPDATE policy_distribution_recipients
             SET link_mail_due=CASE WHEN $4::float8 IS NOT NULL THEN now()+make_interval(secs=>$4) END
             WHERE workspace_id=$1 AND id=$2 AND link_mail_due=$3")
-            .bind(workspace).bind(id).bind(lease).bind(delay).execute(&state.pool).await?;
+        .bind(workspace)
+        .bind(id)
+        .bind(lease)
+        .bind(delay)
+        .execute(&state.pool)
+        .await?;
     }
     Ok(())
 }

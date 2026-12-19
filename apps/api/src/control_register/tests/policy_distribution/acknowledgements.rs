@@ -198,6 +198,43 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
         public,
         json!({"title":"Remote Work Security Policy","content":"Use encrypted company laptops on untrusted networks."})
     );
+    // A real token issued in another workspace cannot open this assignment.
+    let foreign = Fixture::new().await;
+    let (foreign_policy, _) = foreign
+        .publish_v1("foreign-policy", "Other policy", "Different text.")
+        .await;
+    let outsider = foreign
+        .create_directory_person("outsider", "Other Recipient", None)
+        .await;
+    let (_, foreign_round) = call(
+        &foreign.app, &format!("{POLICIES}/{foreign_policy}/distribution/rounds"), Some(&foreign.operator),
+        Some(json!({"workspaceId":foreign.workspace, "memberId":"operator","requestId":"foreign-round",
+            "trigger":"initial","personIds":[outsider["id"]],"dueDays":14})),
+    ).await;
+    let foreign_id = foreign_round["recipients"][0]["id"].as_str().unwrap();
+    let (_, foreign_link) = call(
+        &foreign.app,
+        &format!("{MINE}/recipients/{foreign_id}/link"),
+        Some(&foreign.operator),
+        Some(json!({"workspaceId":foreign.workspace,"memberId":"operator"})),
+    )
+    .await;
+    let token = foreign_link["acknowledgementLink"]
+        .as_str()
+        .unwrap()
+        .rsplit_once('.')
+        .unwrap()
+        .1;
+    assert_eq!(
+        call(
+            &f.app,
+            read,
+            None,
+            Some(json!({"recipientId":recipient,"token":token}))
+        )
+        .await,
+        missing
+    );
     let mut swapped = proof.clone();
     swapped["recipientId"] = find_recipient(&round, |r| r["memberId"] == "p1")["id"].clone();
     assert_eq!(call(&f.app, read, None, Some(swapped)).await, missing);
@@ -219,10 +256,15 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
         );
     }
     assert_eq!(call(&f.app, read, None, Some(sibling)).await, missing);
-    let receipt:(String,String,String)=sqlx::query_as("SELECT r.typed_name,r.acknowledgement_method,r.acknowledged_revision_digest
+    let receipt: (String, String, String) = sqlx::query_as(
+        "SELECT r.typed_name,r.acknowledgement_method,r.acknowledged_revision_digest
         FROM policy_distribution_recipients r JOIN access_events e ON (e.workspace_id,e.policy_recipient_id)=(r.workspace_id,r.id)
         WHERE r.workspace_id=$1 AND r.id=$2 AND e.occurred_at=r.acknowledged_at AND e.kind='policy_acknowledged'")
-        .bind(&f.workspace).bind(recipient.parse::<i64>().unwrap()).fetch_one(&f.pool).await.unwrap();
+    .bind(&f.workspace)
+    .bind(recipient.parse::<i64>().unwrap())
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
     assert_eq!(
         receipt,
         ("Guest Example".into(), "by_link".into(), v1_digest.clone())
@@ -233,7 +275,9 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
             .unwrap(),
     )
     .await;
-    let (status,_)=call(&f.app,&format!("{AUDIENCE}/people/{}/leave",leaver["id"].as_str().unwrap()),Some(&f.operator),
+    let (status, _) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/{}/leave",leaver["id"].as_str().unwrap()),Some(&f.operator),
         Some(json!({"workspaceId":f.workspace,"memberId":"operator","requestId":"guest-left","leftOn":f.today_utc().await}))).await;
     assert!(status.is_success());
     assert_eq!(call(&f.app, read, None, Some(departed)).await, missing);

@@ -53,10 +53,10 @@ pub async fn outstanding(
         .map(|s| s.parse::<i64>().map_err(|_| errors::invalid()))
         .transpose()?;
     // Negative cursor values keep pre-round direct grants disjoint from round recipients.
-    let mut assignments=sqlx::query_as::<_,Outstanding>(
+    let mut assignments = sqlx::query_as::<_, Outstanding>(
         "WITH pending AS (
            SELECT r.id, p.display_name, r.policy_id, a.active_revision AS revision,
-                  r.added_at AS assigned_at, p.member_id IS NULL AS directory_only
+                  r.added_at AS assigned_at, p.member_id IS NULL AND r.member_id IS NULL AS directory_only
            FROM policy_distribution_recipients r
            JOIN policy_distribution_active_rounds a USING (workspace_id,round_id,policy_id)
            JOIN policy_directory_people p ON (p.workspace_id,p.id)=(r.workspace_id,r.person_id)
@@ -74,8 +74,12 @@ pub async fn outstanding(
          SELECT p.id::text AS id,p.display_name,p.policy_id::text AS policy_id,d.title,p.assigned_at,p.directory_only
          FROM pending p JOIN program_policy_revisions d ON (d.workspace_id,d.policy_id,d.revision)=($1,p.policy_id,p.revision)
          WHERE $2::bigint IS NULL OR p.id<$2 ORDER BY p.id DESC LIMIT $3")
-        .bind(&member.workspace_id).bind(before).bind((PAGE_SIZE+1) as i64)
-        .fetch_all(&mut *tx).await.map_err(errors::database_unavailable)?;
+    .bind(&member.workspace_id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let next_before =
         (assignments.len() > PAGE_SIZE).then(|| assignments[PAGE_SIZE - 1].id.clone());
     assignments.truncate(PAGE_SIZE);
@@ -163,7 +167,8 @@ async fn live(db: &mut PgConnection, workspace: &str, id: i64) -> Result<Live, A
     .execute(&mut *db)
     .await
     .map_err(errors::database_unavailable)?;
-    sqlx::query_as("SELECT r.round_id,r.policy_id,a.active_revision AS revision,d.title,d.content,p.email
+    sqlx::query_as(
+        "SELECT r.round_id,r.policy_id,a.active_revision AS revision,d.title,d.content,p.email
         FROM policy_distribution_recipients r
         JOIN policy_distribution_active_rounds a USING (workspace_id,round_id,policy_id)
         JOIN program_policy_revisions d ON (d.workspace_id,d.policy_id,d.revision)=(r.workspace_id,r.policy_id,a.active_revision)
@@ -172,7 +177,12 @@ async fn live(db: &mut PgConnection, workspace: &str, id: i64) -> Result<Live, A
         WHERE r.workspace_id=$1 AND r.id=$2 AND r.closed_state IS NULL AND r.acknowledged_at IS NULL
           AND p.active AND p.member_id IS NULL AND r.member_id IS NULL AND w.suspended_at IS NULL
         FOR UPDATE OF r FOR SHARE OF p,w")
-       .bind(workspace).bind(id).fetch_optional(db).await.map_err(errors::database_unavailable)?.ok_or_else(errors::not_found)
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(db)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)
 }
 
 /// Mint just before copying or sending. A copy must not invalidate mail already in flight.
@@ -264,11 +274,12 @@ fn admit(
     headers: &HeaderMap,
     peer: PeerAddr,
     throttle: Option<Extension<SignInThrottle>>,
+    write: bool,
 ) -> Result<(), AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(headers)?;
     if let Some(Extension(throttle)) = throttle {
-        throttle.admit_acknowledgement(throttle.source_ip(peer, headers))?;
+        throttle.admit_acknowledgement(throttle.source_ip(peer, headers), write)?;
     }
     Ok(())
 }
@@ -284,7 +295,7 @@ pub async fn read(
     throttle: Option<Extension<SignInThrottle>>,
     input: Result<Json<LinkProof>, JsonRejection>,
 ) -> Result<Json<PublicPolicy>, AppError> {
-    admit(&state, &headers, peer, throttle)?;
+    admit(&state, &headers, peer, throttle, false)?;
     let mut tx = state
         .pool
         .begin()
@@ -309,7 +320,7 @@ pub async fn accept(
     throttle: Option<Extension<SignInThrottle>>,
     input: Result<Json<LinkAcceptance>, JsonRejection>,
 ) -> Result<StatusCode, AppError> {
-    admit(&state, &headers, peer, throttle)?;
+    admit(&state, &headers, peer, throttle, true)?;
     let Json(input) = input.map_err(|_| errors::not_found())?;
     let mut tx = state
         .pool
