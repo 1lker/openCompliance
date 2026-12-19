@@ -1,3 +1,4 @@
+import { inlineCount, translate } from "../i18n/people";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { declaredContentType, type DocumentLimits } from "../evidence-documents/transport";
@@ -21,8 +22,7 @@ export const COMMENT_MAX = 4000;
 export const MENTIONS_MAX = 10;
 
 const commentsPath = "/api/comments";
-/** The kinds that take comments; tests no longer do. */
-const recordKinds: readonly RecordKind[] = ["control", "policy", "risk", "evidence_request", "vendor"];
+const recordKinds: readonly RecordKind[] = ["control", "policy", "risk", "evidence_request", "vendor", "test"];
 
 /** The response does not describe the signed-in member's view of the record. */
 export class CommentsScopeError extends Error {
@@ -38,6 +38,13 @@ function isText(value: unknown): value is string {
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]*$/.test(value);
+}
+
+/** A test is named by its rule ID, every other record by its number. */
+function isRecordId(kind: RecordKind, value: unknown): value is string {
+  return kind === "test"
+    ? typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value)
+    : isId(value);
 }
 
 function isPerson(value: unknown): value is CommentPerson {
@@ -171,24 +178,27 @@ export async function loadComments(
   return decodeRecordComments(payload, access, kind, recordId);
 }
 
-/** How many threads that are not resolved each record of a kind has, by record ID; a record not listed has none. */
+export type CommentCounts = Pick<Schemas["OpenThreadCount"], "total" | "openThreads">;
+
+/** Live comments and open threads by record ID, including fully resolved discussions. */
 export async function loadOpenThreadCounts(
   access: WorkspaceAccess,
   kind: RecordKind,
   signal: AbortSignal,
-): Promise<ReadonlyMap<string, number>> {
-  const params = new URLSearchParams({ recordKind: kind });
+): Promise<ReadonlyMap<string, CommentCounts>> {
+  const params = new URLSearchParams({ recordKind: kind, includeResolved: "true" });
   const response = await fetch(`${commentsPath}/open-threads?${params}`, { signal, cache: "no-store" });
   if (!response.ok) throw await readApiError(response);
   const payload: unknown = await response.json().catch(() => undefined);
   if (!isRecord(payload) || payload.recordKind !== kind || !Array.isArray(payload.records)) throw new CommentsScopeError();
   if (!sameMemberScope(decodeWorkspaceAccess(payload.access), access)) throw new CommentsScopeError();
-  const counts = new Map<string, number>();
+  const counts = new Map<string, CommentCounts>();
   for (const entry of payload.records) {
-    if (!isRecord(entry) || !isId(entry.recordId) || !isNonNegativeSafeInteger(entry.openThreads)) {
+    if (!isRecord(entry) || !isRecordId(kind, entry.recordId) || !isNonNegativeSafeInteger(entry.total)
+      || !isNonNegativeSafeInteger(entry.openThreads) || entry.openThreads > entry.total) {
       throw new CommentsScopeError();
     }
-    counts.set(entry.recordId, entry.openThreads);
+    counts.set(entry.recordId, { total: entry.total, openThreads: entry.openThreads });
   }
   return counts;
 }
@@ -263,10 +273,13 @@ export async function deleteComment(access: WorkspaceAccess, commentId: string, 
   return decodeComment(await post(`${commentsPath}/${encodeURIComponent(commentId)}/delete`, body, signal));
 }
 
-/** A record's open threads as a register row fact, such as "2 open threads"; nothing when it has none. */
-export function openThreadsFact(count: number | undefined): string | null {
-  if (!count) return null;
-  return count === 1 ? "1 open thread" : `${count.toLocaleString("en")} open threads`;
+/** The total includes replies. Only open threads still need attention. */
+export function commentFact(counts?: CommentCounts): string | null {
+  if (!counts?.total) return null;
+  const total = translate("recordComments.total", { count: counts.total, value: inlineCount(counts.total) });
+  return counts.openThreads
+    ? translate("recordComments.withOpen", { total, value: inlineCount(counts.openThreads) })
+    : total;
 }
 
 /** How the composer writes a mention token into its draft before it is sent: `<@member-id>`. */

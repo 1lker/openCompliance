@@ -1,5 +1,3 @@
-use std::sync::LazyLock;
-
 use axum::{
     Json,
     extract::{Query, State, rejection::QueryRejection},
@@ -23,7 +21,6 @@ use utoipa::ToSchema;
 use crate::{
     check_review,
     record_comments::{RecordKind, record_sql},
-    test_catalog::SHIPPED,
 };
 
 pub mod export;
@@ -451,36 +448,11 @@ pub(crate) struct ActivityRiskAcceptance {
     pub(crate) single_operator: bool,
 }
 
-/// Activity also retains comments made before tests stopped taking comments.
-#[derive(Deserialize, Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum ActivityCommentKind {
-    Control,
-    Policy,
-    Risk,
-    EvidenceRequest,
-    Vendor,
-    Test,
-}
-
-impl ActivityCommentKind {
-    const fn as_str(&self) -> &'static str {
-        match self {
-            Self::Control => RecordKind::Control.as_str(),
-            Self::Policy => RecordKind::Policy.as_str(),
-            Self::Risk => RecordKind::Risk.as_str(),
-            Self::EvidenceRequest => RecordKind::EvidenceRequest.as_str(),
-            Self::Vendor => RecordKind::Vendor.as_str(),
-            Self::Test => "test",
-        }
-    }
-}
-
 /// The record a comment was added to, or whose thread was resolved or reopened.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ActivityRecordComment {
-    pub(crate) record_kind: ActivityCommentKind,
+    pub(crate) record_kind: RecordKind,
     /// The record's ID: the rule ID of a test.
     pub(crate) record_id: String,
     /// The record's current title; null when the record no longer exists.
@@ -721,18 +693,6 @@ pub(crate) const AUDIT_FEEDBACK_ITEM_TITLE: &str = "CASE
     ELSE NULL
 END";
 
-/// SQL: the shipped test catalogue as rows of `test_rule(rule_id,title)`, the catalogue every
-/// workspace reads.
-static TEST_RULES: LazyLock<String> = LazyLock::new(|| {
-    let literal = |value: &str| format!("'{}'", value.replace('\'', "''"));
-    let rows = SHIPPED
-        .iter()
-        .map(|entry| format!("({},{})", literal(entry.rule.id), literal(entry.rule.title)))
-        .collect::<Vec<_>>()
-        .join(",");
-    format!("(VALUES {rows}) test_rule(rule_id,title)")
-});
-
 /// SQL: the title and control of the record the comment `commented` is on, as one row of `title`
 /// and `control_id`; no row when there is no comment or the record no longer exists. The record is
 /// read in the workspace `$1` binds.
@@ -747,11 +707,6 @@ fn commented_record_sql() -> String {
                 kind = kind.as_str(),
             )
         })
-        .chain(std::iter::once(format!(
-            "SELECT test_rule.title,NULL::bigint AS control_id FROM {}
-             WHERE commented.record_kind='test' AND test_rule.rule_id=commented.record_id",
-            *TEST_RULES,
-        )))
         .collect::<Vec<_>>()
         .join(" UNION ALL ")
 }

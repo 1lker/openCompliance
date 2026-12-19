@@ -14692,7 +14692,7 @@
           {
             "name": "recordId",
             "in": "query",
-            "description": "ID of the record",
+            "description": "ID of the record: the rule ID of a test",
             "required": true,
             "schema": {
               "type": "string"
@@ -98974,18 +98974,6 @@
           }
         }
       },
-      "ActivityCommentKind": {
-        "type": "string",
-        "description": "Activity also retains comments made before tests stopped taking comments.",
-        "enum": [
-          "control",
-          "policy",
-          "risk",
-          "evidence_request",
-          "vendor",
-          "test"
-        ]
-      },
       "ActivityDisclosureAcknowledgement": {
         "type": "object",
         "required": [
@@ -99878,7 +99866,7 @@
             "description": "The record's ID: the rule ID of a test."
           },
           "recordKind": {
-            "$ref": "#/components/schemas/ActivityCommentKind"
+            "$ref": "#/components/schemas/RecordKind"
           },
           "recordTitle": {
             "type": [
@@ -160365,7 +160353,7 @@
           },
           "recordId": {
             "type": "string",
-            "description": "The record's ID."
+            "description": "The record's ID: the rule ID of a test."
           },
           "recordKind": {
             "$ref": "#/components/schemas/RecordKind"
@@ -178963,7 +178951,8 @@
           "policy",
           "risk",
           "evidence_request",
-          "vendor"
+          "vendor",
+          "test"
         ]
       },
       "RecordManualEvidence": {

@@ -20,8 +20,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { useOpenThreadCounts } from "../comments/queries";
-import { openThreadsFact } from "../comments/transport";
+import { useCommentCounts } from "../comments/queries";
+import { type CommentCounts, commentFact } from "../comments/transport";
 import ControlEvidenceSubmission from "../controls/ControlEvidenceSubmission";
 import {
   awaitsSubmission,
@@ -116,18 +116,18 @@ function requestCount(count: number) {
 }
 
 /** The row's muted line: control, owner, and the requirement codes short (the peek lists them in full). */
-function requestMetaItems(request: RegisterRequest, openThreads: number | undefined) {
+function requestMetaItems(request: RegisterRequest, commentCounts: CommentCounts | undefined) {
   return [
     request.controlTitle,
     <PersonFact key="owner" person={request.assigneeActive ? request.assignee : null} open={request.state !== "collected"} />,
     shortRequirements(request.requirements),
-    openThreadsFact(openThreads),
+    commentFact(commentCounts),
   ];
 }
 
 /** The same facts in full, shown on hover over the truncated line. */
-function requestMetaTitle(request: RegisterRequest, openThreads: number | undefined) {
-  const threads = openThreadsFact(openThreads);
+function requestMetaTitle(request: RegisterRequest, commentCounts: CommentCounts | undefined) {
+  const threads = commentFact(commentCounts);
   return [
     request.controlTitle,
     request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL,
@@ -327,7 +327,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_CONTROL_REQUIRES);
-  const openThreads = useOpenThreadCounts(access, "evidence_request").data;
+  const commentCounts = useCommentCounts(access, "evidence_request").data;
 
   const register = useQuery({
     queryKey: evidenceRegisterKeys.page(access, query),
@@ -383,7 +383,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
 
   const page = register.data;
   const rows = page?.requests ?? EMPTY_REQUESTS;
-  const showThreads = rows.some((request) => openThreads?.get(request.id));
+  const showThreads = rows.some((request) => commentCounts?.get(request.id));
   const { selectionConfig, selectionState } = useTableSelectionState({
     data: rows,
     idKey: requestKey,
@@ -638,7 +638,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       renderCell: (request) => {
         const target = { controlId: request.controlId, id: request.id };
         const items = rowMenuItems(request);
-        const facts = requestMetaItems(request, openThreads?.get(request.id));
+        const facts = requestMetaItems(request, commentCounts?.get(request.id));
         const [control, owner, requirements, threads] = facts;
         return (
           <RowSummary
@@ -658,7 +658,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
             )}
             status={<EvidenceRequestStateText state={request.state} />}
             meta={<InlineFacts items={facts} />}
-            metaTitle={requestMetaTitle(request, openThreads?.get(request.id))}
+            metaTitle={requestMetaTitle(request, commentCounts?.get(request.id))}
             date={<DueFact request={request} />}
             menu={items.length > 0
               ? <RegisterRowMenu label={t("evidence.moreActionsFor", { prompt: request.prompt })} items={items} />

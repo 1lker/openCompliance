@@ -1,5 +1,7 @@
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Trans, useTranslation } from "react-i18next";
+import { CommentCount } from "../comments/CommentCount";
+import RecordComments from "../comments/RecordComments";
 import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -631,7 +633,9 @@ export default function TestRecord({
   const extraChecks = restOfChecks(current.checks);
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
   const owner = ownerChanged && ownerChanged.loadedAt === loadedAt ? ownerChanged.owner : entry.owner ?? null;
-  const activeTab: TestTab = (tab === "settings" && settings.length === 0) ? "runs" : tab;
+  // Reviewers see selected results, never the discussion about the whole rule.
+  const reviewer = access.role === "reviewer";
+  const activeTab: TestTab = (tab === "settings" && settings.length === 0) || (tab === "comments" && reviewer) ? "runs" : tab;
   const pagedRuns = runsPageState && runsPageState.loadedAt === loadedAt ? runsPageState : null;
   const activePageError = pageError && pageError.loadedAt === loadedAt ? pageError : null;
   const runsPage = pagedRuns?.page ?? 1;
@@ -639,7 +643,6 @@ export default function TestRecord({
   const runsNextAfter = pagedRuns ? pagedRuns.nextAfter : (loaded.nextAfter ?? null);
   const cursors = pagedRuns?.cursors ?? [null];
   const lastComplete = lastCompleteRun(entry.scopes);
-  const reviewer = access.role === "reviewer";
   const connects = opensSetup(access, entry);
   const setup = providerDisplay[entry.provider].setup;
   const connectorAction = (entry.state === "disabled" || entry.connectorHealth === "not_configured")
@@ -726,6 +729,15 @@ export default function TestRecord({
         label={t("tests.mappings")}
         endContent={<TabCount value={mappingsTabCount} />}
       />
+      {!reviewer && (
+        <Tab
+          id={tabId("comments")}
+          panelId={panelId("comments")}
+          value="comments"
+          label={t("tests.comments")}
+          endContent={<CommentCount access={access} kind="test" recordId={ruleId} />}
+        />
+      )}
     </TabList>
   );
 
@@ -829,6 +841,9 @@ export default function TestRecord({
           onChanged={(next) => setChanged({ loadedAt, settings: next })}
           onAccessChange={onAccessChange}
         />
+      )}
+      {activeTab === "comments" && (
+        <RecordComments key={ruleId} access={access} kind="test" recordId={ruleId} onAccessError={() => onAccessChange()} />
       )}
       {activeTab === "mappings" && (
         <Mappings

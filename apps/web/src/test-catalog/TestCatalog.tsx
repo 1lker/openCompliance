@@ -16,6 +16,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { useCommentCounts } from "../comments/queries";
+import { commentFact } from "../comments/transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import CustomRuleRecord from "../custom-rules/CustomRuleRecord";
 import CustomRules, { customRulesCount } from "../custom-rules/CustomRules";
@@ -258,6 +260,7 @@ function CatalogList({
   const activeFrameworks = useActiveFrameworks(access, onAccessChange);
   const entries = catalog.data?.value.entries ?? [];
   const reviewer = access.role === "reviewer";
+  const commentCounts = useCommentCounts(access, "test", entries.length > 0 && !reviewer).data;
   const hasActiveFrameworks = activeFrameworks !== null && activeFrameworks.size > 0;
   const showCustomTab = !reviewer
     || (custom.data?.total ?? 0) > 0
@@ -508,6 +511,7 @@ function CatalogList({
     };
     const columnsFor = (inResultGroup: boolean, rows: readonly TestCatalogEntry[]): TableColumn<TestCatalogEntry>[] => {
       const hasDisabledRows = !reviewer && rows.some((entry) => entry.state === "disabled");
+      const hasComments = rows.some((entry) => commentCounts?.has(entry.ruleId));
       const hasReasons = rows.some((entry) => undecidedReason(entry, reviewer) !== undefined);
       return [{
       key: "title",
@@ -520,6 +524,7 @@ function CatalogList({
         const source = disabled ? disabledReason(entry) : undefined;
         const supports = shown("supports") ? supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework) : undefined;
         const owner = shown("owner") ? ownerText(entry) : undefined;
+        const comments = commentFact(commentCounts?.get(entry.ruleId));
         const run = shown("run") ? <LastCompleteRunFact entry={entry} /> : undefined;
         return (
           <RowSummary
@@ -555,11 +560,12 @@ function CatalogList({
               { key: "supports", size: "reference", content: supports },
               // Why a test waits gets a place only in a table where some test waits, so no table keeps an empty column.
               ...(hasReasons ? [{ key: "cadence", size: "time" as const, content: reason ? <Text type="supporting" color="primary">{reason}</Text> : undefined }] : []),
+              ...(hasComments ? [{ key: "threads", size: "text" as const, content: comments }] : []),
               { key: "run", size: "person", content: run },
             ]}
             meta={<InlineFacts items={reason
-              ? [source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports]
-              : [source, owner, supports]} />}
+              ? [comments, source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports]
+              : [comments, source, owner, supports]} />}
             date={run}
           />
         );
@@ -737,6 +743,7 @@ function CatalogList({
     onlyWaitingTests,
     onPaginationClick,
     openPeek,
+    commentCounts,
     pageRows,
     peekRuleId,
     resultCounts,

@@ -2,8 +2,9 @@ import { sortHeader } from "../ui/layout/RegisterSort";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { visibleProperties } from "../ui/listDisplay";
 import { useTranslation } from "react-i18next";
-import { useOpenThreadCounts } from "../comments/queries";
-import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
+import { commentFact } from "../comments/transport";
+import { useCommentCounts } from "../comments/queries";
+import { translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
 import { frameworkGroup, frameworkNames } from "../framework-packs/frameworkFamilies";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -256,7 +257,7 @@ export default function ControlRegister({
   const isAutoHeight = useIsAutoHeightViewport();
   const queryClient = useQueryClient();
   const canBulkActions = reachesSection(access, "reassignControlOwners");
-  const openThreads = useOpenThreadCounts(access, "control").data;
+  const commentCounts = useCommentCounts(access, "control").data;
   const [form, setForm] = useState<"new" | "excluded" | Control>();
   const [requestingEvidence, setRequestingEvidence] = useState<Control>();
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
@@ -711,9 +712,6 @@ export default function ControlRegister({
     );
   };
 
-  const openThreadsText = (count: number | undefined) => (count
-    ? t("openThreadCount", { count, value: formatInlineCount(count) })
-    : undefined);
   const shown = visibleProperties(route);
   const rowMeta = (control: Control, group: ControlSectionKey | null) => [
     shown("owner") && ownerFact(control),
@@ -734,9 +732,9 @@ export default function ControlRegister({
         ? <ReviewFact control={control} inOverdueGroup={group === "review_overdue"} inColumn />
         : undefined,
     },
-    // A place for open threads only while a row of the list has one, so no register carries an empty column.
-    ...(openThreads && openThreads.size > 0
-      ? [{ key: "threads", size: "text" as const, content: openThreadsText(openThreads.get(control.id)) }]
+    // A place for comments only while a row of the list has one, so no register carries an empty column.
+    ...(commentCounts && commentCounts.size > 0
+      ? [{ key: "threads", size: "text" as const, content: commentFact(commentCounts.get(control.id)) }]
       : []),
   ];
 
@@ -754,7 +752,7 @@ export default function ControlRegister({
           columns={rowColumns(control, group).filter(({ key }) => shown(key))}
           statusSize="long"
           // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
-          date={shown("threads") && openThreadsText(openThreads?.get(control.id))}
+          date={shown("threads") && commentFact(commentCounts?.get(control.id))}
           menu={rowActions(control) ?? undefined}
         />
       ),

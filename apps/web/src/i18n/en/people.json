@@ -826,6 +826,9 @@
     "upTo1000": "201–1,000"
   },
   "recordComments": {
+    "total_one": "{{value}} comment",
+    "total_other": "{{value}} comments",
+    "withOpen": "{{total}} · {{value}} open",
     "files_one": "{{value}} file",
     "files_other": "{{value}} files",
     "wrongType": "Your comment was added, but {{files}} could not be attached: this type of file is not accepted.",
@@ -900,6 +903,7 @@
     "deleteWithoutReplies": "Its text and files are removed for everyone. Anyone it mentions is no longer asked.",
     "deleteComment": "Delete comment",
     "risk": "risk",
+    "test": "test",
     "policy": "policy",
     "vendor": "vendor",
     "control": "control"

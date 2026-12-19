@@ -128,10 +128,7 @@ pub(crate) async fn take_digest_items(
     let lines = rows
         .into_iter()
         .take(limit)
-        .map(|(text, link_path)| UpdateLine {
-            text,
-            link_path: super::message::notification_path(&link_path).to_owned(),
-        })
+        .map(|(text, link_path)| UpdateLine { text, link_path })
         .collect();
     Ok((lines, more))
 }
