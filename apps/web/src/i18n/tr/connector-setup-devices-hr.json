@@ -62,9 +62,9 @@
     "renew": "Token'ı bitiş tarihinden önce yenileyin."
   },
   "sophosCentral": {
-    "admin": "API kimlik bilgilerini yönetmek için Sophos Central'da Super Admin rolünüz olmalı.",
-    "credential": "Sophos Central'da Global Settings > API Credentials Management > Add Credential'ı açın, adını Open Compliance koyun ve Service Principal Read-Only rolünü seçin.",
-    "connect": "Sophos Central bağlantısını kur'u seçin, Client ID ve Client Secret'ı (bir kez gösterilir) yapıştırın ve Kaydet ve bağlan'ı seçin.",
+    "admin": "API kimlik bilgilerini yönetmek için Sophos Fusion Admin’de kuruluşunuzun hesabına Super Admin rolüyle giriş yapın.",
+    "credential": "Global Settings > Access Control > API Credentials > Add Credential yolunu izleyin. Ad olarak Open Compliance yazıp bir açıklama girin. Service Principal Read-Only rolünü seçip Add ile kaydedin.",
+    "connect": "Client ID değerini kopyalayın. Yalnızca bir kez gösterilen Client Secret değerini görüntüleyip kopyalayın. Sophos Central bağlantısını kur seçeneğine tıklayıp iki değeri de yapıştırın ve Kaydet ve bağlan seçeneğine tıklayın.",
     "renew": "Sophos süresi dolan kimlik bilgilerini uyarmadan siler, bu yüzden dolmadan yenileyin."
   },
   "qualysVmdr": {
