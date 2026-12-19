@@ -5,7 +5,7 @@
     "gitlabTokens": "GitLab.com kişisel erişim belirteçlerini aç",
     "linearOAuth": "Linear'da OAuth uygulaması oluştur",
     "linearApi": "Linear API ayarlarını aç",
-    "notionIntegrations": "Notion entegrasyonlarını aç",
+    "notionIntegrations": "Notion geliştirici portalını aç",
     "slackApps": "Slack uygulamalarını aç"
   },
   "github": {
@@ -53,10 +53,10 @@
     "connect": "“Slack bağlantısını kur”u seçin, Team ID ile 4. adımdaki bilgileri girip kaydedin. Yeniden “Slack bağlantısını kur”u seçin. Yalnızca kuruluş genelinde kurulum yapıyorsanız “Enterprise kuruluşu”nu işaretleyin. “Slack ile devam et”i seçin. OAuth kullanıyorsanız kurulumu onaylayıp Finish connecting Slack’i seçin."
   },
   "notion": {
-    "owner": "Entegrasyon oluşturmak için Notion'da Workspace Owner olmanız gerekir.",
-    "create": "New integration'ı seçin: çalışma alanınız, Open Compliance adı ve Internal türü.",
-    "capabilities": "Capabilities altında kaldırabildiğiniz her içerik yetkisini kaldırın ve Read user information including email addresses'i seçin. Kaydedin, sonra Internal Integration Secret'ı kopyalayın. Hiçbir sayfanın paylaşılması gerekmez.",
-    "connect": "“Notion bağlantısını kur”u seçin, Notion çalışma alanı adını ve gizli anahtarı girip kaydedin. Sonra testin Ayarlar'ında İzin verilen e-posta alan adlarını belirleyin."
+    "owner": "Free ve Plus planlarında yalnızca çalışma alanı sahipleri dahili bağlantı oluşturabilir. Business ve Enterprise planlarında çalışma alanı sahipleri üyelere veya gruplara da bu yetkiyi verebilir.",
+    "create": "Notion’da ilgili çalışma alanına geçin. Geliştirici portalında Developer connections > New connection yolunu izleyin. Bağlantıya Open Compliance adını verin. Authentication method bölümünde API token seçeneğini seçip Create connection düğmesine basın.",
+    "capabilities": "Configuration sekmesinde kaldırabildiğiniz tüm içerik izinlerini kaldırın ve User information with email addresses seçeneğini seçin. Ayarları kaydedip API belirtecini kopyalayın. Sayfa paylaşmanız gerekmez.",
+    "connect": "Notion bağlantısını kur düğmesine basın. Notion çalışma alanı adını girin ve API belirtecini Entegrasyon belirteci alanına yapıştırın. Kaydet ve bağlan düğmesine basın. Ardından testin Ayarlar bölümünde İzin verilen e-posta alan adları listesini belirleyin."
   },
   "zendesk": {
     "admin": "Yöneticilerin ve temsilcilerin iki adımlı doğrulama durumunu okuyabilmek için Zendesk’e yönetici olarak giriş yapın.",

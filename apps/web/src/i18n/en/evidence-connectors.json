@@ -1488,11 +1488,11 @@
       },
       "NOTION_NAME": {
         "label": "Notion workspace name",
-        "hint": "The name of the workspace the integration belongs to"
+        "hint": "The workspace where you created the internal connection"
       },
       "NOTION_TOKEN_FILE": {
         "label": "Integration token",
-        "hint": "The Internal Integration Secret of an integration that may read user information with email addresses"
+        "hint": "Copy the API token from Configuration after selecting User information with email addresses."
       },
       "CONFLUENCE_SITE": {
         "label": "Site",

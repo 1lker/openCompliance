@@ -5,7 +5,7 @@
     "gitlabTokens": "Open GitLab.com personal access tokens",
     "linearOAuth": "Create OAuth app in Linear",
     "linearApi": "Open Linear API settings",
-    "notionIntegrations": "Open Notion integrations",
+    "notionIntegrations": "Open the Notion Developer portal",
     "slackApps": "Open Slack apps"
   },
   "github": {
@@ -53,10 +53,10 @@
     "connect": "Choose Connect Slack, enter Team ID and the credentials from step 4, then save. Choose Connect Slack again, select Enterprise organization only for an organization-wide install and choose Continue to Slack. For OAuth, approve and choose Finish connecting Slack."
   },
   "notion": {
-    "owner": "You need to be a Workspace Owner in Notion to create an integration.",
-    "create": "Choose New integration: your workspace, the name Open Compliance and the type Internal.",
-    "capabilities": "Under Capabilities, clear every content capability you can and choose Read user information including email addresses. Save, then copy the Internal Integration Secret. No page needs to be shared with it.",
-    "connect": "Choose Connect Notion, enter your Notion workspace name and the secret, and save. Then set Allowed email domains in the test's Settings."
+    "owner": "On Free and Plus, only workspace owners can create internal connections. On Business and Enterprise, owners can also allow members or groups to create them.",
+    "create": "Switch to the right workspace in Notion. In the Developer portal, open Developer connections > New connection. Name it Open Compliance, choose API token under Authentication method and select Create connection.",
+    "capabilities": "On the Configuration tab, clear every content capability you can and select User information with email addresses. Save and copy the API token. You don’t need to share any pages.",
+    "connect": "Choose Connect Notion, enter the Notion workspace name and paste the API token into Integration token. Choose Save and connect. Then set Allowed email domains in the test’s Settings."
   },
   "zendesk": {
     "admin": "Sign in as a Zendesk admin so the connector can read two-factor authentication status for admins and agents.",
