@@ -20,7 +20,6 @@ import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected, type ConnectorProvider } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { ApiError, isAuthError } from "../shared/apiError";
@@ -64,6 +63,7 @@ import {
   type BaseConnection,
   type ConnectorScreenDefinition,
 } from "./definition";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 type ScheduleChange = { intervalHours: number; enabled: boolean };
 type CatalogLoadState = "loading" | "error" | "ready";

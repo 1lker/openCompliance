@@ -1,8 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
-import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { loadJumpcloudConnection, type JumpcloudConnection } from "./transport";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 /** Query keys of the JumpCloud connection, scoped to the signed-in session. */
 export const jumpcloudConnectionKeys = {

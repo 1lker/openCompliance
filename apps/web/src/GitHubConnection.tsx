@@ -51,6 +51,7 @@ import { refuseUnlessDeferred } from "./ui/overlay/formAuthGuard";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { WorkspacePending } from "./WorkspaceFeedback";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
+import { REVALIDATE_INTERVAL_MS } from "./shared/queryTiming";
 
 const connectorPath = "/api/connectors/github";
 const maxPullRequestNumber = 4_294_967_295;
@@ -642,7 +643,7 @@ export default function GitHubConnection() {
     const onVisible = () => {
       if (!document.hidden) onFocus();
     };
-    const interval = window.setInterval(onFocus, 15_000);
+    const interval = window.setInterval(onFocus, REVALIDATE_INTERVAL_MS);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
     onFocus();

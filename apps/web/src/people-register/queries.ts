@@ -13,6 +13,7 @@ import {
 } from "./transport";
 import { listDevices, listMyDevices, type DevicesQuery } from "./devicesTransport";
 import { listOffboarding, type OffboardingQuery, type OffboardingRecord } from "./offboardingTransport";
+import { STALE_TIME } from "../shared/queryTiming";
 
 /** Query keys of the People page and of a member's own trainings, all scoped to the signed-in session. */
 export const peopleKeys = {
@@ -84,7 +85,7 @@ export function personTrainingRecordsQuery(access: WorkspaceAccess, personId: st
   return queryOptions({
     queryKey: peopleKeys.trainingRecords(access, personId),
     queryFn: ({ signal }) => readPersonTrainingRecords(access, personId, withRequestTimeout(signal)),
-    staleTime: 60_000,
+    staleTime: STALE_TIME.standard,
   });
 }
 

@@ -12,6 +12,7 @@ import {
   type ConfirmableInstallationMode,
   type InstallationIdentity,
 } from "./transport";
+import { STALE_TIME } from "../shared/queryTiming";
 
 function confirmErrorKey(error: unknown): string {
   if (apiErrorCode(error) === "drill_mode_permanent") {
@@ -36,7 +37,7 @@ export function useInstallationIdentity(
   const query = useQuery<InstallationIdentity>({
     queryKey: installationIdentityKeys.all(access),
     queryFn: ({ signal }) => loadInstallationIdentity(access, withRequestTimeout(signal)),
-    staleTime: 30_000,
+    staleTime: STALE_TIME.short,
   });
 
   const mutation = useMutation({

@@ -12,6 +12,7 @@ import {
   type ProwlerCatalogResponse,
   type ProwlerScanImportDetailResponse,
 } from "./prowlerRecordTransport";
+import { STALE_TIME } from "../shared/queryTiming";
 
 export type ProwlerScanRecordState =
   | { kind: "unauthorized" }
@@ -72,7 +73,7 @@ export function useProwlerScanRecord(
     queryKey: prowlerRecordKeys.catalog(access, scannerVersion),
     queryFn: ({ signal }) => listProwlerCatalog(access, scannerVersion, signal),
     enabled: admitted && detailData !== undefined && !terminalError,
-    staleTime: 60_000,
+    staleTime: STALE_TIME.standard,
   });
   const catalogTerminalError = catalogQuery.isError && isTerminalRecordError(catalogQuery.error);
   const catalog = catalogTerminalError ? null : (catalogQuery.data ?? null);

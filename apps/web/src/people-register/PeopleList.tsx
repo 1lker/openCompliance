@@ -47,6 +47,7 @@ import { devicesPageQuery, peopleKeys, peoplePageQuery, personTrainingRecordsQue
 import { isPeopleStatus, peopleHref, type PeopleRoute } from "./route";
 import { PEOPLE_SECTIONS, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { STALE_TIME } from "../shared/queryTiming";
 
 const FIRST_PAGE = { page: 1, peek: null } as const;
 const ANY_GROUP = "any";
@@ -152,7 +153,7 @@ export default function PeopleList({
   const groupsQuery = useQuery({
     queryKey: [...peopleKeys.all(access), "filter-groups"],
     queryFn: ({ signal }) => listAudienceGroupsPage(access, {}, signal),
-    staleTime: 60_000,
+    staleTime: STALE_TIME.standard,
   });
   const listedGroups = (groupsQuery.data?.groups ?? []).map((group) => ({ value: group.id, label: group.name }));
   const chosenGroup = route.group && !listedGroups.some((group) => group.value === route.group)

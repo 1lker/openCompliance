@@ -24,6 +24,7 @@ import { parseVendorRoute, vendorPeekHref } from "../vendors/route";
 import { viewIcons } from "../workspace-nav";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { groupRecent, useRecentKey } from "./recent";
+import { STALE_TIME } from "../shared/queryTiming";
 
 const t = i18n.getFixedT(null, "shell-home");
 
@@ -176,7 +177,7 @@ export function useRecordSearch(access: WorkspaceAccess | undefined) {
     const settled = await Promise.allSettled(allowed.map((kind) => queryClient.fetchQuery({
       queryKey: ["command-search", sessionScopeKey(access), kind.view, query.toLowerCase()],
       queryFn: ({ signal: scopeSignal }) => kind.find(access, query, withRequestTimeout(AbortSignal.any([scopeSignal, signal]))),
-      staleTime: 30_000,
+      staleTime: STALE_TIME.short,
       retry: false,
     })));
     const records = settled.flatMap((result) => (result.status === "fulfilled" ? result.value : []));

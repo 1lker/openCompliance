@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../api";
 import { ApiError, readApiError } from "../shared/apiError";
 import { sessionScopeKey } from "../shared/access";
 import { isRecord } from "../shared/decoders";
+import { STALE_TIME } from "../shared/queryTiming";
 
 const PATH = "/api/invitations/email";
 
@@ -33,7 +34,7 @@ export function useInvitationEmailAvailable(access: WorkspaceAccess | undefined,
     queryKey: access ? invitationEmailKeys.available(access) : ["invitation-email", "signed-out"],
     queryFn: ({ signal }) => loadAvailable(signal),
     enabled: Boolean(access) && wanted,
-    staleTime: Infinity,
+    staleTime: STALE_TIME.never,
   });
   return query.data === true;
 }

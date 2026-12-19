@@ -17,6 +17,7 @@ import {
   type SafeguardAnswer,
   type ThreatRating,
 } from "./transport";
+import { STALE_TIME } from "../shared/queryTiming";
 
 /** Query keys of the HIPAA risk assessments, every one scoped to the verified session. */
 export const hipaaRiskAssessmentKeys = {
@@ -82,7 +83,7 @@ export function useCatalogue(access: WorkspaceAccess, onAccessChange: (error?: A
     hipaaRiskAssessmentKeys.catalogue(access),
     (signal) => readCatalogue(access, signal),
     onAccessChange,
-    { staleTime: Infinity },
+    { staleTime: STALE_TIME.never },
   );
 }
 

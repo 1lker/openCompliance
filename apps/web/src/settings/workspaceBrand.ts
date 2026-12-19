@@ -4,6 +4,7 @@ import { sessionScopeKey } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isRecord, isTimestamp } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
+import { STALE_TIME } from "../shared/queryTiming";
 
 /** The workspace's website and logo, as every member reads them. */
 export type WorkspaceBrand = {
@@ -166,6 +167,6 @@ export function workspaceLogoDataQuery(access: WorkspaceAccess, brand: Workspace
     queryKey: workspaceBrandKeys.logoData(access, brand?.logo?.updatedAt),
     queryFn: ({ signal }) => readWorkspaceLogoData(withRequestTimeout(signal)),
     enabled: Boolean(brand?.logo),
-    staleTime: Infinity,
+    staleTime: STALE_TIME.never,
   });
 }
