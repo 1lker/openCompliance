@@ -53,7 +53,8 @@ import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/Co
 import { coverageBesideResult, CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import ConnectorScreenNotice, { hasPressingNotice, missingSettingsNamedFor, type DataFailure } from "./ConnectorScreenNotice";
+import ConnectorScreenNotice, { hasPressingNotice, missingSettingsNamedFor, sourceGapNamed, type DataFailure } from "./ConnectorScreenNotice";
+import { RunNoticeContext } from "./runNotice";
 import {
   connectorQueryKeys,
   loadConnection,
@@ -178,21 +179,28 @@ function buildTestRows<C extends BaseConnection>(
   return rows;
 }
 
+/** Reasons a source gap explains; the page's notice says that gap in the server's own words. */
+const SOURCE_GAP_REASONS: ReadonlySet<CoverageReason> = new Set<CoverageReason>([
+  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable", "out_of_licence",
+]);
+
 /**
- * Why a row's run could not read everything, as one muted line under its title. A setting that is not set is left out
- * when the page's notice already names it (say it once).
+ * Why a row's run could not read everything, as one muted line under its title. A setting that is not set, or a source
+ * gap, is left out when the page's notice already names it (say it once).
  */
-function rowReason(row: TestRow, settingsNamed: boolean): string | null {
-  const reasons = settingsNamed ? row.coverageReasons.filter((reason) => reason !== "setting_not_set") : row.coverageReasons;
+function rowReason(row: TestRow, settingsNamed: boolean, sourceNamed: boolean): string | null {
+  const reasons = row.coverageReasons.filter((reason) => !(settingsNamed && reason === "setting_not_set")
+    && !(sourceNamed && SOURCE_GAP_REASONS.has(reason)));
   return reasons.length > 0 ? reasonText(reasons, row.unsetSettings) : null;
 }
 
-function TestsTable({ label, rows, running, settingsNamedFor }: {
+function TestsTable({ label, rows, settingsNamedFor, sourceNamed }: {
   label: string;
   rows: readonly TestRow[];
-  running: boolean;
-  /** The test whose unset settings the page's notice names. */
-  settingsNamedFor: string | null;
+  /** The tests whose unset settings the page's notice names. */
+  settingsNamedFor: ReadonlySet<string>;
+  /** The page's notice explains why the source could not be read. */
+  sourceNamed: boolean;
 }) {
   const { t } = useTranslation("workspace-admin");
   const resultCell = (row: TestRow) => {
@@ -206,14 +214,9 @@ function TestsTable({ label, rows, running, settingsNamedFor }: {
     );
   };
 
+  // A run in progress is said once, beside the Tests heading.
   const checkedTime = (row: TestRow) => (
-    row.status !== "ready"
-      ? null
-      : row.checkedAt
-        ? <DateText value={row.checkedAt} withTime />
-        : running
-          ? <LifecycleText kind="connector_run" state="running" />
-          : null
+    row.status === "ready" && row.checkedAt ? <DateText value={row.checkedAt} withTime /> : null
   );
 
   // The date opens the check it recorded, so the row stays one line (Linear: the row is the way in).
@@ -232,7 +235,7 @@ function TestsTable({ label, rows, running, settingsNamedFor }: {
   };
 
   const subline = (row: TestRow) => {
-    const reason = row.status === "ready" ? rowReason(row, row.ruleId === settingsNamedFor) : null;
+    const reason = row.status === "ready" ? rowReason(row, settingsNamedFor.has(row.ruleId), sourceNamed) : null;
     return [row.summary, reason].filter((item): item is string => Boolean(item));
   };
 
@@ -302,8 +305,10 @@ function Breakable({ value }: { value: string }) {
   );
 }
 
-function AccessRegion({ label, grants, noun, description, pressing = false }: {
+function AccessRegion({ label, grants, noun, description, pressing = false, read }: {
   label: string;
+  /** A run finished, so a grant it could not confirm reads "Not checked" rather than "Not checked yet". */
+  read: boolean;
   /** The description carries a caution the member must read, so it never folds away. */
   pressing?: boolean;
   grants: readonly AccessGrant[];
@@ -318,7 +323,7 @@ function AccessRegion({ label, grants, noun, description, pressing = false }: {
         const status = (
           <LifecycleText
             kind="connector_scope"
-            state={item.granted === null ? "unchecked" : item.granted ? "granted" : "missing"}
+            state={item.granted === null ? (read ? "unread" : "unchecked") : item.granted ? "granted" : "missing"}
           />
         );
         return (
@@ -619,6 +624,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
               grants={grants}
               noun={definition.access.noun}
               description={definition.access.setupDescription}
+              read={false}
             />
           ),
         }}
@@ -704,8 +710,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
         ))}
         <MetadataListItem label={t("connections.schedule")}>{scheduleOn ? intervalText(intervalHours) : t("connections.off")}</MetadataListItem>
         <MetadataListItem label={t("connections.latest")}>
-          {running ? <LifecycleText kind="connector_run" state="running" />
-            : run ? <DateText value={run.finishedAt} withTime /> : t("connections.noRun")}
+          {run ? <DateText value={run.finishedAt} withTime /> : t("connections.noRun")}
         </MetadataListItem>
         <MetadataListItem label={t("connections.next")}>
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
@@ -759,6 +764,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
 
   const { Details } = definition;
   const settingsNamedFor = missingSettingsNamedFor(definition, connection, dataFailure);
+  const sourceNamed = sourceGapNamed(definition, connection, dataFailure);
   const advisory = definition.advisory?.(connection) ?? null;
   const displacedAdvisory = advisory && typeof advisory.description === "string"
     && hasPressingNotice(definition, connection, dataFailure) ? advisory.description : null;
@@ -775,9 +781,13 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
         title={t("connections.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : definition.testsMeta?.(testRows.length)}
       >
-        <TestsTable label={label} rows={testRows} running={running} settingsNamedFor={settingsNamedFor} />
+        <TestsTable label={label} rows={testRows} settingsNamedFor={settingsNamedFor} sourceNamed={sourceNamed} />
       </Region>
-      {Details && <Details connection={connection} run={run && !run.failure ? run : null} settingsNamedFor={settingsNamedFor} />}
+      {Details && (
+        <RunNoticeContext.Provider value={{ running, sourceNamed }}>
+          <Details connection={connection} run={run && !run.failure ? run : null} settingsNamedFor={settingsNamedFor} />
+        </RunNoticeContext.Provider>
+      )}
       {grants.length > 0 && (
         <AccessRegion
           label={label}
@@ -785,6 +795,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
           noun={definition.access.noun}
           description={displacedAdvisory ?? definition.access.connectedDescription}
           pressing={displacedAdvisory !== null || definition.access.cautionInDescription === true}
+          read={run !== null && !running}
         />
       )}
     </ConnectorScreen>

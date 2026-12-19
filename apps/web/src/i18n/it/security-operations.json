@@ -423,7 +423,7 @@
     "paginationGap": "Impossibile leggere tutte le pagine",
     "rateLimit": "Il provider ha limitato le richieste",
     "sourceUnavailable": "L’origine non era disponibile",
-    "licence": "Non incluso nella licenza del provider",
+    "licence": "Richiede un piano o un componente aggiuntivo a pagamento del provider",
     "unconfirmedRoster": "Una discrepanza nell’elenco del personale è ancora da valutare",
     "missingSetting": "Manca un’impostazione del test",
     "overlappingSettings": "Impostazioni del test sovrapposte",

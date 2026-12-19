@@ -22,7 +22,7 @@ pub const RULES: [RuleIdentity; COUNT] = [
     },
     RuleIdentity {
         id: "posthog.require-two-factor",
-        version: "posthog.require-two-factor@1",
+        version: "posthog.require-two-factor@2",
         provider: Provider::Posthog,
         permissions: &["organization:read"],
         check_prefix: "posthog-require-two-factor",
@@ -72,7 +72,7 @@ pub const RULES: [RuleIdentity; COUNT] = [
     },
     RuleIdentity {
         id: "posthog.event-retention",
-        version: "posthog.event-retention@1",
+        version: "posthog.event-retention@2",
         provider: Provider::Posthog,
         permissions: &["project:read"],
         check_prefix: "posthog-event-retention",
@@ -108,13 +108,22 @@ pub const CATALOG: [CatalogRule; COUNT] = [
         rule: RULES[1],
         resource_scope: "One organization",
         how_to_fix: "Require two-factor authentication in organization security settings on a plan that supports enforcement.",
-        versions: &[RuleVersion {
-            version: RULES[1].version,
-            checks: "Reads enforce_2fa.",
-            passes_when: "The organization requires two-factor authentication.",
-            fails_when: "The organization explicitly disables enforcement.",
-            insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: RULES[1].version,
+                checks: "Reads enforce_2fa. PostHog enforces two-factor authentication only when it is true; an empty value is off.",
+                passes_when: "The organization requires two-factor authentication.",
+                fails_when: "The organization does not require two-factor authentication.",
+                insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+            },
+            RuleVersion {
+                version: "posthog.require-two-factor@1",
+                checks: "Reads enforce_2fa.",
+                passes_when: "The organization requires two-factor authentication.",
+                fails_when: "The organization explicitly disables enforcement.",
+                insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+            },
+        ],
     },
     CatalogRule {
         rule: RULES[2],
@@ -168,13 +177,22 @@ pub const CATALOG: [CatalogRule; COUNT] = [
         rule: RULES[6],
         resource_scope: "One project",
         how_to_fix: "Review the impact on existing data before choosing a finite event retention period for the project or organization.",
-        versions: &[RuleVersion {
-            version: RULES[6].version,
-            checks: "Reads retention_months from events_retention after verifying project ownership. This does not establish deletion.",
-            passes_when: "PostHog reports a positive event retention period in months.",
-            fails_when: "PostHog explicitly reports no retention period.",
-            insufficient_when: "The project could not be verified, the read failed or the response omitted the field or returned an unknown value.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: RULES[6].version,
+                checks: "Reads events_retention after verifying project ownership: the queryable window, the period set for the project or organization with its scheduled cleanup, and PostHog's default period with whether its cleanup deletes past it.",
+                passes_when: "A finite period applies to the project's events: PostHog enforces a queryable window, a set period has a cleanup scheduled, or PostHog's cleanup deletes events past its default period.",
+                fails_when: "PostHog reports that no period deletes the project's events.",
+                insufficient_when: "The project could not be verified, the read failed or the response omitted a field or returned an unknown value.",
+            },
+            RuleVersion {
+                version: "posthog.event-retention@1",
+                checks: "Reads retention_months from events_retention after verifying project ownership. This does not establish deletion.",
+                passes_when: "PostHog reports a positive event retention period in months.",
+                fails_when: "PostHog explicitly reports no retention period.",
+                insufficient_when: "The project could not be verified, the read failed or the response omitted the field or returned an unknown value.",
+            },
+        ],
     },
     CatalogRule {
         rule: RULES[7],
@@ -428,6 +446,38 @@ impl Receipt {
             Some(values) if values.iter().all(|v| *v == Outcome::Passed) => Outcome::Passed,
             _ => Outcome::InsufficientEvidence,
         }
+    }
+    /// Why the run read PostHog only in part, from the first read that failed, in the order the
+    /// run judges a degraded connection. Self-hosted domain enforcement is outside the API and
+    /// does not degrade it.
+    pub fn health_reason(&self) -> Option<&'static str> {
+        let error = self
+            .sources
+            .iter()
+            .filter_map(|source| source.error)
+            .find(|error| *error != SourceError::Unsupported)?;
+        Some(match error {
+            SourceError::PermissionDenied => {
+                "PostHog refused a read. Give the personal API key the read scopes listed under Access, for this organization and project."
+            }
+            SourceError::UnverifiedScope => {
+                "The key's user is not an administrator or owner of this PostHog organization, so its members and project settings could not be read."
+            }
+            SourceError::NotFound => {
+                "PostHog found no organization or project with these IDs for this key. Check the organization and project IDs."
+            }
+            SourceError::RateLimited => "PostHog limited the reads. The next run reads again.",
+            SourceError::PaginationGap => {
+                "PostHog's member list changed during the run. The next run reads again."
+            }
+            SourceError::InvalidResponse | SourceError::ResponseTooLarge => {
+                "PostHog answered in a form Open Compliance does not read."
+            }
+            SourceError::SecretUnreadable
+            | SourceError::Authentication
+            | SourceError::Unavailable
+            | SourceError::Unsupported => "PostHog did not answer every read.",
+        })
     }
     pub fn permission(&self, name: &str) -> Option<bool> {
         let mut granted = None;

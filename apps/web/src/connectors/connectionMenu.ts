@@ -24,6 +24,15 @@ const verifiedProviders = new Set<ConnectorProvider>([
   "cloudflare", "vercel", "supabase", "netlify", "auth0", "sentry", "zendesk", "confluence",
 ]);
 
+/**
+ * Providers whose account fields (a Confluence site, an organization ID) the server lets a connected connector change
+ * while keeping the saved secret: the secret can only reach the provider's own host. Mirrors `RETARGETABLE` in
+ * `apps/api/crates/views/src/connector_settings_routes/live_credentials.rs`.
+ */
+export const retargetableProviders: ReadonlySet<ConnectorProvider> = new Set<ConnectorProvider>([
+  "anthropic", "clerk", "confluence", "openai", "zendesk",
+]);
+
 const identityProviders = new Set<ConnectorProvider>([
   "datadog", "tenable_vm", "qualys_vmdr", "deel", "rippling", "notion", "knowbe4", "pagerduty",
 ]);
@@ -39,7 +48,10 @@ export function useCredentialChange(access: WorkspaceAccess, provider: Connector
     && settings.data.canSaveSecrets && !settings.data.turnedOff
     && settings.data.fields.some((field) => field.secret && field.key !== "OPEN_COMPLIANCE_KUBERNETES_CA_FILE" && field.source === "app");
   const items: MoreMenuProps["items"] = canChange ? [
-    { label: connectorText("connectors.changeCredentials"), onClick: () => setOpen(true) },
+    {
+      label: connectorText(retargetableProviders.has(provider) ? "connectors.editConnection" : "connectors.changeCredentials"),
+      onClick: () => setOpen(true),
+    },
     ...connectionHeaderLinks,
   ] : connectionHeaderLinks;
   return { items, isOpen: canChange && open, close: () => setOpen(false) };
