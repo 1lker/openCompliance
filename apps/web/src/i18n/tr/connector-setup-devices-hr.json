@@ -24,8 +24,8 @@
     "connect": "Create düğmesine basın ve belirteci hemen kopyalayın. Rippling belirteci yalnızca bir kez gösterir. Rippling bağlantısını kur düğmesine basın, belirteci API belirteci alanına yapıştırın ve Kaydet ve bağlan seçeneğini seçin. Zamanlamayı açık tutun. 30 günden uzun süre kullanılmayan belirteçlerin süresi dolar."
   },
   "knowbe4": {
-    "plan": "Reporting API için Platinum, Diamond, SAT Foundation veya SAT Advanced aboneliği gerekir ve KnowBe4 hesap yöneticisi olmanız gerekir.",
-    "token": "KnowBe4'te Account Settings > Account Integrations > API > Reporting API'yi açın, Reporting API erişimini açın ve token'ı kopyalayın. User Event API anahtarını asla kullanmayın.",
+    "plan": "Reporting API için Platinum, Diamond, SAT Foundations veya SAT Advanced aboneliği gerekir. KnowBe4 hesap yöneticisi olarak oturum açın.",
+    "token": "KSAT’ta sağ üstteki e-posta adresinize tıklayıp Account Settings > Account Integrations > API yolunu izleyin. Enable Report API Access seçeneğini açın. Reporting API sekmesinde + Create New API Token düğmesine tıklayın. Bir ad girin, Status seçeneğini etkinleştirin ve Create Token düğmesine tıklayın. Pencereyi kapatmadan önce belirtece tıklayarak kopyalayın. User Event API anahtarını kullanmayın.",
     "connect": "KnowBe4 bağlantısını kur'u seçin, bölgenizin Reporting API adresini girin (us, eu, ca, uk veya de; örneğin https://eu.api.knowbe4.com), token'ı yapıştırın ve Kaydet ve bağlan'ı seçin.",
     "roster": "Eğitim kontrolü ayrıca BambooHR, Deel, Personio veya Rippling gibi bir İK bağlayıcısından kişi listesi ister."
   },

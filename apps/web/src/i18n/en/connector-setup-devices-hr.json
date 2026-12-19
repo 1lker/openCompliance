@@ -24,8 +24,8 @@
     "connect": "Choose Create and copy the token now. Rippling shows it only once. Choose Connect Rippling, paste it into API token and choose Save and connect. Keep the schedule on. Tokens expire after more than 30 days of inactivity."
   },
   "knowbe4": {
-    "plan": "The Reporting API needs a Platinum, Diamond, SAT Foundation or SAT Advanced subscription, and you need to be a KnowBe4 account admin.",
-    "token": "In KnowBe4, open Account Settings > Account Integrations > API > Reporting API, turn on Reporting API access and copy the token. Never use the User Event API key.",
+    "plan": "The Reporting API requires a Platinum, Diamond, SAT Foundations or SAT Advanced subscription. Sign in as a KnowBe4 account admin.",
+    "token": "In KSAT, select your email address > Account Settings > Account Integrations > API. Turn on Enable Report API Access. Open Reporting API > + Create New API Token. Enter a name, enable Status and select Create Token. Click the token to copy it before closing the window. Never use the User Event API key.",
     "connect": "Choose Connect KnowBe4, enter your region's Reporting API address (us, eu, ca, uk or de, such as https://eu.api.knowbe4.com), paste the token and choose Save and connect.",
     "roster": "The training check also needs a people roster from an HR connector, such as BambooHR, Deel, Personio or Rippling."
   },
