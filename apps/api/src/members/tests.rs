@@ -2812,9 +2812,9 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         (2, 2)
     );
 
-    // Anybody may ask for a challenge, so one address keeps only so many open, and it cannot
-    // use up what the whole server keeps. A new one takes the place of the address's oldest:
-    // nobody is kept from starting, also not by what an earlier run of this test left open.
+    // Anybody may ask for a challenge, so one address keeps only so many open. A new one takes
+    // the place of the address's oldest: nobody is kept from starting, also not by what an
+    // earlier run of this test left open.
     let (first, asked) = ask().await;
     for _ in 0..19 {
         ask().await;

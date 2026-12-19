@@ -506,26 +506,40 @@ pub async fn sign_in(
             .await
             .map_err(errors::database_unavailable)?;
     }
-    // Room for this one: the address's oldest go first, then the server's.
-    sqlx::query(
-        "DELETE FROM passkey_sign_ins WHERE digest IN (
-             SELECT digest FROM passkey_sign_ins WHERE source = $1
-             ORDER BY expires_at DESC, digest OFFSET $2 FOR UPDATE SKIP LOCKED)",
+    // Room for this one: the address's oldest go first, then the server's. They are counted
+    // first and only as many as must go are taken, so a start locks no row it leaves.
+    let (waiting, from_source): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE source = $1) FROM passkey_sign_ins",
     )
     .bind(&source)
-    .bind(SOURCE_SIGN_INS - 1)
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    sqlx::query(
-        "DELETE FROM passkey_sign_ins WHERE digest IN (
-             SELECT digest FROM passkey_sign_ins
-             ORDER BY expires_at DESC, digest OFFSET $1 FOR UPDATE SKIP LOCKED)",
-    )
-    .bind(WAITING_SIGN_INS - 1)
-    .execute(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+    let from_source = (from_source - (SOURCE_SIGN_INS - 1)).max(0);
+    if from_source > 0 {
+        sqlx::query(
+            "DELETE FROM passkey_sign_ins WHERE digest IN (
+                 SELECT digest FROM passkey_sign_ins WHERE source = $1
+                 ORDER BY expires_at, digest LIMIT $2 FOR UPDATE SKIP LOCKED)",
+        )
+        .bind(&source)
+        .bind(from_source)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    let from_all = (waiting - from_source - (WAITING_SIGN_INS - 1)).max(0);
+    if from_all > 0 {
+        sqlx::query(
+            "DELETE FROM passkey_sign_ins WHERE digest IN (
+                 SELECT digest FROM passkey_sign_ins
+                 ORDER BY expires_at, digest LIMIT $1 FOR UPDATE SKIP LOCKED)",
+        )
+        .bind(from_all)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     sqlx::query("INSERT INTO passkey_sign_ins (digest, state, source) VALUES ($1, $2, $3)")
         .bind(digest.as_slice())
         .bind(Kept(&authentication))
