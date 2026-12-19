@@ -2,7 +2,7 @@
   "links": {
     "atlassianTokens": "Apri i token API di Atlassian",
     "azureDevOps": "Apri Azure DevOps",
-    "gitlabTokens": "Aprire i token di accesso personali di GitLab.com",
+    "gitlabTokens": "Apri i token di accesso personali di GitLab.com",
     "linearOAuth": "Crea un’app OAuth in Linear",
     "linearApi": "Apri le impostazioni API di Linear",
     "notionIntegrations": "Apri le integrazioni di Notion",
@@ -11,12 +11,12 @@
   "github": {
     "owner": "Occorre essere proprietario dell’organizzazione GitHub, oppure usare il proprio account personale.",
     "create": "Scegliere «Crea GitHub App» in cima a questa pagina. Inserire il login dell’organizzazione (vuoto per un account personale) e un nome di App con quello della propria azienda, poi «Continua su GitHub».",
-    "save": "Su GitHub, controllare i permessi di sola lettura e scegliere Create GitHub App. Tornato qui, scegliere «Salva nella connessione».",
+    "save": "Su GitHub, controllare i permessi di sola lettura e scegliere Create GitHub App. Una volta tornati qui, scegliere «Salva nella connessione».",
     "install": "Scegliere «Installa app», la propria organizzazione, poi Only select repositories con i repository nel perimetro, e Install.",
     "connect": "Copiare l’ID di installazione: il numero alla fine dell’indirizzo GitHub su cui si arriva. Scegliere «Connetti GitHub», incollarlo e salvare."
   },
   "gitlab": {
-    "plan": "Su GitLab.com i token di accesso di gruppo e di progetto richiedono Premium o Ultimate. Su GitLab.com Free usa invece il token di accesso personale di un utente dedicato: i controlli sulle regole di approvazione leggono allora prove insufficienti.",
+    "plan": "Su GitLab.com i token di accesso di gruppo e di progetto richiedono Premium o Ultimate. Su GitLab.com Free usare invece il token di accesso personale di un utente dedicato: i controlli sulle regole di approvazione leggono allora prove insufficienti.",
     "openTokens": "Aprire il gruppo (o il progetto) da leggere, poi Settings > Access tokens > Add new token. Serve il ruolo Owner del gruppo (Maintainer di un progetto).",
     "create": "Chiamarlo Open Compliance, impostare una scadenza, scegliere il ruolo Maintainer (con Reporter il controllo dei branch protetti legge prove insufficienti) e spuntare solo read_api: un token con un altro scope viene rifiutato. Copiare il token.",
     "connect": "Scegliere «Connetti GitLab», incollare il token e salvare.",
@@ -41,7 +41,7 @@
     "cloudId": "Cloud ID: aprire questo indirizzo con il nome del proprio sito e copiare cloudId.",
     "openTokens": "Accedere con un account Atlassian dedicato che veda ogni progetto con ticket di modifica o di accesso e scegliere Create API token with scopes.",
     "create": "Impostare una scadenza, scegliere Jira e spuntare solo read:jira-work e read:jira-user (aggiungere read:servicedesk-request per Jira Service Management). Copiare il token.",
-    "plan": "I progetti Jira Service Management si controllano dai record di approvazione, forniti da Change Management su JSM Premium o Enterprise; su Free o Standard quei ticket possono leggere prove insufficienti. Gli altri progetti si controllano assegnargli stati del workflow con ogni piano.",
+    "plan": "I progetti Jira Service Management si controllano dai record di approvazione, forniti da Change Management su JSM Premium o Enterprise; su Free o Standard quei ticket possono leggere prove insufficienti. Gli altri progetti si controllano dagli stati del workflow con ogni piano.",
     "connect": "Scegliere «Connetti Jira Cloud», compilare Cloud ID, il token, l’email dell’account e l’indirizzo del sito, e salvare. Poi indicare progetti e stati nelle impostazioni di ogni test Jira."
   },
   "slack": {
@@ -60,7 +60,7 @@
   },
   "zendesk": {
     "admin": "Serve il ruolo Admin in Zendesk: solo il token di un amministratore mostra lo stato a due fattori degli altri membri.",
-    "subdomain": "Sottodominio: la prima parte del proprio indirizzo Zendesk, example per https://example.zendesk.com.",
+    "subdomain": "Sottodominio: la prima parte dell'indirizzo Zendesk, example per https://example.zendesk.com.",
     "turnOn": "In Admin Center > Apps and integrations > APIs > Zendesk API attiva Token access.",
     "guide": "Guida OAuth di Zendesk",
     "token": "Scegliere Add API token e copiarlo (mostrato una volta).",
@@ -106,7 +106,7 @@
     "role": "Per creare un’integrazione interna serve il ruolo Manager o Owner nell’organizzazione Sentry.",
     "create": "In Sentry aprire il menu dell'organizzazione in alto a sinistra e scegliere Organization settings, non Account settings. Nel pannello laterale aprire Custom Integrations > Create New Integration > Internal Integration.",
     "permissions": "Chiamarla Open Compliance, impostare Member su Read, lasciare ogni altro permesso su No Access e salvare. Copiare il token sotto Tokens.",
-    "slug": "Slug dell’organizzazione: il nome nel proprio indirizzo Sentry, come example in example.sentry.io.",
+    "slug": "Slug dell’organizzazione: il nome nell'indirizzo Sentry, come example in example.sentry.io.",
     "connect": "Scegliere «Connetti Sentry», lasciare vuoto l’indirizzo Sentry per sentry.io, compilare slug e token, e salvare."
   },
   "pagerduty": {
@@ -114,7 +114,7 @@
     "plan": "Il controllo dell’audit trail richiede il piano Business o Enterprise, le revisioni post-incidente Professional o superiore. Con gli altri piani quei controlli leggono prove insufficienti.",
     "create": "In PagerDuty aprire Integrations > API Access Keys > Create New API Key.",
     "key": "Spuntare Read-only API Key, chiamarla Open Compliance e copiare la chiave (mostrata una volta). Per un’app OAuth con scope seguire invece la guida.",
-    "connect": "Scegliere «Connetti PagerDuty». La regione è us, oppure eu se il proprio indirizzo PagerDuty finisce con .eu.pagerduty.com. Incollare la chiave e salvare."
+    "connect": "Scegliere «Connetti PagerDuty». La regione è us, oppure eu se l'indirizzo PagerDuty finisce con .eu.pagerduty.com. Incollare la chiave e salvare."
   },
   "datadog": {
     "admin": "Accedere a Datadog come amministratore: solo loro possono creare account di servizio e ruoli.",
@@ -123,17 +123,17 @@
     "serviceAccount": "In Organization Settings > Service Accounts crea open-compliance-read-only con un ruolo personalizzato che abbia solo logs_read_config, logs_read_archives, security_monitoring_rules_read e monitors_read.",
     "appKey": "Su quell’account di servizio aprire Application Keys > New Key, limitarla a quei quattro permessi e copiarla. Una chiave non limitata con il Datadog Read Only Role può leggere i log grezzi.",
     "apiKey": "In Organization Settings > API Keys scegliere New Key e copiarla.",
-    "connect": "Scegliere «Connetti Datadog». Il sito è il dominio del proprio indirizzo Datadog, come datadoghq.com, datadoghq.eu o us5.datadoghq.com. Incollare le due chiavi e salvare."
+    "connect": "Scegliere «Connetti Datadog». Il sito è il dominio dell'indirizzo Datadog, come datadoghq.com, datadoghq.eu o us5.datadoghq.com. Incollare le due chiavi e salvare."
   },
   "linear": {
-    "create": "In Linear aprire Settings > Account > Security & access (le impostazioni del proprio account, in fondo all’elenco delle impostazioni; non Administration dello spazio di lavoro) e, sotto Personal API keys, scegliere New API key. Chiamarla Open Compliance. Se non puoi crearla, un amministratore di Linear lo consente in Settings > Administration > API > Member API keys.",
+    "create": "In Linear aprire Settings > Account > Security & access (le impostazioni del proprio account, in fondo all’elenco delle impostazioni; non Administration dello spazio di lavoro) e, sotto Personal API keys, scegliere New API key. Chiamarla Open Compliance. Se non è possibile crearla, un amministratore di Linear lo consente in Settings > Administration > API > Member API keys.",
     "scope": "Darle solo il permesso Read, non l’accesso completo, e se si desidera limitarla ai team di cui i test leggono le issue. Creare la chiave e copiarla. Legge a nome di chi l’ha creata, quindi smette di funzionare se quell’account Linear viene rimosso.",
     "oauth": "Per usare invece un’app OAuth, chiedere a un amministratore del workspace di aprire Settings > Administration > API, creare un’app OAuth e attivare Client credentials. Open Compliance richiede solo l’ambito di lettura.",
     "connect": "Scegliere «Connetti Linear». L’organizzazione è la parte dopo linear.app/ nell’indirizzo Linear. Incollare la chiave in Chiave API, lasciare vuoti i campi OAuth e salvare.",
     "teams": "Con OAuth, l’app ha inizialmente accesso ai team pubblici. Dopo l’emissione del primo token, concedere l’accesso ai team privati necessari nella pagina dei dettagli dell’app."
   },
   "confluence": {
-    "site": "Sito: la prima parte del proprio indirizzo Confluence, example per https://example.atlassian.net.",
+    "site": "Sito: la prima parte dell'indirizzo Confluence, example per https://example.atlassian.net.",
     "token": "Accedere con un account Atlassian dedicato che veda ogni spazio e scegliere Create API token (quello classico, senza scope). Copiarlo.",
     "connect": "Scegliere «Connetti Confluence», compilare il sito, l’email dell’account e il token, e salvare."
   }

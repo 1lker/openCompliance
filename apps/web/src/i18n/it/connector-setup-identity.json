@@ -11,7 +11,7 @@
     "connect": "Scegliere {{button}}, incollare l'ID cliente Google, l'ID e il segreto del client OAuth e salvare. Poi scegliere di nuovo {{pageButton}} e consentire l'accesso come super amministratore."
   },
   "microsoft": {
-    "openAdminCenter": "Aprire l'interfaccia di amministrazione di Microsoft Entra",
+    "openAdminCenter": "Apri l'interfaccia di amministrazione di Microsoft Entra",
     "consent": "Scegliere Grant admin consent per il tenant. Serve un amministratore globale o un amministratore dei ruoli con privilegi.",
     "secret": "In Certificates & secrets, creare un segreto client e copiarne subito il Value, non l'ID: viene mostrato una sola volta. Oppure caricare un certificato RSA e usarne il PEM con la chiave privata."
   },

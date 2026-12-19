@@ -1,13 +1,13 @@
 {
   "bamboohr": {
     "admin": "Serve un full admin di BambooHR per creare un livello di accesso e un utente.",
-    "user": "Creare un utente dedicato con un livello di accesso View-only personalizzato che veda stato, email di lavoro, dare di assunzione e cessazione, reparto, qualifica e responsabile di ogni dipendente.",
+    "user": "Creare un utente dedicato con un livello di accesso View-only personalizzato che veda stato, email di lavoro, date di assunzione e cessazione, reparto, qualifica e responsabile di ogni dipendente.",
     "fieldsLink": "Campi che deve vedere",
     "key": "Con l'accesso di quell'utente, aprire il menu account in alto a destra > API Keys > Add New Key. Chiamarla Open Compliance e copiare la chiave (mostrata una volta).",
     "connect": "Scegliere Connetti BambooHR, inserire il sottodominio dell'azienda (la parte prima di .bamboohr.com), incollare la chiave e scegliere Salva e connetti."
   },
   "deel": {
-    "prereq": "La Customer Due Diligence della propria organizzazione deve essere completata e vi serve il permesso developer_center.manage.",
+    "prereq": "La Customer Due Diligence dell'organizzazione deve essere completata e serve il permesso developer_center.manage.",
     "token": "In Deel, aprire Developer Center > Access tokens > Generate new token e scegliere un token Organization.",
     "preset": "Scegliere il preset Read-only. Attivare Hide compensation data e lasciare disattivato Hide personally identifiable information: l'elenco ha bisogno delle email di lavoro.",
     "connect": "Copiare il token, scegliere Connetti Deel, incollarlo e scegliere Salva e connetti. Il token scade dopo 90 giorni, salvo una durata diversa."
@@ -24,7 +24,7 @@
     "connect": "Copiare il token, scegliere Connetti Rippling, incollarlo e scegliere Salva e connetti. Lasciare attiva la pianificazione: un token non usato per 30 giorni scade."
   },
   "knowbe4": {
-    "plan": "La Reporting API richiede un abbonamento Platinum, Diamond, SAT Foundation o SAT Advanced, e dovete essere amministratori dell'account KnowBe4.",
+    "plan": "La Reporting API richiede un abbonamento Platinum, Diamond, SAT Foundation o SAT Advanced, e occorre essere amministratori dell'account KnowBe4.",
     "token": "In KnowBe4, aprire Account Settings > Account Integrations > API > Reporting API, attivare l'accesso alla Reporting API e copiare il token. Non usare mai la chiave User Event API.",
     "connect": "Scegliere Connetti KnowBe4, inserire l'indirizzo della Reporting API della propria regione (us, eu, ca, uk o de, come https://eu.api.knowbe4.com), incollare il token e scegliere Salva e connetti.",
     "roster": "Il controllo sulla formazione richiede anche un elenco di persone da un connettore HR, come BambooHR, Deel, Personio o Rippling."
@@ -37,7 +37,7 @@
   },
   "kandji": {
     "admin": "Accedere a Kandji (Iru) come amministratore di servizio dedicato: eliminando un amministratore si eliminano i suoi token.",
-    "api": "L'accesso API deve essere attivo per il proprio tenant. Se la prima lettura risponde 404, chiedere al supporto di Kandji (Iru) di attivarlo.",
+    "api": "L'accesso API deve essere attivo per il tenant. Se la prima lettura risponde 404, chiedere al supporto di Kandji (Iru) di attivarlo.",
     "token": "Aprire Settings > Access. Copiare Your organization's API URL, poi in API Token scegliere Add Token, chiamarlo Open Compliance e copiare il token (mostrato una volta).",
     "permissions": "Scegliere Manage API Permissions e concedere solo i permessi di lettura Device information e FileVault. Non concedere mai permessi su chiavi di ripristino, codici di bypass o scrittura.",
     "connect": "Scegliere Connetti Kandji (Iru), incollare l'URL dell'API e il token e scegliere Salva e connetti."
@@ -59,13 +59,13 @@
     "admin": "Serve un ruolo Admin sull'account (o sul sito) per creare utenti di servizio.",
     "user": "Nella Management Console, aprire Settings > Users > Service Users > Create New Service User. Assegnargli il ruolo Viewer sull'account (o sull'unico sito da leggere) e scegliere una data di scadenza.",
     "connect": "Copiare il token API mostrato, scegliere Connetti SentinelOne, inserire l'indirizzo della console senza percorso (come https://usea1-example.sentinelone.net), incollare il token e scegliere Salva e connetti.",
-    "renew": "Sostituite il token prima della data di scadenza."
+    "renew": "Sostituire il token prima della data di scadenza."
   },
   "sophosCentral": {
     "admin": "Serve il ruolo Super Admin in Sophos Central per gestire le credenziali API.",
     "credential": "In Sophos Central, aprire Global Settings > API Credentials Management > Add Credential, chiamarla Open Compliance e scegliere il ruolo Service Principal Read-Only.",
     "connect": "Scegliere Connetti Sophos Central, incollare Client ID e Client Secret (mostrato una volta) e scegliere Salva e connetti.",
-    "renew": "Sophos rimuove le credenziali scadute senza preavviso, quindi sostituitele prima della scadenza."
+    "renew": "Sophos rimuove le credenziali scadute senza preavviso, quindi sostituirle prima della scadenza."
   },
   "qualysVmdr": {
     "registration": "Istruzioni per il primo accesso a Qualys",

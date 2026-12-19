@@ -2,7 +2,7 @@
   "googleCloud": {
     "openCloudShell": "Aprire Cloud Shell come Proprietario (Owner) del progetto.",
     "openCloudShellLink": "Apri Cloud Shell",
-    "runScript": "Sostituire PROJECT_ID nella prima riga, poi incollare tutto in Cloud Shell. Attivare le API di lettura, creare l'account di servizio open-compliance-reader con 8 ruoli di visualizzatore e un ruolo personalizzato (sola lettura, nessun accesso ai dati) e scaricare la sua chiave come key.json.",
+    "runScript": "Sostituire PROJECT_ID nella prima riga, poi incollare tutto in Cloud Shell. Lo script attiva le API di lettura, crea l'account di servizio open-compliance-reader con 8 ruoli di visualizzatore e un ruolo personalizzato (sola lettura, nessun accesso ai dati) e scarica la sua chiave come key.json.",
     "organization": "Per tutti i progetti di un'organizzazione, eseguire invece lo script di configurazione con --organization.",
     "connect": "Scegliere Connect Google Cloud, inserire lo stesso ID progetto, scegliere key.json e salvare. Poi eliminare key.json dal computer."
   },
@@ -17,7 +17,7 @@
     "access": "Serve un utente AWS che possa creare utenti e policy IAM.",
     "openCloudShell": "Accedere alla console AWS con quell'utente e aprire CloudShell.",
     "openCloudShellLink": "Apri CloudShell",
-    "runCommands": "Incollare questo in CloudShell. Creare l'utente IAM open-compliance-reader con la policy di sola lettura SecurityAudit di AWS e una lettura dei job di ripristino, poi stampare l'ID account e una nuova chiave di accesso. Si ferma al primo errore.",
+    "runCommands": "Incollare questo in CloudShell. Lo script crea l'utente IAM open-compliance-reader con la policy di sola lettura SecurityAudit di AWS e una lettura dei job di ripristino, poi stampa l'ID account e una nuova chiave di accesso. Si ferma al primo errore.",
     "connect": "Scegliere Connect AWS. Inserire l'ID account, l'ID chiave di accesso, la chiave di accesso segreta e le regioni che si usano, come eu-central-1,us-east-1. Lasciare vuoti i campi del ruolo e salvare.",
     "role": "Per leggere invece tramite un ruolo in un altro account, creare il ruolo come indica la guida di configurazione."
   },
@@ -25,7 +25,7 @@
     "access": "Serve Owner (o User Access Administrator) sulle sottoscrizioni. Il consenso per Microsoft Graph lo concede un amministratore globale o un amministratore dei ruoli con privilegi.",
     "openCloudShell": "Aprire Azure Cloud Shell e scegliere Bash.",
     "openCloudShellLink": "Apri Cloud Shell",
-    "runCommands": "Sostituire SUBSCRIPTION_ID nella seconda riga (più ID separati da virgole; az account list -o table li mostra), poi incollare tutto. Creare la registrazione dell'app open-compliance-read-only con Reader su ogni sottoscrizione e l'autorizzazione Graph di sola lettura User.Read.All, stampare l'ID tenant e l'ID client e scrive un nuovo segreto client nel file open-compliance-azure-client-secret.",
+    "runCommands": "Sostituire SUBSCRIPTION_ID nella seconda riga (più ID separati da virgole; az account list -o table li mostra), poi incollare tutto. Lo script crea la registrazione dell'app open-compliance-read-only con Reader su ogni sottoscrizione e l'autorizzazione Graph di sola lettura User.Read.All, stampa l'ID tenant e l'ID client e scrive un nuovo segreto client nel file open-compliance-azure-client-secret.",
     "connect": "Scegliere Connect Azure. Copiare l'ID tenant e l'ID client dall'output e il segreto da cat open-compliance-azure-client-secret, inserire gli stessi ID di sottoscrizione e salvare. Poi eliminare il file."
   },
   "cloudflare": {
@@ -86,7 +86,7 @@
     "orgId": "In Atlas, aprire Organization Settings e copiare l'ID organizzazione di 24 caratteri.",
     "openAtlas": "Apri Atlas",
     "serviceAccount": "In Identity & Access > Applications > Add new > Service Account, creare open-compliance-read-only con solo Organization Read Only. Copiare l'ID client e il segreto: Atlas mostra il segreto una sola volta.",
-    "accessList": "Se la propria organizzazione richiede una lista di accesso IP per l'Admin API, aggiungere l'indirizzo IP in uscita di questo server all'account di servizio.",
+    "accessList": "Se l'organizzazione richiede una lista di accesso IP per l'Admin API, aggiungere l'indirizzo IP in uscita di questo server all'account di servizio.",
     "connect": "Scegliere Connect MongoDB Atlas, inserire i tre valori e salvare. Poi scegliere Connect MongoDB Atlas ancora una volta in questa pagina."
   },
   "snowflake": {

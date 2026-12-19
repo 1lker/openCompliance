@@ -491,7 +491,7 @@
     },
     "versionLabel": "Versione",
     "openConnector": "Apri connettore",
-    "notNeeded": "Non richiesti dai tuoi framework",
+    "notNeeded": "Non richiesti dai framework adottati",
     "notCounted": "Non conta"
   },
   "scope": {

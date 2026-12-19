@@ -1350,7 +1350,7 @@
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "Indirizzo API",
-        "hint": "L'indirizzo API del vostro cloud: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com o https://api.laggar.gcw.crowdstrike.com"
+        "hint": "L'indirizzo API del cloud: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com o https://api.laggar.gcw.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "ID client",
@@ -1362,7 +1362,7 @@
       },
       "DATADOG_SITE": {
         "label": "Sito",
-        "hint": "Il dominio del proprio indirizzo Datadog, come datadoghq.com o datadoghq.eu"
+        "hint": "Il dominio dell'indirizzo Datadog, come datadoghq.com o datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "Chiave API",
@@ -1410,7 +1410,7 @@
       },
       "SENTRY_ORGANIZATION": {
         "label": "Slug dell'organizzazione",
-        "hint": "Il nome nel proprio indirizzo Sentry, come example in example.sentry.io"
+        "hint": "Il nome nell'indirizzo Sentry, come example in example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Token di autenticazione",
@@ -1426,7 +1426,7 @@
       },
       "CONFLUENCE_SITE": {
         "label": "Sito",
-        "hint": "La prima parte del proprio indirizzo atlassian.net, ad esempio example"
+        "hint": "La prima parte dell'indirizzo atlassian.net, ad esempio example"
       },
       "CONFLUENCE_EMAIL": {
         "label": "Email dell'account",
@@ -1438,7 +1438,7 @@
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Sottodominio",
-        "hint": "La prima parte del proprio indirizzo zendesk.com, ad esempio example"
+        "hint": "La prima parte dell'indirizzo zendesk.com, ad esempio example"
       },
       "ZENDESK_CLIENT_ID": {
         "label": "ID client OAuth",
@@ -1538,7 +1538,7 @@
       },
       "KANDJI_URL": {
         "label": "Indirizzo API",
-        "hint": "L'API URL della vostra organizzazione, in Settings > Access, come https://example.api.kandji.io"
+        "hint": "L'API URL dell'organizzazione, in Settings > Access, come https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Token API",
@@ -1554,7 +1554,7 @@
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organizzazione",
-        "hint": "La parte dopo linear.app/ nel proprio indirizzo Linear"
+        "hint": "La parte dopo linear.app/ nell'indirizzo Linear"
       },
       "LINEAR_CLIENT_ID": {
         "label": "ID client OAuth",
@@ -1654,7 +1654,7 @@
       },
       "PAGERDUTY_REGION": {
         "label": "Regione",
-        "hint": "us, oppure eu se il proprio indirizzo PagerDuty finisce con .eu.pagerduty.com"
+        "hint": "us, oppure eu se l'indirizzo PagerDuty finisce con .eu.pagerduty.com"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Chiave API in sola lettura",
