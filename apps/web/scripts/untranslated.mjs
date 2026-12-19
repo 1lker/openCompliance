@@ -63,7 +63,7 @@ for (const locale of inProgress) {
   const translations = catalogue(locale);
   const required = [...en.keys()].filter((path) => !path.startsWith("docs:"));
   const missing = required.filter((path) => !hasMessage(translations.get(path)));
-  console.log(`Coverage ${locale} (not offered in the app yet): ${required.length - missing.length}/${required.length} keys`);
+  console.log(`Coverage ${locale} (not an interface language): ${required.length - missing.length}/${required.length} keys`);
   if (locale === listFor) for (const path of missing) console.log(`Missing ${locale}: ${path}`);
 }
 

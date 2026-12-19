@@ -34,7 +34,7 @@ Translations live in `apps/web/src/i18n`:
 | `apps/web/src/languages.json` | The language codes and the names the picker shows. The server reads the same file to accept a saved language. |
 | `docs/translation/<code>.md` | The glossary for one language: tone, and the agreed word for each compliance term. |
 
-To improve a language, edit its files and keep the keys as they are. Follow its glossary, so a control, a check and an evidence request have the same name on every screen. Keep product, connector, framework and standard names, API identifiers and paths unchanged. Plural forms use the `_one` and `_other` key endings.
+To improve a language, edit its files and keep the keys as they are. Follow its glossary, so a control, a check and an evidence request have the same name on every screen. Keep product, connector, framework and standard names, API identifiers and paths unchanged. Plural forms use the `_one` and `_other` key endings; French, Spanish, Italian and Brazilian Portuguese also keep a `_many` copy of `_other`.
 
 To add a language:
 
@@ -47,7 +47,7 @@ To add a language:
 pnpm --dir apps/web i18n:missing
 ```
 
-The report prints how many keys each interface language covers and lists the missing ones, and any key English no longer has.
+The report prints how many keys each interface language covers and lists the missing ones, and any key English no longer has. It also prints a coverage line for each language that has files but is not an interface language, such as the visitor-only Trust Center languages; that line never fails the checks.
 
 ## How missing text falls back
 
