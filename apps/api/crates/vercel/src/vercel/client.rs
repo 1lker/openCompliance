@@ -138,8 +138,7 @@ enum NextCursor {
 struct RawPagination {
     #[serde(default, rename = "hasNext")]
     has_next: Option<bool>,
-    #[serde(default)]
-    next: Option<Value>,
+    next: Value,
 }
 
 impl RawPagination {
@@ -149,17 +148,17 @@ impl RawPagination {
     /// returned with no cursor.
     fn next_cursor_typed(&self) -> Result<Option<NextCursor>, SourceError> {
         let cursor = match &self.next {
-            None | Some(Value::Null) => None,
-            Some(Value::Number(number)) => Some(NextCursor::Timestamp(number.to_string())),
-            Some(Value::String(text)) => {
-                let trimmed = text.trim();
-                (!trimmed.is_empty()).then(|| NextCursor::Token(trimmed.to_owned()))
+            Value::Null => None,
+            Value::Number(number) if number.is_u64() => {
+                Some(NextCursor::Timestamp(number.to_string()))
             }
-            Some(_) => return Err(SourceError::InvalidResponse),
+            Value::String(text) if !text.trim().is_empty() => {
+                Some(NextCursor::Token(text.trim().to_owned()))
+            }
+            _ => return Err(SourceError::InvalidResponse),
         };
         match (self.has_next, cursor) {
-            (Some(false), _) => Ok(None),
-            (Some(true), None) => Err(SourceError::PaginationGap),
+            (Some(false), Some(_)) | (Some(true), None) => Err(SourceError::PaginationGap),
             (_, cursor) => Ok(cursor),
         }
     }
@@ -356,11 +355,20 @@ struct RawDrainDeliveryStats {
 
 // Both project and project environment listings can be bare arrays. Match
 // the envelope explicitly: a malformed object is never an empty list.
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum ListingResponse<Item, Page> {
     Array(Vec<Item>),
     Page(Page),
+}
+
+// Select the wire format before deserialization. An untagged enum would
+// buffer every field (including discarded environment variable values).
+fn listing<'a, Item: Deserialize<'a>, Page: Deserialize<'a>>(
+    bytes: &'a [u8],
+) -> serde_json::Result<ListingResponse<Item, Page>> {
+    match bytes.iter().find(|b| !b.is_ascii_whitespace()) {
+        Some(b'[') => serde_json::from_slice(bytes).map(ListingResponse::Array),
+        _ => serde_json::from_slice(bytes).map(ListingResponse::Page),
+    }
 }
 
 #[derive(Deserialize)]
@@ -1072,10 +1080,7 @@ impl Vercel {
                 }
             };
             let error = match self.fetch(url, token, deadline).await {
-                Ok(bytes) => match serde_json::from_slice::<
-                    ListingResponse<RawProject, RawProjectsPage>,
-                >(&bytes)
-                {
+                Ok(bytes) => match listing::<RawProject, RawProjectsPage>(&bytes) {
                     Ok(response) => {
                         let (projects, pagination) = match response {
                             ListingResponse::Array(projects) => (projects, None),
@@ -1321,10 +1326,7 @@ impl Vercel {
             }
         };
         match self.fetch(url, token, deadline).await {
-            Ok(bytes) => match serde_json::from_slice::<
-                ListingResponse<RawEnvMetadata, RawProjectEnvPage>,
-            >(&bytes)
-            {
+            Ok(bytes) => match listing::<RawEnvMetadata, RawProjectEnvPage>(&bytes) {
                 Ok(ListingResponse::Array(envs)) => ProjectEnvListing {
                     envs: envs.into_iter().map(EnvVarMetadata::from).collect(),
                     hidden_production_env_count: 0,

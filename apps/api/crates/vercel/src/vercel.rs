@@ -225,9 +225,8 @@ pub struct Collected {
 
 /// Health after a run: a token refused before anything was read or on any endpoint mid-run is
 /// revoked; a non-plan-gated read error or HTTP-200 permission omission
-/// (`team.limited == Some(true)`, or
-/// `hiddenProductionEnvCount > 0`) degrades health while plan-gated Enterprise features on
-/// Hobby/Pro do not.
+/// (`team.limited == Some(true)` or `hiddenProductionEnvCount > 0`) degrades
+/// health while plan-gated Enterprise features on Hobby/Pro do not.
 /// References:
 /// - https://openapi.vercel.sh/ (`GET /v2/teams/{teamId}` `limited: true`, `GET /v10/projects/{idOrName}/env` `hiddenProductionEnvCount`)
 /// - https://vercel.com/api/v5/user/all-permissions (`samlConfig` omitted for Viewer roles)

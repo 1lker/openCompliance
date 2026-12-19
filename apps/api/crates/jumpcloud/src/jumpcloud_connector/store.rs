@@ -312,7 +312,7 @@ pub(crate) async fn claim_due(
     .await
 }
 
-/// Claims the workspace's lease for a manual run without changing `next_due_at`, advancing
+/// Claims a manual run, consuming any due read but leaving future runs in place. Advances
 /// `claim_fence` so any earlier outlived run cannot record under this claim. Must run inside a
 /// transaction so the `FOR UPDATE` lock and `UPDATE` are atomic.
 pub(crate) async fn claim_manual(
@@ -335,6 +335,9 @@ pub(crate) async fn claim_manual(
             let claimed = sqlx::query_as::<_, Claimed>(
                 "UPDATE jumpcloud_connections
                  SET lease_until = statement_timestamp() + make_interval(secs => $2),
+                     next_due_at = CASE WHEN enabled AND next_due_at <= statement_timestamp()
+                         THEN statement_timestamp() + make_interval(hours => interval_hours)
+                         ELSE next_due_at END,
                      claim_fence = nextval('jumpcloud_connection_fence')
                  WHERE workspace_id = $1
                  RETURNING org_id, org_name, send_org_header, provider_id, sealed_api_key,

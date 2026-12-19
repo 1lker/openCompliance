@@ -56,11 +56,11 @@ const frameworks: Framework[] = [
 /** GitHub completed a run; Google Workspace is not set up. */
 export function coverage(overrides: Partial<View> = {}): View {
   const github: Connector = {
-    provider: "github", state: "healthy", lastCompleteRunAt: "2026-12-03T09:05:00Z", tests: [changeApproval],
+    provider: "github", state: "healthy", health: "verified", lastCompleteRunAt: "2026-12-03T09:05:00Z", tests: [changeApproval],
     manualWithout: changeApprovalRequirements,
   };
   const google: Connector = {
-    provider: "google_workspace", state: "not_set_up", lastCompleteRunAt: null, tests: [twoStep],
+    provider: "google_workspace", state: "not_set_up", health: "not_configured", lastCompleteRunAt: null, tests: [twoStep],
     manualWithout: twoStepRequirements,
   };
   return { access: operator, frameworks, connectors: [github, google], ...overrides };
@@ -73,11 +73,15 @@ export function nothingConnected(): View {
     ...view,
     frameworks: frameworks.map((framework) => ({ ...framework, covered: 0 })),
     connectors: view.connectors.map((connector) => ({
-      ...connector, state: "not_set_up", lastCompleteRunAt: null,
+      ...connector, state: "not_set_up", health: "not_configured", lastCompleteRunAt: null,
       tests: connector.tests.map((test) => ({ ...test, covers: false, lastCompleteRunAt: null })),
     })),
   };
 }
+
+const recordedHealth: Record<Connector["state"], Connector["health"]> = {
+  not_set_up: "not_configured", never_run: "configured", healthy: "verified", degraded: "degraded", failing: "revoked",
+};
 
 /** GitHub in a state that does not count, whatever its tests have run; a connector that never ran has no complete run. */
 export function githubNotCounted(state: Exclude<Connector["state"], "healthy" | "degraded">): View {
@@ -87,7 +91,7 @@ export function githubNotCounted(state: Exclude<Connector["state"], "healthy" | 
     ...view,
     connectors: view.connectors.map((connector) => connector.provider === "github"
       ? {
-        ...connector, state, lastCompleteRunAt: hasRun ? connector.lastCompleteRunAt : null,
+        ...connector, state, health: recordedHealth[state], lastCompleteRunAt: hasRun ? connector.lastCompleteRunAt : null,
         tests: connector.tests.map((test) => ({ ...test, covers: false, lastCompleteRunAt: hasRun ? test.lastCompleteRunAt : null })),
       }
       : connector),
@@ -113,7 +117,7 @@ export function googleFirstRunPartial(state: Connector["state"], reasons: Test["
   return {
     ...view,
     connectors: view.connectors.map((connector) => connector.provider === "google_workspace"
-      ? { ...connector, state, tests: connector.tests.map((test) => ({ ...test, partialReasons: reasons, unreadScopes })) }
+      ? { ...connector, state, health: recordedHealth[state], tests: connector.tests.map((test) => ({ ...test, partialReasons: reasons, unreadScopes })) }
       : connector),
   };
 }
@@ -142,7 +146,7 @@ export function githubDegraded(): View {
   return {
     ...view,
     connectors: view.connectors.map((connector) => connector.provider === "github"
-      ? { ...connector, state: "degraded", tests: [...connector.tests, rateLimited] }
+      ? { ...connector, state: "degraded", health: "degraded", tests: [...connector.tests, rateLimited] }
       : connector),
   };
 }
@@ -155,7 +159,7 @@ export function azureUnreadScopes(): View {
   const view = coverage();
   const azure: Connector = {
     provider: "azure",
-    state: "degraded",
+    state: "degraded", health: "degraded",
     lastCompleteRunAt: "2026-12-03T09:05:00Z",
     manualWithout: [],
     tests: [
@@ -251,7 +255,7 @@ export async function mockConnectorCoverage(page: Page, view: View = coverage())
 export function coverageNaming(providers: Connector["provider"][], view: View = coverage()): View {
   const listed = new Set<string>(view.connectors.map((connector) => connector.provider));
   const added = providers.filter((provider) => !listed.has(provider)).map((provider): Connector => ({
-    provider, state: "not_set_up", lastCompleteRunAt: null, tests: [], manualWithout: [],
+    provider, state: "not_set_up", health: "not_configured", lastCompleteRunAt: null, tests: [], manualWithout: [],
   }));
   return { ...view, connectors: [...view.connectors, ...added] };
 }

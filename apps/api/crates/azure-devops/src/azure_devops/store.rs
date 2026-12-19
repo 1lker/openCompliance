@@ -330,6 +330,9 @@ pub async fn claim_now(
     let row = sqlx::query_as::<_, (i64, DateTime<Utc>)>(
         "UPDATE azure_devops_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $2),
+             next_due_at = CASE WHEN schedule_enabled AND next_due_at <= statement_timestamp()
+                 THEN statement_timestamp() + make_interval(hours => interval_hours)
+                 ELSE next_due_at END,
              claim_fence = claim_fence + 1
          WHERE workspace_id = $1
            AND disconnected_at IS NULL

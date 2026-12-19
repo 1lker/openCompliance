@@ -131,13 +131,22 @@ async fn all_ten_rules_pass_on_healthy_enterprise_team_and_replay_offline_withou
     fake.set(&projects_path, vec![Page::ok(json!([project]))]);
     fake.set(
         &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
-        vec![Page::ok(json!([]))],
+        vec![Page::ok(json!([env_json(
+            "env_1",
+            "PUBLIC_URL",
+            "plain",
+            Some("config"),
+            &["production"],
+            &[]
+        )]))],
     );
     let array = observe(&config, &settings, Some(&roster), super::deadline()).await;
     assert_eq!(array.health.state, HealthState::Verified);
     let data = &array.receipt.inputs;
     assert_eq!(data.projects.len(), 1);
     assert_eq!(data.project_envs[0].error, None);
+    assert_eq!(data.project_envs[0].envs.len(), 1);
+    assert!(!serde_json::to_string(data).unwrap().contains(TRAP_SECRET));
     assert!(rules::permission_states(data).contains(&(rules::SAML_CONFIG_READ, None)));
     let array_results = rules::evaluate_all(WORKSPACE, data, &settings, array.started_at);
     let saml = result_for(&array_results, rules::SAML_SSO_ENFORCED.id);
