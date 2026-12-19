@@ -543,4 +543,175 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["total"], 1);
     assert_eq!(page["records"][0]["counts"]["open"], 1);
+
+    a_leavers_service_accounts_are_items_until_revoked_or_handed_over().await;
+}
+
+/// Part of `checklist_owners_evidence_and_incomplete_filter_follow_each_item`: a service account
+/// is an item that ends on its own.
+async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
+    let f = fixture().await;
+    let omar = member(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "omar",
+        "Omar Haddad",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let ada = member(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "ada",
+        "Ada Lovell",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let expires_on = (today() + Days::new(30)).to_string();
+    let mut accounts = Vec::new();
+    for (cookie, name) in [
+        (&omar, "Nightly export"),
+        (&omar, "Ticket sync"),
+        (&omar, "Old importer"),
+        (&ada, "Ada's report"),
+    ] {
+        let (status, bytes) = send(
+            &f.app,
+            Method::POST,
+            "/api/api-tokens",
+            cookie,
+            Some(json!({
+                "serviceAccount": true,
+                "requestId": format!("offboarding-{}", accounts.len()),
+                "name": name,
+                "scopes": ["read_status"],
+                "expiresOn": expires_on,
+            })),
+        )
+        .await;
+        let body = json_of(&bytes);
+        assert_eq!(status, StatusCode::OK, "{body}");
+        accounts.push(
+            body["token"]["serviceAccountId"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+    }
+    let [nightly, sync, old, _] = accounts.as_slice() else {
+        unreachable!()
+    };
+    let left_on = today() - Days::new(3);
+    // Revoked a week before the end date: no longer the leaver's to hand over.
+    sqlx::query(
+        "UPDATE api_tokens SET revoked_at = $3, revoked_by_member_id = 'omar'
+         WHERE workspace_id = $1 AND service_account_id = $2::bigint",
+    )
+    .bind(&f.workspace)
+    .bind(old)
+    .bind(at(left_on - Days::new(7), 9))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // The HR roster names Omar by the contact email of his member profile.
+    let departure = f
+        .leaver("Omar Haddad", "2071", "Omar@Example.com", left_on)
+        .await;
+
+    let services = |record: &Value| -> Vec<Value> {
+        record["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == "service_account")
+            .cloned()
+            .collect()
+    };
+    let record = f.record(departure).await;
+    let items = services(&record);
+    let names: Vec<_> = items.iter().map(|item| item["name"].clone()).collect();
+    assert_eq!(
+        names,
+        [json!("Nightly export"), json!("Ticket sync")],
+        "{record}"
+    );
+    for (item, account) in items.iter().zip([nightly, sync]) {
+        assert_eq!(item["key"], format!("service-account:{account}"));
+        assert_eq!(item["serviceAccountId"], account.as_str());
+        assert_eq!(item["owner"]["id"], "omar");
+        assert_eq!(item["ownerEligible"], Value::Null);
+        assert_eq!(item["state"], "overdue");
+        assert_eq!(item["evidence"], "not_verified");
+        assert_eq!(item["serviceAccountEnd"], Value::Null);
+        assert_eq!(item["removedOn"], Value::Null);
+    }
+
+    // A service account item ends on its own; nobody confirms it.
+    let (status, _) = f
+        .post(
+            &format!("{OFFBOARDING}/{departure}/confirmations"),
+            &f.priya,
+            "priya",
+            json!({"itemKey": format!("service-account:{nightly}"), "removedOn": today()}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, bytes) = send(
+        &f.app,
+        Method::POST,
+        &format!("/api/service-accounts/{nightly}/responsible"),
+        &omar,
+        Some(json!({"memberId": "priya"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{}", json_of(&bytes));
+    let (status, bytes) = send(
+        &f.app,
+        Method::POST,
+        &format!("/api/service-accounts/{sync}/revoke"),
+        &omar,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{}", json_of(&bytes));
+
+    let record = f.record(departure).await;
+    let items = services(&record);
+    assert_eq!(items.len(), 2, "{record}");
+    let handed = &items[0];
+    assert_eq!(handed["state"], "late");
+    assert_eq!(handed["evidence"], "recorded");
+    assert_eq!(handed["serviceAccountEnd"], "handed_over");
+    assert_eq!(handed["owner"]["id"], "priya");
+    assert_eq!(handed["removedOn"], today().to_string());
+    let revoked = &items[1];
+    assert_eq!(revoked["state"], "late");
+    assert_eq!(revoked["serviceAccountEnd"], "revoked");
+    assert_eq!(revoked["owner"]["id"], "omar");
+    assert_eq!(record["counts"]["late"], 2);
+
+    let (status, bytes) = send(
+        &f.app,
+        Method::GET,
+        &format!("{OFFBOARDING}/export?from={left_on}&to={left_on}"),
+        &f.priya,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let csv = String::from_utf8(bytes).unwrap();
+    assert!(
+        csv.contains("Service account (hand over or revoke)"),
+        "{csv}"
+    );
+    assert!(
+        csv.contains("Service account handed to Priya Shah"),
+        "{csv}"
+    );
+    assert!(csv.contains("Service account revoked"), "{csv}");
 }

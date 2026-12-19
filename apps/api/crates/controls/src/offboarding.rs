@@ -15,6 +15,11 @@
 //!   same way.
 //! - workspace checklist tasks, each with its own owner and due offset. A member confirms
 //!   completion with the same audit trail. Only explicitly optional tasks can omit a reference.
+//! - every service account of the workspace that the leaver created or answers for and that
+//!   still worked on the end date. The leaver is the person's member, or a member whose contact
+//!   email is the leaver's email. The account ends when it is revoked, when its credential
+//!   expires, or when an administrator hands it to another member, all of which the workspace
+//!   records itself, so nobody confirms it by hand.
 //!
 //! A confirmation can name evidence documents of the workspace as its proof (a screenshot, an
 //! export from the system's admin console). They are ordinary evidence documents, so the file
@@ -125,6 +130,19 @@ pub enum OffboardingSystemKind {
     SharedAccount,
     /// A non-access task confirmed by hand.
     Checklist,
+    /// A workspace service account the leaver created or answers for. It ends when it is
+    /// revoked, expires or is handed to another member; nobody confirms it by hand.
+    ServiceAccount,
+}
+
+/// How a service account stopped being the leaver's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OffboardingServiceAccountEnd {
+    Revoked,
+    Expired,
+    /// An administrator named another member as responsible for it.
+    HandedOver,
 }
 
 /// What proves, or fails to prove, one item.
@@ -137,6 +155,8 @@ pub enum OffboardingEvidence {
     Confirmed,
     /// The latest complete connector run on or after the end date found the account active.
     StillActive,
+    /// The workspace recorded that the service account was revoked, expired or handed over.
+    Recorded,
     /// Nothing proves the removal yet.
     NotVerified,
 }
@@ -222,7 +242,7 @@ pub struct OffboardingSample {
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OffboardingItem {
-    /// `connector:<provider/rule/target>` or `system:<id>`.
+    /// `connector:<provider/rule/target>`, `system:<id>` or `service-account:<id>`.
     pub key: String,
     pub kind: OffboardingSystemKind,
     pub name: String,
@@ -234,6 +254,13 @@ pub struct OffboardingItem {
     /// For a system tracked by hand: its ID.
     #[schema(required = true)]
     pub system_id: Option<String>,
+    /// For a service account: its ID.
+    #[schema(required = true)]
+    pub service_account_id: Option<String>,
+    /// For a service account that is no longer the leaver's: how it ended.
+    #[schema(required = true)]
+    pub service_account_end: Option<OffboardingServiceAccountEnd>,
+    /// The member who owns a checklist task, or who answers for a service account now.
     #[schema(required = true)]
     pub owner: Option<PersonRef>,
     /// Whether the named owner still has program management access.
@@ -418,7 +445,8 @@ pub struct CreateOffboardingSystem {
 pub struct ConfirmOffboardingRemoval {
     pub workspace_id: String,
     pub member_id: String,
-    /// The item's key: `system:<id>` or `connector:<provider/rule/target>`.
+    /// The item's key: `system:<id>` or `connector:<provider/rule/target>`. A service account
+    /// ends when it is revoked, expires or is handed over, and is never confirmed by hand.
     pub item_key: String,
     /// The day access was removed or the item completed (UTC), not in the future.
     pub removed_on: NaiveDate,
@@ -725,6 +753,113 @@ async fn departure(
 }
 
 #[derive(FromRow)]
+struct ServiceAccountRow {
+    departure_id: i64,
+    id: i64,
+    name: String,
+    #[sqlx(json)]
+    responsible: PersonRef,
+    revoked_at: Option<DateTime<Utc>>,
+    expired_at: Option<DateTime<Utc>>,
+    /// When an administrator last handed the account away from the leaver, while it is no
+    /// longer theirs.
+    handed_over_at: Option<DateTime<Utc>>,
+}
+
+impl ServiceAccountRow {
+    /// When and how the account stopped being the leaver's: the first of its revocation, the
+    /// expiry of its credential and its hand-over.
+    fn ended(&self) -> Option<(DateTime<Utc>, OffboardingServiceAccountEnd)> {
+        [
+            (self.revoked_at, OffboardingServiceAccountEnd::Revoked),
+            (self.expired_at, OffboardingServiceAccountEnd::Expired),
+            (
+                self.handed_over_at,
+                OffboardingServiceAccountEnd::HandedOver,
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(at, how)| at.map(|at| (at, how)))
+        .min_by_key(|(at, _)| *at)
+    }
+}
+
+/// The service accounts each leaver created or answers for. The leaver is the person's member,
+/// or a member whose contact email is the leaver's email, as for a self-confirmation.
+async fn service_accounts(
+    connection: &mut PgConnection,
+    workspace: &str,
+    departures: &[DepartureRow],
+) -> Result<Vec<ServiceAccountRow>, AppError> {
+    if departures.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids: Vec<i64> = departures.iter().map(|departure| departure.id).collect();
+    let members: Vec<Option<String>> = departures
+        .iter()
+        .map(|departure| departure.member_id.clone())
+        .collect();
+    let emails: Vec<Option<String>> = departures
+        .iter()
+        .map(|departure| departure.email.clone())
+        .collect();
+    let responsible = person_sql!("account.workspace_id", "account.responsible");
+    sqlx::query_as::<_, ServiceAccountRow>(sqlx::AssertSqlSafe(format!(
+        "WITH leaver AS (
+             SELECT departure.id AS departure_id, array_agg(DISTINCT matched.member_id) AS members
+             FROM unnest($2::bigint[], $3::text[], $4::text[]) AS departure(id, member_id, email)
+             CROSS JOIN LATERAL (
+                 SELECT departure.member_id WHERE departure.member_id IS NOT NULL
+                 UNION
+                 SELECT profile.member_id FROM workspace_member_profiles profile
+                 WHERE profile.workspace_id = $1 AND departure.email IS NOT NULL
+                   AND lower(btrim(profile.contact_email)) = lower(btrim(departure.email))
+             ) AS matched(member_id)
+             GROUP BY departure.id
+         ),
+         account AS (
+             SELECT service.workspace_id, service.id, service.name,
+                    first.created_by_member_id AS created_by,
+                    COALESCE(service.responsible_member_id, first.created_by_member_id)
+                        AS responsible,
+                    credential.revoked_at,
+                    CASE WHEN credential.expires_at <= statement_timestamp()
+                         THEN credential.expires_at END AS expired_at
+             FROM service_accounts service
+             JOIN api_tokens first
+               ON (first.workspace_id, first.id) = (service.workspace_id, service.id)
+             JOIN api_tokens credential
+               ON credential.workspace_id = service.workspace_id
+              AND credential.service_account_id = service.id
+              AND NOT credential.replaced
+             WHERE service.workspace_id = $1
+         )
+         SELECT leaver.departure_id, account.id, account.name, {responsible} AS responsible,
+                account.revoked_at, account.expired_at,
+                CASE WHEN account.responsible <> ALL(leaver.members) THEN (
+                    SELECT max(event.occurred_at)
+                    FROM access_events event
+                    WHERE event.workspace_id = $1
+                      AND event.kind = 'service_account_reassigned'
+                      AND event.api_token_id = account.id
+                      AND event.service_responsibility->>'from' = ANY(leaver.members)
+                ) END AS handed_over_at
+         FROM account
+         JOIN leaver
+           ON account.created_by = ANY(leaver.members)
+           OR account.responsible = ANY(leaver.members)
+         ORDER BY leaver.departure_id, lower(account.name), account.id"
+    )))
+    .bind(workspace)
+    .bind(&ids)
+    .bind(&members)
+    .bind(&emails)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+#[derive(FromRow)]
 struct HitRow {
     rule_id: String,
     target_id: String,
@@ -848,6 +983,7 @@ struct Evidence {
     found: BTreeMap<(i64, String), Found>,
     confirmations: Vec<ConfirmationRow>,
     samples: Vec<SampleRow>,
+    service_accounts: Vec<ServiceAccountRow>,
 }
 
 #[derive(FromRow)]
@@ -909,6 +1045,7 @@ async fn evidence(
     let ids: Vec<i64> = departures.iter().map(|departure| departure.id).collect();
     let confirmations = confirmations(&mut *connection, workspace, &ids).await?;
     let samples = samples(&mut *connection, workspace, &ids).await?;
+    let service_accounts = service_accounts(&mut *connection, workspace, departures).await?;
 
     // Which departure each looked-up key belongs to.
     let mut owners: BTreeMap<(String, DateTime<Utc>), Vec<i64>> = BTreeMap::new();
@@ -971,6 +1108,7 @@ async fn evidence(
         found,
         confirmations,
         samples,
+        service_accounts,
     })
 }
 
@@ -1032,6 +1170,8 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             target_name: Some(connector.view.target_name.clone()),
             provider: Some(connector.view.provider),
             system_id: None,
+            service_account_id: None,
+            service_account_end: None,
             owner: None,
             owner_eligible: None,
             due_offset_days: None,
@@ -1065,6 +1205,8 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             target_name: None,
             provider: None,
             system_id: Some(system.id.to_string()),
+            service_account_id: None,
+            service_account_end: None,
             owner: system.owner.clone(),
             owner_eligible: system.owner_eligible,
             due_offset_days: system.due_offset_days,
@@ -1081,6 +1223,46 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             observed_check_id: None,
             last_active_at: None,
             confirmation: confirmation.map(confirmation_view),
+        });
+    }
+    let left = day_start(departure.left_on);
+    for account in evidence
+        .service_accounts
+        .iter()
+        .filter(|account| account.departure_id == departure.id)
+    {
+        let ended = account.ended();
+        // An account that was no longer the leaver's before the end date is not theirs to hand
+        // over.
+        if ended.is_some_and(|(at, _)| at < left) {
+            continue;
+        }
+        let removed_on = ended.map(|(at, _)| at.date_naive());
+        items.push(OffboardingItem {
+            key: format!("service-account:{}", account.id),
+            kind: OffboardingSystemKind::ServiceAccount,
+            name: account.name.clone(),
+            target_name: None,
+            provider: None,
+            system_id: None,
+            service_account_id: Some(account.id.to_string()),
+            service_account_end: ended.map(|(_, how)| how),
+            owner: Some(account.responsible.clone()),
+            owner_eligible: None,
+            due_offset_days: None,
+            evidence_required: false,
+            deadline_on: deadline,
+            state: item_state(removed_on, deadline, today),
+            evidence: if ended.is_some() {
+                OffboardingEvidence::Recorded
+            } else {
+                OffboardingEvidence::NotVerified
+            },
+            removed_on,
+            observed_at: None,
+            observed_check_id: None,
+            last_active_at: None,
+            confirmation: None,
         });
     }
     let mut counts = OffboardingCounts {
@@ -1991,6 +2173,7 @@ fn kind_label(kind: OffboardingSystemKind) -> &'static str {
         OffboardingSystemKind::Connector => "Connected system",
         OffboardingSystemKind::System => "System tracked by hand",
         OffboardingSystemKind::SharedAccount => "Shared account (rotate credentials)",
+        OffboardingSystemKind::ServiceAccount => "Service account (hand over or revoke)",
     }
 }
 
@@ -2024,6 +2207,23 @@ fn evidence_text(item: &OffboardingItem) -> String {
                 at.format("%Y-%m-%d %H:%M UTC")
             )
         }),
+        OffboardingEvidence::Recorded => match item.service_account_end {
+            Some(OffboardingServiceAccountEnd::Revoked) => "Service account revoked".to_owned(),
+            Some(OffboardingServiceAccountEnd::Expired) => {
+                "Service account token expired".to_owned()
+            }
+            Some(OffboardingServiceAccountEnd::HandedOver) => {
+                let to = item.owner.as_ref().map_or("another member", |owner| {
+                    if owner.display_name.is_empty() {
+                        owner.id.as_str()
+                    } else {
+                        owner.display_name.as_str()
+                    }
+                });
+                format!("Service account handed to {to}")
+            }
+            None => String::new(),
+        },
         OffboardingEvidence::NotVerified => "Not verified".to_owned(),
     }
 }
