@@ -80,6 +80,7 @@ export const viewPaths = {
   oci: "/oci",
   anthropic: "/anthropic",
   openai: "/openai",
+  clerk: "/clerk",
   sentry: "/sentry",
   notion: "/notion",
   confluence: "/confluence",

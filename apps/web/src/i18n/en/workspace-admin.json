@@ -898,6 +898,13 @@
     "openaiAge": "Maximum key age in days",
     "openaiCount": "Maximum owners",
     "openaiGrace": "Leaver grace days",
+    "clerkRule": "Clerk organization administrator MFA",
+    "clerkSetup": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests.",
+    "clerkInstance": "Instance ID",
+    "clerkAdmins": "Organization administrators",
+    "clerkEmpty": "No users with the org:admin role were found.",
+    "clerkRefused": "Check the instance ID and secret key, then run the test again.",
+    "clerkRequired": "Connect a Clerk instance to check MFA for organization administrators.",
     "sentryRule": "Sentry member two-factor authentication",
     "sentrySetup": "Create an internal integration in Sentry with the Member: Read permission only. Its token only lists members; never grant a write or admin permission.",
     "sentryRefused": "The two-factor test records insufficient evidence until the token holds the member:read scope.",
@@ -1328,6 +1335,10 @@
     "openai": {
       "label": "Organization Administration: Read",
       "purpose": "Read users, invitations, projects and active project API key metadata."
+    },
+    "clerk": {
+      "label": "Clerk instance secret key",
+      "purpose": "Read instance identity, organization memberships and administrator MFA enrollment. Clerk has no read-only instance key. The connector only uses GET."
     },
     "fleet": {
       "label": "Observer",

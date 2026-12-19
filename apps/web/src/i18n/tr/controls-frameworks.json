@@ -1729,6 +1729,7 @@
   "ociTenancy": "OCI kiracılığı",
   "anthropicOrganization": "Anthropic kuruluşu",
   "openaiOrganization": "OpenAI kuruluşu",
+  "clerkInstance": "Clerk örneği",
   "sentryOrganization": "Sentry kuruluşu",
   "notionWorkspace": "Notion çalışma alanı",
   "confluenceSite": "Confluence sitesi",
