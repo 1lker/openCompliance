@@ -68,37 +68,6 @@
   border-block-start: var(--border-width) solid var(--color-border);
 }
 
-/* Match the dashboard breakpoint to the space the checklist actually has, including embedded Home. */
-.oc-home-setup {
-  container: home-setup / inline-size;
-}
-
-.oc-home-setup .oc-home-card-body {
-  gap: var(--spacing-1);
-}
-
-@container home-setup (width >= 64rem) {
-  .oc-home-setup .oc-home-card:has(> .oc-home-card-foot) {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--spacing-6);
-    padding: var(--spacing-4) var(--spacing-5);
-  }
-
-  .oc-home-setup .oc-home-card:has(> .oc-home-card-foot) > * {
-    padding: 0;
-    border: 0;
-  }
-
-  .oc-home-setup .oc-home-card:has(> .oc-home-card-foot) > .oc-home-card-body {
-    display: grid;
-    grid-template-columns: var(--oc-meter-width) minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--spacing-6);
-  }
-}
-
 /* A quiet action link's label lines up with the text above it: the ghost button's own inset hangs outside. */
 :is(.oc-home-card-foot, .oc-home-group-foot) > .oc-action-link:first-child {
   margin-inline-start: calc(-1 * var(--spacing-3));

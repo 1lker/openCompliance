@@ -1,0 +1,32 @@
+import type { StepKey } from "./setupChecklist";
+
+/** The first phase also includes the separately loaded company profile. */
+export const SETUP_PHASES = ["getSetUp", "bringTeam", "closeGaps", "prepareAudit"] as const;
+type Phase = (typeof SETUP_PHASES)[number];
+
+/** Declaration order is reading order. A new API step must have a phase before TypeScript will build. */
+const phaseByStep = {
+  frameworks_active: "getSetUp",
+  scope_recorded: "getSetUp",
+  applicability_recorded: "getSetUp",
+  requirements_mapped: "getSetUp",
+  responsibilities_assigned: "getSetUp",
+  owners_assigned: "getSetUp",
+  connectors_working: "getSetUp",
+  policies_in_force: "bringTeam",
+  policies_acknowledged: "bringTeam",
+  training_completed: "bringTeam",
+  evidence_collected: "closeGaps",
+  reviews_scheduled: "closeGaps",
+  vendors_tiered: "closeGaps",
+  risks_assessed: "closeGaps",
+  risks_approved: "closeGaps",
+  auditor_invited: "prepareAudit",
+  auditor_request_list_ready: "prepareAudit",
+} as const satisfies Record<StepKey, Phase>;
+
+export const STEP_KEYS = Object.keys(phaseByStep) as StepKey[];
+
+export function phaseSteps(phase: Phase) {
+  return STEP_KEYS.filter((key) => phaseByStep[key] === phase);
+}

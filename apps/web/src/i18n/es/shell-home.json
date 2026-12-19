@@ -317,7 +317,27 @@
     "locationCrumb": "Ubicación"
   },
   "setup": {
-    "showAllSteps": "Mostrar todos los pasos",
+    "step": {
+      "company_profile": "Perfil de la empresa",
+      "frameworks_active": "Marcos activos",
+      "scope_recorded": "Alcance del programa",
+      "applicability_recorded": "Aplicabilidad de los controles",
+      "requirements_mapped": "Asignación de requisitos",
+      "responsibilities_assigned": "Responsabilidades",
+      "owners_assigned": "Responsables de controles",
+      "connectors_working": "Sistemas conectados",
+      "policies_in_force": "Políticas vigentes",
+      "policies_acknowledged": "Acuses de recibo",
+      "training_completed": "Formación del equipo",
+      "evidence_collected": "Recopilación de evidencias",
+      "reviews_scheduled": "Revisiones de controles",
+      "vendors_tiered": "Niveles de proveedores",
+      "risks_assessed": "Evaluaciones de riesgos",
+      "risks_approved": "Aprobaciones de riesgos",
+      "auditor_invited": "Invitación al auditor",
+      "auditor_request_list_ready": "Lista de solicitudes"
+    },
+    "totalSteps": "{{done}} de {{total}} pasos completados",
     "getSetUp": "Iniciar la configuración",
     "bringTeam": "Incorporar al equipo",
     "closeGaps": "Cerrar brechas",

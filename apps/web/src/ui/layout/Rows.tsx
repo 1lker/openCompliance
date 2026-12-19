@@ -18,7 +18,7 @@ import { withDestructiveLast } from "./menuOrder";
 import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 
-export type RowsKind = "records" | "log" | "settings" | "links";
+export type RowsKind = "records" | "log" | "settings" | "links" | "steps";
 
 const RowsKindContext = createContext<RowsKind>("records");
 
@@ -27,6 +27,7 @@ const densityByKind = {
   log: "compact",
   settings: "spacious",
   links: "compact",
+  steps: "compact",
 } as const;
 
 export type RowsProps = {
@@ -211,7 +212,7 @@ export function RowSections({ children, "aria-label": label }: { children?: Reac
 /**
  * Keep the optional create action outside the fold button so it works even on a folded group.
  */
-export function RowSection({ label, count, meta, add, help, defaultIsOpen = true, isOpen, onOpenChange, children }: {
+export function RowSection({ label, count, meta, add, help, current, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
   /** How many rows the group holds; left out when that is not known (a group cut short under a filter that no count follows). */
   count?: number;
@@ -219,6 +220,7 @@ export function RowSection({ label, count, meta, add, help, defaultIsOpen = true
   meta?: ReactNode;
   /** Optional help beside the fold button, in the same slot as the create action. */
   help?: ReactNode;
+  current?: boolean;
   add?: GroupAddAction;
   defaultIsOpen?: boolean;
   /** Whether the section is open, for a list that opens a section itself (the one holding the row a peek shows). */
@@ -228,7 +230,7 @@ export function RowSection({ label, count, meta, add, help, defaultIsOpen = true
 }) {
   const section = (
     <Collapsible
-      className="oc-row-section"
+      className={current ? "oc-row-section oc-row-section-current" : "oc-row-section"}
       defaultIsOpen={defaultIsOpen}
       isOpen={isOpen}
       onOpenChange={onOpenChange}
@@ -460,6 +462,9 @@ export function RowSummary({
 }
 
 export type ListRowProps = {
+  "aria-label"?: string;
+  /** Fixed leading status column for two-line steps. */
+  leading?: ReactNode;
   /** Primary row lead (title, kind, or status); a long title wraps. When `onActivate` or `href` is set, rendered as the primary row trigger. */
   title: ReactNode;
   /** Optional status mark in the end slot of the title line, so status marks share one x down a list. */
@@ -518,6 +523,8 @@ export type ListRowProps = {
  * - Links inside `body` use primary ink with the link hover fill (never an underline) and clean word wrapping.
  */
 export function ListRow({
+  "aria-label": ariaLabel,
+  leading,
   title,
   status,
   meta,
@@ -596,12 +603,14 @@ export function ListRow({
   return (
     <li
       className="oc-list-row-item"
+      aria-label={ariaLabel}
       data-rows-kind={kind}
       data-interactive={interactive ? "true" : undefined}
       data-current={isCurrent ? "true" : undefined}
       data-has-selection={selection !== undefined ? "true" : undefined}
       onClick={interactive ? handleRowClick : undefined}
     >
+      {leading && <span className="oc-list-row-leading">{leading}</span>}
       {selection !== undefined && <span className="oc-list-row-select">{selection}</span>}
       <div className="oc-list-row">
         <RowSummary title={lead} status={status} meta={meta} metaTitle={metaTitle} date={date} menu={menu} keepsMenuSlot={keepsMenuSlot} />

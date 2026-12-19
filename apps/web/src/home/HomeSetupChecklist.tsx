@@ -1,23 +1,20 @@
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { familyPart } from "../framework-packs/frameworkFamilies";
-import { Button } from "@astryxdesign/core/Button";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { useCallback, useEffect, type ReactNode } from "react";
+import { useCallback, useEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { firstOpenStep, programProfileQuery } from "../program-profile/transport";
 import { workspaceHref } from "../routes/paths";
-import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionLink, DividerRow, DividerRows, HomeSetupCard, InlineRow, ItemLines, RowSection, RowSections } from "../ui/layout";
-import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
-import { Icon } from "@astryxdesign/core/Icon";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { HomeCard, ListRow, RowGoEnd, Rows, RowSection, RowSections } from "../ui/layout";
+import { HomeSetupSkeleton } from "../ui/states/PageSkeleton";
+import { SetupStepMark, type SetupStageState } from "../ui/status/SetupStageText";
+import { phaseSteps, SETUP_PHASES } from "./setupPhases";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
 import { LoadedAt, useHomeRead } from "./homeReads";
@@ -27,36 +24,13 @@ import {
   setupChecklistQuery,
   type SetupChecklist as Checklist,
   type SetupCount,
-  type SetupStage,
   type SetupStep,
-  type StageKey,
   type StepKey,
 } from "./setupChecklist";
 
 const t = i18n.getFixedT(null, "shell-home");
 
-/** Phase order is independent of the API stages. Reviews follow evidence, separate from assigning owners. */
-const phases = [
-  { title: "setup.getSetUp", keys: ["frameworks_active", "scope_recorded", "applicability_recorded", "requirements_mapped",
-    "responsibilities_assigned", "owners_assigned", "connectors_working"] },
-  { title: "setup.bringTeam", keys: ["policies_in_force", "policies_acknowledged", "training_completed"] },
-  { title: "setup.closeGaps", keys: ["evidence_collected", "reviews_scheduled", "vendors_tiered", "risks_assessed", "risks_approved"] },
-  { title: "setup.prepareAudit", keys: ["auditor_invited", "auditor_request_list_ready"] },
-] as const satisfies readonly { title: string; keys: readonly StepKey[] }[];
-
-const HEADING_ID = "home-setup-heading";
-
-const stageTitles: Record<StageKey, string> = {
-  get frameworks_and_scope() { return t("setup.frameworksAndScope"); },
-  get controls_and_owners() { return t("setup.controlsAndOwners"); },
-  get policies() { return t("nav.policies"); },
-  get evidence() { return t("nav.evidence"); },
-  get people() { return t("nav.people"); },
-  get systems() { return t("setup.systems"); },
-  get vendors() { return t("nav.vendors"); },
-  get risks() { return t("nav.risks"); },
-  get audit() { return t("setup.audit"); },
-};
+const HEADING_ID = "setup-stages";
 
 /** The steps a framework judges: with none active they wait for one. */
 const frameworkSteps: ReadonlySet<StepKey> = new Set<StepKey>(["requirements_mapped", "policies_in_force", "evidence_collected"]);
@@ -260,113 +234,68 @@ function stepFacts(step: SetupStep, checklist: Checklist): string[] {
   return [summary(done)];
 }
 
-function isOpen(step: SetupStep) {
-  return step.state === "to_do";
+type RoadmapStep = {
+  key: StepKey | "company_profile";
+  state: SetupStageState;
+  fact: string;
+  action?: Action;
+};
+
+function stepOf(step: SetupStep, checklist: Checklist): RoadmapStep {
+  const started = step.counts.some((count) => count.done > 0);
+  return {
+    key: step.key,
+    state: step.state === "done" ? "done" : started ? "in_progress" : "not_started",
+    fact: stepFacts(step, checklist).join(" "),
+    action: step.state === "to_do" ? actionOf(step, checklist) : undefined,
+  };
 }
 
-/** A stage with nothing the product can do yet is left out of the list and the count. */
-function hasAvailableStep(stage: SetupStage) {
-  return stage.steps.some((step) => step.state !== "not_available");
+function StepRow({ step, access }: { step: RoadmapStep; access: WorkspaceAccess }) {
+  const title = t(`setup.step.${step.key}`);
+  const action = step.action;
+  const restricted = action && lacksViewCapability(access, action.view);
+  const link = restricted ? undefined : action;
+  const fact = restricted ? [step.fact, action.otherRole ?? t("setup.anOperatorWithAccessToIt")].join(" · ") : step.fact;
+  return (
+    <ListRow
+      aria-label={title}
+      leading={<SetupStepMark state={step.state} />}
+      title={title}
+      href={link?.href}
+      activateHint={link?.label}
+      status={link && <RowGoEnd />}
+      meta={fact}
+      metaTitle={fact}
+    />
+  );
 }
 
-function roadmap(stages: SetupStage[]) {
-  const entries = stages.flatMap((stage) => stage.steps
+function roadmap(checklist: Checklist, profile?: RoadmapStep) {
+  const steps = new Map(checklist.stages.flatMap((stage) => stage.steps)
     .filter((step) => step.state !== "not_available")
-    .map((step) => ({ key: stage.key, step })));
-  return phases.map(({ title, keys }) => {
-    const rows = keys.flatMap((key) => entries.filter(({ step }) => step.key === key));
-    const groups = new Map<StageKey, SetupStep[]>();
-    for (const { key, step } of rows) {
-      const group = groups.get(key) ?? [];
-      group.push(step);
-      groups.set(key, group);
-    }
-    return { title, rows, groups };
-  });
+    .map((step) => [step.key, stepOf(step, checklist)]));
+  return SETUP_PHASES.map((phase) => {
+    const rows = phaseSteps(phase).flatMap((key) => steps.get(key) ?? []);
+    if (phase === "getSetUp" && profile) rows.unshift(profile);
+    return { phase, rows, done: rows.filter((row) => row.state === "done").length };
+  }).filter(({ rows }) => rows.length > 0);
 }
 
-function RoadmapStep({ title, done, children }: { title: string; done: boolean; children: ReactNode }) {
-  return (
-    <InlineRow wrap="nowrap" fill="end" vAlign="start">
-      <Icon icon={done ? "check" : "oc:notRun"} size="sm" color={done ? "success" : "secondary"} />
-      <ItemLines lead={(
-        <Text type="label">
-          {done && <VisuallyHidden>{t("home.done")}</VisuallyHidden>}
-          {title}
-        </Text>
-      )}>
-        {children}
-      </ItemLines>
-    </InlineRow>
-  );
-}
-
-function stepDetail(step: SetupStep, checklist: Checklist) {
-  return <Text type="supporting" color="secondary" hasTabularNumbers>{stepFacts(step, checklist)}</Text>;
-}
-
-function stepAction(step: SetupStep, checklist: Checklist, access: WorkspaceAccess) {
-  if (!isOpen(step)) return null;
-  const action = actionOf(step, checklist);
-  return lacksViewCapability(access, action.view)
-    ? <Text type="supporting" color="secondary">{action.otherRole ?? t("setup.anOperatorWithAccessToIt")}</Text>
-    : <ActionLink isFlush href={action.href} label={action.label} />;
-}
-
-/** Profile belongs to the first phase, but is independent of the nine stages counted by the server. */
-function SetupRoadmap({ available, checklist, access }: {
-  available: ReturnType<typeof roadmap>;
-  checklist: Checklist;
-  access: WorkspaceAccess;
-}) {
-  const canOpen = !lacksViewCapability(access, "program-profile");
-  const profile = useQuery({ ...programProfileQuery(access), enabled: canOpen });
-  const profileDone = profile.isSuccess && !firstOpenStep(profile.data);
-  return (
-    <RowSections>
-      {available.map(({ title, rows, groups }) => {
-        const withProfile = title === "setup.getSetUp" && canOpen && profile.isSuccess;
-        const total = rows.length + Number(withProfile);
-        if (!total) return null;
-        const done = rows.filter(({ step }) => !isOpen(step)).length + Number(withProfile && profileDone);
-        return (
-          <RowSection
-            key={title}
-            label={t(title)}
-            meta={(
-              <Text type="supporting" color="secondary" hasTabularNumbers>
-                {t("setup.stepsDone", { done: formatCount(done), total: formatCount(total) })}
-              </Text>
-            )}
-          >
-            <DividerRows as="ol" aria-label={t(title)}>
-              {withProfile && (
-                <DividerRow aria-label={t("nav.companyProfile")}>
-                  <RoadmapStep title={t("nav.companyProfile")} done={profileDone}>
-                    {!profileDone && (
-                      <ActionLink isFlush href={workspaceHref("program-profile")}
-                        label={profile.data ? t("home.continueProfile") : t("home.startProfile")} />
-                    )}
-                  </RoadmapStep>
-                </DividerRow>
-              )}
-              {Array.from(groups, ([key, steps]) => (
-                <DividerRow key={key} aria-label={stageTitles[key]}>
-                  <RoadmapStep title={stageTitles[key]} done={!steps.some(isOpen)}>
-                    {steps.map((step) => (
-                      <ItemLines key={step.key} supporting={stepDetail(step, checklist)}>
-                        {stepAction(step, checklist, access)}
-                      </ItemLines>
-                    ))}
-                  </RoadmapStep>
-                </DividerRow>
-              ))}
-            </DividerRows>
-          </RowSection>
-        );
-      })}
-    </RowSections>
-  );
+function useProfileStep(access: WorkspaceAccess, enabled: boolean) {
+  const canRead = enabled && !lacksViewCapability(access, "program-profile");
+  const profile = useQuery({ ...programProfileQuery(access), enabled: canRead });
+  if (!canRead || !profile.isSuccess) return { loading: canRead && profile.isPending };
+  const done = !firstOpenStep(profile.data);
+  const state = done ? "done" : profile.data ? "in_progress" : "not_started";
+  const label = profile.data ? t("home.continueProfile") : t("home.startProfile");
+  const step: RoadmapStep = {
+    key: "company_profile",
+    state,
+    fact: done ? t("home.finished") : label,
+    action: done ? undefined : { label, view: "program-profile", href: workspaceHref("program-profile") },
+  };
+  return { loading: false, step };
 }
 
 /**
@@ -399,69 +328,60 @@ function useSetupChecklist(access: WorkspaceAccess, onAccessChange: (error?: Api
   };
 }
 
-/** Show just the next required step on Home. The setup-stages fragment opens the full roadmap. */
+/** Pattern 4 keeps setup in the rail. Only a direct link opens all phases on arrival. */
 export default function SetupChecklist({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { data, failed, withdrawn, loadedAt } = useSetupChecklist(access, onAccessChange);
-  const { search, onNavigateSearch } = useWorkspaceRoute();
-  const expanded = useRouterState({ select: (state) => state.location.hash === "setup-stages" });
-  // A workspace that completed its checklist when Home last read it does not show a loading checklist first.
-  if (withdrawn || data?.complete || (!data && !failed && rememberedComplete(access))) return null;
-  const stages = data?.stages.filter(hasAvailableStep) ?? [];
-  const isStageDone = (stage: SetupStage) => stage.steps.every((step) => step.state !== "to_do");
-  const doneStages = stages.filter(isStageDone);
-  const available = roadmap(stages);
-  const next = available.flatMap(({ rows }) => rows).find(({ step }) => isOpen(step));
+  const deepLink = useRouterState({ select: (state) => state.location.hash === HEADING_ID });
+  const hidden = withdrawn || data?.complete || (!data && !failed && rememberedComplete(access));
+  const profile = useProfileStep(access, !hidden);
+  const loading = !failed && (!data || profile.loading);
+  useEffect(() => {
+    if (deepLink && !hidden && !loading) document.getElementById(HEADING_ID)?.scrollIntoView();
+  }, [deepLink, hidden, loading]);
+  if (hidden) return null;
+  if (loading) return <HomeSetupSkeleton expanded={deepLink} />;
+
+  const phases = data ? roadmap(data, profile.step) : [];
+  const current = phases.find(({ rows, done }) => done < rows.length)?.phase;
+  const total = phases.reduce((sum, phase) => sum + phase.rows.length, 0);
+  const done = phases.reduce((sum, phase) => sum + phase.done, 0);
+  const count = t("setup.totalSteps", { done: formatCount(done), total: formatCount(total) });
   return (
-    <HomeSetupCard
+    <HomeCard
       title={t("setup.setupChecklist")}
       headingId={HEADING_ID}
       meta={data && failed && loadedAt ? <LoadedAt value={loadedAt} /> : undefined}
-      footer={next && (
-        <Button
-          variant="secondary"
-          label={t("setup.showAllSteps")}
-          aria-haspopup="dialog"
-          aria-expanded={expanded}
-          onClick={() => onNavigateSearch(search, { hash: "setup-stages" })}
-        />
-      )}
     >
-      {!data ? (
-        failed ? (
-          <Text color="secondary">{t("setup.notAvailable")}</Text>
-        ) : (
-          <DividerRowsSkeleton as="ol" label={t("setup.loadingTheSetupChecklist")} rows={phases.length} />
-        )
-      ) : (
+      {!data ? <Text color="secondary">{t("setup.notAvailable")}</Text> : (
         <>
-          <ProgressBar
-            label={t("setup.done", { done: formatCount(doneStages.length), total: formatCount(stages.length) })}
-            value={doneStages.length}
-            max={Math.max(stages.length, 1)}
-          />
-          {next && (
-            <>
-              <ItemLines
-                lead={(
-                  <InlineRow>
-                    <Text type="supporting" weight="medium" color="secondary">{t("setup.nextStep")}</Text>
-                    <Text type="label">{stageTitles[next.key]}</Text>
-                  </InlineRow>
-                )}
-                supporting={stepDetail(next.step, data)}
-              />
-              {stepAction(next.step, data, access)}
-            </>
-          )}
-          <InfoDrawer title={t("setup.setupChecklist")} isOpen={expanded}
-            onClose={() => onNavigateSearch(search, { hash: HEADING_ID })}>
-            <SetupRoadmap available={available} checklist={data} access={access} />
-          </InfoDrawer>
+          {total > 0 && <ProgressBar label={count} value={done} max={total} />}
+          <RowSections key={deepLink ? HEADING_ID : current}>
+            {phases.map(({ phase, rows, done }) => {
+              const title = t(`setup.${phase}`);
+              return (
+                <RowSection
+                  key={phase}
+                  label={title}
+                  current={current === phase}
+                  defaultIsOpen={deepLink || current === phase}
+                  meta={(
+                    <Text type="supporting" color="secondary" hasTabularNumbers>
+                      {t("setup.stepsDone", { done: formatCount(done), total: formatCount(rows.length) })}
+                    </Text>
+                  )}
+                >
+                  <Rows kind="steps" aria-label={title}>
+                    {rows.map((step) => <StepRow key={step.key} step={step} access={access} />)}
+                  </Rows>
+                </RowSection>
+              );
+            })}
+          </RowSections>
         </>
       )}
-    </HomeSetupCard>
+    </HomeCard>
   );
 }

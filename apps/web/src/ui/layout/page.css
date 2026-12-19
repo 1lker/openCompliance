@@ -902,6 +902,32 @@ ol.oc-rows {
   }
 }
 
+/* Setup rows share the phase chevron and label columns, even without a link. */
+.oc-list-row-item[data-rows-kind="steps"] {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding-block: var(--spacing-2);
+  border-block-start: 0;
+}
+
+.oc-setup-step-mark,
+.oc-list-row-leading {
+  color: var(--color-text-secondary);
+  flex: none;
+  display: inline-flex;
+  inline-size: var(--spacing-4);
+  block-size: var(--spacing-4);
+}
+
+.oc-list-row-item[data-rows-kind="steps"] .oc-list-row-meta {
+  color: var(--color-text-tertiary, var(--color-text-secondary));
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--spacing-4);
+  overflow-wrap: anywhere;
+}
+
 /*
  * Setting rows (layouts.md §3, DESIGN.md pattern 16): one bordered group per list, as Linear's, Vercel's and Stripe's
  * settings draw them, with the record page's card edge (1 px border, container radius, `record-page.css`). Each row
@@ -1627,6 +1653,15 @@ button.oc-list-row-trigger {
   background-color: var(--color-background-muted);
   pointer-events: none;
   transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-row-section-current > button[aria-expanded]::before {
+  background-color: var(--oc-current-bg);
+}
+
+.oc-row-section-current > button[aria-expanded],
+.oc-row-section-current > button[aria-expanded] .astryx-text {
+  color: var(--oc-current-ink);
 }
 
 .oc-row-section > button[aria-expanded]:is(:hover, :active, [data-astryx-press="on"]) {

@@ -316,7 +316,27 @@
     "locationCrumb": "場所"
   },
   "setup": {
-    "showAllSteps": "すべての手順を表示",
+    "step": {
+      "company_profile": "会社情報",
+      "frameworks_active": "有効なフレームワーク",
+      "scope_recorded": "プログラムの適用範囲",
+      "applicability_recorded": "管理策の適用可否",
+      "requirements_mapped": "要求事項の対応付け",
+      "responsibilities_assigned": "責任分担",
+      "owners_assigned": "管理策の担当者",
+      "connectors_working": "接続システム",
+      "policies_in_force": "施行中のポリシー",
+      "policies_acknowledged": "ポリシーの確認状況",
+      "training_completed": "チーム研修",
+      "evidence_collected": "証跡の収集",
+      "reviews_scheduled": "管理策のレビュー",
+      "vendors_tiered": "委託先の分類",
+      "risks_assessed": "リスク評価",
+      "risks_approved": "リスクの承認",
+      "auditor_invited": "監査人の招待",
+      "auditor_request_list_ready": "監査依頼リスト"
+    },
+    "totalSteps": "全 {{total}} ステップ中 {{done}} ステップ完了",
     "getSetUp": "初期設定を行う",
     "bringTeam": "チームに参加してもらう",
     "closeGaps": "不足を補う",

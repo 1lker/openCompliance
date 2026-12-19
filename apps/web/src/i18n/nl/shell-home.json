@@ -316,7 +316,27 @@
     "locationCrumb": "Locatie"
   },
   "setup": {
-    "showAllSteps": "Alle stappen tonen",
+    "step": {
+      "company_profile": "Bedrijfsprofiel",
+      "frameworks_active": "Actieve normenkaders",
+      "scope_recorded": "Reikwijdte van het programma",
+      "applicability_recorded": "Toepasselijkheid van maatregelen",
+      "requirements_mapped": "Koppeling van vereisten",
+      "responsibilities_assigned": "Verantwoordelijkheden",
+      "owners_assigned": "Eigenaren van maatregelen",
+      "connectors_working": "Verbonden systemen",
+      "policies_in_force": "Geldend beleid",
+      "policies_acknowledged": "Leesbevestigingen",
+      "training_completed": "Teamtraining",
+      "evidence_collected": "Bewijs verzamelen",
+      "reviews_scheduled": "Beoordeling van maatregelen",
+      "vendors_tiered": "Leveranciers indelen",
+      "risks_assessed": "Risicobeoordelingen",
+      "risks_approved": "Goedkeuring van risico’s",
+      "auditor_invited": "Auditor uitnodigen",
+      "auditor_request_list_ready": "Lijst met auditverzoeken"
+    },
+    "totalSteps": "{{done}} van {{total}} stappen voltooid",
     "getSetUp": "Aan de slag",
     "bringTeam": "Betrek het team",
     "closeGaps": "Los tekortkomingen op",

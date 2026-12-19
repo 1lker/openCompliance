@@ -316,7 +316,27 @@
     "locationCrumb": "Ort"
   },
   "setup": {
-    "showAllSteps": "Alle Schritte anzeigen",
+    "step": {
+      "company_profile": "Unternehmensprofil",
+      "frameworks_active": "Aktive Rahmenwerke",
+      "scope_recorded": "Geltungsbereich",
+      "applicability_recorded": "Anwendbarkeit der Kontrollen",
+      "requirements_mapped": "Anforderungen zuordnen",
+      "responsibilities_assigned": "Verantwortlichkeiten",
+      "owners_assigned": "Kontrollverantwortliche",
+      "connectors_working": "Verbundene Systeme",
+      "policies_in_force": "Gültige Richtlinien",
+      "policies_acknowledged": "Lesebestätigungen",
+      "training_completed": "Teamschulungen",
+      "evidence_collected": "Nachweise sammeln",
+      "reviews_scheduled": "Kontrollen prüfen",
+      "vendors_tiered": "Anbieter einstufen",
+      "risks_assessed": "Risikobewertungen",
+      "risks_approved": "Risikofreigaben",
+      "auditor_invited": "Prüfer einladen",
+      "auditor_request_list_ready": "Anforderungsliste"
+    },
+    "totalSteps": "{{done}} von {{total}} Schritten erledigt",
     "getSetUp": "Einrichtung starten",
     "bringTeam": "Team einbinden",
     "closeGaps": "Lücken schließen",

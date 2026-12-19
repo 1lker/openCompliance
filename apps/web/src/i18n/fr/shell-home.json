@@ -317,7 +317,27 @@
     "locationCrumb": "Emplacement"
   },
   "setup": {
-    "showAllSteps": "Afficher toutes les étapes",
+    "step": {
+      "company_profile": "Profil de l’entreprise",
+      "frameworks_active": "Référentiels actifs",
+      "scope_recorded": "Périmètre du programme",
+      "applicability_recorded": "Applicabilité des contrôles",
+      "requirements_mapped": "Association des exigences",
+      "responsibilities_assigned": "Responsabilités",
+      "owners_assigned": "Responsables des contrôles",
+      "connectors_working": "Systèmes connectés",
+      "policies_in_force": "Politiques en vigueur",
+      "policies_acknowledged": "Accusés de lecture",
+      "training_completed": "Formation de l’équipe",
+      "evidence_collected": "Collecte de preuves",
+      "reviews_scheduled": "Revues des contrôles",
+      "vendors_tiered": "Classement des fournisseurs",
+      "risks_assessed": "Évaluation des risques",
+      "risks_approved": "Approbation des risques",
+      "auditor_invited": "Invitation de l’auditeur",
+      "auditor_request_list_ready": "Liste des demandes"
+    },
+    "totalSteps": "{{done}} étapes sur {{total}} terminées",
     "getSetUp": "Démarrer la configuration",
     "bringTeam": "Impliquer l’équipe",
     "closeGaps": "Combler les lacunes",

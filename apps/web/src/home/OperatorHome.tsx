@@ -16,8 +16,13 @@ import HomeSummaryBand from "./HomeSummary";
 import SetupChecklist from "./HomeSetupChecklist";
 
 /**
- * Operator Home (DESIGN pattern 4). While setup is open the roadmap precedes the summary and work queue.
- * The public demo keeps its checks card and recent checks, with no band.
+ * The operator's Home (DESIGN pattern 4): the summary band (the next audit, the failed tests, the open
+ * audit requests), then from 1024 px the work that needs attention as one card, the late work first, beside a rail of
+ * the program's cards (each active framework's readiness, the people figures, the setup checklist, the recent
+ * record). On a phone the band comes first, then the work, then the rest. Then, at full width and only for a member
+ * who does not see the setup checklist, the administrator's way into the first sign-in flow while setup is open. The parts that read on their own share one banner
+ * under the page header, which names the ones that could not be read. The public demo keeps its checks card and
+ * recent checks, with no band.
  */
 export default function OperatorHome({
   access,
@@ -53,9 +58,6 @@ export default function OperatorHome({
           </>
         )}
       >
-        {showsSetupChecklist && (
-          <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-        )}
         <HomeFocus
           summary={!isDemoWorkspace && <HomeSummaryBand access={access} overview={overview} />}
           main={isDemoWorkspace
@@ -67,6 +69,9 @@ export default function OperatorHome({
               {isDemoWorkspace && <HomeChecks access={access} overview={overview} />}
               <HomeFrameworks access={access} onAccessChange={onAccessChange} />
             </>
+          )}
+          setup={showsSetupChecklist && (
+            <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
           )}
           activity={!isDemoWorkspace && !lacksViewCapability(access, "activity") && (
             <HomeRecentActivity key={`activity:${sessionKey}`} access={access} onAccessChange={onAccessChange} />

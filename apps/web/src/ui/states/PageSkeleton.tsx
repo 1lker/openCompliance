@@ -1,3 +1,4 @@
+import { SETUP_PHASES, phaseSteps } from "../../home/setupPhases";
 import { useTranslation } from "react-i18next";
 import { Card } from "@astryxdesign/core/Card";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -374,6 +375,30 @@ function HomeRowsCardSkeleton({ rows, titleWidth, hasAction = false, hasStatus =
   );
 }
 
+/** Reserve the checklist meter, phase bands and first phase rows in the same rail slot as the loaded card. */
+export function HomeSetupSkeleton({ expanded = false }: { expanded?: boolean }) {
+  const { t } = useTranslation("shell-home");
+  return (
+    <section className="oc-home-card" aria-busy="true" aria-label={t("setup.loadingTheSetupChecklist")}>
+      <HomeCardHead width="7.5rem" />
+      <div className="oc-home-card-body">
+        <VStack gap={1}>
+          <Line width="8rem" />
+          <ProgressSkeleton />
+        </VStack>
+        {SETUP_PHASES.map((phase) => (
+          <VStack key={phase} gap={1}>
+            <Control width="100%" height="var(--size-element-lg)" />
+            {(expanded || phase === "getSetUp") && (
+              <SkeletonRows count={phaseSteps(phase).length + Number(phase === "getSetUp")} />
+            )}
+          </VStack>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** Home's summary band: four tiles, each a label, a figure and a line. */
 function HomeSummarySkeleton() {
   return (
@@ -412,7 +437,7 @@ function DashboardSkeletonBody() {
         </section>
       )}
       coverage={<HomeMetersCardSkeleton />}
-      setup={<HomeRowsCardSkeleton rows={5} titleWidth="7.5rem" hasAction hasStatus={false} />}
+      setup={<HomeSetupSkeleton />}
     />
   );
 }

@@ -316,7 +316,27 @@
     "locationCrumb": "Konum"
   },
   "setup": {
-    "showAllSteps": "Tüm adımları göster",
+    "step": {
+      "company_profile": "Şirket profili",
+      "frameworks_active": "Etkin çerçeveler",
+      "scope_recorded": "Program kapsamı",
+      "applicability_recorded": "Kontrollerin uygulanabilirliği",
+      "requirements_mapped": "Gereksinim eşleştirmeleri",
+      "responsibilities_assigned": "Sorumluluklar",
+      "owners_assigned": "Kontrol sahipleri",
+      "connectors_working": "Bağlı sistemler",
+      "policies_in_force": "Yürürlükteki politikalar",
+      "policies_acknowledged": "Politika okuma onayları",
+      "training_completed": "Ekip eğitimi",
+      "evidence_collected": "Kanıt toplama",
+      "reviews_scheduled": "Kontrol incelemeleri",
+      "vendors_tiered": "Tedarikçi sınıfları",
+      "risks_assessed": "Risk değerlendirmeleri",
+      "risks_approved": "Risk onayları",
+      "auditor_invited": "Denetçi daveti",
+      "auditor_request_list_ready": "Denetim talep listesi"
+    },
+    "totalSteps": "Tamamlanan adım sayısı: {{done}}/{{total}}",
     "getSetUp": "Kuruluma başlayın",
     "bringTeam": "Ekibi sürece katın",
     "closeGaps": "Eksikleri giderin",

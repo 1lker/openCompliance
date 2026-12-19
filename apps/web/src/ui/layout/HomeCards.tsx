@@ -58,11 +58,6 @@ export function HomeCard({
   );
 }
 
-/** The checklist has room for its meter, next step and actions side by side on a wide dashboard. */
-export function HomeSetupCard(props: Parameters<typeof HomeCard>[0]) {
-  return <div className="oc-home-setup"><HomeCard {...props} /></div>;
-}
-
 /**
  * One group of work that folds: its label and count are the trigger (a heading holding a button, so the group is
  * named in the outline and its state is announced). Its header is a filled band with no line (Linear's group header,
