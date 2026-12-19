@@ -326,17 +326,12 @@ test(
       page.setDefaultTimeout(20_000);
 
       // 0. Sign in to the brand-new workspace and verify Home shows every setup stage to do.
-      const initialChecklistRead = page.waitForResponse(
-        (response) =>
-          new URL(response.url()).pathname === "/api/workspace/setup-checklist"
-          && response.request().method() === "GET"
-          && response.status() === 200,
-      ).then((response) => response.json() as Promise<SetupChecklist>);
       await signInUi(page, "/", operatorCode);
       // A new workspace opens the first sign-in setup over Home; leave it to reach the checklist.
       await page.getByRole("button", { name: "Set up later", exact: true }).click();
       await expect(checklistRegion(page)).toBeVisible();
-      const fresh = await initialChecklistRead;
+      // The sign-in redirect can discard the initial response body. Read the same workspace after Home settles.
+      const fresh = await readChecklist(operatorContext);
       const todayUtc = fresh.asOf.slice(0, 10);
       const nextYearUtc = addDays(todayUtc, 365);
       const periodStartUtc = addDays(todayUtc, -30);
