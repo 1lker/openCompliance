@@ -40,7 +40,7 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
   await page.goto("/?view=github");
   const origin = new URL(page.url()).origin;
   expect(origin).toMatch(/^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
-  await expectNotSetUp(page.getByRole("group", { name: "GitHub" }), { isOperator: true });
+  await expectNotSetUp(page.getByRole("group", { name: "GitHub" }), { isOperator: true, hasSetupGuide: true });
   await expect(page.getByRole("heading", { name: "GitHub", exact: true })).toHaveCount(1);
 
   await page.getByRole("button", { name: "Create GitHub App" }).click();
