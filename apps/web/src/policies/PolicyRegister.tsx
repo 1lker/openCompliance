@@ -169,12 +169,14 @@ function inForceText(policy: Policy) {
 /** The state a group's heading already names, so its rows in that state show no status of their own. */
 const GROUP_STATE: Partial<Record<PolicySectionKey, PolicyState>> = { drafts: "draft", in_force: "in_force", retired: "retired" };
 
-function PolicyRow({ policy, commentCounts, hasThreadsColumn, disabled, isCurrent, onSelect, linkRef, groupState }: {
+function PolicyRow({ policy, commentCounts, hasThreadsColumn, hasRevisionColumn, disabled, isCurrent, onSelect, linkRef, groupState }: {
   commentCounts: CommentCounts | undefined;
   /** The state the row's group heading names: a row in that state shows no status. */
   groupState?: PolicyState;
   /** Whether a policy of the list has an open thread: the place for it exists only then. */
   hasThreadsColumn: boolean;
+  /** Whether a policy of the list names a revision: the column exists only then. */
+  hasRevisionColumn: boolean;
   policy: Policy;
   disabled: boolean;
   isCurrent: boolean;
@@ -185,7 +187,7 @@ function PolicyRow({ policy, commentCounts, hasThreadsColumn, disabled, isCurren
   const statusId = useId();
   const factsId = useId();
   const columns: RowColumn[] = [
-    { key: "revision", size: "text", content: inForceText(policy) },
+    ...(hasRevisionColumn ? [{ key: "revision", size: "text" as const, content: inForceText(policy) }] : []),
     { key: "owner", size: "person", content: <bdi>{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi> },
     {
       key: "review",
@@ -263,6 +265,7 @@ export default function PolicyRegister({
   const narrow = useIsNarrow();
   // One row per policy (list-row spec): the title, its state at the end of the title line, and one muted line with
   // the owner, the revision in force and the next review. Wide screens open the peek; phones open the record.
+  const hasRevisionColumn = policies.some((policy) => inForceText(policy) !== undefined);
   const columnsFor = (section?: PolicySectionKey): TableColumn<Policy>[] => [
     {
       key: "title", header: t("policies.policy"), width: proportional(1, { minWidth: 0 }),
@@ -271,6 +274,7 @@ export default function PolicyRegister({
           groupState={section === undefined ? undefined : GROUP_STATE[section]}
           commentCounts={commentCounts?.get(policy.id)}
           hasThreadsColumn={Boolean(commentCounts && commentCounts.size > 0)}
+          hasRevisionColumn={hasRevisionColumn}
           policy={policy}
           disabled={!canOpen}
           isCurrent={peekId === policy.id}

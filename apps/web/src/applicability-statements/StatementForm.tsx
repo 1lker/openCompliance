@@ -6,17 +6,21 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
 import { isValidText, trimProgramText } from "../shared/decoders";
-import { SHORT_REASON_MAX, TITLE_MAX } from "../shared/limits";
+import { SHORT_REASON_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { scrollDrawerToTop } from "../ui/overlay/scrollDrawerToTop";
+import { reviseControl } from "../controls/transport";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import StatementControlCatalog, {
   useStatementControlCatalog,
+  type EntryUpdate,
   type StatementControlsTab,
 } from "./StatementControlCatalog";
 import {
-  normalizeStatement,
+  changesApplicability, definitionWithApplicability, normalizeStatement,
   type DraftEntry, type StatementField, type StatementInput,
 } from "./transport";
 
@@ -50,6 +54,8 @@ export default function StatementForm({
   isOpen?: boolean;
 }) {
   const { t } = useTranslation("audit-review");
+  const { t: tc } = useTranslation("controls-frameworks");
+  const [revising, setRevising] = useState(false);
   const [controlsTab, setControlsTab] = useState<StatementControlsTab>("controls");
   /** The user ticked or cleared a control: the applicable controls are no longer chosen on their behalf. */
   const [selectionTouched, setSelectionTouched] = useState(false);
@@ -110,7 +116,7 @@ export default function StatementForm({
     setProblem((current) => (current?.field === "entries" ? null : current));
   }, []);
 
-  const editEntry = useCallback((id: string, update: Partial<Pick<DraftEntry, "rationale" | "implementationStatus">>) => {
+  const editEntry = useCallback((id: string, update: EntryUpdate) => {
     markEditedRef.current();
     setSelected((previous) => {
       const entry = previous.get(id);
@@ -118,6 +124,9 @@ export default function StatementForm({
     });
     if (update.rationale !== undefined && isValidRationale(update.rationale)) {
       setProblem((current) => (current?.field === `rationale:${id}` ? null : current));
+    }
+    if (update.applicability !== undefined || update.applicabilityRationale !== undefined) {
+      setProblem((current) => (current?.field === `applicability:${id}` ? null : current));
     }
   }, []);
 
@@ -178,28 +187,76 @@ export default function StatementForm({
     }
   }
 
-  function submit() {
-    if (busy) return;
-    const result = normalizeStatement(title, [...selected.values()]);
-    if ("error" in result) {
-      setProblem(result.error);
-      if (result.error.field === "title") {
-        setTitleEdited(true);
-        setTitleTouched(true);
-        requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("input")?.focus());
-        return;
+  /**
+   * Revises each control whose applicability the form changed, one by one, and pins the new revision. Applicability
+   * lives on the control, so the statement records the control as it now stands.
+   */
+  async function reviseChangedControls(entries: DraftEntry[]): Promise<DraftEntry[] | undefined> {
+    const revised: DraftEntry[] = [];
+    for (const entry of entries) {
+      if (!changesApplicability(entry)) {
+        revised.push(entry);
+        continue;
       }
-      const rationaleOf = /^rationale:(.+)$/.exec(result.error.field)?.[1];
-      if (rationaleOf) {
-        setEditingId(rationaleOf);
+      const definition = definitionWithApplicability(entry);
+      if (definition.applicability === "excluded"
+        && !isValidText(definition.applicabilityRationale ?? "", TEXT_MAX)) {
+        setProblem({ field: `applicability:${entry.control.id}`, message: tc("enterARationaleForExcludingThisControl") });
+        setEditingId(entry.control.id);
         setControlsTab("notes");
-        requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("textarea")?.focus());
+        return undefined;
       }
+      try {
+        const { control } = await reviseControl(access, entry.control.id, entry.control.revision, definition,
+          createRequestId(), withRequestTimeout());
+        const next: DraftEntry = { control, rationale: entry.rationale, implementationStatus: entry.implementationStatus };
+        setSelected((previous) => new Map(previous).set(control.id, next));
+        revised.push(next);
+      } catch (failure) {
+        onAccessError(failure);
+        setProblem({ field: `applicability:${entry.control.id}`, message: tc("couldNotSaveThisControlTryAgain") });
+        setEditingId(entry.control.id);
+        setControlsTab("notes");
+        return undefined;
+      }
+    }
+    return revised;
+  }
+
+  async function submit() {
+    if (busy || revising) return;
+    const checked = normalizeStatement(title, [...selected.values()]);
+    if ("error" in checked) {
+      showProblem(checked.error);
+      return;
+    }
+    setRevising(true);
+    const entries = await reviseChangedControls([...selected.values()]).finally(() => setRevising(false));
+    if (!entries) return;
+    const result = normalizeStatement(title, entries);
+    if ("error" in result) {
+      showProblem(result.error);
       return;
     }
     setProblem(null);
     serverError.submitted();
     save(result.value);
+  }
+
+  function showProblem(error: FieldProblem<StatementField>) {
+    setProblem(error);
+    if (error.field === "title") {
+      setTitleEdited(true);
+      setTitleTouched(true);
+      requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("input")?.focus());
+      return;
+    }
+    const rationaleOf = /^rationale:(.+)$/.exec(error.field)?.[1];
+    if (rationaleOf) {
+      setEditingId(rationaleOf);
+      setControlsTab("notes");
+      requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("textarea")?.focus());
+    }
   }
 
   const trimmedTitle = trimProgramText(title);
@@ -222,9 +279,9 @@ export default function StatementForm({
       title={t("newStatement")}
       size="wide"
       onClose={cancel}
-      onSubmit={submit}
+      onSubmit={() => void submit()}
       submitLabel={t("saveStatement")}
-      isSubmitting={busy}
+      isSubmitting={busy || revising}
       isDirty={isDirty}
       error={serverError.shown || undefined}
       disabledReason={disabledReason}
@@ -250,7 +307,7 @@ export default function StatementForm({
           editingId={editingId}
           activeTab={controlsTab}
           onTabChange={setControlsTab}
-          disabled={busy}
+          disabled={busy || revising}
           problem={problem}
           onAccessError={onAccessError}
           onPin={pin}

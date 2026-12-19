@@ -27,6 +27,9 @@ import {
 
 export type StatementControlsTab = "controls" | "notes";
 
+/** What the Notes tab changes on one selected control. */
+export type EntryUpdate = Partial<Pick<DraftEntry, "rationale" | "implementationStatus" | "applicability" | "applicabilityRationale">>;
+
 type ControlApplicability = Control["applicability"];
 
 const APPLICABILITY_FILTER: readonly { value: ControlApplicability; label: string }[] = [
@@ -116,11 +119,13 @@ function SelectedControlEditor({
   disabled: boolean;
   problem: FieldProblem<StatementField> | null;
   onReplaceControl: (control: Control) => void;
-  onEditEntry: (id: string, update: Partial<Pick<DraftEntry, "rationale" | "implementationStatus">>) => void;
+  onEditEntry: (id: string, update: EntryUpdate) => void;
   onBlurRationale: (id: string) => void;
   onAccessError: (failure: unknown) => void;
 }) {
   const { t } = useTranslation("audit-review");
+  const { t: tc } = useTranslation("controls-frameworks");
+  const applicability = entry.applicability ?? entry.control.applicability;
   const [showOlder, setShowOlder] = useState(entry.control.revision < latestControl.revision);
   const canChooseEarlier = latestControl.revision > 1;
 
@@ -169,6 +174,26 @@ function SelectedControlEditor({
             />
           </Actions>
         )
+      )}
+      {/* Applicability lives on the control: a change here revises the control when the statement is saved. */}
+      <Selector
+        label={tc("applicability")}
+        value={applicability}
+        options={APPLICABILITY_FILTER.map(({ value, label }) => ({ value, label }))}
+        isDisabled={disabled}
+        onChange={(value) => {
+          if (value !== null && isControlApplicability(value)) onEditEntry(entry.control.id, { applicability: value });
+        }}
+      />
+      {applicability === "excluded" && (
+        <TextArea
+          label={tc("applicabilityRationale")}
+          value={entry.applicabilityRationale ?? entry.control.applicabilityRationale ?? ""}
+          onChange={(value) => onEditEntry(entry.control.id, { applicabilityRationale: value })}
+          isDisabled={disabled}
+          rows={2}
+          status={fieldStatus(problem, `applicability:${entry.control.id}`)}
+        />
       )}
       <TextArea
         label={t("statementRationale")}
@@ -228,7 +253,7 @@ export default function StatementControlCatalog({
   onBulkPin: (controls: Control[]) => void;
   onRemove: (id: string) => void;
   onBulkRemove: (ids: string[]) => void;
-  onEditEntry: (id: string, update: Partial<Pick<DraftEntry, "rationale" | "implementationStatus">>) => void;
+  onEditEntry: (id: string, update: EntryUpdate) => void;
   onBlurRationale: (id: string) => void;
   onSelectEditing: (id: string | undefined) => void;
 }) {
@@ -247,7 +272,8 @@ export default function StatementControlCatalog({
   const visibleControls = useMemo(() => catalog.items.filter((control) => {
     const pinned = selected.get(control.id);
     const active = pinned?.control ?? control;
-    if (catalog.applicabilities.length > 0 && !catalog.applicabilities.includes(active.applicability)) return false;
+    if (catalog.applicabilities.length > 0
+      && !catalog.applicabilities.includes(pinned?.applicability ?? active.applicability)) return false;
     return matchesSearch(control, pinned, catalog.search.trim());
   }), [catalog.applicabilities, catalog.items, catalog.search, selected]);
 
@@ -267,7 +293,7 @@ export default function StatementControlCatalog({
       key: control.id,
       title: active.title,
       kind: revisionText,
-      result: <Text>{applicabilityLabels[active.applicability]}</Text>,
+      result: <Text>{applicabilityLabels[pinned?.applicability ?? active.applicability]}</Text>,
       date: showRevised ? <DateText value={active.revisedAt} /> : undefined,
     };
   }), [selected, showRevised, visibleControls]);
@@ -279,12 +305,12 @@ export default function StatementControlCatalog({
     onRemove: () => onRemove(control.id),
   })), [onRemove, selectedEntries]);
 
-  const selectedOptions = useMemo(() => selectedEntries.map(({ control, rationale, implementationStatus }) => ({
+  const selectedOptions = useMemo(() => selectedEntries.map(({ control, rationale, implementationStatus, applicability }) => ({
     value: control.id,
     label: control.title,
     description: [
-      auditText("revisionNumber", { revision: formatCount(control.revision) }),
-      applicabilityLabels[control.applicability],
+      control.revision > 1 ? auditText("revisionNumber", { revision: formatCount(control.revision) }) : null,
+      applicabilityLabels[applicability ?? control.applicability],
       implementationStatus ? implementationLabels[implementationStatus] : null,
       rationale.trim() ? auditText("rationaleAdded") : null,
     ].filter(Boolean).join(" · "),

@@ -424,6 +424,7 @@ function TemplateSummary({
                 key={field.id}
                 label={field.label}
                 labelTooltip={field.description}
+                isOptional
                 isDisabled={busy}
                 value={placeholderValues[field.tokens[0]!] ?? ""}
                 onChange={(value) => onPlaceholderChange(field.tokens, value)}

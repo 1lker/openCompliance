@@ -89,14 +89,6 @@ function RowStatus({ row }: { row: RequiredPolicy | undefined }) {
   return <LifecycleText kind="required_policy" state={row.status} detail={revision} />;
 }
 
-/**
- * A row no policy answers yet. Its action already says so ("Start from template", "Add control"), and the view's count
- * says how many are missing, so the row carries no "Missing" status of its own.
- */
-function isMissing(item: ListedRow): boolean {
-  return item.kind === "not_adopted" || item.row.status === "missing";
-}
-
 function rowTitleOf(item: ListedRow): string {
   return item.kind === "adopted" ? item.row.title : item.policy.title;
 }
@@ -252,7 +244,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
       return (
         <RowSummary
           title={title(item)}
-          status={isMissing(item) ? undefined : <RowStatus row={item.kind === "adopted" ? item.row : undefined} />}
+          status={<RowStatus row={item.kind === "adopted" ? item.row : undefined} />}
           meta={meta(item)}
           action={rowAction(item, templateId, { actionLabel, canAct, onAct, onAddStarter, onUseTemplate })}
           menu={menuOf(item, templateId)}
