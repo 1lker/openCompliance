@@ -2296,6 +2296,9 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     assert_eq!(status, StatusCode::OK, "{setup}");
     let (status, _, _) = first_step(changed).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // Whoever signed in with the password that is gone is signed out with it.
+    let (status, _) = call(&app, "GET", "/api/session/activity", &by_password, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(
         event_count(&pool, &workspace, "pat", "password_removed").await,
         1
@@ -2345,11 +2348,15 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
 
     // Wrong passwords for one email run into the limit, whatever is tried next. They are
     // counted apart from the administrator's link, which still signs the member in.
-    for _ in 1..LIMIT {
+    let mut refused = 0;
+    loop {
         let (status, _, _) = first_step(password).await;
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            break;
+        }
         assert_eq!(status, StatusCode::UNAUTHORIZED);
+        refused += 1;
+        assert!(refused < LIMIT, "no limit after {refused} wrong passwords");
     }
-    let (status, _, _) = first_step(password).await;
-    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
 }

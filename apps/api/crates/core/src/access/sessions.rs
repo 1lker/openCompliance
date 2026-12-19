@@ -348,6 +348,32 @@ pub async fn hold_membership(
     .map_err(errors::database_unavailable)
 }
 
+/// Whether the browser's session was opened by an administrator's link or a host-issued code,
+/// no longer than `minutes` ago: not by a password, an identity provider or SAML, and not inside
+/// another site's frame. A session's start never moves once it is opened.
+pub async fn opened_by_link_within(
+    connection: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    minutes: i32,
+) -> Result<bool, AppError> {
+    let Some(digest) = state.access.session_digest(headers) else {
+        return Ok(false);
+    };
+    sqlx::query_scalar::<_, bool>(
+        "SELECT authentication_method = 'preview' AND local_method IS NULL
+                AND embedded_origin IS NULL
+                AND started_at > statement_timestamp() - make_interval(mins => $2)
+         FROM sessions WHERE digest = $1",
+    )
+    .bind(digest.as_slice())
+    .bind(minutes)
+    .fetch_optional(connection)
+    .await
+    .map(|fresh| fresh.unwrap_or(false))
+    .map_err(errors::database_unavailable)
+}
+
 /// Ends every session of a member except the browser's own: after a password change, whoever
 /// else held a session signs in again.
 pub async fn end_other_sessions(

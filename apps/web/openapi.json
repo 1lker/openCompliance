@@ -1087,7 +1087,7 @@
             }
           },
           "409": {
-            "description": "`sign_in_method_unavailable`",
+            "description": "`sign_in_method_unavailable`, `member_email_missing` or `member_email_shared`, as when the password was started",
             "content": {
               "application/json": {
                 "schema": {
@@ -1135,7 +1135,7 @@
         "tags": [
           "password_sign_in"
         ],
-        "summary": "Removes the password, the authenticator app and the recovery codes. The member signs in by\nan administrator's link again until they set a new password.",
+        "summary": "Removes the password, the authenticator app and the recovery codes, and ends the member's\nother sessions. The member signs in by an administrator's link again until they set a new\npassword.",
         "operationId": "removePassword",
         "requestBody": {
           "content": {
@@ -1149,7 +1149,7 @@
         },
         "responses": {
           "204": {
-            "description": "The password, the authenticator app and the recovery codes are removed"
+            "description": "The password, the authenticator app and the recovery codes are removed, and the member's other sessions ended"
           },
           "400": {
             "description": "Invalid request",

@@ -186,8 +186,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Removes the password, the authenticator app and the recovery codes. The member signs in by
-         *     an administrator's link again until they set a new password.
+         * Removes the password, the authenticator app and the recovery codes, and ends the member's
+         *     other sessions. The member signs in by an administrator's link again until they set a new
+         *     password.
          */
         post: operations["removePassword"];
         delete?: never;
@@ -47385,7 +47386,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description `sign_in_method_unavailable` */
+            /** @description `sign_in_method_unavailable`, `member_email_missing` or `member_email_shared`, as when the password was started */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -47436,7 +47437,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The password, the authenticator app and the recovery codes are removed */
+            /** @description The password, the authenticator app and the recovery codes are removed, and the member's other sessions ended */
             204: {
                 headers: {
                     [name: string]: unknown;

@@ -96,7 +96,7 @@ pub(super) fn password_matches(password: &str, kept: &PasswordHash) -> bool {
 /// arrives as late as a wrong password's.
 pub(super) fn spend_a_check(password: &str) {
     let _ = argon2id(
-        password.as_bytes(),
+        as_typed(password).as_bytes(),
         &[0u8; SALT_LEN],
         MEMORY_KIB,
         PASSES,
