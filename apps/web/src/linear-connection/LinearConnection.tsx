@@ -515,6 +515,7 @@ export default function LinearConnection({ access }: {
     <ConnectorScreen
       provider="linear"
       health={disconnected ? "not_configured" : connection.health}
+      healthReason={!disconnected && connection.healthReason ? reasonText([connection.healthReason]) : undefined}
       actions={headerActions}
       notice={<LinearNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}

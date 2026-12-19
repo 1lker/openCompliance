@@ -31079,6 +31079,8 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
+            /** @description Why the latest run left the connection degraded or refused, when it recorded a reason. */
+            healthReason: components["schemas"]["ConnectorCoverageReason"] | null;
             latestRun: components["schemas"]["LinearRun"] | null;
             /**
              * Format: date-time
