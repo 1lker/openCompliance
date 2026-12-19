@@ -22,3 +22,28 @@ pub fn routes(registry: Registry) -> ApiRoutes {
         .merge(privacy::routes())
         .merge(retention_and_trust::routes())
 }
+
+pub fn workspace_export_routes() -> ApiRoutes {
+    use crate::workspace_export_jobs as jobs;
+    use open_compliance_core::route_guard::{
+        self, ADMINISTER,
+        Requirement::{DirectMembers, Platform},
+    };
+    ApiRoutes::new()
+        .route(
+            "/workspace-exports",
+            route_guard::post(DirectMembers(ADMINISTER), jobs::start),
+        )
+        .route(
+            "/workspace-exports/{job_id}",
+            route_guard::get(DirectMembers(ADMINISTER), jobs::status),
+        )
+        .route(
+            "/platform/v1/workspaces/{id}/exports",
+            route_guard::post(Platform("export_start"), jobs::platform_start),
+        )
+        .route(
+            "/platform/v1/workspaces/{id}/exports/{job_id}",
+            route_guard::get(Platform("export_status"), jobs::platform_status),
+        )
+}
