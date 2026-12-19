@@ -7075,6 +7075,112 @@
       ]
     },
     {
+      "rule": "doppler.member-mfa",
+      "source": {
+        "file": "docs/connectors/doppler-setup.md#doppler-setup",
+        "test": "doppler-member-mfa"
+      },
+      "review": "Doppler reports mfa_enabled and the sign-in method of every workplace member through the Audit token. Members who sign in with SAML SSO or Google or GitHub count as covered by that provider's second factor.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "doppler.service-account-tokens",
+      "source": {
+        "file": "docs/connectors/doppler-setup.md#doppler-setup",
+        "test": "doppler-service-account-tokens"
+      },
+      "review": "Checks that every live Doppler service account API token has an expiry and was used within the configured idle period.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.5.10"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.6.2"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "cloudflare-account-2fa-enforced",
       "source": {
         "file": "tests-cloudflare.json",

@@ -65,7 +65,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 253] {
+fn writers() -> [Writer; 255] {
     [
         Writer {
             name: "queue workspace recovery export",
@@ -87,6 +87,20 @@ fn writers() -> [Writer; 253] {
             path: "/api/connectors/clerk/schedule",
             body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"enabled":true,"intervalHours":24}),
             event: Some("clerk_schedule_configured"),
+        },
+        Writer {
+            name: "run Doppler checks",
+            method: Method::POST,
+            path: "/api/connectors/doppler/runs",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
+            event: Some("doppler_collected"),
+        },
+        Writer {
+            name: "schedule Doppler checks",
+            method: Method::POST,
+            path: "/api/connectors/doppler/schedule",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"enabled":true,"intervalHours":24}),
+            event: Some("doppler_schedule_configured"),
         },
         Writer {
             name: "kubernetes/runs",

@@ -508,6 +508,22 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/doppler.yaml",
+            &[(
+                "OPEN_COMPLIANCE_DOPPLER_AUDIT_TOKEN_FILE",
+                "doppler_audit_token",
+                "/run/secrets/doppler_audit_token",
+            )],
+        ),
+        (
+            "deploy/compose/doppler-service-account.yaml",
+            &[(
+                "OPEN_COMPLIANCE_DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE",
+                "doppler_service_account_token",
+                "/run/secrets/doppler_service_account_token",
+            )],
+        ),
+        (
             "deploy/compose/kubernetes.yaml",
             &[
                 (

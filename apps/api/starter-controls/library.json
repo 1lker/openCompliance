@@ -2373,6 +2373,7 @@
         "render-no-inactive-members@2",
         "render-postgres-credential-rotation@1",
         "anthropic.api-keys@1",
+        "doppler.service-account-tokens@1",
         "digitalocean-spaces-keys-rotated@1",
         "digitalocean-ssh-keys-approved-inventory@1",
         "mongodb-atlas-org-owners-bounded@1",
@@ -2875,6 +2876,7 @@
         "openai.project-keys@1",
         "slack.all-users-2fa-or-sso@1",
         "clerk.admin-mfa@1",
+        "doppler.member-mfa@1",
         "sentry.members-two-factor@1",
         "oci.user-mfa@1",
         "zendesk.team-members-two-factor@1",
@@ -2922,7 +2924,8 @@
         "aws-codebuild-no-plaintext-aws-credentials@1",
         "snowflake.users-mfa-or-sso@1",
         "tailscale.device-key-expiry-enabled@1",
-        "auth0.mfa-required@1"
+        "auth0.mfa-required@1",
+        "doppler.service-account-tokens@1"
       ],
       "mappings": [
         {
@@ -12480,6 +12483,7 @@
         "mongodb-atlas-service-account-secret-hygiene@1",
         "digitalocean-spaces-keys-least-privilege@1",
         "anthropic.api-keys@1",
+        "doppler.service-account-tokens@1",
         "digitalocean-spaces-keys-rotated@1",
         "digitalocean-ssh-keys-approved-inventory@1"
       ],
