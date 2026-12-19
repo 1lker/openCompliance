@@ -51,7 +51,7 @@ import { PageUnavailable } from "../routes/ViewUnavailable";
 const HOLDER_ROLES: readonly AssignmentRole[] = ["operator", "participant"];
 
 type Task =
-  | { kind: "peek"; responsibility: ProgramResponsibility; errorKey?: never }
+  | { kind: "peek"; responsibility: ProgramResponsibility; errorKey?: string }
   | { kind: "edit"; responsibility: ProgramResponsibility; errorKey?: string }
   | { kind: "clear"; responsibility: ProgramResponsibility; errorKey?: string }
   | {

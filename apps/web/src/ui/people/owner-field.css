@@ -47,13 +47,6 @@
   max-inline-size: 50%;
 }
 
-.oc-holder-facts {
-  flex-basis: 100%;
-  color: var(--color-text-gray);
-  font-size: var(--text-supporting-size);
-  line-height: var(--text-supporting-line-height);
-}
-
 .oc-owner-field:has([aria-expanded="true"]) {
   background: var(--oc-current-bg);
   color: var(--oc-current-ink);
@@ -76,6 +69,37 @@
 @media (width < 40rem) {
   [popover]:has(> .astryx-complex-selector-popup .oc-owner-search) {
     inline-size: calc(100vw - var(--spacing-8));
-    margin-block-start: var(--spacing-5);
   }
+}
+
+/* The touch targets already provide the space above the name. */
+.oc-register-table[data-oc-kind] tbody tr > td:has(.oc-holder-row) {
+  padding-block: 0;
+}
+
+.oc-holder-row .oc-owner-field-bounded {
+  padding-inline: var(--spacing-1);
+  margin-inline-start: 0;
+  max-inline-size: 100%;
+  border-radius: var(--radius-full);
+}
+
+.oc-holder-facts {
+  flex-basis: 100%;
+  margin-block-start: calc(-1 * var(--spacing-2));
+  padding-block-end: var(--spacing-2);
+  --color-text-secondary: var(--oc-gray-11);
+}
+
+.oc-owner-results .astryx-typeahead-option:has(.oc-current-owner) .oc-person-picker-option {
+  opacity: 1;
+}
+
+/* Leave the stacked row's supporting line visible under the open trigger. */
+td:has(.oc-holder-row) [popover]:has(> .astryx-complex-selector-popup .oc-owner-search) {
+  translate: 0 var(--spacing-5);
+}
+
+.oc-holder-name .oc-row-trigger {
+  padding-block: var(--spacing-2);
 }

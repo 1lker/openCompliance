@@ -3811,15 +3811,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "ids",
-            "in": "query",
-            "description": "Comma-separated member IDs, up to one directory page",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -53834,6 +53825,15 @@
             "name": "search",
             "in": "query",
             "description": "Text the display name or contact email contains, ignoring case; at most 254 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "Comma-separated member IDs, up to one directory page",
             "required": false,
             "schema": {
               "type": "string"

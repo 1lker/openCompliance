@@ -497,6 +497,11 @@
   }
 }
 
-body:has(dialog[open] .oc-dialog-form, [role="alertdialog"][open]) .oc-panel .astryx-layout-footer {
+dialog.astryx-dialog .astryx-layout-footer {
+  border-block-start: 0;
+}
+
+body:has(dialog.astryx-dialog[open], dialog[role="alertdialog"][open]) .oc-panel .astryx-layout-footer {
   filter: grayscale(1);
+  opacity: 50%;
 }

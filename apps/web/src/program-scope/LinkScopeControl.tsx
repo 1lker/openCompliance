@@ -46,7 +46,7 @@ export default function LinkScopeControl({ access, entry, busy, error, onAccessE
       />
       <Text color="secondary">
         <Trans ns="workspace-admin" i18nKey="scope.link.risks" components={{
-          risks: <TextLink type="inherit" href={workspaceHref("risk-register")} />,
+          risks: <TextLink type="inherit" href={workspaceHref("risk-register")}>{null}</TextLink>,
         }} />
       </Text>
     </FormDrawer>

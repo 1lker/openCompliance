@@ -488,7 +488,9 @@ export function PersonPicker(props: PersonPickerProps) {
                 )}
               </>
             );
-            return results ? (menuOpen && createPortal(content, results)) : content;
+            // Keep the options mounted through pointer-up. A press in this surface dismisses
+            // the typeahead layer before its option receives the click.
+            return results ? createPortal(content, results) : content;
           },
         }}
         renderItem={(item) => {

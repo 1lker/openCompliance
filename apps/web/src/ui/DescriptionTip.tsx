@@ -1,8 +1,9 @@
 import "./ui.css";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { useTooltip } from "@astryxdesign/core/Tooltip";
 import { IconButton } from "@astryxdesign/core/IconButton";
+import { Icon } from "@astryxdesign/core/Icon";
 import { InfoTip } from "@astryxdesign/core/InfoTip";
-import { isValidElement, type ReactNode } from "react";
+import { useState, isValidElement, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -26,13 +27,7 @@ export function DescriptionTip({ title, description, inline = false, opensBelow 
   opensBelow?: boolean;
 }) {
   const { t } = useTranslation("shell-home");
-  if (opensBelow) {
-    return (
-      <Tooltip content={description} placement="below" touchTrigger="tap">
-        <IconButton icon="info" label={t("descriptionTip.about", { title })} variant="ghost" size="sm" />
-      </Tooltip>
-    );
-  }
+  if (opensBelow) return <BelowTip label={t("descriptionTip.about", { title })} description={description} />;
   const tip = <InfoTip content={description} label={t("descriptionTip.about", { title })} size="sm" />;
   return inline ? <>{"\u00a0"}<span className="oc-inline-description-tip">{tip}</span></> : tip;
 }
@@ -40,4 +35,28 @@ export function DescriptionTip({ title, description, inline = false, opensBelow 
 /** A description that is not plain help, drawn as before; plain help returns nothing here (it is the title's tip). */
 export function visibleDescription(description: ReactNode): ReactNode {
   return isValidElement(description) || (description && !isTipDescription(description)) ? description : null;
+}
+
+function BelowTip({ label, description }: { label: string; description: string | number }) {
+  const [pinned, setPinned] = useState(false);
+  const tip = useTooltip({ placement: "below", onHide: () => setPinned(false) });
+  return (
+    <>
+      <IconButton
+        ref={tip.ref}
+        icon={<Icon icon="info" size="sm" />}
+        label={label}
+        aria-describedby={tip.describedBy}
+        aria-expanded={pinned}
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          if (pinned) tip.hide();
+          else tip.show();
+          setPinned(!pinned);
+        }}
+      />
+      {tip.renderTooltip(description)}
+    </>
+  );
 }
