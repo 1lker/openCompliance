@@ -18,7 +18,7 @@ import { TITLE_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useServerError } from "../ui/feedback";
-import { Actions, ContentStack, EmptyState, MachineText, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, MachineText, Rows, TightStack } from "../ui/layout";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { firstProblem } from "./formProblems";
@@ -72,11 +72,11 @@ function ExistingEvidence({ access, request, selected, onSelect, onScopeError }:
           ))}
         </Rows>
       ) : catalogue.page && (
-        <EmptyState variant="first-use" placement="region">
+        <Text as="p" color="secondary">
           {cursor !== null
             ? t("noEvidenceForThisRevisionOnThisPage")
             : t("noEvidenceIsRecordedOnThisControlYet")}
-        </EmptyState>
+        </Text>
       )}
       <ScopePageActions label={t("existingEvidence")} status={catalogue.status} hasOlder={cursor !== null}
         load={() => void catalogue.load(cursor)} />

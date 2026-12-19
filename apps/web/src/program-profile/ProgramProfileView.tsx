@@ -138,7 +138,7 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [active, setActive] = useState(() => stepIndex(profile));
   const [answers, setAnswers] = useState<ProgramAnswers>(profile?.answers ?? EMPTY_ANSWERS);
-  const [chosen, setChosen] = useState<string[] | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
   const [pending, setPending] = useState<PackSummary[]>([]);
   const [completed, setCompleted] = useState<PackSummary[]>([]);
   const [failure, setFailure] = useState<string | undefined>(
@@ -164,7 +164,6 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   const suggestedKeys = new Set(suggestions.map((entry) => entry.framework));
   const inactive = (packs ?? []).filter((pack) => !pack.active);
   const activeNames = (packs ?? []).filter((pack) => pack.active).map((pack) => pack.name);
-  const selected = chosen ?? inactive.filter((pack) => pack.origin === "shipped" && suggestedKeys.has(pack.framework)).map(packKey);
   const selectedPacks = inactive.filter((pack) => selected.includes(packKey(pack)));
   const names = (items: PackSummary[]) => new Intl.ListFormat(i18n.language).format(items.map(packListName));
 
@@ -219,7 +218,7 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
     try {
       const activated = await activate.mutateAsync(withRequestTimeout(new AbortController().signal));
       setPending([]);
-      setChosen([]);
+      setSelected([]);
       const count = completed.length + activated.length;
       toast.done(count === 1 && activated[0] ? translate("programProfileView.activated", { name: activated[0].name })
         : translate("programProfileView.activatedCount", { count, value: inlineCount(count) }));
@@ -296,7 +295,7 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
         {activeNames.length > 0 && (
           <Text color="secondary">{t("programProfileView.alreadyActive", { names: activeNames.join(", ") })}</Text>
         )}
-        <CheckboxList label={t("programProfileView.frameworksToActivate")} isDisabled={busy} value={selected} onChange={setChosen}>
+        <CheckboxList label={t("programProfileView.frameworksToActivate")} isDisabled={busy} value={selected} onChange={setSelected}>
           {[...inactive].sort((a, b) => Number(suggestedKeys.has(b.framework)) - Number(suggestedKeys.has(a.framework)))
             .map((pack) => {
               const reason = pack.origin === "shipped" ? suggestions.find((entry) => entry.framework === pack.framework)?.reason : undefined;
