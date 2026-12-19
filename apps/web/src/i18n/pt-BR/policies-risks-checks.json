@@ -1083,7 +1083,7 @@
     "noOtherMatches": "Faça outra busca ou carregue mais pessoas.",
     "noOtherPeople": "Nenhuma outra pessoa ativa no diretório",
     "reasonPlaceholder": "A função mudou.",
-    "confirmAgreement": "{{statement}} Ao enviar, você confirma ciência da revisão {{revision}}.",
+    "confirmAgreement": "{{statement}} Ao enviar, sua confirmação de leitura da revisão {{revision}} será registrada.",
     "agreementStatement": "Li e compreendi esta política.",
     "assignmentUnavailable": "Esta atribuição está indisponível.",
     "revisionAcknowledged": "Ciência da revisão da política registrada.",

@@ -1047,7 +1047,7 @@
     "noOtherMatches": "Suchen Sie erneut oder laden Sie weitere Personen.",
     "noOtherPeople": "Keine weiteren aktiven Personen im Verzeichnis",
     "reasonPlaceholder": "Die Rolle hat sich geändert.",
-    "confirmAgreement": "{{statement}} Mit dem Absenden bestätigen Sie Version {{revision}}.",
+    "confirmAgreement": "{{statement}} Beim Absenden wird Ihre Bestätigung für Version {{revision}} gespeichert.",
     "agreementStatement": "Ich habe diese Richtlinie gelesen und verstanden.",
     "assignmentUnavailable": "Diese Zuweisung ist nicht verfügbar.",
     "revisionAcknowledged": "Richtlinienversion bestätigt.",
