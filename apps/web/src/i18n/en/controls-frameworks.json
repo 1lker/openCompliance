@@ -1686,6 +1686,7 @@
   "undecidedRosterDifference": "undecided roster difference",
   "testSettingNotSet": "test setting not set",
   "overlappingTestSettings": "overlapping test settings",
+  "noPeopleRoster": "no people roster from an HR system",
   "selfReported": "Self-reported",
   "subject": "Subject",
   "selfReportedThroughTheAPIToken": "Self-reported through the API token",
