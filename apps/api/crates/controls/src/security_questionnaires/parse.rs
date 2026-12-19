@@ -152,7 +152,11 @@ fn header_names(cell: &str, words: &[String], alone: bool) -> bool {
             } else {
                 CASELESS_HEADER_CHARS_MAX
             };
-            cell.chars().count() <= most && cell.contains(word.as_str())
+            cell.chars()
+                .filter(|character| character.is_alphanumeric())
+                .count()
+                <= most
+                && cell.contains(word.as_str())
         }
     })
 }
@@ -265,24 +269,50 @@ pub fn visitor(bytes: Vec<u8>, csv: bool) -> Option<Vec<ParsedQuestion>> {
 }
 
 /// Reads every sheet's questions as the sheet is read, so only one sheet's cells are held at a
-/// time; a visitor's file is refused as soon as its sheets hold more questions than it may send.
+/// time. A visitor's file is refused as soon as the sheets it would be read from hold more questions
+/// than it may send: the sheets with a question header, or when none has one, the plain lists.
 fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, ParseFailure> {
     let mut sheets = Vec::new();
-    let mut held = 0;
+    let (mut headed, mut any_headed, mut listed, mut lists_over) = (0, false, 0, false);
     each_sheet(bytes, visitor, |name, rows| {
         let Some(rows) = rows else {
             sheets.push((name.to_owned(), None, Ok(Vec::new())));
             return Ok(());
         };
         let layout = layout(rows);
-        let found = questions(rows, layout);
-        held += found.as_ref().map_or(0, Vec::len);
-        if visitor && held > VISITOR_QUESTIONS_MAX {
-            return Err(ParseFailure::Unreadable);
+        let has_header = layout.header_row.is_some() && layout.question_column.is_some();
+        let mut found = questions(rows, layout);
+        let count = found.as_ref().map_or(0, Vec::len);
+        if has_header {
+            headed += count;
+            if visitor && headed > VISITOR_QUESTIONS_MAX {
+                return Err(ParseFailure::Unreadable);
+            }
+            any_headed = true;
+            // Plain lists are not read once a sheet has a question header.
+            for (_, held_layout, held) in &mut sheets {
+                if held_layout.is_some_and(|held: Layout| held.header_row.is_none()) {
+                    *held = Ok(Vec::new());
+                }
+            }
+        } else if any_headed || lists_over {
+            found = Ok(Vec::new());
+        } else {
+            listed += count;
+            if visitor && listed > VISITOR_QUESTIONS_MAX {
+                lists_over = true;
+                found = Ok(Vec::new());
+                for (_, _, held) in &mut sheets {
+                    *held = Ok(Vec::new());
+                }
+            }
         }
         sheets.push((name.to_owned(), Some(layout), found));
         Ok(())
     })?;
+    if lists_over && !any_headed {
+        return Err(ParseFailure::Unreadable);
+    }
     let layouts: Vec<Option<Layout>> = sheets.iter().map(|(_, layout, _)| *layout).collect();
     let mut read = Vec::new();
     for ((name, _, found), chosen) in sheets.into_iter().zip(read_by_default(&layouts)) {
@@ -600,6 +630,11 @@ mod tests {
         assert_eq!(
             parse(japanese.into()).unwrap()[0].section.as_deref(),
             Some("アクセス")
+        );
+        let korean = "질문 내용\n접근 통제를 하십니까?\n";
+        assert_eq!(
+            parse(korean.into()).unwrap()[0].question,
+            "접근 통제를 하십니까?"
         );
         // An instruction line is not a header in a script without spaces either.
         let chinese = "请回答以下所有问题,\n类别,问题\n访问,是否使用多因素认证？\n";
