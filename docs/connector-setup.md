@@ -3043,7 +3043,7 @@ The **Connect CrowdStrike Falcon** form asks for **API address**, **Client ID** 
 
 1. **API address:** the API host of your Falcon cloud: `https://api.crowdstrike.com` (US-1), `https://api.us-2.crowdstrike.com` (US-2), `https://api.eu-1.crowdstrike.com` (EU-1) or `https://api.laggar.gcw.crowdstrike.com` (US-GOV-1).
 2. In the Falcon console, go to **Support and resources** > **API clients and keys** > **Create API client**.
-3. Name it `open-compliance-read-only` and tick only the **Read** scopes in [Create the API client](#create-the-api-client). Never tick a **Write** scope.
+3. Name it `open-compliance-read-only` and tick only the **Read** scopes in [Create the API client](#create-the-api-client). Never tick a **Write** scope. Choose **Create**.
 4. Copy the **Client ID** and **Secret** (shown once).
 5. In Open Compliance, open **Connectors** > **CrowdStrike Falcon**, choose **Connect CrowdStrike Falcon**, fill the values and choose **Save and connect**.
 
@@ -3051,7 +3051,7 @@ Connected looks like this: the **CrowdStrike Falcon** row on **Connectors** read
 
 ### Create the API client
 
-1. In the CrowdStrike Falcon console, go to **Support and resources** > **API Clients & Keys** and choose **Create API client**.
+1. In the CrowdStrike Falcon console, go to **Support and resources** > **API Clients and Keys** and choose **Create API client**.
 2. Give the client a name such as `open-compliance-read-only` and grant only the following read scopes:
 
    | Scope | Required by | What it lets the connector read |
@@ -3064,7 +3064,7 @@ Connected looks like this: the **CrowdStrike Falcon** row on **Connectors** read
    | `Vulnerabilities: READ` | Spotlight scanner active | Queries Falcon Spotlight active (`open`, `reopen`) vulnerabilities and a bounded single-page newest-first `closed` probe (`limit=100`, `sort=updated_timestamp.desc`) with only the `host_info` facet (`GET /spotlight/combined/vulnerabilities/v1`; never sends `facet=cve` or queries `status:'expired'`), storing a compact per-host summary. |
 
    Never grant any `WRITE` scope (such as `Hosts: WRITE`, `Alerts: WRITE`, `Sensor update policies: WRITE`, or `Real time response`). Maintenance token endpoints (`/policy/combined/reveal-uninstall-token/v1`) are never called.
-3. Copy the **Client ID**, the **Secret** (shown once), and the **Base URL** for your Falcon cloud.
+3. Choose **Create**. Copy the **Client ID**, the **Secret** (shown once), and the **Base URL** for your Falcon cloud.
 
 Each run exchanges the client ID and client secret for a short-lived OAuth2 bearer token (30-minute token lifetime). Tokens stay in memory for that run only. Neither the client secret nor the bearer token is stored in PostgreSQL, written to logs, returned in HTTP responses, or recorded in receipts or checks.
 
