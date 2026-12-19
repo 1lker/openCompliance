@@ -183,7 +183,7 @@ pub(super) fn load(directory: &Path, limits: &DocumentLimits) -> io::Result<Pack
             || !relative_source(&entry.source)
             || entry.title.trim() != entry.title
             || entry.title.is_empty()
-            || entry.title.chars().count() > 160
+            || entry.title.chars().count() > open_compliance_core::limits::TITLE_MAX
             || entry
                 .title
                 .chars()

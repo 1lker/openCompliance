@@ -12,6 +12,9 @@ pub const DRAFT_OUTPUT_CHARS: usize = 16_000;
 pub const DRAFT_SCOPE_ENTRIES: i64 = 16;
 pub const DRAFT_MATCHES_PER_COLLECTION: i64 = 3;
 
+/// Records in one page of a workspace list (cursor paged, newest or first by the list's order).
+pub const PAGE_SIZE: usize = 30;
+
 /// Longest identifier accepted by [`crate::valid_id`] (workspace, member, or request ID), in bytes.
 pub const ID_MAX: usize = 64;
 /// Longest short record title or display name, in characters.

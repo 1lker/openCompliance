@@ -62,8 +62,7 @@ use crate::{
 pub const BODY_MAX: usize = 4000;
 /// Most members one comment may mention.
 pub const MENTIONS_MAX: usize = 10;
-/// Comments in one page, newest first.
-const PAGE_SIZE: usize = 30;
+use open_compliance_core::limits::PAGE_SIZE;
 /// Characters of a comment My work shows as what is asked.
 const EXCERPT_CHARS: i32 = 140;
 

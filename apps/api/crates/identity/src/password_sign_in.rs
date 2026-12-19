@@ -1431,7 +1431,10 @@ pub async fn sign_in(
     attempt.admit_source()?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let email = input.email.trim().to_lowercase();
-    if email.is_empty() || email.len() > 254 || input.password.len() > PASSWORD_MAX_BYTES {
+    if email.is_empty()
+        || email.len() > open_compliance_core::limits::EMAIL_MAX
+        || input.password.len() > PASSWORD_MAX_BYTES
+    {
         return Err(errors::invalid());
     }
     let counted = password_count(&email);

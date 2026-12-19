@@ -252,7 +252,7 @@ pub(crate) fn valid_email(value: &str) -> bool {
         && !domain.is_empty()
         && !domain.contains('@')
         && domain.contains('.')
-        && value.len() <= 254
+        && value.len() <= open_compliance_core::limits::EMAIL_MAX
         && value.bytes().all(|byte| {
             byte.is_ascii_graphic()
                 && !matches!(byte, b':' | b' ' | b'"' | b'\\' | b',' | b'(' | b')')

@@ -18,7 +18,7 @@ use crate::{
     github_approval::{Outcome, RULE_VERSION},
 };
 
-const PAGE_SIZE: usize = 30;
+use open_compliance_core::limits::PAGE_SIZE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Scope {

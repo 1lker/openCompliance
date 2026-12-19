@@ -298,7 +298,7 @@ pub struct Account {
 }
 impl Account {
     fn valid(&self) -> bool {
-        self.email.len() <= 254
+        self.email.len() <= open_compliance_core::limits::EMAIL_MAX
             && self
                 .email
                 .split_once('@')

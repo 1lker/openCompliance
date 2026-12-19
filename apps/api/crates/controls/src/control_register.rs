@@ -24,10 +24,9 @@ use crate::{
 };
 
 pub use crate::errors::{invalid, not_found};
-pub use crate::limits::{BODY_LIMIT, EXTERNAL_CODE_MAX, TEXT_MAX, TITLE_MAX};
+pub use crate::limits::{BODY_LIMIT, EXTERNAL_CODE_MAX, PAGE_SIZE, TEXT_MAX, TITLE_MAX};
 pub use crate::validation::{positive_id, text};
 
-pub const PAGE_SIZE: usize = 30;
 /// Members who may own a control: those who may change it, as the revision route admits them. An
 /// owner who no longer may leaves the control without an owner.
 pub const CONTROL_OWNERS: Admits = OWN_CONTROLS;

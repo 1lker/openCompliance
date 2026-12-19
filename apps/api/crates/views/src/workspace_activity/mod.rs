@@ -37,7 +37,7 @@ pub use filters::{
 };
 pub use labels::{EVENT_LABELS, VIEWED_EVENT_KINDS, event_label, is_known_kind};
 
-const PAGE_SIZE: usize = 30;
+use open_compliance_core::limits::PAGE_SIZE;
 const EXPORT_BATCH_SIZE: i64 = 1000;
 
 #[derive(FromRow, Serialize, ToSchema)]

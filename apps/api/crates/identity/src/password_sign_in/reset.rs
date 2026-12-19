@@ -73,7 +73,7 @@ pub async fn request(
     state.access.require_origin(&headers)?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let email = input.email.trim().to_lowercase();
-    if email.is_empty() || email.len() > 254 {
+    if email.is_empty() || email.len() > open_compliance_core::limits::EMAIL_MAX {
         return Err(errors::invalid());
     }
     // Counted before anything is read or awaited, for every email alike.
