@@ -1391,7 +1391,7 @@ export default function PolicyAcknowledgements({
             <ItemLines
               lead={(
                 <InlineRow>
-                  <Person inline person={{ id: recipient.memberId ?? recipient.personId, displayName: recipient.displayName }}
+                  <Person inline hideAvatar={narrow} person={{ id: recipient.memberId ?? recipient.personId, displayName: recipient.displayName }}
                     nameContent={recipient.email ? (
                       <>{recipient.displayName}<DescriptionTip inline title={recipient.displayName} description={recipient.email} /></>
                     ) : undefined} />
