@@ -7,7 +7,7 @@ import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
 import { useActionToast } from "../feedback";
 import { Person, personName, type PersonRecord } from "../Person";
-import { PersonPicker } from "../pickers/PersonPicker";
+import { PersonPicker, type ReadRoleLabels } from "../pickers/PersonPicker";
 import "./owner-field.css";
 
 /**
@@ -32,6 +32,8 @@ export type OwnerFieldProps = {
   role?: AssignmentRole;
   /** The roles an owner may hold, when more than one may: it replaces `role`. */
   roles?: readonly AssignmentRole[];
+  readRoleLabels?: ReadRoleLabels;
+  fitCell?: boolean;
   /** What the field names: `Owner` unless the record calls it something else, such as `Holder`. */
   label?: string;
   /** Localized sentences for records that use a role-specific label. */
@@ -66,6 +68,8 @@ export function OwnerField({
   onReload,
   role = "operator",
   roles,
+  readRoleLabels,
+  fitCell,
   label: fieldLabel,
   messages,
   emptyLabel: empty,
@@ -127,7 +131,7 @@ export function OwnerField({
       isLoading={busy}
       isDisabled={busy}
       triggerLabel={<Person person={owner} operator={operator} size={size} emptyLabel={emptyLabel} inline />}
-      controlClassName="oc-owner-field"
+      controlClassName={fitCell ? "oc-owner-field oc-owner-field-bounded" : "oc-owner-field"}
     >
       {(_value, _commit, close) => (
         <div
@@ -139,6 +143,7 @@ export function OwnerField({
           }}
         >
           <PersonPicker
+            readRoleLabels={readRoleLabels}
             access={access}
             {...(roles ? { roles } : { role })}
             label={label}

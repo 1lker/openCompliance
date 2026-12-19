@@ -16,7 +16,7 @@ import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { endMembershipLabel, memberState, newLinkLabel, signInSummary, unusedLinkLabel } from "./signInLinkText";
-import { memberRoles, memberStandings, presetLabels, type MemberRow, type MemberStanding, type MemberStandingTotals, type SignInMethod } from "./transport";
+import { memberRoleLabel, memberStandings, type MemberRow, type MemberStanding, type MemberStandingTotals, type SignInMethod } from "./transport";
 
 export type MemberAction = "role" | "presets" | "code" | "deactivate";
 
@@ -106,7 +106,7 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
       showId={showId}
       lines={(
         <ItemLines>
-          <Text type="supporting">{narrowRole(member)}</Text>
+          <Text type="supporting">{memberRoleLabel(member)}</Text>
           {isNarrow && (
             <MemberStatus
               member={member}
@@ -121,12 +121,6 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
       )}
     />
   );
-}
-
-/** The role under the name: an operator's presets name what they do. */
-function narrowRole(member: MemberRow) {
-  if (!member.role) return translate("members.noRole");
-  return member.role === "operator" && member.presets?.length ? presetLabels(member.presets, member.customRoleName) : memberRoles[member.role];
 }
 
 /** Invited until the first sign-in, then active; an ended membership is a plain word. */
