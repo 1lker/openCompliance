@@ -64,7 +64,9 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Require an approving review from someone other than the author before merging, and ask for a new review after pushing more changes. When evidence is insufficient, give the GitHub App read access to pull requests and run the check again.",
         versions: &[RuleVersion {
             version: github::RULE.version,
-            why_it_matters: Some("A final review can catch risky changes added after an earlier approval."),
+            why_it_matters: Some(
+                "A final review can catch risky changes added after an earlier approval.",
+            ),
             checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged.",
             passes_when: "The latest decision of an independent reviewer approves the final pull request head before the merge.",
             fails_when: "The pull request was merged without an independent approval of its final head, or the reviewer later requested changes.",

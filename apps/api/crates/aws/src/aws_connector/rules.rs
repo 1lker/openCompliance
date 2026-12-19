@@ -1308,7 +1308,9 @@ pub const CATALOG_S3_PUBLIC_ACCESS: CatalogRule = catalog(
     "Turn on all four Block Public Access settings for the account in the S3 console.",
     &[RuleVersion {
         version: "aws-s3-account-public-access-block@1",
-        why_it_matters: Some("Account-wide safeguards help prevent a mistaken permission from exposing stored files to everyone."),
+        why_it_matters: Some(
+            "Account-wide safeguards help prevent a mistaken permission from exposing stored files to everyone.",
+        ),
         checks: "The four account-level S3 Block Public Access settings, as S3 Control reports them for the account.",
         passes_when: "Block public ACLs, ignore public ACLs, block public policies and restrict public buckets are all on.",
         fails_when: "Any of the four settings is off, or the account has no Block Public Access configuration.",
@@ -1336,7 +1338,9 @@ pub const CATALOG_ROOT_MFA: CatalogRule = catalog(
     "Turn on MFA for the root user, or remove root credentials from member accounts with centralized root access.",
     &[RuleVersion {
         version: "aws-root-mfa@1",
-        why_it_matters: Some("A stolen password alone should not give someone full control of the account."),
+        why_it_matters: Some(
+            "A stolen password alone should not give someone full control of the account.",
+        ),
         checks: "The root user row of the IAM credential report, cross-checked with the account summary.",
         passes_when: "The root user has MFA active, or has no password and no active access key.",
         fails_when: "The root user has a password or an active access key without MFA.",
@@ -1350,7 +1354,9 @@ pub const CATALOG_ROOT_ACCESS_KEYS: CatalogRule = catalog(
     "Delete the root user's access keys and use IAM roles instead.",
     &[RuleVersion {
         version: "aws-root-no-access-keys@1",
-        why_it_matters: Some("A leaked root key can give someone unrestricted access to the account."),
+        why_it_matters: Some(
+            "A leaked root key can give someone unrestricted access to the account.",
+        ),
         checks: "The root user's access keys in the IAM credential report, cross-checked with the account summary.",
         passes_when: "Neither root access key is active.",
         fails_when: "A root access key is active.",
@@ -1364,7 +1370,9 @@ pub const CATALOG_PASSWORD_POLICY: CatalogRule = catalog(
     "Set an account password policy that meets your authentication standard, or move people to federated sign-in.",
     &[RuleVersion {
         version: "aws-iam-password-policy@1",
-        why_it_matters: Some("Weak or reused passwords make it easier to break into user accounts."),
+        why_it_matters: Some(
+            "Weak or reused passwords make it easier to break into user accounts.",
+        ),
         checks: "The IAM account password policy against the configured standard: all four character classes, a minimum length, reuse prevention and a maximum age.",
         passes_when: "A policy exists, requires all four character classes, and meets the minimum length, reuse prevention and maximum age of the standard.",
         fails_when: "No policy exists, a value is below the standard, or reuse prevention or a maximum age is not set.",
@@ -1392,7 +1400,9 @@ pub const CATALOG_EBS_ENCRYPTION: CatalogRule = catalog(
     "Turn on EBS encryption by default in each selected Region.",
     &[RuleVersion {
         version: "aws-ec2-ebs-default-encryption@1",
-        why_it_matters: Some("A new disk can store sensitive data unencrypted if its creator forgets to turn on encryption."),
+        why_it_matters: Some(
+            "A new disk can store sensitive data unencrypted if its creator forgets to turn on encryption.",
+        ),
         checks: "The account's EBS encryption by default setting in each selected Region.",
         passes_when: "EBS encryption by default is on in every selected Region.",
         fails_when: "It is off in a selected Region.",
@@ -1406,7 +1416,9 @@ pub const CATALOG_ACCESS_ANALYZER: CatalogRule = catalog(
     "Create an account or organization analyzer in every selected Region.",
     &[RuleVersion {
         version: "aws-access-analyzer-enabled@1",
-        why_it_matters: Some("An accidental grant to someone outside the account can go unnoticed."),
+        why_it_matters: Some(
+            "An accidental grant to someone outside the account can go unnoticed.",
+        ),
         checks: "The external access analyzers (account or organization) of IAM Access Analyzer in each selected Region.",
         passes_when: "Every selected Region has an active external access analyzer.",
         fails_when: "A selected Region has no external access analyzer, or only disabled or failed ones. In a member account an organization analyzer elsewhere cannot be seen, so name that account to the reviewer.",
@@ -1420,7 +1432,9 @@ pub const CATALOG_CONFIG_RECORDER: CatalogRule = catalog(
     "Turn on AWS Config with a recorder that records all supported resources and a delivery channel in every selected Region.",
     &[RuleVersion {
         version: "aws-config-recorder-enabled@1",
-        why_it_matters: Some("Without a history of settings, it can be hard to trace when a resource became exposed."),
+        why_it_matters: Some(
+            "Without a history of settings, it can be hard to trace when a resource became exposed.",
+        ),
         checks: "The AWS Config recorder of each selected Region: whether it is recording, its last status, whether it records all supported resource types, its role and its delivery channel.",
         passes_when: "Every selected Region has a recorder that is recording all supported resource types with a successful last status, a delivery channel, and the AWS Config service-linked role.",
         fails_when: "A selected Region has no recorder, it is not recording, its last status is a failure, it has no delivery channel, or it uses another role.",
@@ -1434,7 +1448,9 @@ pub const CATALOG_SECURITY_HUB: CatalogRule = catalog(
     "Enable Security Hub CSPM and a standard such as AWS Foundational Security Best Practices in every selected Region.",
     &[RuleVersion {
         version: "aws-securityhub-enabled@1",
-        why_it_matters: Some("Security warnings can go unseen when a region is missing from the central view."),
+        why_it_matters: Some(
+            "Security warnings can go unseen when a region is missing from the central view.",
+        ),
         checks: "Whether Security Hub CSPM is enabled in each selected Region and whether a security standard is ready.",
         passes_when: "Every selected Region has Security Hub CSPM enabled with at least one ready standard.",
         fails_when: "Never: Security Hub is a paid service the team may not use.",
@@ -1453,7 +1469,9 @@ pub const CATALOG_CONSOLE_USERS_MFA: CatalogRule = catalog(
     "Assign an MFA device to each IAM user who signs in to the console, or move people to IAM Identity Center and remove IAM user passwords.",
     &[RuleVersion {
         version: "aws-iam-console-users-mfa@1",
-        why_it_matters: Some("A second sign-in step helps keep someone with a stolen password out of the console."),
+        why_it_matters: Some(
+            "A second sign-in step helps keep someone with a stolen password out of the console.",
+        ),
         checks: "The password and MFA columns of every IAM user's row in the credential report, root left out.",
         passes_when: "Every IAM user with a console password has MFA active, or no IAM user has a console password.",
         fails_when: "An IAM user has a console password and no active MFA device; the result names each one.",
@@ -1467,7 +1485,9 @@ pub const CATALOG_ADMIN_USERS_MFA: CatalogRule = catalog(
     "Require MFA for every administrator, or replace administrator IAM users with IAM Identity Center permission sets.",
     &[RuleVersion {
         version: "aws-iam-admin-users-mfa@1",
-        why_it_matters: Some("A stolen password alone should not let someone sign in as an administrator."),
+        why_it_matters: Some(
+            "A stolen password alone should not let someone sign in as an administrator.",
+        ),
         checks: "Which IAM users hold AdministratorAccess or a policy allowing every action on every resource, attached or inline, directly or through a group, and whether the credential report shows MFA active for each.",
         passes_when: "Every administrator user has MFA active, or no IAM user holds administrator rights.",
         fails_when: "An administrator user has no active MFA device; the result names the user and the policy that makes them an administrator.",
@@ -1481,7 +1501,9 @@ pub const CATALOG_FULL_ADMIN_POLICIES: CatalogRule = catalog(
     "Replace full-administrator custom policies with policies scoped to what each principal needs, and keep administrator access in a few named roles.",
     &[RuleVersion {
         version: "aws-iam-no-full-admin-custom-policies@1",
-        why_it_matters: Some("One overly broad policy can let an attacker take over the entire account."),
+        why_it_matters: Some(
+            "One overly broad policy can let an attacker take over the entire account.",
+        ),
         checks: "The default version of every attached customer managed policy and every inline policy of an IAM user, group or role, for a statement that allows every action on every resource. AWS managed AdministratorAccess is not counted here.",
         passes_when: "No such policy has a statement with Effect Allow, Action * and Resource *.",
         fails_when: "A policy has such a statement; the result names the policy, the statement and who uses it.",
@@ -1495,7 +1517,9 @@ pub const CATALOG_ADMIN_PORTS: CatalogRule = catalog(
     "Remove the open rule, and reach instances through Systems Manager Session Manager, a VPN or a narrow source range.",
     &[RuleVersion {
         version: "aws-ec2-no-admin-ports-open@1",
-        why_it_matters: Some("Exposed remote login ports let anyone on the internet try to sign in to a server."),
+        why_it_matters: Some(
+            "Exposed remote login ports let anyone on the internet try to sign in to a server.",
+        ),
         checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the remote administration ports 22 and 3389 over TCP, UDP or every protocol, including port ranges that contain them, and the network interfaces that use each group it finds.",
         passes_when: "No security group rule allows port 22 or 3389 from the whole internet in any selected Region.",
         fails_when: "Such a rule exists; the result names the security group, the rule, the ports and the network interfaces that use the group.",
@@ -1509,7 +1533,9 @@ pub const CATALOG_HIGH_RISK_PORTS: CatalogRule = catalog(
     "Restrict the rule's source range or remove the rule.",
     &[RuleVersion {
         version: "aws-ec2-no-high-risk-ports-open@1",
-        why_it_matters: Some("Open service ports can expose internal databases and other services to strangers."),
+        why_it_matters: Some(
+            "Open service ports can expose internal databases and other services to strangers.",
+        ),
         checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the high-risk ports of Security Hub CSPM EC2.19: 20, 21, 22, 23, 25, 110, 135, 143, 445, 1433, 1434, 3000, 3306, 3389, 4333, 5000, 5432, 5500, 5601, 8080, 8088, 8888, 9200 and 9300, over TCP, UDP or every protocol.",
         passes_when: "No security group rule allows one of these ports from the whole internet in any selected Region.",
         fails_when: "Such a rule exists; the result names the security group, the rule and the ports.",
@@ -1551,7 +1577,9 @@ pub const CATALOG_PUBLIC_IMAGES: CatalogRule = catalog(
     "Make each listed AMI private, and turn on block public access for AMIs in each Region.",
     &[RuleVersion {
         version: "aws-ec2-no-public-amis@1",
-        why_it_matters: Some("A public machine image can expose credentials and files left on the original server."),
+        why_it_matters: Some(
+            "A public machine image can expose credentials and files left on the original server.",
+        ),
         checks: "The account's own AMIs, disabled and deprecated ones included, that every AWS account may launch, and the AMI block public access state, in each selected Region.",
         passes_when: "No AMI of the account is public, and AMI block public access is on, in every selected Region.",
         fails_when: "An AMI of the account is public, or AMI block public access is off.",
@@ -1568,7 +1596,9 @@ pub const CATALOG_RDS_NOT_PUBLIC: CatalogRule = catalog(
     "Modify each listed DB instance so it is not publicly accessible, and keep its security group closed to the internet.",
     &[RuleVersion {
         version: "aws-rds-not-public@1",
-        why_it_matters: Some("A public database address can let outsiders attempt to connect directly."),
+        why_it_matters: Some(
+            "A public database address can let outsiders attempt to connect directly.",
+        ),
         checks: "The PubliclyAccessible setting of every DB instance RDS DescribeDBInstances lists in each selected Region, DocumentDB and Neptune instances included, as Security Hub CSPM RDS.2 does.",
         passes_when: "No DB instance is publicly accessible in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A DB instance is publicly accessible; the result names it and its engine.",
@@ -1582,7 +1612,9 @@ pub const CATALOG_RDS_ENCRYPTED: CatalogRule = catalog(
     "Encryption cannot be turned on in place: restore the database from an encrypted copy of a snapshot and retire the plain one.",
     &[RuleVersion {
         version: "aws-rds-encrypted@1",
-        why_it_matters: Some("An unencrypted database can expose customer records if its storage is copied."),
+        why_it_matters: Some(
+            "An unencrypted database can expose customer records if its storage is copied.",
+        ),
         checks: "The encryption at rest of every DB instance and DB cluster the RDS API lists in each selected Region, Aurora, DocumentDB and Neptune included (Security Hub CSPM RDS.3 and RDS.27). StorageEncryptionType is read first, because a resource encrypted with an AWS owned key reports StorageEncrypted false; without it, StorageEncrypted decides. A DB instance of an Aurora, DocumentDB or Neptune cluster is judged by its DB cluster, which AWS makes the owner of that encryption.",
         passes_when: "Every DB instance and DB cluster is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A DB instance or DB cluster is not encrypted at rest; the result names it and its engine.",
@@ -1610,7 +1642,9 @@ pub const CATALOG_RDS_SNAPSHOTS_ENCRYPTED: CatalogRule = catalog(
     "Copy each listed snapshot with encryption and delete the plain copy.",
     &[RuleVersion {
         version: "aws-rds-snapshots-encrypted@1",
-        why_it_matters: Some("An unencrypted snapshot can expose an entire database if the backup falls into the wrong hands."),
+        why_it_matters: Some(
+            "An unencrypted snapshot can expose an entire database if the backup falls into the wrong hands.",
+        ),
         checks: "The encryption at rest of every automated and manual DB snapshot and DB cluster snapshot of the account in each selected Region, of any engine (Security Hub CSPM RDS.4). StorageEncryptionType is read first; without it, Encrypted or StorageEncrypted decides.",
         passes_when: "Every snapshot is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A snapshot is not encrypted at rest; the result names it and its engine.",
@@ -1630,7 +1664,9 @@ pub const CATALOG_DOCUMENTDB_ENCRYPTED: CatalogRule = catalog(
     "Encryption cannot be changed after a cluster is created: restore a copy of a snapshot into a new encrypted cluster and retire the old one.",
     &[RuleVersion {
         version: "aws-documentdb-cluster-encrypted-at-rest@1",
-        why_it_matters: Some("Someone who obtains the underlying storage could read private documents without a key."),
+        why_it_matters: Some(
+            "Someone who obtains the underlying storage could read private documents without a key.",
+        ),
         checks: "The encryption at rest of every cluster RDS DescribeDBClusters lists with the engine filter docdb in each selected Region; a cluster of another engine is dropped (Security Hub CSPM DocumentDB.1). StorageEncryptionType is read first; without it, StorageEncrypted decides.",
         passes_when: "Every DocumentDB cluster is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A DocumentDB cluster is not encrypted at rest; the result names it.",
@@ -1658,7 +1694,9 @@ pub const CATALOG_NEPTUNE_ENCRYPTED: CatalogRule = catalog(
     "Encryption can only be set when a cluster is created: create an encrypted cluster and restore the data into it.",
     &[RuleVersion {
         version: "aws-neptune-encrypted-at-rest@1",
-        why_it_matters: Some("Unencrypted storage can reveal sensitive relationships between people or accounts."),
+        why_it_matters: Some(
+            "Unencrypted storage can reveal sensitive relationships between people or accounts.",
+        ),
         checks: "The encryption at rest of every cluster RDS DescribeDBClusters lists with the engine filter neptune in each selected Region; a cluster of another engine is dropped (Security Hub CSPM Neptune.1). StorageEncryptionType is read first; without it, StorageEncrypted decides.",
         passes_when: "Every Neptune cluster is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A Neptune cluster is not encrypted at rest; the result names it.",
@@ -1672,7 +1710,9 @@ pub const CATALOG_NEPTUNE_SNAPSHOTS_NOT_PUBLIC: CatalogRule = catalog(
     "Remove the value all from the restore attribute of each listed snapshot.",
     &[RuleVersion {
         version: "aws-neptune-snapshots-not-public@1",
-        why_it_matters: Some("A public snapshot can reveal the entire network of relationships in a database."),
+        why_it_matters: Some(
+            "A public snapshot can reveal the entire network of relationships in a database.",
+        ),
         checks: "The restore attribute of every manual DB cluster snapshot of the account whose engine is neptune, in each selected Region (Security Hub CSPM Neptune.3). RDS DescribeDBClusterSnapshots lists the snapshots of every engine and the others are dropped. Automated snapshots cannot be shared and are not read.",
         passes_when: "No manual Neptune cluster snapshot has the value all in its restore attribute, in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A manual Neptune cluster snapshot has the value all in its restore attribute; the result names it.",
@@ -1722,7 +1762,9 @@ pub const CATALOG_QUEUE_POLICY: CatalogRule = catalog(
     "Remove the statement that allows everyone from the queue's access policy, or limit it with a condition such as aws:SourceArn or aws:SourceAccount.",
     &[RuleVersion {
         version: "aws-sqs-queue-policy-not-public@1",
-        why_it_matters: Some("An open queue can let strangers read messages or inject false requests."),
+        why_it_matters: Some(
+            "An open queue can let strangers read messages or inject false requests.",
+        ),
         checks: policy_checks!(
             "The access policy of every SQS queue in each selected Region (Security Hub CSPM SQS.3).",
             unjudged
@@ -1739,7 +1781,9 @@ pub const CATALOG_TOPIC_POLICY: CatalogRule = catalog(
     "Remove the statement that allows everyone from the topic's access policy, or limit it with a condition such as aws:SourceOwner, aws:SourceAccount or aws:PrincipalOrgID.",
     &[RuleVersion {
         version: "aws-sns-topic-policy-not-public@1",
-        why_it_matters: Some("An open notification topic can let outsiders send misleading messages to subscribers."),
+        why_it_matters: Some(
+            "An open notification topic can let outsiders send misleading messages to subscribers.",
+        ),
         checks: policy_checks!(
             "The access policy of every SNS topic in each selected Region (Security Hub CSPM SNS.4).",
             unjudged
@@ -1756,7 +1800,9 @@ pub const CATALOG_KEY_POLICY: CatalogRule = catalog(
     "Replace the statement that allows everyone in the key policy with the principals that use the key, or limit it with a condition such as kms:CallerAccount or aws:PrincipalOrgID.",
     &[RuleVersion {
         version: "aws-kms-keys-not-public@1",
-        why_it_matters: Some("An overly broad key policy can let outsiders use keys that protect private data."),
+        why_it_matters: Some(
+            "An overly broad key policy can let outsiders use keys that protect private data.",
+        ),
         checks: policy_checks!(
             "The key policy of every customer managed KMS key in each selected Region (Security Hub CSPM KMS.5); AWS managed keys are left out.",
             open,
@@ -1792,7 +1838,9 @@ pub const CATALOG_FUNCTION_URL_AUTH: CatalogRule = catalog(
     "Change the function URL's auth type to AWS_IAM and give its callers lambda:InvokeFunctionUrl, or delete the URL.",
     &[RuleVersion {
         version: "aws-lambda-function-url-auth@1",
-        why_it_matters: Some("An unprotected function address can let anyone trigger work without signing in."),
+        why_it_matters: Some(
+            "An unprotected function address can let anyone trigger work without signing in.",
+        ),
         checks: "The auth type of every URL of every Lambda function, an alias's URL included, in each selected Region.",
         passes_when: "Every function URL has the auth type AWS_IAM. Not applicable when no function has a URL in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A function URL has the auth type NONE, so anyone with the URL may call it; the result names the function and the alias.",
@@ -1806,7 +1854,9 @@ pub const CATALOG_REPOSITORY_POLICY: CatalogRule = catalog(
     "Remove the statement that allows everyone from the repository policy, or limit it with a condition such as aws:PrincipalOrgID or aws:SourceAccount. Use a public registry for images meant for everyone.",
     &[RuleVersion {
         version: "aws-ecr-no-public-repository-policy@1",
-        why_it_matters: Some("A public repository policy can expose private software images to outsiders."),
+        why_it_matters: Some(
+            "A public repository policy can expose private software images to outsiders.",
+        ),
         checks: policy_checks!(
             "The repository policy of every private ECR repository in each selected Region.",
             unjudged
@@ -1823,7 +1873,9 @@ pub const CATALOG_PUBLIC_DOCUMENTS: CatalogRule = catalog(
     "Stop sharing each listed document with all accounts, and turn on block public sharing for Systems Manager documents in each Region.",
     &[RuleVersion {
         version: "aws-ssm-documents-not-public@1",
-        why_it_matters: Some("Shared automation documents can reveal internal commands and system details."),
+        why_it_matters: Some(
+            "Shared automation documents can reveal internal commands and system details.",
+        ),
         checks: "Who each Systems Manager document the account owns is shared with (Security Hub CSPM SSM.4), and the block public sharing setting /ssm/documents/console/public-sharing-permission (SSM.7), in each selected Region.",
         passes_when: "No document the account owns is shared with every AWS account, and the setting is Disable, which blocks public sharing, in every selected Region.",
         fails_when: "A document is shared with every AWS account, or the setting is not Disable. Turning the block on does not unshare a document that is already public. The result names each public document.",
@@ -1840,7 +1892,9 @@ pub const CATALOG_EFS_ENCRYPTED: CatalogRule = catalog(
     "Encryption at rest can only be turned on when a file system is created: create an encrypted file system, copy the data into it, and retire the plain one.",
     &[RuleVersion {
         version: "aws-efs-encrypted@1",
-        why_it_matters: Some("An unencrypted file system can expose shared files if someone obtains the storage."),
+        why_it_matters: Some(
+            "An unencrypted file system can expose shared files if someone obtains the storage.",
+        ),
         checks: "The Encrypted flag of every file system EFS DescribeFileSystems lists in each selected Region (Security Hub CSPM EFS.1 and EFS.8).",
         passes_when: "Every file system is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A file system is not encrypted at rest; the result names it.",
@@ -1854,7 +1908,9 @@ pub const CATALOG_ELASTICACHE_ENCRYPTED: CatalogRule = catalog(
     "Encryption at rest cannot be changed after a replication group is created: create a replication group with encryption at rest, move the data into it, and retire the plain one.",
     &[RuleVersion {
         version: "aws-elasticache-replication-group-encrypted-at-rest@1",
-        why_it_matters: Some("An unencrypted cache can expose stored session data if its disks are copied."),
+        why_it_matters: Some(
+            "An unencrypted cache can expose stored session data if its disks are copied.",
+        ),
         checks: "The encryption at rest of every Valkey and Redis OSS replication group ElastiCache DescribeReplicationGroups lists in each selected Region (Security Hub CSPM ElastiCache.4). StorageEncryptionType is read first, because ElastiCache names it the effective state and encryption at rest can be on while AtRestEncryptionEnabled is false; without it, only AtRestEncryptionEnabled true settles the group.",
         passes_when: "Every replication group is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A replication group's StorageEncryptionType is none; the result names it and its engine.",
@@ -1868,7 +1924,9 @@ pub const CATALOG_OPENSEARCH_ENCRYPTED: CatalogRule = catalog(
     "Turn on encryption at rest for the domain in its security configuration; a domain whose engine version or instance type cannot turn it on in place needs a new domain with it on and the data moved there.",
     &[RuleVersion {
         version: "aws-opensearch-encrypted-at-rest@1",
-        why_it_matters: Some("Unencrypted search indexes can reveal private records if the storage is copied."),
+        why_it_matters: Some(
+            "Unencrypted search indexes can reveal private records if the storage is copied.",
+        ),
         checks: "EncryptionAtRestOptions.Enabled of every OpenSearch and Elasticsearch domain OpenSearch ListDomainNames lists in each selected Region, read with DescribeDomain once for each (Security Hub CSPM Opensearch.1 and ES.1).",
         passes_when: "Every domain is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A domain reports encryption at rest off; the result names it and its engine.",
@@ -1882,7 +1940,9 @@ pub const CATALOG_REDSHIFT_ENCRYPTED: CatalogRule = catalog(
     "Change the cluster's encryption to use a KMS key; Redshift encrypts the cluster and its data in place.",
     &[RuleVersion {
         version: "aws-redshift-encrypted-at-rest@1",
-        why_it_matters: Some("Unencrypted warehouse storage can expose large collections of business records."),
+        why_it_matters: Some(
+            "Unencrypted warehouse storage can expose large collections of business records.",
+        ),
         checks: "The Encrypted flag of every provisioned cluster Redshift DescribeClusters lists in each selected Region (Security Hub CSPM Redshift.10). Redshift Serverless namespaces are not read.",
         passes_when: "Every cluster is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A cluster is not encrypted at rest; the result names it.",
@@ -1896,7 +1956,9 @@ pub const CATALOG_DAX_ENCRYPTED: CatalogRule = catalog(
     "Neither setting can be changed after a DAX cluster is created: create a cluster with encryption at rest and TLS on its endpoint, move the application to it, and delete the old one.",
     &[RuleVersion {
         version: "aws-dax-encryption@1",
-        why_it_matters: Some("Unencrypted cache storage can reveal copies of sensitive database records."),
+        why_it_matters: Some(
+            "Unencrypted cache storage can reveal copies of sensitive database records.",
+        ),
         checks: "SSEDescription.Status and ClusterEndpointEncryptionType of every cluster DAX DescribeClusters lists in each selected Region (Security Hub CSPM DynamoDB.3 and DynamoDB.7).",
         passes_when: "Every cluster has SSEDescription status ENABLED and endpoint encryption TLS in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A cluster's SSEDescription status is ENABLING, DISABLING or DISABLED, or its endpoint encryption is NONE; the result names the cluster and the setting.",
@@ -1910,7 +1972,9 @@ pub const CATALOG_RECOVERY_POINTS_ENCRYPTED: CatalogRule = catalog(
     "Back up into vaults that encrypt their recovery points, and copy each recovery point that is not encrypted into such a vault, so the copy is encrypted; then retire the plain one.",
     &[RuleVersion {
         version: "aws-backup-recovery-points-encrypted@1",
-        why_it_matters: Some("An unencrypted backup can expose data even when the original is protected."),
+        why_it_matters: Some(
+            "An unencrypted backup can expose data even when the original is protected.",
+        ),
         checks: "IsEncrypted of every recovery point Backup ListRecoveryPointsByBackupVault lists in every vault Backup ListBackupVaults lists, in each selected Region (Security Hub CSPM Backup.1).",
         passes_when: "Every recovery point is encrypted in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A recovery point is not encrypted; the result names it, its resource type and its vault. The SDK reads a missing IsEncrypted as false, so a recovery point without it fails too.",
@@ -1926,7 +1990,9 @@ pub const CATALOG_REDSHIFT_NOT_PUBLIC: CatalogRule = catalog(
     "Modify each listed cluster so it is not publicly accessible, and keep its security groups closed to the internet.",
     &[RuleVersion {
         version: "aws-redshift-not-public@1",
-        why_it_matters: Some("A public address exposes the data warehouse to connection attempts from outside your network."),
+        why_it_matters: Some(
+            "A public address exposes the data warehouse to connection attempts from outside your network.",
+        ),
         checks: "The PubliclyAccessible setting of every provisioned cluster Redshift DescribeClusters lists in each selected Region (Security Hub CSPM Redshift.1).",
         passes_when: "No cluster is publicly accessible in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A cluster is publicly accessible; the result names it.",
@@ -1940,7 +2006,9 @@ pub const CATALOG_REDSHIFT_PORT_NOT_OPEN: CatalogRule = catalog(
     "Remove or narrow each listed inbound rule so the cluster port is open only to the networks that need it.",
     &[RuleVersion {
         version: "aws-redshift-port-not-open-to-internet@1",
-        why_it_matters: Some("An open warehouse port lets strangers try to reach the database directly."),
+        why_it_matters: Some(
+            "An open warehouse port lets strangers try to reach the database directly.",
+        ),
         checks: "The inbound rules of every VPC security group of every provisioned cluster Redshift DescribeClusters lists in each selected Region, from EC2 DescribeSecurityGroupRules, against the cluster's port (Security Hub CSPM Redshift.15). Only a TCP rule or a rule for every protocol can admit a client; a rule for every protocol, or without a port range, covers the port.",
         passes_when: "No security group of any cluster allows its port from 0.0.0.0/0 or ::/0, in every selected Region. Not applicable when there is no cluster in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A security group of a cluster allows the cluster port from 0.0.0.0/0 or ::/0; the result names the cluster, the port, the group and the rule.",
@@ -1954,7 +2022,9 @@ pub const CATALOG_REDSHIFT_SERVERLESS_NOT_PUBLIC: CatalogRule = catalog(
     "Turn off public access in each listed workgroup's network and security settings.",
     &[RuleVersion {
         version: "aws-redshiftserverless-not-public@1",
-        why_it_matters: Some("A public endpoint can expose the warehouse to unwanted connection attempts."),
+        why_it_matters: Some(
+            "A public endpoint can expose the warehouse to unwanted connection attempts.",
+        ),
         checks: "The publiclyAccessible setting of every workgroup Redshift Serverless ListWorkgroups lists in each selected Region (Security Hub CSPM RedshiftServerless.3).",
         passes_when: "No workgroup is publicly accessible in any selected Region. Not applicable when there is no workgroup in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A workgroup is publicly accessible; the result names it.",
@@ -1968,7 +2038,9 @@ pub const CATALOG_INSPECTOR_VULNERABILITY_SLA: CatalogRule = catalog(
     "Enable Amazon Inspector across active EC2, ECR, and Lambda workloads and patch or mitigate overdue vulnerabilities within the Essential Eight timeframes (48 hours critical/exploited, 14 days non-critical internet-facing/online services, 30 days non-critical internal).",
     &[RuleVersion {
         version: "aws-inspector-vulnerability-sla@1",
-        why_it_matters: Some("Delaying an available fix gives attackers more time to exploit a known flaw."),
+        why_it_matters: Some(
+            "Delaying an available fix gives attackers more time to exploit a known flaw.",
+        ),
         checks: "Active PACKAGE_VULNERABILITY and CODE_VULNERABILITY findings with an available fix from Amazon Inspector v2 ListFindings across every selected Region, joined with EC2 DescribeInstances public IP exposure. Age is measured from max(vendorCreatedAt, firstObservedAt) against the Essential Eight SLAs: 48 hours for critical or exploited flaws (ISM-1876, ISM-1877, ISM-1696), 14 days for non-critical unexploited flaws on online services and internet-facing EC2 instances (ISM-1690, ISM-1694), and 30 days for non-critical unexploited flaws on internal EC2 instances (ISM-1693, ISM-1695, ISM-1902).",
         passes_when: "Amazon Inspector is enabled in every selected Region and no active fixable finding exceeds its Essential Eight SLA.",
         fails_when: "Any active fixable finding exceeds 48 hours (critical or exploited), 14 days (non-critical on online services or internet-facing EC2), or 30 days (non-critical on internal EC2).",
@@ -1983,7 +2055,9 @@ pub const CATALOG_BACKUP_VAULT_ACCESS_CONTROLS: CatalogRule = catalog(
     &[
         RuleVersion {
             version: "aws-backup-vault-access-controls@2",
-            why_it_matters: Some("Unapproved users could read, restore or delete sensitive backups."),
+            why_it_matters: Some(
+                "Unapproved users could read, restore or delete sensitive backups.",
+            ),
             checks: "Every AWS Backup vault's access policy and Vault Lock state in each selected Region, cross-checked against IAM GetAccountAuthorizationDetails to verify that no principal outside the approved backup admin principals setting can read, restore, modify, or delete backups (ISM-1705, ISM-1706, ISM-1707, ISM-1812, ISM-1813, ISM-1814).",
             passes_when: "Approved backup admin principals is set (or confirmed none) on this test's Settings page, at least one AWS Backup vault exists, no vault access policy is open to everyone, and no IAM principal outside the approved list holds effective read, restore, modify, or delete access to any vault. Not applicable when no AWS Backup vault exists in any selected Region (earlier releases recorded this as insufficient evidence).",
             fails_when: "A vault access policy allows everyone without narrowing conditions, or any IAM principal outside the approved backup admin principals list holds effective read, restore, modify, or delete access to a vault without an explicit vault-policy Deny (or Compliance Vault Lock for modify/delete).",
@@ -1991,7 +2065,9 @@ pub const CATALOG_BACKUP_VAULT_ACCESS_CONTROLS: CatalogRule = catalog(
         },
         RuleVersion {
             version: "aws-backup-vault-access-controls@1",
-            why_it_matters: Some("Unapproved users could read, restore or delete sensitive backups."),
+            why_it_matters: Some(
+                "Unapproved users could read, restore or delete sensitive backups.",
+            ),
             checks: "Every AWS Backup vault's access policy and Vault Lock state in each selected Region, cross-checked against IAM GetAccountAuthorizationDetails to verify that no principal outside OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS can read, restore, modify, or delete backups (ISM-1705, ISM-1706, ISM-1707, ISM-1812, ISM-1813, ISM-1814).",
             passes_when: "OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS is configured, at least one AWS Backup vault exists, no vault access policy is open to everyone, and no IAM principal outside the approved list holds effective read, restore, modify, or delete access to any vault.",
             fails_when: "A vault access policy allows everyone without narrowing conditions, or any IAM principal outside OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS holds effective read, restore, modify, or delete access to a vault without an explicit vault-policy Deny (or Compliance Vault Lock for modify/delete).",
@@ -2007,7 +2083,9 @@ pub const CATALOG_INSPECTOR_SCANNING_COVERAGE: CatalogRule = catalog(
     &[
         RuleVersion {
             version: "aws-inspector-scanning-coverage@2",
-            why_it_matters: Some("Gaps in scanning can leave vulnerable software running unnoticed."),
+            why_it_matters: Some(
+                "Gaps in scanning can leave vulnerable software running unnoticed.",
+            ),
             checks: "Amazon Inspector vulnerability scanning coverage and EC2 discovery mode across each selected Region. Reads Inspector v2 BatchGetAccountStatus, GetConfiguration (ec2Configuration.scanModeState and ecrConfiguration.rescanDuration), and ListCoverage joined with running EC2 instances from DescribeInstances against the 24-hour and 14-day scanning cadences (ISM-1698, ISM-1700, ISM-1701, ISM-1702) and the optional require_ec2_hybrid_discovery setting.",
             passes_when: "Amazon Inspector is enabled in every selected Region, ECR scanning is not limited to scan-on-push when ECR scanning is active, EC2 scanning reports scanModeStatus SUCCESS (with EC2_HYBRID when require_ec2_hybrid_discovery is true or any running EC2 instance would otherwise be uncovered), and every running EC2 instance and covered ECR/Lambda resource has ACTIVE scan status with lastScannedAt within 24 hours (internet-facing/online services) or 14 days (internal EC2).",
             fails_when: "ECR scanning is set to scan-on-push only, EC2 scanMode is EC2_SSM_AGENT_BASED while running EC2 instances are uncovered or require_ec2_hybrid_discovery is true, a running EC2 instance is uncovered or INACTIVE, a covered resource is INACTIVE, or lastScannedAt exceeds 24 hours (internet-facing/online services) or 14 days (internal EC2).",
@@ -2015,7 +2093,9 @@ pub const CATALOG_INSPECTOR_SCANNING_COVERAGE: CatalogRule = catalog(
         },
         RuleVersion {
             version: "aws-inspector-scanning-coverage@1",
-            why_it_matters: Some("Gaps in scanning can leave vulnerable software running unnoticed."),
+            why_it_matters: Some(
+                "Gaps in scanning can leave vulnerable software running unnoticed.",
+            ),
             checks: "Amazon Inspector v2 BatchGetAccountStatus, GetConfiguration, and ListCoverage joined with running EC2 instances from DescribeInstances in each selected Region against the Essential Eight scanning cadences: 24 hours for online services and internet-facing EC2 instances (ISM-1698, ISM-1701) and 14 days for internal EC2 instances (ISM-1700, ISM-1702).",
             passes_when: "Amazon Inspector is enabled in every selected Region, ECR scanning is not limited to scan-on-push when ECR scanning is active, and every running EC2 instance and covered ECR/Lambda resource has ACTIVE scan status with lastScannedAt within 24 hours (internet-facing/online services) or 14 days (internal EC2).",
             fails_when: "ECR scanning is set to scan-on-push only, a running EC2 instance is uncovered or INACTIVE, a covered resource is INACTIVE, or lastScannedAt exceeds 24 hours (internet-facing/online services) or 14 days (internal EC2).",
@@ -2030,7 +2110,9 @@ pub const CATALOG_SSM_WINDOWS_FEATURE_INVENTORY: CatalogRule = catalog(
     "Enroll all Windows Server instances in AWS Systems Manager Inventory (AWS-GatherSoftwareInventory) and disable or remove Windows PowerShell 2.0, Internet Explorer 11, and .NET Framework 3.5.",
     &[RuleVersion {
         version: "aws-ssm-windows-feature-inventory@1",
-        why_it_matters: Some("Outdated server features can give attackers another way into a system."),
+        why_it_matters: Some(
+            "Outdated server features can give attackers another way into a system.",
+        ),
         checks: "AWS:WindowsRole and AWS:Application SSM inventory entries from ListInventoryEntries on every online Windows managed instance from DescribeInstanceInformation, cross-checked against running Windows EC2 instances from DescribeInstances (ISM-1621, ISM-1654, ISM-1655).",
         passes_when: "Every running Windows EC2 instance is online in SSM with Windows inventory collected, and none reports Windows PowerShell 2.0, Internet Explorer 11, or .NET Framework 3.5 installed. Not applicable when no selected Region runs a Windows server (earlier releases recorded this as a pass).",
         fails_when: "Any SSM-managed Windows server reports PowerShell 2.0 (PowerShell-V2), Internet Explorer 11, or .NET Framework 3.5 (NET-Framework-Core) installed.",
@@ -2045,7 +2127,9 @@ pub const CATALOG_SSM_APP_CONTROL_COMPLIANCE: CatalogRule = catalog(
     &[
         RuleVersion {
             version: "aws-ssm-app-control-compliance@2",
-            why_it_matters: Some("Servers without application restrictions can run unapproved or harmful programs."),
+            why_it_matters: Some(
+                "Servers without application restrictions can run unapproved or harmful programs.",
+            ),
             checks: "SSM ListComplianceItems, ListAssociations, DescribeAssociation, DescribeInstanceInformation, and EC2 DescribeInstances in each selected Region for the application control compliance type or State Manager association configured on this test's Settings page (ISM-1490, ISM-1656).",
             passes_when: "An application control compliance type or association is set on this test's Settings page, every running EC2 instance is online in SSM, the configured association (when set) exists and is not failed, and every managed server reports COMPLIANT. Not applicable when every selected Region was read in full and runs no EC2 or SSM-managed server (earlier releases recorded this as a pass).",
             fails_when: "Any managed server reports NON_COMPLIANT or lacks a compliance item for the configured application control compliance type, or the configured association is missing or failed.",
@@ -2053,7 +2137,9 @@ pub const CATALOG_SSM_APP_CONTROL_COMPLIANCE: CatalogRule = catalog(
         },
         RuleVersion {
             version: "aws-ssm-app-control-compliance@1",
-            why_it_matters: Some("Servers without application restrictions can run unapproved or harmful programs."),
+            why_it_matters: Some(
+                "Servers without application restrictions can run unapproved or harmful programs.",
+            ),
             checks: "SSM ListComplianceItems, ListAssociations, DescribeAssociation, DescribeInstanceInformation, and EC2 DescribeInstances in each selected Region for the configured application control compliance type or State Manager association (ISM-1490, ISM-1656).",
             passes_when: "An application control compliance type or association is configured, every running EC2 instance is online in SSM, the configured association (when set) exists and is not failed, and every managed server reports COMPLIANT.",
             fails_when: "Any managed server reports NON_COMPLIANT or lacks a compliance item for the configured application control compliance type, or the configured association is missing or failed.",
@@ -2069,7 +2155,9 @@ pub const CATALOG_SSM_OS_VERSION_AND_EOL: CatalogRule = catalog(
     &[
         RuleVersion {
             version: "aws-ssm-os-version-and-eol@2",
-            why_it_matters: Some("Unsupported operating systems may stop receiving fixes for newly discovered flaws."),
+            why_it_matters: Some(
+                "Unsupported operating systems may stop receiving fixes for newly discovered flaws.",
+            ),
             checks: "PlatformName and PlatformVersion of every online SSM-managed server from DescribeInstanceInformation, cross-checked against running EC2 instances from DescribeInstances, evaluated against the shipped versioned OS lifecycle catalog and any per-workspace support_date_overrides set on this test's Settings page (ISM-1501). Each server's observation records whether the versioned lifecycle catalog entry or a workspace override decided its status.",
             passes_when: "Every running EC2 instance is online in SSM and every managed server's operating system has a published end-of-support date (from the shipped lifecycle catalog or a workspace override) on or after the run's UTC date. Not applicable when every selected Region was read in full and runs no EC2 or SSM-managed server (earlier releases recorded this as a pass).",
             fails_when: "Any managed server runs an operating system whose end-of-support date (from the shipped lifecycle catalog or a workspace override) is earlier than the run's UTC date.",
@@ -2077,7 +2165,9 @@ pub const CATALOG_SSM_OS_VERSION_AND_EOL: CatalogRule = catalog(
         },
         RuleVersion {
             version: "aws-ssm-os-version-and-eol@1",
-            why_it_matters: Some("Unsupported operating systems may stop receiving fixes for newly discovered flaws."),
+            why_it_matters: Some(
+                "Unsupported operating systems may stop receiving fixes for newly discovered flaws.",
+            ),
             checks: "PlatformName and PlatformVersion of every online SSM-managed server from DescribeInstanceInformation, cross-checked against running EC2 instances from DescribeInstances, evaluated against the configured supported (N and N-1) and unsupported/EOL OS catalog (ISM-1407, ISM-1501).",
             passes_when: "Every running EC2 instance is online in SSM, the OS lifecycle catalog is configured, and every managed server's normalized platform name and version matches an entry in OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS (and none in OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS).",
             fails_when: "Any managed server runs an OS platform and version listed in OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS, or outside OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS when both supported and unsupported catalogs classify it as outdated.",
@@ -2092,7 +2182,9 @@ pub const CATALOG_SSM_OS_RELEASE_CURRENCY: CatalogRule = catalog(
     "Enroll all running EC2 instances in SSM, upgrade servers running operating system releases older than the vendor's latest or previous (N or N-1) release, and configure release_currency_overrides on this test's Settings page if a custom release currency classification applies.",
     &[RuleVersion {
         version: "aws-ssm-os-release-currency@1",
-        why_it_matters: Some("Servers several releases behind can miss newer security protections."),
+        why_it_matters: Some(
+            "Servers several releases behind can miss newer security protections.",
+        ),
         checks: "PlatformName and PlatformVersion of every online SSM-managed server from DescribeInstanceInformation, cross-checked against running EC2 instances from DescribeInstances, evaluated for latest or previous (N or N-1) OS release currency against the shipped versioned lifecycle catalog and any per-workspace release_currency_overrides set on this test's Settings page (ISM-1407). Judged apart from vendor end-of-support dates (ISM-1501) so long-term support releases older than N-1 can pass ISM-1501 while failing ISM-1407.",
         passes_when: "Every running EC2 instance is online in SSM and every managed server runs an operating system classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override. Not applicable when every selected Region was read in full and runs no EC2 or SSM-managed server (earlier releases recorded this as a pass).",
         fails_when: "Any managed server runs an operating system classified as older than the vendor's latest or previous (N or N-1) release by the shipped lifecycle catalog or a workspace override.",
@@ -2107,7 +2199,9 @@ pub const CATALOG_BACKUP_PLAN_COVERAGE_AND_JOBS: CatalogRule = catalog(
     &[
         RuleVersion {
             version: "aws-backup-plan-coverage-and-jobs@2",
-            why_it_matters: Some("Missing or failed backups can leave recent work impossible to recover."),
+            why_it_matters: Some(
+                "Missing or failed backups can leave recent work impossible to recover.",
+            ),
             checks: "AWS Backup plans, rules, lifecycle retention (DeleteAfterDays), selections, protected resources, and backup jobs from the last 30 days across every selected Region against backup_min_retention_days and backup_max_job_age_days set on this test's Settings page (ISM-1511).",
             passes_when: "Both backup_min_retention_days and backup_max_job_age_days are set on this test's Settings page, active backup plans exist with lifecycle retention meeting or exceeding the minimum (or indefinite), every protected resource is covered by a resolvable plan selection, and each protected resource's latest finished backup job within the window is COMPLETED.",
             fails_when: "Any active backup plan rule has DeleteAfterDays below backup_min_retention_days, any protected resource is excluded or uncovered by active selections, or any protected resource's latest finished backup job is FAILED, EXPIRED, ABORTED, or PARTIAL, or older than backup_max_job_age_days.",
@@ -2115,7 +2209,9 @@ pub const CATALOG_BACKUP_PLAN_COVERAGE_AND_JOBS: CatalogRule = catalog(
         },
         RuleVersion {
             version: "aws-backup-plan-coverage-and-jobs@1",
-            why_it_matters: Some("Missing or failed backups can leave recent work impossible to recover."),
+            why_it_matters: Some(
+                "Missing or failed backups can leave recent work impossible to recover.",
+            ),
             checks: "AWS Backup plans, rules, lifecycle retention (DeleteAfterDays), selections, protected resources, and backup jobs from the last 30 days across every selected Region (ISM-1511).",
             passes_when: "Minimum retention and job-age parameters are configured, active backup plans exist with lifecycle retention meeting or exceeding the minimum (or indefinite), every protected resource is covered by a resolvable plan selection, and each protected resource's latest finished backup job within the window is COMPLETED.",
             fails_when: "Any active backup plan rule has DeleteAfterDays below the configured minimum, any protected resource is excluded or uncovered by active selections, or any protected resource's latest finished backup job is FAILED, EXPIRED, ABORTED, or PARTIAL, or older than the configured maximum job age.",
@@ -2131,7 +2227,9 @@ pub const CATALOG_BACKUP_RESTORE_TESTING: CatalogRule = catalog(
     &[
         RuleVersion {
             version: "aws-backup-restore-testing@2",
-            why_it_matters: Some("An untested backup may turn out to be unusable during an outage."),
+            why_it_matters: Some(
+                "An untested backup may turn out to be unusable during an outage.",
+            ),
             checks: "AWS Backup protected resource types from ListProtectedResources against ListRestoreJobs in each selected Region within restore_test_interval_days set on this test's Settings page (ISM-1515).",
             passes_when: "restore_test_interval_days is set on this test's Settings page, protected resources exist, and every protected resource type's newest restore job within the interval is COMPLETED with ValidationStatus SUCCESSFUL (when reported).",
             fails_when: "A protected resource type has no COMPLETED restore job within restore_test_interval_days (with none currently VALIDATING), or its newest restore job within the interval reports status FAILED/ABORTED or ValidationStatus FAILED/TIMED_OUT.",
@@ -2139,7 +2237,9 @@ pub const CATALOG_BACKUP_RESTORE_TESTING: CatalogRule = catalog(
         },
         RuleVersion {
             version: "aws-backup-restore-testing@1",
-            why_it_matters: Some("An untested backup may turn out to be unusable during an outage."),
+            why_it_matters: Some(
+                "An untested backup may turn out to be unusable during an outage.",
+            ),
             checks: "AWS Backup protected resource types from ListProtectedResources against ListRestoreJobs in each selected Region within the configured restore-testing interval (ISM-1515).",
             passes_when: "OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS is configured, protected resources exist, and every protected resource type's newest restore job within the interval is COMPLETED with ValidationStatus SUCCESSFUL (when reported).",
             fails_when: "A protected resource type has no COMPLETED restore job within the configured interval (with none currently VALIDATING), or its newest restore job within the interval reports ValidationStatus FAILED or TIMED_OUT.",
@@ -2155,7 +2255,9 @@ pub const CATALOG_BACKUP_VAULT_LOCK_IMMUTABILITY: CatalogRule = catalog(
     &[
         RuleVersion {
             version: "aws-backup-vault-lock-immutability@2",
-            why_it_matters: Some("Someone who compromises an account could delete backups before you can restore them."),
+            why_it_matters: Some(
+                "Someone who compromises an account could delete backups before you can restore them.",
+            ),
             checks: "VaultType, VaultState, Locked, LockDate, and MinRetentionDays from DescribeBackupVault for every vault from ListBackupVaults in each selected Region against backup_min_retention_days set on this test's Settings page (ISM-1708). Governance-mode Vault Lock sets Locked true without a LockDate and can be removed by administrators, so only Compliance mode with an expired LockDate or an AVAILABLE Logically Air-Gapped Vault satisfies immutability.",
             passes_when: "backup_min_retention_days is set on this test's Settings page, at least one AWS Backup vault exists, and every vault is either an AVAILABLE LOGICALLY_AIR_GAPPED_BACKUP_VAULT or has Locked true with LockDate <= now and MinRetentionDays >= backup_min_retention_days. Not applicable when no AWS Backup vault exists in any selected Region (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any vault is unlocked, locked in Governance mode (no LockDate), still inside its changeable cooling-off grace period (LockDate > now), in a FAILED vault state, or enforces no minimum retention (no MinRetentionDays) or MinRetentionDays below backup_min_retention_days.",
@@ -2163,7 +2265,9 @@ pub const CATALOG_BACKUP_VAULT_LOCK_IMMUTABILITY: CatalogRule = catalog(
         },
         RuleVersion {
             version: "aws-backup-vault-lock-immutability@1",
-            why_it_matters: Some("Someone who compromises an account could delete backups before you can restore them."),
+            why_it_matters: Some(
+                "Someone who compromises an account could delete backups before you can restore them.",
+            ),
             checks: "VaultType, VaultState, Locked, LockDate, and MinRetentionDays from DescribeBackupVault for every vault from ListBackupVaults in each selected Region (ISM-1708). Governance-mode Vault Lock sets Locked true without a LockDate and can be removed by administrators, so only Compliance mode with an expired LockDate or an AVAILABLE Logically Air-Gapped Vault satisfies immutability.",
             passes_when: "At least one AWS Backup vault exists and every vault is either an AVAILABLE LOGICALLY_AIR_GAPPED_BACKUP_VAULT or has Locked true with LockDate <= now (and MinRetentionDays >= OPEN_COMPLIANCE_AWS_BACKUP_MIN_RETENTION_DAYS when configured).",
             fails_when: "Any vault is unlocked, locked in Governance mode (no LockDate), still inside its changeable cooling-off grace period (LockDate > now), in a FAILED vault state, or below the configured minimum retention days.",
@@ -2179,7 +2283,9 @@ pub const CATALOG_BACKUP_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = catalog(
     &[
         RuleVersion {
             version: "aws-backup-vault-security-and-resilience@2",
-            why_it_matters: Some("A single incident could destroy both the original data and its only usable backup."),
+            why_it_matters: Some(
+                "A single incident could destroy both the original data and its only usable backup.",
+            ),
             checks: "Vault encryption keys (EncryptionKeyArn, EncryptionKeyType), recovery point encryption (IsEncrypted), and backup plan rule CopyActions and target vault types across every selected Region against backup_resilience_mode and backup_require_cmk set on this test's Settings page (ISM-1811).",
             passes_when: "Both backup_resilience_mode and backup_require_cmk are set on this test's Settings page, at least one vault and backup plan exist, every vault has an encryption key (customer-managed KMS when backup_require_cmk is true), every recovery point is encrypted, and every backup plan rule satisfies backup_resilience_mode.",
             fails_when: "Any recovery point is unencrypted (IsEncrypted false), any vault lacks an encryption key (or lacks a customer-managed KMS key when backup_require_cmk is true), or any backup plan rule does not satisfy backup_resilience_mode.",
@@ -2187,7 +2293,9 @@ pub const CATALOG_BACKUP_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = catalog(
         },
         RuleVersion {
             version: "aws-backup-vault-security-and-resilience@1",
-            why_it_matters: Some("A single incident could destroy both the original data and its only usable backup."),
+            why_it_matters: Some(
+                "A single incident could destroy both the original data and its only usable backup.",
+            ),
             checks: "Vault encryption keys (EncryptionKeyArn, EncryptionKeyType), recovery point encryption (IsEncrypted), and backup plan rule CopyActions and target vault types across every selected Region (ISM-1811).",
             passes_when: "OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE is configured, at least one vault and backup plan exist, every vault has an encryption key (customer-managed KMS when OPEN_COMPLIANCE_AWS_BACKUP_REQUIRE_CMK is true), every recovery point is encrypted, and every backup plan rule satisfies the configured resilience mode.",
             fails_when: "Any recovery point is unencrypted (IsEncrypted false), any vault lacks an encryption key (or lacks a customer-managed KMS key when required), or any backup plan rule does not satisfy the configured cross-Region, cross-account, or air-gapped resilience mode.",
@@ -2227,7 +2335,9 @@ pub const CATALOG_S3_OBJECT_LOCK_COMPLIANCE: CatalogRule = catalog(
     &[
         RuleVersion {
             version: "aws-s3-object-lock-compliance@2",
-            why_it_matters: Some("Someone could overwrite or delete backup files before their retention period ends."),
+            why_it_matters: Some(
+                "Someone could overwrite or delete backup files before their retention period ends.",
+            ),
             checks: "Amazon S3 ListBuckets and per-bucket GetObjectLockConfiguration routed to each bucket's Region for every bucket listed in s3_backup_buckets against s3_object_lock_min_retention_days set on this test's Settings page (ISM-1708). Confirming none for s3_backup_buckets marks this test not applicable.",
             passes_when: "s3_backup_buckets and s3_object_lock_min_retention_days are set on this test's Settings page, and every listed bucket has ObjectLockEnabled Enabled, Rule.DefaultRetention.Mode COMPLIANCE, and a positive default retention period meeting or exceeding s3_object_lock_min_retention_days.",
             fails_when: "Any listed backup bucket has no Object Lock configuration, has ObjectLockEnabled not Enabled, uses GOVERNANCE mode instead of COMPLIANCE, lacks a positive default retention period, or has retention shorter than s3_object_lock_min_retention_days.",
@@ -2235,7 +2345,9 @@ pub const CATALOG_S3_OBJECT_LOCK_COMPLIANCE: CatalogRule = catalog(
         },
         RuleVersion {
             version: "aws-s3-object-lock-compliance@1",
-            why_it_matters: Some("Someone could overwrite or delete backup files before their retention period ends."),
+            why_it_matters: Some(
+                "Someone could overwrite or delete backup files before their retention period ends.",
+            ),
             checks: "Amazon S3 ListBuckets and per-bucket GetObjectLockConfiguration routed to each bucket's Region for every bucket listed in OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS (ISM-1708).",
             passes_when: "OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS is configured and non-empty, and every listed bucket has ObjectLockEnabled Enabled, Rule.DefaultRetention.Mode COMPLIANCE, and a positive default retention period (meeting or exceeding OPEN_COMPLIANCE_AWS_S3_OBJECT_LOCK_MIN_RETENTION_DAYS when configured).",
             fails_when: "Any listed backup bucket has no Object Lock configuration, has ObjectLockEnabled not Enabled, uses GOVERNANCE mode instead of COMPLIANCE, lacks a positive default retention period, or has retention shorter than the configured minimum.",
@@ -2250,7 +2362,9 @@ pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = catalog(
     "Enable AWS Security Hub CSPM with Lambda.2, EKS.2, and EKS.9 enabled in every selected Region and upgrade or decommission any Lambda function or EKS cluster/node group using an unsupported runtime or Kubernetes version.",
     &[RuleVersion {
         version: "aws-unsupported-online-service-runtimes@1",
-        why_it_matters: Some("Unsupported software can leave internet-facing services exposed to unpatched flaws."),
+        why_it_matters: Some(
+            "Unsupported software can leave internet-facing services exposed to unpatched flaws.",
+        ),
         checks: "AWS Security Hub CSPM control enablement (BatchGetSecurityControls) and active findings (GetFindings) for controls Lambda.2 (supported Lambda runtimes), EKS.2 (supported EKS cluster Kubernetes versions), and EKS.9 (supported EKS node group Kubernetes versions) across every selected Region (ISM-1905). Covers AWS Lambda and Amazon EKS via AWS's live support schedules; RDS engines and custom container/EC2 runtimes are outside Security Hub's coverage.",
         passes_when: "Security Hub CSPM is enabled with a ready standard and Lambda.2, EKS.2, and EKS.9 enabled in every selected Region, and zero active non-suppressed findings for those controls report FAILED, WARNING, or NOT_AVAILABLE.",
         fails_when: "Any active non-suppressed Security Hub finding for Lambda.2, EKS.2, or EKS.9 reports FAILED.",
@@ -2264,7 +2378,9 @@ pub const CATALOG_ACCOUNT_SECURITY_CONTACT: CatalogRule = catalog(
     "Configure a SECURITY alternate contact in AWS Account Management with a security distribution email address, name, title, and phone number, and optionally set approved_security_contacts on this test's Settings page.",
     &[RuleVersion {
         version: "aws-account-security-contact@1",
-        why_it_matters: Some("Urgent security warnings can go unanswered if they reach the wrong person."),
+        why_it_matters: Some(
+            "Urgent security warnings can go unanswered if they reach the wrong person.",
+        ),
         checks: "Whether the AWS account has a populated security alternate contact and matches your allowlist. Reads AWS Account Management GetAlternateContact (Security Hub Account.1 / CIS AWS 1.2) against optional approved_security_contacts set on this test's Settings page; evidences inbound AWS-to-customer security notification routing only, and never stores raw personal phone numbers or names in logs or receipts.",
         passes_when: "A SECURITY alternate contact is configured with non-empty EmailAddress, Name, PhoneNumber, and Title, and EmailAddress matches approved_security_contacts when configured.",
         fails_when: "No SECURITY alternate contact is set (HTTP 404 ResourceNotFoundException), any required field (EmailAddress, Name, PhoneNumber, or Title) is blank, or EmailAddress does not match approved_security_contacts when configured.",
@@ -2278,7 +2394,9 @@ pub const CATALOG_CLOUDTRAIL_LOG_PROTECTION: CatalogRule = catalog(
     "Enable CloudTrail log file validation, store trail logs in non-public versioned S3 buckets with Object Lock in COMPLIANCE mode meeting min_retention_days, set approved_log_admin_principals and min_retention_days on this test's Settings page, and remove trail/log delete and modification permissions from unapproved IAM principals.",
     &[RuleVersion {
         version: "aws-cloudtrail-log-protection@1",
-        why_it_matters: Some("Someone who changes account settings could erase the log entries that reveal it."),
+        why_it_matters: Some(
+            "Someone who changes account settings could erase the log entries that reveal it.",
+        ),
         checks: "CloudTrail log file validation, immutable S3 log storage, and log-admin access controls in each Region. Inspects active covering trails (LogFileValidationEnabled, S3BucketName), destination S3 bucket Object Lock in COMPLIANCE mode against min_retention_days, Versioning, Block Public Access, bucket policy status and delete statements, and account IAM GetAccountAuthorizationDetails against approved_log_admin_principals (ISM-1815).",
         passes_when: "approved_log_admin_principals and min_retention_days are set on this test's Settings page, every selected Region has an active covering trail with LogFileValidationEnabled true delivering to a non-public versioned S3 bucket with Object Lock in COMPLIANCE mode meeting min_retention_days, no bucket policy grants unapproved log deletion, and no IAM principal outside approved_log_admin_principals holds trail or log modification/deletion permissions.",
         fails_when: "Any active trail has LogFileValidationEnabled false, any destination S3 bucket lacks Object Lock COMPLIANCE mode (including GOVERNANCE mode) or Versioning or Block Public Access or has retention below min_retention_days or is public, a bucket policy grants s3:DeleteObject* to unapproved callers, or an IAM principal outside approved_log_admin_principals holds trail/log modification or deletion permissions.",
@@ -2292,7 +2410,9 @@ pub const CATALOG_CLOUDWATCH_LOG_GROUP_PROTECTION: CatalogRule = catalog(
     "Enable deletion protection on every security CloudWatch Log Group, configure retention meeting min_retention_days, set security_log_group_prefixes, min_retention_days, allow_never_expire, and approved_log_admin_principals on this test's Settings page, and restrict CloudWatch Logs deletion and deletion-protection modification permissions to approved log administrators.",
     &[RuleVersion {
         version: "aws-cloudwatch-log-group-protection@1",
-        why_it_matters: Some("Early deletion of security logs can erase evidence needed to investigate an incident."),
+        why_it_matters: Some(
+            "Early deletion of security logs can erase evidence needed to investigate an incident.",
+        ),
         checks: "Deletion protection, retention policies, and log-admin access controls for security CloudWatch log groups. Inspects CloudWatch Log Groups matching security_log_group_prefixes and CloudTrail CloudWatchLogsLogGroupArn targets via DescribeLogGroups (deletionProtectionEnabled, retentionInDays, kmsKeyId) cross-checked against IAM GetAccountAuthorizationDetails and workspace settings (ISM-1815).",
         passes_when: "approved_log_admin_principals and min_retention_days are set on this test's Settings page, at least one in-scope security log group is found, every in-scope log group has deletionProtectionEnabled true and compliant retentionInDays (or never-expire when allow_never_expire is true), and no IAM principal outside approved_log_admin_principals holds logs:DeleteLogGroup, logs:DeleteLogStream, logs:PutLogGroupDeletionProtection, logs:PutRetentionPolicy, or logs:DeleteRetentionPolicy.",
         fails_when: "Any in-scope security log group has deletionProtectionEnabled false or omitted, has retentionInDays below min_retention_days (or never-expire when allow_never_expire is false), or any IAM principal outside approved_log_admin_principals holds CloudWatch Logs deletion, retention-modification, or deletion-protection-modification permissions.",
@@ -2306,7 +2426,9 @@ pub const CATALOG_CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS: CatalogRule = cat
     "Set server_log_groups and either siem_destination_arns or required_metric_filter_alarms on this test's Settings page, retain each configured server log group, keep AmazonCloudWatch-ManageAgent healthy (or set verify_ssm_manage_agent to false for an alternate shipper), and wire every log group to an approved SIEM subscription filter or enabled metric-filter CloudWatch alarms.",
     &[RuleVersion {
         version: "aws-cloudwatch-server-log-forwarding-and-alerts@1",
-        why_it_matters: Some("Warning signs buried in server logs can go unnoticed until damage spreads."),
+        why_it_matters: Some(
+            "Warning signs buried in server logs can go unnoticed until damage spreads.",
+        ),
         checks: "Whether server CloudWatch log groups retain logs and route events to a SIEM or enabled security alarms. Inspects configured server_log_groups (retentionInDays), subscription filters (destinationArn), metric filters and linked CloudWatch metric alarms (ActionsEnabled, AlarmActions, matching dimensions), AmazonCloudWatch-ManageAgent SSM associations, and running EC2 server exposure (ISM-1906, ISM-1907).",
         passes_when: "server_log_groups and at least one of siem_destination_arns or required_metric_filter_alarms are set on this test's Settings page, every configured server log group exists in each Region with running EC2 servers (and at least one configured log group exists across the selected Regions; idle Regions with zero running EC2 servers do not fail for absent log groups), every matched log group has positive retentionInDays and either an approved SIEM subscription filter or all required metric filters wired to enabled CloudWatch Alarms with matching dimensions and non-empty AlarmActions, and SSM ManageAgent association is healthy in every Region with running EC2 servers (unless verify_ssm_manage_agent is false).",
         fails_when: "Any configured server log group is missing in a Region with running EC2 servers (or zero configured server log groups match across all selected Regions), any matched server log group has no retentionInDays, SSM ManageAgent association is missing or failed in a Region with running EC2 servers (when verified), or a matched log group lacks both an approved SIEM subscription filter and enabled metric-filter CloudWatch Alarms with matching dimensions and non-empty AlarmActions (or server_log_groups is confirmed none while running EC2 servers exist).",
@@ -2320,7 +2442,9 @@ pub const CATALOG_GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE: CatalogRule = catalog(
     "Enable Amazon GuardDuty with VPC Flow Logs, DNS Query Logs, and Runtime Monitoring (including automated agent management) in every selected Region and remediate any UNHEALTHY or uncovered running servers.",
     &[RuleVersion {
         version: "aws-guardduty-runtime-and-server-coverage@1",
-        why_it_matters: Some("Unmonitored servers can run harmful processes without raising an alert."),
+        why_it_matters: Some(
+            "Unmonitored servers can run harmful processes without raising an alert.",
+        ),
         checks: "GuardDuty runtime monitoring, network log sources, and healthy server coverage across selected Regions. Inspects GuardDuty GetDetector features (FLOW_LOGS, DNS_LOGS, RUNTIME_MONITORING, EC2_AGENT_MANAGEMENT, EKS_ADDON_MANAGEMENT, and ECS_FARGATE_AGENT_MANAGEMENT for Fargate clusters) and ListCoverage resource health joined with running internet-facing (ISM-1906) and internal (ISM-1907) EC2 instances and EKS/ECS clusters.",
         passes_when: "Every selected Region has an ENABLED GuardDuty detector; every Region with running EC2 instances or EKS/ECS clusters enables FLOW_LOGS, DNS_LOGS, and RUNTIME_MONITORING with the matching automated agent management (EC2_AGENT_MANAGEMENT for running EC2, EKS_ADDON_MANAGEMENT for EKS clusters, and ECS_FARGATE_AGENT_MANAGEMENT for Fargate ECS clusters) and reports coverageStatus HEALTHY for every in-scope running EC2 instance and EKS/ECS workload; and enabled detectors in Regions with confirmed zero running EC2, EKS, and ECS workloads do not fail disabled runtime or network log features.",
         fails_when: "GuardDuty is enabled in a Region with running EC2 instances or EKS/ECS clusters, and a required feature (FLOW_LOGS, DNS_LOGS, RUNTIME_MONITORING, EC2_AGENT_MANAGEMENT for running EC2, EKS_ADDON_MANAGEMENT for EKS clusters, or ECS_FARGATE_AGENT_MANAGEMENT for Fargate ECS clusters) is DISABLED, or any in-scope running EC2 instance or EKS/ECS workload is UNHEALTHY or absent from ListCoverage.",
@@ -2334,7 +2458,9 @@ pub const CATALOG_SECURITY_FINDINGS_TIMELY_TRIAGE: CatalogRule = catalog(
     "Set min_severity and per-severity triage SLA hours on this test's Settings page, ensure GuardDuty or Security Hub is active in every selected Region, and triage or resolve overdue security findings within SLA.",
     &[RuleVersion {
         version: "aws-security-findings-timely-triage@1",
-        why_it_matters: Some("An unanswered threat alert can give an intruder time to reach more systems."),
+        why_it_matters: Some(
+            "An unanswered threat alert can give an intruder time to reach more systems.",
+        ),
         checks: "Whether active GuardDuty and Security Hub threat findings stay within your triage SLA windows. Evaluates unarchived GuardDuty findings (service.archived == false) and active NEW Security Hub threat findings (excluding CSPM posture controls) across every selected Region against min_severity, per-severity triage SLA hours, and optional securityhub_threat_products (ISM-1228).",
         passes_when: "min_severity and triage SLA hours for every in-scope severity band are set on this test's Settings page, at least one threat-detection service (GuardDuty or Security Hub) is active in every selected Region, and zero unarchived GuardDuty or ACTIVE NEW Security Hub threat findings exceed their severity band's triage SLA.",
         fails_when: "Any unarchived GuardDuty finding or ACTIVE NEW Security Hub threat finding in scope exceeds the configured triage SLA for its severity band.",
@@ -2348,7 +2474,9 @@ pub const CATALOG_IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED: CatalogRule = cata
     "Set Approved administrator principals (or confirm none) in Settings, remove unapproved user or group assignments from administrator permission sets in AWS IAM Identity Center, and avoid cross-account customer-managed policies on assigned permission sets.",
     &[RuleVersion {
         version: "aws-identity-center-privileged-access-approved@1",
-        why_it_matters: Some("An unapproved administrator could change access for everyone in the account."),
+        why_it_matters: Some(
+            "An unapproved administrator could change access for everyone in the account.",
+        ),
         checks: "Checks that every user assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list. Inspects direct user assignments and group memberships on permission sets with full administrator access.",
         passes_when: "At least one active IAM Identity Center instance with permission sets enabled is read without gaps, Approved administrator principals is set (or confirmed none), no permission set has an unreadable inline policy, no assigned permission set references cross-account customer-managed policies, and every resolved user holding an administrator permission set is on Approved administrator principals.",
         fails_when: "Approved administrator principals is set (or confirmed none) and any resolved user assigned an administrator permission set directly or through a group is not on Approved administrator principals.",
@@ -2362,7 +2490,9 @@ pub const CATALOG_IDENTITY_CENTER_LEAVERS_DEACTIVATED: CatalogRule = catalog(
     "Disable or remove the AWS Identity Store user account for each listed leaver, or deprovision them from your identity provider, ensure an active HR connector has recorded a complete people roster, and set Leaver grace days in Settings.",
     &[RuleVersion {
         version: "aws-identity-center-leavers-deactivated@1",
-        why_it_matters: Some("Former staff could keep using their accounts to reach private resources."),
+        why_it_matters: Some(
+            "Former staff could keep using their accounts to reach private resources.",
+        ),
         checks: "Checks that people marked as leavers on the HR people roster have their AWS IAM Identity Center account disabled or removed within the grace period.",
         passes_when: "At least one active IAM Identity Center instance with listed users and a complete HR people roster exist, every leaver on the roster has no matching Identity Store account or a disabled account (or an enabled account still within its grace period alongside at least one disabled or removed leaver), and no enabled user lacks an email address.",
         fails_when: "Any leaver on the HR people roster still holds an enabled AWS Identity Store account past their end date plus Leaver grace days.",
@@ -2404,7 +2534,9 @@ pub const CATALOG_AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP: CatalogRule = catalog(
     "Create a new launch configuration or launch template with public IP assignment disabled and switch the Auto Scaling group to it.",
     &[RuleVersion {
         version: "aws-autoscaling-launchconfig-no-public-ip@1",
-        why_it_matters: Some("New servers can become reachable from the internet as capacity grows."),
+        why_it_matters: Some(
+            "New servers can become reachable from the internet as capacity grows.",
+        ),
         checks: "AssociatePublicIpAddress of every EC2 Auto Scaling launch configuration in every selected Region (Security Hub CSPM Autoscaling.5).",
         passes_when: "Every launch configuration has AssociatePublicIpAddress set to false. Not applicable when no launch configuration exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any launch configuration has AssociatePublicIpAddress set to true.",
@@ -2418,7 +2550,9 @@ pub const CATALOG_BEDROCK_AGENTCORE_RUNTIME_VPC: CatalogRule = catalog(
     "Update the Amazon Bedrock AgentCore runtime to use VPC network mode.",
     &[RuleVersion {
         version: "aws-bedrockagentcore-runtime-vpc@1",
-        why_it_matters: Some("An agent outside your private network can send sensitive requests beyond your network controls."),
+        why_it_matters: Some(
+            "An agent outside your private network can send sensitive requests beyond your network controls.",
+        ),
         checks: "networkConfiguration.networkMode of every in-scope Amazon Bedrock AgentCore runtime in every selected Region; runtimes backed by a capacity provider (capacityProviderConfiguration present) are out of scope (Security Hub CSPM BedrockAgentCore.1).",
         passes_when: "Every in-scope runtime has networkMode VPC. Not applicable when no in-scope runtime exists in any selected Region (earlier releases recorded this as a pass). Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
         fails_when: "Any in-scope runtime has networkMode PUBLIC.",
@@ -2432,7 +2566,9 @@ pub const CATALOG_BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER: CatalogRule = catalog(
     "Configure inbound authorization (CUSTOM_JWT or AWS_IAM) on the Amazon Bedrock AgentCore gateway.",
     &[RuleVersion {
         version: "aws-bedrockagentcore-gateway-authorizer@1",
-        why_it_matters: Some("An unprotected gateway can let strangers use tools connected to your agent."),
+        why_it_matters: Some(
+            "An unprotected gateway can let strangers use tools connected to your agent.",
+        ),
         checks: "authorizerType of every Amazon Bedrock AgentCore gateway in every selected Region (Security Hub CSPM BedrockAgentCore.2).",
         passes_when: "Every gateway has authorizerType CUSTOM_JWT or AWS_IAM. Not applicable when no gateway exists in any selected Region (earlier releases recorded this as a pass). Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
         fails_when: "Any gateway has authorizerType NONE.",
@@ -2446,7 +2582,9 @@ pub const CATALOG_BEDROCK_AGENTCORE_BROWSER_VPC: CatalogRule = catalog(
     "Delete the custom Amazon Bedrock AgentCore browser and recreate it in VPC network mode.",
     &[RuleVersion {
         version: "aws-bedrockagentcore-browser-vpc@1",
-        why_it_matters: Some("An automated browser can send private data to websites outside your network controls."),
+        why_it_matters: Some(
+            "An automated browser can send private data to websites outside your network controls.",
+        ),
         checks: "networkConfiguration.networkMode of every custom Amazon Bedrock AgentCore browser (type CUSTOM) in every selected Region (Security Hub CSPM BedrockAgentCore.5).",
         passes_when: "Every custom browser has networkMode VPC. Not applicable when no custom browser exists in any selected Region (earlier releases recorded this as a pass). Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
         fails_when: "Any custom browser has networkMode PUBLIC.",
@@ -2460,7 +2598,9 @@ pub const CATALOG_BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE: CatalogRule = cata
     "Delete the custom Amazon Bedrock AgentCore code interpreter and recreate it in VPC network mode.",
     &[RuleVersion {
         version: "aws-bedrockagentcore-code-interpreter-private@1",
-        why_it_matters: Some("Code running with unrestricted network access can send private data to outsiders."),
+        why_it_matters: Some(
+            "Code running with unrestricted network access can send private data to outsiders.",
+        ),
         checks: "networkConfiguration.networkMode of every custom Amazon Bedrock AgentCore code interpreter (type CUSTOM) in every selected Region (Security Hub CSPM BedrockAgentCore.7).",
         passes_when: "Every custom code interpreter has networkMode VPC. Not applicable when no custom code interpreter exists in any selected Region (earlier releases recorded this as a pass). Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
         fails_when: "Any custom code interpreter has networkMode PUBLIC or SANDBOX.",
@@ -2474,7 +2614,9 @@ pub const CATALOG_CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS: CatalogRule = catalog(
     "Remove plaintext AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY variables from the CodeBuild project and grant permissions through its IAM service role or reference Parameter Store or Secrets Manager.",
     &[RuleVersion {
         version: "aws-codebuild-no-plaintext-aws-credentials@1",
-        why_it_matters: Some("Anyone who can read the build settings could copy exposed keys and use the account."),
+        why_it_matters: Some(
+            "Anyone who can read the build settings could copy exposed keys and use the account.",
+        ),
         checks: "Whether any CodeBuild project environment variable named AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY uses type PLAINTEXT (including omitted type, which defaults to PLAINTEXT) in every selected Region (Security Hub CSPM CodeBuild.2). Only variable names and types are read; values are never stored.",
         passes_when: "No project defines AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY as a PLAINTEXT environment variable. Not applicable when no project exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any project defines AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY with type PLAINTEXT or omitted type.",
@@ -2488,7 +2630,9 @@ pub const CATALOG_DMS_REPLICATION_INSTANCE_NOT_PUBLIC: CatalogRule = catalog(
     "Recreate the AWS DMS replication instance without the Publicly accessible option and migrate tasks to it.",
     &[RuleVersion {
         version: "aws-dms-replication-instance-not-public@1",
-        why_it_matters: Some("A public replication server can expose the system that moves data between databases."),
+        why_it_matters: Some(
+            "A public replication server can expose the system that moves data between databases.",
+        ),
         checks: "PubliclyAccessible of every AWS DMS replication instance in every selected Region (Security Hub CSPM DMS.1).",
         passes_when: "Every replication instance has PubliclyAccessible false. Not applicable when no replication instance exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any replication instance has PubliclyAccessible true.",
@@ -2502,7 +2646,9 @@ pub const CATALOG_EMR_PRIMARY_NODE_NO_PUBLIC_IP: CatalogRule = catalog(
     "Launch a replacement Amazon EMR cluster in a private VPC subnet that does not assign public IPv4 addresses.",
     &[RuleVersion {
         version: "aws-emr-primary-node-no-public-ip@1",
-        why_it_matters: Some("A public address can expose the node that controls the whole cluster."),
+        why_it_matters: Some(
+            "A public address can expose the node that controls the whole cluster.",
+        ),
         checks: "PublicIpAddress of every non-terminated primary (master) node of every RUNNING or WAITING Amazon EMR cluster in every selected Region (Security Hub CSPM EMR.1).",
         passes_when: "No non-terminated primary node of any RUNNING or WAITING cluster has a public IP address. Not applicable when no such cluster exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any non-terminated primary node of a RUNNING or WAITING cluster has a public IP address.",
@@ -2516,7 +2662,9 @@ pub const CATALOG_EMR_BLOCK_PUBLIC_ACCESS: CatalogRule = catalog(
     "Enable Amazon EMR block public access in the Region and remove any permitted public security group rule port ranges other than port 22.",
     &[RuleVersion {
         version: "aws-emr-block-public-access@1",
-        why_it_matters: Some("A single network rule can expose cluster services to the entire internet."),
+        why_it_matters: Some(
+            "A single network rule can expose cluster services to the entire internet.",
+        ),
         checks: "BlockPublicSecurityGroupRules and PermittedPublicSecurityGroupRuleRanges from Amazon EMR GetBlockPublicAccessConfiguration in every selected Region (Security Hub CSPM EMR.2).",
         passes_when: "In every selected Region, BlockPublicSecurityGroupRules is true and PermittedPublicSecurityGroupRuleRanges contains no port other than 22.",
         fails_when: "In any selected Region, BlockPublicSecurityGroupRules is false or any permitted port range covers a port other than 22.",
@@ -2530,7 +2678,9 @@ pub const CATALOG_OPENSEARCH_IN_VPC: CatalogRule = catalog(
     "Create a replacement Amazon OpenSearch Service domain inside a VPC and migrate the data; a public domain cannot be moved into a VPC.",
     &[RuleVersion {
         version: "aws-opensearch-in-vpc@1",
-        why_it_matters: Some("A public search endpoint can let strangers try to access indexed data."),
+        why_it_matters: Some(
+            "A public search endpoint can let strangers try to access indexed data.",
+        ),
         checks: "VPCOptions of every Amazon OpenSearch Service and Elasticsearch domain in every selected Region (Security Hub CSPM Opensearch.2 and ES.2).",
         passes_when: "Every domain has VPCOptions with a non-empty VPCId. Not applicable when no domain exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any domain has no VPCOptions (public endpoint).",
@@ -2544,7 +2694,9 @@ pub const CATALOG_MSK_NOT_PUBLIC: CatalogRule = catalog(
     "Turn off public access on the provisioned Amazon MSK cluster.",
     &[RuleVersion {
         version: "aws-msk-not-public@1",
-        why_it_matters: Some("Public message brokers can expose internal data streams to outside connection attempts."),
+        why_it_matters: Some(
+            "Public message brokers can expose internal data streams to outside connection attempts.",
+        ),
         checks: "Provisioned.BrokerNodeGroupInfo.ConnectivityInfo.PublicAccess.Type of every provisioned Amazon MSK cluster in every selected Region; serverless clusters are out of scope (Security Hub CSPM MSK.4).",
         passes_when: "Every provisioned cluster has PublicAccess.Type DISABLED. Not applicable when no provisioned cluster exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any provisioned cluster has PublicAccess.Type SERVICE_PROVIDED_EIPS.",
@@ -2558,7 +2710,9 @@ pub const CATALOG_SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET: CatalogRule = catalog(
     "Recreate the Amazon SageMaker notebook instance inside a VPC with DirectInternetAccess disabled.",
     &[RuleVersion {
         version: "aws-sagemaker-notebook-no-direct-internet@1",
-        why_it_matters: Some("Direct internet access can let notebook code send sensitive data outside your network."),
+        why_it_matters: Some(
+            "Direct internet access can let notebook code send sensitive data outside your network.",
+        ),
         checks: "DirectInternetAccess of every Amazon SageMaker notebook instance in every selected Region (Security Hub CSPM SageMaker.1).",
         passes_when: "Every notebook instance has DirectInternetAccess Disabled. Not applicable when no notebook instance exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any notebook instance has DirectInternetAccess Enabled.",

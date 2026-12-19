@@ -44322,6 +44322,7 @@ export interface components {
             insufficientWhen: string;
             passesWhen: string;
             version: string;
+            whyItMatters?: string | null;
         };
         TestRun: {
             checkId: string;

@@ -200553,6 +200553,12 @@
           },
           "version": {
             "type": "string"
+          },
+          "whyItMatters": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
