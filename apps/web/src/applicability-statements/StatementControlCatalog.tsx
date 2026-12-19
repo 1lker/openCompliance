@@ -328,6 +328,7 @@ export default function StatementControlCatalog({
   return (
     <>
       <TabList
+        data-picker-tabs="true"
         role="tablist"
         value={activeTab}
         onChange={(value) => onTabChange(value === "notes" ? "notes" : "controls")}
