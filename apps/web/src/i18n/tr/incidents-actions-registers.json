@@ -549,7 +549,7 @@
   "activity": "Etkinlik",
   "status": "Durum",
   "severity": "Önem derecesi",
-  "detected": "Tespit edildi",
+  "detected": "Tespit",
   "label72HourDeadline": "72 saatlik sürenin sonu",
   "systemCount_one": "{{length}} sistem",
   "systemCount_other": "{{length}} sistem",
