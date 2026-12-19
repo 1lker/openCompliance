@@ -7,6 +7,7 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { StackItem } from "@astryxdesign/core/Stack";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, useRef, useState, type Ref } from "react";
+import { useTranslation } from "react-i18next";
 import { BreakAtSeparators } from "./BreakAtSeparators";
 
 export type OneTimeValueFieldProps = {
@@ -40,6 +41,7 @@ export function OneTimeValueField({
   copyFailedMessage,
   copyButtonRef,
 }: OneTimeValueFieldProps) {
+  const { t } = useTranslation("common");
   const { copy, isCopied } = useClipboard({ announce: copiedAnnouncement });
   const announce = useAnnounce();
   const [copyFailed, setCopyFailed] = useState(false);
@@ -84,7 +86,7 @@ export function OneTimeValueField({
             ref={copyButtonRef}
             label={copyLabel}
             size="lg"
-            tooltip={isCopied ? "Copied" : copyLabel}
+            tooltip={isCopied ? t("copy.done") : copyLabel}
             aria-describedby={copyFailed ? statusId : undefined}
             icon={<Icon icon={isCopied ? "check" : "copy"} />}
             onClick={() => void handleCopy()}

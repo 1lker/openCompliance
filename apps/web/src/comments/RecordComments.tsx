@@ -17,7 +17,7 @@ import { createStaticSource } from "@astryxdesign/core/Typeahead";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { acceptedFiles, formatBytes } from "../evidence-documents/transport";
-import { MemberPerson, SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
+import { MemberPerson, signedInPersonLabel } from "../people/useMemberPeople";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { createRequestId } from "../shared/requestId";
@@ -137,7 +137,7 @@ function CommentEntry({
       <InlineRow justify="between">
         <MemberPerson
           person={comment.author}
-          markers={isOwn ? SIGNED_IN_PERSON_LABEL : undefined}
+          markers={isOwn ? signedInPersonLabel() : undefined}
           secondary={comment.editedAt
             ? <InlineFacts items={[<DateText key="at" value={comment.createdAt} withTime />, t("recordComments.edited")]} />
             : <DateText value={comment.createdAt} withTime />}
@@ -236,7 +236,7 @@ function ThreadEntry({
           <Text type="supporting" color="secondary">{t("recordComments.resolvedBy")}</Text>
           <MemberPerson
             person={resolution.by}
-            markers={resolution.by.id === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
+            markers={resolution.by.id === access.memberId ? signedInPersonLabel() : undefined}
             secondary={<DateText value={resolution.at} withTime />}
             size="supporting"
             inline

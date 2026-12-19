@@ -55,3 +55,5 @@ The report prints how many keys each language covers and lists the missing ones.
 A key that a language does not have, or has as an empty text, is shown in English. Nothing else changes: the rest of the screen stays in the chosen language. This lets a language ship before it is complete.
 
 English and Turkish may not have gaps. The checks fail when either of them misses a key. For the other languages the report is information only.
+
+Interface text is never written into a component. `pnpm --dir apps/web i18n:missing --check`, which the checks run, fails on wording in JSX text and in label, title, hint, tooltip and similar attributes on every screen, and in `src/ui` also on a state's label, a default label and a `*_LABEL` constant. Put the words in the catalogues and read them with `t()`; only the product's name stays as it is.

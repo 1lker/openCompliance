@@ -40,6 +40,7 @@ import { useDiscardOnClose } from "./useDiscardOnClose";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { useScrollEdges } from "./useScrollEdges";
 import { PAGE_DRAWER_WIDTH, WIDE_DRAWER_WIDTH } from "./widths";
+import { translate as commonText } from "../../i18n/common";
 
 export { DRAWER_CLOSING_ATTR } from "./OverlayPresence";
 
@@ -113,7 +114,7 @@ export function FormDrawerHeaderContent({ children }: { children: ReactNode }) {
 export function FormDrawer({
   title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = i18n.t("shell-home:dialog.cancel"), isSubmitting,
   isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef,
-  returnFocusFallbackRef, stepKey, onBack, backLabel = "Back", isBackDisabled = false, children,
+  returnFocusFallbackRef, stepKey, onBack, backLabel = commonText("dialog.back"), isBackDisabled = false, children,
 }: {
   title: string;
   /** The line under the title: a short phrase, or one line of facts (`InlineFacts`), such as a reference and its kind. */

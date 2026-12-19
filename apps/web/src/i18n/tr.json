@@ -735,5 +735,6 @@
     "choicesError": "Denetim çalışmaları yüklenemedi.",
     "period": "Denetim dönemi",
     "status": "Durum"
-  }
+  },
+  "setupHeading": "Open Compliance'ı kurun"
 }

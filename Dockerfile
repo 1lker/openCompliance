@@ -9,8 +9,8 @@ RUN npm ci --prefix /opt/corepack --ignore-scripts --no-audit --no-fund \
     && corepack prepare --activate \
     && pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/web/ ./
-# Optional, for builders with little memory: --build-arg NODE_OPTIONS=--max-old-space-size=4096
-ARG NODE_OPTIONS
+# The web type check needs more heap than Node gives by default on many machines.
+ARG NODE_OPTIONS=--max-old-space-size=6144
 RUN pnpm build
 
 FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS api

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Facts } from "./Facts";
 import { InlineFacts, InlineRow } from "./InlineFacts";
 import { ContentStack, TightStack } from "./TextHelpers";
+import { translate as commonText } from "../../i18n/common";
 
 /** One changed field of a revision, with its old and new value. */
 export type TimelineChange = {
@@ -60,7 +61,7 @@ export function TimelineEntry({
   noChanges,
   children,
   full,
-  fullLabel = "Show full revision",
+  fullLabel = commonText("timeline.showFull"),
 }: TimelineEntryProps) {
   const heading = headingLevel
     ? <Text as="h3" aria-level={headingLevel} weight="semibold">{title}</Text>
@@ -78,7 +79,7 @@ export function TimelineEntry({
           <InlineFacts items={meta} />
         </TightStack>
         {changes && changes.length > 0 ? (
-          <Facts placement="peek" aria-label="Changed fields">
+          <Facts placement="peek" aria-label={commonText("timeline.changedFields")}>
             {changes.map((change) => (
               <MetadataListItem key={change.key} label={change.label}>
                 <ChangeValue change={change} />
@@ -105,11 +106,11 @@ function ChangeValue({ change }: { change: TimelineChange }) {
     return (
       <TightStack>
         <InlineRow wrap="nowrap" fill="end" vAlign="start">
-          <Text type="supporting" color="secondary">Was</Text>
+          <Text type="supporting" color="secondary">{commonText("timeline.was")}</Text>
           {change.before}
         </InlineRow>
         <InlineRow wrap="nowrap" fill="end" vAlign="start">
-          <Text type="supporting" color="secondary">Now</Text>
+          <Text type="supporting" color="secondary">{commonText("timeline.now")}</Text>
           {change.after}
         </InlineRow>
       </TightStack>
@@ -118,7 +119,7 @@ function ChangeValue({ change }: { change: TimelineChange }) {
   return (
     <InlineRow vAlign="start">
       {change.before}
-      <Text as="span" color="secondary" role="img" aria-label="changed to">→</Text>
+      <Text as="span" color="secondary" role="img" aria-label={commonText("timeline.changedTo")}>→</Text>
       {change.after}
     </InlineRow>
   );

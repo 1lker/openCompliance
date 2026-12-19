@@ -1660,7 +1660,7 @@
   "refusedOnSubmit": "Gönderim reddedildi",
   "connected": "Bağlı",
   "notConnected": "Bağlı değil",
-  "notCheckedYet": "Henüz kontrol edilmedi",
+  "notCheckedYet": "Henüz doğrulanmadı",
   "pendingReview": "İnceleme bekliyor",
   "followUpRequested": "Takip istendi",
   "accepted": "Kabul edildi",

@@ -50,82 +50,60 @@ for (const file of readdirSync("src/i18n").sort()) {
   for (const path of missing) console.log(`Missing ${locale}: ${path}`);
 }
 
-// Only migrated screens fail CI. Control-owned components belong to the Controls translation pass.
+// Every screen fails CI on interface text written into the code instead of the catalogues. Names that stay the
+// same in every language (the product's own name) are the only exception.
 const check = process.argv.includes("--check");
-const evidenceConnectors = new Set([
-  "EvidenceAccess.tsx", "GitHubConnection.tsx", "GitHubSchedule.tsx", "GitHubWindow.tsx",
-  "routes/screens/EvidenceScreen.tsx", "routes/screens/ConnectorsScreen.tsx",
-  "routes/screens/ConnectorCoverageScreen.tsx", "ui/status/EvidenceRequestStateText.tsx",
-  "collection-coverage/CollectionCoverageText.tsx",
+const sameInEveryLanguage = new Set(["Open Compliance"]);
+const attributes = new Set([
+  "label", "title", "placeholder", "description", "aria-label", "alt", "emptyText", "emptyLabel", "hint", "tooltip",
+  "labelTooltip", "subtitle", "heading", "announce", "message", "confirmLabel", "submitLabel", "cancelLabel", "backLabel",
+  "fullLabel", "resizeLabel", "moreLabel", "detailLabel",
 ]);
-const registerScreens = new Set([
-  "activity/ActivityExportDialog.tsx", "activity/ActivityRecordFilter.tsx", "activity/WorkspaceActivity.tsx",
-  "applicability-statements/StatementExportAction.tsx", "handoff-package/HandoffExportPanel.tsx",
-  "external-findings/FindingDetailSheet.tsx", "external-findings/FindingPeek.tsx",
-  "external-findings/FindingsFeedback.tsx", "external-findings/RecordReportDrawer.tsx",
-  "internal-audits/NonconformitiesSection.tsx", "internal-audits/NonconformityDrawers.tsx",
-  "internal-audits/NonconformityRecord.tsx",
-]);
-const directories = new Set([
-  "people-register", "hr-roster", "people-joins", "program-profile", "comments",
-  "my-work", "settings", "members", "responsibilities", "program-scope", "evidence-retention",
-  "recovery", "migrations", "ai-assistants", "first-setup", "unsubscribe", "connector-screen",
-  "vendors",
-  "policies", "policy-acknowledgements", "risk-register", "starter-risks",
-  "check-exceptions", "custom-rules", "check-drafts",
-  "assets", "incidents", "iso27001-isms",
-  "evidence", "evidence-documents", "evidence-forms", "evidence-register", "evidence-items",
-  "connectors", "connector-coverage", "connector-remediation", "connector-return",
-  "github-schedule", "google-cloud", "google-workspace", "email-domains",
-  "vulnerabilities", "prowler-scans", "change-records", "test-catalog", "remediation",
-  "scoped-control-evidence", "setup-check",
-]);
-const shellHome = new Set([
-  "App.tsx", "WorkspaceFeedback.tsx", "WorkspaceOverview.tsx", "WorkspaceShell.tsx", "WorkspaceNotFound.tsx",
-  "example-roles/ExampleRoleNotice.tsx", "example-roles/ExampleWorkspaceTag.tsx", "program-profile/ProfilePromptRow.tsx",
-  "routes/GuardedReloadButton.tsx", "routes/ViewUnavailable.tsx", "routes/WorkspaceRouteOutlet.tsx",
-  "server-setup/ServerCapabilityNotSetUp.tsx", "ui/AccountMenu.tsx", "ui/CommandMenu.tsx", "ui/DateText.tsx",
-  "ui/NotSetUp.tsx", "ui/layout/AppSidebar.tsx", "ui/layout/ArrivalBackLink.tsx", "ui/layout/HomeCards.tsx",
-  "ui/layout/Page.tsx", "ui/layout/WayfindingBreadcrumbs.tsx", "ui/layout/WorkspaceShellFrame.tsx",
-  "ui/status/SetupStageText.tsx",
-]);
-function migrated(file) {
-  if (["evidence/CheckSourceFacts.tsx", "evidence-items/ControlEvidenceItems.tsx",
-    "connector-coverage/RequirementConnectors.tsx"].includes(file)) return false;
-  const [area] = file.split("/");
-  if (translatedAreas.some((prefix) => file.startsWith(prefix))) return true;
-  return shellHome.has(file) || evidenceConnectors.has(file) || registerScreens.has(file) || directories.has(area) || area.endsWith("-connection");
-}
-const translatedAreas = [
-  "activity/", "api-tokens/", "routes/screens/ActivityScreen.tsx", "routes/screens/ApiTokensScreen.tsx",
-  "access-reviews/", "routes/screens/AccessReviewsScreen.tsx",
-  "trust-center/", "routes/screens/TrustCenterScreen.tsx", "routes/screens/PublicTrustCenter",
-  "auditor-review/", "AuditorReview.tsx", "internal-audits/", "external-findings/", "ExternalFindings.tsx",
-  "handoff-package/", "applicability-statements/", "routes/screens/InternalAuditsScreen.tsx",
-  "routes/screens/FindingsScreen.tsx", "routes/screens/ApplicabilityStatementsScreen.tsx",
-  "audit-engagements/", "audits/", "AuditEngagements.tsx", "routes/screens/EngagementsScreen.tsx", "routes/screens/AuditsIndexScreen.tsx",
-  "controls/", "framework-packs/", "control-reviews/", "starter-controls/",
-  "ui/MyWorkLayout.tsx",
-  "home/", "inbox/", "notifications/", "about/", "ui/states/",
-  "processing-activities/", "data-subject-requests/", "gdpr/", "privacy/", "hipaa-risk-assessment/",
-  "cookie-banner/", "routes/screens/CookieBannerScreen.tsx", "security-questionnaires/",
-];
+// In the shared components a default or a state's label is written as a property or a helper's argument.
+const sharedProperties = new Set(["label", "title", "description", "message", "hint", "placeholder", "tooltip"]);
+const stateHelpers = new Set(["on", "plain", "done", "progress", "attention", "failure"]);
 
-// A review list, since names and product terms can intentionally stay in English.
-const attributes = new Set(["label", "title", "placeholder", "description", "aria-label", "alt", "emptyText"]);
+function texts(node) {
+  if (!node) return [];
+  if (ts.isStringLiteralLike(node)) return [node];
+  if (ts.isTemplateExpression(node)) return [node];
+  if (ts.isParenthesizedExpression(node) || ts.isJsxExpression(node)) return texts(node.expression);
+  if (ts.isConditionalExpression(node)) return [...texts(node.whenTrue), ...texts(node.whenFalse)];
+  if (ts.isBinaryExpression(node) && [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(node.operatorToken.kind)) {
+    return [...texts(node.left), ...texts(node.right)];
+  }
+  return [];
+}
+
+function wording(node) {
+  const text = ts.isTemplateExpression(node)
+    ? node.head.text + node.templateSpans.map((span) => " " + span.literal.text).join("")
+    : node.text;
+  return text.trim().replace(/\s+/g, " ");
+}
+
 for (const file of readdirSync("src", { recursive: true }).sort()) {
-  if (!file.endsWith(".tsx") || file.startsWith("ui/gallery/")) continue;
-  if (check && !migrated(file)) continue;
-  const source = ts.createSourceFile(file, readFileSync("src/" + file, "utf8"), ts.ScriptTarget.Latest);
+  const shared = file.startsWith("ui/") && !file.startsWith("ui/gallery/") && !file.startsWith("ui/marks/");
+  if (!(file.endsWith(".tsx") || (shared && file.endsWith(".ts"))) || file.startsWith("ui/gallery/")) continue;
+  const source = ts.createSourceFile(file, readFileSync("src/" + file, "utf8"), ts.ScriptTarget.Latest, true,
+    file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const report = (node) => {
+    const text = wording(node);
+    // A catalogue key or an identifier (`shell.keyboardShortcuts`, `dueOn`) is not interface text.
+    if (!/[a-z]{2}/i.test(text) || /^[a-z][\w.:-]*$/.test(text) || sameInEveryLanguage.has(text)) return;
+    if (check) process.exitCode = 1;
+    const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+    console.log(`src/${file}:${line + 1}  ${text}`);
+  };
   function visit(node) {
-    const literal = ts.isJsxText(node) ? node
-      : ts.isJsxAttribute(node) && attributes.has(node.name.getText(source)) ? node.initializer
-      : ts.isJsxExpression(node) ? node.expression : undefined;
-    if (literal && (ts.isJsxText(literal) || ts.isStringLiteralLike(literal)) && /[a-z]{2}/i.test(literal.text)) {
-      if (check) process.exitCode = 1;
-      const { line } = source.getLineAndCharacterOfPosition(literal.getStart(source));
-      console.log(`src/${file}:${line + 1}  ${literal.text.trim().replace(/\s+/g, " ")}`);
-    }
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(source) === "style") return;
+    if (ts.isJsxText(node)) report(node);
+    else if (ts.isJsxAttribute(node) && attributes.has(node.name.getText(source))) texts(node.initializer).forEach(report);
+    else if (ts.isJsxExpression(node) && !ts.isJsxAttribute(node.parent)) texts(node.expression).forEach(report);
+    else if (shared && ts.isPropertyAssignment(node) && sharedProperties.has(node.name.getText(source))) texts(node.initializer).forEach(report);
+    else if (shared && ts.isVariableDeclaration(node) && /_(LABEL|TEXT|HEADING)$/.test(node.name.getText(source))) texts(node.initializer).forEach(report);
+    else if (shared && ts.isBindingElement(node) && node.initializer && /(^title$|Label$|^label$)/.test(node.name.getText(source))) texts(node.initializer).forEach(report);
+    else if (shared && ts.isCallExpression(node) && stateHelpers.has(node.expression.getText(source))) texts(node.arguments[0]).forEach(report);
     ts.forEachChild(node, visit);
   }
   visit(source);

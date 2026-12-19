@@ -4,6 +4,7 @@ import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
+import { translate as commonText } from "../../i18n/common";
 import { DateText } from "../DateText";
 import type { OcIconName } from "../icons";
 import "../icons";
@@ -61,14 +62,17 @@ type StatusMarkProps = (
 };
 
 /** A value the client does not know (a newer server, a damaged record) reads as plain "Not available". */
-export const UNKNOWN_STATUS = { label: "Not available", form: "plain" } as const;
+export const UNKNOWN_STATUS: { readonly label: string; readonly form: "plain" } = {
+  get label() { return commonText("status.unknown"); },
+  form: "plain",
+};
 
-const PLAIN_NON_STATE_LABELS = new Set<string>([
-  UNKNOWN_STATUS.label,
-  "Not set",
-  "Unknown member",
-  "Former member",
-]);
+const PLAIN_NON_STATE_KEYS = ["unknown", "notSet", "unknownMember", "formerMember"] as const;
+
+/** Words that fill an empty slot rather than name a state, in English and in the language shown. */
+function isPlainNonState(label: string): boolean {
+  return PLAIN_NON_STATE_KEYS.some((key) => label === commonText(`status.${key}`) || label === commonText(`status.${key}`, { lng: "en" }));
+}
 const MAX_BADGE_LABEL_LENGTH = 48;
 
 /**
@@ -124,7 +128,7 @@ function badgeIconOf(props: StatusMarkProps): ReactNode {
       case "success":
         return <Icon icon="check" size={size} color="success" />;
       case "info":
-        return <StatusDot variant="accent" label="In progress" aria-hidden />;
+        return <StatusDot variant="accent" label={commonText("status.inProgress")} aria-hidden />;
       case "warning":
         return <Icon icon="warning" size={size} />;
       case "error":
@@ -142,7 +146,7 @@ function badgeIconOf(props: StatusMarkProps): ReactNode {
       return <Icon icon="check" size="xsm" color="success" />;
     case "progress":
       // The app theme draws the accent dot in `--color-icon-info` (appearance.tsx).
-      return <StatusDot variant="accent" label="In progress" aria-hidden />;
+      return <StatusDot variant="accent" label={commonText("status.inProgress")} aria-hidden />;
     case "attention":
       return <Icon icon="warning" size="xsm" />;
     case "failure":
@@ -159,7 +163,7 @@ function markOf(props: StatusMarkProps) {
     case "plain":
       return props.icon ? <Icon icon={props.icon} size="sm" color="secondary" /> : null;
     case "progress":
-      return <StatusDot variant="accent" label="In progress" aria-hidden />;
+      return <StatusDot variant="accent" label={commonText("status.inProgress")} aria-hidden />;
     case "done":
     case "attention":
     case "failure":
@@ -170,7 +174,7 @@ function markOf(props: StatusMarkProps) {
 }
 
 function isPlainNonStateLabel(label: ReactNode): boolean {
-  return typeof label === "string" && PLAIN_NON_STATE_LABELS.has(label);
+  return typeof label === "string" && isPlainNonState(label);
 }
 
 /**
@@ -186,7 +190,7 @@ function splitDateFragmentLabel(label: ReactNode): { badgeLabel: string; dateNod
   const [first, second] = parts;
   if (typeof first !== "string") return null;
   const trimmed = first.trim();
-  if (!trimmed || trimmed.length > MAX_BADGE_LABEL_LENGTH || PLAIN_NON_STATE_LABELS.has(trimmed)) return null;
+  if (!trimmed || trimmed.length > MAX_BADGE_LABEL_LENGTH || isPlainNonState(trimmed)) return null;
   if (!isValidElement(second) || second.type !== DateText) return null;
   return { badgeLabel: trimmed, dateNode: second };
 }

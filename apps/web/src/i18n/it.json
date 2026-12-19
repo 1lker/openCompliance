@@ -601,5 +601,6 @@
     "enforcedWarning": "I membri di questi domini devono usare SAML. Chi non ha un’email di contatto può accedere solo se designato per il recupero.",
     "recoveryEvent": "Accesso di emergenza effettuato",
     "settingsEvent": "Impostazioni SAML modificate"
-  }
+  },
+  "setupHeading": "Configura Open Compliance"
 }

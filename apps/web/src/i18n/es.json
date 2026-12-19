@@ -601,5 +601,6 @@
     "choicesError": "No se pudieron cargar los encargos.",
     "period": "Período de auditoría",
     "status": "Estado"
-  }
+  },
+  "setupHeading": "Configurar Open Compliance"
 }

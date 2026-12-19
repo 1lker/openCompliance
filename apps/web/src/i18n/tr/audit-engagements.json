@@ -8,7 +8,7 @@
   "released": "Yayımlandı",
   "accessScheduled": "Erişim planlandı",
   "inReview": "İncelemede",
-  "reviewerRemoved": "Denetçi çıkarıldı",
+  "reviewerRemoved": "Denetçi kaldırıldı",
   "completed": "Tamamlandı",
   "accessEnded": "Erişim sona erdi",
   "allStatuses": "Tüm durumlar",
@@ -1691,5 +1691,6 @@
     "stopSharing": "Paylaşımı durdur",
     "stopTitle": "Sorumlulukların denetim ekibiyle paylaşımı durdurulsun mu?",
     "stopHint": "Denetim ekibi her sorumluluğun kimde olduğunu artık göremez. Denetim çalışması açıkken yeniden paylaşabilirsiniz."
-  }
+  },
+  "dispositionScope": "Bu kaydı kanıt olarak nasıl değerlendirdiğiniz. Denetim görüşü burada kaydedilmez."
 }

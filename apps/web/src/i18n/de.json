@@ -597,5 +597,6 @@
     "choicesError": "Auditaufträge konnten nicht geladen werden.",
     "period": "Auditzeitraum",
     "status": "Status"
-  }
+  },
+  "setupHeading": "Open Compliance einrichten"
 }

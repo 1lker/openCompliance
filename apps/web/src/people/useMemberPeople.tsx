@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { useExampleRoster } from "../example-roles/useExampleRoster";
 import { Person, type PersonRecord, type PersonSecondary, UnknownPerson } from "../ui/Person";
+import { translate as commonText } from "../i18n/common";
 
 /** Supporting text that marks the signed-in member in a record. */
-export const SIGNED_IN_PERSON_LABEL = "You";
+export const signedInPersonLabel = (): string => commonText("person.you");
 
 /**
  * A person the record names: by name when the server sent one, else "Unknown member". `operator`
@@ -61,7 +62,7 @@ export function useMemberPeople(
     const memberId = typeof member === "string" ? member : member.id;
     const markers: PersonSecondary = [
       relationship,
-      memberId === viewer.memberId ? SIGNED_IN_PERSON_LABEL : undefined,
+      memberId === viewer.memberId ? signedInPersonLabel() : undefined,
     ];
     if (typeof member !== "string") return <Person person={member} markers={markers} inline />;
     const listed = state.kind === "ready" && state.roster.workspaceId === viewer.workspaceId

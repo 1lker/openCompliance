@@ -596,5 +596,6 @@
     "choicesError": "監査案件を読み込めませんでした。",
     "period": "監査期間",
     "status": "ステータス"
-  }
+  },
+  "setupHeading": "Open Complianceを設定"
 }

@@ -1,0 +1,481 @@
+{
+  "status": {
+    "unknown": "Kullanılamıyor",
+    "notSet": "Belirtilmedi",
+    "unknownMember": "Bilinmeyen üye",
+    "formerMember": "Eski üye",
+    "inProgress": "Devam ediyor"
+  },
+  "person": {
+    "noOwner": "Sorumlu yok",
+    "left": "Çalışma alanından ayrıldı",
+    "formerOperator": "Artık operatör değil",
+    "unnamed": "Ad belirtilmedi",
+    "you": "Siz"
+  },
+  "record": {
+    "properties": "Özellikler",
+    "technicalDetails": "Teknik ayrıntılar",
+    "sections": "Kayıt bölümleri"
+  },
+  "timeline": {
+    "showFull": "Revizyonun tamamını göster",
+    "changedFields": "Değişen alanlar",
+    "was": "Önce",
+    "now": "Şimdi",
+    "changedTo": "şuna değişti"
+  },
+  "dialog": {
+    "back": "Geri",
+    "otherActions": "Diğer işlemler",
+    "backTo": "Geri: {{label}}",
+    "otherActionsFor": "Diğer işlemler: {{title}}"
+  },
+  "splitView": {
+    "resize": "Boyutlandır: {{label}}"
+  },
+  "copy": {
+    "label": "Kopyala · {{label}}",
+    "announced": "Kopyalandı · {{label}}",
+    "done": "Kopyalandı",
+    "failed": "Kopyalanamadı. Kopyalamak için değeri seçin."
+  },
+  "link": {
+    "opensInNewTab": "{{label}} (yeni sekmede açılır)",
+    "backPattern": "(^Geri\\b|\\sdön$)"
+  },
+  "dateTime": {
+    "enterDate": "{{label}} için UTC tarihini girin.",
+    "invalidDate": "{{label}} için geçerli bir UTC tarihi girin.",
+    "invalidTime": "{{label}} için 24 saatlik UTC saati girin (SS:DD).",
+    "dateLabel": "{{label}} tarihi (UTC)",
+    "timeLabel": "{{label}} saati (UTC)",
+    "timePlaceholder": "SS:DD"
+  },
+  "files": {
+    "count_one": "{{value}} dosya",
+    "count_other": "{{value}} dosya"
+  },
+  "overview": {
+    "noChecks": "Henüz doğrulama yok",
+    "noChecksHint": "Kaydedilen doğrulama sonuçları burada görünecek."
+  },
+  "lifecycle": {
+    "record": {
+      "in_review": "İncelemede",
+      "in_force": "Yürürlükte",
+      "revoked": "İptal edildi",
+      "withdrawn": "Geri çekildi"
+    },
+    "engagement": {
+      "draft": "Taslak",
+      "access_scheduled": "Yayımlandı",
+      "released": "Yayımlandı",
+      "in_review": "İncelemede",
+      "completed": "Tamamlandı",
+      "access_ended": "Erişim sona erdi",
+      "reviewer_removed": "Denetçi kaldırıldı"
+    },
+    "vendor": {
+      "proposed": "Önerildi",
+      "approved": "Onaylandı",
+      "in_use": "Kullanımda",
+      "ended": "Sona erdi"
+    },
+    "finding": {
+      "awaiting_report": "Asıl rapor bekleniyor",
+      "finding_confirmed": "Bulgu doğrulandı",
+      "still_open": "Hâlâ açık",
+      "inconclusive": "Kesin sonuç yok",
+      "resolved": "Çözüldü"
+    },
+    "register_approval": {
+      "not_approved": "Onaylanmadı",
+      "approved": "Onaylandı",
+      "changed": "Onaydan sonra değişti"
+    },
+    "follow_up": {
+      "open": "Açık",
+      "responded": "Yanıtlandı",
+      "resolved": "Çözüldü",
+      "superseded": "Yerini yeni sürüm aldı"
+    },
+    "stored_file": {
+      "reference_only": "Yalnızca referans, saklanan dosya yok"
+    },
+    "trust_center_document": {
+      "published": "Yayımlandı",
+      "withdrawn": "Yayından kaldırıldı"
+    },
+    "trust_center_domain": {
+      "unverified": "Doğrulanmadı",
+      "verified": "Doğrulandı",
+      "certificate_pending": "Sertifika alınıyor",
+      "not_reachable": "Ulaşılamıyor",
+      "certificate_refused": "Sertifika reddedildi",
+      "live": "Yayında"
+    },
+    "trust_center_access": {
+      "pending": "Karar bekliyor",
+      "approved": "Erişim açık",
+      "expired": "Süresi doldu",
+      "declined": "Reddedildi",
+      "revoked": "İptal edildi"
+    },
+    "access_review": {
+      "in_review": "İncelemede",
+      "overdue": "Gecikmiş",
+      "completed": "Onaylandı"
+    },
+    "access_review_account": {
+      "to_decide": "Karar bekliyor",
+      "kept": "Korundu",
+      "removal_open": "Kaldırma bekleniyor",
+      "removed": "Kaldırıldı"
+    },
+    "asset": {
+      "active": "Etkin",
+      "not_seen": "Görülmedi",
+      "removed": "Kaldırıldı",
+      "retired": "Kullanımdan kaldırıldı"
+    },
+    "repository": {
+      "selected": "Seçildi",
+      "out_of_scope": "Kapsam dışı",
+      "undecided": "Karar verilmedi"
+    },
+    "repository_change": {
+      "undecided": "Karar verilmedi",
+      "no_scope_entry": "Kapsam kaydı gerekiyor",
+      "scope_entry_retired": "Kapsam kaydı kullanımdan kaldırıldı",
+      "no_longer_accessible": "Artık erişilemiyor",
+      "renamed": "Yeniden adlandırıldı",
+      "transferred": "Aktarıldı",
+      "archived": "Arşivlendi"
+    },
+    "pin": {
+      "pinned": "Sabitlendi"
+    },
+    "engagement_at_export": {
+      "open": "Dışa aktarıldığında açıktı",
+      "completed": "Dışa aktarıldığında tamamlanmıştı",
+      "revoked": "Dışa aktarıldığında erişim iptal edilmişti"
+    },
+    "two_step_enrollment": {
+      "enrolled": "Kayıtlı",
+      "not_enrolled": "Kayıtlı değil"
+    },
+    "two_step_enforcement": {
+      "enforced": "Zorunlu",
+      "not_enforced": "Zorunlu değil"
+    },
+    "okta_enrollment": {
+      "enrolled": "Kayıtlı",
+      "not_enrolled": "Kayıtlı değil",
+      "undetermined": "Karar verilmedi"
+    },
+    "okta_enforcement": {
+      "enforced": "İki faktör zorunlu",
+      "not_enforced": "Tek faktöre izin veriliyor",
+      "undetermined": "Karar verilmedi"
+    },
+    "okta_standing": {
+      "deactivated": "Devre dışı",
+      "suspended": "Askıya alındı",
+      "excluded": "Hariç tutuldu",
+      "outside_roster": "Listede yok",
+      "unread": "Okunmadı"
+    },
+    "entra_roster": {
+      "not_evaluated": "Değerlendirilmedi",
+      "outside_roster": "Liste dışında",
+      "holds_no_role": "Rolü yok",
+      "checked": "Doğrulandı",
+      "exclusion_expired": "Hariç tutmanın süresi doldu",
+      "excluded": "Hariç tutuldu"
+    },
+    "google_roster_difference": {
+      "roles_changed": "Hariç tutulduktan sonra rolü değişti",
+      "excluded_earlier": "Daha önce hariç tutuldu"
+    },
+    "people_joins_roster": {
+      "partial_export": "Kısmi dışa aktarım",
+      "records_conflict": "Kayıtlar çakışıyor"
+    },
+    "rippling_device": {
+      "encrypted": "Şifreli",
+      "not_encrypted": "Şifrelenmemiş",
+      "encryption_unknown": "Şifreleme durumu yok",
+      "sync_stale": "Eşitleme çok eski",
+      "management_unknown": "Yönetim bildirilmedi",
+      "lifecycle_unknown": "Yaşam döngüsü bildirilmedi",
+      "platform_unknown": "Bilinmeyen platform",
+      "not_decided": "Karar verilmedi",
+      "out_of_scope": "Kapsam dışı"
+    },
+    "intune_disk_encryption": {
+      "encrypted": "Şifreli",
+      "not_encrypted": "Şifrelenmemiş",
+      "encryption_unknown": "Şifreleme durumu yok",
+      "sync_stale": "Eşitleme çok eski",
+      "owner_type_unknown": "Sahiplik bildirilmedi",
+      "platform_unknown": "Bilinmeyen platform",
+      "not_decided": "Karar verilmedi",
+      "out_of_scope": "Kapsam dışı"
+    },
+    "intune_antimalware": {
+      "compliant": "Politikaya uyuyor",
+      "non_compliant": "Politikaya uymuyor",
+      "not_assigned": "Politika atanmadı",
+      "status_stale": "Durum çok eski",
+      "status_undecided": "Durum belirsiz",
+      "owner_type_unknown": "Sahiplik bildirilmedi",
+      "platform_unknown": "Bilinmeyen platform",
+      "not_decided": "Karar verilmedi",
+      "out_of_scope": "Kapsam dışı"
+    },
+    "intune_defender": {
+      "protected": "Korunuyor",
+      "protection_off": "Koruma kapalı",
+      "protection_state_missing": "Defender durumu yok",
+      "protection_fields_unknown": "Koruma alanları bilinmiyor",
+      "report_stale": "Rapor çok eski",
+      "owner_type_unknown": "Sahiplik bildirilmedi",
+      "platform_unknown": "Bilinmeyen platform",
+      "not_decided": "Karar verilmedi",
+      "out_of_scope": "Kapsam dışı"
+    },
+    "jamf_pro_filevault": {
+      "encrypted": "Şifreli",
+      "not_encrypted": "Şifrelenmemiş",
+      "undecided_state": "FileVault durumu belirsiz",
+      "state_unknown": "FileVault durumu yok",
+      "inventory_stale": "Envanter çok eski",
+      "management_unknown": "Yönetim bildirilmedi",
+      "not_decided": "Karar verilmedi",
+      "out_of_scope": "Kapsam dışı"
+    },
+    "jamf_pro_antimalware": {
+      "installed": "Yüklü",
+      "missing": "Eksik",
+      "applications_unknown": "Uygulamalar bildirilmedi",
+      "inventory_stale": "Envanter çok eski",
+      "management_unknown": "Yönetim bildirilmedi",
+      "not_decided": "Karar verilmedi",
+      "out_of_scope": "Kapsam dışı"
+    },
+    "kandji_filevault": {
+      "encrypted": "Şifreli",
+      "not_encrypted": "Şifrelenmemiş",
+      "key_not_escrowed": "Anahtar emanette değil",
+      "missing_encryption_report": "FileVault raporu yok",
+      "missing_from_roster": "Listede eksik",
+      "missing_serial": "Seri numarası eksik",
+      "checkin_stale": "Bildirim çok eski",
+      "state_unknown": "FileVault durumu bilinmiyor",
+      "platform_unknown": "Bilinmeyen platform",
+      "management_unknown": "Yönetim bildirilmedi",
+      "not_decided": "Karar verilmedi",
+      "out_of_scope": "Kapsam dışı"
+    },
+    "jumpcloud_disk_encryption": {
+      "encrypted": "Şifreli",
+      "not_encrypted": "Şifrelenmemiş",
+      "key_not_escrowed": "Anahtar emanette değil",
+      "missing_encryption_report": "Şifreleme raporu yok",
+      "missing_from_roster": "Listede eksik",
+      "missing_serial": "Seri numarası eksik",
+      "checkin_stale": "Bildirim çok eski",
+      "undecided_state": "Şifreleme belirsiz",
+      "platform_unknown": "Bilinmeyen platform",
+      "not_decided": "Karar verilmedi",
+      "out_of_scope": "Kapsam dışı"
+    },
+    "crowdstrike_falcon_computer": {
+      "covered": "Kapsamda",
+      "stale": "Sensör güncel değil",
+      "unmatched": "Falcon cihazı yok",
+      "ambiguous": "Eşleşme belirsiz",
+      "last_seen_unknown": "Son görülme bilinmiyor",
+      "no_match_key": "Eşleştirme anahtarı yok",
+      "platform_unknown": "Bilinmeyen platform",
+      "excluded": "Hariç tutuldu",
+      "out_of_scope": "Kapsam dışı",
+      "not_decided": "Karar verilmedi"
+    },
+    "microsoft_defender_endpoint_computer": {
+      "onboarded": "Kayıtlı",
+      "not_onboarded": "Kayıtlı değil",
+      "stale": "Rapor çok eski",
+      "unmatched": "Defender'da yok",
+      "onboarding_unknown": "Kayıt durumu belirsiz",
+      "last_seen_unknown": "Son görülme bilinmiyor",
+      "ambiguous": "Eşleşme belirsiz",
+      "no_match_key": "Eşleştirme anahtarı yok",
+      "platform_unknown": "Bilinmeyen platform",
+      "excluded": "Hariç tutuldu",
+      "out_of_scope": "Kapsam dışı"
+    },
+    "datadog_index": {
+      "meets_retention": "Saklama süresini karşılıyor",
+      "short_retention": "Saklama süresi kısa",
+      "no_retention": "Saklama süresi yok",
+      "unset_threshold": "Eşik belirlenmedi"
+    },
+    "datadog_archive": {
+      "working": "Çalışıyor",
+      "working_auth_legacy": "Çalışıyor (eski kimlik doğrulama)",
+      "failing": "Başarısız",
+      "unknown": "Bilinmiyor"
+    },
+    "knowbe4_person": {
+      "completed": "Tamamlandı",
+      "within_onboarding_grace": "İşe uyum ek süresi içinde",
+      "overdue": "Gecikmiş",
+      "not_enrolled": "Kayıtlı değil",
+      "incomplete": "Tamamlanmadı",
+      "no_work_email": "İş e-postası yok",
+      "ambiguous": "Eşleşme belirsiz",
+      "completion_date_unknown": "Tamamlanma tarihi bilinmiyor",
+      "unknown_status": "Durum bilinmiyor",
+      "not_decided": "Karar verilmedi",
+      "excluded": "Hariç tutuldu"
+    },
+    "onepassword_person": {
+      "active_enrolled": "Kayıtlı",
+      "leaver_suspended": "Askıya alındı",
+      "leaver_no_account": "Hesap yok",
+      "leaver_within_grace": "Ek süre içinde",
+      "not_started": "Başlamadı",
+      "active_no_vault_account": "Kasa hesabı yok",
+      "active_vault_suspended": "Kasa askıya alındı",
+      "leaver_active_after_grace": "Ek süre sonrasında etkin",
+      "leaver_grace_not_set": "Ek süre belirlenmedi",
+      "leaver_no_end_date": "Bitiş tarihi yok",
+      "no_work_email": "İş e-postası yok",
+      "ambiguous": "Eşleşme belirsiz",
+      "vault_state_unknown": "Kasa durumu bilinmiyor",
+      "roster_status_unknown": "Listedeki durumu bilinmiyor"
+    },
+    "onepassword_mfa_standing": {
+      "no_disable_event": "Kapatma olayı yok",
+      "reenrolled": "Yeniden kaydoldu",
+      "mfa_disabled": "MFA kapatıldı",
+      "timestamp_ambiguous": "Zaman damgaları eksik",
+      "vault_state_unknown": "Kasa durumu bilinmiyor",
+      "inactive_suspended": "Askıya alındı",
+      "sso_enforced": "SSO zorunlu",
+      "sso_setting_not_set": "SSO ayarı belirlenmedi"
+    },
+    "onepassword_unmatched_standing": {
+      "approved": "Onaylandı",
+      "unapproved_active": "Onaysız ve etkin",
+      "approval_not_set": "Onay belirlenmedi",
+      "suspended": "Askıya alındı",
+      "vault_state_unknown": "Kasa durumu bilinmiyor",
+      "recorded_only": "Yalnızca kaydedildi"
+    },
+    "pagerduty_service": {
+      "covered": "Kapsamda",
+      "missing_escalation_policy": "Üst kademeye iletme politikası yok",
+      "no_schedule": "Nöbet planı yok",
+      "no_active_oncall": "Etkin nöbetçi yok"
+    },
+    "pagerduty_timing": {
+      "recorded": "Zamanlar kaydedildi",
+      "open_acknowledged": "Teyit edildi",
+      "open_unacknowledged": "Tetiklendi",
+      "missing_lifecycle_timestamps": "Zaman damgaları eksik",
+      "not_evaluated": "Değerlendirilmedi"
+    },
+    "pagerduty_review": {
+      "completed": "İnceleme tamamlandı",
+      "missing_review": "İnceleme eksik",
+      "review_incomplete": "İnceleme tamamlanmadı",
+      "follow_ups_incomplete": "Takip işleri tamamlanmadı",
+      "not_major": "İnceleme gerekmiyor",
+      "not_resolved": "Açık olay",
+      "plan_gated": "İncelemeler bu planda yok",
+      "not_evaluated": "İnceleme değerlendirilmedi"
+    },
+    "pagerduty_scope": {
+      "granted": "İzin verildi",
+      "missing": "Eksik",
+      "plan_gated": "Bu planda yok",
+      "unchecked": "Henüz doğrulanmadı"
+    },
+    "ticketing_approval": {
+      "approved": "Onaylandı",
+      "retrospectively_approved": "Sonradan onaylandı",
+      "self_approved": "Kendi kendine onaylandı",
+      "unapproved": "Onaylanmadı",
+      "approved_after_implementation": "Uygulamadan sonra onaylandı",
+      "approved_after_grant": "Erişim verildikten sonra onaylandı",
+      "emergency_approval_pending": "Sonradan onay bekleniyor",
+      "approval_record_unavailable": "Onay kaydı alınamıyor",
+      "unreadable_history": "Geçmiş okunamıyor",
+      "unreadable_approval": "Onay okunamıyor",
+      "missing_requester": "Talep eden eksik",
+      "approver_identity_missing": "Onaylayanın kimliği eksik",
+      "setting_not_set": "Ayar belirlenmedi"
+    },
+    "snyk_repository": {
+      "monitored_recent": "İzleniyor",
+      "never_scanned": "Hiç taranmadı",
+      "stale_scan": "Tarama güncel değil",
+      "not_decided": "Karar verilmedi"
+    },
+    "snyk_finding": {
+      "overdue": "Süresi geçti",
+      "within_deadline": "Süresi dolmadı",
+      "deadline_unset": "Son tarih belirlenmedi",
+      "accepted": "Kabul edildi",
+      "false_positive": "Yanlış pozitif",
+      "ignored": "Snyk üzerinde yok sayıldı"
+    },
+    "hr_person": {
+      "active": "Etkin",
+      "not_started": "Başlamadı",
+      "leaver": "Ayrıldı",
+      "other": "Diğer durum"
+    },
+    "directory_person": {
+      "active": "Etkin",
+      "left": "Ayrıldı",
+      "excluded": "Hariç tutuldu"
+    },
+    "offboarding_checklist": {
+      "on_time": "Zamanında",
+      "late": "Geç",
+      "open": "Açık",
+      "overdue": "Gecikmiş"
+    },
+    "offboarding": {
+      "on_time": "Zamanında kaldırıldı",
+      "late": "Geç kaldırıldı",
+      "open": "Açık",
+      "overdue": "Gecikmiş"
+    },
+    "training": {
+      "complete": "Tamamlandı",
+      "due": "Yapılması bekleniyor",
+      "overdue": "Gecikmiş",
+      "excluded": "Hariç tutuldu"
+    },
+    "screening": {
+      "completed": "Tarama tamamlandı",
+      "pending": "Tarama bekleniyor",
+      "unknown": "Tarama durumu bilinmiyor",
+      "not_recorded": "Kaydedilmedi"
+    },
+    "trust_center_subprocessors": {
+      "shown": "Gösteriliyor",
+      "hidden": "Gizli"
+    },
+    "public_signal": {
+      "met": "Karşılandı",
+      "not_met": "Karşılanmadı",
+      "unknown": "Bilinmiyor"
+    }
+  }
+}
