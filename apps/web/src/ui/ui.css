@@ -3022,9 +3022,15 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry) {
+  --oc-timeline-row-space: var(--spacing-4);
   position: relative;
-  padding-block: var(--spacing-4);
+  padding-block: var(--oc-timeline-row-space);
   border-block-start: 0;
+}
+
+/* An activity feed (entries with `isMetaInline`, such as a policy revision's sign-off) keeps its steps 8 px from the rail. */
+.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry[data-meta-inline]) {
+  --oc-timeline-row-space: var(--spacing-2);
 }
 
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry)::before {
@@ -3037,11 +3043,11 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):first-child::before {
-  inset-block-start: calc(var(--spacing-4) + var(--text-body-size) * var(--text-body-leading) / 2);
+  inset-block-start: calc(var(--oc-timeline-row-space) + var(--text-body-size) * var(--text-body-leading) / 2);
 }
 
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):last-child::before {
-  inset-block-end: calc(100% - var(--spacing-4) - var(--text-body-size) * var(--text-body-leading) / 2);
+  inset-block-end: calc(100% - var(--oc-timeline-row-space) - var(--text-body-size) * var(--text-body-leading) / 2);
 }
 
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):only-child::before {
