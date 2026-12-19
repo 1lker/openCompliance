@@ -1,3 +1,4 @@
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -9,7 +10,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CONNECTOR_RETURNS, ownReason, roleNotAllowedMessage, sessionEndedMessage } from "../connector-return/connectorReturn";
 import { intervalText } from "../connectors/ScheduleDialog";
@@ -24,7 +25,6 @@ import {
   Facts,
   InlineRow,
   MachineText,
-  Page,
   PageFailure,
   PageHeaderMenu,
   Region,
@@ -39,19 +39,22 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { slackConnectionKeys, slackConnectionQuery } from "./queries";
 import {
-  disconnectSlack, readSlackConnection, runSlackTests, scheduleSlackTests, startSlackInstall, verifySlackConnection,
-  type SlackConnection as Connection, type SlackSchedule, type SlackTestResult,
+  disconnectSlack,
+  readSlackConnection,
+  runSlackTests,
+  scheduleSlackTests,
+  startSlackInstall,
+  verifySlackConnection,
+  type SlackConnection as Connection,
+  type SlackSchedule,
+  type SlackTestResult,
 } from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
-
-const SLACK_MARK = { kind: "connector", id: "slack" } as const;
 
 const TEST_NAMES: Record<string, string> = {
   get "slack.admins-2fa-or-sso"() { return connectorText("providers.slack.ownersAndAdminsUseTwoFactorAuthentication"); },
@@ -311,7 +314,6 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
   const key = slackConnectionKeys.connection(access);
   const queryClient = useQueryClient();
   const toast = useActionToast();
-  const headingId = useId();
   const read = useQuery(slackConnectionQuery(access));
   const connection = read.data ?? null;
   const failed = read.isError && !read.data;
@@ -353,15 +355,14 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
   if (connection === null && !failed) return <WorkspacePending view="slack" />;
   if (connection === null) {
     return (
-      <Page type="connection" mark={SLACK_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.slack.couldNotLoadSlack")}
-          description={t("providers.slack.theConnectionCouldNotBeReadTryAgain")}
-          onRetry={() => void read.refetch()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="slack"
+        failure={{
+          title: t("providers.slack.couldNotLoadSlack"),
+          description: t("providers.slack.theConnectionCouldNotBeReadTryAgain"),
+          onRetry: () => void read.refetch(),
+        }}
+      />
     );
   }
   const refreshNotice = read.isError ? (
@@ -374,14 +375,11 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
   ) : undefined;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={SLACK_MARK} headingId={headingId} actions={null} notice={refreshNotice}>
-        <ConnectorNotSetUp
-          provider="slack"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.slack.slackTestsCannotRunUntilTheServerHas")}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="slack"
+        notice={refreshNotice}
+        setup={{ access, consequence: t("providers.slack.slackTestsCannotRunUntilTheServerHas") }}
+      />
     );
   }
 
@@ -509,10 +507,9 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
   );
 
   return (
-    <Page
-      type="connection"
-      mark={SLACK_MARK}
-      status={<ConnectorHealthText state={connected ? connection.health : "not_configured"} />}
+    <ConnectorScreen
+      provider="slack"
+      health={connected ? connection.health : "not_configured"}
       actions={headerActions}
       notice={notice}
       facts={facts}
@@ -587,6 +584,6 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
           {t("providers.slack.connectSlack")}
         </EmptyState>
       )}
-    </Page>
+    </ConnectorScreen>
   );
 }
