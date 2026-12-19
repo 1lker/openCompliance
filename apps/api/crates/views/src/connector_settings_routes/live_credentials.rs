@@ -123,16 +123,33 @@ pub(super) async fn verify(
     }
     if matches!(provider, Provider::Aws | Provider::Oci) {
         let proposed = open_compliance_connectors::saved_settings::Candidate(changes);
+        // The public companion may already have changed in another save whose
+        // reload has not finished. Resolve an omitted ID from the fenced settings.
+        let id_key = if provider == Provider::Aws {
+            "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID"
+        } else {
+            "OPEN_COMPLIANCE_OCI_FINGERPRINT"
+        };
+        let saved_id = open_compliance_connectors::saved_settings::current(pool, connection)
+            .await
+            .map_err(errors::database_unavailable)?
+            .into_iter()
+            .find(|field| field.field.key == id_key)
+            .and_then(|field| field.value);
+        let id = proposed
+            .get(id_key)
+            .or(saved_id.as_deref())
+            .ok_or_else(changed)?;
         let valid = match provider {
             Provider::Aws => {
                 let config = &configs.aws.as_ref().ok_or_else(changed)?.0;
                 config.workspace() == workspace
-                    && Box::pin(config.accepts_replacement(&proposed)).await
+                    && Box::pin(config.accepts_replacement(&proposed, id)).await
             }
             Provider::Oci => {
                 let config = &configs.oci.as_ref().ok_or_else(changed)?.0;
                 config.workspace() == workspace
-                    && Box::pin(config.accepts_replacement(&proposed)).await
+                    && Box::pin(config.accepts_replacement(&proposed, id)).await
             }
             _ => false,
         };

@@ -278,6 +278,7 @@ impl Config {
     pub async fn accepts_replacement(
         &self,
         changes: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        id: &str,
     ) -> bool {
         let Some(previous) = &self.access_key else {
             return false;
@@ -287,7 +288,6 @@ impl Config {
         if !changes.only(&[id_key, secret_key]) {
             return false;
         }
-        let id = changes.get(id_key).unwrap_or(&previous.id);
         if !access_key_id_shape(id) {
             return false;
         }

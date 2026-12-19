@@ -73,6 +73,7 @@ impl Config {
     pub async fn accepts_replacement(
         &self,
         changes: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        id: &str,
     ) -> bool {
         if !changes.only(&[SETTINGS[4], SETTINGS[5]]) {
             return false;
@@ -80,14 +81,8 @@ impl Config {
         let Some(key) = changes.get(SETTINGS[5]).and_then(client::signing_key) else {
             return false;
         };
-        let current = match changes.get(SETTINGS[4]) {
-            Some(id) => {
-                let Some(config) = self.with_fingerprint(id) else {
-                    return false;
-                };
-                config
-            }
-            None => self.clone(),
+        let Some(current) = self.with_fingerprint(id) else {
+            return false;
         };
         let (sources, failure) = client::collect(&current, Some(key), deadline()).await;
         failure.is_none() && sources.iter().any(|s| s.gap.is_none())
