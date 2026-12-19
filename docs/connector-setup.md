@@ -129,9 +129,9 @@ GitHub connects through a private, read-only GitHub App that Open Compliance cre
 2. Enter your organization's login, the part after `github.com/` (leave it empty for a personal account), and a name for the App. App names are unique on GitHub, so add your company name, such as `Acme Open Compliance`. Choose **Continue to GitHub**.
 3. On GitHub, check the read-only permissions and choose **Create GitHub App**. GitHub sends you back with the App ID and private key.
 4. Choose **Save to the connection**. The key is encrypted on the server and never shown again.
-5. Choose **Install the App**. On GitHub choose your organization, then **Only select repositories**, pick the repositories in scope and choose **Install**.
-6. Copy the installation ID: the number at the end of the address GitHub now shows, `https://github.com/organizations/<org>/settings/installations/<id>`.
-7. Back on the **GitHub** page, choose **Connect GitHub**, paste the **Installation ID** and choose **Save and connect**.
+5. Choose **Install the App**. On GitHub, [select the organization or personal account](https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app), choose **Only select repositories**, pick the repositories in scope under **Select repositories** and choose **Install**.
+6. GitHub [returns you to the connection](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/about-the-setup-url). A single installation connects automatically. If prompted, choose **I installed it, connect**.
+7. Only if several installations are found, choose **Connect GitHub**, enter the **Installation ID** for this workspace and choose **Save and connect**. To find the ID, [open **Configure** for the installed App](https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps) and copy the number at the end of its installation page address.
 8. Choose **Verify repositories**, then select each repository with its **Program scope** entry, or mark it out of scope with a reason ([Select repositories](#select-repositories)). Add a system to **Program scope** first if you have none.
 9. Choose **Run tests**. Connected looks like this: GitHub reads **Connected · Verified**, and each repository row shows its results.
 
@@ -148,9 +148,9 @@ To create the App by hand or set it on the server, follow the sections below.
 [`deploy/github/app-manifest.json`](../deploy/github/app-manifest.json) describes the App: the read-only permissions below, no webhook and no events, private to its owner. GitHub creates an App from it in one step. [Registering a GitHub App from a manifest](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest)
 
 1. Start Open Compliance and open **GitHub** in **Connectors** as a workspace operator. Before the App is configured the screen says the connection is not set up and offers **Create GitHub App**.
-2. Choose **Create GitHub App**, enter the organization's login (as in `github.com/<organization>`; leave it empty for a personal account) and a name. App names are unique on GitHub. **Continue to GitHub** posts the manifest to GitHub with this installation's address as its return address.
+2. Choose **Create GitHub App**, enter the organization's login (as in `github.com/<organization>`; leave it empty for a personal account) and a [unique App name of at most 34 characters](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app). **Continue to GitHub** posts the manifest to GitHub with this installation's address as its return address.
 3. On GitHub, review the App and its permissions and choose **Create GitHub App**. GitHub returns to the GitHub connection screen with a one-time code, valid for an hour. The server exchanges it with `POST /api/connectors/github/app-manifest/conversions` and shows the App ID and private key once. Open Compliance does not store or log the key.
-4. Choose **Save to the connection**. The App ID and private key go into this workspace's GitHub connection, where the server keeps the key encrypted (this needs the server's encryption secret). Then choose **Install the App**, install it on the repositories in scope, and back on the GitHub screen choose **Connect GitHub** and enter the installation ID: the number at the end of the installation page's address.
+4. Choose **Save to the connection**. The App ID and private key go into this workspace's GitHub connection, where the server keeps the key encrypted (this needs the server's encryption secret). Then choose **Install the App**, install it on the repositories in scope, and return to the GitHub screen. A single installation connects automatically. Only enter the installation ID if prompted.
 5. To set GitHub on the server instead, download the key and save it on the server as a file readable only by the app. Set `OPEN_COMPLIANCE_GITHUB_APP_ID` to the App ID and `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` to the file's path. With Docker Compose and `deploy/compose/github.yaml`, that is the host path in `.env`, outside the checkout (for example `/secure/open-compliance/github-app.pem`): the overlay mounts the file at `/run/secrets/github_app_private_key` and points the app there, as in [First GitHub check](#first-github-check).
 
 The manifest flow needs the browser and GitHub; the server only makes the code exchange. Without the screen, open the manifest file, replace `compliance.example.com` with the installation's public address, and follow GitHub's manifest steps.
@@ -163,7 +163,7 @@ In GitHub, open **Settings**, **Developer settings**, **GitHub Apps**, **New Git
 | --- | --- | --- |
 | Repository: Metadata | Read-only | Every GitHub test; GitHub grants it to every App |
 | Repository: Pull requests | Read-only | Change approval |
-| Repository: Administration | Read-only | Default branch protected, Approving review required, New commits need new approval, Force push and deletion blocked, Status checks required, Code owner review required, Dependabot alerts on, Secret scanning and push protection on, Code scanning on (reads whether code scanning default setup is configured); the alert tests below (read whether Dependabot alerts, code scanning and secret scanning are on) |
+| Repository: Administration | Read-only | Default branch protected, Approving review required, New commits need new approval, Force push and deletion blocked, Status checks required, Code owner review required, Dependabot alerts on, Code scanning on (reads whether code scanning default setup is configured), Secret scanning and push protection on (falls back to the repository configuration); the alert tests below (read whether Dependabot alerts, code scanning and secret scanning are on) |
 | Repository: Contents | Read-only | Code owner review required (reads whether a CODEOWNERS file exists) |
 | Repository: Code scanning alerts | Read-only | Code scanning on (lists whether the default branch has code scanning analyses); Critical and high code scanning alerts fixed in time (lists the open code scanning alerts of the default branch) |
 | Repository: Dependabot alerts | Read-only | Critical Dependabot alerts fixed in time, High Dependabot alerts fixed in time, Medium and low Dependabot alerts fixed in time (list the open Dependabot alerts) |
@@ -174,11 +174,13 @@ In GitHub, open **Settings**, **Developer settings**, **GitHub Apps**, **New Git
 
 For an existing App, have an organization owner accept **Members** (`members`) and the repository permissions **Dependabot alerts** (`vulnerability_alerts`), **Code scanning alerts** (`security_events`), **Secret scanning alerts** (`secret_scanning_alerts`) and **Issues** (`issues`) as read-only. The table above explains what each permission allows the connector to collect.
 
+For private organization repositories, code scanning and secret scanning depend on [GitHub Code Security and GitHub Secret Protection respectively, available on Team and Enterprise](https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security).
+
 No permission is write, and no other permission is requested. A test whose permission the installation has not accepted records insufficient evidence that names the permission, never a failure. One exception: Code owner review required fails when no CODEOWNERS file exists, even if review settings could not be read, because without the file code owner review cannot apply.
 
 ### Install the App and set the connection
 
-1. Open the App's page on GitHub (`https://github.com/apps/<app>`), choose **Install**, pick the organization and **Only select repositories**, and select the repositories in scope. The installation's address ends with its numeric ID (`.../settings/installations/<id>`).
+1. Open the App's page on GitHub (`https://github.com/apps/<app>`), choose **Install**, pick the organization or personal account and **Only select repositories**, and select the repositories in scope. The installation's address ends with its numeric ID (`.../settings/installations/<id>`).
 2. Set `OPEN_COMPLIANCE_GITHUB_WORKSPACE`, `OPEN_COMPLIANCE_GITHUB_APP_ID`, `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` and `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` as in the table below, and recreate the application service. With Docker Compose, add `deploy/compose/github.yaml`: it mounts the key file named by `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` on the host read-only as a Compose secret, as in [First GitHub check](#first-github-check).
 3. When an upgrade adds a test that needs a permission your App does not have, update your own App, then its installation. Upgrading Open Compliance does not change the App on GitHub:
    1. In the App's settings on GitHub (**Settings**, **Developer settings**, **GitHub Apps**, **Edit** beside the App), open **Permissions & events**, set each new permission in the table above to **Read-only**, and choose **Save changes**.
@@ -784,7 +786,7 @@ The **Connect Google Workspace** form asks for three values: **Customer ID**, **
 **1. Copy your Customer ID**
 
 1. Open the [Google Admin console](https://admin.google.com) as a super admin.
-2. Go to **Account** > **Account settings** > **Profile**.
+2. Go to [**Account** > **Account settings** > **Profile**](https://knowledge.workspace.google.com/admin/getting-started/find-your-customer-id). This requires the **Domain settings** privilege.
 3. Copy **Customer ID**, such as `C01234567`. Do not use `my_customer`.
 
 **2. Choose a Google Cloud project**
@@ -838,7 +840,7 @@ These APIs need no extra licence. Without the Chrome APIs only the Chrome and de
 2. In the Google Cloud console, go to **Google Auth Platform** > **Clients** (older consoles: **APIs & Services** > **Credentials** > **Create credentials** > **OAuth client ID**). Choose **Create client**.
 3. **Application type**: **Web application**. **Name**: `Open Compliance`.
 4. Under **Authorized redirect URIs**, choose **Add URI** and paste the address from the form. Leave **Authorized JavaScript origins** empty.
-5. Choose **Create**. Copy the **Client ID** and the **Client secret** now: Google may not show the secret in full again.
+5. Choose **Create**. Copy the **Client ID** and the **Client secret** now: Google [shows the secret only at creation](https://developers.google.com/identity/protocols/oauth2/web-server).
 
 **6. Connect it in Open Compliance**
 
@@ -896,7 +898,7 @@ Google's [Alert Center API](https://developers.google.com/workspace/admin/alertc
 
 1. In your organization-owned Google Cloud project, enable the **Google Workspace Alert Center API** (`alertcenter.googleapis.com`).
 2. Create a dedicated service account with no Google Cloud IAM roles and download its JSON key file. Mount the key file read-only for the app container's UID 10001; it is read per run and wiped from memory after signing.
-3. In Google Admin console under **Security** > **Access and data control** > **API controls** > **Domain-wide delegation**, add the service account's unique Client ID and grant **only** `https://www.googleapis.com/auth/apps.alerts` (and no broader scope).
+3. In Google Admin console under **Security** > **Access and data control** > **API controls**, choose [**Manage Domain Wide Delegation**](https://developers.google.com/identity/protocols/oauth2/service-account#delegatingauthority) > **Add new** and add the service account's unique Client ID and grant **only** `https://www.googleapis.com/auth/apps.alerts` (and no broader scope).
 4. Set both server variables together:
    - `OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_CREDENTIALS_FILE`: container path to the service account JSON key file.
    - `OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_DELEGATED_ADMIN`: primary email of a Google Workspace administrator with Alert Center view privilege (used as the JWT `sub` claim).
@@ -1808,11 +1810,11 @@ The Microsoft Entra ID connector reads one tenant through an app registration an
 
 The **Connect Microsoft Entra ID** form asks for **Tenant ID**, **Client ID**, and a **Client secret** (or a **Client certificate**). You need a Global Administrator or Privileged Role Administrator to grant consent.
 
-1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **Identity** > **Applications** > **App registrations** > **New registration**. Name it `open-compliance-read-only`, keep **Accounts in this organizational directory only**, and choose **Register**.
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **Entra ID** > **App registrations** > **New registration**. Use an account that can register apps, such as an **Application Developer**. Name it `open-compliance-read-only`, select **Single tenant only** for your tenant, and choose **Register**.
 2. On **Overview**, copy **Application (client) ID** and **Directory (tenant) ID**.
-3. Open **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**. Add each permission in [Microsoft Entra ID permissions](#microsoft-entra-id-permissions). At least add `RoleManagement.Read.Directory`, `GroupMember.ReadBasic.All`, `User.Read.All`, `AuditLog.Read.All` and `Policy.Read.All` for the administrator MFA check; the others unlock the other checks.
+3. Open **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**. Select `RoleManagement.Read.Directory`, `GroupMember.ReadBasic.All`, `User.Read.All`, `AuditLog.Read.All` and `Policy.Read.All` for the administrator MFA check. For additional checks, select only the corresponding [permissions](#microsoft-entra-id-permissions). Choose **Add permissions**.
 4. Choose **Grant admin consent for** your tenant, and confirm. Every permission must show a green tick.
-5. Open **Certificates & secrets** > **New client secret**, choose an expiry and **Add**. Copy the **Value** now (not the Secret ID): Microsoft shows it only once.
+5. Open **Certificates & secrets** > **Client secrets** > **New client secret**, choose an expiry and **Add**. Copy the **Value** now (not the Secret ID): Microsoft shows it only once. For a certificate instead, choose **Certificates & secrets** > **Certificates** > **Upload certificate**. Upload only the public certificate to Microsoft. Supply the PEM containing the certificate and RSA private key to Open Compliance.
 6. In Open Compliance, open **Connectors** > **Microsoft Entra ID**, choose **Connect Microsoft Entra ID**, fill the three values and choose **Save and connect**.
 7. On the **Microsoft Entra ID** page, choose **Run now**. The run lists every directory role holder. Confirm or exclude each administrator, then run again.
 
@@ -1820,8 +1822,8 @@ Connected looks like this: the page reads **Connected** with the last run, and e
 
 ### Create the app registration
 
-1. In the Microsoft Entra admin center, open **App registrations** and choose **New registration**. Keep **Accounts in this organizational directory only** and give it a name such as `open-compliance-read-only`. Copy the **Application (client) ID** and the **Directory (tenant) ID**.
-2. Open **API permissions**, choose **Add a permission**, **Microsoft Graph**, **Application permissions**, and add every permission in [the table below](#microsoft-entra-id-permissions). They are application permissions: no person signs in, and the app reads only what these permissions allow.
+1. In the Microsoft Entra admin center, open **Entra ID** > **App registrations** and choose **New registration**. Select **Single tenant only** for your tenant and give it a name such as `open-compliance-read-only`. Copy the **Application (client) ID** and the **Directory (tenant) ID**.
+2. Open **API permissions**, choose **Add a permission**, **Microsoft Graph**, **Application permissions**, and add only the permissions for your checks in [the table below](#microsoft-entra-id-permissions). They are application permissions: no person signs in, and the app reads only what these permissions allow.
 3. Choose **Grant admin consent for** your tenant. Tenant-wide admin consent for Microsoft Graph application permissions needs a Privileged Role Administrator (a Global Administrator can also grant it). Without consent every read is refused and the result is insufficient evidence.
 4. Open **Certificates & secrets** and create a client secret, or upload a certificate. Write a secret to a file on the server that only the app user can read (mode `0600`), or give the server a PEM file that holds the certificate and its RSA private key. The certificate must be RSA: Microsoft signs a certificate sign-in with `PS256`, an RSA signature ([certificate credentials](https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials)). With a key of another type, such as an elliptic curve key, no run can sign in, and the screen says the key is not an RSA key. The secret value is shown once; copy it before leaving the page, and create a new one before it expires.
 5. After the app starts, open **Connectors → Microsoft Entra ID** as an operator, run the check to list directory role holders, and confirm or exclude each administrator on the screen. Roster decisions take effect on the next run with no server restart.
@@ -1853,12 +1855,12 @@ Each run asks the tenant's token endpoint for a short-lived Microsoft Graph toke
 
 ### Microsoft Entra ID permissions
 
-Every permission is a read-only (`*.Read.All` or `*.Read.Directory`) application permission on Microsoft Graph `v1.0`; no write-capable permission is requested by default. Some of the facts they unlock need a licence on the tenant.
+Every permission is a read-only application permission on Microsoft Graph `v1.0`; no write-capable permission is requested by default. Some of the facts they unlock need a licence on the tenant.
 
 | Permission | Fact it unlocks | Licence it needs |
 | --- | --- | --- |
 | `RoleManagement.Read.Directory` | Active directory role assignments and role names | None |
-| `RoleEligibilitySchedule.Read.Directory` | Eligible role assignments through Privileged Identity Management | Microsoft Entra ID P2 or Microsoft Entra ID Governance |
+| `RoleEligibilitySchedule.Read.Directory` | Eligible role assignments through Privileged Identity Management. [Graph also accepts `RoleManagement.Read.Directory`](https://learn.microsoft.com/en-us/graph/api/rbacapplication-list-roleeligibilityscheduleinstances?view=graph-rest-1.0), so the app above needs no separate eligibility grant. | Microsoft Entra ID P2 or Microsoft Entra ID Governance |
 | `GroupMember.ReadBasic.All` | Members of groups that hold a role | None |
 | `User.Read.All` | Whether each account is enabled and whether it is a guest | None |
 | `AuditLog.Read.All` | Registration details: MFA capable, MFA registered and the methods registered | Microsoft Entra ID P1 or P2 |
@@ -1874,7 +1876,7 @@ Every permission is a read-only (`*.Read.All` or `*.Read.Directory`) application
 | `AuditLogsQuery-SharePoint.Read.All` | Microsoft Purview Unified Audit Log search queries and SharePoint audit records | Microsoft Purview Audit (Standard: 180-day default, off by default on Business Basic, Standard, and Premium plans and unmanaged trials; Premium: 1-year default on E5/Purview Suite); global cloud only |
 | `AuditLogsQuery-OneDrive.Read.All` | Microsoft Purview Unified Audit Log search queries and OneDrive audit records | Microsoft Purview Audit (Standard: 180-day default, off by default on Business Basic, Standard, and Premium plans and unmanaged trials; Premium: 1-year default on E5/Purview Suite); global cloud only |
 | `AuditLogsQuery-Entra.Read.All` | Microsoft Purview Unified Audit Log search queries and Microsoft Entra ID audit records | Microsoft Purview Audit (Standard: 180-day default, off by default on Business Basic, Standard, and Premium plans and unmanaged trials; Premium: 1-year default on E5/Purview Suite); global cloud only |
-| `IdentityRiskEvent.Read.All` | Microsoft Entra ID Protection risk detections and triage state (`GET /v1.0/identityProtection/riskDetections?$top=500`) | Microsoft Entra ID P2 |
+| `IdentityRiskEvent.Read.All` | Microsoft Entra ID Protection risk detections and triage state (`GET /v1.0/identityProtection/riskDetections?$top=500`) | [Microsoft Entra ID P1 or P2](https://learn.microsoft.com/en-us/graph/api/riskdetection-list?view=graph-rest-1.0) for API access |
 
 Microsoft documents a 403 as a missing permission or a missing licence ([Microsoft Graph error responses](https://learn.microsoft.com/en-us/graph/errors)), and the answer does not say which. A refused read therefore names both: the screen says the fact was not observed, which permission unlocks it and which licence it needs. It is never a failure. The permissions are the screen's **Access** list, shown also before the connector is set up.
 
