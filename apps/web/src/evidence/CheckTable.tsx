@@ -20,6 +20,9 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { hrefForViewSearch } from "../routes/paths";
 import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { DateText } from "../ui/DateText";
+import { Identifier } from "../ui/Identifier";
+import { isSharedByAll } from "../ui/listDisplay";
+import { identifierEnding } from "../ui/truncate";
 import { Mark } from "../ui/marks/Mark";
 import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, NarrowFilters, Rows, RowSection, RowSections } from "../ui/layout";
 import type { PageGroups } from "../ui/layout/GroupedRegister";
@@ -46,6 +49,24 @@ function connectorOptions(): { value: CheckSource["provider"]; label: string }[]
   return (Object.keys(providerDisplay) as CheckSource["provider"][])
     .map((value) => ({ value, label: providerDisplay[value].label }))
     .sort((left, right) => left.label.localeCompare(right.label));
+}
+
+// A connector stores its target name in repository. Keep actual repository paths and script subjects.
+function isAccount(check: CheckSummary) {
+  return !!check.provider && !check.selfReported && !(check.provider === "github" && check.repository.includes("/"));
+}
+
+function providersWithMultipleAccounts(checks: CheckSummary[]) {
+  const accounts = new Map<CheckSummary["provider"], string[]>();
+  for (const check of checks) {
+    if (!isAccount(check)) continue;
+    const names = accounts.get(check.provider);
+    if (names) names.push(check.repository);
+    else accounts.set(check.provider, [check.repository]);
+  }
+  return new Set([...accounts]
+    .filter(([, names]) => names.length > 1 && !isSharedByAll(names, (name) => name))
+    .map(([provider]) => provider));
 }
 
 /** What the check search shares with the filters on the tabs row: the typed search and how to stop its pending commit. */
@@ -225,11 +246,20 @@ export function CheckTable({
     node.focus();
   }
 
+  const multipleAccounts = providersWithMultipleAccounts(checks);
+
   function renderRow(check: CheckSummary) {
     const selected = check.id === selectedId;
+    const account = isAccount(check);
+    const showSubject = !account || multipleAccounts.has(check.provider);
+    // Some connectors return a number as the name, sometimes prefixed with the provider.
+    const accountId = account && showSubject
+      ? check.repository.trim().match(/^(?:AWS account )?(\d+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i)?.[1]
+      : undefined;
+    const subject = accountId ? identifierEnding(accountId) : check.repository;
     const label = check.selfReported
-      ? t("evidence.rowTitle", { title: check.title, subject: check.repository, source: t("evidence.selfReported") })
-      : t("evidence.rowTitleSimple", { title: check.title, subject: check.repository });
+      ? t("evidence.rowTitle", { title: check.title, subject, source: t("evidence.selfReported") })
+      : showSubject ? t("evidence.rowTitleSimple", { title: check.title, subject }) : check.title;
     return (
       <ListRow
         key={check.id}
@@ -240,7 +270,9 @@ export function CheckTable({
           <InlineRow>
             <InlineFacts
               items={[
-                <bdi key="subject">{check.repository}</bdi>,
+                accountId
+                  ? <Identifier key="subject" value={accountId} label={t("evidence.subject")} isShort />
+                  : showSubject && <bdi key="subject">{subject}</bdi>,
                 // A self-reported check says so in place of its date, which the open check shows.
                 check.selfReported ? t("evidence.selfReported") : <DateText key="checked" value={check.checkedAt} />,
               ]}

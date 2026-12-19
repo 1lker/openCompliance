@@ -628,6 +628,7 @@
     "rosterNotConfirmed": "Lista de pessoas não confirmada",
     "aTestSettingIsNotSet": "Falta uma configuração",
     "testSettingsOverlap": "Configurações de teste sobrepostas",
+    "noPeopleRoster": "Sem lista de pessoas de um sistema de RH",
     "lastRunIncomplete": "Última execução incompleta",
     "theSecretFileCannotBeRead": "Não é possível ler o arquivo de segredo.",
     "theSecretReferenceIsNotARegular": "A referência do segredo não aponta para um arquivo regular no diretório de segredos.",

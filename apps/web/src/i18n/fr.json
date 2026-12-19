@@ -146,7 +146,7 @@
   "scopeReturn": {
     "action": "Réintégrer au périmètre",
     "day": "Date de réintégration (UTC)",
-    "dateHint": "Choisissez le {{date}} ou une date ultérieure. Les périodes précédentes sont conservées.",
+    "dateHint": "Choisissez le {{date}} ou une date ultérieure pour commencer une nouvelle période.",
     "dateError": "Choisissez une date à partir du {{date}} inclus.",
     "reason": "Motif",
     "reasonHint": "Expliquez pourquoi cette entrée réintègre le périmètre.",

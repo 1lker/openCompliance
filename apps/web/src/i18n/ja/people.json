@@ -437,6 +437,7 @@
     "offboardingSettings": "退職手続きの設定",
     "systemsDeadline": "システムと期限",
     "groupsExclusions": "グループと除外対象",
+    "addPerson": "人を追加",
     "exportCSV": "CSVをエクスポート",
     "peopleViews": "人員の表示"
   },

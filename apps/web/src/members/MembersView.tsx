@@ -692,7 +692,6 @@ export default function MembersView({
         <EmptyState
           title={t("members.empty")}
           headingLevel={2}
-          description={t("members.emptyHint")}
         />
       ) : (
         <ContentStack as="section" aria-label={t("members.workspaceMembers")}>
@@ -745,7 +744,6 @@ export default function MembersView({
               isCompact
               title={t("members.noMatches")}
               headingLevel={2}
-              description={t("members.noMatchesHint")}
               actions={<Button label={t("members.clearSearch")} variant="secondary" onClick={clearSearch} />}
             />
           )}

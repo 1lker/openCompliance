@@ -426,6 +426,7 @@
     "unconfirmedRoster": "A roster difference is not yet decided",
     "missingSetting": "A test setting is not set",
     "overlappingSettings": "Test settings overlap",
+    "noPeopleRoster": "No people roster from an HR system",
     "connect": "Connect {{provider}}",
     "version": "Version {{version}}",
     "onRequest": "On request",
@@ -516,11 +517,11 @@
     "pages": "Scoped control pages",
     "pageError": "More scoped controls could not be loaded",
     "amount": "{{number}} of {{total}}",
-    "earlier_one": "No current applicable controls are linked to this scope entry. {{number}} applicable control has scope links on earlier revisions only.",
-    "earlier_other": "No current applicable controls are linked to this scope entry. {{number}} applicable controls have scope links on earlier revisions only.",
-    "update": "Update their current revisions on <controls/>.",
-    "empty": "No controls are linked to this scope entry yet.",
-    "link": "Link them on <controls/>."
+    "earlier_one": "Only an earlier revision of {{number}} applicable control is linked.",
+    "earlier_other": "Only earlier revisions of {{number}} applicable controls are linked.",
+    "update": "Update links in <controls/>.",
+    "empty": "No controls are linked.",
+    "link": "Open <controls/>."
   },
   "setup": {
     "requiresSso": "Requires single sign-on to check.",
@@ -604,10 +605,10 @@
     "person": "person",
     "loadError": "People could not be loaded.",
     "noMembers": "No {{role}} members in this workspace yet. Add one in Members.",
-    "noEligible": "No eligible members in this workspace yet. Add one in Members.",
+    "noEligible": "Add an eligible member in Members.",
     "search": "Search by name",
     "noMatch": "No {{role}} matches this name",
-    "more": "More people match. Type more of the name to narrow the list."
+    "more": "Type more of the name to narrow the results."
   },
   "vulnerabilities": {
     "selectionUnavailable": "One of the selected vulnerabilities is no longer available. Reload and try again.",

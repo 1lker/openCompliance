@@ -437,6 +437,7 @@
     "offboardingSettings": "Offboarding-Einstellungen",
     "systemsDeadline": "Systeme und Frist",
     "groupsExclusions": "Gruppen und Ausschlüsse",
+    "addPerson": "Person hinzufügen",
     "exportCSV": "CSV exportieren",
     "peopleViews": "Personenansichten"
   },
