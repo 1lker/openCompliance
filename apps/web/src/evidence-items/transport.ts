@@ -21,6 +21,7 @@ export type EvidenceItemNeed = components["schemas"]["EvidenceItemNeed"];
 export type EvidenceItemStatus = components["schemas"]["EvidenceItemStatus"];
 export type EvidenceItemState = components["schemas"]["EvidenceItemState"];
 export type LinkedEvidenceCheck = components["schemas"]["LinkedEvidenceCheck"];
+export type ConnectorTestResult = components["schemas"]["ConnectorTestResult"];
 type AddInput = components["schemas"]["AddEvidenceItem"];
 type ReviseInput = components["schemas"]["ReviseEvidenceItem"];
 type LinkInput = components["schemas"]["LinkItemDocument"];
@@ -103,6 +104,14 @@ function isLinkedCheck(value: unknown) {
     && isOptionalSelfReported(value.selfReported));
 }
 
+function isTestResult(value: unknown) {
+  return value === undefined || (isRecord(value)
+    && typeof value.checkId === "string" && value.checkId.length > 0 && !value.checkId.includes("\0")
+    && typeof value.checkTitle === "string"
+    && isCheckStatus(value.result)
+    && isTimestamp(value.checkedAt));
+}
+
 export function isEvidenceItem(value: unknown): value is EvidenceItem {
   if (!isRecord(value)) return false;
   const item = value;
@@ -117,6 +126,7 @@ export function isEvidenceItem(value: unknown): value is EvidenceItem {
     && isLinkedDocument(item.latestDocument)
     && isNonNegativeSafeInteger(item.documentCount)
     && isLinkedCheck(item.latestCheck)
+    && isTestResult(item.testResult)
     && isNonNegativeSafeInteger(item.checkCount)
     && (item.failedCheckCount === undefined || isNonNegativeSafeInteger(item.failedCheckCount))
     && (item.latestFailedCheckAt === undefined || item.latestFailedCheckAt === null || isTimestamp(item.latestFailedCheckAt))

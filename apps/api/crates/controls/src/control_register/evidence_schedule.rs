@@ -399,14 +399,14 @@ const OWN_TEST_RESULT_DAYS: i32 = 8;
 /// the Tests page reads a test: its worst result across the latest run on each of its targets
 /// (`live_connector_heads`, imported Prowler findings left out, and a pass older than
 /// [`OWN_TEST_RESULT_DAYS`] left out as no result), with that run's `check_id`, `title` and `checked_at`, and the time of
-/// its newest run as `latest_at`. A removed check, a run that was not applicable and a test the
+/// its newest run as `latest_at`, and the test's `rule_id`. A removed check, a run that was not applicable and a test the
 /// workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day's readiness reads the checks attached to the control alone.
 pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
     let rules = control_test_rules(workspace, control);
     format!(
         "SELECT DISTINCT ON (counted.provider,counted.rule_id)
-                ch.id AS check_id,ch.title,ch.status::text AS result,ch.checked_at,
+                ch.id AS check_id,ch.title,ch.status::text AS result,ch.checked_at,counted.rule_id,
                 max(ch.checked_at) OVER (PARTITION BY counted.provider,counted.rule_id) AS latest_at
          FROM (
              SELECT listed.provider,listed.rule_id FROM (

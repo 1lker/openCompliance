@@ -116746,6 +116746,31 @@
         },
         "additionalProperties": false
       },
+      "ConnectorTestResult": {
+        "type": "object",
+        "description": "Today's result of one of the control's own connector tests that an automated item reads,\nas the Tests page reads the test: its worst result across the latest run on each target.",
+        "required": [
+          "checkId",
+          "checkTitle",
+          "result",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkTitle": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          }
+        }
+      },
       "ConnectorTestSelection": {
         "type": "object",
         "description": "One connector that has recorded test results or a choice of its own.",
@@ -117629,12 +117654,12 @@
           "failedChecks": {
             "type": "integer",
             "format": "int64",
-            "description": "Distinct non-tombstoned checks pinned to the current revision whose worst outcome is failed."
+            "description": "Distinct non-tombstoned checks pinned to the current revision, and own connector tests not\npinned, whose worst outcome is failed."
           },
           "insufficientChecks": {
             "type": "integer",
             "format": "int64",
-            "description": "Distinct non-tombstoned checks pinned to the current revision whose worst outcome is\ninsufficient evidence."
+            "description": "Distinct pinned checks and own connector tests whose worst outcome is insufficient evidence."
           },
           "latestCheckAt": {
             "type": [
@@ -117642,13 +117667,13 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Timestamp of that newest pinned check."
+            "description": "Timestamp of that newest check."
           },
           "latestCheckResult": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/CheckStatus",
-                "description": "Outcome of the newest non-tombstoned, non-`not_applicable` check pinned to the current\nrevision."
+                "description": "Outcome of the newest non-tombstoned, non-`not_applicable` check pinned to the current\nrevision or own connector test result today."
               },
               {
                 "type": "null"
@@ -117661,7 +117686,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Timestamp of the newest pinned failing check on the current revision, if any."
+            "description": "Timestamp of the newest failing pinned check or own test run, if any."
           },
           "missingRequiredItems": {
             "type": "integer",
@@ -117689,7 +117714,7 @@
           "passedChecks": {
             "type": "integer",
             "format": "int64",
-            "description": "Distinct non-tombstoned checks pinned to the current revision that passed and are reported."
+            "description": "Distinct pinned checks that passed and are reported, and own connector tests that pass."
           },
           "sourceDisconnected": {
             "type": "boolean",
@@ -134420,7 +134445,7 @@
               "checkCount": {
                 "type": "integer",
                 "format": "int64",
-                "description": "Check revisions covering the item."
+                "description": "Check revisions covering the item, and today's connector test results it reads."
               },
               "documentCount": {
                 "type": "integer",
@@ -134438,7 +134463,7 @@
               "failedCheckCount": {
                 "type": "integer",
                 "format": "int64",
-                "description": "Distinct covering checks whose pinned outcome is failed."
+                "description": "Distinct covering checks whose pinned outcome is failed, and connector tests the item reads\nthat fail today."
               },
               "id": {
                 "type": "string"
@@ -134446,7 +134471,7 @@
               "insufficientCheckCount": {
                 "type": "integer",
                 "format": "int64",
-                "description": "Distinct covering checks whose pinned outcome is insufficient evidence or unreported custom rule."
+                "description": "Distinct covering checks whose pinned outcome is insufficient evidence or unreported custom\nrule, and connector tests the item reads whose result today is insufficient evidence."
               },
               "latestCheck": {
                 "oneOf": [
@@ -134474,7 +134499,7 @@
                   "null"
                 ],
                 "format": "date-time",
-                "description": "Timestamp of the newest covering check whose pinned outcome is failed, if any."
+                "description": "Timestamp of the newest of those failing checks or test runs, if any."
               },
               "libraryItemId": {
                 "type": [
@@ -134514,6 +134539,17 @@
               },
               "status": {
                 "$ref": "#/components/schemas/EvidenceItemStatus"
+              },
+              "testResult": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ConnectorTestResult",
+                    "description": "For an automated item, the worst of today's results of the control's own connector tests\nit reads (its rule's test, or every test the control names when it names no rule) that are\nnot linked to the item. A passed or failed result is evidence for the item; an\ninsufficient one is not."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
