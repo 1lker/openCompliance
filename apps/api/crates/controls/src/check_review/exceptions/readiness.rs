@@ -20,7 +20,7 @@ use crate::{
     validation::positive_id,
 };
 
-const PAGE_SIZE: usize = 30;
+use open_compliance_core::limits::PAGE_SIZE;
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

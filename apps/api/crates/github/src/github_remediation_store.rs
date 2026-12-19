@@ -15,7 +15,7 @@ use crate::{
 };
 use open_compliance_core::route_guard::ASSIGNED_WORK;
 
-const PAGE_SIZE: usize = 30;
+use open_compliance_core::limits::PAGE_SIZE;
 const HISTORY_LIMIT: i32 = 30;
 
 #[derive(Debug)]
