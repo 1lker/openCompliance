@@ -538,6 +538,9 @@
     "everyoneInTheGroupNowAndLater": "Grubun mevcut ve gelecekteki tüm üyeleri."
   },
   "trainingList": {
+    "assigned": "Atanan eğitimler",
+    "search": "Eğitimlerde ara",
+    "noSearchMatch": "Aramanızla eşleşen eğitim yok.",
     "assignedGroup": "Atama yapılan grup",
     "noGroupMatch": "Bu gruba atanmış eğitim yok.",
     "unmatched": "Eşleşmeyen eğitim hesapları",

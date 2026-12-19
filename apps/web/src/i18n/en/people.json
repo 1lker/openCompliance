@@ -538,6 +538,9 @@
     "everyoneInTheGroupNowAndLater": "Everyone in the group, now and later."
   },
   "trainingList": {
+    "assigned": "Assigned trainings",
+    "search": "Search trainings",
+    "noSearchMatch": "No trainings match your search.",
     "assignedGroup": "Assigned group",
     "noGroupMatch": "No trainings are assigned to this group.",
     "unmatched": "Unmatched training accounts",
