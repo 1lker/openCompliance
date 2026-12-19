@@ -282,6 +282,11 @@
     gap: var(--spacing-0-5) var(--spacing-2);
   }
 
+  /* Reserve the date's width before wrapping a Turkish kind beside it. */
+  .work-list .oc-list-row-head:has(.work-kind:lang(tr)) {
+    grid-template-columns: minmax(0, 1fr) auto var(--size-element-md);
+  }
+
   .work-date {
     white-space: normal;
   }
