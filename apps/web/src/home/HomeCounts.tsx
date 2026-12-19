@@ -133,7 +133,6 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
   const count = figure && hasPercent
     ? t("home.met", { count: figure.applicable, value: formatCount(figure.applicable), met: formatCount(figure.met) })
     : words;
-  const controls = pack.evidenceProgress?.familyControls ?? pack.evidenceProgress?.controls;
   return (
     <MeterLine
       name={isRoleRestricted(access, "frameworks") ? name : (
@@ -162,9 +161,6 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
         )
         : undefined}
       detail={gap ? t("home.gap", { countText: count, gap }) : count}
-      secondaryDetail={controls && t("home.currentEvidence", {
-        count: controls.total, met: formatCount(controls.met), total: formatCount(controls.total),
-      })}
     />
   );
 }

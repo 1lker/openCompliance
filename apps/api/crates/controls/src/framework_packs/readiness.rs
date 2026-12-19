@@ -407,8 +407,8 @@ pub struct FrameworkReadiness {
     requirements: Vec<RequirementGap>,
 }
 
-#[derive(Clone, Copy, Serialize, ToSchema)]
-pub(super) struct EvidenceCount {
+#[derive(Serialize, ToSchema)]
+struct EvidenceCount {
     met: i64,
     total: i64,
 }
@@ -418,9 +418,6 @@ pub(super) struct EvidenceCount {
 #[serde(rename_all = "camelCase")]
 pub(super) struct EvidenceProgress {
     controls: EvidenceCount,
-    /// Distinct controls across the active categories when a framework has several.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) family_controls: Option<EvidenceCount>,
     policies: EvidenceCount,
     evidence_documents: EvidenceCount,
     checks: EvidenceCount,
@@ -431,7 +428,6 @@ impl FrameworkReadiness {
         let count = |(met, total)| EvidenceCount { met, total };
         EvidenceProgress {
             controls: count((self.controls.met, self.controls.total)),
-            family_controls: None,
             policies: count(self.policies_in_force()),
             evidence_documents: count(self.documents_collected()),
             checks: count((self.checks.met, self.checks.total)),
@@ -480,27 +476,6 @@ pub(crate) struct Judged {
     pub(crate) policies_by_control: HashMap<i64, Vec<PolicyStanding>>,
     /// The applicable mapped controls, by title.
     applicable: Vec<ControlName>,
-}
-
-/// A control can map to requirements in multiple categories of the same framework.
-pub(super) fn family_controls<'a>(reports: impl Iterator<Item = &'a Judged>) -> EvidenceCount {
-    let mut applicable = HashSet::<&String>::new();
-    let mut missing = HashSet::<&String>::new();
-    for reading in reports {
-        applicable.extend(reading.applicable.iter().map(|item| &item.control_id));
-        missing.extend(
-            reading
-                .report
-                .controls
-                .missing
-                .iter()
-                .map(|gap| &gap.control_id),
-        );
-    }
-    EvidenceCount {
-        met: (applicable.len() - missing.len()) as i64,
-        total: applicable.len() as i64,
-    }
 }
 
 /// One active pack to judge inside a batched readiness pass.

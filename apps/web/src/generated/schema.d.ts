@@ -25555,7 +25555,6 @@ export interface components {
             checks: components["schemas"]["EvidenceCount"];
             controls: components["schemas"]["EvidenceCount"];
             evidenceDocuments: components["schemas"]["EvidenceCount"];
-            familyControls?: components["schemas"]["EvidenceCount"] | null;
             policies: components["schemas"]["EvidenceCount"];
         };
         EvidenceRegister: {
