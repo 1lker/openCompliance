@@ -50,7 +50,7 @@ impl Fence {
 pub(super) async fn verify(
     pool: &sqlx::PgPool,
     workspace: &str,
-    connection: &Connection,
+    connection: &'static Connection,
     changes: &[(String, Change)],
     configs: &PlatformConfigs,
 ) -> Result<Option<Fence>, AppError> {
