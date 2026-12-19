@@ -17,7 +17,7 @@ pub async fn claim(
         "UPDATE connector_account_identities a SET lease_until=statement_timestamp()+interval '60 seconds'
          WHERE workspace_id=$1 AND provider=$2 AND pending AND NOT conflicted AND (settings_at IS NULL OR settings_at <= $3)
            AND (lease_until IS NULL OR lease_until < statement_timestamp())
-           AND NOT EXISTS(SELECT FROM connector_switches WHERE provider=$2)
+           AND NOT EXISTS(SELECT FROM connector_switches WHERE workspace_id IS NULL AND provider=$2)
            AND NOT EXISTS(SELECT FROM connector_inventory WHERE workspace_id=$1 AND provider=$2
                           AND (disconnected_at IS NOT NULL OR connection_generation<>a.generation))
          RETURNING request_id")
@@ -48,8 +48,8 @@ pub async fn finish(
                 verified_at=CASE WHEN $4::text IS NULL THEN verified_at
                              WHEN account_id IS NULL OR account_id=$4 THEN statement_timestamp() END
           WHERE workspace_id=$1 AND provider=$2 AND request_id=$3 AND pending
-            AND settings_at IS NOT DISTINCT FROM (SELECT max(updated_at) FROM connector_settings WHERE provider=$2)
-            AND NOT EXISTS (SELECT FROM connector_switches WHERE provider=$2)
+            AND settings_at IS NOT DISTINCT FROM (SELECT max(updated_at) FROM connector_settings WHERE workspace_id IS NULL AND provider=$2)
+            AND NOT EXISTS (SELECT FROM connector_switches WHERE workspace_id IS NULL AND provider=$2)
             AND NOT EXISTS (SELECT FROM connector_inventory WHERE workspace_id=$1 AND provider=$2
                             AND (disconnected_at IS NOT NULL OR connection_generation<>a.generation))")
         .bind(workspace).bind(provider.as_str()).bind(request).bind(account).execute(pool).await?;
@@ -86,7 +86,7 @@ pub async fn verified(
                WHERE a.workspace_id=$1 AND a.provider=$2 AND NOT a.conflicted
                AND a.account_id IS NOT NULL AND a.verified_at IS NOT NULL
                AND i.disconnected_at IS NULL AND a.generation=coalesce(i.connection_generation,0)
-               AND a.settings_at IS NOT DISTINCT FROM (SELECT max(updated_at) FROM connector_settings WHERE provider=$2)";
+               AND a.settings_at IS NOT DISTINCT FROM (SELECT max(updated_at) FROM connector_settings WHERE workspace_id IS NULL AND provider=$2)";
     let query = if lock {
         format!("{sql} FOR UPDATE OF a")
     } else {

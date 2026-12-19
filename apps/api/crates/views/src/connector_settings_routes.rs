@@ -10,7 +10,7 @@ use axum::{
     http::HeaderMap,
 };
 use open_compliance_connectors::saved_settings::{
-    self, Candidate, Change, CredentialUpdate, SaveError, Source,
+    self, Candidate, Change, CredentialUpdate, SaveError, Scope, Source,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -24,6 +24,9 @@ use crate::{
     jumpcloud_connector, mongodb_atlas_connector, render_connector,
     test_catalog_routes::{JumpcloudConfig, PlatformConfigs},
 };
+
+/// These routes answer 404 in `multi` mode, so they only ever touch the installation's settings.
+const SCOPE: Scope<'static> = Scope::Installation;
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "connector_settings::routes";
@@ -140,7 +143,7 @@ async fn view(
     member: Member,
     connection: &'static saved_settings::Connection,
 ) -> Result<Settings, AppError> {
-    let fields = saved_settings::current(&mut *tx, connection)
+    let fields = saved_settings::current(&mut *tx, SCOPE, connection)
         .await
         .map_err(errors::database_unavailable)?
         .into_iter()
@@ -159,7 +162,7 @@ async fn view(
             value: current.value,
         })
         .collect();
-    let turned_off = saved_settings::turned_off(&mut *tx, connection.provider)
+    let turned_off = saved_settings::turned_off(&mut *tx, SCOPE, connection.provider)
         .await
         .map_err(errors::database_unavailable)?;
     let unreadable = saved_settings::unreadable()
@@ -271,7 +274,7 @@ async fn remove_sealed(
         _ => return Err(errors::invalid()),
     }
     .map_err(errors::database_unavailable)?;
-    let fields = saved_settings::current(&mut *tx, connection)
+    let fields = saved_settings::current(&mut *tx, SCOPE, connection)
         .await
         .map_err(errors::database_unavailable)?;
     let saved: std::collections::BTreeSet<_> = fields
@@ -453,19 +456,16 @@ pub async fn save(
     let secret = encryption_secret()
         .map(Arc::new)
         .or_else(|| encryption.map(|Extension(secret)| secret));
-    let rows =
-        saved_settings::validate(connection, &changes, secret.as_deref()).map_err(|error| {
-            match error {
-                SaveError::UnknownSetting(_) => errors::not_found(),
-                SaveError::SetByEnvironment(_) => {
-                    errors::conflict(ErrorCode::ConnectorSettingSetByEnvironment)
-                }
-                SaveError::InvalidValue(_) => errors::invalid(),
-                SaveError::NoEncryptionSecret => {
-                    errors::conflict(ErrorCode::EncryptionNotConfigured)
-                }
+    let rows = saved_settings::validate(SCOPE, connection, &changes, secret.as_deref()).map_err(
+        |error| match error {
+            SaveError::UnknownSetting(_) => errors::not_found(),
+            SaveError::SetByEnvironment(_) => {
+                errors::conflict(ErrorCode::ConnectorSettingSetByEnvironment)
             }
-        })?;
+            SaveError::InvalidValue(_) => errors::invalid(),
+            SaveError::NoEncryptionSecret => errors::conflict(ErrorCode::EncryptionNotConfigured),
+        },
+    )?;
     let removing = !payload.replace
         && !sets_a_value
         && matches!(
@@ -517,7 +517,7 @@ pub async fn save(
             .await
             .map_err(errors::database_unavailable)?;
         if live.is_none() {
-            let fields = saved_settings::current(&mut *tx, connection)
+            let fields = saved_settings::current(&mut *tx, SCOPE, connection)
                 .await
                 .map_err(errors::database_unavailable)?;
             if !crate::zendesk::valid_setup(&fields, &changes) {
@@ -554,6 +554,7 @@ pub async fn save(
     }
     saved_settings::save(
         &mut tx,
+        SCOPE,
         connection,
         &member.workspace_id,
         &member.member_id,
@@ -620,10 +621,15 @@ pub async fn switch(
     let connection = connection(&provider_name)?;
     require_changeable(&state)?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
-    let changed =
-        saved_settings::switch(&mut tx, connection.provider, payload.on, &member.member_id)
-            .await
-            .map_err(errors::database_input)?;
+    let changed = saved_settings::switch(
+        &mut tx,
+        SCOPE,
+        connection.provider,
+        payload.on,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_input)?;
     if changed {
         let kind = if payload.on {
             "connector_turned_on"

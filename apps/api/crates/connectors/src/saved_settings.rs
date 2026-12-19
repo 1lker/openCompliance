@@ -37,13 +37,44 @@ pub const MAX_SECRET_BYTES: usize = crate::secret_file::MAX_CREDENTIAL_FILE_BYTE
 /// The most characters one saved non-secret value may hold.
 pub const MAX_VALUE_CHARS: usize = 4096;
 
-/// The additional data a sealed setting is bound to: the provider and the setting's name.
-pub fn aad(provider: Provider, key: &str) -> Vec<u8> {
-    let mut aad = Vec::with_capacity(provider.as_str().len() + 1 + key.len());
-    aad.extend_from_slice(provider.as_str().as_bytes());
-    aad.push(0);
-    aad.extend_from_slice(key.as_bytes());
-    aad
+/// Whose settings a read or a write means. Neither kind ever stands in for the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope<'a> {
+    /// The installation's one set, the only one in `single` mode. The environment's values come
+    /// before it.
+    Installation,
+    /// One workspace's own set. The environment never fills it in.
+    Workspace(&'a str),
+}
+
+impl<'a> Scope<'a> {
+    /// The `workspace_id` of this scope's rows; the installation's rows have none.
+    fn workspace_id(self) -> Option<&'a str> {
+        match self {
+            Self::Installation => None,
+            Self::Workspace(id) => Some(id),
+        }
+    }
+
+    /// Whether the server's environment sets `key` for this scope.
+    fn set_in_environment(self, key: &str) -> bool {
+        self == Self::Installation && config::set_in_environment(key)
+    }
+}
+
+/// The first part of the additional data of a workspace's own setting. No provider has this name,
+/// so a value sealed for a workspace never opens as the installation's, or the other way round.
+pub const WORKSPACE_AAD: &str = "connector-setting/v2";
+
+/// The additional data a sealed setting is bound to: the provider and the setting's name, and for
+/// a workspace's own setting the workspace before them.
+pub fn aad(scope: Scope<'_>, provider: Provider, key: &str) -> Vec<u8> {
+    let own = [provider.as_str(), key];
+    match scope {
+        Scope::Installation => own.join("\0"),
+        Scope::Workspace(id) => [WORKSPACE_AAD, id, own[0], own[1]].join("\0"),
+    }
+    .into_bytes()
 }
 
 /// One saved row, as the database holds it.
@@ -62,21 +93,23 @@ pub struct Applied {
     pub unreadable: Vec<String>,
 }
 
-/// Reads the saved settings and switches and installs them for `config::setting`. Returns which
-/// saved secrets could not be opened; their connectors then read the setting as unset.
+/// Reads the installation's saved settings and switches and installs them for `config::setting`.
+/// Returns which saved secrets could not be opened; their connectors then read the setting as
+/// unset. A workspace's own settings are never installed for the whole server.
 pub async fn apply(
     executor: &sqlx::PgPool,
     secret: Option<&EncryptionSecret>,
 ) -> Result<Applied, sqlx::Error> {
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT provider, setting, value, sealed_value FROM connector_settings
-          ORDER BY provider, setting",
+          WHERE workspace_id IS NULL ORDER BY provider, setting",
     )
     .fetch_all(executor)
     .await?;
-    let turned_off: Vec<String> = sqlx::query_scalar("SELECT provider FROM connector_switches")
-        .fetch_all(executor)
-        .await?;
+    let turned_off: Vec<String> =
+        sqlx::query_scalar("SELECT provider FROM connector_switches WHERE workspace_id IS NULL")
+            .fetch_all(executor)
+            .await?;
     let directory = runtime_directory();
     let applied = install(&rows, &turned_off, secret, &directory);
     *ACTIVE.write().unwrap_or_else(PoisonError::into_inner) = secret.map(|secret| {
@@ -119,7 +152,8 @@ pub async fn credential<T>(
         && !config::set_in_environment(name)
     {
         let sealed: Vec<u8> = sqlx::query_scalar(
-            "SELECT sealed_value FROM connector_settings WHERE provider=$1 AND setting=$2",
+            "SELECT sealed_value FROM connector_settings
+             WHERE workspace_id IS NULL AND provider=$1 AND setting=$2",
         )
         .bind(provider.as_str())
         .bind(name)
@@ -128,7 +162,7 @@ pub async fn credential<T>(
         .ok()??;
         return open_compliance_core::server_secret::open(
             &active.key,
-            &aad(provider, name),
+            &aad(Scope::Installation, provider, name),
             &sealed,
             |plain| parse(std::str::from_utf8(plain).ok()?),
         );
@@ -217,7 +251,8 @@ pub async fn secret_pair<T>(
         let (left, right): (Vec<u8>, Vec<u8>) = sqlx::query_as(
             "SELECT a.sealed_value,b.sealed_value FROM connector_settings a
              JOIN connector_settings b ON a.provider=b.provider
-             WHERE a.provider=$1 AND a.setting=$2 AND b.setting=$3",
+             WHERE a.workspace_id IS NULL AND b.workspace_id IS NULL
+               AND a.provider=$1 AND a.setting=$2 AND b.setting=$3",
         )
         .bind(provider.as_str())
         .bind(first)
@@ -226,8 +261,9 @@ pub async fn secret_pair<T>(
         .await
         .ok()??;
         use open_compliance_core::server_secret::open;
-        return open(&active.key, &aad(provider, first), &left, |l| {
-            open(&active.key, &aad(provider, second), &right, |r| {
+        let aad = |name| aad(Scope::Installation, provider, name);
+        return open(&active.key, &aad(first), &left, |l| {
+            open(&active.key, &aad(second), &right, |r| {
                 parse(std::str::from_utf8(l).ok()?, std::str::from_utf8(r).ok()?)
             })
         });
@@ -257,8 +293,9 @@ pub async fn credential_pair<T>(
     {
         let (sealed, id): (Vec<u8>, Option<String>) = sqlx::query_as(
             "SELECT s.sealed_value, i.value FROM connector_settings s
-             LEFT JOIN connector_settings i ON i.provider=s.provider AND i.setting=$3
-             WHERE s.provider=$1 AND s.setting=$2",
+             LEFT JOIN connector_settings i
+               ON i.workspace_id IS NULL AND i.provider=s.provider AND i.setting=$3
+             WHERE s.workspace_id IS NULL AND s.provider=$1 AND s.setting=$2",
         )
         .bind(provider.as_str())
         .bind(name)
@@ -273,7 +310,7 @@ pub async fn credential_pair<T>(
         };
         return open_compliance_core::server_secret::open(
             &active.key,
-            &aad(provider, name),
+            &aad(Scope::Installation, provider, name),
             &sealed,
             |plain| parse(id, std::str::from_utf8(plain).ok()?),
         );
@@ -408,7 +445,7 @@ fn write_secret(
     secret
         .open_for(
             Purpose::ConnectorSetting,
-            &aad(provider, key),
+            &aad(Scope::Installation, provider, key),
             sealed,
             |plain| {
                 (!plain.is_empty())
@@ -470,20 +507,22 @@ pub struct Current {
 /// Each field of `connection` with where its value comes from now.
 pub async fn current<'e>(
     executor: impl PgExecutor<'e>,
+    scope: Scope<'_>,
     connection: &'static Connection,
 ) -> Result<Vec<Current>, sqlx::Error> {
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT provider, setting, value, sealed_value FROM connector_settings
-          WHERE provider = $1",
+          WHERE provider = $1 AND workspace_id IS NOT DISTINCT FROM $2",
     )
     .bind(connection.provider.as_str())
+    .bind(scope.workspace_id())
     .fetch_all(executor)
     .await?;
     Ok(connection
         .fields
         .iter()
         .map(|field| {
-            if config::set_in_environment(field.key) {
+            if scope.set_in_environment(field.key) {
                 let value = (!field.secret)
                     .then(|| config::environment(field.key))
                     .flatten();
@@ -516,12 +555,17 @@ pub async fn current<'e>(
 /// Whether an administrator turned `provider` off.
 pub async fn turned_off<'e>(
     executor: impl PgExecutor<'e>,
+    scope: Scope<'_>,
     provider: Provider,
 ) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar("SELECT EXISTS (SELECT FROM connector_switches WHERE provider = $1)")
-        .bind(provider.as_str())
-        .fetch_one(executor)
-        .await
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM connector_switches
+                        WHERE provider = $1 AND workspace_id IS NOT DISTINCT FROM $2)",
+    )
+    .bind(provider.as_str())
+    .bind(scope.workspace_id())
+    .fetch_one(executor)
+    .await
 }
 
 /// What an administrator asked for one field.
@@ -585,8 +629,9 @@ pub enum SaveError {
 /// One checked change: the field, and its sealed secret or its text value (neither forgets it).
 pub type Checked = (&'static Field, Option<Vec<u8>>, Option<String>);
 
-/// Checks every change before anything is written; returns the rows to write.
+/// Checks every change before anything is written; returns the rows to write, sealed for `scope`.
 pub fn validate(
+    scope: Scope<'_>,
     connection: &'static Connection,
     changes: &[(String, Change)],
     secret: Option<&EncryptionSecret>,
@@ -596,7 +641,7 @@ pub fn validate(
         let field = connection
             .field(key)
             .ok_or_else(|| SaveError::UnknownSetting(key.clone()))?;
-        if config::set_in_environment(field.key) {
+        if scope.set_in_environment(field.key) {
             return Err(SaveError::SetByEnvironment(key.clone()));
         }
         match change {
@@ -610,7 +655,7 @@ pub fn validate(
                 let sealed = secret
                     .seal_for(
                         Purpose::ConnectorSetting,
-                        &aad(connection.provider, field.key),
+                        &aad(scope, connection.provider, field.key),
                         trimmed.as_bytes(),
                     )
                     .map_err(|_| SaveError::NoEncryptionSecret)?;
@@ -631,17 +676,20 @@ pub fn validate(
     Ok(rows)
 }
 
-/// Writes the checked rows of `connection`, and the workspace it serves.
+/// Writes the checked rows of `connection` in `scope`, the one they were validated for. The
+/// installation's set also names the workspace it serves: `workspace_id`, the administrator's own.
 pub async fn save(
     tx: &mut sqlx::PgConnection,
+    scope: Scope<'_>,
     connection: &'static Connection,
     workspace_id: &str,
     member_id: &str,
     rows: Vec<Checked>,
 ) -> Result<(), sqlx::Error> {
-    if !config::set_in_environment(connection.workspace) {
+    if scope == Scope::Installation && !config::set_in_environment(connection.workspace) {
         upsert(
             tx,
+            scope,
             connection.provider,
             connection.workspace,
             Some(workspace_id),
@@ -652,14 +700,19 @@ pub async fn save(
     }
     for (field, sealed, value) in rows {
         if sealed.is_none() && value.is_none() {
-            sqlx::query("DELETE FROM connector_settings WHERE provider = $1 AND setting = $2")
-                .bind(connection.provider.as_str())
-                .bind(field.key)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(
+                "DELETE FROM connector_settings
+                  WHERE provider = $1 AND setting = $2 AND workspace_id IS NOT DISTINCT FROM $3",
+            )
+            .bind(connection.provider.as_str())
+            .bind(field.key)
+            .bind(scope.workspace_id())
+            .execute(&mut *tx)
+            .await?;
         } else {
             upsert(
                 tx,
+                scope,
                 connection.provider,
                 field.key,
                 value.as_deref(),
@@ -669,7 +722,8 @@ pub async fn save(
             .await?;
         }
     }
-    if crate::account_identity::tracked(connection.provider) {
+    // Account identities still follow the installation's settings alone.
+    if scope == Scope::Installation && crate::account_identity::tracked(connection.provider) {
         sqlx::query("SELECT request_connector_identity($1,$2,true)")
             .bind(workspace_id)
             .bind(connection.provider.as_str())
@@ -681,50 +735,64 @@ pub async fn save(
 
 async fn upsert(
     tx: &mut sqlx::PgConnection,
+    scope: Scope<'_>,
     provider: Provider,
     key: &str,
     value: Option<&str>,
     sealed: Option<&[u8]>,
     member_id: &str,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO connector_settings (provider, setting, value, sealed_value, updated_by_member_id)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (provider, setting) DO UPDATE
+    // Each kind of row has its own unique index, and an upsert names one of them.
+    let target = match scope {
+        Scope::Installation => "(provider, setting) WHERE workspace_id IS NULL",
+        Scope::Workspace(_) => "(workspace_id, provider, setting)",
+    };
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO connector_settings
+            (provider, setting, value, sealed_value, updated_by_member_id, workspace_id)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT {target} DO UPDATE
             SET value = EXCLUDED.value,
                 sealed_value = EXCLUDED.sealed_value,
                 updated_by_member_id = EXCLUDED.updated_by_member_id,
-                updated_at = statement_timestamp()",
-    )
+                updated_at = statement_timestamp()"
+    )))
     .bind(provider.as_str())
     .bind(key)
     .bind(value)
     .bind(sealed)
     .bind(member_id)
+    .bind(scope.workspace_id())
     .execute(&mut *tx)
     .await
     .map(|_| ())
 }
 
-/// Turns `provider` off or on. Returns whether anything changed.
+/// Turns `provider` off or on in `scope`. Returns whether anything changed.
 pub async fn switch(
     tx: &mut sqlx::PgConnection,
+    scope: Scope<'_>,
     provider: Provider,
     on: bool,
     member_id: &str,
 ) -> Result<bool, sqlx::Error> {
     let changed = if on {
-        sqlx::query("DELETE FROM connector_switches WHERE provider = $1")
-            .bind(provider.as_str())
-            .execute(&mut *tx)
-            .await?
+        sqlx::query(
+            "DELETE FROM connector_switches
+              WHERE provider = $1 AND workspace_id IS NOT DISTINCT FROM $2",
+        )
+        .bind(provider.as_str())
+        .bind(scope.workspace_id())
+        .execute(&mut *tx)
+        .await?
     } else {
         sqlx::query(
-            "INSERT INTO connector_switches (provider, updated_by_member_id) VALUES ($1, $2)
-             ON CONFLICT (provider) DO NOTHING",
+            "INSERT INTO connector_switches (provider, updated_by_member_id, workspace_id)
+             VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
         )
         .bind(provider.as_str())
         .bind(member_id)
+        .bind(scope.workspace_id())
         .execute(&mut *tx)
         .await?
     };
