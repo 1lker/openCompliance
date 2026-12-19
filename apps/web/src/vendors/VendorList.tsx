@@ -9,6 +9,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, type ReactNode, type RefObject } from "react";
@@ -158,7 +159,7 @@ export function VendorList({
       </Link>
     );
     const mark = vendorMark(vendor.catalogVendorId);
-    return mark ? <Mark kind={mark.kind} id={mark.id} lazy>{link}</Mark> : link;
+    return <Mark kind={mark?.kind ?? "vendor"} id={mark?.id ?? null} lazy placeholder>{link}</Mark>;
   };
 
   const rowCertificate = (vendor: Vendor) => (vendor.certificateExpiresOn ? <CertificateFact vendor={vendor} /> : undefined);
@@ -178,7 +179,7 @@ export function VendorList({
   ];
 
   // One column of two-line rows below a wide box (list-row spec): the name with its status at the end of the title line,
-  // over owner, tier and next review, with the certificate in the end slot of that line, under the status.
+  // with the review in the end slot so the sortable heading follows it even when the other facts stack.
   const columns: TableColumn<Vendor>[] = [{
     key: "vendor",
     header: tVendor("vendor"),
@@ -192,19 +193,20 @@ export function VendorList({
             items={[
               shown("owner") && personInSentence(vendor.owner),
               shown("tier") && (vendor.tier ? tVendor("tierLevel", { level: tierLabels[vendor.tier] }) : tVendor("noTier")),
-              shown("review") && <ReviewFact key="review" vendor={vendor} />,
               // A count of public facts, never a rating; vendors without a listed domain say nothing.
               shown("signals") && vendor.publicSignals ? signalCount(vendor.publicSignals) : false,
             ]}
           />
         )}
         columns={rowColumns(vendor).filter(({ key }) => shown(key))}
-        // Comments share the end slot: a phone cuts the meta line's end, and an open thread waits on someone.
         date={(
-          <InlineFacts items={[
-            shown("threads") && commentFact(commentCounts?.get(vendor.id)),
-            shown("certificate") && vendor.certificateExpiresOn ? <CertificateFact key="certificate" vendor={vendor} /> : false,
-          ]} />
+          <>
+            {shown("review") && <Text type="supporting" color="secondary" data-oc-fact="review"><ReviewFact vendor={vendor} inColumn /></Text>}
+            <InlineFacts items={[
+              shown("threads") && commentFact(commentCounts?.get(vendor.id)),
+              shown("certificate") && vendor.certificateExpiresOn ? <CertificateFact key="certificate" vendor={vendor} /> : false,
+            ]} />
+          </>
         )}
       />
     ),

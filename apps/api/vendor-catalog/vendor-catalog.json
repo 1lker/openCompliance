@@ -4464,6 +4464,37 @@
       "lastChecked": "2026-12-04"
     },
     {
+      "id": "clerk",
+      "name": "Clerk",
+      "parent": null,
+      "category": "identity-and-access",
+      "service": "Customer sign-in, session management and user accounts for applications.",
+      "website": "https://clerk.com",
+      "legalEntities": [
+        {
+          "name": "Clerk, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://clerk.com/legal/dpa",
+          "dateRead": "2026-12-19"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-personal-data",
+        "credentials-and-secrets"
+      ],
+      "hosting": null,
+      "trustPageUrl": null,
+      "securityPageUrl": "https://clerk.com/security",
+      "privacyPolicyUrl": "https://clerk.com/legal/privacy",
+      "dpaUrl": "https://clerk.com/legal/dpa",
+      "subprocessorsUrl": "https://clerk.com/legal/subprocessors",
+      "statusPageUrl": null,
+      "securityContact": null,
+      "certifications": [],
+      "lastChecked": "2026-12-19"
+    },
+    {
       "id": "clickhouse-cloud",
       "name": "ClickHouse Cloud",
       "parent": null,
