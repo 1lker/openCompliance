@@ -19,7 +19,7 @@ use utoipa::ToSchema;
 use crate::email_domain::resolver::DnsResolver;
 
 pub mod breaches;
-mod email;
+pub mod email;
 pub mod security_txt;
 mod tls;
 mod website;

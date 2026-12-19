@@ -7,7 +7,7 @@
   "ordering": "Ordering",
   "displayProperties": "Display properties",
   "controlHealth": "Control health",
-  "threadProperty": "Open threads",
+  "threadProperty": "Comments",
   "theTestThatChecksThisControl": "The test that checks this control. Leave empty when no listed test checks it.",
   "percentage": "{{value}}%",
   "trustServicesCategory": "Trust Services Category",

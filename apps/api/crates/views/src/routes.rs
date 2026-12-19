@@ -394,6 +394,18 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/email-settings",
+            route_guard::get(Members(ADMINISTER), notifications::email_settings::read)
+                .put(DirectMembers(ADMINISTER), notifications::email_settings::save)
+                .delete(DirectMembers(ADMINISTER), notifications::email_settings::remove)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/email-settings/test",
+            route_guard::post(DirectMembers(ADMINISTER), notifications::email_settings::test)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
             "/notifications/deliveries/{id}",
             route_guard::get(Members(ADMINISTER), notifications::routes::get_delivery),
         )

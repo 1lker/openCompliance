@@ -15,7 +15,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { useOpenThreadCounts } from "../comments/queries";
+import { useCommentCounts } from "../comments/queries";
 import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
 import { ControlScopeError, isControlDate } from "../controls/transport";
@@ -128,7 +128,7 @@ export default function RiskRegister(props: RegisterProps) {
 function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessChange }: RegisterProps) {
   const { t } = useTranslation("policies-risks-checks");
   const [choosingDate, setChoosingDate] = useState(false);
-  const openThreads = useOpenThreadCounts(access, "risk").data;
+  const commentCounts = useCommentCounts(access, "risk").data;
   const route = useMemo(() => parseRiskRoute(search), [search]);
   const matrix = readMatrixCell(search);
   const onNavigateSearch = useCallback((next: string, options?: NavigateSearchOptions) => {
@@ -992,7 +992,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
           {matrixView}
           <RiskRegisterTable
             sortHeaders={sortHeaders}
-            openThreads={openThreads}
+            commentCounts={commentCounts}
             matrix={matrix}
             risks={items}
             groups={groups}

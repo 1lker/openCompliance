@@ -14897,11 +14897,20 @@
             "schema": {
               "$ref": "#/components/schemas/RecordKind"
             }
+          },
+          {
+            "name": "includeResolved",
+            "in": "query",
+            "description": "Include records with only resolved threads",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "The records of the kind with threads that are not resolved, among those the member may read, with how many each has",
+            "description": "Comment totals and open thread counts for readable records",
             "content": {
               "application/json": {
                 "schema": {
@@ -43092,6 +43101,286 @@
           },
           "500": {
             "description": "The domain could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/email-settings": {
+      "get": {
+        "tags": [
+          "notifications::email_settings"
+        ],
+        "operationId": "readEmailSettings",
+        "responses": {
+          "200": {
+            "description": "Where the server's email settings come from and the relay without its password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable on a server that hosts several workspaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "notifications::email_settings"
+        ],
+        "operationId": "saveEmailSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRelayInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; the server sends email through this relay from now on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value is missing or invalid, the relay is not TLS on 465, 587 or 2525 at a public address, or a password is needed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable on a server that hosts several workspaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The environment sets email, the server has no encryption secret, or this server cannot change it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "delete": {
+        "tags": [
+          "notifications::email_settings"
+        ],
+        "operationId": "removeEmailSettings",
+        "responses": {
+          "200": {
+            "description": "Removed; the server sends no email until a relay is set up again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable on a server that hosts several workspaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The environment sets email, or this server cannot change it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/email-settings/test": {
+      "post": {
+        "tags": [
+          "notifications::email_settings"
+        ],
+        "operationId": "testEmailSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRelayInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whether a test email reached the relay for the signed-in administrator's address, and the SPF, DMARC and DKIM records of the sender's domain. Nothing is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailTestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value is missing or invalid, or a password is needed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable on a server that hosts several workspaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The environment sets email, or this server cannot change it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Ten test emails were sent in the last hour",
             "content": {
               "application/json": {
                 "schema": {
@@ -130304,6 +130593,123 @@
           }
         }
       },
+      "EmailRelay": {
+        "type": "object",
+        "description": "The relay as Settings shows it, without its password.",
+        "required": [
+          "host",
+          "port",
+          "security",
+          "from",
+          "username",
+          "hasPassword",
+          "passwordOpens"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The sender address, as `Name <address>` or a bare address."
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string"
+          },
+          "passwordOpens": {
+            "type": "boolean",
+            "description": "False when a saved password no longer opens (the encryption secret changed): it has to\nbe entered again."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "security": {
+            "type": "string",
+            "description": "tls, starttls or none."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EmailRelayInput": {
+        "type": "object",
+        "description": "A relay to save or try. Omit `password` to keep the saved one, which is kept only while the\nhost and user name stay the same.",
+        "required": [
+          "host",
+          "port",
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "465 (TLS), 587 or 2525 (STARTTLS).",
+            "minimum": 0
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "EmailSettings": {
+        "type": "object",
+        "required": [
+          "access",
+          "source",
+          "canChange",
+          "canSaveSecrets",
+          "relay"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canChange": {
+            "type": "boolean",
+            "description": "An administrator can change the relay here: the environment does not set it and this is\nnot an example or read-only server."
+          },
+          "canSaveSecrets": {
+            "type": "boolean",
+            "description": "The server can seal a password (it has an encryption secret)."
+          },
+          "relay": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EmailRelay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/EmailSource"
+          }
+        }
+      },
       "EmailSignal": {
         "type": "object",
         "description": "Email-domain protection: SPF published and failing unapproved senders, and a DMARC record\nwith a reject policy.",
@@ -130320,6 +130726,59 @@
           },
           "state": {
             "$ref": "#/components/schemas/SignalState"
+          }
+        }
+      },
+      "EmailSource": {
+        "type": "string",
+        "description": "Where the server's email settings come from.",
+        "enum": [
+          "environment",
+          "app",
+          "none"
+        ]
+      },
+      "EmailTestResult": {
+        "type": "object",
+        "description": "What happened to a test email, and what the sender's domain publishes.",
+        "required": [
+          "access",
+          "sent",
+          "failure",
+          "recipient",
+          "domain",
+          "records"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "domain": {
+            "type": "string",
+            "description": "The domain of the sender address."
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was not sent: unreachable, rejected, timeout, blocked_destination,\nnot_configured or no_contact_address."
+          },
+          "recipient": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The signed-in administrator's address the test went to."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SenderDomainRecord"
+            }
+          },
+          "sent": {
+            "type": "boolean"
           }
         }
       },
@@ -165126,9 +165585,10 @@
       },
       "OpenThreadCount": {
         "type": "object",
-        "description": "How many threads on one record are not resolved.",
+        "description": "Visible comments including replies, and threads still open, on one record.",
         "required": [
           "recordId",
+          "total",
           "openThreads"
         ],
         "properties": {
@@ -165138,12 +165598,16 @@
           },
           "recordId": {
             "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
       "OpenThreadCounts": {
         "type": "object",
-        "description": "The records of one kind that have threads that are not resolved, among those the signed-in\nmember may read.",
+        "description": "Comment counts for records the signed-in member may read.",
         "required": [
           "access",
           "recordKind",
@@ -165161,7 +165625,7 @@
             "items": {
               "$ref": "#/components/schemas/OpenThreadCount"
             },
-            "description": "Every record of the kind with at least one open thread that the member may read, by ID; a\nrecord that is not listed has none."
+            "description": "Records with open threads, plus resolved-only discussions when includeResolved is true."
           }
         }
       },
@@ -191762,6 +192226,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "SenderDomainRecord": {
+        "type": "object",
+        "description": "One DNS record of the sender's domain that receiving servers check.",
+        "required": [
+          "record",
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "description": "passed, failed or insufficient_evidence."
+          },
+          "record": {
+            "type": "string",
+            "description": "spf, dmarc or dkim."
+          }
+        }
       },
       "SentineloneAgentResult": {
         "type": "object",
