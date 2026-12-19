@@ -904,6 +904,9 @@ ol.oc-rows {
 
 /* In the rail, the band chevron and the step mark share a column. */
 .oc-home-focus-setup .oc-row-section > button > .astryx-icon {
+  inline-size: var(--spacing-4);
+  block-size: var(--spacing-4);
+  flex: none;
   font-size: var(--spacing-4);
 }
 
@@ -916,7 +919,7 @@ ol.oc-rows {
 }
 
 .oc-list-row-item[data-rows-kind="steps"] .oc-list-row-summary {
-  gap: 0;
+  --oc-row-summary-gap: 0px;
 }
 
 @media (width < 40rem) {
@@ -1130,7 +1133,7 @@ ol.oc-rows {
 .oc-list-row-summary {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-0-5);
+  gap: var(--oc-row-summary-gap, var(--spacing-0-5));
   min-inline-size: 0;
 }
 
@@ -1936,7 +1939,7 @@ button.oc-list-row-trigger {
     display: grid;
     grid-template-columns: minmax(0, 1fr) repeat(3, auto);
     column-gap: 0;
-    row-gap: var(--spacing-0-5);
+    row-gap: var(--oc-row-summary-gap, var(--spacing-0-5));
   }
 
   .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) {
