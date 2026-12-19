@@ -40,7 +40,6 @@
     "end": "La demande prend fin pour tout le monde. Aucun PDF scellé ne sera créé. Le demandeur peut lancer une nouvelle demande.",
     "back": "Retour",
     "actionFailed": "Impossible de mettre à jour la demande. Actualisez la page et vérifiez son état.",
-    "emptyPolicy": "Aucune demande de signature pour cette politique pour le moment.",
     "empty": "Aucune demande pour le moment. Téléversez un accord ici ou demandez des signatures depuis une politique publiée."
   },
   "registers": {
@@ -422,12 +421,10 @@
     "submittedForReviewBy": "Soumise pour examen par",
     "drafted": "Rédigée",
     "submitted": "Soumise le",
-    "change": "Modifier",
     "replaces": "Remplace",
     "approvalRecord": "Fiche d’approbation",
     "approvalNotKept": "Information non conservée. Cette révision est entrée en vigueur avant l’enregistrement de l’indépendance des approbateurs et des dates d’effet.",
     "signOff": "Validation",
-    "reasons": "Motifs",
     "selectEffectiveDate": "Choisissez la date d’entrée en vigueur de cette version ou une date ultérieure.",
     "invalidRosterDate": "Choisissez une date valide à la date d’entrée en vigueur de cette version ou après.",
     "rosterDateFailed": "Impossible de charger la liste d’accusés de lecture pour cette date.",

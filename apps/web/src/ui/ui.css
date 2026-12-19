@@ -353,6 +353,15 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
+/* Compact phone headers wrap the action group as a unit without stretching its buttons. */
+.oc-page-header-row[data-compact-actions] > .oc-header-title-slot {
+  flex-basis: min-content;
+}
+.oc-page-header-row[data-compact-actions] > .oc-header-actions {
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
 .oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
   min-inline-size: min(100%, min-content);
@@ -1574,6 +1583,26 @@ a:has(.oc-break-at-separators) {
   align-items: center;
   justify-content: center;
   inline-size: var(--size-element-sm);
+}
+
+/* The surrounding text sets the line height. Centre the full button on that line,
+ * letting the extra touch padding extend into the space above and below it. */
+.oc-inline-description-tip {
+  display: inline-flex;
+  vertical-align: middle;
+  align-items: center;
+  block-size: 0;
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  .oc-inline-description-tip {
+    margin-inline-end: calc(-1 * var(--spacing-3));
+  }
+
+  /* Keep the focus ring around the icon, clear of the preceding line. */
+  .oc-inline-description-tip > button:focus-visible {
+    outline-offset: calc(-1 * var(--spacing-3));
+  }
 }
 
 /* The (i) stays on the title's line at every width; only the count goes under the title on a phone. */
@@ -3002,9 +3031,15 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry) {
+  --oc-timeline-row-space: var(--spacing-4);
   position: relative;
-  padding-block: var(--spacing-4);
+  padding-block: var(--oc-timeline-row-space);
   border-block-start: 0;
+}
+
+/* An activity feed (entries with `isMetaInline`, such as a policy revision's sign-off) keeps its steps 8 px from the rail. */
+.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry[data-meta-inline]) {
+  --oc-timeline-row-space: var(--spacing-2);
 }
 
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry)::before {
@@ -3017,11 +3052,11 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):first-child::before {
-  inset-block-start: calc(var(--spacing-4) + var(--text-body-size) * var(--text-body-leading) / 2);
+  inset-block-start: calc(var(--oc-timeline-row-space) + var(--text-body-size) * var(--text-body-leading) / 2);
 }
 
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):last-child::before {
-  inset-block-end: calc(100% - var(--spacing-4) - var(--text-body-size) * var(--text-body-leading) / 2);
+  inset-block-end: calc(100% - var(--oc-timeline-row-space) - var(--text-body-size) * var(--text-body-leading) / 2);
 }
 
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):only-child::before {

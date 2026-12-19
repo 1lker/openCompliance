@@ -779,6 +779,7 @@ export default function TestRecord({
       tabs={tabs}
       tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       facts={facts}
+      compactOnPhone
     >
       {activeTab === "runs" && (
         <ContentStack as="section" aria-label={t("tests.runs")}>

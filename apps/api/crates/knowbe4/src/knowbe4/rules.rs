@@ -1037,7 +1037,10 @@ fn evaluate_detailed(
         .as_ref()
         .filter(|recorded| recorded.roster.complete)
     else {
-        let coverage = Coverage::interrupted(false, CoverageReason::SourceUnavailable);
+        let coverage = Coverage::interrupted(
+            false,
+            crate::connector_contract::leavers::roster_gap_reason(inputs.roster.is_some()),
+        );
         return (
             empty_assessment(
                 &coverage,

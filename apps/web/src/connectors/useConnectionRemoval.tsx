@@ -16,7 +16,7 @@ import type { ConnectorProvider } from "./transport";
 // The settings transaction also clears the active credential and resets inventory
 // for these providers. A separate reconnect cannot restore a wiped credential.
 const sealed = new Set<ConnectorProvider>([
-  "digitalocean", "heroku", "render", "mongodb_atlas", "azure_devops", "bitbucket", "gitlab", "jumpcloud",
+  "digitalocean", "render", "mongodb_atlas", "azure_devops", "bitbucket", "gitlab", "jumpcloud",
 ]);
 
 /** The individual connection pages use the same confirmation and removal as ConnectorScreen. */

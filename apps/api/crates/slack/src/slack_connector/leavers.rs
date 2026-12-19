@@ -517,7 +517,7 @@ pub(super) fn leavers_result<'a>(
         };
         return not_judged(
             reading,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, shared::missing_roster_reason(roster)),
             shared::missing_roster_gap(roster, reading.finished_at),
             single_roster,
             settings,

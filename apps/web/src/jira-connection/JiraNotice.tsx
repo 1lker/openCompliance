@@ -136,6 +136,43 @@ function settingsState(assessment: JiraAssessment | null, overlapping: string[])
   };
 }
 
+/** The connection check found the site unreadable while every test only waited for its settings. */
+function siteUnanswered(connection: JiraConnection): boolean {
+  const run = connection.latestRun;
+  if (connection.health !== "degraded" || !run) return false;
+  const assessments = [run.assessment, run.accessRequests?.assessment ?? null]
+    .filter((item): item is JiraAssessment => item !== null);
+  return assessments.every((item) => item.coverageReasons.every((reason) => reason === "setting_not_set"));
+}
+
+/**
+ * The tests whose settings the page's one notice names (unset or overlapping), so the rows and regions below say it
+ * no more. Follows the notice's own order: a failure, a disconnection, a refused scope, an incomplete read or a
+ * site that did not answer is shown in its place, and then no test's settings are named.
+ */
+export function jiraSettingsNamed(connection: JiraConnection, dataFailure: DataFailure | null): ReadonlySet<string> {
+  const none = new Set<string>();
+  if (dataFailure || connection.disconnected) return none;
+  const run = connection.latestRun;
+  if (run?.failure) return none;
+  if (connection.scopes.some((scope) => scope.granted === false)) return none;
+  const changeAssessment = run?.assessment ?? null;
+  const accessAssessment = run?.accessRequests?.assessment ?? null;
+  const incomplete = [changeAssessment, accessAssessment].filter(
+    (item): item is JiraAssessment => item !== null && item.coverage !== "complete",
+  );
+  const shownFirst: readonly string[] = ["rate_limit", "pagination_gap", "out_of_licence", "source_unavailable"];
+  if (incomplete.some((item) => item.coverageReasons.some((reason) => shownFirst.includes(reason)))) return none;
+  if (incomplete.length > 0 && connection.health === "revoked") return none;
+  if (siteUnanswered(connection)) return none;
+  const named = new Set<string>();
+  if (settingsState(changeAssessment, overlappingJiraStatuses(connection.parameters))) named.add(JIRA_RULE_ID);
+  if (settingsState(accessAssessment, overlappingJiraAccessStatuses(connection.accessRequestParameters))) {
+    named.add(JIRA_ACCESS_RULE_ID);
+  }
+  return named;
+}
+
 /**
  * The single prioritized notice shown above the facts strip (DESIGN.md Pattern 18):
  * refresh/catalog failures, disconnected state, token failure, refused scope, pagination or
@@ -305,6 +342,19 @@ export default function JiraNotice({ connection, dataFailure }: {
         />
       );
     }
+  }
+
+  // With no test ready to read, only the connection check spoke: a degraded result means the site
+  // itself did not answer, which matters before any setting does.
+  if (siteUnanswered(connection)) {
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title={t("providers.jira.jiraCloudSiteDidNotAnswer")}
+        description={t("providers.jira.jiraCloudSiteDidNotAnswerDescription")}
+      />
+    );
   }
 
   const changeSettings = settingsState(changeAssessment, overlappingJiraStatuses(connection.parameters));

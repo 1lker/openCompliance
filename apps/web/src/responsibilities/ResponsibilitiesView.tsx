@@ -11,15 +11,16 @@ import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { AssignmentRole } from "../assignment-members/transport";
 import { setupChecklistKeys } from "../home/setupChecklist";
-import { handOverWork } from "../members/transport";
+import { handOverWork, listMembers, memberRoleLabel } from "../members/transport";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { RESPONSIBILITY_NAME_MAX, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { EmptyState, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions } from "../ui/layout";
+import { EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -95,8 +96,8 @@ export default function ResponsibilitiesView({
   const query = useQuery({ queryKey: key, queryFn: ({ signal }) => readResponsibilities(access, signal) });
   const [task, setTask] = useState<Task>();
   const [busy, setBusy] = useState(false);
-  // Moving open items is the member handover, which only members who manage members may run.
-  const canMove = !lacksViewCapability(access, "members");
+  // The directory and the member handover require the same permission.
+  const canReadMembers = !lacksViewCapability(access, "members");
 
   function stored(saved: ProgramResponsibility) {
     queryClient.setQueryData<Responsibilities>(key, (current) => current && {
@@ -118,7 +119,7 @@ export default function ResponsibilitiesView({
     );
     stored(saved.responsibility);
     const next = saved.responsibility.holder;
-    if (!previous || !next || !canMove) return;
+    if (!previous || !next || !canReadMembers) return;
     try {
       const items = await readOpenItems(access, responsibility.key, previous.id, withRequestTimeout());
       if (items.length > 0) setTask({ kind: "move", responsibility: saved.responsibility, from: previous, to: next, items });
@@ -193,6 +194,20 @@ export default function ResponsibilitiesView({
   const { responsibilities, history } = query.data;
   const names = new Map(responsibilities.map((entry) => [entry.key, entry.name]));
 
+  // Assignment eligibility stays with the picker. Only administrators can read other members’ presets.
+  async function holderLabels(search: string, signal: AbortSignal) {
+    const labels = new Map([[access.memberId, memberRoleLabel(access)]]);
+    if (!canReadMembers) return labels;
+    try {
+      const { members } = await listMembers(access, null, signal, search);
+      for (const member of members) labels.set(member.memberId, memberRoleLabel(member));
+    } catch (failure) {
+      // A directory outage must not block assignment. Access failures still close the picker.
+      if (signal.aborted || isScopeFailure(failure)) throw failure;
+    }
+    return labels;
+  }
+
   const holder = (entry: ProgramResponsibility) => (
     <OwnerField
       access={access}
@@ -207,6 +222,8 @@ export default function ResponsibilitiesView({
         current: t("responsibilities.holderMessages.current"),
       }}
       roles={HOLDER_ROLES}
+      fitCell
+      readRoleLabels={holderLabels}
       onSave={(memberId, requestId) => saveHolder(entry, memberId, requestId)}
       onReload={() => void query.refetch()}
       onAuthFailure={onAccessChange}
@@ -227,20 +244,19 @@ export default function ResponsibilitiesView({
     </RowHoverActions>
   );
   const identity = (entry: ProgramResponsibility) => (
-    <ItemLines
-      lead={<WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>}
-      supporting={<Text type="supporting" color="secondary">{entry.description}</Text>}
-    />
+    <InlineRow wrap="nowrap">
+      <WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>
+      <DescriptionTip title={entry.name} description={entry.description} />
+    </InlineRow>
   );
-  const since = (entry: ProgramResponsibility) => (entry.heldSince ? <DateText value={entry.heldSince} /> : <Text color="secondary">—</Text>);
-  const controls = (entry: ProgramResponsibility) => (
-    <Text>{t("responsibilities.controls", { count: entry.controls, value: formatInlineCount(entry.controls) })}</Text>
-  );
+  const since = (entry: ProgramResponsibility) => entry.heldSince ? <DateText value={entry.heldSince} /> : null;
+  const controls = (entry: ProgramResponsibility) =>
+    t("responsibilities.controls", { count: entry.controls, value: formatInlineCount(entry.controls) });
   const columns: TableColumn<ProgramResponsibility>[] = [
-    { key: "name", header: t("responsibilities.responsibility"), width: proportional(3, { minWidth: 0 }), renderCell: identity },
-    { key: "holder", header: t("responsibilities.holder"), width: proportional(1.5, { minWidth: 0 }), renderCell: holder },
-    { key: "since", header: t("responsibilities.since"), width: proportional(1, { minWidth: 0 }), renderCell: since },
-    { key: "controls", header: t("responsibilities.starterControls"), width: proportional(1, { minWidth: 0 }), renderCell: controls },
+    { key: "name", header: t("responsibilities.responsibility"), width: proportional(2.6, { minWidth: 0 }), renderCell: identity },
+    { key: "holder", header: t("responsibilities.holder"), width: proportional(1.9, { minWidth: 0 }), renderCell: holder },
+    { key: "since", header: t("responsibilities.since"), width: proportional(1, { minWidth: 0 }), renderCell: (entry) => <Text color="secondary">{since(entry) ?? "—"}</Text> },
+    { key: "controls", header: t("responsibilities.starterControls"), width: proportional(1, { minWidth: 0 }), renderCell: (entry) => <Text color="secondary">{controls(entry)}</Text> },
     { key: "actions", header: <VisuallyHidden>{t("responsibilities.actions")}</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
   ];
   const narrowColumns: TableColumn<ProgramResponsibility>[] = [{
@@ -250,8 +266,9 @@ export default function ResponsibilitiesView({
     renderCell: (entry) => (
       <InlineRow vAlign="start" wrap="nowrap" fill="start" justify="between">
         <ItemLines
-          lead={<WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>}
+          lead={identity(entry)}
           supporting={holder(entry)}
+          body={<InlineFacts items={[since(entry), controls(entry)]} />}
         />
         {menu(entry)}
       </InlineRow>
@@ -316,7 +333,12 @@ export default function ResponsibilitiesView({
             cancelLabel={t("cancel")}
             onClose={() => setTask(undefined)}
             title={t("responsibilities.removeTitle", { name: active.responsibility.name })}
-            description={t("responsibilities.removeHint")}
+            description={(
+              <>
+                {t("responsibilities.removeHint")}
+                <DescriptionTip inline title={t("responsibilities.removeHolder")} description={t("responsibilities.removeHelp")} />
+              </>
+            )}
             error={active.errorKey ? t(active.errorKey) : undefined}
             actionLabel={active.errorKey ? t("responsibilities.retry") : t("responsibilities.removeHolder")}
             actionVariant="destructive"
@@ -340,10 +362,18 @@ export default function ResponsibilitiesView({
           <ConfirmDialog
             onClose={() => setTask(undefined)}
             title={t("responsibilities.moveTitle", { name: memberLabel(active.to) })}
-            description={t("responsibilities.moveHint", {
-              from: memberLabel(active.from), items: itemsSentence(active.items),
-              name: active.responsibility.name, to: memberLabel(active.to),
-            })}
+            description={(
+              <>
+                {t("responsibilities.moveHint", {
+                  from: memberLabel(active.from), items: itemsSentence(active.items), name: active.responsibility.name,
+                })}
+                <DescriptionTip
+                  inline
+                  title={t("responsibilities.move")}
+                  description={t("responsibilities.moveHelp", { to: memberLabel(active.to) })}
+                />
+              </>
+            )}
             error={active.errorKey ? t(active.errorKey) : undefined}
             actionLabel={active.errorKey ? t("responsibilities.retry") : t("responsibilities.move")}
             actionVariant="primary"
@@ -357,11 +387,13 @@ export default function ResponsibilitiesView({
   );
 
   return (
-    <Page type="settings" overlays={overlays} isBusy={query.isFetching}>
-      <Region
-        title={t("responsibilities.accountable")}
-        description={t("responsibilities.accountableHint")}
-      >
+    <Page
+      type="settings"
+      overlays={overlays}
+      isBusy={query.isFetching}
+      status={<DescriptionTip title={t("responsibilities.title")} description={t("responsibilities.accountableHint")} />}
+    >
+      <Region title={t("responsibilities.accountable")} isTitleHidden>
         <RegisterTable
           kind="records"
           aria-label={t("responsibilities.title")}
@@ -372,7 +404,10 @@ export default function ResponsibilitiesView({
           narrowColumns={narrowColumns}
         />
       </Region>
-      <Region title={t("responsibilities.history")}>
+      <Region
+        title={t("responsibilities.history")}
+        description={history.length === 0 ? t("responsibilities.historyEmptyHint") : undefined}
+      >
         {history.length > 0 ? (
           <RegisterTable
             kind="log"
@@ -386,7 +421,6 @@ export default function ResponsibilitiesView({
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={t("responsibilities.historyEmptyHint")}
           >
             {t("responsibilities.historyEmpty")}
           </EmptyState>

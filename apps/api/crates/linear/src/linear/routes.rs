@@ -21,6 +21,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     connector_contract::{
+        CoverageReason,
         health::{self, HealthState},
         schedule::INTERVAL_HOURS,
     },
@@ -128,6 +129,9 @@ pub struct Connection {
     #[schema(required = true)]
     credential_source: Option<&'static str>,
     health: HealthState,
+    /// Why the latest run left the connection degraded or refused, when it recorded a reason.
+    #[schema(required = true)]
+    health_reason: Option<CoverageReason>,
     /// True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused.
     disconnected: bool,
     /// Null until an operator saves a schedule; no scheduled run starts before an operator enables
@@ -265,6 +269,7 @@ async fn read_connection(
             auth_mode: None,
             credential_source: None,
             health: HealthState::NotConfigured,
+            health_reason: None,
             disconnected: false,
             schedule: None,
             next_run_at: None,
@@ -276,10 +281,12 @@ async fn read_connection(
         });
     };
     let workspace = member.workspace_id.clone();
-    let health = match health::current(tx, &workspace, PROVIDER).await? {
+    let recorded = health::latest(tx, &workspace, PROVIDER).await?;
+    let health = match recorded.state {
         HealthState::NotConfigured => HealthState::Configured,
         recorded => recorded,
     };
+    let health_reason = recorded.reason;
     let row = sqlx::query_as::<_, (Option<i32>, bool, Option<DateTime<Utc>>, bool)>(
         "SELECT interval_hours, enabled, next_due_at,
                 COALESCE(lease_until > statement_timestamp(), false)
@@ -347,6 +354,7 @@ async fn read_connection(
         auth_mode: Some(config.auth_mode()),
         credential_source: Some(config.auth_mode().credential_source_hint()),
         health,
+        health_reason,
         disconnected,
         schedule,
         next_run_at: next_due.filter(|_| !disconnected),
