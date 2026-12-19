@@ -96,10 +96,14 @@
 }
 
 /* Leave the stacked row's supporting line visible under the open trigger. */
-td:has(.oc-holder-row) [popover]:has(> .astryx-complex-selector-popup .oc-owner-search) {
+.oc-register-table:has(.oc-holder-row) [popover]:has(> .astryx-complex-selector-popup .oc-owner-search) {
   translate: 0 var(--spacing-5);
 }
 
-.oc-holder-name .oc-row-trigger {
+.oc-register-table tbody td .oc-holder-row .oc-holder-name .oc-row-trigger {
   padding-block: var(--spacing-2);
+}
+
+.oc-holder-row .oc-row-hover-actions {
+  margin-inline-end: calc(-1 * var(--spacing-3));
 }
