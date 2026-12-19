@@ -44828,6 +44828,7 @@ export interface components {
         TrainingList: {
             access: components["schemas"]["Member"];
             fileLimits: components["schemas"]["DocumentLimits"] | null;
+            /** Format: int64 */
             pageSize: number;
             trainings: components["schemas"]["Training"][];
             unmatched: components["schemas"]["UnmatchedTraining"][];
