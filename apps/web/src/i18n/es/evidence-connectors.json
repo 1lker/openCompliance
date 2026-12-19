@@ -1,5 +1,10 @@
 {
   "evidence": {
+    "finding": {
+      "rowFailed": "{{failing}} fallos: {{items}}",
+      "row": "{{failing}} de {{total}} · {{items}}",
+      "more": "+{{amount}} más"
+    },
     "checks_one": "{{total}} comprobación",
     "checks_many": "{{total}} comprobaciones",
     "checks_other": "{{total}} comprobaciones",

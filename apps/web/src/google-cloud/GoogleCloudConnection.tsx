@@ -216,6 +216,8 @@ function ProjectResults({
       meta={<MachineText>{project.projectId}</MachineText>}
     >
       <ConnectorTestsTable
+        detailColumn="result"
+        checkAction="date"
         label={t("providers.googleCloud.googleCloudTestsFor", { v0: project.projectName })}
         rows={tests.map((test) => projectTest(test, project))}
         running={false}
@@ -381,6 +383,8 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
           description={t("providers.googleCloud.eachTestAlsoAppearsInTestsWithIts")}
         >
           <ConnectorTestsTable
+            detailColumn="result"
+            checkAction="date"
             label={t("providers.googleCloud.googleCloudTests")}
             rows={connection.tests.map((test) => summarizeTest(test, connection.projects))}
             running={false}

@@ -1,5 +1,10 @@
 {
   "evidence": {
+    "finding": {
+      "rowFailed": "{{failing}} 件失敗：{{items}}",
+      "row": "{{total}} 件中 {{failing}} 件 · {{items}}",
+      "more": "ほか {{amount}} 件"
+    },
     "checks_one": "チェック{{total}}件",
     "checks_other": "チェック{{total}}件",
     "documents_one": "文書{{total}}件",

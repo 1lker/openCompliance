@@ -180,6 +180,8 @@ function TestsTable({
   );
   return (
     <ConnectorTestsTable
+      relativeTime
+      checkAction="date"
       label={t("providers.emailDomains.emailDomainTests")}
       running={false}
       rows={rows.map((row) => {
@@ -195,7 +197,7 @@ function TestsTable({
           checkedAt: result.checkedAt,
           checkId: null,
           openRecords: () => onOpen(domain, result),
-          finding: result.outcome === "failed"
+          finding: result.outcome === "failed" && !result.description.endsWith(result.statement)
             ? failingFinding({ ...result, rule: result.statement })?.text
             : undefined,
         };

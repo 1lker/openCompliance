@@ -1,29 +1,53 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { formatDateTime } from "../format";
 import { RelativeTime } from "../DateText";
 import "../ui.css";
 
-/** Measure the actual labels, icons and padding after translation, including the column heading. */
+type ReportWidth = (id: string, width?: number) => void;
+const Report = createContext<ReportWidth | undefined>(undefined);
+const Widest = createContext(0);
+
+/** Align the result column across the tables of one connection. */
+export function StatusColumnScope({ children }: { children: ReactNode }) {
+  const [widths, setWidths] = useState(() => new Map<string, number>());
+  const report = useCallback<ReportWidth>((id, width) => {
+    setWidths((current) => {
+      if (current.get(id) === width) return current;
+      const next = new Map(current);
+      if (width === undefined) next.delete(id);
+      else next.set(id, width);
+      return next;
+    });
+  }, []);
+  return (
+    <Report.Provider value={report}>
+      <Widest.Provider value={Math.max(0, ...widths.values())}>{children}</Widest.Provider>
+    </Report.Provider>
+  );
+}
+
+/** Remeasure when the set of labels changes, or when fonts or responsive layout resize the table. */
 export function useStatusColumnWidth(initial: number, contentKey: string) {
+  const id = useId();
+  const report = useContext(Report);
+  const widest = useContext(Widest);
   const tableRef = useRef<HTMLTableElement>(null);
-  // A skeleton can be much narrower than its replacement. Reserve the standard column
-  // until the new labels are measured, before the register decides whether it must stack.
   const [measurement, setMeasurement] = useState({ key: contentKey, width: initial });
   useLayoutEffect(() => {
     const table = tableRef.current;
     if (!table) return;
     const measure = () => {
-      let widest = 0;
+      let measured = 0;
       for (const content of table.querySelectorAll<HTMLElement>(".oc-compact-status")) {
         const cell = content.closest("td,th");
         if (!cell || cell.closest("tr")?.cells.length === 1) continue;
         const style = getComputedStyle(cell);
-        widest = Math.max(widest, content.getBoundingClientRect().width
+        measured = Math.max(measured, content.getBoundingClientRect().width
           + parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd));
       }
-      if (!widest) return;
-      const width = Math.ceil(widest);
+      if (!measured) return;
+      const width = Math.ceil(measured);
+      report?.(id, width);
       setMeasurement((previous) => previous.key === contentKey && previous.width === width
         ? previous : { key: contentKey, width });
     };
@@ -31,21 +55,18 @@ export function useStatusColumnWidth(initial: number, contentKey: string) {
     const resize = new ResizeObserver(measure);
     resize.observe(table);
     for (const content of table.querySelectorAll(".oc-compact-status")) resize.observe(content);
-    return () => resize.disconnect();
-  });
-  return { tableRef, width: measurement.key === contentKey ? measurement.width : initial };
+    return () => {
+      resize.disconnect();
+      report?.(id);
+    };
+  }, [contentKey, id, report]);
+  return { tableRef, width: Math.max(widest, measurement.key === contentKey ? measurement.width : initial) };
 }
 
-export function CompactStatus({ children, reason }: { children: ReactNode; reason?: string | null }) {
-  return (
-    <div className="oc-compact-status" title={reason || undefined}>
-      {children}
-      {reason && <VisuallyHidden>{reason}</VisuallyHidden>}
-    </div>
-  );
+export function CompactStatus({ children }: { children: ReactNode }) {
+  return <div className="oc-compact-status">{children}</div>;
 }
 
-/** A primary date target inside a register, distinct from a link to the test in its first cell. */
 export function CompactDate({ value, children }: { value: string; children?: ReactNode }) {
   return (
     <span className="oc-compact-date" data-oc-row-primary={children ? "true" : undefined} title={formatDateTime(value)}>
@@ -54,13 +75,15 @@ export function CompactDate({ value, children }: { value: string; children?: Rea
   );
 }
 
-export function CompactRow({ title, detail, actions, meta }: {
+/** Keep all title and supporting text visible. Long facts move below the title before it wraps. */
+export function CompactRow({ title, detail, actions, meta, finding }: {
   title: ReactNode;
-  detail?: string;
+  detail?: ReactNode;
   actions?: ReactNode;
   meta?: ReactNode;
+  finding?: string;
 }) {
-  const fact = detail && <span className="oc-compact-fact" title={detail}>{detail}</span>;
+  const fact = finding && <span className="oc-compact-fact">{finding}</span>;
   return (
     <div className="oc-compact-row">
       <div className="oc-compact-line">
@@ -68,6 +91,7 @@ export function CompactRow({ title, detail, actions, meta }: {
         {actions}
         {!meta && fact}
       </div>
+      {detail}
       {meta && <div className="oc-compact-line oc-compact-meta">{meta}{fact}</div>}
     </div>
   );

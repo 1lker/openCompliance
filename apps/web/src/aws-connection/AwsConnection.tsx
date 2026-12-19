@@ -548,6 +548,8 @@ export default function AwsConnection({ access }: {
       >
         <ConnectorTestsTable
           label={t("providers.aws.awsTests")}
+          checkAction="always"
+          showCheckExplanation
           running={false}
           rows={connection.tests.map(({ ruleId, title, statement, latest }) => ({
             ruleId,

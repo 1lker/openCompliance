@@ -3245,7 +3245,7 @@ th[aria-sort] .oc-register-sort > button {
   width: 55%;
 }
 
-/* Compact register titles use the list text step. Metadata never pushes the time onto another line. */
+/* Compact register titles keep the available line. Supporting text wraps instead of clipping. */
 .oc-compact-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -3253,16 +3253,19 @@ th[aria-sort] .oc-register-sort > button {
 }
 .oc-compact-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-2);
+  gap: var(--spacing-1) var(--spacing-2);
   min-inline-size: 0;
+  min-block-size: var(--spacing-5);
   font-size: var(--oc-text-meta-size);
   line-height: var(--text-body-leading);
 }
 .oc-compact-line > :first-child {
   min-inline-size: 0;
 }
-.oc-compact-line:has(+ .oc-compact-meta) {
+.oc-compact-line:has(~ .oc-compact-meta) {
+  flex-wrap: nowrap;
   justify-content: space-between;
   min-block-size: var(--spacing-6);
 }
@@ -3272,6 +3275,7 @@ th[aria-sort] .oc-register-sort > button {
   flex: none;
   align-items: center;
   inline-size: max-content;
+  max-inline-size: 100%;
 }
 .oc-compact-date,
 .oc-compact-fact {
@@ -3279,37 +3283,35 @@ th[aria-sort] .oc-register-sort > button {
   line-height: var(--text-supporting-leading);
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 .oc-compact-date {
-  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--spacing-5);
+  max-inline-size: 100%;
+}
+.oc-compact-date time {
+  color: var(--color-text-secondary);
 }
 .oc-compact-fact {
   min-inline-size: 0;
-  flex: 0 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-shrink: 10;
+  overflow-wrap: anywhere;
 }
-.oc-compact-fact::before,
-.oc-compact-meta > .oc-compact-date::before {
-  content: "·";
-  margin-inline-end: var(--spacing-2);
-}
-
-/* The entire row is the touch target. Keep the menu's own hit area without enlarging the title line. */
 .oc-compact-line > :is(a, button):first-child {
+  flex: 0 1 auto;
   min-block-size: 0;
   font-weight: var(--font-weight-medium);
   line-height: var(--text-body-leading);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .oc-compact-line > .oc-row-hover-actions {
   display: flex;
+  flex: none;
   align-items: center;
   block-size: var(--spacing-6);
 }
 .oc-register-table[data-oc-kind] tr:has(.oc-compact-row) > td:not(:first-child):has([aria-haspopup="menu"]) {
   padding-block: var(--spacing-2);
-}
-.oc-compact-date time {
-  color: var(--color-text-secondary);
 }

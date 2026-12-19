@@ -14,15 +14,17 @@ function resourceCountText(row: DigitalOceanTestRow): string | null {
 export default function DigitalOceanTestsTable({
   rows,
   finishedAt,
+  running,
 }: {
   rows: readonly DigitalOceanTestRow[];
   finishedAt: string | null;
+  running: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   return (
     <ConnectorTestsTable
       label={t("providers.digitalocean.digitaloceanTests")}
-      running={false}
+      running={running}
       rows={rows.map((row) => ({
         ...row,
         result: row.outcome,

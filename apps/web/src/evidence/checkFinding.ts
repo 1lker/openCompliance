@@ -37,13 +37,12 @@ export function partOf(detail: string): { text: string; passed?: boolean } {
 
 /**
  * Whether a check's summary only restates its test: it opens with the test's own name ("No S3 bucket allows public
- * access for AWS account …") or ends with the rule itself, so under a failure it would read as a pass.
+ * access for AWS account …") or is the rule itself, so under a failure it would read as a pass.
  */
 export function restatesTest(check: Pick<Check, "title" | "description" | "rule">): boolean {
   const description = check.description?.trim().toLocaleLowerCase() ?? "";
-  const rule = check.rule?.trim().toLocaleLowerCase();
   return description.startsWith(check.title.trim().toLocaleLowerCase())
-    || (!!rule && description.endsWith(rule));
+    || (check.rule != null && description === check.rule.trim().toLocaleLowerCase());
 }
 
 /** What a failed check found: the finding in words, and the observations it was read from (none for a summary). */
@@ -70,5 +69,5 @@ export function failingFinding(check: Pick<Check, "title" | "description" | "rul
   if (description && !restatesTest(check)) return { text: description, observations: [] };
   const only = check.observations.length === 1 ? check.observations[0]! : undefined;
   const text = only ? partOf(only.detail).text.trim() : "";
-  return only && text && !restatesTest({ ...check, description: text }) ? { text, observations: [only.label] } : undefined;
+  return only && text ? { text, observations: [only.label] } : undefined;
 }

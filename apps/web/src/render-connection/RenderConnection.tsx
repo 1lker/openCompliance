@@ -394,6 +394,7 @@ export default function RenderConnection({ access }: {
           <RenderTestsTable
             rows={testRows}
             finishedAt={latestRun?.finishedAt ?? null}
+            running={running}
           />
         )}
       </Region>

@@ -188,6 +188,8 @@ function SubscriptionResults({ subscription }: { subscription: AzureSubscription
       meta={<MachineText type="supporting" color="secondary">{subscription.subscriptionId}</MachineText>}
     >
       <ConnectorTestsTable
+        detailColumn="coverage"
+        checkAction="date"
         label={t("providers.azure.testsIn", { v0: subscription.subscriptionName })}
         rows={subscription.tests.map((test) => ({ ...test, coverage: coverageKinds[test.coverage] }))}
         running={false}

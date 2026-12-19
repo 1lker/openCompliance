@@ -1,5 +1,10 @@
 {
   "evidence": {
+    "finding": {
+      "rowFailed": "{{failing}} başarısız: {{items}}",
+      "row": "{{total}} kayıttan {{failing}} tanesi · {{items}}",
+      "more": "+{{amount}} tane daha"
+    },
     "checks_one": "{{total}} doğrulama",
     "checks_other": "{{total}} doğrulama",
     "documents_one": "{{total}} belge",
