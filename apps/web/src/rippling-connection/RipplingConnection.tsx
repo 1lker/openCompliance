@@ -1,3 +1,5 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
@@ -10,7 +12,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useState, type FormEvent, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
@@ -31,9 +33,7 @@ import {
   Facts,
   FilterBar,
   MachineText,
-  Page,
   PageFailure,
-  PageHeaderMenu,
   Region,
   RegisterTable,
   Rows,
@@ -42,7 +42,6 @@ import {
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -57,10 +56,7 @@ import {
   type RipplingDevice,
   type RipplingRun,
 } from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { TextLink } from "../ui/layout/TextLink";
-
-const RIPPLING_MARK = { kind: "connector", id: "rippling" } as const;
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type ScheduleChange = { intervalHours: number; enabled: boolean };
@@ -558,7 +554,6 @@ export default function RipplingConnection({ access }: {
 }) {
   const removal = useConnectionRemoval(access, "rippling");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
@@ -683,29 +678,24 @@ export default function RipplingConnection({ access }: {
   if (load.kind === "loading") return <WorkspacePending view="rippling" />;
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={RIPPLING_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.rippling.couldNotLoadTheRipplingConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultCouldNot")}
-          onRetry={() => refresh()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="rippling"
+        failure={{
+          title: t("providers.rippling.couldNotLoadTheRipplingConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultCouldNot"),
+          onRetry: () => refresh(),
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={RIPPLING_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="rippling"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.rippling.thePeopleRosterAndTheDeviceDiskEncryption")}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="rippling"
+        setup={{ access, consequence: t("providers.rippling.thePeopleRosterAndTheDeviceDiskEncryption") }}
+      />
     );
   }
 
@@ -715,37 +705,36 @@ export default function RipplingConnection({ access }: {
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
-      )}
-      <Button label={runLabel} variant="secondary" isLoading={starting || running}
-        isDisabled={starting || running || disconnected} onClick={runNow} />
-      <PageHeaderMenu label={t("providers.rippling.ripplingConnectionActions")} items={[
-        ...(scheduleOn ? [
-          { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-          {
-            label: t("providers.common.disableSchedule"), isDisabled: savingSchedule,
-            onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
+  const headerActions = scheduledHeader({
+    label: t("providers.rippling.ripplingConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: starting || running,
+      disabled: starting || running || disconnected,
+      start: runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: savingSchedule || disconnected,
+      disableDisabled: savingSchedule,
+      edit: openSchedule,
+      disable: () => changeSchedule({ intervalHours, enabled: false }, false),
+    },
+    items: [
+      ...credentials.items,
+      { type: "divider" as const },
+      ...(disconnected
+        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
+        : [{
+          label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
+          onClick: () => {
+            setDisconnectError("");
+            setConfirmingDisconnect(true);
           },
-          { type: "divider" as const },
-        ] : []),
-        ...credentials.items,
-        { type: "divider" as const },
-        ...(disconnected
-          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-          : [{
-            label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
-            onClick: () => {
-              setDisconnectError("");
-              setConfirmingDisconnect(true);
-            },
-          }]),
-        ...removal.items(disconnected),
-      ]} />
-    </>
-  );
+        }]),
+      ...removal.items(disconnected),
+    ],
+  });
 
   const run = connection.latestRun;
   const assessment = run && !run.failure ? run.assessment : null;
@@ -820,10 +809,9 @@ export default function RipplingConnection({ access }: {
   );
 
   return (
-    <Page
-      type="connection"
-      mark={RIPPLING_MARK}
-      status={<ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="rippling"
+      health={connection.disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={<PageNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
@@ -893,6 +881,6 @@ export default function RipplingConnection({ access }: {
           ))}
         </Rows>
       </Region>
-    </Page>
+    </ConnectorScreen>
   );
 }
