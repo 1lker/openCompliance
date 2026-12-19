@@ -282,11 +282,11 @@ export default function ResponsibilitiesView({
     {
       key: "responsibility",
       header: t("responsibilities.responsibility"),
-      width: proportional(1.2, { minWidth: 0 }),
+      width: proportional(1.9, { minWidth: 0 }),
       renderCell: (change) => <WrittenText><bdi>{names.get(change.key) ?? change.name}</bdi></WrittenText>,
     },
     { key: "change", header: t("responsibilities.change"), width: proportional(2.2, { minWidth: 0 }), renderCell: (change) => <WrittenText>{changeText(change)}</WrittenText> },
-    { key: "by", header: t("responsibilities.by"), width: proportional(1.2, { minWidth: 0 }), renderCell: (change) => <Person person={change.changedBy} inline /> },
+    { key: "by", header: t("responsibilities.by"), width: proportional(1.9, { minWidth: 0 }), renderCell: (change) => <Person person={change.changedBy} inline /> },
   ];
   const historyNarrow: TableColumn<ResponsibilityChange>[] = [{
     key: "change",
