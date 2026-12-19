@@ -8,10 +8,11 @@ import "./ui.css";
 import { BreakAtSeparators } from "./BreakAtSeparators";
 import { InlineFacts } from "./layout/InlineFacts";
 import { StatusMark } from "./status/StatusMark";
-import { UNNAMED_PERSON_LABEL, personName } from "./personName";
+import { unnamedPersonLabel, personName } from "./personName";
 import { PERSON_WHOLE_CLASS, useInWideRegister } from "./wholeUnits";
+import { translate as commonText } from "../i18n/common";
 
-export { UNNAMED_PERSON_LABEL, personName };
+export { unnamedPersonLabel, personName };
 
 /**
  * A person as the API returns them: always with a display name. `active` (still a member of the
@@ -19,19 +20,19 @@ export { UNNAMED_PERSON_LABEL, personName };
  */
 export type PersonRecord = { id: string; displayName: string; active?: boolean };
 
-export const NO_OWNER_LABEL = "No owner";
+export const noOwnerLabel = (): string => commonText("person.noOwner");
 /** A member ID with no person in the response: a gap to close on the server, never shown as the ID. */
-export const UNKNOWN_MEMBER_LABEL = "Unknown member";
-export const INACTIVE_PERSON_LABEL = "Left the workspace";
-export const FORMER_OPERATOR_LABEL = "No longer an operator";
+export const unknownMemberLabel = (): string => commonText("status.unknownMember");
+export const inactivePersonLabel = (): string => commonText("person.left");
+export const formerOperatorLabel = (): string => commonText("person.formerOperator");
 
 /**
  * Why a named person can no longer act here: they left the workspace, or (when the record says
  * whether they may still own or be assigned work) they are a member but no longer an operator.
  */
 export function personStatus(person: PersonRecord | null | undefined, operator?: boolean): string | null {
-  if (person?.active === false) return INACTIVE_PERSON_LABEL;
-  if (operator === false) return FORMER_OPERATOR_LABEL;
+  if (person?.active === false) return inactivePersonLabel();
+  if (operator === false) return formerOperatorLabel();
   return null;
 }
 
@@ -154,12 +155,12 @@ function InlinePersonText({
   );
 }
 
-const PLAIN_EMPTY_PERSON_LABELS = new Set<string>([
-  "Not set",
-  "Not available",
-  UNKNOWN_MEMBER_LABEL,
-  "Former member",
-]);
+const PLAIN_EMPTY_PERSON_KEYS = ["status.notSet", "status.unknown", "status.unknownMember", "status.formerMember"] as const;
+
+/** Words that fill an empty person slot, in English and in the language shown. */
+function isPlainEmptyPersonLabel(label: string): boolean {
+  return PLAIN_EMPTY_PERSON_KEYS.some((key) => label === commonText(key) || label === commonText(key, { lng: "en" }));
+}
 
 /**
  * A person is always a name. The ID is secondary text, shown where people can
@@ -184,7 +185,7 @@ export function Person({
   showId = false,
   hideAvatar = false,
   operator,
-  emptyLabel = NO_OWNER_LABEL,
+  emptyLabel = noOwnerLabel(),
   inline = false,
   size = "body",
   nameContent,
@@ -203,7 +204,7 @@ export function Person({
   lines?: ReactNode;
 }) {
   if (!person) {
-    if (PLAIN_EMPTY_PERSON_LABELS.has(emptyLabel)) {
+    if (isPlainEmptyPersonLabel(emptyLabel)) {
       return (
         <HStack vAlign="center" className="oc-person">
           <Text type={size} color="secondary">{emptyLabel}</Text>
@@ -271,7 +272,7 @@ export function PersonFact({
   person,
   notes,
   operator,
-  emptyLabel = NO_OWNER_LABEL,
+  emptyLabel = noOwnerLabel(),
   open = true,
 }: {
   person: PersonRecord | null | undefined;
@@ -304,11 +305,11 @@ export function UnknownPerson({
   size?: "body" | "supporting";
 }) {
   const markerFacts = personSupporting(markers);
-  const wrappingFacts = personSupporting(secondary, operator === false ? FORMER_OPERATOR_LABEL : null);
+  const wrappingFacts = personSupporting(secondary, operator === false ? formerOperatorLabel() : null);
   if (inline) {
     return (
       <InlinePersonText
-        name={UNKNOWN_MEMBER_LABEL}
+        name={unknownMemberLabel()}
         markers={markerFacts}
         secondary={wrappingFacts}
         size={size}
@@ -318,8 +319,8 @@ export function UnknownPerson({
   return (
     <VStack gap={0} className="oc-person-text">
       {markerFacts.length > 0
-        ? <InlinePersonText name={UNKNOWN_MEMBER_LABEL} markers={markerFacts} secondary={[]} size={size} />
-        : <Text type={size}><PersonNameText name={UNKNOWN_MEMBER_LABEL} /></Text>}
+        ? <InlinePersonText name={unknownMemberLabel()} markers={markerFacts} secondary={[]} size={size} />
+        : <Text type={size}><PersonNameText name={unknownMemberLabel()} /></Text>}
       {wrappingFacts.length > 0 && <InlineFacts items={wrappingFacts} />}
     </VStack>
   );

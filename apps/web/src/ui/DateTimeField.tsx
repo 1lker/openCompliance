@@ -1,6 +1,9 @@
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
+import { translate as commonText } from "../i18n/common";
 import { DateField } from "./DateField";
 import { parseInstant } from "./format";
 import { FormRow, TightStack } from "./layout";
@@ -67,19 +70,20 @@ export function parseUtcDateTime(
 ): ParsedUtcDateTime {
   const date = draft.date.trim();
   const time = draft.time.trim();
+  const names = { label, lowerLabel: label.toLocaleLowerCase(i18n.language) };
   if (!date && !time) {
     return required
-      ? { kind: "invalid", part: "date", message: `Enter ${label.toLowerCase()} date in UTC.` }
+      ? { kind: "invalid", part: "date", message: commonText("dateTime.enterDate", names) }
       : { kind: "empty" };
   }
   if (!isValidUtcDate(date)) {
-    return { kind: "invalid", part: "date", message: `Enter a valid UTC date for ${label.toLowerCase()}.` };
+    return { kind: "invalid", part: "date", message: commonText("dateTime.invalidDate", names) };
   }
   if (!isValidUtcTime(time)) {
     return {
       kind: "invalid",
       part: "time",
-      message: `Enter a 24-hour UTC time (HH:MM) for ${label.toLowerCase()}.`,
+      message: commonText("dateTime.invalidTime", names),
     };
   }
   return { kind: "valid", iso: `${date}T${time}:00Z` };
@@ -136,8 +140,9 @@ export function DateTimeField({
   max?: DateInputProps["max"];
   error?: { part: "date" | "time"; message: string } | null;
 }) {
-  const resolvedDateLabel = dateLabel ?? `${label} date (UTC)`;
-  const resolvedTimeLabel = timeLabel ?? `${label} time (UTC)`;
+  const { t } = useTranslation("common");
+  const resolvedDateLabel = dateLabel ?? t("dateTime.dateLabel", { label });
+  const resolvedTimeLabel = timeLabel ?? t("dateTime.timeLabel", { label });
   const dateStatus = error?.part === "date" ? { type: "error" as const, message: error.message } : undefined;
   const timeStatus = error?.part === "time" ? { type: "error" as const, message: error.message } : undefined;
 
@@ -156,7 +161,7 @@ export function DateTimeField({
         />
         <TextInput
           label={resolvedTimeLabel}
-          placeholder="HH:MM"
+          placeholder={t("dateTime.timePlaceholder")}
           value={value.time}
           onChange={(nextTime) => onChange({ ...value, time: nextTime })}
           onBlur={onBlur}

@@ -1,0 +1,485 @@
+{
+  "status": {
+    "unknown": "Not available",
+    "notSet": "Not set",
+    "unknownMember": "Unknown member",
+    "formerMember": "Former member",
+    "inProgress": "In progress"
+  },
+  "person": {
+    "noOwner": "No owner",
+    "left": "Left the workspace",
+    "formerOperator": "No longer an operator",
+    "unnamed": "Name not set",
+    "you": "You"
+  },
+  "record": {
+    "properties": "Properties",
+    "technicalDetails": "Technical details",
+    "sections": "Record sections"
+  },
+  "timeline": {
+    "showFull": "Show full revision",
+    "changedFields": "Changed fields",
+    "was": "Was",
+    "now": "Now",
+    "changedTo": "changed to"
+  },
+  "dialog": {
+    "back": "Back",
+    "otherActions": "Other actions",
+    "backTo": "Back to {{label}}",
+    "otherActionsFor": "Other actions for {{title}}"
+  },
+  "splitView": {
+    "resize": "Resize {{lowerLabel}}"
+  },
+  "copy": {
+    "label": "Copy {{label}}",
+    "announced": "Copied {{label}}",
+    "done": "Copied",
+    "failed": "Could not copy. Select the value to copy it."
+  },
+  "link": {
+    "opensInNewTab": "{{label}} (opens in a new tab)",
+    "backPattern": "^Back\\b"
+  },
+  "dateTime": {
+    "enterDate": "Enter {{lowerLabel}} date in UTC.",
+    "invalidDate": "Enter a valid UTC date for {{lowerLabel}}.",
+    "invalidTime": "Enter a 24-hour UTC time (HH:MM) for {{lowerLabel}}.",
+    "dateLabel": "{{label}} date (UTC)",
+    "timeLabel": "{{label}} time (UTC)",
+    "timePlaceholder": "HH:MM"
+  },
+  "files": {
+    "count_one": "{{value}} file",
+    "count_other": "{{value}} files"
+  },
+  "comments": {
+    "openThreads_one": "{{value}} open thread",
+    "openThreads_other": "{{value}} open threads"
+  },
+  "overview": {
+    "noChecks": "No checks yet",
+    "noChecksHint": "Recorded check results will appear here."
+  },
+  "lifecycle": {
+    "record": {
+      "in_review": "In review",
+      "in_force": "In force",
+      "revoked": "Revoked",
+      "withdrawn": "Withdrawn"
+    },
+    "engagement": {
+      "draft": "Draft",
+      "access_scheduled": "Released",
+      "released": "Released",
+      "in_review": "In review",
+      "completed": "Completed",
+      "access_ended": "Access ended",
+      "reviewer_removed": "Reviewer removed"
+    },
+    "vendor": {
+      "proposed": "Proposed",
+      "approved": "Approved",
+      "in_use": "In use",
+      "ended": "Ended"
+    },
+    "finding": {
+      "awaiting_report": "Awaiting original report",
+      "finding_confirmed": "Finding confirmed",
+      "still_open": "Still open",
+      "inconclusive": "Inconclusive",
+      "resolved": "Resolved"
+    },
+    "register_approval": {
+      "not_approved": "Not approved",
+      "approved": "Approved",
+      "changed": "Changed since approval"
+    },
+    "follow_up": {
+      "open": "Open",
+      "responded": "Responded",
+      "resolved": "Resolved",
+      "superseded": "Superseded"
+    },
+    "stored_file": {
+      "reference_only": "Reference only, no stored file"
+    },
+    "trust_center_document": {
+      "published": "Published",
+      "withdrawn": "Withdrawn"
+    },
+    "trust_center_domain": {
+      "unverified": "Not verified",
+      "verified": "Verified",
+      "certificate_pending": "Getting certificate",
+      "not_reachable": "Not reachable",
+      "certificate_refused": "Certificate refused",
+      "live": "Live"
+    },
+    "trust_center_access": {
+      "pending": "Waiting for decision",
+      "approved": "Access open",
+      "expired": "Expired",
+      "declined": "Declined",
+      "revoked": "Revoked"
+    },
+    "access_review": {
+      "in_review": "In review",
+      "overdue": "Overdue",
+      "completed": "Signed off"
+    },
+    "access_review_account": {
+      "to_decide": "To decide",
+      "kept": "Kept",
+      "removal_open": "Removal open",
+      "removed": "Removed"
+    },
+    "asset": {
+      "active": "Active",
+      "not_seen": "Not seen",
+      "removed": "Removed",
+      "retired": "Retired"
+    },
+    "repository": {
+      "selected": "Selected",
+      "out_of_scope": "Out of scope",
+      "undecided": "Not decided"
+    },
+    "repository_change": {
+      "undecided": "Not decided",
+      "no_scope_entry": "Needs a scope entry",
+      "scope_entry_retired": "Scope entry retired",
+      "no_longer_accessible": "No longer accessible",
+      "renamed": "Renamed",
+      "transferred": "Transferred",
+      "archived": "Archived"
+    },
+    "pin": {
+      "pinned": "Pinned"
+    },
+    "engagement_at_export": {
+      "open": "Open at export",
+      "completed": "Completed at export",
+      "revoked": "Revoked at export"
+    },
+    "two_step_enrollment": {
+      "enrolled": "Enrolled",
+      "not_enrolled": "Not enrolled"
+    },
+    "two_step_enforcement": {
+      "enforced": "Enforced",
+      "not_enforced": "Not enforced"
+    },
+    "okta_enrollment": {
+      "enrolled": "Enrolled",
+      "not_enrolled": "Not enrolled",
+      "undetermined": "Not decided"
+    },
+    "okta_enforcement": {
+      "enforced": "Two factors required",
+      "not_enforced": "One factor allowed",
+      "undetermined": "Not decided"
+    },
+    "okta_standing": {
+      "deactivated": "Deactivated",
+      "suspended": "Suspended",
+      "excluded": "Excluded",
+      "outside_roster": "Not in the roster",
+      "unread": "Not read"
+    },
+    "entra_roster": {
+      "not_evaluated": "Not evaluated",
+      "outside_roster": "Outside roster",
+      "holds_no_role": "Holds no role",
+      "checked": "Checked",
+      "exclusion_expired": "Exclusion expired",
+      "excluded": "Excluded"
+    },
+    "google_roster_difference": {
+      "roles_changed": "Role changed since it was excluded",
+      "excluded_earlier": "Excluded earlier"
+    },
+    "people_joins_roster": {
+      "partial_export": "Partial export",
+      "records_conflict": "Records conflict"
+    },
+    "rippling_device": {
+      "encrypted": "Encrypted",
+      "not_encrypted": "Not encrypted",
+      "encryption_unknown": "No encryption state",
+      "sync_stale": "Sync too old",
+      "management_unknown": "Management not reported",
+      "lifecycle_unknown": "Lifecycle not reported",
+      "platform_unknown": "Unknown platform",
+      "not_decided": "Not decided",
+      "out_of_scope": "Out of scope"
+    },
+    "intune_disk_encryption": {
+      "encrypted": "Encrypted",
+      "not_encrypted": "Not encrypted",
+      "encryption_unknown": "No encryption state",
+      "sync_stale": "Sync too old",
+      "owner_type_unknown": "Ownership not reported",
+      "platform_unknown": "Unknown platform",
+      "not_decided": "Not decided",
+      "out_of_scope": "Out of scope"
+    },
+    "intune_antimalware": {
+      "compliant": "Compliant",
+      "non_compliant": "Non-compliant",
+      "not_assigned": "Policy not assigned",
+      "status_stale": "Status too old",
+      "status_undecided": "Status undecided",
+      "owner_type_unknown": "Ownership not reported",
+      "platform_unknown": "Unknown platform",
+      "not_decided": "Not decided",
+      "out_of_scope": "Out of scope"
+    },
+    "intune_defender": {
+      "protected": "Protected",
+      "protection_off": "Protection off",
+      "protection_state_missing": "No Defender state",
+      "protection_fields_unknown": "Protection fields unknown",
+      "report_stale": "Report too old",
+      "owner_type_unknown": "Ownership not reported",
+      "platform_unknown": "Unknown platform",
+      "not_decided": "Not decided",
+      "out_of_scope": "Out of scope"
+    },
+    "jamf_pro_filevault": {
+      "encrypted": "Encrypted",
+      "not_encrypted": "Not encrypted",
+      "undecided_state": "FileVault undecided",
+      "state_unknown": "No FileVault state",
+      "inventory_stale": "Inventory too old",
+      "management_unknown": "Management not reported",
+      "not_decided": "Not decided",
+      "out_of_scope": "Out of scope"
+    },
+    "jamf_pro_antimalware": {
+      "installed": "Installed",
+      "missing": "Missing",
+      "applications_unknown": "Applications not reported",
+      "inventory_stale": "Inventory too old",
+      "management_unknown": "Management not reported",
+      "not_decided": "Not decided",
+      "out_of_scope": "Out of scope"
+    },
+    "kandji_filevault": {
+      "encrypted": "Encrypted",
+      "not_encrypted": "Not encrypted",
+      "key_not_escrowed": "Key not escrowed",
+      "missing_encryption_report": "No FileVault report",
+      "missing_from_roster": "Missing from roster",
+      "missing_serial": "Missing serial",
+      "checkin_stale": "Check-in too old",
+      "state_unknown": "FileVault state unknown",
+      "platform_unknown": "Unknown platform",
+      "management_unknown": "Management not reported",
+      "not_decided": "Not decided",
+      "out_of_scope": "Out of scope"
+    },
+    "jumpcloud_disk_encryption": {
+      "encrypted": "Encrypted",
+      "not_encrypted": "Not encrypted",
+      "key_not_escrowed": "Key not escrowed",
+      "missing_encryption_report": "No encryption report",
+      "missing_from_roster": "Missing from roster",
+      "missing_serial": "Missing serial",
+      "checkin_stale": "Check-in too old",
+      "undecided_state": "Encryption undecided",
+      "platform_unknown": "Unknown platform",
+      "not_decided": "Not decided",
+      "out_of_scope": "Out of scope"
+    },
+    "crowdstrike_falcon_computer": {
+      "covered": "Covered",
+      "stale": "Sensor stale",
+      "unmatched": "No Falcon host",
+      "ambiguous": "Ambiguous match",
+      "last_seen_unknown": "Last seen unknown",
+      "no_match_key": "No match key",
+      "platform_unknown": "Unknown platform",
+      "excluded": "Excluded",
+      "out_of_scope": "Out of scope",
+      "not_decided": "Not decided"
+    },
+    "microsoft_defender_endpoint_computer": {
+      "onboarded": "Onboarded",
+      "not_onboarded": "Not onboarded",
+      "stale": "Report too old",
+      "unmatched": "Not in Defender",
+      "onboarding_unknown": "Onboarding undecided",
+      "last_seen_unknown": "Last seen unknown",
+      "ambiguous": "Ambiguous match",
+      "no_match_key": "No match key",
+      "platform_unknown": "Unknown platform",
+      "excluded": "Excluded",
+      "out_of_scope": "Out of scope"
+    },
+    "datadog_index": {
+      "meets_retention": "Meets retention",
+      "short_retention": "Short retention",
+      "no_retention": "No retention",
+      "unset_threshold": "Threshold not set"
+    },
+    "datadog_archive": {
+      "working": "Working",
+      "working_auth_legacy": "Working (legacy auth)",
+      "failing": "Failing",
+      "unknown": "Unknown"
+    },
+    "knowbe4_person": {
+      "completed": "Completed",
+      "within_onboarding_grace": "Within onboarding grace",
+      "overdue": "Overdue",
+      "not_enrolled": "Not enrolled",
+      "incomplete": "Incomplete",
+      "no_work_email": "No work email",
+      "ambiguous": "Ambiguous match",
+      "completion_date_unknown": "Completion date unknown",
+      "unknown_status": "Status unknown",
+      "not_decided": "Not decided",
+      "excluded": "Excluded"
+    },
+    "onepassword_person": {
+      "active_enrolled": "Enrolled",
+      "leaver_suspended": "Suspended",
+      "leaver_no_account": "No account",
+      "leaver_within_grace": "Within grace",
+      "not_started": "Not started",
+      "active_no_vault_account": "No vault account",
+      "active_vault_suspended": "Vault suspended",
+      "leaver_active_after_grace": "Active past grace",
+      "leaver_grace_not_set": "Grace period unset",
+      "leaver_no_end_date": "No end date",
+      "no_work_email": "No work email",
+      "ambiguous": "Ambiguous match",
+      "vault_state_unknown": "Vault state unknown",
+      "roster_status_unknown": "Roster status unknown"
+    },
+    "onepassword_mfa_standing": {
+      "no_disable_event": "No disable event",
+      "reenrolled": "Re-enrolled",
+      "mfa_disabled": "MFA disabled",
+      "timestamp_ambiguous": "Timestamps missing",
+      "vault_state_unknown": "Vault state unknown",
+      "inactive_suspended": "Suspended",
+      "sso_enforced": "SSO enforced",
+      "sso_setting_not_set": "SSO setting not set"
+    },
+    "onepassword_unmatched_standing": {
+      "approved": "Approved",
+      "unapproved_active": "Unapproved active",
+      "approval_not_set": "Approval not set",
+      "suspended": "Suspended",
+      "vault_state_unknown": "Vault state unknown",
+      "recorded_only": "Recorded only"
+    },
+    "pagerduty_service": {
+      "covered": "Covered",
+      "missing_escalation_policy": "No escalation policy",
+      "no_schedule": "No on-call schedule",
+      "no_active_oncall": "No active responder"
+    },
+    "pagerduty_timing": {
+      "recorded": "Times recorded",
+      "open_acknowledged": "Acknowledged",
+      "open_unacknowledged": "Triggered",
+      "missing_lifecycle_timestamps": "Missing timestamps",
+      "not_evaluated": "Not evaluated"
+    },
+    "pagerduty_review": {
+      "completed": "Review completed",
+      "missing_review": "Missing review",
+      "review_incomplete": "Review incomplete",
+      "follow_ups_incomplete": "Follow-ups incomplete",
+      "not_major": "No review required",
+      "not_resolved": "Open incident",
+      "plan_gated": "Reviews not on this plan",
+      "not_evaluated": "Review not evaluated"
+    },
+    "pagerduty_scope": {
+      "granted": "Granted",
+      "missing": "Missing",
+      "plan_gated": "Not on this plan",
+      "unchecked": "Not checked yet"
+    },
+    "ticketing_approval": {
+      "approved": "Approved",
+      "retrospectively_approved": "Retrospectively approved",
+      "self_approved": "Self-approved",
+      "unapproved": "Unapproved",
+      "approved_after_implementation": "Approved after implementation",
+      "approved_after_grant": "Approved after grant",
+      "emergency_approval_pending": "Awaiting retrospective approval",
+      "approval_record_unavailable": "Approval record unavailable",
+      "unreadable_history": "History unreadable",
+      "unreadable_approval": "Approval unreadable",
+      "missing_requester": "Requester missing",
+      "approver_identity_missing": "Approver identity missing",
+      "setting_not_set": "Setting not set"
+    },
+    "snyk_repository": {
+      "monitored_recent": "Monitored",
+      "never_scanned": "Never scanned",
+      "stale_scan": "Scan stale",
+      "not_decided": "Not decided"
+    },
+    "snyk_finding": {
+      "overdue": "Past deadline",
+      "within_deadline": "Within deadline",
+      "deadline_unset": "Deadline not set",
+      "accepted": "Accepted",
+      "false_positive": "False positive",
+      "ignored": "Ignored in Snyk"
+    },
+    "hr_person": {
+      "active": "Active",
+      "not_started": "Not started",
+      "leaver": "Left",
+      "other": "Other status"
+    },
+    "directory_person": {
+      "active": "Active",
+      "left": "Left",
+      "excluded": "Excluded"
+    },
+    "offboarding_checklist": {
+      "on_time": "On time",
+      "late": "Late",
+      "open": "Open",
+      "overdue": "Overdue"
+    },
+    "offboarding": {
+      "on_time": "Removed on time",
+      "late": "Removed late",
+      "open": "Open",
+      "overdue": "Overdue"
+    },
+    "training": {
+      "complete": "Complete",
+      "due": "Due",
+      "overdue": "Overdue",
+      "excluded": "Excluded"
+    },
+    "screening": {
+      "completed": "Screened",
+      "pending": "Screening pending",
+      "unknown": "Screening unknown",
+      "not_recorded": "Not recorded"
+    },
+    "trust_center_subprocessors": {
+      "shown": "Shown",
+      "hidden": "Hidden"
+    },
+    "public_signal": {
+      "met": "Met",
+      "not_met": "Not met",
+      "unknown": "Not known"
+    }
+  }
+}

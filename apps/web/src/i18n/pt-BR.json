@@ -601,5 +601,6 @@
     "choicesError": "Não foi possível carregar os trabalhos de auditoria.",
     "period": "Período da auditoria",
     "status": "Status"
-  }
+  },
+  "setupHeading": "Configurar o Open Compliance"
 }

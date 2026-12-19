@@ -1741,5 +1741,6 @@
     "stopSharing": "Dejar de compartir",
     "stopTitle": "¿Dejar de compartir las responsabilidades con el equipo auditor?",
     "stopHint": "El equipo auditor dejará de ver quién tiene cada responsabilidad. Puede volver a compartirlas mientras el encargo esté abierto."
-  }
+  },
+  "dispositionScope": "Su valoración de este registro como evidencia. La opinión de auditoría no se registra aquí."
 }

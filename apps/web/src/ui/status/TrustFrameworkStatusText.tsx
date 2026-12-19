@@ -1,3 +1,4 @@
+import { i18n } from "../../i18n";
 import { formOf, StatusMark } from "./StatusMark";
 
 /** What an organisation states about a framework on its Trust Center. */
@@ -11,8 +12,8 @@ type TrustFrameworkForm = { label: string; form: "progress" | "plain" };
  * green seal on the public page would read as a verdict. In progress is under way.
  */
 export const TRUST_FRAMEWORK_FORMS: Record<TrustFrameworkStatus, TrustFrameworkForm> = {
-  compliant: { label: "Compliant", form: "plain" },
-  in_progress: { label: "In progress", form: "progress" },
+  compliant: { get label() { return i18n.t("framework.compliant", { ns: "trust-center" }); }, form: "plain" },
+  in_progress: { get label() { return i18n.t("framework.in_progress", { ns: "trust-center" }); }, form: "progress" },
 };
 
 /** The chip for a stated framework status, with the label in the caller's language. */

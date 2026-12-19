@@ -10,7 +10,7 @@ import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/
 import type { ReactNode, Ref } from "react";
 import { useIsNarrow } from "../ui/breakpoints";
 import { InlineFacts, RowSummary, type RowColumn } from "../ui/layout";
-import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { personName, personStatus, unknownMemberLabel } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { riskPeekHref, riskRecordHref, type RiskFacets, type RiskList } from "./route";
 import { riskRatingCompact, RiskStatusCell, riskTreatmentLabel, treatmentActivitySummary } from "./riskStatus";
@@ -18,7 +18,7 @@ import { riskRating, riskRatingLabel, withMatrix, type MatrixCell } from "./Risk
 import type { Risk, RiskLevel } from "./transport";
 
 function ownerFact(risk: Risk): string {
-  const name = risk.owner ? personName(risk.owner) : UNKNOWN_MEMBER_LABEL;
+  const name = risk.owner ? personName(risk.owner) : unknownMemberLabel();
   const status = personStatus(risk.owner, risk.ownerActive);
   return status ? translate("risks.ownerWithStatus", { name, status }) : name;
 }

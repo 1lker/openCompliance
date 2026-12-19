@@ -22,8 +22,6 @@ import {
 import { oidcReturnTo } from "./workspace-session/useSignInLanding";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 
-const SETUP_HEADING = "Set up Open Compliance";
-
 /**
  * Whether the deployment still needs its first administrator. A failed read offers sign-in, unless
  * the page holds a setup link: then the setup form shows, and the server decides when it is sent.
@@ -63,7 +61,7 @@ export default function WorkspaceSignIn({
   const [resetCode] = useState(takeResetCodeFromLocation);
   // Someone who opened a sign-in link signs in; only the setup screen needs no code of its own.
   const settingUp = setupNeeded === true && !administrator && (setupCode !== undefined || linkCode === undefined);
-  const heading = settingUp ? SETUP_HEADING : t(`headings.${notFound ? "overview" : view}`);
+  const heading = settingUp ? t("setupHeading") : t(`headings.${notFound ? "overview" : view}`);
   useDocumentTitle(heading);
   const accessEnded = useAccessEndedNotice();
   const invitationCode = administrator?.invitationCode ?? linkCode;

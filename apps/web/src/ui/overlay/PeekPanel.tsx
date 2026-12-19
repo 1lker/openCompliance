@@ -50,6 +50,7 @@ import {
 import { useCloseOnOutsidePress } from "./useCloseOnOutsidePress";
 import { useScrollEdges } from "./useScrollEdges";
 import { WIDE_PEEK_WIDTH } from "./widths";
+import { translate as commonText } from "../../i18n/common";
 
 const MENU_OR_LISTBOX_SELECTOR =
   '[role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
@@ -799,7 +800,7 @@ export function PeekPanel({
         <HStack gap={2} justify="between" vAlign="center">
           <Button
             label={pane.backLabel}
-            aria-label={`Back to ${pane.backLabel}`}
+            aria-label={commonText("dialog.backTo", { label: pane.backLabel })}
             variant="ghost"
             icon={<Icon icon="chevronLeft" />}
             isDisabled={isBusy}
@@ -886,7 +887,7 @@ export function PeekPanel({
           )}
           footer={retained.footer ? (
             <LayoutFooter hasDivider={false}>
-              <OverlayFooterActions foldBelowNarrow moreLabel={`Other actions for ${retained.title}`}>{retained.footer}</OverlayFooterActions>
+              <OverlayFooterActions foldBelowNarrow moreLabel={commonText("dialog.otherActionsFor", { title: retained.title })}>{retained.footer}</OverlayFooterActions>
             </LayoutFooter>
           ) : undefined}
         />

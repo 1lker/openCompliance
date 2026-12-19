@@ -1,0 +1,485 @@
+{
+  "status": {
+    "unknown": "Nicht verfügbar",
+    "notSet": "Nicht festgelegt",
+    "unknownMember": "Unbekanntes Mitglied",
+    "formerMember": "Ehemaliges Mitglied",
+    "inProgress": "In Bearbeitung"
+  },
+  "person": {
+    "noOwner": "Ohne Zuständigkeit",
+    "left": "Hat den Arbeitsbereich verlassen",
+    "formerOperator": "Kein Operator mehr",
+    "unnamed": "Kein Name festgelegt",
+    "you": "Sie"
+  },
+  "record": {
+    "properties": "Eigenschaften",
+    "technicalDetails": "Technische Details",
+    "sections": "Abschnitte des Datensatzes"
+  },
+  "timeline": {
+    "showFull": "Vollständige Version anzeigen",
+    "changedFields": "Geänderte Felder",
+    "was": "Vorher",
+    "now": "Jetzt",
+    "changedTo": "geändert zu"
+  },
+  "dialog": {
+    "back": "Zurück",
+    "otherActions": "Weitere Aktionen",
+    "backTo": "Zurück zu {{label}}",
+    "otherActionsFor": "Weitere Aktionen für {{title}}"
+  },
+  "splitView": {
+    "resize": "{{label}}: Größe ändern"
+  },
+  "copy": {
+    "label": "{{label}} kopieren",
+    "announced": "{{label}} kopiert",
+    "done": "Kopiert",
+    "failed": "Kopieren nicht möglich. Markieren Sie den Wert, um ihn zu kopieren."
+  },
+  "link": {
+    "opensInNewTab": "{{label}} (öffnet in einem neuen Tab)",
+    "backPattern": "^Zurück\\b"
+  },
+  "dateTime": {
+    "enterDate": "Geben Sie das Datum für {{label}} in UTC ein.",
+    "invalidDate": "Geben Sie ein gültiges UTC-Datum für {{label}} ein.",
+    "invalidTime": "Geben Sie eine UTC-Uhrzeit im 24-Stunden-Format (HH:MM) für {{label}} ein.",
+    "dateLabel": "{{label}} – Datum (UTC)",
+    "timeLabel": "{{label}} – Uhrzeit (UTC)",
+    "timePlaceholder": "HH:MM"
+  },
+  "files": {
+    "count_one": "{{value}} Datei",
+    "count_other": "{{value}} Dateien"
+  },
+  "comments": {
+    "openThreads_one": "{{value}} offene Diskussion",
+    "openThreads_other": "{{value}} offene Diskussionen"
+  },
+  "overview": {
+    "noChecks": "Noch keine Prüfungen",
+    "noChecksHint": "Erfasste Prüfergebnisse werden hier angezeigt."
+  },
+  "lifecycle": {
+    "record": {
+      "in_review": "In Überprüfung",
+      "in_force": "In Kraft",
+      "revoked": "Widerrufen",
+      "withdrawn": "Zurückgezogen"
+    },
+    "engagement": {
+      "draft": "Entwurf",
+      "access_scheduled": "Freigegeben",
+      "released": "Freigegeben",
+      "in_review": "In Überprüfung",
+      "completed": "Abgeschlossen",
+      "access_ended": "Zugriff beendet",
+      "reviewer_removed": "Prüfer entfernt"
+    },
+    "vendor": {
+      "proposed": "Vorgeschlagen",
+      "approved": "Genehmigt",
+      "in_use": "Im Einsatz",
+      "ended": "Beendet"
+    },
+    "finding": {
+      "awaiting_report": "Warten auf Originalbericht",
+      "finding_confirmed": "Feststellung bestätigt",
+      "still_open": "Noch offen",
+      "inconclusive": "Nicht eindeutig",
+      "resolved": "Gelöst"
+    },
+    "register_approval": {
+      "not_approved": "Nicht genehmigt",
+      "approved": "Genehmigt",
+      "changed": "Seit Genehmigung geändert"
+    },
+    "follow_up": {
+      "open": "Offen",
+      "responded": "Beantwortet",
+      "resolved": "Gelöst",
+      "superseded": "Abgelöst"
+    },
+    "stored_file": {
+      "reference_only": "Nur Verweis, keine gespeicherte Datei"
+    },
+    "trust_center_document": {
+      "published": "Veröffentlicht",
+      "withdrawn": "Zurückgezogen"
+    },
+    "trust_center_domain": {
+      "unverified": "Nicht bestätigt",
+      "verified": "Bestätigt",
+      "certificate_pending": "Zertifikat wird abgerufen",
+      "not_reachable": "Nicht erreichbar",
+      "certificate_refused": "Zertifikat abgelehnt",
+      "live": "Live"
+    },
+    "trust_center_access": {
+      "pending": "Entscheidung ausstehend",
+      "approved": "Zugriff aktiv",
+      "expired": "Abgelaufen",
+      "declined": "Abgelehnt",
+      "revoked": "Widerrufen"
+    },
+    "access_review": {
+      "in_review": "In Überprüfung",
+      "overdue": "Überfällig",
+      "completed": "Abgezeichnet"
+    },
+    "access_review_account": {
+      "to_decide": "Noch zu entscheiden",
+      "kept": "Beibehalten",
+      "removal_open": "Entfernung ausstehend",
+      "removed": "Entfernt"
+    },
+    "asset": {
+      "active": "Aktiv",
+      "not_seen": "Nicht gesehen",
+      "removed": "Entfernt",
+      "retired": "Stillgelegt"
+    },
+    "repository": {
+      "selected": "Ausgewählt",
+      "out_of_scope": "Außerhalb des Geltungsbereichs",
+      "undecided": "Nicht entschieden"
+    },
+    "repository_change": {
+      "undecided": "Nicht entschieden",
+      "no_scope_entry": "Geltungsbereichseintrag nötig",
+      "scope_entry_retired": "Geltungsbereichseintrag stillgelegt",
+      "no_longer_accessible": "Nicht mehr zugänglich",
+      "renamed": "Umbenannt",
+      "transferred": "Übertragen",
+      "archived": "Archiviert"
+    },
+    "pin": {
+      "pinned": "Angeheftet"
+    },
+    "engagement_at_export": {
+      "open": "Beim Export offen",
+      "completed": "Beim Export abgeschlossen",
+      "revoked": "Beim Export widerrufen"
+    },
+    "two_step_enrollment": {
+      "enrolled": "Registriert",
+      "not_enrolled": "Nicht registriert"
+    },
+    "two_step_enforcement": {
+      "enforced": "Erzwungen",
+      "not_enforced": "Nicht erzwungen"
+    },
+    "okta_enrollment": {
+      "enrolled": "Registriert",
+      "not_enrolled": "Nicht registriert",
+      "undetermined": "Nicht entschieden"
+    },
+    "okta_enforcement": {
+      "enforced": "Zwei Faktoren erforderlich",
+      "not_enforced": "Ein Faktor erlaubt",
+      "undetermined": "Nicht entschieden"
+    },
+    "okta_standing": {
+      "deactivated": "Deaktiviert",
+      "suspended": "Gesperrt",
+      "excluded": "Ausgeschlossen",
+      "outside_roster": "Nicht in der Liste",
+      "unread": "Nicht gelesen"
+    },
+    "entra_roster": {
+      "not_evaluated": "Nicht ausgewertet",
+      "outside_roster": "Außerhalb der Liste",
+      "holds_no_role": "Keine Rolle",
+      "checked": "Geprüft",
+      "exclusion_expired": "Ausschluss abgelaufen",
+      "excluded": "Ausgeschlossen"
+    },
+    "google_roster_difference": {
+      "roles_changed": "Rolle seit dem Ausschluss geändert",
+      "excluded_earlier": "Früher ausgeschlossen"
+    },
+    "people_joins_roster": {
+      "partial_export": "Teilexport",
+      "records_conflict": "Widersprüchliche Datensätze"
+    },
+    "rippling_device": {
+      "encrypted": "Verschlüsselt",
+      "not_encrypted": "Nicht verschlüsselt",
+      "encryption_unknown": "Kein Verschlüsselungsstatus",
+      "sync_stale": "Synchronisierung zu alt",
+      "management_unknown": "Verwaltung nicht gemeldet",
+      "lifecycle_unknown": "Lebenszyklus nicht gemeldet",
+      "platform_unknown": "Unbekannte Plattform",
+      "not_decided": "Nicht entschieden",
+      "out_of_scope": "Außerhalb des Geltungsbereichs"
+    },
+    "intune_disk_encryption": {
+      "encrypted": "Verschlüsselt",
+      "not_encrypted": "Nicht verschlüsselt",
+      "encryption_unknown": "Kein Verschlüsselungsstatus",
+      "sync_stale": "Synchronisierung zu alt",
+      "owner_type_unknown": "Eigentum nicht gemeldet",
+      "platform_unknown": "Unbekannte Plattform",
+      "not_decided": "Nicht entschieden",
+      "out_of_scope": "Außerhalb des Geltungsbereichs"
+    },
+    "intune_antimalware": {
+      "compliant": "Konform",
+      "non_compliant": "Nicht konform",
+      "not_assigned": "Richtlinie nicht zugewiesen",
+      "status_stale": "Status zu alt",
+      "status_undecided": "Status unklar",
+      "owner_type_unknown": "Eigentum nicht gemeldet",
+      "platform_unknown": "Unbekannte Plattform",
+      "not_decided": "Nicht entschieden",
+      "out_of_scope": "Außerhalb des Geltungsbereichs"
+    },
+    "intune_defender": {
+      "protected": "Geschützt",
+      "protection_off": "Schutz aus",
+      "protection_state_missing": "Kein Defender-Status",
+      "protection_fields_unknown": "Schutzfelder unbekannt",
+      "report_stale": "Bericht zu alt",
+      "owner_type_unknown": "Eigentum nicht gemeldet",
+      "platform_unknown": "Unbekannte Plattform",
+      "not_decided": "Nicht entschieden",
+      "out_of_scope": "Außerhalb des Geltungsbereichs"
+    },
+    "jamf_pro_filevault": {
+      "encrypted": "Verschlüsselt",
+      "not_encrypted": "Nicht verschlüsselt",
+      "undecided_state": "FileVault unklar",
+      "state_unknown": "Kein FileVault-Status",
+      "inventory_stale": "Inventar zu alt",
+      "management_unknown": "Verwaltung nicht gemeldet",
+      "not_decided": "Nicht entschieden",
+      "out_of_scope": "Außerhalb des Geltungsbereichs"
+    },
+    "jamf_pro_antimalware": {
+      "installed": "Installiert",
+      "missing": "Fehlt",
+      "applications_unknown": "Anwendungen nicht gemeldet",
+      "inventory_stale": "Inventar zu alt",
+      "management_unknown": "Verwaltung nicht gemeldet",
+      "not_decided": "Nicht entschieden",
+      "out_of_scope": "Außerhalb des Geltungsbereichs"
+    },
+    "kandji_filevault": {
+      "encrypted": "Verschlüsselt",
+      "not_encrypted": "Nicht verschlüsselt",
+      "key_not_escrowed": "Schlüssel nicht hinterlegt",
+      "missing_encryption_report": "Kein FileVault-Bericht",
+      "missing_from_roster": "Fehlt in der Liste",
+      "missing_serial": "Seriennummer fehlt",
+      "checkin_stale": "Check-in zu alt",
+      "state_unknown": "FileVault-Status unbekannt",
+      "platform_unknown": "Unbekannte Plattform",
+      "management_unknown": "Verwaltung nicht gemeldet",
+      "not_decided": "Nicht entschieden",
+      "out_of_scope": "Außerhalb des Geltungsbereichs"
+    },
+    "jumpcloud_disk_encryption": {
+      "encrypted": "Verschlüsselt",
+      "not_encrypted": "Nicht verschlüsselt",
+      "key_not_escrowed": "Schlüssel nicht hinterlegt",
+      "missing_encryption_report": "Kein Verschlüsselungsbericht",
+      "missing_from_roster": "Fehlt in der Liste",
+      "missing_serial": "Seriennummer fehlt",
+      "checkin_stale": "Check-in zu alt",
+      "undecided_state": "Verschlüsselung unklar",
+      "platform_unknown": "Unbekannte Plattform",
+      "not_decided": "Nicht entschieden",
+      "out_of_scope": "Außerhalb des Geltungsbereichs"
+    },
+    "crowdstrike_falcon_computer": {
+      "covered": "Abgedeckt",
+      "stale": "Sensor veraltet",
+      "unmatched": "Kein Falcon-Host",
+      "ambiguous": "Zuordnung nicht eindeutig",
+      "last_seen_unknown": "Zuletzt gesehen unbekannt",
+      "no_match_key": "Kein Zuordnungsschlüssel",
+      "platform_unknown": "Unbekannte Plattform",
+      "excluded": "Ausgeschlossen",
+      "out_of_scope": "Außerhalb des Geltungsbereichs",
+      "not_decided": "Nicht entschieden"
+    },
+    "microsoft_defender_endpoint_computer": {
+      "onboarded": "Eingebunden",
+      "not_onboarded": "Nicht eingebunden",
+      "stale": "Bericht zu alt",
+      "unmatched": "Nicht in Defender",
+      "onboarding_unknown": "Einbindung unklar",
+      "last_seen_unknown": "Zuletzt gesehen unbekannt",
+      "ambiguous": "Zuordnung nicht eindeutig",
+      "no_match_key": "Kein Zuordnungsschlüssel",
+      "platform_unknown": "Unbekannte Plattform",
+      "excluded": "Ausgeschlossen",
+      "out_of_scope": "Außerhalb des Geltungsbereichs"
+    },
+    "datadog_index": {
+      "meets_retention": "Aufbewahrung erfüllt",
+      "short_retention": "Aufbewahrung zu kurz",
+      "no_retention": "Keine Aufbewahrung",
+      "unset_threshold": "Schwellenwert nicht festgelegt"
+    },
+    "datadog_archive": {
+      "working": "Funktionsfähig",
+      "working_auth_legacy": "Funktionsfähig (alte Authentifizierung)",
+      "failing": "Fehlgeschlagen",
+      "unknown": "Unbekannt"
+    },
+    "knowbe4_person": {
+      "completed": "Abgeschlossen",
+      "within_onboarding_grace": "Innerhalb der Schonfrist",
+      "overdue": "Überfällig",
+      "not_enrolled": "Nicht registriert",
+      "incomplete": "Unvollständig",
+      "no_work_email": "Keine geschäftliche E-Mail-Adresse",
+      "ambiguous": "Zuordnung nicht eindeutig",
+      "completion_date_unknown": "Abschlussdatum unbekannt",
+      "unknown_status": "Status unbekannt",
+      "not_decided": "Nicht entschieden",
+      "excluded": "Ausgeschlossen"
+    },
+    "onepassword_person": {
+      "active_enrolled": "Registriert",
+      "leaver_suspended": "Gesperrt",
+      "leaver_no_account": "Kein Konto",
+      "leaver_within_grace": "Innerhalb der Schonfrist",
+      "not_started": "Nicht begonnen",
+      "active_no_vault_account": "Kein Tresorkonto",
+      "active_vault_suspended": "Tresor gesperrt",
+      "leaver_active_after_grace": "Nach der Schonfrist aktiv",
+      "leaver_grace_not_set": "Schonfrist nicht festgelegt",
+      "leaver_no_end_date": "Kein Enddatum",
+      "no_work_email": "Keine geschäftliche E-Mail-Adresse",
+      "ambiguous": "Zuordnung nicht eindeutig",
+      "vault_state_unknown": "Tresorstatus unbekannt",
+      "roster_status_unknown": "Listenstatus unbekannt"
+    },
+    "onepassword_mfa_standing": {
+      "no_disable_event": "Kein Deaktivierungsereignis",
+      "reenrolled": "Erneut registriert",
+      "mfa_disabled": "MFA deaktiviert",
+      "timestamp_ambiguous": "Zeitstempel fehlen",
+      "vault_state_unknown": "Tresorstatus unbekannt",
+      "inactive_suspended": "Gesperrt",
+      "sso_enforced": "SSO erzwungen",
+      "sso_setting_not_set": "SSO-Einstellung nicht festgelegt"
+    },
+    "onepassword_unmatched_standing": {
+      "approved": "Genehmigt",
+      "unapproved_active": "Nicht genehmigt und aktiv",
+      "approval_not_set": "Genehmigung nicht festgelegt",
+      "suspended": "Gesperrt",
+      "vault_state_unknown": "Tresorstatus unbekannt",
+      "recorded_only": "Nur erfasst"
+    },
+    "pagerduty_service": {
+      "covered": "Abgedeckt",
+      "missing_escalation_policy": "Keine Eskalationsrichtlinie",
+      "no_schedule": "Kein Bereitschaftsplan",
+      "no_active_oncall": "Niemand im Dienst"
+    },
+    "pagerduty_timing": {
+      "recorded": "Zeiten erfasst",
+      "open_acknowledged": "Bestätigt",
+      "open_unacknowledged": "Ausgelöst",
+      "missing_lifecycle_timestamps": "Zeitstempel fehlen",
+      "not_evaluated": "Nicht ausgewertet"
+    },
+    "pagerduty_review": {
+      "completed": "Review abgeschlossen",
+      "missing_review": "Review fehlt",
+      "review_incomplete": "Review unvollständig",
+      "follow_ups_incomplete": "Folgemaßnahmen unvollständig",
+      "not_major": "Kein Review erforderlich",
+      "not_resolved": "Offener Vorfall",
+      "plan_gated": "Reviews nicht im Tarif enthalten",
+      "not_evaluated": "Review nicht ausgewertet"
+    },
+    "pagerduty_scope": {
+      "granted": "Gewährt",
+      "missing": "Fehlt",
+      "plan_gated": "Nicht im Tarif enthalten",
+      "unchecked": "Noch nicht geprüft"
+    },
+    "ticketing_approval": {
+      "approved": "Genehmigt",
+      "retrospectively_approved": "Nachträglich genehmigt",
+      "self_approved": "Selbst genehmigt",
+      "unapproved": "Nicht genehmigt",
+      "approved_after_implementation": "Nach der Umsetzung genehmigt",
+      "approved_after_grant": "Nach der Vergabe genehmigt",
+      "emergency_approval_pending": "Nachträgliche Genehmigung ausstehend",
+      "approval_record_unavailable": "Genehmigungsnachweis nicht verfügbar",
+      "unreadable_history": "Verlauf nicht lesbar",
+      "unreadable_approval": "Genehmigung nicht lesbar",
+      "missing_requester": "Antragsteller fehlt",
+      "approver_identity_missing": "Identität der genehmigenden Person fehlt",
+      "setting_not_set": "Einstellung nicht festgelegt"
+    },
+    "snyk_repository": {
+      "monitored_recent": "Überwacht",
+      "never_scanned": "Nie gescannt",
+      "stale_scan": "Scan veraltet",
+      "not_decided": "Nicht entschieden"
+    },
+    "snyk_finding": {
+      "overdue": "Überfällig",
+      "within_deadline": "Fristgerecht",
+      "deadline_unset": "Frist nicht festgelegt",
+      "accepted": "Angenommen",
+      "false_positive": "Fehlalarm",
+      "ignored": "In Snyk ignoriert"
+    },
+    "hr_person": {
+      "active": "Aktiv",
+      "not_started": "Nicht begonnen",
+      "leaver": "Ausgeschieden",
+      "other": "Anderer Status"
+    },
+    "directory_person": {
+      "active": "Aktiv",
+      "left": "Ausgeschieden",
+      "excluded": "Ausgeschlossen"
+    },
+    "offboarding_checklist": {
+      "on_time": "Fristgerecht",
+      "late": "Verspätet",
+      "open": "Offen",
+      "overdue": "Überfällig"
+    },
+    "offboarding": {
+      "on_time": "Fristgerecht entfernt",
+      "late": "Verspätet entfernt",
+      "open": "Offen",
+      "overdue": "Überfällig"
+    },
+    "training": {
+      "complete": "Abgeschlossen",
+      "due": "Fällig",
+      "overdue": "Überfällig",
+      "excluded": "Ausgeschlossen"
+    },
+    "screening": {
+      "completed": "Hintergrund geprüft",
+      "pending": "Hintergrundprüfung ausstehend",
+      "unknown": "Hintergrundprüfung unbekannt",
+      "not_recorded": "Nicht erfasst"
+    },
+    "trust_center_subprocessors": {
+      "shown": "Angezeigt",
+      "hidden": "Ausgeblendet"
+    },
+    "public_signal": {
+      "met": "Erfüllt",
+      "not_met": "Nicht erfüllt",
+      "unknown": "Unbekannt"
+    }
+  }
+}

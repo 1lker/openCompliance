@@ -167,7 +167,7 @@ const TIME_NOTES: Record<TimeNote, NoteForm> = {
   period_not_started: { get label() { return translate("periodNotStarted"); }, form: "plain", clock: true },
   checking_period: { get label() { return translate("checkingPeriod"); }, form: "plain" },
   period_check_failed: { get label() { return translate("periodCheckFailed"); }, form: "attention" },
-  period_unavailable: { label: UNKNOWN_STATUS.label, form: "plain" },
+  period_unavailable: { get label() { return UNKNOWN_STATUS.label; }, form: "plain" },
   refused_on_submit: { get label() { return translate("refusedOnSubmit"); }, form: "attention" },
 };
 

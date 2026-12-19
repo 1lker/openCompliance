@@ -1691,5 +1691,6 @@
     "stopSharing": "Stop sharing",
     "stopTitle": "Stop sharing responsibilities with the audit team?",
     "stopHint": "The audit team will no longer see who holds each responsibility. You can share them again while the engagement is open."
-  }
+  },
+  "dispositionScope": "Your view of this record as evidence. The audit opinion is not recorded here."
 }

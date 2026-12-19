@@ -596,5 +596,6 @@
     "choicesError": "Kan de auditopdrachten niet laden.",
     "period": "Auditperiode",
     "status": "Status"
-  }
+  },
+  "setupHeading": "Open Compliance instellen"
 }

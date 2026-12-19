@@ -1,3 +1,4 @@
+import { formatInlineCount, translate as adminText } from "../i18n/workspaceAdmin";
 import { isValidId } from "../shared/decoders";
 import { EMAIL_MAX, OIDC_SUBJECT_MAX_BYTES, TITLE_MAX } from "../shared/limits";
 import type { MemberPreset, MemberRole, NewMember, SignInMethod } from "./transport";
@@ -24,18 +25,11 @@ export const emptyDraft: AddMemberDraft = {
   displayName: "", contactEmail: "", role: undefined, presets: DEFAULT_OPERATOR_PRESETS, oidcSubject: "",
 };
 
-// The audit reviewer form still consumes English messages directly.
-const defaultMessages = {
-  memberId: "Use up to 64 lowercase letters, digits, hyphens or underscores.",
-  name: "Enter a display name.",
-  nameLimit: `Enter a name of up to ${TITLE_MAX} characters.`,
-  email: "Enter an email address such as name@example.com, or leave it empty.",
-  role: "Choose a role.",
-  permissions: "Choose at least one permission.",
-  subject: "Enter the subject your identity provider sends for this person, or leave it empty.",
-};
+type ValidationMessage = (key: "memberId" | "name" | "nameLimit" | "email" | "role" | "permissions" | "subject") => string;
 
-type ValidationMessage = (key: keyof typeof defaultMessages) => string;
+/** The messages of the member form (`members.validation` in workspace-admin), in the language shown. */
+const defaultMessage: ValidationMessage = (key) =>
+  adminText(`members.validation.${key}`, { limit: formatInlineCount(TITLE_MAX) });
 
 function hasControl(value: string) {
   return [...value].some((character) => {
@@ -51,7 +45,7 @@ export function validateDraft(draft: MemberDraft, method: SignInMethod, message?
 export function validateDraft(
   draft: MemberDraft,
   method: SignInMethod,
-  message: ValidationMessage = (key) => defaultMessages[key],
+  message: ValidationMessage = defaultMessage,
 ):
   { input: NewMember; errors?: undefined } | { input?: undefined; errors: MemberFieldErrors } {
   const errors: MemberFieldErrors = {};

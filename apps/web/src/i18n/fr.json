@@ -601,5 +601,6 @@
     "enforcedWarning": "Les membres de ces domaines doivent utiliser SAML. Sans adresse e-mail de contact, seuls les membres désignés pour la récupération peuvent se connecter.",
     "recoveryEvent": "Connexion via l’accès de secours",
     "settingsEvent": "Paramètres SAML modifiés"
-  }
+  },
+  "setupHeading": "Configurer Open Compliance"
 }

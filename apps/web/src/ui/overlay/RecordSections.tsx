@@ -1,5 +1,6 @@
 import { ListRow, RowGoEnd, Rows } from "../layout/Rows";
 import { PeekBlock } from "./PeekBlock";
+import { translate as commonText } from "../../i18n/common";
 
 export type RecordSection = {
   /** The record tab's own label ("Evidence"). */
@@ -18,7 +19,7 @@ export type RecordSection = {
 export function RecordSections({
   label,
   sections,
-  title = "Record sections",
+  title = commonText("record.sections"),
 }: {
   label: string;
   sections: readonly RecordSection[];

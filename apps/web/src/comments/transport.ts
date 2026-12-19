@@ -4,6 +4,8 @@ import { declaredContentType, type DocumentLimits } from "../evidence-documents/
 import { sameMemberScope } from "../shared/access";
 import { readApiError } from "../shared/apiError";
 import { isNonBlankString, isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import { translate as commonText } from "../i18n/common";
+import { formatCount } from "../ui/format";
 
 type Schemas = components["schemas"];
 export type RecordKind = Schemas["RecordKind"];
@@ -266,7 +268,7 @@ export async function deleteComment(access: WorkspaceAccess, commentId: string, 
 /** A record's open threads as a register row fact, such as "2 open threads"; nothing when it has none. */
 export function openThreadsFact(count: number | undefined): string | null {
   if (!count) return null;
-  return count === 1 ? "1 open thread" : `${count.toLocaleString("en")} open threads`;
+  return commonText("comments.openThreads", { count, value: formatCount(count) });
 }
 
 /** How the composer writes a mention token into its draft before it is sent: `<@member-id>`. */

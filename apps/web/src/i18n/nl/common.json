@@ -1,0 +1,485 @@
+{
+  "status": {
+    "unknown": "Niet beschikbaar",
+    "notSet": "Niet ingesteld",
+    "unknownMember": "Onbekend lid",
+    "formerMember": "Voormalig lid",
+    "inProgress": "In uitvoering"
+  },
+  "person": {
+    "noOwner": "Geen eigenaar",
+    "left": "Heeft de werkruimte verlaten",
+    "formerOperator": "Geen operator meer",
+    "unnamed": "Naam niet ingesteld",
+    "you": "Jij"
+  },
+  "record": {
+    "properties": "Eigenschappen",
+    "technicalDetails": "Technische details",
+    "sections": "Recordsecties"
+  },
+  "timeline": {
+    "showFull": "Volledige versie tonen",
+    "changedFields": "Gewijzigde velden",
+    "was": "Was",
+    "now": "Nu",
+    "changedTo": "gewijzigd in"
+  },
+  "dialog": {
+    "back": "Terug",
+    "otherActions": "Andere acties",
+    "backTo": "Terug naar {{label}}",
+    "otherActionsFor": "Andere acties voor {{title}}"
+  },
+  "splitView": {
+    "resize": "Formaat wijzigen: {{lowerLabel}}"
+  },
+  "copy": {
+    "label": "{{label}} kopiëren",
+    "announced": "{{label}} gekopieerd",
+    "done": "Gekopieerd",
+    "failed": "Kopiëren is mislukt. Selecteer de waarde om die te kopiëren."
+  },
+  "link": {
+    "opensInNewTab": "{{label}} (opent in een nieuw tabblad)",
+    "backPattern": "^Terug\\b"
+  },
+  "dateTime": {
+    "enterDate": "Voer de datum in UTC in voor: {{lowerLabel}}.",
+    "invalidDate": "Voer een geldige UTC-datum in voor: {{lowerLabel}}.",
+    "invalidTime": "Voer een UTC-tijd in 24-uursnotatie (UU:MM) in voor: {{lowerLabel}}.",
+    "dateLabel": "{{label}} – datum (UTC)",
+    "timeLabel": "{{label}} – tijd (UTC)",
+    "timePlaceholder": "UU:MM"
+  },
+  "files": {
+    "count_one": "{{value}} bestand",
+    "count_other": "{{value}} bestanden"
+  },
+  "comments": {
+    "openThreads_one": "{{value}} open discussie",
+    "openThreads_other": "{{value}} open discussies"
+  },
+  "overview": {
+    "noChecks": "Nog geen controles",
+    "noChecksHint": "Vastgelegde controleresultaten verschijnen hier."
+  },
+  "lifecycle": {
+    "record": {
+      "in_review": "In beoordeling",
+      "in_force": "Van kracht",
+      "revoked": "Ingetrokken",
+      "withdrawn": "Teruggetrokken"
+    },
+    "engagement": {
+      "draft": "Concept",
+      "access_scheduled": "Vrijgegeven",
+      "released": "Vrijgegeven",
+      "in_review": "In beoordeling",
+      "completed": "Voltooid",
+      "access_ended": "Toegang beëindigd",
+      "reviewer_removed": "Beoordelaar losgekoppeld"
+    },
+    "vendor": {
+      "proposed": "Voorgesteld",
+      "approved": "Goedgekeurd",
+      "in_use": "In gebruik",
+      "ended": "Beëindigd"
+    },
+    "finding": {
+      "awaiting_report": "Wacht op oorspronkelijk rapport",
+      "finding_confirmed": "Bevinding bevestigd",
+      "still_open": "Nog open",
+      "inconclusive": "Geen uitsluitsel",
+      "resolved": "Opgelost"
+    },
+    "register_approval": {
+      "not_approved": "Niet goedgekeurd",
+      "approved": "Goedgekeurd",
+      "changed": "Gewijzigd sinds goedkeuring"
+    },
+    "follow_up": {
+      "open": "Open",
+      "responded": "Beantwoord",
+      "resolved": "Opgelost",
+      "superseded": "Vervangen"
+    },
+    "stored_file": {
+      "reference_only": "Alleen verwijzing, geen opgeslagen bestand"
+    },
+    "trust_center_document": {
+      "published": "Gepubliceerd",
+      "withdrawn": "Teruggetrokken"
+    },
+    "trust_center_domain": {
+      "unverified": "Niet geverifieerd",
+      "verified": "Geverifieerd",
+      "certificate_pending": "Certificaat wordt opgehaald",
+      "not_reachable": "Niet bereikbaar",
+      "certificate_refused": "Certificaat geweigerd",
+      "live": "Live"
+    },
+    "trust_center_access": {
+      "pending": "Wacht op besluit",
+      "approved": "Toegang verleend",
+      "expired": "Verlopen",
+      "declined": "Geweigerd",
+      "revoked": "Ingetrokken"
+    },
+    "access_review": {
+      "in_review": "In beoordeling",
+      "overdue": "Te laat",
+      "completed": "Afgetekend"
+    },
+    "access_review_account": {
+      "to_decide": "Te beslissen",
+      "kept": "Behouden",
+      "removal_open": "Verwijdering open",
+      "removed": "Verwijderd"
+    },
+    "asset": {
+      "active": "Actief",
+      "not_seen": "Niet gezien",
+      "removed": "Verwijderd",
+      "retired": "Uitgefaseerd"
+    },
+    "repository": {
+      "selected": "Geselecteerd",
+      "out_of_scope": "Buiten bereik",
+      "undecided": "Niet bepaald"
+    },
+    "repository_change": {
+      "undecided": "Niet bepaald",
+      "no_scope_entry": "Scopevermelding nodig",
+      "scope_entry_retired": "Scopevermelding buiten gebruik",
+      "no_longer_accessible": "Niet meer toegankelijk",
+      "renamed": "Naam gewijzigd",
+      "transferred": "Overgedragen",
+      "archived": "Gearchiveerd"
+    },
+    "pin": {
+      "pinned": "Vastgezet"
+    },
+    "engagement_at_export": {
+      "open": "Open bij export",
+      "completed": "Afgerond bij export",
+      "revoked": "Ingetrokken bij export"
+    },
+    "two_step_enrollment": {
+      "enrolled": "Aangemeld",
+      "not_enrolled": "Niet aangemeld"
+    },
+    "two_step_enforcement": {
+      "enforced": "Afgedwongen",
+      "not_enforced": "Niet afgedwongen"
+    },
+    "okta_enrollment": {
+      "enrolled": "Aangemeld",
+      "not_enrolled": "Niet aangemeld",
+      "undetermined": "Niet bepaald"
+    },
+    "okta_enforcement": {
+      "enforced": "Twee factoren vereist",
+      "not_enforced": "Eén factor toegestaan",
+      "undetermined": "Niet bepaald"
+    },
+    "okta_standing": {
+      "deactivated": "Gedeactiveerd",
+      "suspended": "Opgeschort",
+      "excluded": "Uitgesloten",
+      "outside_roster": "Niet in de lijst",
+      "unread": "Niet uitgelezen"
+    },
+    "entra_roster": {
+      "not_evaluated": "Niet beoordeeld",
+      "outside_roster": "Buiten de lijst",
+      "holds_no_role": "Heeft geen rol",
+      "checked": "Gecontroleerd",
+      "exclusion_expired": "Uitsluiting verlopen",
+      "excluded": "Uitgesloten"
+    },
+    "google_roster_difference": {
+      "roles_changed": "Rol gewijzigd sinds uitsluiting",
+      "excluded_earlier": "Eerder uitgesloten"
+    },
+    "people_joins_roster": {
+      "partial_export": "Gedeeltelijke export",
+      "records_conflict": "Tegenstrijdige records"
+    },
+    "rippling_device": {
+      "encrypted": "Versleuteld",
+      "not_encrypted": "Niet versleuteld",
+      "encryption_unknown": "Geen versleutelingsstatus",
+      "sync_stale": "Synchronisatie te oud",
+      "management_unknown": "Beheer niet gemeld",
+      "lifecycle_unknown": "Levenscyclus niet gemeld",
+      "platform_unknown": "Onbekend platform",
+      "not_decided": "Niet bepaald",
+      "out_of_scope": "Buiten bereik"
+    },
+    "intune_disk_encryption": {
+      "encrypted": "Versleuteld",
+      "not_encrypted": "Niet versleuteld",
+      "encryption_unknown": "Geen versleutelingsstatus",
+      "sync_stale": "Synchronisatie te oud",
+      "owner_type_unknown": "Eigendom niet gemeld",
+      "platform_unknown": "Onbekend platform",
+      "not_decided": "Niet bepaald",
+      "out_of_scope": "Buiten bereik"
+    },
+    "intune_antimalware": {
+      "compliant": "Conform",
+      "non_compliant": "Niet conform",
+      "not_assigned": "Beleid niet toegewezen",
+      "status_stale": "Status te oud",
+      "status_undecided": "Status onbepaald",
+      "owner_type_unknown": "Eigendom niet gemeld",
+      "platform_unknown": "Onbekend platform",
+      "not_decided": "Niet bepaald",
+      "out_of_scope": "Buiten bereik"
+    },
+    "intune_defender": {
+      "protected": "Beschermd",
+      "protection_off": "Bescherming uit",
+      "protection_state_missing": "Geen Defender-status",
+      "protection_fields_unknown": "Beschermingsvelden onbekend",
+      "report_stale": "Rapport te oud",
+      "owner_type_unknown": "Eigendom niet gemeld",
+      "platform_unknown": "Onbekend platform",
+      "not_decided": "Niet bepaald",
+      "out_of_scope": "Buiten bereik"
+    },
+    "jamf_pro_filevault": {
+      "encrypted": "Versleuteld",
+      "not_encrypted": "Niet versleuteld",
+      "undecided_state": "FileVault onbepaald",
+      "state_unknown": "Geen FileVault-status",
+      "inventory_stale": "Inventaris te oud",
+      "management_unknown": "Beheer niet gemeld",
+      "not_decided": "Niet bepaald",
+      "out_of_scope": "Buiten bereik"
+    },
+    "jamf_pro_antimalware": {
+      "installed": "Geïnstalleerd",
+      "missing": "Ontbreekt",
+      "applications_unknown": "Applicaties niet gemeld",
+      "inventory_stale": "Inventaris te oud",
+      "management_unknown": "Beheer niet gemeld",
+      "not_decided": "Niet bepaald",
+      "out_of_scope": "Buiten bereik"
+    },
+    "kandji_filevault": {
+      "encrypted": "Versleuteld",
+      "not_encrypted": "Niet versleuteld",
+      "key_not_escrowed": "Sleutel niet in bewaring",
+      "missing_encryption_report": "Geen FileVault-rapport",
+      "missing_from_roster": "Ontbreekt in de lijst",
+      "missing_serial": "Serienummer ontbreekt",
+      "checkin_stale": "Check-in te oud",
+      "state_unknown": "FileVault-status onbekend",
+      "platform_unknown": "Onbekend platform",
+      "management_unknown": "Beheer niet gemeld",
+      "not_decided": "Niet bepaald",
+      "out_of_scope": "Buiten bereik"
+    },
+    "jumpcloud_disk_encryption": {
+      "encrypted": "Versleuteld",
+      "not_encrypted": "Niet versleuteld",
+      "key_not_escrowed": "Sleutel niet in bewaring",
+      "missing_encryption_report": "Geen versleutelingsrapport",
+      "missing_from_roster": "Ontbreekt in de lijst",
+      "missing_serial": "Serienummer ontbreekt",
+      "checkin_stale": "Check-in te oud",
+      "undecided_state": "Versleuteling onbepaald",
+      "platform_unknown": "Onbekend platform",
+      "not_decided": "Niet bepaald",
+      "out_of_scope": "Buiten bereik"
+    },
+    "crowdstrike_falcon_computer": {
+      "covered": "Gedekt",
+      "stale": "Sensor verouderd",
+      "unmatched": "Geen Falcon-host",
+      "ambiguous": "Meerdere mogelijke overeenkomsten",
+      "last_seen_unknown": "Laatst gezien onbekend",
+      "no_match_key": "Geen koppelsleutel",
+      "platform_unknown": "Onbekend platform",
+      "excluded": "Uitgesloten",
+      "out_of_scope": "Buiten bereik",
+      "not_decided": "Niet bepaald"
+    },
+    "microsoft_defender_endpoint_computer": {
+      "onboarded": "Aangemeld",
+      "not_onboarded": "Niet aangemeld",
+      "stale": "Rapport te oud",
+      "unmatched": "Niet in Defender",
+      "onboarding_unknown": "Aanmelding onbepaald",
+      "last_seen_unknown": "Laatst gezien onbekend",
+      "ambiguous": "Meerdere mogelijke overeenkomsten",
+      "no_match_key": "Geen koppelsleutel",
+      "platform_unknown": "Onbekend platform",
+      "excluded": "Uitgesloten",
+      "out_of_scope": "Buiten bereik"
+    },
+    "datadog_index": {
+      "meets_retention": "Voldoet aan bewaartermijn",
+      "short_retention": "Bewaartermijn te kort",
+      "no_retention": "Geen bewaartermijn",
+      "unset_threshold": "Drempel niet ingesteld"
+    },
+    "datadog_archive": {
+      "working": "Werkt",
+      "working_auth_legacy": "Werkt (oude authenticatie)",
+      "failing": "Mislukt",
+      "unknown": "Onbekend"
+    },
+    "knowbe4_person": {
+      "completed": "Voltooid",
+      "within_onboarding_grace": "Binnen de inwerktermijn",
+      "overdue": "Te laat",
+      "not_enrolled": "Niet aangemeld",
+      "incomplete": "Onvolledig",
+      "no_work_email": "Geen zakelijk e-mailadres",
+      "ambiguous": "Meerdere mogelijke overeenkomsten",
+      "completion_date_unknown": "Voltooiingsdatum onbekend",
+      "unknown_status": "Status onbekend",
+      "not_decided": "Niet bepaald",
+      "excluded": "Uitgesloten"
+    },
+    "onepassword_person": {
+      "active_enrolled": "Aangemeld",
+      "leaver_suspended": "Opgeschort",
+      "leaver_no_account": "Geen account",
+      "leaver_within_grace": "Binnen respijttermijn",
+      "not_started": "Niet gestart",
+      "active_no_vault_account": "Geen kluisaccount",
+      "active_vault_suspended": "Kluis opgeschort",
+      "leaver_active_after_grace": "Actief na respijttermijn",
+      "leaver_grace_not_set": "Respijttermijn niet ingesteld",
+      "leaver_no_end_date": "Geen einddatum",
+      "no_work_email": "Geen zakelijk e-mailadres",
+      "ambiguous": "Meerdere mogelijke overeenkomsten",
+      "vault_state_unknown": "Kluisstatus onbekend",
+      "roster_status_unknown": "Status in de lijst onbekend"
+    },
+    "onepassword_mfa_standing": {
+      "no_disable_event": "Geen uitschakelgebeurtenis",
+      "reenrolled": "Opnieuw geregistreerd",
+      "mfa_disabled": "MFA uitgeschakeld",
+      "timestamp_ambiguous": "Tijdstempels ontbreken",
+      "vault_state_unknown": "Kluisstatus onbekend",
+      "inactive_suspended": "Opgeschort",
+      "sso_enforced": "SSO afgedwongen",
+      "sso_setting_not_set": "SSO-instelling niet ingesteld"
+    },
+    "onepassword_unmatched_standing": {
+      "approved": "Goedgekeurd",
+      "unapproved_active": "Actief zonder goedkeuring",
+      "approval_not_set": "Goedkeuring niet ingesteld",
+      "suspended": "Opgeschort",
+      "vault_state_unknown": "Kluisstatus onbekend",
+      "recorded_only": "Alleen vastgelegd"
+    },
+    "pagerduty_service": {
+      "covered": "Gedekt",
+      "missing_escalation_policy": "Geen escalatiebeleid",
+      "no_schedule": "Geen piketrooster",
+      "no_active_oncall": "Geen medewerker van dienst"
+    },
+    "pagerduty_timing": {
+      "recorded": "Tijden vastgelegd",
+      "open_acknowledged": "Bevestigd",
+      "open_unacknowledged": "Geactiveerd",
+      "missing_lifecycle_timestamps": "Tijdstempels ontbreken",
+      "not_evaluated": "Niet beoordeeld"
+    },
+    "pagerduty_review": {
+      "completed": "Review afgerond",
+      "missing_review": "Review ontbreekt",
+      "review_incomplete": "Review onvolledig",
+      "follow_ups_incomplete": "Vervolgacties onvolledig",
+      "not_major": "Geen review vereist",
+      "not_resolved": "Open incident",
+      "plan_gated": "Reviews niet in dit abonnement",
+      "not_evaluated": "Review niet beoordeeld"
+    },
+    "pagerduty_scope": {
+      "granted": "Verleend",
+      "missing": "Ontbreekt",
+      "plan_gated": "Valt buiten dit abonnement",
+      "unchecked": "Nog niet gecontroleerd"
+    },
+    "ticketing_approval": {
+      "approved": "Goedgekeurd",
+      "retrospectively_approved": "Achteraf goedgekeurd",
+      "self_approved": "Zelf goedgekeurd",
+      "unapproved": "Niet goedgekeurd",
+      "approved_after_implementation": "Goedgekeurd na implementatie",
+      "approved_after_grant": "Goedgekeurd na toekenning",
+      "emergency_approval_pending": "Wacht op goedkeuring achteraf",
+      "approval_record_unavailable": "Goedkeuringsregistratie niet beschikbaar",
+      "unreadable_history": "Geschiedenis onleesbaar",
+      "unreadable_approval": "Goedkeuring onleesbaar",
+      "missing_requester": "Aanvrager ontbreekt",
+      "approver_identity_missing": "Identiteit van goedkeurder ontbreekt",
+      "setting_not_set": "Instelling niet ingesteld"
+    },
+    "snyk_repository": {
+      "monitored_recent": "Gemonitord",
+      "never_scanned": "Nooit gescand",
+      "stale_scan": "Scan verouderd",
+      "not_decided": "Niet bepaald"
+    },
+    "snyk_finding": {
+      "overdue": "Termijn verstreken",
+      "within_deadline": "Binnen de termijn",
+      "deadline_unset": "Geen termijn ingesteld",
+      "accepted": "Geaccepteerd",
+      "false_positive": "Fout-positief",
+      "ignored": "Genegeerd in Snyk"
+    },
+    "hr_person": {
+      "active": "Actief",
+      "not_started": "Niet gestart",
+      "leaver": "Uit dienst",
+      "other": "Andere status"
+    },
+    "directory_person": {
+      "active": "Actief",
+      "left": "Uit dienst",
+      "excluded": "Uitgesloten"
+    },
+    "offboarding_checklist": {
+      "on_time": "Op tijd",
+      "late": "Te laat",
+      "open": "Open",
+      "overdue": "Te laat"
+    },
+    "offboarding": {
+      "on_time": "Op tijd verwijderd",
+      "late": "Te laat verwijderd",
+      "open": "Open",
+      "overdue": "Te laat"
+    },
+    "training": {
+      "complete": "Voltooid",
+      "due": "Te doen",
+      "overdue": "Te laat",
+      "excluded": "Uitgesloten"
+    },
+    "screening": {
+      "completed": "Gescreend",
+      "pending": "Wacht op screening",
+      "unknown": "Screening onbekend",
+      "not_recorded": "Niet vastgelegd"
+    },
+    "trust_center_subprocessors": {
+      "shown": "Zichtbaar",
+      "hidden": "Verborgen"
+    },
+    "public_signal": {
+      "met": "Voldaan",
+      "not_met": "Niet voldaan",
+      "unknown": "Onbekend"
+    }
+  }
+}

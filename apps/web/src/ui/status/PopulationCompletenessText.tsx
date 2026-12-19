@@ -1,3 +1,4 @@
+import { translate as auditText } from "../../i18n/auditEngagements";
 import type { ReactNode } from "react";
 import { formOf, StatusMark } from "./StatusMark";
 
@@ -11,9 +12,9 @@ export type PopulationCompleteness = "complete" | "incomplete" | "unverified";
 type CompletenessForm = { label: string; form: "done" | "attention" | "plain" };
 
 export const POPULATION_COMPLETENESS_FORMS: Record<PopulationCompleteness, CompletenessForm> = {
-  complete: { label: "Complete", form: "done" },
-  incomplete: { label: "Incomplete", form: "attention" },
-  unverified: { label: "Kept by hand", form: "plain" },
+  complete: { get label() { return auditText("states.population.complete"); }, form: "done" },
+  incomplete: { get label() { return auditText("states.population.incomplete"); }, form: "attention" },
+  unverified: { get label() { return auditText("states.population.unverified"); }, form: "plain" },
 };
 
 export function PopulationCompletenessText({ completeness, detail }: {
@@ -27,8 +28,8 @@ export function PopulationCompletenessText({ completeness, detail }: {
 export type SampleEvidence = "held" | "outstanding";
 
 const SAMPLE_EVIDENCE_FORMS: Record<SampleEvidence, { label: string; form: "done" | "progress" }> = {
-  held: { label: "Evidence held", form: "done" },
-  outstanding: { label: "Evidence outstanding", form: "progress" },
+  held: { get label() { return auditText("states.sample.held"); }, form: "done" },
+  outstanding: { get label() { return auditText("states.sample.outstanding"); }, form: "progress" },
 };
 
 /** Whether the product holds the evidence for a sampled row: the same words on both sides. */
