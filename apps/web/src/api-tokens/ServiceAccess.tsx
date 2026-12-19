@@ -1,12 +1,13 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActionToast } from "../ui/feedback";
-import { formatCount } from "../ui/format";
 import { FormSection } from "../ui/forms/FormSection";
 import { Identifier } from "../ui/Identifier";
 import { InlineFacts, ListRow, Rows } from "../ui/layout";
+import { TabCount } from "../ui/layout/TabCount";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -17,6 +18,9 @@ import { apiTokenScopes, type ApiTokenRow, type GrantTarget } from "./transport"
 import { isFailure, type ApiTokenFailure } from "./useApiTokens";
 
 type Target = GrantTarget & { title: string; context?: string };
+
+/** From this many controls, requests and rules, the panel offers a search over them. */
+const SEARCH_FROM = 10;
 
 /**
  * A token's access in a read-only side panel: its scopes and every control, request and rule it reaches. For a
@@ -37,20 +41,20 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
   const toast = useActionToast();
   const [target, setTarget] = useState<Target | null>(null);
   const [error, setError] = useState<string>();
-  const counted = (key: "targetRequests" | "targetControls" | "targetRules", count: number) =>
-    t(key, { count, total: formatCount(count) });
+  const [query, setQuery] = useState("");
   const service = Boolean(token.serviceAccountId);
   // Only a service account's grants are removed one by one; a plain token is revoked whole from its row.
   const canRemove = service && token.state !== "revoked";
-  const groups: { label: string; count: string; targets: Target[] }[] = [
-    { label: t("evidenceRequests"), count: counted("targetRequests", token.evidenceRequests.length),
-      targets: token.evidenceRequests.map(({ id, prompt, controlTitle }) =>
-        ({ kind: "request", id, title: prompt, context: controlTitle })) },
-    { label: t("controls"), count: counted("targetControls", token.controls.length),
-      targets: token.controls.map(({ id, title }) => ({ kind: "control", id, title })) },
-    { label: t("customRules"), count: counted("targetRules", token.customRules.length),
-      targets: token.customRules.map(({ id, title }) => ({ kind: "rule", id, title })) },
+  const allGroups: { label: string; targets: Target[] }[] = [
+    { label: t("evidenceRequests"), targets: token.evidenceRequests.map(({ id, prompt, controlTitle }) =>
+      ({ kind: "request", id, title: prompt, context: controlTitle })) },
+    { label: t("controls"), targets: token.controls.map(({ id, title }) => ({ kind: "control", id, title })) },
+    { label: t("customRules"), targets: token.customRules.map(({ id, title }) => ({ kind: "rule", id, title })) },
   ];
+  const targetCount = allGroups.reduce((sum, group) => sum + group.targets.length, 0);
+  const needle = query.trim().toLowerCase();
+  const groups = needle ? allGroups.map((group) => ({ ...group, targets: group.targets.filter((item) =>
+    [item.title, item.context].some((text) => text?.toLowerCase().includes(needle))) })) : allGroups;
 
   async function revoke({ kind, id }: Target) {
     if (!token.serviceAccountId) return;
@@ -64,7 +68,8 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
 
   return (
     <InfoDrawer isOpen title={token.name} subtitle={service ? t("serviceAccount") : undefined} onClose={onClose} isBusy={busy}>
-      <FormSection isDescriptionShown title={t("access")}
+      {/* A plain token's drawer is about its access already: its scopes stand as one untitled line. */}
+      <FormSection isDescriptionShown title={service ? t("access") : undefined}
         description={service && (token.evidenceRequests.length || token.controls.length) ? t("persistentGrant") : undefined}>
         {token.responsible && token.responsible.id !== token.createdBy.id && (
           <Person person={token.createdBy} secondary={t("serviceCreator")} />
@@ -94,8 +99,13 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
           onAuthFailure={onAccessChange}
         />
       </FormSection>}
-      {groups.map(({ label, count, targets }) => targets.length > 0 && (
-        <FormSection key={label} isDescriptionShown title={label} description={count}>
+      {targetCount > SEARCH_FROM && (
+        <TextInput label={t("searchAccess")} isLabelHidden placeholder={t("searchAccess")} type="search"
+          startIcon="search" hasClear value={query} onChange={setQuery} />
+      )}
+      {needle && groups.every(({ targets }) => !targets.length) && <Text as="p" color="secondary">{t("noAccessMatches")}</Text>}
+      {groups.map(({ label, targets }) => targets.length > 0 && (
+        <FormSection key={label} title={label} actions={<TabCount value={targets.length} />}>
           <Rows aria-label={label}>
             {targets.map((item) => (
               // A grant that can be removed carries its ID; a plain token's list is one line per target.
@@ -108,7 +118,7 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
           </Rows>
         </FormSection>
       ))}
-      {groups.every(({ targets }) => !targets.length) && (
+      {targetCount === 0 && (
         <FormSection isDescriptionShown title={t("objectGrants")} description={t("noGrants")} />
       )}
       <OverlayPresence value={target}>

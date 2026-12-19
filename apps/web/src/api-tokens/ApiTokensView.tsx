@@ -8,7 +8,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
@@ -29,7 +29,6 @@ import {
   RowHoverActions,
   SettingRow,
   SettingRows,
-  TextLink,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -100,15 +99,14 @@ function listed(names: string[]) {
 }
 
 /**
- * The scopes with what each reaches. A revoked or expired token names its scopes only; a long list of controls,
- * requests or rules is counted, and the full list opens in the token's panel. `full` names every target, for search.
+ * The scopes with what each reaches. A long list of controls, requests or rules is counted, and the full list opens
+ * in the token's panel, also for a revoked or expired token (what it could reach still matters to an access review).
+ * `full` names every target, for search.
  */
 function scopeLabels(token: ApiTokenRow, full = false) {
-  const quiet = !full && token.state !== "active";
   const counted = !full && hasLongTargets(token);
   return token.scopes.map((scope) => {
     const label = apiTokenScopes[scope].label;
-    if (quiet) return label;
     if (scope === "push_results" && token.customRules.length > 0) {
       const rules = counted && token.customRules.length > LISTED_TARGETS_MAX
         ? translate("targetRules", { count: token.customRules.length, total: formatCount(token.customRules.length) })
@@ -119,33 +117,6 @@ function scopeLabels(token: ApiTokenRow, full = false) {
     const targets = counted ? uploadTargetCounts(token) : uploadTargetNames(token);
     return targets.length > 0 ? translate("scopeTargets", { label, targets: listed(targets) }) : label;
   }).join(", ");
-}
-
-/** The counted targets as a link in the facts text's size: Trans passes the count in as its children. */
-function CountLink({ onOpen, children }: { onOpen: () => void; children?: ReactNode }) {
-  return <TextLink onClick={onOpen} type="inherit">{children}</TextLink>;
-}
-
-/**
- * The scopes fact of a row. Where the row counts a long list ("Upload evidence to 93 controls"), the count is a link
- * in the same text that opens the token's panel with the full list, so the row grows no line for it.
- */
-function ScopeFact({ token, onInspect }: { token: ApiTokenRow; onInspect: (token: ApiTokenRow) => void }) {
-  if (token.serviceAccountId || token.state !== "active" || !hasLongTargets(token)) return <>{scopeLabels(token)}</>;
-  const link = <CountLink onOpen={() => onInspect(token)} />;
-  const parts = token.scopes.map((scope) => {
-    const label = apiTokenScopes[scope].label;
-    if (scope === "push_results" && token.customRules.length > LISTED_TARGETS_MAX) {
-      const rules = translate("targetRules", { count: token.customRules.length, total: formatCount(token.customRules.length) });
-      return <Trans key={scope} ns="activity-tokens" i18nKey="scopeRulesLink" values={{ label, rules }} components={{ count: link }} />;
-    }
-    if (scope === "upload_evidence" && token.controls.length + token.evidenceRequests.length > LISTED_TARGETS_MAX) {
-      const targets = listed(uploadTargetCounts(token));
-      return <Trans key={scope} ns="activity-tokens" i18nKey="scopeTargetsLink" values={{ label, targets }} components={{ count: link }} />;
-    }
-    return <Fragment key={scope}>{scopeLabels({ ...token, scopes: [scope] })}</Fragment>;
-  });
-  return <>{parts.map((part, index) => <Fragment key={index}>{index > 0 && ", "}{part}</Fragment>)}</>;
 }
 
 /** A token never used: an active one may still be, a revoked or expired one never will be. */
@@ -200,7 +171,7 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
         items={[
           token.serviceAccountId && translate("serviceAccount"),
           <MachineText key="hint" type="supporting" color="secondary">{token.hint}…</MachineText>,
-          <ScopeFact key="scopes" token={token} onInspect={onInspect} />,
+          scopeLabels(token),
           <>
             <Trans ns="activity-tokens" i18nKey={token.serviceAccountId ? "firstCreated" : "createdBy"} components={{
               date: <DateText value={token.createdAt} withTime={Boolean(token.serviceAccountId)} />,
@@ -219,8 +190,10 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
         ]}
       />
       {stacked && <TokenState token={token} />}
-      {token.serviceAccountId && token.state !== "revoked" && (
+      {token.serviceAccountId && token.state !== "revoked" ? (
         <ActionLink isFlush label={translate("manageAccess")} onClick={() => onInspect(token)} />
+      ) : hasLongTargets(token) && (
+        <ActionLink isFlush label={translate("showAccess")} onClick={() => onInspect(token)} />
       )}
     </ItemLines>
   );
