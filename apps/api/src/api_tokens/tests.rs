@@ -660,6 +660,33 @@ async fn a_token_over_its_rate_limit_is_refused_with_429_until_its_minute_ends()
     let mut deployment = state(&pool, false);
     deployment.access.multi_workspace = true;
     deployment.access.workspace_requests_per_minute = 1;
+    let token_limited =
+        crate::app(deployment.clone(), Path::new("unused")).layer(Extension(Settings {
+            requests_per_minute: 1,
+            ..Settings::default()
+        }));
+    // The single-mode request above already used this token's slot. Neither that
+    // request nor a rejection at the token limit may create workspace counters.
+    let rejected = send(
+        &token_limited,
+        Method::GET,
+        STATUS,
+        Credentials::Token(&value),
+        None,
+    )
+    .await;
+    assert_eq!(rejected.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(rejected.error(), "rate_limited");
+    assert!(
+        sqlx::query_scalar::<_, bool>(
+            "SELECT NOT EXISTS(SELECT FROM workspace_request_windows WHERE workspace_id=$1)
+            AND NOT EXISTS(SELECT FROM workspace_daily_usage WHERE workspace_id=$1)"
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    );
     let shared = crate::app(deployment, Path::new("unused"));
     let (first, second) = tokio::join!(
         send(

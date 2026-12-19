@@ -17,7 +17,6 @@ define_openapi! {
         platform::signup::policy,
         platform::signup::submit,
         platform::signup::confirm,
-        platform::usage::read,
         platform::usage::set_budget,
         platform::list,
         platform::create,

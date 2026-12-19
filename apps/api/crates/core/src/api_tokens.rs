@@ -766,9 +766,9 @@ impl Budget {
         headers.insert("ratelimit-reset", HeaderValue::from(self.reset));
     }
 
-    // Report the tighter constraint. If both are exhausted, wait for both to reset.
+    // Report the tighter constraint, using the longer reset to break ties.
     fn tighter(self, other: Self) -> Self {
-        let priority = |b: Self| (b.remaining.max(-1), std::cmp::Reverse(b.reset));
+        let priority = |b: Self| (b.remaining, std::cmp::Reverse(b.reset));
         if priority(self) <= priority(other) {
             self
         } else {
@@ -927,6 +927,10 @@ pub(crate) async fn admit(
         event(&mut connection, &token, "service_token_limited")
             .await
             .map_err(token_unavailable)?;
+    }
+    // A token that has exhausted its own allowance cannot spend another token's slot.
+    if !within_limit {
+        return Err(token_rate_limited(counted.retry_after));
     }
     let effective = if state.access.multi_workspace {
         token_budget.tighter(

@@ -12,6 +12,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .merge(open_compliance_identity::routes())
         .merge(if access.multi_workspace {
             open_compliance_identity::platform_routes()
+                .merge(open_compliance_views::platform_routes())
         } else {
             ApiRoutes::new()
         })

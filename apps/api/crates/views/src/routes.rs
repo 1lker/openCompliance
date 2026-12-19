@@ -17,6 +17,16 @@ use crate::{
     test_selection_routes, test_settings, test_settings_routes, workspace_activity,
 };
 
+pub fn platform_routes() -> ApiRoutes {
+    ApiRoutes::new().route(
+        "/platform/v1/workspaces/{id}/usage",
+        route_guard::get(
+            route_guard::Requirement::Platform("usage"),
+            crate::workspace_usage::read,
+        ),
+    )
+}
+
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .merge(check_routes::routes())
