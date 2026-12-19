@@ -131,6 +131,10 @@ impl FakeGitLab {
         fake
     }
 
+    pub fn accept_only(&self, token: &str) {
+        self.inner.lock().unwrap().expected_token = token.to_owned();
+    }
+
     pub fn set_token_self(
         &self,
         id: i64,
