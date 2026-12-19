@@ -3292,6 +3292,10 @@ th[aria-sort] .oc-register-sort > button {
   min-block-size: var(--spacing-5);
   max-inline-size: 100%;
 }
+/* Match the end-aligned Checked heading on registers with relative dates. */
+.oc-compact-date:has(.oc-relative-time) {
+  justify-content: flex-end;
+}
 .oc-compact-date > :is(a, button) {
   min-block-size: 0;
 }
