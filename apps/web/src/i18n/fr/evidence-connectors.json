@@ -4172,7 +4172,6 @@
       "laterCollectionsCheckThisAdministratorAgainTheDecision": "Les prochaines collectes vérifieront à nouveau cet administrateur. La décision est conservée et enregistrée dans le journal d’activité.",
       "laterCollectionsCheckThisAdministratorS2Step": "Les prochaines collectes vérifieront la validation en deux étapes de cet administrateur.",
       "moreGoogleWorkspaceActions": "Autres actions Google Workspace",
-      "newAdmin": "Nouvel administrateur",
       "rolesChanged": "Rôles modifiés",
       "returnedAdmin": "De nouveau administrateur",
       "foundAtUpgrade": "Détecté à la mise à niveau",
@@ -5241,7 +5240,6 @@
     },
     "okta": {
       "evaluated": "Évalués",
-      "requiredBy": "{{rule}} exige deux facteurs",
       "aRunNeverPassesWhileADifferenceIs": "Une exécution ne peut réussir tant qu’un écart subsiste. Pour chaque écart, ajoutez le compte à la liste, excluez-le ou retirez-le. Ces décisions s’appliquent dès la prochaine exécution.",
       "accessCertificationsAdministrator": "Administrateur des certifications d’accès",
       "accessRequestsAdministrator": "Administrateur des demandes d’accès",

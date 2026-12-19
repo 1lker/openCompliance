@@ -639,7 +639,6 @@
     "status": "Durum",
     "startDate": "Başlangıç tarihi",
     "endDate": "Bitiş tarihi",
-    "complete": "Eksiksiz",
     "missingFields": "Eksik alanlar",
     "providerRoster": "{{provider}} kişi listesi",
     "role": "Rol",

@@ -4172,7 +4172,6 @@
       "laterCollectionsCheckThisAdministratorAgainTheDecision": "Le raccolte successive verificheranno di nuovo questo amministratore. La decisione viene conservata e registrata nel Registro attività.",
       "laterCollectionsCheckThisAdministratorS2Step": "Le raccolte successive controlleranno la verifica in due passaggi di questo amministratore.",
       "moreGoogleWorkspaceActions": "Altre azioni di Google Workspace",
-      "newAdmin": "Nuovo amministratore",
       "rolesChanged": "Ruoli modificati",
       "returnedAdmin": "Di nuovo amministratore",
       "foundAtUpgrade": "Rilevato all’aggiornamento",
@@ -5241,7 +5240,6 @@
     },
     "okta": {
       "evaluated": "Valutati",
-      "requiredBy": "{{rule}} richiede due fattori",
       "aRunNeverPassesWhileADifferenceIs": "Un’esecuzione non può avere esito positivo finché restano differenze aperte. Per ogni differenza, aggiungere l’account all’elenco, escluderlo o rimuoverlo. Le decisioni si applicano dalla prossima esecuzione.",
       "accessCertificationsAdministrator": "Amministratore certificazioni di accesso",
       "accessRequestsAdministrator": "Amministratore richieste di accesso",

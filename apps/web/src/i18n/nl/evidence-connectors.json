@@ -4095,7 +4095,6 @@
       "laterCollectionsCheckThisAdministratorAgainTheDecision": "Bij volgende verzamelingen wordt deze beheerder opnieuw gecontroleerd. De beslissing blijft bewaard en komt in het activiteitenlogboek.",
       "laterCollectionsCheckThisAdministratorS2Step": "Bij volgende verzamelingen wordt verificatie in 2 stappen voor deze beheerder gecontroleerd.",
       "moreGoogleWorkspaceActions": "Meer acties voor Google Workspace",
-      "newAdmin": "Nieuwe beheerder",
       "rolesChanged": "Rollen gewijzigd",
       "returnedAdmin": "Opnieuw beheerder",
       "foundAtUpgrade": "Bij upgrade gevonden",
@@ -5152,7 +5151,6 @@
     },
     "okta": {
       "evaluated": "Beoordeeld",
-      "requiredBy": "{{rule}} vereist twee factoren",
       "aRunNeverPassesWhileADifferenceIs": "Een uitvoering slaagt pas als alle verschillen zijn opgelost. Voeg elke afwijkende beheerder toe aan de lijst, sluit deze uit of haal deze van de lijst. Besluiten gelden vanaf de volgende uitvoering.",
       "accessCertificationsAdministrator": "Beheerder van toegangscertificeringen",
       "accessRequestsAdministrator": "Beheerder van toegangsverzoeken",

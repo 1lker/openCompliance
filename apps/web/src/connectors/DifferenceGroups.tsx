@@ -4,12 +4,12 @@ import { useId, type ReactNode } from "react";
 import { RowSection, RowSections } from "../ui/layout";
 
 /** Name each table with both the collection and the visible group label, including any status detail. */
-export function DifferenceGroups<Row>({ name, rows, groupKey, label, help, children }: {
+export function DifferenceGroups<Row>({ name, rows, groupKey, label, explanation, children }: {
   name: string;
   rows: readonly Row[];
   groupKey: (row: Row) => string;
   label: (row: Row) => ReactNode;
-  help?: (row: Row) => ReactNode;
+  explanation?: (row: Row) => ReactNode;
   children: (group: Row[], labelledBy: string) => ReactNode;
 }) {
   const id = useId();
@@ -27,8 +27,9 @@ export function DifferenceGroups<Row>({ name, rows, groupKey, label, help, child
         {Array.from(groups, ([key, group], index) => {
           const labelId = `${id}-${index}`;
           return (
-            <RowSection key={key} count={group.length} help={help?.(group[0])}
+            <RowSection key={key} count={group.length}
               label={<Text as="span" id={labelId} weight="medium">{label(group[0])}</Text>}>
+              {explanation?.(group[0])}
               {children(group, `${id} ${labelId}`)}
             </RowSection>
           );

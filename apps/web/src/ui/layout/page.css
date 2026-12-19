@@ -1968,18 +1968,18 @@ button.oc-list-row-trigger {
   block-size: var(--spacing-5);
 }
 
-.oc-register-table[data-oc-kind="log"] tbody tr > td:has(.oc-roster-identity .oc-row-hover-actions) {
+.oc-register-table[data-oc-kind="log"] tbody tr > td:has(.oc-roster-identity .oc-roster-end > button:not([aria-haspopup])) {
   padding-block: var(--spacing-2);
 }
 
 @media (width < 40rem), (pointer: coarse) {
-  .oc-roster-end .oc-row-hover-actions button {
+  .oc-roster-end > button:not([aria-haspopup]) {
     position: relative;
     min-block-size: var(--spacing-8);
     overflow: visible;
   }
 
-  .oc-roster-end .oc-row-hover-actions button::after {
+  .oc-roster-end > button:not([aria-haspopup])::after {
     content: "";
     position: absolute;
     inset-inline: 0;

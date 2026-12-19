@@ -4095,7 +4095,6 @@
       "laterCollectionsCheckThisAdministratorAgainTheDecision": "Sonraki veri toplamalarında bu yönetici yeniden kontrol edilir. Karar saklanır ve etkinlik kaydına işlenir.",
       "laterCollectionsCheckThisAdministratorS2Step": "Sonraki veri toplamalarında bu yöneticinin iki adımlı doğrulaması kontrol edilir.",
       "moreGoogleWorkspaceActions": "Diğer Google Workspace işlemleri",
-      "newAdmin": "Yeni yönetici",
       "rolesChanged": "Roller değişti",
       "returnedAdmin": "Yeniden yönetici oldu",
       "foundAtUpgrade": "Yükseltmede bulundu",
@@ -5152,7 +5151,6 @@
     },
     "okta": {
       "evaluated": "Değerlendirilenler",
-      "requiredBy": "{{rule}} iki faktör gerektiriyor",
       "aRunNeverPassesWhileADifferenceIs": "Açık fark varken çalıştırma başarılı sayılmaz. Her fark için listeye ekleme, kapsam dışı bırakma veya kaldırma kararı verin. Kararlar sonraki çalıştırmada geçerlidir.",
       "accessCertificationsAdministrator": "Erişim sertifikaları yöneticisi",
       "accessRequestsAdministrator": "Erişim talepleri yöneticisi",

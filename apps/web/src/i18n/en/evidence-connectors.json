@@ -4096,7 +4096,6 @@
       "laterCollectionsCheckThisAdministratorAgainTheDecision": "Later collections check this administrator again. The decision is kept and recorded in Activity log.",
       "laterCollectionsCheckThisAdministratorS2Step": "Later collections check this administrator's 2-Step Verification.",
       "moreGoogleWorkspaceActions": "More Google Workspace actions",
-      "newAdmin": "New administrator",
       "rolesChanged": "Roles changed",
       "returnedAdmin": "Administrator returned",
       "foundAtUpgrade": "Found at upgrade",
@@ -5152,7 +5151,6 @@
     },
     "okta": {
       "evaluated": "Evaluated",
-      "requiredBy": "Two factors required by {{rule}}",
       "aRunNeverPassesWhileADifferenceIs": "A run never passes while a difference is open. Add each one to the roster, exclude it or remove it; decisions apply from the next run.",
       "accessCertificationsAdministrator": "Access certifications administrator",
       "accessRequestsAdministrator": "Access requests administrator",

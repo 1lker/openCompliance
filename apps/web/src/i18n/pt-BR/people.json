@@ -655,7 +655,6 @@
     "status": "Status",
     "startDate": "Data de início",
     "endDate": "Data de término",
-    "complete": "Completos",
     "missingFields": "Campos ausentes",
     "providerRoster": "Lista de pessoas de {{provider}}",
     "role": "Função",

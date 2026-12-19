@@ -639,7 +639,6 @@
     "status": "Status",
     "startDate": "Begindatum",
     "endDate": "Einddatum",
-    "complete": "Volledig",
     "missingFields": "Ontbrekende velden",
     "providerRoster": "Personeelslijst van {{provider}}",
     "role": "Rol",

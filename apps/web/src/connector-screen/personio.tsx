@@ -3,7 +3,6 @@ import { translate } from "../i18n/workspaceAdmin";
 import { useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import type { components } from "../generated/schema";
-import { Identifier } from "../ui/Identifier";
 import { InlineRow, MachineText, RegisterTable } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { ConnectorScreenDefinition } from "./definition";
@@ -24,24 +23,19 @@ const ORDER: Record<Person["standing"], number> = { missing_email: 0, status_unk
 function PeopleTable({ people }: { people: readonly Person[] }) {
   const { t } = useTranslation("workspace-admin");
   const standing = (person: Person) => <LifecycleText kind="personio_roster" state={person.standing} />;
-  const status = (person: Person) => person.standing === "missing_email"
-    ? <LifecycleText kind="hr_person" state="active" />
-    : <Quiet>{person.status?.trim() || t("connections.notReported")}</Quiet>;
-  const identity = (person: Person) => person.email?.trim()
-    ? <NamedCell name={person.email} id={person.personId} />
-    : <InlineRow>{t("connections.personioPerson")} <Identifier value={person.personId} label={t("connections.personioPerson")} /></InlineRow>;
+  const status = (person: Person) => (person.status ? <MachineText>{person.status}</MachineText> : <Quiet>{t("connections.notReported")}</Quiet>);
   const columns: TableColumn<Person>[] = [
     {
       key: "personId", header: t("connections.personioPerson"), width: proportional(1.6, { minWidth: 0 }),
-      renderCell: identity,
+      renderCell: (person) => <NamedCell name={personName(person)} id={person.personId} />,
     },
     { key: "status", header: t("connections.personioStatus"), width: proportional(0.9, { minWidth: 0 }), renderCell: status },
   ];
   const narrowColumns: TableColumn<Person>[] = [{
     key: "personId", header: t("connections.personioPerson"), width: proportional(1),
     renderCell: (person) => (
-      <InlineRow justify="between" wrap="nowrap" fill="start">
-        {identity(person)}
+      <InlineRow justify="between" fill="start" wrap="nowrap">
+        <NamedCell name={personName(person)} id={person.personId} />
         {status(person)}
       </InlineRow>
     ),
@@ -80,6 +74,7 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
             label={t("connections.personioLatest")}
             figures={[
               { label: t("connections.personioComplete"), value: assessment.complete, of: assessment.inScope, bar: true, always: true },
+              { label: t("connections.personioMissingEmail"), value: assessment.missingEmail },
               { label: t("connections.personioUndecided"), value: assessment.undecided },
               { label: t("connections.personioInactive"), value: assessment.inactive },
             ]}

@@ -12,7 +12,7 @@ export function RosterIdentity({ name, end, children }: {
 }) {
   return (
     <div className="oc-roster-identity">
-      <InlineRow wrap="nowrap" fill="start">
+      <InlineRow wrap="nowrap" fill={end ? "start" : undefined}>
         <Text weight="medium"><BreakAtSeparators value={name} /></Text>
         {end && <div className="oc-roster-end">{end}</div>}
       </InlineRow>

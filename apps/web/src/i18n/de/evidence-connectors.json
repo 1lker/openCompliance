@@ -4095,7 +4095,6 @@
       "laterCollectionsCheckThisAdministratorAgainTheDecision": "Spätere Erfassungen prüfen diesen Administrator erneut. Die Entscheidung wird gespeichert und im Aktivitätsprotokoll erfasst.",
       "laterCollectionsCheckThisAdministratorS2Step": "Spätere Erfassungen prüfen die Bestätigung in zwei Schritten für diesen Administrator.",
       "moreGoogleWorkspaceActions": "Weitere Aktionen für Google Workspace",
-      "newAdmin": "Neuer Administrator",
       "rolesChanged": "Rollen geändert",
       "returnedAdmin": "Erneut Administrator",
       "foundAtUpgrade": "Beim Upgrade erkannt",
@@ -5152,7 +5151,6 @@
     },
     "okta": {
       "evaluated": "Ausgewertet",
-      "requiredBy": "{{rule}} erfordert zwei Faktoren",
       "aRunNeverPassesWhileADifferenceIs": "Solange eine Abweichung offen ist, kann ein Lauf nicht bestanden werden. Nehmen Sie das jeweilige Konto in die Liste auf, schließen Sie es aus oder entfernen Sie es. Entscheidungen gelten ab dem nächsten Lauf.",
       "accessCertificationsAdministrator": "Administrator für Zugriffszertifizierungen",
       "accessRequestsAdministrator": "Administrator für Zugriffsanfragen",

@@ -8,10 +8,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { RosterIdentity } from "../ui/layout/RosterIdentity";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { DescriptionTip } from "../ui/DescriptionTip";
 import { truncateMiddle } from "../ui/truncate";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, EmptyState, InlineFacts, Region, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
+import { Actions, ContentStack, EmptyState, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import GoogleAccountName from "./GoogleAccountName";
@@ -48,48 +47,80 @@ function Differences({
 }) {
   const { t } = useTranslation("evidence-connectors");
   const label = (row: GoogleRosterDifferenceView) => {
-    if (row.kind !== "new") return DIFFERENCE_LABELS[row.kind];
+    const kind = DIFFERENCE_LABELS[row.kind];
+    if (row.kind !== "new") return kind;
     switch (row.cause) {
-      case "roles_changed": return t("providers.googleWorkspace.rolesChanged");
-      case "returned": return t("providers.googleWorkspace.returnedAdmin");
-      case "found_at_upgrade": return t("providers.googleWorkspace.foundAtUpgrade");
-      default: return t("providers.googleWorkspace.newAdmin");
+      case "roles_changed": return <>{kind} · {t("providers.googleWorkspace.rolesChanged")}</>;
+      case "returned": return <>{kind} · {t("providers.googleWorkspace.returnedAdmin")}</>;
+      case "found_at_upgrade": return <>{kind} · {t("providers.googleWorkspace.foundAtUpgrade")}</>;
+      default: return kind;
     }
   };
-  const columns: TableColumn<GoogleRosterDifferenceView>[] = [{
+  const reviewButton = (difference: GoogleRosterDifferenceView) => (
+    <Button
+      label={t("providers.googleWorkspace.review")}
+      variant="secondary"
+      isDisabled={busy}
+      onClick={() => onReview(difference)}
+    />
+  );
+  const account = (row: GoogleRosterDifferenceView, narrow = false) => (
+    <RosterIdentity
+      name={row.name ?? row.email ?? t("providers.common.id2", { v0: truncateMiddle(row.userId) })}
+      end={narrow && reviewButton(row)}
+    >
+      <InlineFacts items={[
+        row.name !== null && row.email && <BreakAtSeparators value={row.email} />,
+        row.administrator && administratorRoles(row.administrator),
+      ]} />
+      {row.exclusion && <ReopenedExclusion difference={row} exclusion={row.exclusion} />}
+    </RosterIdentity>
+  );
+  const identity: TableColumn<GoogleRosterDifferenceView> = {
     key: "userId",
     header: t("providers.common.administrator"),
     width: proportional(1, { minWidth: 0 }),
-    renderCell: (row) => (
-      <RosterIdentity
-        name={row.name ?? row.email ?? t("providers.common.id2", { v0: truncateMiddle(row.userId) })}
-        end={(
-          <RowHoverActions>
-            <Button label={t("providers.googleWorkspace.review")} variant="ghost"
-              isDisabled={busy} onClick={() => onReview(row)} />
-          </RowHoverActions>
-        )}
-      >
-        <InlineFacts items={[
-          row.name && row.email && <BreakAtSeparators value={row.email} />,
-          row.administrator && administratorRoles(row.administrator),
-        ]} />
-        {row.exclusion && <ReopenedExclusion difference={row} exclusion={row.exclusion} />}
-      </RosterIdentity>
-    ),
-  }];
+    renderCell: (row) => account(row),
+  };
+  const narrowColumns: TableColumn<GoogleRosterDifferenceView>[] = [
+    { ...identity, renderCell: (row) => account(row, true) },
+  ];
+  const columns: TableColumn<GoogleRosterDifferenceView>[] = [
+    identity,
+    // The button sits beside the difference it reviews, not under it.
+    {
+      key: "review",
+      header: <VisuallyHidden>{t("providers.common.actions")}</VisuallyHidden>,
+      width: pixel(120),
+      align: "end",
+      renderCell: reviewButton,
+    },
+  ];
   return (
-    <DifferenceGroups
-      name={t("providers.common.differences")}
-      rows={differences}
-      groupKey={(row) => row.kind === "new" ? row.cause ?? "became_administrator" : row.kind}
-      label={label}
-      help={(row) => <DescriptionTip title={label(row)} description={differenceDescription(row)} />}
+    <Region
+      level={3}
+      title={t("providers.common.differences")}
+      meta={t("providers.common.open", { v0: differences.length })}
+      description={t("providers.googleWorkspace.coverageStaysPartialUntilEveryDifferenceIsAccepted")}
     >
-      {(group, labelledBy) => (
-        <RegisterTable kind="log" isOneColumnList aria-labelledby={labelledBy} data={group} idKey="userId" columns={columns} />
-      )}
-    </DifferenceGroups>
+      <DifferenceGroups name={t("providers.common.differences")}
+        rows={differences}
+        groupKey={(row) => row.kind === "new" ? row.cause ?? "became_administrator" : row.kind}
+        label={label}
+        explanation={(row) => <Text as="p" color="secondary">{differenceDescription(row)}</Text>}
+      >
+        {(group, labelledBy) => (
+          <RegisterTable
+            kind="log"
+            aria-labelledby={labelledBy}
+            data={group}
+            idKey="userId"
+            columns={columns}
+            narrowColumns={narrowColumns}
+          />
+        )}
+      </DifferenceGroups>
+    </Region>
   );
 }
 
@@ -212,10 +243,7 @@ export default function GoogleRosterSection({
       title={t("providers.common.administratorRoster")}
       // What a collection reads waits behind the title's (i); when the roster was read sits short beside the title: the
       // band holds a title, not a paragraph (Linear).
-      description={[
-        t("providers.googleWorkspace.eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles"),
-        roster.differences.length > 0 && t("providers.googleWorkspace.coverageStaysPartialUntilEveryDifferenceIsAccepted"),
-      ].filter(Boolean).join(" ")}
+      description={t("providers.googleWorkspace.eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles")}
       meta={empty ? undefined : roster.discoveredAt
         ? <>{t("providers.googleWorkspace.lastReadOn")} <DateText value={roster.discoveredAt} withTime /></>
         : t("providers.googleWorkspace.roleAssignmentsHaveNotBeenReadInFull")}
