@@ -59794,6 +59794,131 @@
         "x-required-capability": "platform_key"
       }
     },
+    "/api/platform/v1/workspaces/{id}/exports": {
+      "post": {
+        "tags": [
+          "workspace_export_jobs"
+        ],
+        "operationId": "startPlatformWorkspaceExport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "New or outstanding job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceExportJob"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace not found; or unavailable in this deployment or unknown target"
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/workspaces/{id}/exports/{job_id}": {
+      "get": {
+        "tags": [
+          "workspace_export_jobs"
+        ],
+        "operationId": "platformWorkspaceExportStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceExportJob"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found; or unavailable in this deployment or unknown target"
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
     "/api/platform/v1/workspaces/{id}/resume": {
       "post": {
         "tags": [
@@ -96390,6 +96515,100 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/workspace-exports": {
+      "post": {
+        "tags": [
+          "workspace_export_jobs"
+        ],
+        "operationId": "startWorkspaceExport",
+        "responses": {
+          "200": {
+            "description": "New or outstanding job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceExportJob"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/workspace-exports/{job_id}": {
+      "get": {
+        "tags": [
+          "workspace_export_jobs"
+        ],
+        "operationId": "workspaceExportStatus",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceExportJob"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/workspace/activity": {
@@ -211986,6 +212205,21 @@
           }
         },
         "additionalProperties": false
+      },
+      "WorkspaceExportJob": {
+        "type": "object",
+        "required": [
+          "jobId",
+          "state"
+        ],
+        "properties": {
+          "jobId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
       },
       "WorkspaceIdentity": {
         "type": "object",

@@ -1,4 +1,4 @@
-//! Snapshot boundary at migration 0569. Every identifier is explicit.
+//! Snapshot boundary at migration 0570. Every identifier is explicit.
 //! A schema change requires review even when the whole table is excluded.
 use super::{Class::*, Field::*, Owner::*, Reason::*, Table};
 
@@ -33,7 +33,8 @@ pub(super) const TABLES: &[Table] = &[
             disclosure_confirmed_by_member_id, disclosure_document_classification, change_record_id,
             trust_center_previous_document_version, risk_lifecycle_event_id, ai_assistant_tool,
             record_comment_id, trust_center_access_request_id, sync_record, access_review_id,
-            service_grant, privacy_assessment_kind, signing_request_id, policy_recipient_id],
+            service_grant, privacy_assessment_kind, signing_request_id, export_job_id,
+            export_initiator, policy_recipient_id],
         Never(SignIn) => [api_token_id, api_token_refusal, sign_in_throttle_source],
         Export(Project) => [test_setting_before, test_setting_after, trust_center_changed_fields,
             custom_role_change, audit_phase_change, embedded_origin, member_name_change,
@@ -1713,7 +1714,8 @@ pub(super) const TABLES: &[Table] = &[
         Export(Project) => [receipt],
     ),
     table!(platform_calls, InstallationLevel,
-        InstallationLevel => [id, occurred_at, operation, authorized, target, status],
+        InstallationLevel => [id, occurred_at, operation, authorized, target, status,
+            export_job_id, export_request_id],
     ),
     table!(platform_deleted_workspaces, InstallationLevel,
         InstallationLevel => [id, deleted_at, deleting_transaction],
@@ -2602,6 +2604,10 @@ pub(super) const TABLES: &[Table] = &[
     table!(workspace_daily_usage, Never(Operational),
         Never(Operational) => [workspace_id, day, api_requests, active_members,
             connected_connectors, stored_evidence_bytes],
+    ),
+    table!(workspace_export_jobs, Never(Operational),
+        Never(Operational) => [id, workspace_id, queued_at, requested_by_member_id,
+            platform_call_id, state, lease_id, lease_expires_at, failure_code],
     ),
     table!(workspace_lifecycle, Export(Workspace),
         Export(Portable) => [workspace_id, requests_per_minute],

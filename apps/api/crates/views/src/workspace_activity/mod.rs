@@ -1211,6 +1211,7 @@ pub async fn list(
     let Query(query) = query.map_err(|_| errors::invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let filters = ParsedActivityFilters::parse(RawActivityFilterParams {
+        multi_workspace: state.access.multi_workspace,
         actor: query.actor.as_deref(),
         record_type: query.record_type.as_deref(),
         record_id: query.record_id.as_deref(),
@@ -1265,6 +1266,7 @@ pub async fn export(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| errors::invalid())?;
     let filters = ParsedActivityFilters::parse(RawActivityFilterParams {
+        multi_workspace: state.access.multi_workspace,
         actor: query.actor.as_deref(),
         record_type: query.record_type.as_deref(),
         record_id: query.record_id.as_deref(),

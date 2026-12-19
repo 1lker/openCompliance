@@ -151,6 +151,7 @@
     "platform_workspace_resumed": "ワークスペースを再開",
     "platform_workspace_deleted": "ワークスペースを削除",
     "platform_service_account_created": "最初のサービスアカウントを作成",
+    "workspace_export_queued": "ワークスペース復旧用のエクスポートをキューに追加しました",
     "platform_request_refused": "プラットフォームのリクエストを拒否",
     "service_token_rotated": "サービスアカウントのトークンをローテーション",
     "service_token_limited": "サービスアカウントがレート制限に到達",

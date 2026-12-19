@@ -350,7 +350,7 @@ export type ConfirmDialogProps = {
   onClose: () => void;
   title: string;
   /** Consequence sentence(s) describing what changes and what stays. */
-  description: string;
+  description: ReactNode;
   actionLabel: string;
   actionVariant?: "primary" | "destructive";
   cancelLabel?: string;

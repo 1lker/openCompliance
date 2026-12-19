@@ -151,6 +151,7 @@
     "platform_workspace_resumed": "Werkruimte hervat",
     "platform_workspace_deleted": "Werkruimte gewist",
     "platform_service_account_created": "Eerste serviceaccount aangemaakt",
+    "workspace_export_queued": "Export voor herstel van de werkruimte in de wachtrij geplaatst",
     "platform_request_refused": "Platformverzoek geweigerd",
     "service_token_rotated": "Token van serviceaccount geroteerd",
     "service_token_limited": "Verzoeklimiet van serviceaccount bereikt",

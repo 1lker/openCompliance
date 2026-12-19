@@ -1151,12 +1151,16 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
     Box::pin(platform::exercise(&pool)).await;
     // Isolate the installation-wide mail budget and approval queue from concurrent tests.
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    open_compliance_core::scratch_database::ScratchDatabase::run(
+    open_compliance_core::scratch_database::ScratchDatabase::run_scratch_pool(
         &url,
         "signup_matrix",
-        |db| async move {
-            open_compliance_migrations::MIGRATOR.run(&db).await.unwrap();
-            Box::pin(signup::exercise(&db)).await;
+        5,
+        |scratch| async move {
+            let db = scratch.pool();
+            open_compliance_migrations::MIGRATOR.run(db).await.unwrap();
+            Box::pin(signup::exercise(db)).await;
+            // Fault injection on the audit tables requires an isolated database.
+            Box::pin(platform::exports(&scratch)).await;
         },
     )
     .await;
