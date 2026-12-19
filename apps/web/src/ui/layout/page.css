@@ -1984,7 +1984,7 @@ button.oc-list-row-trigger {
 }
 
 .oc-register-table tbody td a.oc-register-reference {
-  color: var(--color-text-secondary);
+  color: color-mix(in srgb, var(--color-text-primary), var(--color-text-secondary));
   font-weight: var(--font-weight-normal);
   inline-size: fit-content;
   max-inline-size: 100%;
@@ -1996,15 +1996,15 @@ button.oc-list-row-trigger {
 
 .oc-register-note,
 .oc-register-title .oc-facts-line {
-  color: var(--color-text-tertiary, var(--color-text-secondary));
+  color: var(--color-text-secondary);
   font-size: var(--spacing-3);
   font-weight: var(--font-weight-normal);
 }
 
-.oc-register-table:has(.oc-register-title) tbody td {
+.oc-register-table[data-oc-kind]:has(.oc-register-title) tbody tr > td {
   block-size: var(--spacing-11);
-  padding-block: var(--spacing-1);
-  color: var(--color-text-tertiary, var(--color-text-secondary));
+  padding-block: var(--spacing-2);
+  color: var(--color-text-secondary);
 }
 
 .oc-register-table:has(.oc-register-title:not([data-stacked])) tbody td:last-child {
@@ -2023,7 +2023,6 @@ button.oc-list-row-trigger {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   row-gap: var(--spacing-0-5);
-  padding-block: var(--spacing-2);
 }
 
 .oc-register-title[data-stacked] .oc-register-name {
@@ -2050,14 +2049,39 @@ button.oc-list-row-trigger {
 
 .oc-register-title[data-stacked] .oc-facts-line {
   grid-column: 1 / -1;
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  column-gap: var(--spacing-1);
   line-height: var(--spacing-4);
 }
 
 .oc-register-title[data-stacked] .oc-fact {
-  display: inline;
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.oc-register-title[data-stacked] .oc-fact:has(time) {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.oc-register-title[data-stacked] .oc-fact:first-child::before {
+  content: none;
+}
+
+.oc-register-title[data-stacked] .oc-fact + .oc-fact::before {
+  position: static;
+  inline-size: auto;
+  margin-inline-end: var(--spacing-1);
+}
+
+.oc-filter-bar .astryx-segmented-control:has([data-value="files"]) [aria-checked="true"] {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+  border-radius: var(--radius-full);
 }

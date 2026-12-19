@@ -23,7 +23,7 @@ export function RegisterTitle({ name, note, facts, action }: {
 }
 
 export function RegisterReference({ href, children }: { href: string; children: string }) {
-  return <Link className="oc-register-reference" href={href} title={children}>{children}</Link>;
+  return <Link className="oc-register-reference" href={href}><bdi title={children}>{children}</bdi></Link>;
 }
 
 export function RegisterUpload({ label, onClick }: { label: string; onClick: () => void }) {

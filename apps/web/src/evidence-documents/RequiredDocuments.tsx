@@ -54,8 +54,8 @@ export function RequiredDocuments({ access, onUpload, empty, data }: {
     collected: t("evidence.collected"),
   };
   const first = groups.sections.find((section) => section.open);
-  const due = (item: RequiredDocument) => item.dueOn ? (
-    <DueText date={item.dueOn} state={item.state === "stale" || item.state === "due_soon" ? item.state : "none"} />
+  const due = (item: RequiredDocument, compact = false) => item.dueOn ? (
+    <DueText size={compact ? "supporting" : "body"} date={item.dueOn} state={item.state === "stale" || item.state === "due_soon" ? item.state : "none"} />
   ) : null;
   const upload = (item: RequiredDocument) => onUpload && item.canPin && canPinDocumentToControl(access) ? (
     <RegisterUpload label={t("evidence.uploadNamedItem", { name: item.name })} onClick={() => onUpload(item)} />
@@ -74,7 +74,7 @@ export function RequiredDocuments({ access, onUpload, empty, data }: {
     },
     { key: "role", header: t("evidence.role"), renderCell: (item) => <bdi title={item.providingRole}>{item.providingRole}</bdi> },
   ];
-  if (items.some((item) => item.dueOn)) columns.push({ key: "due", header: t("evidence.due"), renderCell: due });
+  if (items.some((item) => item.dueOn)) columns.push({ key: "due", header: t("evidence.due"), renderCell: (item) => due(item) });
   if (onUpload && canPinDocumentToControl(access)) {
     columns.push({ key: "action", header: <VisuallyHidden>{t("evidence.uploadForItem")}</VisuallyHidden>,
       width: pixel(UPLOAD_COLUMN_WIDTH), align: "end", renderCell: upload });
@@ -83,7 +83,7 @@ export function RequiredDocuments({ access, onUpload, empty, data }: {
     key: "document", header: t("evidence.document"), width: proportional(1, { minWidth: 0 }),
     renderCell: (item) => (
       <RegisterTitle name={item.name} action={upload(item)}
-        facts={[item.controlTitle, item.providingRole, due(item), suggested(item)]} />
+        facts={[item.controlTitle, item.providingRole, due(item, true), suggested(item)]} />
     ),
   }];
   const title = t("evidence.requiredDocuments");
