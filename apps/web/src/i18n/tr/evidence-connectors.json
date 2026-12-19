@@ -1223,7 +1223,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Integrations > Directory > OAuth Application, izin türü Client credentials"
+        "hint": "Integrations bölümünde varsa Directory seçeneğini açın, ardından OAuth Application > Client credentials yolunu izleyin"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
@@ -1366,8 +1366,8 @@
         "hint": "Viewer rolüne sahip bir hizmet kullanıcısına ait olmalıdır"
       },
       "TAILSCALE_TAILNET": {
-        "label": "Tailnet adı",
-        "hint": "Örneğin example.com. Settings > General sayfasında yazar"
+        "label": "Tailnet kimliği",
+        "hint": "Tailscale’de Settings > General bölümündeki Tailnet ID değerini kopyalayın"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
@@ -1759,7 +1759,7 @@
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Hesap tanımlayıcısı",
-        "hint": "Örneğin myorg-myaccount, Snowsight'ta hesap menüsü > Account > View account details'ten"
+        "hint": "Snowsight hesap seçicisinde View account details seçeneğini seçip tanımlayıcıyı (ör. myorg-myaccount) kopyalayın"
       },
       "SNOWFLAKE_USER": {
         "label": "Kullanıcı",
@@ -1791,7 +1791,7 @@
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API istemci kimliği",
-        "hint": "Sophos Central'da Global Settings > API Credentials Management sayfasından"
+        "hint": "Sophos Fusion Admin’de Global Settings > Access Control > API Credentials yolunu izleyin"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "API istemci gizli anahtarı",

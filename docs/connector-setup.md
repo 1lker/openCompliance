@@ -2924,7 +2924,7 @@ An administrator can connect it from **Connectors** > **SentinelOne** > **Connec
 The **Connect SentinelOne** form asks for **Console address** and **API token**.
 
 1. **Console address:** the address you open the Management Console at, such as `https://usea1-example.sentinelone.net`, without a path.
-2. In the console, go to **Settings** > **Users** > **Service Users** > **Create New Service User**. Give it the **Viewer** role on the account (or on the one site to read) and choose an expiry date.
+2. In the console, go to **Settings** > **Users** > **Service Users** > **Create Service User**. Give it the **Viewer** role on the account (or on the one site to read) and choose an expiry date.
 3. Copy the API token shown.
 4. In Open Compliance, open **Connectors** > **SentinelOne**, choose **Connect SentinelOne**, fill both values and choose **Save and connect**.
 
@@ -2948,11 +2948,11 @@ An administrator can connect it from **Connectors** > **Tailscale** > **Connect*
 
 ### Connect Tailscale step by step
 
-The **Connect Tailscale** form asks for **Tailnet name**, **OAuth client ID** and **OAuth client secret**.
+The **Connect Tailscale** form asks for **Tailnet ID**, **OAuth client ID** and **OAuth client secret**.
 
-1. **Tailnet name:** in the Tailscale admin console, open **Settings** > **General** and copy the tailnet name, such as `example.com`.
-2. Go to **Settings** > **Trust credentials** and choose **Credential** > **OAuth**.
-3. Select only **Devices: Core** with **Read**, and generate the credential.
+1. **Tailnet ID:** in the Tailscale admin console, open **Settings** > **General** and copy **Tailnet ID**. Avoid the display name and the older **Legacy ID**.
+2. As an **Owner**, **Admin** or **IT admin**, go to **Settings** > **Trust credentials** and choose **Credential** > **OAuth**.
+3. Select only **Devices: Core** with **Read**, then choose **Generate credential**.
 4. Copy the **Client ID** and **Client secret**. The secret is shown once.
 5. In Open Compliance, open **Connectors** > **Tailscale**, choose **Connect Tailscale**, fill the values and choose **Save and connect**.
 
@@ -2963,7 +2963,7 @@ Connected looks like this: the **Tailscale** row on **Connectors** reads **Conne
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_TAILSCALE_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
-| `OPEN_COMPLIANCE_TAILSCALE_TAILNET` | The tailnet name shown under **Settings** > **General** in the Tailscale admin console, such as `example.com` |
+| `OPEN_COMPLIANCE_TAILSCALE_TAILNET` | The **Tailnet ID** shown under **Settings** > **General** in the Tailscale admin console |
 | `OPEN_COMPLIANCE_TAILSCALE_CLIENT_ID` | The OAuth client ID |
 | `OPEN_COMPLIANCE_TAILSCALE_CLIENT_SECRET_FILE` | Path to the regular file holding the OAuth client secret (<= 64 KiB) |
 
@@ -3138,18 +3138,20 @@ It calls only read endpoints and writes nothing to Microsoft Entra, Microsoft Gr
 
 The **Connect Microsoft Defender for Endpoint** form asks for **Tenant ID**, **Client ID**, and a **Client secret** (or a **Client certificate**).
 
-1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **App registrations** > **New registration**. Name it `open-compliance-defender`, keep **Accounts in this organizational directory only**, and choose **Register**. Use a separate app from the Entra ID connector.
+Use an account allowed to register applications (for example, Application Developer). Check your Defender entitlements below. For optional advanced hunting, include the Microsoft Graph application permission `ThreatHunting.Read.All`.
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **Entra ID** > **App registrations** > **New registration**. Name it `open-compliance-defender`, select **Single tenant only** for your tenant, and choose **Register**. Use a separate app from the Entra ID connector.
 2. On **Overview**, copy **Application (client) ID** and **Directory (tenant) ID**.
-3. Open **API permissions** > **Add a permission** > **APIs my organization uses**, search **WindowsDefenderATP**, choose **Application permissions**, and add the read permissions listed in [Create the app registration](#create-the-app-registration-1). Add the listed **Microsoft Graph** permissions the same way.
+3. Open **API permissions** > **Add a permission** > **APIs my organization uses**, search **WindowsDefenderATP**, choose **Application permissions**, and add the read permissions listed in [Create the app registration](#create-the-app-registration-1). Choose **Add permissions**, then use **Add a permission** > **Microsoft Graph** > **Application permissions** for the Graph reads.
 4. Choose **Grant admin consent for** your tenant.
-5. Open **Certificates & secrets** > **New client secret** and copy the **Value** (shown once).
+5. Open **Certificates & secrets** > **Client secrets** > **New client secret** and copy the **Value** (shown once).
 6. In Open Compliance, open **Connectors** > **Microsoft Defender for Endpoint**, choose **Connect Microsoft Defender for Endpoint**, fill the values and choose **Save and connect**.
 
 Connected looks like this: the row on **Connectors** reads **Connected** and the checks show results. A permission or licence that is missing reads insufficient evidence naming it.
 
 ### Create the app registration
 
-1. In the Microsoft Entra admin center, open **App registrations** and choose **New registration** for a dedicated Defender for Endpoint app (separate from any app registration used by the Microsoft Entra ID connector). Keep **Accounts in this organizational directory only** and copy the **Application (client) ID** and **Directory (tenant) ID**.
+1. In the Microsoft Entra admin center, open **App registrations** and choose **New registration** for a dedicated Defender for Endpoint app (separate from any app registration used by the Microsoft Entra ID connector). Select **Single tenant only** for your tenant and copy the **Application (client) ID** and **Directory (tenant) ID**.
 2. Open **API permissions** > **Add a permission** and grant only the following read-only **Application permissions** across **WindowsDefenderATP** (**APIs my organization uses**) and **Microsoft Graph**:
 
    | API / Permission | Token scope | Required / Optional | What it lets the connector read |
@@ -3632,19 +3634,19 @@ The 1Password connector lists active and suspended 1Password users and 120-day M
 
 ### Connect 1Password step by step
 
-The **Connect 1Password** form asks for **API address**, **Account ID**, **Client ID** and **Client secret**. 1Password Business or Enterprise is needed.
+The **Connect 1Password** form asks for **API address**, **Account ID**, **Client ID** and **Client secret**. You need permission to manage integrations in 1Password Business or Enterprise, for example as an owner, administrator or Security group member.
 
 1. **API address:** by your 1Password region: `https://api.1password.com` (US), `https://api.1password.ca`, `https://api.1password.eu` or `https://api.ent.1password.com`.
 2. **Account ID:** in the 1Password admin console, the 26 uppercase letters and digits shown for your account.
-3. In the admin console, go to **Integrations** > **Directory** > **OAuth Application**. Choose the grant type **Client credentials** and give it only **View users** and **View audit events** (the scopes `users.view` and `audit-events.view` in [Create the OAuth 2.0 API client](#create-the-oauth-20-api-client)).
-4. Copy the **Client ID** and **Client secret**. The secret is shown once.
+3. Open **Integrations**. If you already have integrations, select **Directory**. Choose **OAuth Application** > **Client credentials** > **Next**. Name the application and select only **View users** and **View audit events** (the scopes `users.view` and `audit-events.view` in [Create the OAuth 2.0 API client](#create-the-oauth-20-api-client)).
+4. Choose **Next**. Copy the **Client ID** and **Client secret**. The secret is shown once.
 5. In Open Compliance, open **Connectors** > **1Password**, choose **Connect 1Password**, fill the values and choose **Save and connect**.
 
-Accounts that use SCIM provisioning cannot list users through this API; those checks then read insufficient evidence. Connected looks like this: the **1Password** row on **Connectors** reads **Connected** and the checks show results.
+Accounts that use automated provisioning cannot list users through this API; those checks then read insufficient evidence. Connected looks like this: the **1Password** row on **Connectors** reads **Connected** and the checks show results.
 
 ### Create the OAuth 2.0 API client
 
-1. In your 1Password Business or Enterprise admin console, go to **Integrations** > **Directory** > **OAuth Application** and create a dedicated client-credentials app for Open Compliance and note your 26-character uppercase alphanumeric **Account ID** (for example `WX52YXL2MVEPBK43P3R4XMWKXI`), **Client ID**, and **Client Secret**.
+1. Under **Integrations**, select **Directory** if you already have integrations. Choose **OAuth Application** > **Client credentials** > **Next** and name the application Open Compliance. After selecting the scopes below, choose **Next** and note your 26-character uppercase alphanumeric **Account ID** (for example `WX52YXL2MVEPBK43P3R4XMWKXI`), **Client ID**, and **Client Secret**.
 2. Grant only the following two read-only scopes:
 
    | Scope | UI label | What it lets the connector read |
@@ -4011,16 +4013,16 @@ It calls only read endpoints (`POST https://id.sophos.com/api/v2/oauth2/token`, 
 
 The **Connect Sophos Central** form asks for **API client ID** and **API client secret**.
 
-1. In Sophos Central, go to **Global Settings** > **API Credentials Management** > **Add Credential**.
-2. Name it `Open Compliance` and choose the role **Service Principal Read-Only**.
-3. Copy the **Client ID** and **Client Secret** (shown once).
+1. Sign in to your tenant in Sophos Fusion Admin as a **Super Admin**. Go to **Global Settings** > **Access Control** > **API Credentials** > **Add Credential**.
+2. Name it `Open Compliance`, enter a description, select **Service Principal Read-Only** and choose **Add**.
+3. Copy the **Client ID**, then reveal and copy the **Client Secret** (shown once).
 4. In Open Compliance, open **Connectors** > **Sophos Central**, choose **Connect Sophos Central**, fill both values and choose **Save and connect**.
 
 Sophos removes expired credentials without warning, so replace them before they expire. Connected looks like this: the **Sophos Central** row on **Connectors** reads **Connected** and the coverage check shows a result.
 
 ### Create API credentials (read-only role)
 
-1. In Sophos Central, go to **Global Settings** > **Access Control** (API Credentials Management).
+1. In Sophos Fusion Admin, go to **Global Settings** > **Access Control** > **API Credentials**.
 2. Create credentials using the narrowest built-in read-only role: **`Service Principal Read-Only`** (sufficient to call `/whoami/v1` and `/endpoint/v1/endpoints`). Do not grant `Service Principal Admin` or `Service Principal Super Admin` (a narrower `Service Principal Audit Log` role exists for audit logs only and cannot list endpoints).
 3. Copy the **Client ID** and **Client Secret**.
 
@@ -4080,8 +4082,8 @@ The **Connect Snowflake** form asks for **Account identifier**, **User**, **Role
    ```
 
    The last line prints the public key on one line.
-2. In Snowsight, as `ACCOUNTADMIN`, run the SQL in [Snowflake setup](snowflake-setup.md#create-the-narrowest-read-only-snowflake-role-and-service-user). Paste the printed public key as `RSA_PUBLIC_KEY`, and use one of your warehouses.
-3. **Account identifier:** in Snowsight, open your account menu at the bottom left > **Account** > **View account details**, and copy **Account identifier**, such as `myorg-myaccount`.
+2. In Snowsight, as `ACCOUNTADMIN`, run the SQL in [Snowflake setup](snowflake-setup.md#create-the-narrowest-read-only-snowflake-role-and-service-user). Paste the printed public key as `RSA_PUBLIC_KEY`, and use one of your warehouses. [Snowflake’s view permissions](https://docs.snowflake.com/en/sql-reference/account-usage) assign `USERS`, `GRANTS_TO_USERS` and `LOGIN_HISTORY` to `SECURITY_VIEWER`. The connector also checks membership in `GOVERNANCE_VIEWER` and `OBJECT_VIEWER` before evaluating either check.
+3. **Account identifier:** in Snowsight, open the account selector, choose **View account details**, and copy **Account identifier**, such as `myorg-myaccount`.
 4. In Open Compliance, open **Connectors** > **Snowflake**, choose **Connect Snowflake**. Fill the account identifier, **User** `OPEN_COMPLIANCE_SVC`, **Role** `OPEN_COMPLIANCE_READER`, your warehouse, and for **Private key** choose **Choose file** and pick `open-compliance-snowflake.p8` (or paste all of it). Choose **Save and connect**.
 5. Delete the key files from your computer.
 
