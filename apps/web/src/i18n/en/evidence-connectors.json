@@ -580,6 +580,8 @@
     "apiKeyApplicationKey": "API key, Application key",
     "organizationAPIToken": "Organization API token",
     "readOnlyToken": "Read-only token",
+    "zendeskMethod": "Sign-in method",
+    "zendeskOAuth": "OAuth",
     "apiToken": "API token",
     "privateKey": "Private key",
     "accessToken": "Access token",
@@ -1508,13 +1510,21 @@
         "label": "Subdomain",
         "hint": "The first part of your zendesk.com address, such as example"
       },
+      "ZENDESK_CLIENT_ID": {
+        "label": "OAuth client ID",
+        "hint": "Identifier of the confidential OAuth client"
+      },
+      "ZENDESK_CLIENT_SECRET_FILE": {
+        "label": "OAuth client secret",
+        "hint": "Shown once when you save the client"
+      },
       "ZENDESK_EMAIL": {
         "label": "Admin email",
-        "hint": "Of the admin the API token belongs to"
+        "hint": "Email of the admin who owns the existing token"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API token",
-        "hint": "From Admin Center > Apps and integrations > APIs > Zendesk API"
+        "hint": "Use an existing token before April 30, 2027"
       },
       "GITHUB_APP_ID": {
         "label": "App ID",

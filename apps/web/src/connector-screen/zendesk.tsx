@@ -12,7 +12,6 @@ type Connection = components["schemas"]["ZendeskConnection"];
 type Member = components["schemas"]["ZendeskMemberResult"];
 
 const RULE_ID = "zendesk.team-members-two-factor";
-const TOKEN_FILE = "OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE";
 
 const ORDER: Record<Member["standing"], number> = {
   no_two_factor: 0, not_reported: 1, two_factor: 2, suspended: 3, excluded: 4,
@@ -71,7 +70,7 @@ export const zendeskScreen: ConnectorScreenDefinition<Connection> = {
     grants: (connection) => connection.permissions,
     noun: "permission",
     get setupDescription() { return translate("connections.zendeskSetup"); },
-    get connectedDescription() { return translate("connections.tokenAccess"); },
+    get connectedDescription() { return translate("connections.zendeskAccess"); },
     get refusedAdvice() { return translate("connections.zendeskRefused"); },
   },
   get consequence() { return translate("connections.zendeskRequired"); },
@@ -89,8 +88,18 @@ export const zendeskScreen: ConnectorScreenDefinition<Connection> = {
         : null,
     };
   },
-  failures: tokenFailures(() => providerDisplay.zendesk.label),
-  secretSetting: TOKEN_FILE,
+  failures: {
+    ...tokenFailures(() => providerDisplay.zendesk.label),
+    secret_unreadable: {
+      get title() { return translate("connections.zendeskUnreadable"); },
+      get description() { return translate("connections.zendeskRetry"); },
+    },
+    token_refused: {
+      get title() { return translate("connections.refused", { label: providerDisplay.zendesk.label }); },
+      get description() { return translate("connections.zendeskRetry"); },
+    },
+  },
+  secretSetting: "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE / OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE",
   parameterNames: {
     get excludedMembers() { return translate("connections.excludedAccounts"); },
     get excluded_members() { return translate("connections.excludedAccounts"); },

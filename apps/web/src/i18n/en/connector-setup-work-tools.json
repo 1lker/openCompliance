@@ -59,11 +59,13 @@
     "connect": "Choose Connect Notion, enter the Notion workspace name and paste the API token into Integration token. Choose Save and connect. Then set Allowed email domains in the test’s Settings."
   },
   "zendesk": {
-    "admin": "You need the Admin role in Zendesk: only an admin's token shows other members' two-factor state.",
-    "subdomain": "Subdomain: the first part of your Zendesk address, example for https://example.zendesk.com.",
-    "turnOn": "In Admin Center > Apps and integrations > APIs > Zendesk API, turn on Token access.",
-    "token": "Choose Add API token and copy it (shown once).",
-    "connect": "Choose Connect Zendesk, fill the subdomain, your admin email and the token, and save."
+    "admin": "Sign in as a Zendesk admin so the connector can read two-factor authentication status for admins and agents.",
+    "subdomain": "Use the first part of your Zendesk address as the subdomain. For example, enter northwind for northwind.zendesk.com.",
+    "turnOn": "In Admin Center, open Apps and integrations → APIs → OAuth clients. Add a confidential client and allow only users:read. No redirect URL is needed.",
+    "guide": "Zendesk OAuth guide",
+    "token": "Save the client. Copy its identifier and the secret shown once.",
+    "connect": "Choose Connect Zendesk, select OAuth and enter the subdomain, client ID and client secret. Choose Save and connect.",
+    "legacy": "Already have an API token? Use it with the admin email instead. Zendesk blocked new tokens on October 27, 2026. Active tokens stop working on April 30, 2027 and may expire earlier after 30 days of inactivity."
   },
   "posthog": {
     "role": "Use an organization admin or owner account with access to the selected project and its privacy settings. Setting default project access and enforcing SSO on a verified cloud domain require Boost, Scale or Enterprise. Check that your plan also supports two-factor enforcement.",

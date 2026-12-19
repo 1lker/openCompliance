@@ -580,6 +580,8 @@
     "apiKeyApplicationKey": "API anahtarı, uygulama anahtarı",
     "organizationAPIToken": "Kuruluş API belirteci",
     "readOnlyToken": "Salt okunur belirteç",
+    "zendeskMethod": "Oturum açma yöntemi",
+    "zendeskOAuth": "OAuth",
     "apiToken": "API belirteci",
     "privateKey": "Özel anahtar",
     "accessToken": "Erişim belirteci",
@@ -1508,13 +1510,21 @@
         "label": "Alt alan adı",
         "hint": "zendesk.com adresinizin ilk kısmı, örneğin example"
       },
+      "ZENDESK_CLIENT_ID": {
+        "label": "OAuth istemci kimliği",
+        "hint": "Confidential türündeki OAuth istemcisinin kimliği"
+      },
+      "ZENDESK_CLIENT_SECRET_FILE": {
+        "label": "OAuth istemcisinin gizli anahtarı",
+        "hint": "İstemciyi kaydederken yalnızca bir kez gösterilir"
+      },
       "ZENDESK_EMAIL": {
         "label": "Yönetici e-postası",
-        "hint": "API belirtecinin ait olduğu yöneticinin"
+        "hint": "Mevcut belirtecin sahibi olan yöneticinin e-posta adresi"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API belirteci",
-        "hint": "Admin Center > Apps and integrations > APIs > Zendesk API sayfasından"
+        "hint": "Mevcut bir belirteci 30 Nisan 2027’den önce kullanın"
       },
       "GITHUB_APP_ID": {
         "label": "Uygulama kimliği",

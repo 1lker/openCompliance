@@ -570,6 +570,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/zendesk-oauth.yaml",
+            &[(
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE",
+                "zendesk_client_secret",
+                "/run/secrets/zendesk_client_secret",
+            )],
+        ),
+        (
             "deploy/compose/snyk.yaml",
             &[(
                 "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",

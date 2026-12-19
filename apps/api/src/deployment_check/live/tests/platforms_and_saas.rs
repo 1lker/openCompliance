@@ -87,6 +87,123 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
 
     let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     {
+        use crate::zendesk::{
+            Config,
+            client::{Credential, Zendesk},
+            deadline,
+        };
+        use open_compliance_connectors::{
+            connector_contract::Provider,
+            saved_settings::{self, Change, Current, Source},
+        };
+        let connection = saved_settings::connection(Provider::Zendesk).unwrap();
+        let mut fields: Vec<_> = connection
+            .fields
+            .iter()
+            .map(|field| Current {
+                field,
+                source: Source::Unset,
+                value: None,
+            })
+            .collect();
+        let mut changes = vec![
+            (
+                "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN".to_owned(),
+                Change::Set("northwind".to_owned()),
+            ),
+            (
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_ID".to_owned(),
+                Change::Set("northwind-app".to_owned()),
+            ),
+            (
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE".to_owned(),
+                Change::Set(crate::access::random_token().unwrap()),
+            ),
+        ];
+        assert!(crate::zendesk::valid_setup(&fields, &changes));
+        let key = EncryptionSecret::from_bytes(&[7; 32]);
+        let rows = saved_settings::validate(connection, &changes, Some(&key)).unwrap();
+        assert!(rows[2].1.is_some() && rows[2].2.is_none());
+        changes.push((
+            "OPEN_COMPLIANCE_ZENDESK_EMAIL".to_owned(),
+            Change::Set("admin@example.com".to_owned()),
+        ));
+        assert!(!crate::zendesk::valid_setup(&fields, &changes));
+        changes.pop();
+        for field in &mut fields {
+            if changes.iter().any(|(name, _)| name == field.field.key) {
+                field.source = Source::App;
+            }
+        }
+        assert!(!crate::zendesk::valid_setup(&fields, &changes));
+        for (_, change) in &mut changes {
+            *change = Change::Clear;
+        }
+        assert!(crate::zendesk::valid_setup(&fields, &changes));
+        assert!(!crate::zendesk::valid_setup(&fields, &changes[..2]));
+        let mut settings = vec![
+            ("OPEN_COMPLIANCE_ZENDESK_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN", "northwind"),
+            ("OPEN_COMPLIANCE_ZENDESK_CLIENT_ID", "northwind-app"),
+        ];
+        assert!(Config::from_settings(&policy, true, lookup(&settings)).is_err());
+        settings.push((
+            "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE",
+            "/run/secrets/client",
+        ));
+        let config = Config::from_settings(&policy, true, lookup(&settings))
+            .unwrap()
+            .unwrap();
+        assert_eq!(config.secret_setting(), settings[3].0);
+        assert!(!format!("{config:?}").contains("northwind-app"));
+        settings.push(("OPEN_COMPLIANCE_ZENDESK_EMAIL", "admin@example.com"));
+        settings.push(("OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE", "/run/secrets/api"));
+        assert!(Config::from_settings(&policy, true, lookup(&settings)).is_err());
+        settings.drain(2..4);
+        let legacy = Config::from_settings(&policy, true, lookup(&settings))
+            .unwrap()
+            .unwrap();
+        assert_eq!(legacy.secret_setting(), settings[3].0);
+
+        let server = serve(Router::new()
+            .route("/oauth/tokens", post(|body: String| async move {
+                let form = url::form_urlencoded::parse(body.as_bytes()).collect::<std::collections::BTreeMap<_,_>>();
+                assert_eq!(form["grant_type"], "client_credentials");
+                assert_eq!(form["scope"], "users:read");
+                assert!(!form["client_secret"].is_empty());
+                let scope = if form["client_id"] == "northwind-app" { "users:read" } else { "read" };
+                Json(json!({"access_token":crate::access::random_token().unwrap(),"token_type":"bearer","scope":scope}))
+            }))
+            .route("/api/v2/users", get(|headers: axum::http::HeaderMap| async move {
+                let auth = headers["authorization"].to_str().unwrap();
+                assert!(auth.starts_with("Bearer ") || auth.starts_with("Basic "));
+                Json(json!({"users":[{"id":if auth.starts_with("Bearer ") {1} else {2}}],"meta":{"has_more":false}}))
+            }))).await;
+        let client =
+            Zendesk::new(Url::parse(&format!("http://{}", server.address)).unwrap()).unwrap();
+        let secret = crate::access::random_token().unwrap();
+        let bearer = client
+            .client_credentials("northwind-app", &secret, deadline())
+            .await
+            .unwrap();
+        assert_eq!(format!("{bearer:?}"), "Credential(..)");
+        assert_eq!(
+            client.list_members(&bearer, deadline()).await.members[0].id,
+            "1"
+        );
+        assert!(
+            client
+                .client_credentials("broader", &secret, deadline())
+                .await
+                .is_err()
+        );
+        let basic = Credential::new("admin@example.com", &secret).unwrap();
+        assert_eq!(
+            client.list_members(&basic, deadline()).await.members[0].id,
+            "2"
+        );
+    }
+    {
         use crate::kubernetes::{
             Config as Cluster,
             rules::{Outcome, SourceError},

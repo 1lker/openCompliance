@@ -1,4 +1,4 @@
-//! Zendesk connector: an API token of an admin lists the admins and agents of one account
+//! Zendesk connector: an admin-owned OAuth client or legacy API token lists the admins and agents of one account
 //! (`GET /api/v2/users`), evaluates `zendesk.team-members-two-factor@1`, and stores a receipt
 //! that replays offline.
 
@@ -11,6 +11,7 @@ pub mod store;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
+use open_compliance_core::secret_wipe::WipedString;
 use serde::{Deserialize, Serialize};
 use url::Url;
 use utoipa::ToSchema;
@@ -38,18 +39,123 @@ const SUBDOMAIN: &str = "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN";
 const EMAIL: &str = "OPEN_COMPLIANCE_ZENDESK_EMAIL";
 const API_TOKEN_FILE: &str = "OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE";
 
+const CLIENT_ID: &str = "OPEN_COMPLIANCE_ZENDESK_CLIENT_ID";
+const CLIENT_SECRET_FILE: &str = "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE";
+
+enum Auth {
+    Basic { email: String },
+    OAuth { id: String },
+}
+
+impl Auth {
+    fn parse(read: impl Fn(&str) -> Option<String>) -> io::Result<(Self, PathBuf)> {
+        let legacy = read(EMAIL).is_some() || read(API_TOKEN_FILE).is_some();
+        let oauth = read(CLIENT_ID).is_some() || read(CLIENT_SECRET_FILE).is_some();
+        if legacy && oauth {
+            return Err(invalid_setting(
+                CLIENT_ID,
+                "choose either OAuth or an existing API token",
+            ));
+        }
+        let (auth, key) = if oauth {
+            let id = read(CLIENT_ID)
+                .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_graphic()))
+                .ok_or_else(|| {
+                    invalid_setting(CLIENT_ID, "must name the confidential OAuth client")
+                })?;
+            (Self::OAuth { id }, CLIENT_SECRET_FILE)
+        } else {
+            let email = read(EMAIL)
+                .as_deref()
+                .and_then(account_email)
+                .ok_or_else(|| {
+                    invalid_setting(
+                        EMAIL,
+                        "must be the email address of the admin the API token belongs to",
+                    )
+                })?;
+            (Self::Basic { email }, API_TOKEN_FILE)
+        };
+        let path = read(key)
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                invalid_setting(key, "must name the Zendesk credential file on the server")
+            })?;
+        Ok((auth, PathBuf::from(path)))
+    }
+}
+
+/// Check initial setup against the saved and environment fields under the settings lock.
+/// A saved credential can only be changed through the verified replacement path.
+pub fn valid_setup(
+    fields: &[open_compliance_connectors::saved_settings::Current],
+    changes: &[(String, open_compliance_connectors::saved_settings::Change)],
+) -> bool {
+    use open_compliance_connectors::saved_settings::{Candidate, Change, Source};
+    if changes
+        .iter()
+        .all(|(_, change)| matches!(change, Change::Clear))
+    {
+        let mut saved = fields.iter().filter(|f| f.source == Source::App);
+        return saved.clone().count() == changes.len()
+            && saved.all(|f| changes.iter().any(|(key, _)| key == f.field.key));
+    }
+    let candidate = Candidate(changes);
+    if !candidate.only(&SETTINGS[1..])
+        || fields
+            .iter()
+            .any(|f| f.field.secret && f.source == Source::App)
+    {
+        return false;
+    }
+    for key in [API_TOKEN_FILE, CLIENT_SECRET_FILE] {
+        if candidate
+            .get(key)
+            .is_some_and(|value| value.is_empty() || !value.bytes().all(|b| b.is_ascii_graphic()))
+        {
+            return false;
+        }
+    }
+    let read = |key: &str| {
+        if let Some(value) = candidate.get(key) {
+            // Auth::parse needs only the presence of a secret, never its contents.
+            if matches!(key, API_TOKEN_FILE | CLIENT_SECRET_FILE) {
+                return Some(key.to_owned());
+            }
+            return Some(value.to_owned());
+        }
+        let field = fields
+            .iter()
+            .find(|f| f.field.key == key && f.source != Source::Unset)?;
+        if field.field.secret {
+            Some(key.to_owned())
+        } else {
+            field.value.clone()
+        }
+    };
+    read(SUBDOMAIN).as_deref().and_then(subdomain).is_some() && Auth::parse(read).is_ok()
+}
+
 /// Every Zendesk deployment setting, as Setup check names them.
-pub const SETTINGS: [&str; 4] = [WORKSPACE, SUBDOMAIN, EMAIL, API_TOKEN_FILE];
+pub const SETTINGS: [&str; 6] = [
+    WORKSPACE,
+    SUBDOMAIN,
+    EMAIL,
+    API_TOKEN_FILE,
+    CLIENT_ID,
+    CLIENT_SECRET_FILE,
+];
 
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "zendesk_collected";
 
-/// The Zendesk connection settings of this installation. The API token is read from its file
+/// The Zendesk connection settings of this installation. The secret is read from its file
 /// when each run starts, so a rotated token needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     target: String,
-    email: String,
+    auth: Auth,
     token_file: PathBuf,
     zendesk: Zendesk,
 }
@@ -98,13 +204,38 @@ pub(crate) fn account_email(value: &str) -> Option<String> {
 }
 
 impl Config {
-    /// Probe only the configured target. This read does not record a run or health event.
+    pub fn secret_setting(&self) -> &'static str {
+        match self.auth {
+            Auth::Basic { .. } => API_TOKEN_FILE,
+            Auth::OAuth { .. } => CLIENT_SECRET_FILE,
+        }
+    }
+
+    async fn authenticate(
+        &self,
+        value: &str,
+        deadline: tokio::time::Instant,
+    ) -> Result<Credential, SourceError> {
+        let value = value.trim();
+        if value.is_empty() || !value.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err(SourceError::SecretUnreadable);
+        }
+        match &self.auth {
+            Auth::Basic { email } => {
+                Credential::new(email, value).ok_or(SourceError::SecretUnreadable)
+            }
+            Auth::OAuth { id } => self.zendesk.client_credentials(id, value, deadline).await,
+        }
+    }
+
+    /// Probe only the configured target and method, without recording a run.
     pub async fn accepts_replacement(&self, value: &str) -> bool {
-        let Some(token) = Credential::new(&self.email, value) else {
+        let deadline = deadline();
+        let Ok(token) = self.authenticate(value, deadline).await else {
             return false;
         };
         self.zendesk
-            .list_members(&token, deadline())
+            .list_members(&token, deadline)
             .await
             .error
             .is_none()
@@ -119,7 +250,7 @@ impl Config {
         &self.target
     }
 
-    /// Where the API token is read from; the token itself stays in memory only.
+    /// Where the secret is read from; the token itself stays in memory only.
     pub fn token_file(&self) -> String {
         self.token_file.display().to_string()
     }
@@ -162,25 +293,7 @@ impl Config {
                     "must be the account's subdomain, the first part of its zendesk.com address",
                 )
             })?;
-        let email = read(EMAIL)
-            .as_deref()
-            .and_then(account_email)
-            .ok_or_else(|| {
-                invalid_setting(
-                    EMAIL,
-                    "must be the email address of the admin the API token belongs to",
-                )
-            })?;
-        let token_file = read(API_TOKEN_FILE)
-            .map(|file| file.trim().to_owned())
-            .filter(|file| !file.is_empty())
-            .map(PathBuf::from)
-            .ok_or_else(|| {
-                invalid_setting(
-                    API_TOKEN_FILE,
-                    "must name the Zendesk API token file on the server",
-                )
-            })?;
+        let (auth, token_file) = Auth::parse(read)?;
         let target = format!("{subdomain}.zendesk.com");
         let origin = Url::parse(&format!("https://{target}"))
             .map_err(|_| invalid_setting(SUBDOMAIN, "is not a Zendesk subdomain"))?;
@@ -189,7 +302,7 @@ impl Config {
         Ok(Some(Arc::new(Self {
             workspace,
             target,
-            email,
+            auth,
             token_file,
             zendesk,
         })))
@@ -210,10 +323,10 @@ pub enum Trigger {
 #[serde(rename_all = "snake_case")]
 #[schema(as = ZendeskRunFailure)]
 pub enum Failure {
-    /// The API token file could not be read, is not a regular file, exceeds 64 KiB, or holds no
+    /// The credential file could not be read, is not a regular file, exceeds 64 KiB, or holds no
     /// usable token.
     SecretUnreadable,
-    /// Zendesk refused the email address and API token (HTTP 401).
+    /// Zendesk refused authentication.
     TokenRefused,
     /// Zendesk could not be reached or timed out before returning any data.
     Unavailable,
@@ -271,7 +384,7 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads Zendesk for one run without holding a transaction: loads the API token from the configured source,
+/// Reads Zendesk for one run without holding a transaction: loads the secret from the configured source,
 /// pages the listing of admins and agents, and evaluates the rule under the resolved settings.
 pub async fn observe(
     config: &Config,
@@ -287,31 +400,30 @@ pub async fn observe(
         source_error: None,
     };
 
-    let token = open_compliance_connectors::saved_settings::credential(
+    let secret = open_compliance_connectors::saved_settings::credential(
         crate::connector_contract::Provider::Zendesk,
-        API_TOKEN_FILE,
+        config.secret_setting(),
         &config.token_file,
-        |value| Credential::new(&config.email, value),
+        |value| Some(WipedString::new(value.to_owned())),
     )
     .await;
-
-    let failure = match token {
-        None => {
-            inputs.source_error = Some(SourceError::SecretUnreadable);
-            Some(Failure::SecretUnreadable)
-        }
-        Some(token) => {
+    let token = match secret {
+        Some(value) => config.authenticate(value.as_str(), deadline).await,
+        None => Err(SourceError::SecretUnreadable),
+    };
+    match token {
+        Err(error) => inputs.source_error = Some(error),
+        Ok(token) => {
             let listing = config.zendesk.list_members(&token, deadline).await;
             inputs.members = listing.members;
             inputs.source_error = listing.error;
-            match listing.error {
-                Some(SourceError::Authentication) => Some(Failure::TokenRefused),
-                Some(SourceError::Unavailable) if inputs.members.is_empty() => {
-                    Some(Failure::Unavailable)
-                }
-                _ => None,
-            }
         }
+    }
+    let failure = match inputs.source_error {
+        Some(SourceError::SecretUnreadable) => Some(Failure::SecretUnreadable),
+        Some(SourceError::Authentication) => Some(Failure::TokenRefused),
+        Some(SourceError::Unavailable) if inputs.members.is_empty() => Some(Failure::Unavailable),
+        _ => None,
     };
 
     inputs.observed_at = Utc::now().max(started_at);

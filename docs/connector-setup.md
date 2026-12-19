@@ -4510,19 +4510,19 @@ With Docker Compose, `compose.yaml` forwards all four variables and `deploy/comp
 
 ## Zendesk setup
 
-The Zendesk connector lists the admins and agents of one Zendesk account (`GET /api/v2/users` filtered to the `admin` and `agent` roles) with an admin's email address and API token, and evaluates **Zendesk team member two-factor authentication** (`zendesk.team-members-two-factor@1`): every active admin and agent must have two-factor authentication turned on. It connects only to `https://<subdomain>.zendesk.com`, issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Zendesk, and reads no ticket or end-user data. Like the other enterprise connectors it refuses to start in public demo mode.
-
-An administrator can connect it from **Connectors** > **Zendesk** > **Connect** in the app, or with the settings below.
+The **Zendesk team member two-factor authentication** check (`zendesk.team-members-two-factor@1`) reads [List Users](https://developer.zendesk.com/api-reference/ticketing/users/users/#list-users) (`GET /api/v2/users`) for admins and agents. It checks the [two_factor_auth_enabled field](https://developer.zendesk.com/api-reference/ticketing/users/users/#json-format) for each active team member. It never requests tickets or end users, follows no redirects and cannot run in public demo mode.
 
 ### Connect Zendesk step by step
 
-The **Connect Zendesk** form asks for **Subdomain**, **Admin email** and **API token**.
+1. Sign in as a Zendesk admin. [Client credentials use the permissions of the person who created the client](https://developer.zendesk.com/documentation/authentication/oauth-migration/#client-credentials-grant). The check needs an admin to see other members’ two-factor status. Missing status gives insufficient evidence.
+2. In **Admin Center** → **Apps and integrations** → **APIs** → **OAuth clients**, [create a confidential client](https://developer.zendesk.com/documentation/authentication/oauth-migration/). No redirect URL is needed. Set **Allowed scopes** to [`users:read`](https://developer.zendesk.com/api-reference/ticketing/oauth/grant_type_tokens/#scopes) only. Save the identifier and the secret shown once.
+3. Open **Connectors** → **Zendesk** → **Connect Zendesk**. Choose **OAuth**. Enter the subdomain (`example` for `https://example.zendesk.com`), the identifier as **OAuth client ID** and the **OAuth client secret**. Choose **Save and connect**. Look for **Connected** and a result for the two-factor check.
 
-1. **Subdomain:** the first part of your Zendesk address: `example` for `https://example.zendesk.com`.
-2. In **Admin Center**, go to **Apps and integrations** > **APIs** > **Zendesk API**. Turn on **Token access** and choose **Add API token**. Copy it (shown once).
-3. In Open Compliance, open **Connectors** > **Zendesk**, choose **Connect Zendesk**, fill the subdomain, the email of an admin, and the token, and choose **Save and connect**. Only an admin's token shows other members' two-factor state.
+The server seals the saved secret. Each run uses the [client credentials grant](https://developer.zendesk.com/documentation/authentication/oauth-migration/#client-credentials-grant) at `POST https://<subdomain>.zendesk.com/oauth/tokens` with only `users:read`. The bearer token stays in memory for that run. There is no refresh token or browser approval.
 
-Connected looks like this: the **Zendesk** row on **Connectors** reads **Connected** and the two-factor check shows a result.
+**Existing API tokens.** Keep the existing [admin email and API token](https://developer.zendesk.com/api-reference/introduction/security-and-auth/#api-token-deprecated) together. [Zendesk’s retirement timeline](https://developer.zendesk.com/documentation/authentication/oauth-migration/#migration-timeline) blocks API tokens for accounts created from July 28, 2026 and deactivates tokens after 30 days of inactivity. New token creation was blocked for all accounts on October 27, 2026. All remaining tokens stop working on April 30, 2027.
+
+Use **Change credentials** to verify and replace the current secret with the same client ID or admin email. To switch methods, use **Remove connection** and connect again. For server-managed settings, replace both settings of the old method together and restart. Never configure both pairs.
 
 ### Zendesk settings
 
@@ -4530,7 +4530,11 @@ Connected looks like this: the **Zendesk** row on **Connectors** reads **Connect
 | --- | --- |
 | `OPEN_COMPLIANCE_ZENDESK_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
 | `OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN` | The account's subdomain: `example` for `https://example.zendesk.com` |
+| `OPEN_COMPLIANCE_ZENDESK_CLIENT_ID` | OAuth client identifier |
+| `OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE` | Path to a regular file containing the OAuth client secret (up to 64 KiB) |
 | `OPEN_COMPLIANCE_ZENDESK_EMAIL` | The email address of the admin the API token belongs to |
 | `OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE` | Path to the regular file holding the API token (<= 64 KiB) |
 
-With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/zendesk.yaml` mounts the token file read-only at `/run/secrets/zendesk_api_token`. Create the token in **Admin Center** > **Apps and integrations** > **Zendesk API**. Zendesk shows the two-factor state of other team members only to an admin, so the token must belong to an admin: with any other account the check records insufficient evidence instead of passing. The state covers Zendesk's own two-factor authentication only, not multi-factor authentication your identity provider enforces at single sign-on. Under **Tests** > **Settings**, **Excluded accounts** (`excluded_members`) leaves named email addresses out of scope. Suspended accounts are out of scope. Operators run checks on demand (`POST /api/connectors/zendesk/runs`), configure the 1–168 hour schedule (`POST /api/connectors/zendesk/schedule`), inspect recorded runs (`GET /api/connectors/zendesk`), and disconnect or reconnect via **Connectors**.
+With Docker Compose, use the workspace, subdomain and one credential pair. Choose `deploy/compose/zendesk-oauth.yaml` to mount the client secret at `/run/secrets/zendesk_client_secret` or keep `deploy/compose/zendesk.yaml` for the API token at `/run/secrets/zendesk_api_token`.
+
+The state covers Zendesk's own two-factor authentication only, not multi-factor authentication your identity provider enforces at single sign-on. Under **Tests** > **Settings**, **Excluded accounts** (`excluded_members`) leaves named email addresses out of scope. Suspended accounts are out of scope. Operators run checks on demand (`POST /api/connectors/zendesk/runs`), configure the 1–168 hour schedule (`POST /api/connectors/zendesk/schedule`), inspect recorded runs (`GET /api/connectors/zendesk`), and disconnect or reconnect via **Connectors**.

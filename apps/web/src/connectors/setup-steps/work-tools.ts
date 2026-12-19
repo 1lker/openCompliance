@@ -107,9 +107,10 @@ export const workToolsSetupSteps: SetupSteps = {
   zendesk: () => [
     { text: text("zendesk.admin") },
     { text: text("zendesk.subdomain") },
-    { text: text("zendesk.turnOn") },
+    { text: text("zendesk.turnOn"), link: { href: "https://developer.zendesk.com/documentation/authentication/oauth-migration/", label: text("zendesk.guide") } },
     { text: text("zendesk.token") },
     { text: text("zendesk.connect") },
+    { text: text("zendesk.legacy") },
   ],
   anthropic: () => [
     { text: text("anthropic.role") },
