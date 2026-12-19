@@ -1,6 +1,6 @@
 # French interface glossary
 
-Address people as *vous*. Use the infinitive for actions and sentence case for labels. Keep product, connector, framework and standard names (including GDPR) and code identifiers unchanged. Use French nonbreaking spaces before double punctuation and the percent sign.
+Address people as *vous*. Use the infinitive for actions and sentence case for labels. Keep product, connector, framework and standard names (including GDPR) and code identifiers unchanged. Use French nonbreaking spaces before double punctuation and the percent sign. Follow NF EN ISO/IEC 27001 for information security terms and the French text of the GDPR (RGPD) and CNIL usage for privacy roles.
 
 | English | Français |
 | --- | --- |
@@ -56,6 +56,8 @@ Address people as *vous*. Use the infinitive for actions and sentence case for l
 | authority notification | notification à l’autorité |
 | rolled back (change) | retour arrière effectué |
 | incident register | registre des incidents |
+| nonconformity | non-conformité |
+| data protection impact assessment | analyse d’impact relative à la protection des données (AIPD) |
 | corrective action | action corrective |
 | remediation | remédiation |
 | exception (audit deviation) | exception |
