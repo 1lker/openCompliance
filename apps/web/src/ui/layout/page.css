@@ -1377,6 +1377,26 @@ ol.oc-rows {
   white-space: nowrap;
 }
 
+/* A target can yield space to a translated status. Keep the preceding facts aligned and let
+ * the right-aligned chip take its full width. Only the target may elide, with its full text on hover. */
+.oc-list-row-head[data-oc-row-columns]:has(.oc-list-row-column[data-size="target"]) > .oc-list-row-title {
+  flex-grow: 0;
+}
+
+.oc-list-row-column[data-size="target"] {
+  flex: 1 1 0;
+}
+
+.oc-list-row-column[data-size="target"] > * > span[title] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oc-list-row-head[data-oc-row-columns]:has(.oc-list-row-column[data-size="target"]) > .oc-list-row-status {
+  inline-size: max-content;
+}
+
 /* The longest chip a register shows, `Required evidence missing`, on one line. */
 .oc-list-row-head[data-oc-row-columns][data-oc-status-size="long"] > .oc-list-row-status {
   inline-size: 13.5rem;

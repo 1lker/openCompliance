@@ -298,7 +298,7 @@ export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean
  */
 export type RowColumn = {
   key: string;
-  size: "short" | "person" | "reference" | "rating" | "text" | "date" | "time" | "long-time";
+  size: "short" | "person" | "reference" | "rating" | "text" | "date" | "time" | "long-time" | "target";
   /** The fact, worded so it reads without a header (`Review 17 Jan 2027`, a person, reference codes). Blank leaves the place empty. */
   content?: ReactNode;
 };
@@ -407,7 +407,11 @@ export function RowSummary({
             {columns.map((column) => (
               <div key={column.key} className="oc-list-row-column" data-oc-fact={column.key} data-size={column.size}>
                 {column.content !== undefined && column.content !== null && column.content !== false && column.content !== "" && (
-                  <Text type="supporting" color="secondary">{column.content}</Text>
+                  <Text type="supporting" color="secondary">
+                    {column.size === "target" && typeof column.content === "string"
+                      ? <span title={column.content}>{column.content}</span>
+                      : column.content}
+                  </Text>
                 )}
               </div>
             ))}

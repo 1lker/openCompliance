@@ -569,11 +569,11 @@ export default function ConnectorTable({
           ]} />,
         },
         { key: "tests", size: "short" as const, content: tests },
-        { key: "reads", size: "long-time" as const, content: summaryTone ? undefined : summary },
+        { key: "reads", size: "target" as const, content: summaryTone ? undefined : summary },
       ] : [
         { key: "state", size: "time" as const, content: <InlineFacts items={[state ?? lastRunFact(row)]} /> },
         { key: "tests", size: "short" as const, content: tests },
-        { key: "reads", size: "long-time" as const, content: <InlineFacts items={[requirements, summary, effort]} /> },
+        { key: "reads", size: "target" as const, content: [requirements, summary, effort].filter(Boolean).join(" · ") },
       ];
       return (
         <RowSummary
