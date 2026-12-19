@@ -1,6 +1,6 @@
 //! Installation policy comes only from the process environment. Connector settings saved by
 //! a workspace administrator must never be able to enable hosting or choose the key file.
-use std::{env, io};
+use std::io;
 
 use crate::{config, notifications};
 
@@ -18,11 +18,13 @@ pub(crate) struct Settings {
 impl Settings {
     // Only fixed labels reach diagnostics, even for a non-Unicode or misspelled value.
     pub(crate) fn read() -> Self {
-        let signup = env::var_os(SIGNUP);
+        let mode = config::environment_os(MODE);
+        let signup = config::environment_os(SIGNUP);
         Self {
-            mode: match env::var(MODE).as_deref() {
-                Err(env::VarError::NotPresent) | Ok("single") => "single",
-                Ok("multi") => "multi",
+            mode: match mode.as_deref().and_then(|s| s.to_str()) {
+                None if mode.is_none() => "single",
+                Some("single") => "single",
+                Some("multi") => "multi",
                 _ => "invalid",
             },
             signup: match signup.as_deref().and_then(|s| s.to_str()) {
@@ -41,14 +43,13 @@ impl Settings {
         if self.mode != "multi" || self.signup == "invite" {
             return Ok(default);
         }
-        match env::var(SIGNUP_MAIL_LIMIT) {
-            Err(env::VarError::NotPresent) => Ok(default),
-            Ok(value) => value
-                .parse::<u32>()
-                .ok()
+        match config::environment_os(SIGNUP_MAIL_LIMIT) {
+            None => Ok(default),
+            Some(value) => value
+                .to_str()
+                .and_then(|value| value.parse::<u32>().ok())
                 .filter(|n| *n > 0)
                 .ok_or_else(|| config::invalid(SIGNUP_MAIL_LIMIT)),
-            Err(_) => Err(config::invalid(SIGNUP_MAIL_LIMIT)),
         }
     }
 
@@ -66,7 +67,7 @@ impl Settings {
             return Err(config::invalid(SIGNUP));
         }
         self.signup_mail_limit()?;
-        let path = env::var(KEY_FILE).map_err(|_| config::invalid(KEY_FILE))?;
+        let path = config::environment(KEY_FILE).ok_or_else(|| config::invalid(KEY_FILE))?;
         if !std::fs::metadata(&path).is_ok_and(|file| file.is_file() && file.len() <= 258) {
             return Err(config::invalid(KEY_FILE));
         }
@@ -146,8 +147,7 @@ fn connector_keys() -> impl Iterator<Item = &'static str> {
 pub(crate) fn require_unbound_connectors() -> io::Result<()> {
     // Check the environment before a disabled provider can mask a setting. Compose
     // passes empty strings for unset options. Even non-Unicode values count if nonempty.
-    if let Some(key) = connector_keys().find(|key| env::var_os(key).is_some_and(|v| !v.is_empty()))
-    {
+    if let Some(key) = connector_keys().find(|key| config::environment_os(key).is_some()) {
         return Err(config::invalid_setting(key, "is unavailable in multi mode"));
     }
     Ok(())

@@ -206,13 +206,13 @@ pub(crate) async fn inspect() -> Report {
             ),
             Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
                 Ok(mode) => {
-                    let oidc = matches!(mode, AuthenticationMode::Oidc);
+                    let oidc = live::SHARED_OIDC;
                     let implicit_preview =
                         matches!(mode, AuthenticationMode::Preview { explicit: false })
                             && !runtime.policy.public_demo;
                     (
                         Access::Valid,
-                        if oidc {
+                        if matches!(mode, AuthenticationMode::Oidc) {
                             Authentication::OidcConfigured
                         } else {
                             Authentication::Preview
@@ -251,13 +251,12 @@ pub(crate) async fn inspect() -> Report {
                 false,
             ),
         };
-    // Azure refuses to configure without shared OIDC sign-in and in public demo mode.
     let azure = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,
         Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-            Ok(mode) => OptionalConfiguration::from_result(crate::azure::Config::load(
+            Ok(_) => OptionalConfiguration::from_result(crate::azure::Config::load(
                 &runtime.policy,
-                matches!(mode, AuthenticationMode::Oidc),
+                live::SHARED_OIDC,
             )),
             Err(_) => OptionalConfiguration::NotChecked,
         },
@@ -272,9 +271,9 @@ pub(crate) async fn inspect() -> Report {
     let slack = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,
         Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-            Ok(mode) => OptionalConfiguration::from_result(crate::slack_connector::Config::load(
+            Ok(_) => OptionalConfiguration::from_result(crate::slack_connector::Config::load(
                 &runtime.policy,
-                matches!(mode, AuthenticationMode::Oidc),
+                live::SHARED_OIDC,
             )),
             Err(_) => OptionalConfiguration::NotChecked,
         },
@@ -331,8 +330,8 @@ pub(crate) async fn inspect() -> Report {
             OptionalConfiguration::Disabled,
         ),
         Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-            Ok(mode) => {
-                let oidc = matches!(mode, AuthenticationMode::Oidc);
+            Ok(_) => {
+                let oidc = live::SHARED_OIDC;
                 (
                     OptionalConfiguration::from_result(crate::heroku_connector::Config::load(
                         &runtime.policy,
@@ -373,8 +372,8 @@ pub(crate) async fn inspect() -> Report {
             OptionalConfiguration::Disabled,
         ),
         Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-            Ok(mode) => {
-                let oidc = matches!(mode, AuthenticationMode::Oidc);
+            Ok(_) => {
+                let oidc = live::SHARED_OIDC;
                 (
                     OptionalConfiguration::from_result(crate::azure_devops::Config::load(
                         &runtime.policy,

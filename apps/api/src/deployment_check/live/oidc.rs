@@ -5,8 +5,9 @@ use crate::{
 
 use super::{FIX_CONFIGURATION, Probe, ProbeId, Setup};
 
-const PREVIEW_SIGN_IN: &str = "Sign-in uses preview access, so there is no identity provider to check. Shared workspaces require single sign-on.";
-const PREVIEW_SIGN_IN_ACR: &str = "Requires single sign-on to check.";
+const PREVIEW_SIGN_IN: &str = "Shared workspaces can use built-in sign-in. No OpenID Connect provider is configured for discovery.";
+const PREVIEW_SIGN_IN_ACR: &str =
+    "There is no OpenID Connect provider to check for assurance levels.";
 
 pub(super) async fn probes(setup: &Setup<ProviderSettings>) -> Vec<Probe> {
     match setup {
@@ -75,7 +76,7 @@ pub(super) fn acr(provider: &Provider) -> Probe {
         AcrAdvertisement::NotListed => Probe::failed(
             ProbeId::OidcAcr,
             "acr_not_advertised",
-            "The provider does not list the required assurance level, so no sign-in could satisfy it. Set OPEN_COMPLIANCE_OIDC_REQUIRED_ACR to a value the provider issues, or enable that level at the provider.",
+            "The provider does not list the required assurance level, so OpenID Connect sign-in may fail. Set OPEN_COMPLIANCE_OIDC_REQUIRED_ACR to a value the provider issues, or enable that level at the provider.",
         ),
         AcrAdvertisement::Unpublished => Probe::warning(
             ProbeId::OidcAcr,
