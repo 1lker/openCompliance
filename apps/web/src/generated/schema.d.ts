@@ -44828,6 +44828,7 @@ export interface components {
         TrainingList: {
             access: components["schemas"]["Member"];
             fileLimits: components["schemas"]["DocumentLimits"] | null;
+            pageSize: number;
             trainings: components["schemas"]["Training"][];
             unmatched: components["schemas"]["UnmatchedTraining"][];
         };
@@ -105788,7 +105789,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The same file types and size limit as evidence documents. The file name extension and contents must match the Content-Type. The server computes the SHA-256. */
+        /** @description The material's bytes: a PDF, PowerPoint slides (.pptx), a Word document (.docx), an MP4 video, or a PNG or JPEG image, up to the document size limit. The file name extension and contents must match the Content-Type. The server computes the SHA-256. */
         requestBody: {
             content: {
                 "application/octet-stream": number[];

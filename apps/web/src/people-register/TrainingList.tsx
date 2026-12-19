@@ -85,8 +85,8 @@ export default function TrainingList({
     />
   );
   const unmatched = query.data?.unmatched ?? [];
-  const pageSize = 25;
-  const page = Math.min(route.page, Math.ceil(unmatched.length / pageSize) || 1);
+  const pageSize = query.data?.pageSize;
+  const page = pageSize ? Math.min(route.page, Math.ceil(unmatched.length / pageSize) || 1) : 1;
   const peekIndex = route.peek ? trainings.findIndex((training) => training.id === route.peek) : -1;
   const open = (id: string | null) => onNavigate({ peek: id }, { replace: route.peek !== null, settled: true });
 
@@ -153,7 +153,7 @@ export default function TrainingList({
         </>
       )}
 
-      {unmatched.length > 0 && (
+      {pageSize && unmatched.length > 0 && (
         <Region title={t("trainingList.unmatched")} description={t("trainingList.unmatchedHint")}>
           <Rows aria-label={t("trainingList.unmatched")}>
             {unmatched.slice((page - 1) * pageSize, page * pageSize).flatMap((account) =>

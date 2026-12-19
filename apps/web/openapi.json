@@ -73161,7 +73161,7 @@
           }
         ],
         "requestBody": {
-          "description": "The same file types and size limit as evidence documents. The file name extension and contents must match the Content-Type. The server computes the SHA-256.",
+          "description": "The material's bytes: a PDF, PowerPoint slides (.pptx), a Word document (.docx), an MP4 video, or a PNG or JPEG image, up to the document size limit. The file name extension and contents must match the Content-Type. The server computes the SHA-256.",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -202456,6 +202456,7 @@
           "access",
           "trainings",
           "unmatched",
+          "pageSize",
           "fileLimits"
         ],
         "properties": {
@@ -202472,6 +202473,10 @@
                 "type": "null"
               }
             ]
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
           },
           "trainings": {
             "type": "array",
