@@ -278,6 +278,8 @@ async fn remove_sealed(
         .map_err(errors::database_unavailable)
 }
 
+mod live_credentials;
+
 /// First setup has no active row. A replacement must verify against that row and
 /// prepare a fenced update before the settings writer takes any locks.
 async fn prepare_replacement(
@@ -475,7 +477,15 @@ pub async fn save(
         )
         .await?
     };
-    if payload.replace && replacement.is_none() {
+    let live = live_credentials::verify(
+        &state.pool,
+        &member.workspace_id,
+        connection,
+        &changes,
+        &platforms,
+    )
+    .await?;
+    if payload.replace && (!sets_a_value || (replacement.is_none() && live.is_none())) {
         return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
     }
 
@@ -488,7 +498,12 @@ pub async fn save(
     if removing {
         remove_sealed(&mut tx, &member, connection, &changes).await?;
     }
-    let initial = replacement.is_none();
+    if let Some(fence) = &live {
+        fence
+            .check(&mut tx, &member.workspace_id, connection.provider)
+            .await?;
+    }
+    let initial = replacement.is_none() && live.is_none();
     if let Some(update) = replacement {
         if connection.provider == Provider::Gitlab {
             // Project decisions lock this row before changing the selection. Wait for

@@ -11,7 +11,6 @@ pub mod store;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::secret_file;
 use serde::{Deserialize, Serialize};
 use url::Url;
 use utoipa::ToSchema;
@@ -99,6 +98,18 @@ pub(crate) fn account_email(value: &str) -> Option<String> {
 }
 
 impl Config {
+    /// Probe only the configured target. This read does not record a run or health event.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = Credential::new(&self.email, value) else {
+            return false;
+        };
+        self.zendesk
+            .list_members(&token, deadline())
+            .await
+            .error
+            .is_none()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -260,7 +271,7 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads Zendesk for one run with no database: loads the API token through `secret_file::read`,
+/// Reads Zendesk for one run without holding a transaction: loads the API token from the configured source,
 /// pages the listing of admins and agents, and evaluates the rule under the resolved settings.
 pub async fn observe(
     config: &Config,
@@ -276,10 +287,13 @@ pub async fn observe(
         source_error: None,
     };
 
-    let token = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|secret| Credential::new(&config.email, secret.as_str()));
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Zendesk,
+        API_TOKEN_FILE,
+        &config.token_file,
+        |value| Credential::new(&config.email, value),
+    )
+    .await;
 
     let failure = match token {
         None => {

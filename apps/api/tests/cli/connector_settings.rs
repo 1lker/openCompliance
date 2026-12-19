@@ -646,6 +646,128 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             );
             let seen = fake.seen_tokens();
             assert!(seen.len() > calls && seen[start..].iter().all(|value| value == &next));
+
+            // A run started immediately after a replacement must not use the old runtime file.
+            use open_compliance_cloudflare::cloudflare::{self, test_support as cf};
+            let cloud = cf::FakeCloudflare::start().await;
+            let runtime = dir.path().join("runtime");
+            let key = "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE";
+            let config = cloudflare::Config::fixture(
+                "acme",
+                cf::ACCOUNT_ID,
+                cloud.origin.clone(),
+                runtime.join(key),
+            );
+            let router = router.layer(axum::Extension(config.clone()));
+            let save = |value: &str, replace: bool| {
+                let mut changes = vec![json!({"key":key,"value":value})];
+                if !replace {
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID","value":cf::ACCOUNT_ID}));
+                }
+                router.clone().oneshot(
+                    Request::put("/api/connectors/cloudflare/settings")
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            json!({"changes": changes, "replace": replace}).to_string(),
+                        ))
+                        .unwrap(),
+                )
+            };
+            assert_eq!(
+                save(cf::TOKEN, false).await.unwrap().status(),
+                StatusCode::OK
+            );
+            open_compliance_core::config::install_saved_settings(
+                [(
+                    saved_settings::RUNTIME_DIRECTORY.to_owned(),
+                    runtime.display().to_string(),
+                )]
+                .into(),
+                Default::default(),
+            );
+            saved_settings::apply(pool, Some(&secret)).await.unwrap();
+            let state = || async {
+                sqlx::query_scalar::<_, Value>("SELECT jsonb_build_array(
+                    (SELECT jsonb_agg(s ORDER BY setting) FROM connector_settings s WHERE provider='cloudflare'),
+                    (SELECT to_jsonb(s) FROM cloudflare_check_schedules s WHERE workspace_id='acme'),
+                    (SELECT jsonb_agg(h ORDER BY id) FROM connector_health_events h WHERE provider='cloudflare'),
+                    (SELECT to_jsonb(i) FROM connector_inventory i WHERE provider='cloudflare' AND workspace_id='acme'))")
+                    .fetch_one(pool).await.unwrap()
+            };
+            let before = state().await;
+            let candidate = access::random_token().unwrap();
+            for accepted in [false, true] {
+                if accepted {
+                    cloud.accept_only(&candidate);
+                }
+                let reply = save(&candidate, true).await.unwrap();
+                assert_eq!(
+                    reply.status(),
+                    if accepted {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::CONFLICT
+                    }
+                );
+                let bytes = to_bytes(reply.into_body(), 1024 * 1024).await.unwrap();
+                let body = std::str::from_utf8(&bytes).unwrap();
+                assert!(!body.contains(cf::TOKEN) && !body.contains(&candidate));
+                if !accepted {
+                    assert!(before == state().await);
+                }
+                let run = cloudflare::observe(
+                    &config,
+                    &cf::configured_settings(),
+                    None,
+                    cloudflare::deadline(),
+                )
+                .await;
+                assert!(run.failure.is_none());
+            }
+            // A partial clear cannot bypass validation. A full removal may clear
+            // both fields and must never make a run fall back to the original file.
+            for all in [false, true] {
+                let mut changes = vec![json!({"key": key, "value": null})];
+                if all {
+                    changes
+                        .push(json!({"key":"OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID","value":null}));
+                }
+                let response = router
+                    .clone()
+                    .oneshot(
+                        Request::put("/api/connectors/cloudflare/settings")
+                            .header(header::ORIGIN, ORIGIN)
+                            .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .body(Body::from(json!({"changes":changes}).to_string()))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    response.status(),
+                    if all {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::BAD_REQUEST
+                    }
+                );
+            }
+            cloud.accept_only(cf::TOKEN);
+            let run = cloudflare::observe(
+                &config,
+                &cf::configured_settings(),
+                None,
+                cloudflare::deadline(),
+            )
+            .await;
+            assert!(run.failure.is_some());
+            open_compliance_core::config::install_saved_settings(
+                Default::default(),
+                Default::default(),
+            );
         }
         for (method, path, body) in [
             ("GET", IDENTITY, Value::Null),
