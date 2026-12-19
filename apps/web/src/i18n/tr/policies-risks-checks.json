@@ -773,8 +773,6 @@
     "typedName": "Adınız ve soyadınız",
     "invalidName": "Adınızı ve soyadınızı girin.",
     "acceptLink": "Okudum ve kabul ediyorum",
-    "directoryExclusionEffect": "Bu kişi seçilen kapsamdaki gecikme sayısına dahil edilmez.",
-    "acknowledgeAllSelected": "Bu işlemle {{selected}} için okundu onayı verirsiniz ve bekleyen onay kalmaz.",
     "acknowledgeAllFailed": "Okundu onayları kaydedilemedi. Hiçbir politika için onay verilmedi. Tekrar deneyin.",
     "notConfirmed": "İşlem doğrulanamadı. Tekrar deneyin.",
     "confirmAll": "Tümünü okuduğunuzu onaylıyor musunuz?",

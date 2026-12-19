@@ -248,7 +248,6 @@ export default function ReassignRecipientDialog({
           isLoading={peoplePicker.loading}
           isDisabled={submitting}
         />
-        {replacementPersonId && <Text color="secondary">{t("ack.reassignDescription")}</Text>}
         {peoplePicker.error && (
           <PageFailure
             kind="load"

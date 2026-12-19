@@ -809,8 +809,6 @@
     "typedName": "Nome completo",
     "invalidName": "Insira seu nome completo.",
     "acceptLink": "Li e aceito a política",
-    "directoryExclusionEffect": "Esta pessoa deixará de contar como atrasada no escopo selecionado.",
-    "acknowledgeAllSelected": "Você confirma a leitura de {{selected}} e não fica nenhuma pendência.",
     "acknowledgeAllFailed": "Não foi possível salvar os registros de ciência. Nenhuma política teve a ciência confirmada. Tente novamente.",
     "notConfirmed": "Sem confirmação. Tente novamente.",
     "confirmAll": "Confirmar ciência de todas?",

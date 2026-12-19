@@ -773,8 +773,6 @@
     "typedName": "Full name",
     "invalidName": "Enter your full name.",
     "acceptLink": "I have read and accept",
-    "directoryExclusionEffect": "This person will be excluded from overdue counts for the selected scope.",
-    "acknowledgeAllSelected": "This acknowledges {{selected}} and leaves none outstanding.",
     "acknowledgeAllFailed": "Could not record the acknowledgements. Nothing was acknowledged; try again.",
     "notConfirmed": "Not confirmed. Try again.",
     "confirmAll": "Acknowledge all?",

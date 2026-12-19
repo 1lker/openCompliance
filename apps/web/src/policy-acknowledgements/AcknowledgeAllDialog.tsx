@@ -93,16 +93,16 @@ export default function AcknowledgeAllDialog({
       {count === 0 && <Text color="secondary">{t("ack.noOutstanding")}</Text>}
       {count > 0 && (
         <>
-          <Text color="secondary">
-            {total > count
-              ? t("ack.acknowledgeBatch", {
-                  count: total - count,
-                  selected: formatInlineCount(count),
-                  total: formatInlineCount(total),
-                  remaining: policyCount(total - count),
-                })
-              : t("ack.acknowledgeAllSelected", { selected: policyCount(count) })}
-          </Text>
+          {total > count && (
+            <Text color="secondary">
+              {t("ack.acknowledgeBatch", {
+                count: total - count,
+                selected: formatInlineCount(count),
+                total: formatInlineCount(total),
+                remaining: policyCount(total - count),
+              })}
+            </Text>
+          )}
           <Text color="secondary" id={listLabel}>{t("ack.confirmRevisions")}</Text>
           <Rows kind="records" aria-labelledby={listLabel}>
             {items.map((item) => (

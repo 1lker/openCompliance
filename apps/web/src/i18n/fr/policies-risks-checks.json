@@ -809,8 +809,6 @@
     "typedName": "Nom complet",
     "invalidName": "Saisissez votre nom complet.",
     "acceptLink": "J’ai lu et j’accepte cette politique",
-    "directoryExclusionEffect": "Cette personne ne comptera plus dans les retards du périmètre choisi.",
-    "acknowledgeAllSelected": "Vous confirmez la lecture de {{selected}} et il ne restera plus rien à confirmer.",
     "acknowledgeAllFailed": "Impossible d’enregistrer les accusés de lecture. Aucune lecture n’a été confirmée. Réessayez.",
     "notConfirmed": "Confirmation impossible. Réessayez.",
     "confirmAll": "Confirmer la lecture de toutes les politiques ?",

@@ -773,8 +773,6 @@
     "typedName": "Volledige naam",
     "invalidName": "Vul je volledige naam in.",
     "acceptLink": "Ik heb het beleid gelezen en ga akkoord",
-    "directoryExclusionEffect": "Deze persoon telt binnen het gekozen bereik niet meer mee als te laat.",
-    "acknowledgeAllSelected": "Je bevestigt {{selected}} en hebt daarna geen openstaande bevestigingen meer.",
     "acknowledgeAllFailed": "Kan bevestigingen niet vastleggen. Er is niets bevestigd. Probeer het opnieuw.",
     "notConfirmed": "Niet bevestigd. Probeer het opnieuw.",
     "confirmAll": "Alles bevestigen?",

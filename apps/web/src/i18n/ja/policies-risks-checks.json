@@ -773,8 +773,6 @@
     "typedName": "氏名",
     "invalidName": "氏名を入力してください。",
     "acceptLink": "内容を読み、同意します",
-    "directoryExclusionEffect": "選択した範囲の期限超過の集計から、この人を除外します。",
-    "acknowledgeAllSelected": "これで{{selected}}を確認済みにし、未確認の方針はなくなります。",
     "acknowledgeAllFailed": "確認を記録できませんでした。確認済みになった項目はありません。再試行してください。",
     "notConfirmed": "確認できませんでした。再試行してください。",
     "confirmAll": "すべて確認済みにしますか？",

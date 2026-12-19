@@ -809,8 +809,6 @@
     "typedName": "Nome e cognome",
     "invalidName": "Inserisci nome e cognome.",
     "acceptLink": "Ho letto e accetto la politica",
-    "directoryExclusionEffect": "Questa persona non sarà conteggiata tra i ritardi nell’ambito selezionato.",
-    "acknowledgeAllSelected": "Conferma la lettura di {{selected}} e non resterà nulla da confermare.",
     "acknowledgeAllFailed": "Impossibile registrare le conferme di presa visione. Nessuna presa visione confermata. Riprovare.",
     "notConfirmed": "Operazione non confermata. Riprovare.",
     "confirmAll": "Confermare la presa visione di tutte le politiche?",

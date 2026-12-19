@@ -773,8 +773,6 @@
     "typedName": "Vollständiger Name",
     "invalidName": "Geben Sie Ihren vollständigen Namen ein.",
     "acceptLink": "Ich habe die Richtlinie gelesen und akzeptiere sie",
-    "directoryExclusionEffect": "Diese Person zählt im gewählten Bereich nicht mehr als überfällig.",
-    "acknowledgeAllSelected": "Sie bestätigen {{selected}} und haben danach keine offenen Bestätigungen mehr.",
     "acknowledgeAllFailed": "Bestätigungen konnten nicht erfasst werden. Es wurde nichts bestätigt. Versuchen Sie es erneut.",
     "notConfirmed": "Nicht bestätigt. Versuchen Sie es erneut.",
     "confirmAll": "Alle bestätigen?",

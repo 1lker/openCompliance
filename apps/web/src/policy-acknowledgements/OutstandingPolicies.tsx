@@ -7,8 +7,9 @@ import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { sessionScopeKey } from "../shared/access";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { EmptyState, ListRow, PageFailure, RecordPages, Rows, RowSection, RowSections, TightStack } from "../ui/layout";
+import { EmptyState, InlineFacts, ListRow, PageFailure, RecordPages, Rows, RowSection, RowSections, TightStack } from "../ui/layout";
 import { CopyAcknowledgementLink } from "./CopyAcknowledgementLink";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -28,6 +29,7 @@ export default function OutstandingPolicies({ access, onScopeError, page, onPage
   onScopeError: (error: unknown) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
+  const narrow = useIsNarrow();
   const list = usePagedRecordsQuery<Pending>(
     ["outstanding-policies", ...sessionScopeKey(access)],
     (before, signal) => load(access, before, signal), onScopeError, { numbered: true, serverOrder: true, page, onPageChange },
@@ -54,6 +56,23 @@ export default function OutstandingPolicies({ access, onScopeError, page, onPage
     return t(row.mailPending ? "ack.mailPending" : "ack.notEmailed");
   }
 
+  function overdue(row: Pending) {
+    return row.dueOn && row.dueOn < row.asOf && <LifecycleText kind="policy_acknowledgement" state="overdue" />;
+  }
+
+  function phoneFacts(row: Pending) {
+    return (
+      <InlineFacts>
+        {overdue(row)}
+        {row.dueOn
+          ? <Trans ns="policies-risks-checks" i18nKey="ack.dueOn" components={{ date: <DateText value={row.dueOn} /> }} />
+          : t("controls-frameworks:noDueDate")}
+        {delivery(row)}
+        <Trans ns="policies-risks-checks" i18nKey="ack.assignedDate" components={{ date: <DateText value={row.assignedAt} /> }} />
+      </InlineFacts>
+    );
+  }
+
   return (
     <TightStack>
       {failure}
@@ -64,9 +83,9 @@ export default function OutstandingPolicies({ access, onScopeError, page, onPage
               {rows.map((row) => (
                 <ListRow key={row.id}
                   title={<Person inline person={{ id: row.id, displayName: row.displayName }} />}
-                  status={row.dueOn && row.dueOn < row.asOf && <LifecycleText kind="policy_acknowledgement" state="overdue" />}
-                  meta={delivery(row)}
-                  date={<DueText date={row.dueOn} state="due_soon" asOf={row.asOf} assignmentDate={row.assignedAt} size="supporting" />}
+                  status={!narrow && overdue(row)}
+                  meta={narrow ? phoneFacts(row) : delivery(row)}
+                  date={!narrow && <DueText date={row.dueOn} state="due_soon" asOf={row.asOf} assignmentDate={row.assignedAt} size="supporting" />}
                   menu={row.directoryOnly && (
                     <CopyAcknowledgementLink access={access} id={row.id} onScopeError={list.rejectScope} onRefresh={() => list.load()} />
                   )}

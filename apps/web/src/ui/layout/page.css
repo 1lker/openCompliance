@@ -747,7 +747,7 @@
 @media (hover: hover) and (width >= 40rem) {
   .oc-register-table tbody tr .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template, [data-oc-row-context])),
   .oc-divider-row .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)),
-  .oc-list-row-item .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)) {
+  .oc-list-row-item:where(:not([data-rows-kind="assignments"])) .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)) {
     opacity: 0;
   }
 
@@ -996,11 +996,12 @@ ol.oc-rows {
     flex-basis: auto;
     white-space: normal;
   }
-  .oc-assignment-dates .oc-late-days,
-  .oc-assignment-dates > :first-child {
-    display: none;
+  .oc-assignment-dates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-1) var(--spacing-3);
   }
-  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta::before {
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta-line:has(.oc-list-row-date) .oc-list-row-meta::before {
     content: "· ";
   }
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-menu {
@@ -1008,6 +1009,20 @@ ol.oc-rows {
   }
   .oc-list-row-item[data-rows-kind="assignments"]:has(.oc-list-row-menu) .oc-list-row-meta-line {
     grid-column-end: -2;
+  }
+}
+
+@media (width < 40rem) {
+  .oc-rows:has(> .oc-list-row-item[data-rows-kind="assignments"]) {
+    row-gap: var(--spacing-3);
+  }
+
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-summary {
+    grid-template-columns: minmax(0, 1fr) var(--spacing-11);
+  }
+
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta {
+    flex: 1 1 auto;
   }
 }
 

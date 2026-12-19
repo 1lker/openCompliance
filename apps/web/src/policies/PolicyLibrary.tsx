@@ -743,7 +743,7 @@ export default function PolicyLibrary({
   const viewTabs = [
     ...(canManagePolicies ? (["all", "required", "acknowledgements"] as const).map((id) => ({
       id,
-      label: id === "all" ? t("policies.all") : id === "required" ? t("policies.required") : t("ack.outstanding"),
+      label: id === "all" ? t("policies.all") : id === "required" ? t("policies.required") : t(narrow ? "ack.pending" : "ack.outstanding"),
       href: hrefForViewSearch(policyListSearch(activeQuery, id, 1, facets)),
     })) : []),
   ];

@@ -809,8 +809,6 @@
     "typedName": "Nombre completo",
     "invalidName": "Introduce tu nombre completo.",
     "acceptLink": "He leído y acepto la política",
-    "directoryExclusionEffect": "Esta persona dejará de figurar en los retrasos del ámbito seleccionado.",
-    "acknowledgeAllSelected": "Confirmará la lectura de {{selected}} y no quedará ninguna pendiente.",
     "acknowledgeAllFailed": "No se pudo registrar ningún acuse de recibo. Inténtelo de nuevo.",
     "notConfirmed": "Sin confirmar. Inténtelo de nuevo.",
     "confirmAll": "¿Confirmar la recepción de todo?",
