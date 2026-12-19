@@ -6425,6 +6425,7 @@
     "rowWritesOnly": "Grava apenas responsável e conclusão"
   },
   "setupSteps": {
+    "intro": "Conecte {{name}} para coletar evidências e executar testes.",
     "title": "Como conectar",
     "openSetupGuide": "Abrir guia de configuração"
   }

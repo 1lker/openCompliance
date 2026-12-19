@@ -542,7 +542,9 @@ export function Page({
   const isDetailPage = (isRecord || type === "connection") && activeHost?.titleSize !== "section";
   const pageFacts = facts ?? (slotClaims.facts > 0 ? <div ref={setFactsSlot} className="oc-portal-slot" /> : undefined);
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && pageFacts ? pageFacts : undefined;
-  const typeWidth = asideFacts ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
+  // Keep the connector title and content aligned before and after setup adds Properties.
+  const isConnector = type === "connection" && mark?.kind === "connector";
+  const typeWidth = asideFacts || isConnector ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
   // One width for every tab of an area, whatever the type of the page a tab leads to.
   const isAreaColumn = Boolean(resolvedAreaTabs) && effectiveType !== "form" && typeWidth < AREA_WIDTH;
   const contentWidth = isAreaColumn ? AREA_WIDTH : typeWidth;

@@ -6310,6 +6310,7 @@
     "rowWritesOnly": "Schrijft alleen eigenaar en afronding"
   },
   "setupSteps": {
+    "intro": "Koppel {{name}} om bewijsmateriaal te verzamelen en tests uit te voeren.",
     "title": "Zo koppel je",
     "openSetupGuide": "Installatiehandleiding openen"
   }

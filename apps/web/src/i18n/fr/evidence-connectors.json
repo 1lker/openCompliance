@@ -6425,6 +6425,7 @@
     "rowWritesOnly": "Écrit seulement le responsable et l'achèvement"
   },
   "setupSteps": {
+    "intro": "Connectez {{name}} pour recueillir des preuves et exécuter des tests.",
     "title": "Comment se connecter",
     "openSetupGuide": "Ouvrir le guide de configuration"
   }
