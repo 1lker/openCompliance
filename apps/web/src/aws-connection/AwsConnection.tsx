@@ -1,3 +1,5 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -8,7 +10,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
@@ -30,9 +32,7 @@ import {
   InlineRow,
   ItemLines,
   MachineText,
-  Page,
   PageFailure,
-  PageHeaderMenu,
   Region,
   RegisterTable,
   Rows,
@@ -42,7 +42,6 @@ import {
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
@@ -58,13 +57,10 @@ import {
   type AwsTest,
   type AwsVerification,
 } from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const scheduleSubtitleText = () => connectorText("providers.aws.scheduledRunsReadTheAccountAtThisInterval");
-const AWS_MARK = { kind: "connector", id: "aws" } as const;
-
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 
 type VerifyFailure = { title: string; description: string };
@@ -337,7 +333,6 @@ export default function AwsConnection({ access }: {
   const removal = useConnectionRemoval(access, "aws");
   const { t } = useTranslation("evidence-connectors");
   const toast = useActionToast();
-  const headingId = useId();
   const [verification, setVerification] = useState<AwsVerification | null>(null);
   const [verifyFailed, setVerifyFailed] = useState<VerifyFailure | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -477,15 +472,14 @@ export default function AwsConnection({ access }: {
   if (load.kind === "loading") return <WorkspacePending view="aws" />;
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={AWS_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.aws.couldNotLoadTheAWSAccount")}
-          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot2")}
-          onRetry={() => refresh()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="aws"
+        failure={{
+          title: t("providers.aws.couldNotLoadTheAWSAccount"),
+          description: t("providers.common.theConnectionAndTheLatestResultsCouldNot2"),
+          onRetry: () => refresh(),
+        }}
+      />
     );
   }
 
@@ -493,19 +487,19 @@ export default function AwsConnection({ access }: {
   if (!connection.configured) {
     const canOpenProwler = access.workspaceId !== "demo" && !isRoleRestricted(access, "prowler-scans");
     return (
-      <Page type="connection" mark={AWS_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="aws"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.aws.awsTestsCannotRunUntilAnAccountIs")}
-          permissions={(
+      <ConnectorScreen
+        provider="aws"
+        setup={{
+          access,
+          consequence: t("providers.aws.awsTestsCannotRunUntilAnAccountIs"),
+          permissions: (
             <>
               <IdentityCenterScopeRegion />
               <OptionalAppControlPolicyRegion roleName={connection.roleName} />
             </>
-          )}
-        />
+          ),
+        }}
+      >
         {canOpenProwler && (
           <Region
             level={2}
@@ -515,7 +509,7 @@ export default function AwsConnection({ access }: {
             <Text color="secondary">{t("providers.aws.importAWSSecurityScanReportsFromProwlerOpen")}</Text>
           </Region>
         )}
-      </Page>
+      </ConnectorScreen>
     );
   }
 
@@ -524,45 +518,30 @@ export default function AwsConnection({ access }: {
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={scheduleBusy || disconnected}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={starting || running}
-        isDisabled={starting || running || disconnected}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.aws.awsConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: scheduleBusy || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: scheduleBusy,
-              onClick: () => saveSchedule(intervalHours, false, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{ label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection, onClick: openDisconnect }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
+  const headerActions = scheduledHeader({
+    label: t("providers.aws.awsConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: starting || running,
+      disabled: starting || running || disconnected,
+      start: runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: scheduleBusy || disconnected,
+      disableDisabled: scheduleBusy,
+      edit: openSchedule,
+      disable: () => saveSchedule(intervalHours, false, false),
+    },
+    items: [
+      ...credentials.items,
+      { type: "divider" as const },
+      ...(disconnected
+        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
+        : [{ label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection, onClick: openDisconnect }]),
+      ...removal.items(disconnected),
+    ],
+  });
 
   const connectionFacts: FactItem[] = [
     {
@@ -652,10 +631,9 @@ export default function AwsConnection({ access }: {
   );
 
   return (
-    <Page
-      type="connection"
-      mark={AWS_MARK}
-      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="aws"
+      health={disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={notice}
       facts={<Facts placement="page" items={connectionFacts} />}
@@ -728,6 +706,6 @@ export default function AwsConnection({ access }: {
       <IdentityCenterScopeRegion />
 
       <OptionalAppControlPolicyRegion roleName={connection.roleName} />
-    </Page>
+    </ConnectorScreen>
   );
 }

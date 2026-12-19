@@ -1,3 +1,5 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -6,7 +8,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
@@ -23,9 +25,7 @@ import {
   EmptyState,
   Facts,
   MachineText,
-  Page,
   PageFailure,
-  PageHeaderMenu,
   Region,
   RegisterTable,
   Rows,
@@ -47,12 +47,8 @@ import type {
   AzureVerification,
 } from "./transport";
 import { useAzureConnection, type AzureVerificationState } from "./useAzureConnection";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
-
-const AZURE_MARK = { kind: "connector", id: "azure" } as const;
 
 const credentialLabels: Record<AzureCredentialSource, string> = {
   get client_secret() { return connectorText("providers.common.clientSecretFile"); },
@@ -244,26 +240,22 @@ function SubscriptionResults({ subscription }: { subscription: AzureSubscription
   );
 }
 
-function NotConfigured({ connection, access, headingId }: {
+function NotConfigured({ connection, access }: {
   connection: Connection;
   access: WorkspaceAccess;
-  headingId: string;
 }) {
   const { t } = useTranslation("evidence-connectors");
   return (
-    <Page type="connection" mark={AZURE_MARK} headingId={headingId} actions={null}>
-      <ConnectorNotSetUp
-        provider="azure"
-        labelledBy={headingId}
-        consequence={t("providers.azure.theAzureSecurityTestsDoNotRunUntil")}
-        access={access}
-      />
+    <ConnectorScreen
+      provider="azure"
+      setup={{ access, consequence: t("providers.azure.theAzureSecurityTestsDoNotRunUntil") }}
+    >
       <Region title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
         <Rows aria-label={t("providers.azure.azureTests")}>
           {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{test.title}</Text>} />)}
         </Rows>
       </Region>
-    </Page>
+    </ConnectorScreen>
   );
 }
 
@@ -273,7 +265,6 @@ export default function AzureConnection({ access }: {
 }) {
   const removal = useConnectionRemoval(access, "azure");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const {
     viewState, verification, starting, savingSchedule, togglingConnection,
     retry, verify, runNow, saveSchedule, setConnectionState,
@@ -289,27 +280,25 @@ export default function AzureConnection({ access }: {
 
   if (viewState.kind === "unavailable") {
     return (
-      <Page type="connection" mark={AZURE_MARK} actions={null}>
-        <PageUnavailable reason="role" />
-      </Page>
+      <ConnectorScreen provider="azure" denied />
     );
   }
 
   if (viewState.kind === "error") {
     return (
-      <Page type="connection" mark={AZURE_MARK} actions={null}>
+      <ConnectorScreen provider="azure" actions={null}>
         <PageFailure
           kind="load"
           title={t("providers.azure.couldNotLoadTheAzureConnection")}
           description={t("providers.common.tryAgain")}
           onRetry={retry}
         />
-      </Page>
+      </ConnectorScreen>
     );
   }
 
   const { connection } = viewState;
-  if (!connection.configured) return <NotConfigured connection={connection} access={access} headingId={headingId} />;
+  if (!connection.configured) return <NotConfigured connection={connection} access={access} />;
 
   const running = connection.lastRun?.running ?? false;
   const scheduleOn = connection.schedule?.enabled ?? false;
@@ -341,35 +330,36 @@ export default function AzureConnection({ access }: {
     if (error) toast.failed(error);
   }
 
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button label={t("providers.common.enableSchedule")} variant="secondary"
-          isDisabled={savingSchedule || connection.disconnected} onClick={openSchedule} />
-      )}
-      <Button label={connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow")} variant="secondary" isLoading={starting || running}
-        isDisabled={connection.disconnected || running || starting} onClick={() => void runNow()} />
-      <PageHeaderMenu label={t("providers.azure.azureConnectionActions")} items={[
-        ...(scheduleOn ? [
-          { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || connection.disconnected, onClick: openSchedule },
-          { label: t("providers.common.disableSchedule"), isDisabled: savingSchedule, onClick: () => void submitSchedule(false, intervalHours) },
-          { type: "divider" as const },
-        ] : []),
-        ...credentials.items,
-        { type: "divider" as const },
-        ...(connection.disconnected
-          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: () => void reconnect() }]
-          : [{
-            label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
-            onClick: () => {
-              setDisconnectError("");
-              setConfirmingDisconnect(true);
-            },
-          }]),
-        ...removal.items(connection.disconnected),
-      ]} />
-    </>
-  );
+  const headerActions = scheduledHeader({
+    label: t("providers.azure.azureConnectionActions"),
+    run: {
+      label: connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow"),
+      loading: starting || running,
+      disabled: connection.disconnected || running || starting,
+      start: () => void runNow(),
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: savingSchedule || connection.disconnected,
+      disableDisabled: savingSchedule,
+      edit: openSchedule,
+      disable: () => void submitSchedule(false, intervalHours),
+    },
+    items: [
+      ...credentials.items,
+      { type: "divider" as const },
+      ...(connection.disconnected
+        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: () => void reconnect() }]
+        : [{
+          label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
+          onClick: () => {
+            setDisconnectError("");
+            setConfirmingDisconnect(true);
+          },
+        }]),
+      ...removal.items(connection.disconnected),
+    ],
+  });
 
   const notice = connection.disconnected ? (
     <Banner
@@ -411,10 +401,9 @@ export default function AzureConnection({ access }: {
   );
 
   return (
-    <Page
-      type="connection"
-      mark={AZURE_MARK}
-      status={<ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="azure"
+      health={connection.disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={notice}
       facts={<AzureFacts connection={connection} />}
@@ -473,6 +462,6 @@ export default function AzureConnection({ access }: {
           <VerificationPanel verification={verification} />
         )}
       </Region>
-    </Page>
+    </ConnectorScreen>
   );
 }
