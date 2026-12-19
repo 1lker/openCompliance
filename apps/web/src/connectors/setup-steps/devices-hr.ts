@@ -86,7 +86,7 @@ export const devicesHrSetupSteps: SetupSteps = {
   qualys_vmdr: () => [
     { text: text("qualysVmdr.admin") },
     { text: text("qualysVmdr.user") },
-    { text: text("qualysVmdr.password") },
+    { text: text("qualysVmdr.password"), link: { href: "https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/qapi-user/users/user_registration.htm", label: text("qualysVmdr.registration") } },
     { text: text("qualysVmdr.connect") },
   ],
   tenable_vm: () => [

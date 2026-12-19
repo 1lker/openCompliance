@@ -68,10 +68,11 @@
     "renew": "Sophos süresi dolan kimlik bilgilerini uyarmadan siler, bu yüzden dolmadan yenileyin."
   },
   "qualysVmdr": {
-    "admin": "Kullanıcı eklemek için Qualys'te Manager olmanız ve aboneliğinizin API erişimini içermesi gerekir.",
-    "user": "Qualys'te Users > New User'ı açın. Reader rolü verin, API access'i açın ve kapsamdaki her host veya etiketi verin. Auditor'ı asla kullanmayın: taranan hostları göremez.",
-    "password": "Parolasını belirlemek için o kullanıcıyla bir kez oturum açın.",
-    "connect": "Qualys VMDR bağlantısını kur'u seçin, oturum açtığınız adrese göre platformunuzu seçin (qualysguard.qualys.com US1, qualysguard.qg2.apps.qualys.com US2, qualysguard.qualys.eu EU1 vb.), kullanıcı adı ve parolayı girin ve Kaydet ve bağlan'ı seçin."
+    "registration": "Qualys ilk oturum açma yönergeleri",
+    "admin": "Qualys aboneliğiniz API erişimini içermelidir. Manager, User Administrator veya Unit Manager rolündeki bir kişi kullanıcı ekleyebilir.",
+    "user": "VM/VMDR’de Users > Users > New > User yolunu izleyin. Reader rolünü verin, API erişimini açın ve kapsamdaki tüm sunucuları veya etiketleri ekleyin. VM tarama sonuçlarını göremeyen Auditor rolünü kullanmayın.",
+    "password": "Yeni hesabın kayıt e-postasını açın. Hesabın yalnızca API erişimi varsa bağlantı kurmadan önce hesap bilgileriyle /msp/acceptEULA.php üzerinden Qualys lisans sözleşmesini kabul edin. Web erişimi varsa oturum açıp First Login formunu doldurun.",
+    "connect": "“Qualys VMDR bağlantısını kur”u seçin. Kayıt e-postasındaki adrese karşılık gelen platform kodunu girin (qualysguard.qualys.com için US1, qualysguard.qg2.apps.qualys.com için US2 veya qualysguard.qualys.eu için EU1). Kullanıcı adını ve parolayı girip “Kaydet ve bağlan”ı seçin."
   },
   "tenableVm": {
     "admin": "Kullanıcıyı oluşturmak için Tenable Vulnerability Management'ta Administrator olmanız gerekir.",

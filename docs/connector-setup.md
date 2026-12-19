@@ -4236,9 +4236,9 @@ The Qualys VMDR connector reads host inventory (`GET /api/2.0/fo/asset/host/?act
 
 The **Connect Qualys VMDR** form asks for **Platform**, **Username** and **Password**.
 
-1. **Platform:** your Qualys pod, from the address you sign in at: `qualysguard.qualys.com` is `US1`, `qualysguard.qg2.apps.qualys.com` is `US2`, `qualysguard.qualys.eu` is `EU1`, and so on.
-2. In Qualys, go to **Users** > **New User**. Give it the **Reader** role, turn on **API access**, and give it every host or tag in scope. Never use **Auditor**: it cannot see scanned hosts.
-3. Sign in once as that user to set its password.
+1. **Platform:** identify your [Qualys platform](https://www.qualys.com/platform-identification) from the platform URL in the registration email: `qualysguard.qualys.com` is `US1`, `qualysguard.qg2.apps.qualys.com` is `US2`, `qualysguard.qualys.eu` is `EU1`, and so on.
+2. A [Manager, User Administrator or Unit Manager](https://docs.qualys.com/en/vmdr/latest/user_accounts/win_user.htm) can add the account in [**VM/VMDR** > **Users** > **Users** > **New** > **User**](https://docs.qualys.com/en/admin/portal/latest/user/add_new_user_from_vm.htm). Give it the **Reader** role, turn on **API access**, and give it every host or tag in scope. Never use **Auditor**: it cannot see scanned hosts.
+3. Open the [registration email](https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/qapi-user/users/user_registration.htm) for the new account. For API-only access, use the platform URL and the account’s credentials with HTTP Basic authentication to [accept the Qualys license agreement via `/msp/acceptEULA.php`](https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/qapi-user/users/accept_eula.htm) before connecting. This completes the first login and activates the account. If the account has web access, sign in and complete the **First Login** form instead. Set a password if prompted.
 4. In Open Compliance, open **Connectors** > **Qualys VMDR**, choose **Connect Qualys VMDR**, fill the values and choose **Save and connect**.
 
 Connected looks like this: the **Qualys VMDR** row on **Connectors** reads **Connected** and the checks show results. Set **scan window** under **Tests** > **Settings**.
