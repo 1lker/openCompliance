@@ -1154,7 +1154,8 @@ mod tests {
 
     use axum::http::StatusCode;
 
-    use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, portable::digest};
+    use open_compliance_core::http_defaults::BACKOFF_DOUBLINGS;
+    use open_compliance_google_workspace::portable::digest;
     use serde_json::{Value, json};
 
     use super::*;

@@ -1,6 +1,6 @@
 //! Tailscale connector: an OAuth client with the read-only `devices:core:read` scope lists the
 //! devices of one tailnet, evaluates whether each user device keeps key expiry on, and stores a
-//! receipt that replays offline. It uses `core`, `connectors`, and `google-workspace`.
+//! receipt that replays offline. It uses `core` and `connectors`.
 
 mod routes;
 pub mod tailscale;

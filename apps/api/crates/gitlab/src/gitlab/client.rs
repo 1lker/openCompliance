@@ -18,7 +18,8 @@ use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use tokio::time::Instant;
 use url::{Host, Url};
 
-use crate::{evidence_store::MAX_OBJECT_BYTES, oidc_provider::REQUEST_TIMEOUT, secret_file};
+use crate::{evidence_store::MAX_OBJECT_BYTES, secret_file};
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 /// Default SaaS GitLab base URL (`https://docs.gitlab.com/api/rest/`).
 pub(crate) const DEFAULT_BASE_URL: &str = "https://gitlab.com";

@@ -13,7 +13,7 @@ use chrono::{DateTime, Utc};
 use open_compliance_connectors::microsoft_graph::{
     self, Fetch as _, Graph as GraphClient, RefusalPolicy,
 };
-use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
+use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use tokio::time::Instant;

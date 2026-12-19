@@ -27,14 +27,13 @@ use super::rules::{
     SourceError, SpacesKey, SpacesKeyGrant, SshKey, TARGET_DEFAULT, TargetMismatch, Volume,
     VolumeSnapshot, Vpc, VpcMember,
 };
-use crate::oidc_provider::REQUEST_TIMEOUT;
+use open_compliance_connectors::http_support::MAX_PAGES;
+use open_compliance_core::http_defaults::{BACKOFF_UNIT, REQUEST_TIMEOUT};
 
 /// Default DigitalOcean REST API v2 origin.
 pub(crate) const API_ORIGIN: &str = "https://api.digitalocean.com/";
 const MAX_TOKEN_LENGTH: usize = 8192;
-const MAX_PAGES: usize = 500;
 const MAX_RATE_LIMIT_RETRIES: u32 = 3;
-const BACKOFF_UNIT: Duration = Duration::from_secs(1);
 const PAT_PREFIX: &str = "dop_v1_";
 
 /// A DigitalOcean custom-scoped read-only Personal Access Token (`dop_v1_...`).
@@ -218,7 +217,7 @@ impl DigitaloceanClient {
             .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
             .timeout(REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {

@@ -484,7 +484,7 @@ impl AlertCenterClient {
             .https_only(true)
             .redirect(Policy::none())
             .timeout(REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| AlertCenterError::Configuration)?;
         Ok(Self {
@@ -508,7 +508,7 @@ impl AlertCenterClient {
             .https_only(https_only)
             .redirect(Policy::none())
             .timeout(REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| AlertCenterError::Configuration)?;
         Ok(Self {

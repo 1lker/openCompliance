@@ -21,17 +21,15 @@ use super::{
     sigv4::{self, AwsRequestError, JsonRequest},
     xml,
 };
-use crate::{
-    aws_connector::source::{
-        AgentBrowserDetails, AgentBrowserSummary, AgentCodeInterpreterDetails,
-        AgentCodeInterpreterSummary, AgentGatewayDetails, AgentGatewaySummary, AgentRuntimeDetails,
-        AgentRuntimeSummary, CallError, CodeBuildBatch, CodeBuildEnvVar, CodeBuildProject,
-        DmsReplicationInstance, EmrBlockPublicAccess, EmrClusterDetails, EmrClusterSummary,
-        EmrInstance, EmrInstanceCollection, EmrPortRange, LaunchConfiguration, MskCluster, Page,
-        RegionalService, SageMakerNotebookDetails,
-    },
-    oidc_provider::REQUEST_TIMEOUT,
+use crate::aws_connector::source::{
+    AgentBrowserDetails, AgentBrowserSummary, AgentCodeInterpreterDetails,
+    AgentCodeInterpreterSummary, AgentGatewayDetails, AgentGatewaySummary, AgentRuntimeDetails,
+    AgentRuntimeSummary, CallError, CodeBuildBatch, CodeBuildEnvVar, CodeBuildProject,
+    DmsReplicationInstance, EmrBlockPublicAccess, EmrClusterDetails, EmrClusterSummary,
+    EmrInstance, EmrInstanceCollection, EmrPortRange, LaunchConfiguration, MskCluster, Page,
+    RegionalService, SageMakerNotebookDetails,
 };
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 /// AWS JSON 1.1 content type used by CodeBuild, DMS, EMR, and SageMaker.
 const AMZ_JSON_1_1: &str = "application/x-amz-json-1.1";

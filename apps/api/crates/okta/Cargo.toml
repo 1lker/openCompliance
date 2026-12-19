@@ -24,7 +24,6 @@ url.workspace = true
 utoipa.workspace = true
 open-compliance-core.workspace = true
 open-compliance-connectors.workspace = true
-open-compliance-google-workspace.workspace = true
 rcgen = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 

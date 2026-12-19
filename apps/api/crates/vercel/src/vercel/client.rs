@@ -10,7 +10,7 @@ use std::{
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::http::retry_after_header;
-use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
+use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -26,8 +26,7 @@ use super::rules::{
 pub const API_ORIGIN: &str = "https://api.vercel.com";
 /// Page size requested on paginated Vercel listings.
 const PAGE_SIZE: &str = "100";
-/// Upper bound on pages followed for one listing, guarding against cursor loops.
-const MAX_PAGES: usize = 500;
+use open_compliance_connectors::http_support::MAX_PAGES;
 
 /// The Vercel Access Token. Its value never prints and is marked sensitive on every request.
 pub struct Token(header::HeaderValue);
@@ -743,8 +742,8 @@ impl Vercel {
         let client = Client::builder()
             .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
-            .timeout(open_compliance_google_workspace::REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .timeout(open_compliance_core::http_defaults::REQUEST_TIMEOUT)
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {

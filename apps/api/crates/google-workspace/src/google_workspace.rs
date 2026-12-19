@@ -17,6 +17,7 @@ pub mod users;
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
+use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, header, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -73,16 +74,7 @@ const MAX_ACCOUNTS: usize = 25;
 const MAX_ID_LENGTH: usize = 128;
 const MAX_TOKEN_LENGTH: usize = 8192;
 const MAX_BODY: usize = 4096;
-/// Longest wait for one Google API request.
-pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const COLLECTION_TIMEOUT: Duration = Duration::from_secs(30);
-/// Google's exponential backoff for Directory API quota errors waits one second, then doubles
-/// the wait up to sixteen seconds and stops:
-/// <https://developers.google.com/workspace/admin/directory/v1/limits>. A connector whose
-/// rate-limited read can name no wait of its own takes the same schedule: the wait of the
-/// first retry and the number of times it doubles before the read stops as rate limited.
-pub const BACKOFF_UNIT: Duration = Duration::from_secs(1);
-pub const BACKOFF_DOUBLINGS: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -316,7 +308,7 @@ impl Directory {
             .https_only(endpoint.scheme() == "https")
             .redirect(Policy::none())
             .timeout(REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| SourceError::Configuration)?;
         Ok(Self {

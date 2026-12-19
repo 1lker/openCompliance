@@ -29,7 +29,7 @@ use super::rules::{
     DiskEncryptionVolume, ManagedSystem, MfaEnrollment, Organization, SourceError, SystemFde,
     SystemUser, UserMfa,
 };
-use crate::oidc_provider::REQUEST_TIMEOUT;
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 /// JumpCloud US Console API base (v1 `/api/...`, v2 `/api/v2/...`;
 /// `https://docs.jumpcloud.com/api/1.0/index.yaml` `servers`, `x-jc-region: us`).
@@ -90,13 +90,10 @@ pub(crate) const BITLOCKER_SORT: &str = "system_id,device_id,drive_letter,persis
 pub(crate) const DIRECTORY_INSIGHTS_RETENTION_DAYS: i64 = 90;
 
 /// Exponential backoff schedule for HTTP 429 responses whose `Retry-After` is absent, unreadable,
-/// or asks for no wait (`0` or a past HTTP-date), matching sibling
-/// `apps/api/crates/hr/src/rippling/client.rs` (which reuses
-/// `open_compliance_google_workspace::{BACKOFF_UNIT, BACKOFF_DOUBLINGS}`): first retry waits
-/// 1 second, doubling up to 4 times (16 s) for at most `BACKOFF_DOUBLINGS + 1` retries before
-/// stopping as [`SourceError::RateLimited`].
-const BACKOFF_UNIT: Duration = Duration::from_secs(1);
-pub(crate) const BACKOFF_DOUBLINGS: u32 = 4;
+/// or asks for no wait (`0` or a past HTTP-date): the shared connector schedule, first retry
+/// waits 1 second, doubling up to 4 times (16 s) for at most `BACKOFF_DOUBLINGS + 1` retries
+/// before stopping as [`SourceError::RateLimited`].
+pub(crate) use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 
 /// Maximum accepted API key length (defensive bound; JumpCloud keys are 40-char hex strings).
 const MAX_API_KEY_LENGTH: usize = 4096;
@@ -566,7 +563,7 @@ impl JumpCloud {
             .https_only(https_only)
             .redirect(Policy::none())
             .timeout(REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {

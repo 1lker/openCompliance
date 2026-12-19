@@ -19,7 +19,7 @@ use base64::{
 use chrono::{Duration as ChronoDuration, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use open_compliance_connectors::http::retry_after_header;
-use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
+use open_compliance_core::http_defaults::BACKOFF_DOUBLINGS;
 use reqwest::{StatusCode, header};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
