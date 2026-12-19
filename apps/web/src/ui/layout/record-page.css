@@ -161,6 +161,13 @@
 .oc-record-main > [role="tabpanel"] {
   gap: var(--spacing-4);
 }
+/* At 1× the browser paints a fractional border as a whole pixel. Subtract
+ * that same width from the card padding so its text stays on the row inset. */
+@media (resolution: 1dppx) {
+  .oc-record-main .oc-record-tile {
+    padding-inline: calc(var(--spacing-3) - round(up, var(--border-width), 1px));
+  }
+}
 /* Separate the summary card from the first region by the page region gap. */
 .oc-record-main > [role="tabpanel"] > .oc-record-tile + .oc-region {
   margin-block-start: calc(var(--spacing-6) - var(--spacing-4));
