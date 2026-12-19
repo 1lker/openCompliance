@@ -1287,17 +1287,11 @@ pub async fn claim_now(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO pagerduty_check_schedules (workspace_id, lease_until, claim_fence)
-         VALUES ($2, statement_timestamp() + make_interval(secs => $1), 1)
-         ON CONFLICT (workspace_id) DO UPDATE SET {TAKE}
-         WHERE pagerduty_check_schedules.lease_until IS NULL
-            OR pagerduty_check_schedules.lease_until <= statement_timestamp()
-         RETURNING claim_fence"
-    )))
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(workspace)
-    .fetch_optional(connection)
+    Ok(crate::connector_contract::schedule::claim_manual(
+        connection,
+        crate::connector_contract::Provider::Pagerduty,
+        workspace,
+    )
     .await?
     .map(|fence| Claim {
         workspace: workspace.to_owned(),

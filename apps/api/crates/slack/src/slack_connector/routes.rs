@@ -723,6 +723,7 @@ pub async fn verify(
         (status = 401, description = "Sign-in required"),
         (status = 403, description = "Operator access or the request origin was refused"),
         (status = 404, description = "No Slack connection in this workspace, or it changed during the run"),
+        (status = 409, description = "A run is already in progress (run_in_progress)", body = open_compliance_core::ApiError),
         (status = 500, description = "The run could not be recorded")))]
 pub async fn run_now(
     State(state): State<AppState>,
@@ -730,7 +731,17 @@ pub async fn run_now(
     headers: HeaderMap,
 ) -> Result<Json<SlackConnection>, AppError> {
     let (member, config) = operator(&state, config, &headers).await?;
-    schedule::run_tests(
+    let mut tx = write(&state, &headers, &member).await?;
+    let stored = store::connection(&mut tx, &member.workspace_id, true)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
+    let lease = store::claim_run(&mut tx, &member.workspace_id, false)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(|| errors::conflict(ErrorCode::RunInProgress))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let result = schedule::run_tests(
         &state.pool,
         &config,
         Trigger::Manual {
@@ -738,9 +749,19 @@ pub async fn run_now(
             headers: &headers,
             member: &member,
         },
+        stored,
     )
-    .await
-    .map_err(|error| match error {
+    .await;
+    let mut connection = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
+    store::release(&mut connection, &member.workspace_id, lease)
+        .await
+        .map_err(errors::database_unavailable)?;
+    drop(connection);
+    result.map_err(|error| match error {
         RunError::NotConnected => errors::not_found(),
         RunError::Refused(status, code) => AppError::new(status, code),
         RunError::Database => AppError::internal(ErrorCode::SlackRunUnavailable),
