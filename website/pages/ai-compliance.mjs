@@ -78,7 +78,7 @@ export default guide({
       "Record AI risks such as bias, data leakage and misuse in the risk register with owners and treatment.",
       "Review AI vendors and model providers in the vendor register.",
       "Publish an acceptable use policy that covers AI tools and track who has acknowledged it.",
-      "Connect AI assistants to your program through its MCP server. An assistant reads what its member may see, and changes records only after that member gives explicit consent.",
+      "Connect AI assistants to your program through its MCP server. An assistant reads what its member may see, and changes records only on a connection that member allowed to make changes.",
     ],
   },
   questions: [

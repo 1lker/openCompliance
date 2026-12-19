@@ -13,7 +13,7 @@ const features = [
   ["globe", "Trust Center", "A public security page for your customers, served on its own domain if you like, with no sign-in or API surface exposed."],
   ["inbox", "My work for everyone", "Each person sees only what is overdue, due soon and waiting on them, with a daily digest and Slack, Teams or webhook alerts."],
   ["key", "Sign-in you control", "Single sign-on with OpenID Connect and MFA, separate roles for your team, auditors and policy signers, and a full activity log."],
-  ["sparkle", "API and AI assistants", "A versioned API with scoped tokens, and an MCP server for AI assistants: it reads your program, and changes records only with each member's explicit consent."],
+  ["sparkle", "API and AI assistants", "A versioned API with scoped tokens, and an MCP server for AI assistants: it reads what its member may see, and changes records only on a connection that member allowed to make changes."],
 ];
 
 const steps = [

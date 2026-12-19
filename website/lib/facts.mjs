@@ -1,22 +1,23 @@
 // Numbers and the release the public pages state, kept in one place so no page contradicts another.
 // The release is the newest released heading in CHANGELOG.md; the install commands pin it, so the
-// files a reader clones and the image they run come from the same release. Update the counts when a
-// release changes them.
+// files a reader clones and the image they run come from the same release. Counts that the
+// repository holds as data are read from it; update the others when a release changes them.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { release } from "./release.mjs";
 import { frameworks } from "./frameworks.mjs";
 
-const changelog = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "CHANGELOG.md"), "utf8");
-const release = changelog.match(/^## (\d+\.\d+\.\d+) \(/m)?.[1];
-if (!release) throw new Error("CHANGELOG.md has no released version heading");
+const repository = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const json = (path) => JSON.parse(readFileSync(join(repository, path), "utf8"));
 
 export const facts = {
   release,
   frameworks: frameworks.length,
   connectors: 43,
-  starterControls: 171,
-  policyTemplates: 29,
+  starterControls: json("apps/api/starter-controls/library.json").entries.length,
+  policyTemplates: json("apps/api/policy-templates/policy-templates.json").templates.length,
+  // Seeded by migration 0241_starter_risks.sql.
   starterRisks: 58,
 };
 

@@ -54,7 +54,7 @@ export const RULES = [
     name: "compliance or certification verdict",
     pattern: /\b(?:you(?:'re| are)|(?:the |this |your )?(?:workspace|organi[sz]ation|company|program(?:me)?) is)(?: now)?(?: fully)? (?:compliant|certified)\b/i,
   },
-  { name: "audit outcome verdict", pattern: /\b(?:pass(?:ed)? (?:the |your )?audit|audit (?:was )?passed)\b/i },
+  { name: "audit outcome verdict", pattern: /\b(?:pass(?:ed)? (?:the |your )audit|passed audit|audit (?:was )?passed)\b/i },
   { name: "attestation for a record disposition", pattern: /\b(?:auditor|reviewer|independent) attestation\b/i },
 ];
 
