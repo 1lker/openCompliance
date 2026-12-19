@@ -289,14 +289,23 @@ function isRequiredDocument(item: unknown): item is RequiredDocument {
     && (item.dueOn === null || isControlDate(item.dueOn));
 }
 
+export type RequiredDocumentPage = ScopePage<RequiredDocument> & {
+  counts: components["schemas"]["RequiredDocumentCounts"];
+};
+
 export async function listRequiredDocuments(
   access: WorkspaceAccess, after: string | null, signal: AbortSignal,
-): Promise<ScopePage<RequiredDocument>> {
+): Promise<RequiredDocumentPage> {
   const query = after ? `?${new URLSearchParams({ after })}` : "";
-  const { items, nextAfter } = await requestControlPayload("/api/required-documents" + query, access, { signal });
+  const { items, nextAfter, counts } = await requestControlPayload("/api/required-documents" + query, access, { signal });
   if (!Array.isArray(items) || !items.every(isRequiredDocument)
+    || !isRecord(counts) || !isNonNegativeSafeInteger(counts.missing)
+    || !isNonNegativeSafeInteger(counts.dueOrStale) || !isNonNegativeSafeInteger(counts.collected)
     || (nextAfter !== null && (typeof nextAfter !== "string" || !recordId.test(nextAfter)))) {
     throw new Error("Invalid required document page");
   }
-  return { items, nextBefore: nextAfter };
+  return {
+    items, nextBefore: nextAfter,
+    counts: { missing: counts.missing, dueOrStale: counts.dueOrStale, collected: counts.collected },
+  };
 }

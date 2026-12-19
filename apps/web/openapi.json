@@ -185577,16 +185577,43 @@
           }
         }
       },
+      "RequiredDocumentCounts": {
+        "type": "object",
+        "description": "Totals for the member's entire list, before taking a cursor page.",
+        "required": [
+          "missing",
+          "dueOrStale",
+          "collected"
+        ],
+        "properties": {
+          "collected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dueOrStale": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "RequiredDocumentPage": {
         "type": "object",
         "required": [
           "access",
           "items",
+          "counts",
           "nextAfter"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RequiredDocumentCounts"
           },
           "items": {
             "type": "array",

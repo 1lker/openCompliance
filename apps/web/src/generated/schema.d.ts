@@ -39907,8 +39907,15 @@ export interface components {
             providingRole: string;
             state: components["schemas"]["EvidenceItemState"];
         };
+        /** @description Totals for the member's entire list, before taking a cursor page. */
+        RequiredDocumentCounts: {
+            collected: number;
+            dueOrStale: number;
+            missing: number;
+        };
         RequiredDocumentPage: {
             access: components["schemas"]["Member"];
+            counts: components["schemas"]["RequiredDocumentCounts"];
             items: components["schemas"]["RequiredDocument"][];
             nextAfter: string | null;
         };

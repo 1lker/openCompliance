@@ -470,8 +470,6 @@ export type ListRowProps = {
   metaTitle?: string;
   /** Optional date (`DateText`) in the end slot of the metadata line. */
   date?: ReactNode;
-  /** Keep the main row action visible for keyboard, pointer and touch. */
-  action?: RowSummaryProps["action"];
   /** Full-width body content below the metadata line (written text, attachments, secondary links). */
   body?: ReactNode;
   /** Optional trailing control on the title line: a `MoreMenu` for several actions, or one quiet button for a single action; shown on hover and focus. Never a repeated text button on every row. */
@@ -526,7 +524,6 @@ export function ListRow({
   metaTitle,
   date,
   body,
-  action,
   menu,
   onActivate,
   href,
@@ -607,7 +604,7 @@ export function ListRow({
     >
       {selection !== undefined && <span className="oc-list-row-select">{selection}</span>}
       <div className="oc-list-row">
-        <RowSummary title={lead} status={status} meta={meta} metaTitle={metaTitle} date={date} action={action} menu={menu} keepsMenuSlot={keepsMenuSlot} />
+        <RowSummary title={lead} status={status} meta={meta} metaTitle={metaTitle} date={date} menu={menu} keepsMenuSlot={keepsMenuSlot} />
         {body && <div className="oc-list-row-body">{body}</div>}
       </div>
     </li>
