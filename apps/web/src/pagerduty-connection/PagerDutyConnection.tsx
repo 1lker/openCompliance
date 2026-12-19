@@ -1,4 +1,6 @@
 import { connectorText } from "../connectors/connectorText";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -32,9 +34,9 @@ import {
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH,  type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import {  type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import PagerDutyAccessRegion from "./PagerDutyAccessRegion";
@@ -174,16 +176,14 @@ function buildTestRows(connection: Connection): PagerDutyTestRow[] {
 
 function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRow[]; running: boolean }) {
   const { t } = useTranslation("evidence-connectors");
+  // Why the result is short of decided, under the test's title (one chip in the result column).
+  const reasonLine = (row: PagerDutyTestRow) => {
+    const reason = pagerDutyReasonText(row.coverageReasons);
+    return reason ? <Text type="supporting" color="secondary">{reason}</Text> : null;
+  };
+
   const resultCell = (row: PagerDutyTestRow) => (
-    <TightStack>
-      <CheckResultBadge result={row.result} />
-      {row.coverage && (
-        <CoverageText
-          coverage={row.coverage}
-          detail={pagerDutyReasonText(row.coverageReasons)}
-        />
-      )}
-    </TightStack>
+    <TestResultCell result={row.result} coverage={row.coverage} />
   );
 
   const checkedTime = (row: PagerDutyTestRow) => (
@@ -196,10 +196,7 @@ function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRo
 
   const checkedCell = (row: PagerDutyTestRow) => (
     row.checkedAt ? (
-      <TightStack>
-        <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
-      </TightStack>
+      (row.checkId ? <TextLink href={evidenceHref(row.checkId)}><DateText value={row.checkedAt} withTime /><VisuallyHidden>{` · ${t("providers.common.openCheck")}`}</VisuallyHidden></TextLink> : <DateText value={row.checkedAt} withTime />)
     ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
 
@@ -212,6 +209,7 @@ function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRo
       return (
         <TightStack>
           <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+          {reasonLine(row)}
           {time && <InlineFacts items={[time]} />}
           <InlineRow>
             {resultCell(row)}
@@ -227,7 +225,12 @@ function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRo
       key: "test",
       header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
+      renderCell: (row) => (
+        <TightStack>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+          {reasonLine(row)}
+        </TightStack>
+      ),
     },
     { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
     { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },

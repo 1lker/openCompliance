@@ -1,12 +1,13 @@
 import { useTranslation } from "react-i18next";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { TestResultCell } from "../ui/status/TestResultCell";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { InlineRow, RegisterTable, TightStack } from "../ui/layout";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { CoverageText } from "../ui/status/CoverageText";
+import { CHECK_RESULT_COLUMN_WIDTH } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { buildTestRows, type MongodbAtlasTestRow } from "./catalog";
 import type { MongodbAtlasRun } from "./transport";
@@ -24,16 +25,14 @@ export function TestsTable({
   const rows = buildTestRows(latestRun);
   const finishedAt = latestRun?.finishedAt ?? null;
 
+  // Why the result is short of decided, under the test's title (one chip in the result column).
+  const reasonLine = (row: MongodbAtlasTestRow) => {
+    const reason = row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined;
+    return reason ? <Text type="supporting" color="secondary">{reason}</Text> : null;
+  };
+
   const resultCell = (row: MongodbAtlasTestRow) => (
-    <TightStack>
-      <CheckResultBadge result={row.outcome} />
-      {row.coverage && (
-        <CoverageText
-          coverage={row.coverage}
-          detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
-        />
-      )}
-    </TightStack>
+    <TestResultCell result={row.outcome} coverage={row.coverage} />
   );
 
   const checkedTime = (row: MongodbAtlasTestRow) => (
@@ -46,10 +45,7 @@ export function TestsTable({
 
   const checkedCell = (row: MongodbAtlasTestRow) => (
     row.checkId && finishedAt ? (
-      <TightStack>
-        <DateText value={finishedAt} withTime />
-        <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />
-      </TightStack>
+      <TextLink href={evidenceHref(row.checkId)}><DateText value={finishedAt} withTime /><VisuallyHidden>{` · ${t("providers.common.openCheck")}`}</VisuallyHidden></TextLink>
     ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
 
@@ -63,6 +59,7 @@ export function TestsTable({
         return (
           <TightStack>
             <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+            {reasonLine(row)}
             {row.summary && <Text color="secondary">{row.summary}</Text>}
             <InlineRow>
               {resultCell(row)}
@@ -83,6 +80,7 @@ export function TestsTable({
       renderCell: (row) => (
         <TightStack>
           <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+          {reasonLine(row)}
           {row.summary && <Text color="secondary">{row.summary}</Text>}
         </TightStack>
       ),

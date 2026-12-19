@@ -1,4 +1,5 @@
 import { connectorCount, connectorText } from "../connectors/connectorText";
+import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -39,7 +40,7 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import {  type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
@@ -256,16 +257,12 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
   const rows: OktaTestRow[] = [{ ruleId: ADMIN_MFA_RULE_ID, title: adminMfaTitleText(), run }];
   const resultCell = (row: OktaTestRow) => {
     if (!row.run) return <CheckResultBadge result="not_run" />;
-    const { assessment } = row.run.receipt;
-    return (
-      <TightStack>
-        <CheckResultBadge result={row.run.outcome} />
-        <CoverageText
-          coverage={COVERAGE_KINDS[assessment.coverage]}
-          detail={assessment.coverageReasons.length > 0 ? reasonText(assessment.coverageReasons) : undefined}
-        />
-      </TightStack>
-    );
+    return <TestResultCell result={row.run.outcome} coverage={COVERAGE_KINDS[row.run.receipt.assessment.coverage]} />;
+  };
+  // Why the result is short of decided, under the test's title (one chip in the result column).
+  const reasonLine = (row: OktaTestRow) => {
+    const reasons = row.run?.receipt.assessment.coverageReasons ?? [];
+    return reasons.length > 0 ? <Text type="supporting" color="secondary">{reasonText(reasons)}</Text> : null;
   };
   const checkedTime = (row: OktaTestRow) => (
     row.run
@@ -276,10 +273,7 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
   );
   const checkedCell = (row: OktaTestRow) => (
     row.run ? (
-      <TightStack>
-        <DateText value={row.run.finishedAt} withTime />
-        <ActionLink isFlush href={evidenceHref(row.run.checkId)} label={t("providers.common.openCheck")} />
-      </TightStack>
+      <TextLink href={evidenceHref(row.run.checkId)}><DateText value={row.run.finishedAt} withTime /><VisuallyHidden>{` · ${t("providers.common.openCheck")}`}</VisuallyHidden></TextLink>
     ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
   const narrowColumns: TableColumn<OktaTestRow>[] = [{
@@ -291,6 +285,7 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
       return (
         <TightStack>
           <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+          {reasonLine(row)}
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
@@ -305,7 +300,12 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
       key: "test",
       header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
+      renderCell: (row) => (
+        <TightStack>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+          {reasonLine(row)}
+        </TightStack>
+      ),
     },
     { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
     { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
