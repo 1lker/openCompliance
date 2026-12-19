@@ -12076,6 +12076,15 @@
         "operationId": "listCheckSummaries",
         "parameters": [
           {
+            "name": "findingIds",
+            "in": "query",
+            "description": "Comma-separated check IDs for one connector table. Restricts the list to those IDs and includes findings only for operators with check access.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Page size from 1 to 100. Defaults to 25.",
@@ -113679,7 +113688,6 @@
         "required": [
           "unit",
           "failing",
-          "total",
           "itemLabels"
         ],
         "properties": {
@@ -113694,7 +113702,11 @@
             }
           },
           "total": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Absent when a connector names failures without counting the population.",
             "minimum": 0
           },
           "unit": {
@@ -114006,6 +114018,17 @@
           "checkedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "finding": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckFinding",
+                "description": "Only requested connector rows in an operator's evidence scope include labels."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -137616,9 +137639,9 @@
       },
       "FindingUnit": {
         "type": "string",
-        "description": "The population the connector actually judged. A target is one account or project.",
+        "description": "The population the connector actually judged.",
         "enum": [
-          "target",
+          "resource",
           "region",
           "bucket",
           "consoleUser",

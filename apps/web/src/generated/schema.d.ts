@@ -19453,7 +19453,8 @@ export interface components {
         CheckFinding: {
             failing: number;
             itemLabels: string[];
-            total: number;
+            /** @description Absent when a connector names failures without counting the population. */
+            total?: number | null;
             unit: components["schemas"]["FindingUnit"];
         };
         /**
@@ -19545,6 +19546,7 @@ export interface components {
         CheckSummary: {
             /** Format: date-time */
             checkedAt: string;
+            finding?: components["schemas"]["CheckFinding"] | null;
             id: string;
             provider?: components["schemas"]["ConnectorProvider"] | null;
             repository: string;
@@ -26298,10 +26300,10 @@ export interface components {
             workspaceId: string;
         };
         /**
-         * @description The population the connector actually judged. A target is one account or project.
+         * @description The population the connector actually judged.
          * @enum {string}
          */
-        FindingUnit: "target" | "region" | "bucket" | "consoleUser" | "administrator" | "policy";
+        FindingUnit: "resource" | "region" | "bucket" | "consoleUser" | "administrator" | "policy";
         /**
          * @description Exported offline verification receipt returned by
          *     `GET /api/prowler-imports/{id}/findings/{finding_id}/verification`.
@@ -57120,6 +57122,8 @@ export interface operations {
     listCheckSummaries: {
         parameters: {
             query?: {
+                /** @description Comma-separated check IDs for one connector table. Restricts the list to those IDs and includes findings only for operators with check access. */
+                findingIds?: string;
                 /** @description Page size from 1 to 100. Defaults to 25. */
                 limit?: number;
                 /** @description Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace */
