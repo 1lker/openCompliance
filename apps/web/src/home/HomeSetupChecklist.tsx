@@ -331,6 +331,8 @@ function ChecklistRows({ groups, profile, access, byStage }: {
   if (byStage) return <>{profileRow}{groups.map((group) => stageRows(group))}</>;
 
   const steps = new Map(groups.flatMap((group) => group.rows.map((row) => [row.key, { row, group }] as const)));
+  const current = SETUP_PHASES.find((phase) =>
+    (phase === "getSetUp" && profile?.action) || phaseSteps(phase).some((key) => steps.get(key)?.row.action));
   return (
     <>
       {SETUP_PHASES.map((phase) => {
@@ -350,7 +352,7 @@ function ChecklistRows({ groups, profile, access, byStage }: {
           <TightStack key={phase}>
             <HomePhaseHeading
               title={t(`setup.${phase}`)}
-              current={Boolean(next && rows.includes(next))}
+              current={current === phase}
               complete={done === rows.length}
               count={t("setup.stepsDone", { done: formatCount(done), total: formatCount(rows.length) })}
             />

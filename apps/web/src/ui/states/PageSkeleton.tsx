@@ -378,13 +378,15 @@ function HomeRowsCardSkeleton({ rows, titleWidth, hasAction = false, hasStatus =
 /** Reserve the checklist meter, phase bands and steps in the same rail slot as the loaded card. */
 export function HomeSetupSkeleton({ phases }: { phases: readonly number[] }) {
   const { t } = useTranslation("shell-home");
+  const narrow = useIsNarrow();
+  const actionHeight = narrow ? "var(--spacing-11)" : "var(--size-element-md)";
   return (
     <section className="oc-home-card" aria-busy="true" aria-label={t("setup.loadingTheSetupChecklist")}>
       <HomeCardHead width="7.5rem" />
       <div className="oc-home-card-body">
         <VStack gap={1}>
           <Line width="8rem" />
-          <ProgressSkeleton />
+          <Skeleton width="100%" height="var(--spacing-2)" radius="rounded" />
         </VStack>
         {phases.map((rows, phase) => (
           <VStack key={phase} gap={1}>
@@ -397,13 +399,19 @@ export function HomeSetupSkeleton({ phases }: { phases: readonly number[] }) {
                   leading={<Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius="rounded" />}
                   title={<Line width={rowWidths(index)[0]} />}
                   meta={<Line size="meta" width={rowWidths(index)[1]} />}
+                  body={index === 0 && (
+                    <VStack gap={1}>
+                      {narrow && <Line size="meta" width={rowWidths(index)[0]} />}
+                      <Control width="8rem" height={actionHeight} isPill />
+                    </VStack>
+                  )}
                 />
               ))}
             </Rows>
           </VStack>
         ))}
       </div>
-      <div className="oc-home-card-foot"><Control width="8rem" height="var(--size-element-md)" isPill /></div>
+      <div className="oc-home-card-foot"><Control width="8rem" height={actionHeight} isPill /></div>
     </section>
   );
 }
