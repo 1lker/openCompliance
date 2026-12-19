@@ -1651,6 +1651,7 @@ export default function AudienceDirectoryDrawer({
               <RadioListItem value="workspace" label={t("ack.workspaceScope")} align="first-line" />
             </RadioList>
           )}
+          <Text color="secondary">{t("ack.directoryExclusionEffect")}</Text>
           <TextArea
             label={t("ack.reason")}
             placeholder={t("ack.exclusionPlaceholder")}

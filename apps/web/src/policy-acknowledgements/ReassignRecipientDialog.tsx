@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -228,7 +229,7 @@ export default function ReassignRecipientDialog({
         <Selector
           label={t("ack.reassign")}
           isOptional
-          labelTooltip={t("ack.reassignDescription")}
+          labelTooltip={replacementPersonId ? undefined : t("ack.reassignDescription")}
           placeholder={!peoplePicker.hasLoaded && peoplePicker.loading ? t("ack.loadingActive") : t("ack.keepRecipient")}
           options={replacementOptions}
           value={replacementPersonId}
@@ -244,6 +245,7 @@ export default function ReassignRecipientDialog({
           isLoading={peoplePicker.loading}
           isDisabled={submitting}
         />
+        {replacementPersonId && <Text color="secondary">{t("ack.reassignDescription")}</Text>}
         {peoplePicker.error && (
           <PageFailure
             kind="load"
