@@ -4,9 +4,9 @@
  * to the start of their tracks so resizing the tracks does not resize the measured labels.
  */
 function slotRef(property: string) {
-  const lists = new WeakMap<Element, { widths: Map<Element, number>; observer: ResizeObserver }>();
+  const lists = new WeakMap<HTMLElement, { widths: Map<Element, number>; observer: ResizeObserver }>();
 
-  return (slot: HTMLSpanElement | null) => {
+  return (slot: HTMLElement | null) => {
     const list = slot?.closest<HTMLElement>("tbody, .oc-rows, .oc-divider-rows");
     if (!slot || !list || typeof ResizeObserver === "undefined") return;
     const update = (widths: Map<Element, number>) => {

@@ -671,6 +671,20 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
+/* A title of variable length must not shift the following state from one row to the next. */
+:is(.oc-row-with-action-narrow, .oc-row-with-action-wide) .oc-inline-row:has(> :first-child:not(.oc-status-text) + .oc-status-text) {
+  row-gap: var(--spacing-0-5);
+}
+
+:is(.oc-row-with-action-narrow, .oc-row-with-action-wide) .oc-inline-row > :first-child:not(.oc-status-text):has(+ .oc-status-text) {
+  flex-basis: 100%;
+}
+
+.oc-row-with-action-wide .oc-actions:has(> .oc-status-text:only-child) {
+  min-inline-size: var(--oc-row-status-track, auto);
+  justify-content: flex-start;
+}
+
 .oc-row-with-action-narrow {
   display: flex;
   flex-direction: column;

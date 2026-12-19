@@ -2,8 +2,14 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { StackItem } from "@astryxdesign/core/Stack";
 import type { ReactNode } from "react";
 import { useIsNarrow } from "./breakpoints";
+import { alignRowStatus } from "./layout/alignRowSlot";
 import { Actions } from "./layout/Actions";
 import "./ui.css";
+
+/** Recent checks use the end slot for a result instead of a button. */
+function alignEndStatus(end: HTMLElement | null) {
+  return alignRowStatus(end?.querySelector<HTMLElement>(":scope > .oc-actions > .oc-status-text:only-child") ?? null);
+}
 
 /**
  * A list row with one trailing action (LAYOUT-SPEC §3).
@@ -25,10 +31,10 @@ export function RowWithAction({ summary, action }: { summary: ReactNode; action?
     );
   }
   return (
-    <HStack gap={3} justify="between" vAlign="center">
+    <HStack className="oc-row-with-action-wide" gap={3} justify="between" vAlign="center">
       <StackItem size="fill">{summary}</StackItem>
       {action && (
-        <StackItem size="static">
+        <StackItem size="static" ref={alignEndStatus}>
           <Actions align="end">{action}</Actions>
         </StackItem>
       )}
