@@ -1223,7 +1223,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Integrations > Directory > OAuth Application, izin türü Client credentials"
+        "hint": "Integrations bölümünde varsa Directory seçeneğini açın, ardından OAuth Application > Client credentials yolunu izleyin"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",

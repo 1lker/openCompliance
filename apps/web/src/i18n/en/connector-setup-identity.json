@@ -52,9 +52,9 @@
     "finish": "Choose {{pageButton}} on this page once more. A multi-tenant administrator picks the organization there."
   },
   "onepassword": {
-    "app": "In 1Password Business or Enterprise, go to Integrations > Directory > OAuth Application, choose Client credentials and give it only View users and View audit events.",
+    "app": "You need permission to manage integrations in 1Password Business or Enterprise. The Users API does not support automated provisioning. Open Integrations, then Directory if you already have integrations. Choose OAuth Application > Client credentials > Next.",
     "openAdminConsole": "Open 1Password",
-    "values": "Copy the client ID and secret (the secret is shown once), and note your 26-character Account ID and your region's API address.",
+    "values": "Name the application, select only View users and View audit events, then choose Next. Copy the client ID and secret (shown once). Note your 26-character Account ID and regional API address.",
     "connect": "Choose {{button}}, fill in the values and save."
   },
   "tailscale": {
