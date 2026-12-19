@@ -362,6 +362,7 @@
     "howDecided": "結果の判定方法",
     "howToFix": "失敗時の修正方法",
     "setup": "設定",
+    "whyItMatters": "重要な理由",
     "reads": "読み取り対象",
     "resourceScope": "リソースの範囲",
     "permissionsTitle": "プロバイダーの権限",

@@ -210,7 +210,7 @@ export default function CheckPeek({
         />
       ) : (
         <>
-          {omitRowFacts && <ResultPeek access={access} check={check} entry={entry} />}
+          {omitRowFacts && <ResultPeek access={access} check={check} entry={entry} observations={observations} />}
           <ContentStack>
             {refreshFailed && (
               <PageFailure

@@ -19,7 +19,7 @@ import { firstSentence, reasonText, ScopeResult, scopeReason, testEntryResult } 
 import type { TestCatalogEntry } from "./transport";
 
 function normalized(text: string) {
-  return text.trim().toLowerCase();
+  return text.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 function sameText(a: string, b: string) {
@@ -38,21 +38,22 @@ function recordedFinding(run: Check, entry?: TestCatalogEntry) {
 
 /** Keep extra evidence in the peek, leaving repeated observations in the full record. */
 export function additionalObservations(check: Check, entry?: TestCatalogEntry) {
-  const covered = [entry?.resourceScope, entry?.current.passesWhen];
+  const passes = entry?.current.passesWhen;
   const finding = check.status === "failed" && !("finding" in check && check.finding)
     ? recordedFinding(check, entry) : undefined;
   return check.observations.filter(({ detail, label }) => {
     const text = partOf(detail).text;
     if (finding?.observations.includes(label) && finding.text.includes(text.trim())) return false;
-    return !covered.some((value) => value && sameText(value, text));
+    return !passes || !sameText(passes, text);
   });
 }
 
 /** A run can explain its outcome. The catalog can only describe the rule. */
-export function ResultPeek({ access, entry, check, settingsHref }: {
+export function ResultPeek({ access, entry, check, observations, settingsHref }: {
   access: WorkspaceAccess;
   entry?: TestCatalogEntry;
   check?: Check;
+  observations?: Check["observations"];
   settingsHref?: string;
 }) {
   const { t } = useTranslation("security-operations");
@@ -78,7 +79,13 @@ export function ResultPeek({ access, entry, check, settingsHref }: {
     : !check && primary ? scopeReason(primary, entry?.ruleId) : undefined;
   const finding = run && needsReason ? recordedFinding(run, entry) : undefined;
   const reason = result === "failed" ? finding?.text || gap : gap || finding?.text;
-  const reads = entry?.resourceScope.trim() || entry?.current.checks.trim();
+  const why = entry && "whyItMatters" in entry && typeof entry.whyItMatters === "string"
+    ? entry.whyItMatters.trim() : undefined;
+  const scope = entry?.resourceScope.trim() || entry?.current.checks.trim();
+  // Keep the actual observation, including its source, time and any details following the scope.
+  const repeatsScope = scope && observations?.some(({ detail }) =>
+    normalized(partOf(detail).text).includes(normalized(scope)));
+  const reads = repeatsScope ? undefined : scope;
   const passes = entry?.current.passesWhen.trim();
   const checks = entry?.current.checks.trim();
   const detail = checks && firstSentence(checks);
@@ -105,6 +112,12 @@ export function ResultPeek({ access, entry, check, settingsHref }: {
       {scopes.map((scope) => scope !== primary && (
         <ScopeResult key={scope.targetId} scope={scope} showTarget ruleId={entry?.ruleId} />
       ))}
+      {why && (
+        <TightStack>
+          <Text type="label" weight="semibold">{t("tests.whyItMatters")}</Text>
+          <WrittenText>{why}</WrittenText>
+        </TightStack>
+      )}
       {reads && (
         <TightStack>
           <Text type="label" weight="semibold">

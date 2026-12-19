@@ -362,6 +362,7 @@
     "howDecided": "How the result is decided",
     "howToFix": "How to fix a failure",
     "setup": "Setup",
+    "whyItMatters": "Why it matters",
     "reads": "What it reads",
     "resourceScope": "Resource scope",
     "permissionsTitle": "Provider permissions",
