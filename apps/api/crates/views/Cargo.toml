@@ -12,6 +12,7 @@ test-support = []
 [dependencies]
 axum.workspace = true
 chrono.workspace = true
+futures-util.workspace = true
 hmac.workspace = true
 lettre.workspace = true
 reqwest.workspace = true

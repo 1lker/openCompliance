@@ -144,8 +144,7 @@ struct Row {
     sealed_password: Option<Vec<u8>>,
 }
 
-const COLUMNS: &str =
-    "workspace_id, host, port, security, from_address, username, sealed_password";
+const COLUMNS: &str = "workspace_id, host, port, security, from_address, username, sealed_password";
 
 fn aad(workspace: &str) -> Vec<u8> {
     format!("{workspace}\0smtp").into_bytes()
@@ -165,7 +164,9 @@ fn open_password(secret: &EncryptionSecret, workspace: &str, sealed: &[u8]) -> O
 }
 
 fn environment_owns_email() -> bool {
-    SMTP_SETTINGS.iter().any(|key| config::set_in_environment(key))
+    SMTP_SETTINGS
+        .iter()
+        .any(|key| config::set_in_environment(key))
 }
 
 const fn security_name(security: SmtpSecurity) -> &'static str {
@@ -600,7 +601,11 @@ fn known_selectors(host: &str) -> &'static [&'static str] {
 
 fn sender_domain(from: &str) -> Option<String> {
     let mailbox = from.parse::<lettre::message::Mailbox>().ok()?;
-    let domain = mailbox.email.domain().trim_end_matches('.').to_ascii_lowercase();
+    let domain = mailbox
+        .email
+        .domain()
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
     open_compliance_email_domain::email_domain::records::domain_valid(&domain).then_some(domain)
 }
 

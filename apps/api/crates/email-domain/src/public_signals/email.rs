@@ -101,7 +101,10 @@ pub async fn read_sender(
     let domain = Domain {
         name: name.to_owned(),
         sends_mail: true,
-        selectors: selectors.iter().map(|&selector| selector.to_owned()).collect(),
+        selectors: selectors
+            .iter()
+            .map(|&selector| selector.to_owned())
+            .collect(),
     };
     let deadline = Instant::now() + super::EMAIL_BUDGET;
     let (reads, dnssec) = gather(resolver, &domain, deadline).await;
@@ -111,10 +114,7 @@ pub async fn read_sender(
         at: Utc::now(),
         dnssec,
     };
-    let mut rules = vec![
-        ("spf", Rule::SpfPublished),
-        ("dmarc", Rule::DmarcPublished),
-    ];
+    let mut rules = vec![("spf", Rule::SpfPublished), ("dmarc", Rule::DmarcPublished)];
     if !selectors.is_empty() {
         rules.push(("dkim", Rule::DkimKeyPublished));
     }
