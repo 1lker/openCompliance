@@ -4764,6 +4764,8 @@
       "creator": "作成者{{v0}}",
       "creator2": "作成者",
       "creatorMissing": "作成者不明",
+      "assignee": "担当者",
+      "assigneeNamed": "担当者{{v0}}",
       "disconnectLinear": "Linearとの接続を解除しますか？",
       "everyLinearPlanIncludingFree": "Freeを含むLinearの全プラン",
       "grantTheOAuthAppAccessToEachConfigured": "Linearのアプリ設定ページで、設定済みの各非公開チームへのアクセスをOAuthアプリに許可してください。",

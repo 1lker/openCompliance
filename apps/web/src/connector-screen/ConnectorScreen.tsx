@@ -8,7 +8,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
@@ -241,6 +241,8 @@ type ConnectionPage = Omit<PageProps, "type" | "mark"> & {
   failure?: Pick<React.ComponentProps<typeof PageFailure>, "title" | "description" | "onRetry">;
   setup?: Omit<React.ComponentProps<typeof ConnectorNotSetUp>, "provider" | "labelledBy">;
   health?: ConnectionHealthState;
+  /** Why the connection is not healthy, shown beside its health in the title line. */
+  healthReason?: ReactNode;
 };
 
 type DefinitionProps<C extends BaseConnection> = {
@@ -254,7 +256,7 @@ export default function ConnectorScreen<C extends BaseConnection>(props: Definit
   return <ConnectionContent {...props} />;
 }
 
-function ConnectionContent({ provider, health, status, denied, failure, setup, ...page }: ConnectionPage) {
+function ConnectionContent({ provider, health, healthReason, status, denied, failure, setup, ...page }: ConnectionPage) {
   const id = useId();
   const headingId = page.headingId ?? id;
   const mark = useMemo(() => ({ kind: "connector", id: provider }) as const, [provider]);
@@ -280,7 +282,7 @@ function ConnectionContent({ provider, health, status, denied, failure, setup, .
       {...page}
       type="connection"
       mark={mark}
-      status={health === undefined ? status : <ConnectorHealthText state={health} />}
+      status={health === undefined ? status : <ConnectorHealthText state={health} reason={healthReason} />}
     />
   );
 }
