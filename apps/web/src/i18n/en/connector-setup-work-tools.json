@@ -30,9 +30,9 @@
     "workspace": "Choose Connect workspace and enter the workspace slug (the part after bitbucket.org/) and the email of the token's Atlassian account."
   },
   "azureDevOps": {
-    "permissions": "Use a dedicated user of your organization and give it View audit log in Organization settings > Permissions. If you use Advanced Security, also give it Advanced Security: View alerts in Project settings > Repositories > Security.",
-    "auditing": "Turn on auditing in Organization settings > Policies > Log Audit Events (the organization must be connected to Microsoft Entra ID). GitHub Advanced Security for Azure DevOps is a paid add-on: without it those checks read insufficient evidence.",
-    "openTokens": "Signed in as that user at dev.azure.com/<your organization>, open User settings > Personal access tokens > New Token.",
+    "permissions": "Use a dedicated organization member allowed to create personal access tokens, with read access to the projects and repositories in scope. In Organization settings > Permissions, allow View audit log. For Advanced Security, open Project settings > Repositories, select the repository and allow Advanced Security: Read alerts under Security.",
+    "auditing": "In an organization linked to Microsoft Entra ID, turn on Organization settings > Policies > Log Audit Events. Secret scanning requires GitHub Secret Protection. Code and dependency scanning require GitHub Code Security. Checks without the corresponding coverage show insufficient evidence.",
+    "openTokens": "Sign in to dev.azure.com/<your organization> as that user. Open User settings > Personal access tokens > + New Token. Name the token and set an expiration date.",
     "create": "Under Organization choose only yours. Under Scopes choose Custom defined and tick only Code: Read, Project and Team: Read, Graph: Read, Member Entitlement Management: Read, Auditing: Read Audit Log and Advanced Security: Read. Create and copy the token.",
     "connect": "Choose Connect Azure DevOps, paste the token as Personal access token and save.",
     "organization": "Choose Connect Azure DevOps once more and enter the organization name, the part after dev.azure.com/."
