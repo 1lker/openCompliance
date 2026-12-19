@@ -278,7 +278,7 @@ export default function ResponsibilitiesView({
     ),
   }];
   const historyColumns: TableColumn<ResponsibilityChange>[] = [
-    { key: "when", header: t("responsibilities.when"), width: proportional(1.9, { minWidth: 0 }), renderCell: (change) => <DateText value={change.changedAt} withTime /> },
+    { key: "when", header: t("responsibilities.when"), width: proportional(2.6, { minWidth: 0 }), renderCell: (change) => <DateText value={change.changedAt} withTime /> },
     {
       key: "responsibility",
       header: t("responsibilities.responsibility"),
