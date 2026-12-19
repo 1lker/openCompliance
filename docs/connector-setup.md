@@ -2697,8 +2697,8 @@ Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` before enabling the MongoDB A
 
 The **Connect MongoDB Atlas** form asks for **Organization ID**, **Service account client ID** and **Service account secret**.
 
-1. Sign in to Atlas as an Organization Owner. **Organization ID:** open **Organization Settings** and copy the 24-character ID.
-2. Go to **Identity & Access** > **Applications** > **Add new** > **Service Account**. Name it `open-compliance-read-only`, choose a secret expiry, and give it only **Organization Read Only**. Choose **Create**.
+1. Sign in to Atlas as an Organization Owner. **Organization ID:** open **Organization Settings** > **General Settings** and copy the 24-character ID.
+2. Go to **Identity & Access** > **Applications** > **Add new** > **Service Account**. Name it `open-compliance-read-only`, enter a description and set **Client Secret Expiration**. Under **Organization Permissions**, select only **Organization Read Only**. Choose **Create**.
 3. Copy the **Client ID** and **Client Secret**. Atlas shows the secret once.
 4. If your organization requires an IP access list for the Admin API, add your Open Compliance server's outgoing IP address to the service account.
 5. In Open Compliance, open **Connectors** > **MongoDB Atlas**, choose **Connect MongoDB Atlas**, fill the values and choose **Save and connect**.
@@ -2709,10 +2709,10 @@ Connected looks like this: the **MongoDB Atlas** row on **Connectors** reads **C
 ### Create a read-only OAuth 2.0 Service Account
 
 1. In MongoDB Atlas, sign in as an Organization Owner and open **Identity & Access -> Applications** for the target organization.
-2. Select **Add new -> Service Account**, enter a descriptive name (for example `open-compliance-read-only`), set an appropriate secret expiration (Atlas supports 8 hours to 365 days), assign **only** the **`Organization Read Only` (`ORG_READ_ONLY`)** role, and select **Create**.
+2. Select **Add new -> Service Account**, enter a name (for example `open-compliance-read-only`) and a description, set an appropriate secret expiration (Atlas supports 8 hours to 365 days), assign **only** the **`Organization Read Only` (`ORG_READ_ONLY`)** role, and select **Create**.
 3. Copy the generated **Client ID** and **Client Secret** once (Atlas will not show the secret again).
 4. If **Require IP Access List for the Atlas Administration API** (`apiAccessListRequired`) is enabled on the organization (recommended), select **Add Access List Entry** on the Service Account to add Open Compliance's outbound egress IP/CIDR. Token creation at `POST /api/oauth/token` succeeds from any IP, but Administration API v2 calls return HTTP 403 unless allowlisted.
-5. Note the organization's 24-character **Organization ID** under **Organization Settings**.
+5. Note the organization's 24-character **Organization ID** under **Organization Settings > General Settings**.
 
 ### Roles and why elevated write roles are excluded
 
