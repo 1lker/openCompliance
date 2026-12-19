@@ -21,7 +21,7 @@ To stop, switch it off in the same drawer. To delete the stored key, open the me
 
 ### What the server needs
 
-- **An encryption secret.** The key is sealed with the server's encryption secret before it is stored, so `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` must be set. Without it, saving a key answers "Configure server encryption before saving a key".
+- **An encryption secret.** The key is sealed with the server's encryption secret before it is stored, so configure a [secret file or managed key service](server-encryption.md). Without it, saving a key answers "Configure server encryption before saving a key".
 - **A patient proxy.** A full policy can take up to 180 seconds, and nothing is sent to the browser before the draft is complete. Let your reverse proxy wait at least 210 seconds; the bundled nginx template already does, and [the Helm guide](helm.md) shows the ingress annotation.
 - **An address the server may call.** The server calls public addresses only and refuses private network addresses. A model on the same machine (a loopback address over plain HTTP) is accepted only by an installation that itself runs without HTTPS, such as a local one.
 
