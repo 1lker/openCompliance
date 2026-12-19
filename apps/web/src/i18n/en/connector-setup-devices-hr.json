@@ -51,7 +51,7 @@
   "crowdstrikeFalcon": {
     "admin": "You need the Falcon Administrator role to create API clients.",
     "client": "In the Falcon console, open Support and resources > API clients and keys > Create API client and name it open-compliance-read-only.",
-    "scopes": "Tick only these Read scopes, never a Write scope: Hosts, Alerts, Assets, Sensor update policies, Vulnerabilities, and Network scanning if you check network scans.",
+    "scopes": "Select Read for Hosts, Alerts, Assets, Sensor update policies and Vulnerabilities. Add Network scanning (Read) only if you require network scans. Leave all Write scopes unchecked and choose Create.",
     "scopesLink": "What each scope reads",
     "connect": "Choose Connect CrowdStrike Falcon, enter your cloud's API address (US-1 https://api.crowdstrike.com, US-2 https://api.us-2.crowdstrike.com, EU-1 https://api.eu-1.crowdstrike.com, US-GOV-1 https://api.laggar.gcw.crowdstrike.com), paste the Client ID and Secret (shown once) and choose Save and connect."
   },
