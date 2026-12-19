@@ -43,9 +43,12 @@ CREATE TABLE passkey_registrations (
 CREATE TABLE passkey_sign_ins (
     digest bytea PRIMARY KEY CHECK (octet_length(digest) = 32),
     state jsonb NOT NULL,
+    -- The address that asked, where the server knows it: one address keeps few open at once.
+    source text,
     expires_at timestamptz NOT NULL DEFAULT statement_timestamp() + interval '5 minutes'
 );
 CREATE INDEX passkey_sign_ins_expiry ON passkey_sign_ins (expires_at);
+CREATE INDEX passkey_sign_ins_source ON passkey_sign_ins (source) WHERE source IS NOT NULL;
 
 -- Admit the passkey events, keeping every event kind admitted so far, including those of
 -- migrations that land alongside this one.

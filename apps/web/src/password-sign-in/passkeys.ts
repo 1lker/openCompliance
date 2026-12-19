@@ -20,7 +20,7 @@ export function passkeysSupported(): boolean {
     && typeof navigator.credentials?.create === "function" && typeof navigator.credentials.get === "function";
 }
 
-/** The member closed the device's prompt, or it timed out: nothing was refused, so no error is due. */
+/** The member closed the device's prompt, it timed out, or the device holds no passkey for this site: nothing was refused. */
 export class PasskeyDismissed extends Error {}
 
 /** The device already holds a passkey of this account, so it makes no second one. */

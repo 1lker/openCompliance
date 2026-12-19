@@ -184,6 +184,7 @@
     "passkeyOnDevice": "This device already holds a passkey for your account.",
     "passkeyTooSlow": "The device took too long to answer. Try again.",
     "passkeyFailed": "Could not save. Try again.",
+    "passkeyRemoveFailed": "Could not remove. Try again.",
     "codesLabel_other": "{{count}} codes"
   },
   "workspaceLanguage": {
@@ -451,6 +452,7 @@
     "usePasskey": "Use a passkey",
     "wrongPasskey": "That passkey did not sign you in.",
     "passkeyRefused": "You cannot sign in with a passkey right now.",
+    "passkeyNotUsed": "No passkey was used. Try again, or sign in another way.",
     "passwordRefused": "You cannot sign in with a password right now."
   },
   "example": {

@@ -2607,16 +2607,30 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
             json!({"error": "sign_in_again_required"})
         )
     );
-    let recent = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
-    assert_eq!(passkeys(recent.clone()).await["canAddPasskey"], true);
-    // A passkey is on one account only: the same key answers for nobody else.
+    // The device's answer is held to the same rule as the request for it: started in time and
+    // answered too late adds nothing.
+    let lapsing = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
+    let (status, started) = start_passkey(lapsing.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    age_sessions().await.unwrap();
+    let late = Device::new([6; 16]).create(&started["publicKey"]);
+    let (status, body) = add_passkey(lapsing, late).await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "sign_in_again_required"})
+        )
+    );
+    // A passkey is on one account only: the same key answers for nobody else. A refused
+    // answer uses its challenge up too.
     let other = sign_in(&pool, &app, &workspace, "sam", Role::Reviewer).await;
     let (status, started) = start_passkey(other.clone()).await;
     assert_eq!(status, StatusCode::OK, "{started}");
     let handle_of_pat = device.handle.clone();
     let again = device.create(&started["publicKey"]);
     device.handle = handle_of_pat;
-    let (status, body) = add_passkey(other, again).await;
+    let (status, body) = add_passkey(other.clone(), again.clone()).await;
     assert_eq!(
         (status, body),
         (
@@ -2624,6 +2638,28 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
             json!({"error": "passkey_already_added"})
         )
     );
+    let (status, _) = add_passkey(other.clone(), again).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // The rule holds for a member an operator created on the host, who has no profile, and a
+    // member removes their own passkeys only: another's reads as none.
+    let mut sams = Device::new([8; 16]);
+    let (status, started) = start_passkey(other.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let (status, body) = add_passkey(other.clone(), sams.create(&started["publicKey"])).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    age_sessions().await.unwrap();
+    assert_eq!(passkeys(other.clone()).await["canAddPasskey"], false);
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/account/passkeys/remove",
+        &other,
+        Some(json!({"id": passkey_id})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let recent = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
+    assert_eq!(passkeys(recent.clone()).await["canAddPasskey"], true);
 
     // Signing in. The page names nobody: the device finds the passkey, and the member must be
     // checked by it.
@@ -2656,6 +2692,16 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // The answer goes with the browser that asked: another browser's step does not take it.
+    let (step, asked) = ask().await;
+    let (another, _) = ask().await;
+    let (status, _, _) = answer(another, device.get(&asked, true)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // A passkey signs in the member it was made for and nobody else it names.
+    let made_for = std::mem::replace(&mut device.handle, sams.handle.clone());
+    let (status, _, _) = answer(step, device.get(&asked, true)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    device.handle = made_for;
     let (step, asked) = ask().await;
     let signed = device.get(&asked, true);
     let (status, cookies, body) = answer(step.clone(), signed.clone()).await;
@@ -2668,7 +2714,8 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     let (sessions, used): (i64, bool) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM sessions
                  WHERE workspace_id = $1 AND member_id = 'pat' AND local_method = 'passkey'),
-                (SELECT last_used_at IS NOT NULL FROM member_passkeys WHERE workspace_id = $1)",
+                (SELECT last_used_at IS NOT NULL FROM member_passkeys
+                 WHERE workspace_id = $1 AND member_id = 'pat')",
     )
     .bind(&workspace)
     .fetch_one(&pool)
@@ -2752,4 +2799,25 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         ),
         (2, 2)
     );
+
+    // Anybody may ask for a challenge, so one address keeps only so many open: it cannot use
+    // up what the whole server keeps and leave no member a way to start.
+    let mut open = 0;
+    loop {
+        let (status, _, _) = signed_out(&app, "/api/sign-in/passkey", None, json!({})).await;
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            break;
+        }
+        assert_eq!(status, StatusCode::OK);
+        open += 1;
+        assert!(open <= 20, "no ceiling after {open} open sign-ins");
+    }
+    let most: i64 = sqlx::query_scalar(
+        "SELECT max(open) FROM (SELECT count(*) AS open FROM passkey_sign_ins
+                                WHERE source IS NOT NULL GROUP BY source) AS sources",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(most, 20);
 }

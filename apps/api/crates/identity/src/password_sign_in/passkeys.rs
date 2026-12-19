@@ -40,6 +40,9 @@ const MEMBER_PASSKEYS: i64 = 10;
 /// Passkey sign-ins that may be waiting for their device at once, on the whole server. Anybody
 /// may start one, so the table that keeps them has a ceiling.
 const WAITING_SIGN_INS: i64 = 2000;
+/// And from one address, so that one address cannot use the server's ceiling up and keep
+/// everybody else from starting.
+const SOURCE_SIGN_INS: i64 = 20;
 /// The longest name a member may give a passkey.
 const NAME_MAX_CHARS: usize = 80;
 
@@ -110,11 +113,14 @@ pub(super) async fn may_add(
         saml_only!(),
         ",
                 EXISTS (SELECT 1 FROM member_passwords w
-                        WHERE (w.workspace_id, w.member_id) = (p.workspace_id, p.member_id)
+                        WHERE (w.workspace_id, w.member_id) = (m.workspace_id, m.member_id)
                           AND w.confirmed_at IS NOT NULL),
                 (SELECT count(*) FROM member_passkeys k
-                 WHERE (k.workspace_id, k.member_id) = (p.workspace_id, p.member_id))
-         FROM workspace_member_profiles p WHERE p.workspace_id = $1 AND p.member_id = $2"
+                 WHERE (k.workspace_id, k.member_id) = (m.workspace_id, m.member_id))
+         FROM workspace_members m
+         LEFT JOIN workspace_member_profiles p
+           ON (p.workspace_id, p.member_id) = (m.workspace_id, m.member_id)
+         WHERE m.workspace_id = $1 AND m.member_id = $2"
     ))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -285,7 +291,7 @@ pub async fn confirm(
         return Err(errors::not_found());
     }
     // Under the member's row, so two answers to one challenge take turns and the second finds
-    // nothing waiting.
+    // nothing waiting. The challenge is answered once: it stays used when the answer is refused.
     let waiting: Option<(Vec<u8>, Kept<PasskeyRegistration>)> = sqlx::query_as(
         "DELETE FROM passkey_registrations
          WHERE workspace_id = $1 AND member_id = $2 AND expires_at > statement_timestamp()
@@ -299,20 +305,16 @@ pub async fn confirm(
     let Some((handle, Kept(registration))) = waiting else {
         return Err(errors::not_found());
     };
-    let passkey = site
-        .finish_passkey_registration(&answer, &registration)
-        .map_err(|_| wrong_proof())?;
-    let count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM member_passkeys WHERE workspace_id = $1 AND member_id = $2",
-    )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
-    if count >= MEMBER_PASSKEYS {
-        return Err(errors::conflict(ErrorCode::PasskeyLimitReached));
+    // What `start` checked is checked again: the answer may come minutes later, and by then the
+    // member may have ten passkeys or have signed in too long ago.
+    if let Err(refusal) = may_add(&mut tx, &state, &headers, &member).await {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Err(refusal);
     }
+    let Ok(passkey) = site.finish_passkey_registration(&answer, &registration) else {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Err(wrong_proof());
+    };
     let id = hex(&random::<16>()?);
     // A passkey says whose it is, so it is never on two accounts.
     let view: Option<PasskeyView> = sqlx::query_as(
@@ -332,6 +334,7 @@ pub async fn confirm(
     .await
     .map_err(errors::database_unavailable)?;
     let Some(passkey) = view else {
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Err(errors::conflict(ErrorCode::PasskeyAlreadyAdded));
     };
     access::event(
@@ -475,7 +478,9 @@ pub async fn sign_in(
     state.access.require_private_mode()?;
     let site = site(&state).ok_or_else(errors::not_found)?;
     state.access.require_origin(&headers)?;
-    Attempt::new(throttle, peer, &headers).admit_source()?;
+    let attempt = Attempt::new(throttle, peer, &headers);
+    attempt.admit_source()?;
+    let source = attempt.source.map(|source| source.to_string());
     let (request, authentication) = site
         .start_discoverable_authentication()
         .map_err(|_| unavailable())?;
@@ -499,16 +504,28 @@ pub async fn sign_in(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let waiting: i64 = sqlx::query_scalar("SELECT count(*) FROM passkey_sign_ins")
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-    if waiting >= WAITING_SIGN_INS {
+    // Starts from one address take turns, so its count is exact when its row is added.
+    if let Some(source) = &source {
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('passkey_sign_in:' || $1, 0))")
+            .bind(source)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
+    let (waiting, from_source): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE source = $1) FROM passkey_sign_ins",
+    )
+    .bind(&source)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if waiting >= WAITING_SIGN_INS || from_source >= SOURCE_SIGN_INS {
         return Err(access::ended::rate_limited_error(30));
     }
-    sqlx::query("INSERT INTO passkey_sign_ins (digest, state) VALUES ($1, $2)")
+    sqlx::query("INSERT INTO passkey_sign_ins (digest, state, source) VALUES ($1, $2, $3)")
         .bind(digest.as_slice())
         .bind(Kept(&authentication))
+        .bind(&source)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
@@ -600,20 +617,43 @@ pub async fn finish(
     let Some(Kept(authentication)) = challenge else {
         return Err(refused());
     };
-    let opened = accepted(&mut tx, &state, &headers, &site, &answer, authentication).await;
+    // Whatever checking the answer writes is undone when the sign-in is refused; the use of the
+    // challenge is kept either way.
+    let mut checking = sqlx::Acquire::begin(&mut tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let opened = accepted(
+        &mut checking,
+        &state,
+        &headers,
+        &site,
+        &answer,
+        authentication,
+    )
+    .await;
     let cookies = match opened {
-        Ok(cookies) => cookies,
+        Ok(cookies) => {
+            checking
+                .commit()
+                .await
+                .map_err(errors::database_unavailable)?;
+            cookies
+        }
         Err(refusal) => {
             if refusal.wrong_answer {
                 // A wrong answer counts against the address it came from (no member is named
-                // until a passkey has signed), and its challenge stays used.
+                // until a passkey has signed), before the challenge's row is let go.
                 if let Some((throttle, source)) = attempt.throttle.as_ref().zip(attempt.source)
                     && let Some(summary) = throttle.record_failure(source, None)
                 {
                     super::record_limit(&state, summary);
                 }
-                tx.commit().await.map_err(errors::database_unavailable)?;
             }
+            checking
+                .rollback()
+                .await
+                .map_err(errors::database_unavailable)?;
+            tx.commit().await.map_err(errors::database_unavailable)?;
             return Err(refusal.error);
         }
     };
@@ -626,9 +666,8 @@ pub async fn finish(
 /// Why a passkey answer opened no session.
 struct Refusal {
     error: AppError,
-    /// Whether the answer itself was wrong: then nothing but the use of the challenge was
-    /// written, and that is kept. Any other refusal (the session could not be opened) has
-    /// written more, and all of it is undone.
+    /// Whether the answer itself was wrong, which counts as a failed attempt. Any other refusal
+    /// (the passkey signed, and the session could not be opened) does not.
     wrong_answer: bool,
 }
 

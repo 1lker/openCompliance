@@ -842,6 +842,12 @@ pub async fn start(
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let setup = setup_allowed(&mut tx, &state, &headers, &member).await?;
     if setup.replaces {
+        // The member's row first, as every sign-in holds it before the password or passkey it
+        // checks: a sign-in under way finishes before anything here is removed, or waits and
+        // finds it gone.
+        if !access::hold_membership(&mut tx, &member.workspace_id, &member.member_id).await? {
+            return Err(errors::not_found());
+        }
         // The recovery codes and any pending second step go with the row they belong to.
         sqlx::query("DELETE FROM member_passwords WHERE workspace_id = $1 AND member_id = $2")
             .bind(&member.workspace_id)
@@ -849,6 +855,10 @@ pub async fn start(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
+        // Taking the account back takes every way in with it: a passkey somebody else added
+        // would sign them in again. They go before the sessions do: a passkey sign-in under
+        // way has opened its session by now, or finds its passkey gone.
+        passkeys::remove_all(&mut tx, &member.workspace_id, &member.member_id).await?;
         // Whoever set the password that is now gone may still hold a session: all of the
         // member's sessions end but this one.
         access::end_other_sessions(
@@ -868,9 +878,6 @@ pub async fn start(
         )
         .await
         .map_err(errors::database_unavailable)?;
-        // Taking the account back takes every way in with it: a passkey somebody else added
-        // would sign them in again.
-        passkeys::remove_all(&mut tx, &member.workspace_id, &member.member_id).await?;
     }
     let kept_rows = sqlx::query(
         "INSERT INTO member_passwords (workspace_id, member_id, password_hash, password_salt,

@@ -110,7 +110,7 @@ function RemovePasskeyDialog({ access, passkey, onClose }: { access: WorkspaceAc
       actionVariant="destructive"
       cancelLabel={t("account.cancel")}
       isBusy={remove.isPending}
-      error={remove.isError ? t("account.passkeyFailed") : undefined}
+      error={remove.isError ? t("account.passkeyRemoveFailed") : undefined}
       onClose={onClose}
       onConfirm={() => remove.mutate()}
     />

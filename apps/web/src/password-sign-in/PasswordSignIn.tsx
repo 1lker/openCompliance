@@ -90,8 +90,10 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
         await signInWithPasskey();
         onSuccess();
       } catch (failure) {
-        // Closing the device's prompt is not a failed sign-in.
+        // A prompt that was closed, and a device that holds no passkey for this site, end the same way in the
+        // browser. Neither is a refused sign-in, and the page still says that nothing happened.
         if (!(failure instanceof PasskeyDismissed)) throw failure;
+        setError({ kind: "error", title: t("signIn.passkeyNotUsed") });
       } finally {
         setAskingDevice(false);
       }
