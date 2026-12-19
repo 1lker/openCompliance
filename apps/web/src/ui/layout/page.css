@@ -203,7 +203,7 @@
     flex-basis: min-content;
   }
 
-  .oc-filter-bar[data-fully-folded="true"] > .oc-filter-bar-controls > [data-oc-list-search="true"] {
+  .oc-filter-bar[data-fully-folded="true"] > .oc-filter-bar-controls > .oc-filter-bar-item[data-oc-list-search="true"] {
     flex: 1 1 auto;
     inline-size: var(--oc-search-min);
     max-inline-size: var(--oc-search-width);
@@ -1774,6 +1774,11 @@ button.oc-list-row-trigger {
   }
 
   /* Keep the hint legible beside Filters and Sort without changing the touch input's text size. */
+  .oc-filter-bar[data-narrow-row="true"] div:has(> input[type="search"]) {
+    column-gap: var(--spacing-1);
+    padding-inline: var(--spacing-1);
+  }
+
   .oc-filter-bar[data-narrow-row="true"] input[type="search"]::placeholder {
     font-size: var(--text-body-size);
   }
