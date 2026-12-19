@@ -80989,7 +80989,7 @@
             }
           },
           "429": {
-            "description": "Too many failed sign-in attempts; Retry-After says when to try again",
+            "description": "This address started too many sign-ins at a provider, or made too many failed sign-in attempts; Retry-After says when to try again",
             "content": {
               "application/json": {
                 "schema": {

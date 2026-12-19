@@ -56,7 +56,9 @@ const RESET_DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const RESET_MEMBER_DAY_LIMIT: u32 = 10;
 /// Sign-ins one address may start at a connected provider in a window. Starting one proves
 /// nothing and costs a kept row, so it is counted for itself, apart from wrong passwords.
-const PROVIDER_START_LIMIT: u32 = 60;
+/// A whole office behind one address signs in through it, so the number is generous: it stops
+/// one address from starting sign-ins without end, not people from signing in.
+const PROVIDER_START_LIMIT: u32 = 300;
 
 /// Prefix grouping applies to registration and to asking for password reset links. Preserve
 /// IPv4-mapped address handling.

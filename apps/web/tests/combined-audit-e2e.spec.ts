@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
+import { signInCodeField } from "./support/signInCode";
 import { notifications } from "./support/toast";
 import { followRailLink } from "./support/workspaceNavigation";
 import { chooseAuditType } from "./support/engagementAssurance";
@@ -44,8 +45,7 @@ async function signInUi(
 ) {
   const code = issueCode(workspace, member, role);
   await page.goto(path);
-  const input = page.getByLabel(/^Sign-in link or code/i);
-  await expect(input).toBeVisible();
+  const input = await signInCodeField(page);
   await input.fill(code);
   await input.press("Enter");
 }

@@ -112,8 +112,18 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             || template.starts_with("/api/oauth/")
             // The sign-in page's own routes (password, passkey, reset link, connected provider)
             // answer before any session exists; see PUBLIC_ROUTES in route_guard_app/tests.rs.
-            || template == "/api/sign-in"
-            || template.starts_with("/api/sign-in/")
+            || [
+                "/api/sign-in",
+                "/api/sign-in/password",
+                "/api/sign-in/code",
+                "/api/sign-in/reset",
+                "/api/sign-in/reset/password",
+                "/api/sign-in/passkey",
+                "/api/sign-in/passkey/finish",
+                "/api/sign-in/provider",
+                "/api/sign-in/provider/callback",
+            ]
+            .contains(&template.as_str())
             || template.starts_with(MINE)
             || template == "/api/my-work"
             // A participant lists the trainings assigned to them and completes their own.

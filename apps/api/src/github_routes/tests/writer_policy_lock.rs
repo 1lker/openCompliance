@@ -2576,6 +2576,17 @@ fn jumpcloud_writers() -> [JumpcloudWriter; 3] {
     ]
 }
 
+/// The issuer of the in-process provider that a connection is saved to.
+static PROVIDER_ISSUER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+const CONNECT_PROVIDER: &str = "/api/workspace/sign-in-providers";
+
+fn connect_provider_body(_: &str, _: &str) -> Value {
+    json!({
+        "kind": "oidc", "label": "Keycloak", "issuer": PROVIDER_ISSUER.get().unwrap(),
+        "clientId": "fixture-client", "clientSecret": "synthetic-client-secret-for-test-only",
+    })
+}
+
 /// A writer stopped after its guard at a table its write needs.
 struct HeldWriter {
     name: &'static str,
@@ -2828,8 +2839,8 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         body: |_, _| json!({}),
         event: None,
     };
-    // Connecting a provider reads it first, with no transaction open, and writes afterwards.
-    static PROVIDER_ISSUER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    // Connecting a provider reads it first, with no transaction open, and writes afterwards:
+    // here it is refused at its first guard, and below it is held at its write.
     let provider = crate::oidc_store::tests::OidcIdpFixture::start_for(
         "http://127.0.0.1:3000/api/sign-in/provider/callback",
     )
@@ -2838,13 +2849,8 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
     let connect_provider = Writer {
         name: "connect a sign-in provider",
         method: Method::PUT,
-        path: "/api/workspace/sign-in-providers",
-        body: |_, _| {
-            json!({
-                "kind": "oidc", "label": "Keycloak", "issuer": PROVIDER_ISSUER.get().unwrap(),
-                "clientId": "fixture-client", "clientSecret": "synthetic-client-secret-for-test-only",
-            })
-        },
+        path: CONNECT_PROVIDER,
+        body: connect_provider_body,
         event: Some("sign_in_providers_changed"),
     };
     let sign_in_provider = Writer {
@@ -3128,7 +3134,20 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
 
     // The other ordering: a writer past its guard holds the policy row until it commits, so a
     // mode change that starts during the write waits for the writer's own transaction.
-    for writer in held_writers() {
+    // Connecting a provider asks the provider between its first guard and its write; it is
+    // held at the table it writes, so the hold proves its write transaction takes the policy.
+    let connect_held = HeldWriter {
+        name: "connect a sign-in provider",
+        path: CONNECT_PROVIDER,
+        body: connect_provider_body,
+        table: "workspace_sign_in_providers",
+        reads_github_settings: false,
+    };
+    for (writer, method) in held_writers()
+        .into_iter()
+        .map(|writer| (writer, Method::POST))
+        .chain([(connect_held, Method::PUT)])
+    {
         crate::oidc_store::activate_policy(&pool, None, true)
             .await
             .unwrap();
@@ -3157,7 +3176,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                 (writer.body)(&workspace, &member),
             );
             async move {
-                post_fixture_response(&app, &cookie, writer.path, body)
+                request_fixture_response(&app, &cookie, method, writer.path, body)
                     .await
                     .status()
             }

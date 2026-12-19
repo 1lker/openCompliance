@@ -950,20 +950,6 @@ pub async fn callback(
     if !access::local_sign_in_is_current(&mut tx, &state.access).await? {
         return failed();
     }
-    // The connection is held as it was: a change or a removal waits, or went first.
-    let current: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 FROM workspace_sign_in_providers
-         WHERE workspace_id = $1 AND kind = $2 AND revision = $3 FOR SHARE",
-    )
-    .bind(workspace)
-    .bind(&connection.kind)
-    .bind(&connection.revision)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
-    if current.is_none() {
-        return failed();
-    }
     let mut member = oidc_store::member(&mut tx, workspace, &identity.issuer, &identity.subject)
         .await
         .map_err(errors::database_unavailable)?;
@@ -995,6 +981,24 @@ pub async fn callback(
             Err(MemberError::IdentityTaken) => {}
             Err(error) => return Err(error.into()),
         }
+    }
+    // The connection is held as it was: a change or a removal waits, or went first and nothing
+    // above is kept. It is held after the member's row, the order a change takes them in (the
+    // administrator's own row, then the connection), so an administrator who signs in through
+    // the provider while saving it in another tab makes neither request wait on the other.
+    let current: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM workspace_sign_in_providers
+         WHERE workspace_id = $1 AND kind = $2 AND revision = $3 FOR SHARE",
+    )
+    .bind(workspace)
+    .bind(&connection.kind)
+    .bind(&connection.revision)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if current.is_none() {
+        tx.rollback().await.map_err(errors::database_unavailable)?;
+        return failed();
     }
     let Some(member) = member else {
         tx.rollback().await.map_err(errors::database_unavailable)?;
