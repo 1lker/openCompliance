@@ -19,7 +19,6 @@ use crate::{
     test_settings::Settings,
 };
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::secret_file;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -34,6 +33,7 @@ pub const SETTINGS: [&str; 6] = [
 ];
 pub const COLLECTED: &str = "oci_collected";
 
+#[derive(Clone)]
 pub struct Config {
     workspace: String,
     target: String,
@@ -57,6 +57,37 @@ fn ocid(value: &str, kind: &str) -> bool {
     })
 }
 impl Config {
+    fn with_fingerprint(&self, fingerprint: &str) -> Option<Self> {
+        if fingerprint.split(':').count() != 16
+            || !fingerprint
+                .split(':')
+                .all(|part| part.len() == 2 && part.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            return None;
+        }
+        let mut current = self.clone();
+        current.key_id = format!("{}/{}", self.key_id.rsplit_once('/')?.0, fingerprint);
+        Some(current)
+    }
+
+    pub async fn accepts_replacement(
+        &self,
+        changes: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        id: &str,
+    ) -> bool {
+        if !changes.only(&[SETTINGS[4], SETTINGS[5]]) {
+            return false;
+        }
+        let Some(key) = changes.get(SETTINGS[5]).and_then(client::signing_key) else {
+            return false;
+        };
+        let Some(current) = self.with_fingerprint(id) else {
+            return false;
+        };
+        let (sources, failure) = client::collect(&current, Some(key), deadline()).await;
+        failure.is_none() && sources.iter().any(|s| s.gap.is_none())
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -173,11 +204,29 @@ async fn observe(
     deadline: tokio::time::Instant,
 ) -> Collected {
     let started_at = Utc::now();
-    let key = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|s| client::signing_key(s.as_str()));
-    let (sources, failure) = client::collect(config, key, deadline).await;
+    let fingerprint = config.key_id.rsplit('/').next().unwrap_or_default();
+    let current = open_compliance_connectors::saved_settings::credential_pair(
+        crate::connector_contract::Provider::Oci,
+        SETTINGS[5],
+        SETTINGS[4],
+        &config.token_file,
+        fingerprint,
+        |id, pem| {
+            Some((
+                if id == fingerprint {
+                    config.clone()
+                } else {
+                    config.with_fingerprint(id)?
+                },
+                client::signing_key(pem)?,
+            ))
+        },
+    )
+    .await;
+    let (sources, failure) = match current {
+        Some((active, key)) => client::collect(&active, Some(key), deadline).await,
+        None => client::collect(config, None, deadline).await,
+    };
     let reason = sources.iter().find_map(|s| s.gap);
     let health = if failure == Some(Failure::TokenRefused) {
         HealthChange {

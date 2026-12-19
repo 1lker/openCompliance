@@ -9,7 +9,6 @@ pub mod store;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::secret_file;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 use utoipa::ToSchema;
@@ -116,7 +115,12 @@ pub fn valid_changes(
             _ => (),
         }
     }
-    !origin_changed || key_supplied
+    !origin_changed
+        || key_supplied
+        || (changes
+            .iter()
+            .all(|(_, value)| matches!(value, Change::Clear))
+            && changes.iter().any(|(name, _)| name == AUTH_TOKEN_FILE))
 }
 
 fn project_id(value: &str) -> Option<u64> {
@@ -135,6 +139,18 @@ fn uuid(value: &str) -> Option<String> {
     .then(|| value.to_ascii_lowercase())
 }
 impl Config {
+    /// Probe the fixed origin and require both organization and project ownership.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = AuthToken::new(value) else {
+            return false;
+        };
+        self.posthog
+            .collect(&token, &self.organization, self.project, deadline())
+            .await
+            .iter()
+            .all(|source| matches!(source.error, None | Some(SourceError::Unsupported)))
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -273,10 +289,13 @@ pub struct Collected {
 
 pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collected {
     let started_at = Utc::now();
-    let token = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|s| AuthToken::new(s.as_str()));
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Posthog,
+        AUTH_TOKEN_FILE,
+        &config.token_file,
+        AuthToken::new,
+    )
+    .await;
     let sources = match token {
         Some(key) => {
             config

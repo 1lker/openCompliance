@@ -102,6 +102,7 @@ pub(crate) type QualysVmdrConfig = Option<Extension<Arc<qualys_vmdr::Config>>>;
 /// extractor so handlers stay within Axum's extractor limit.
 #[derive(Clone, Default)]
 pub struct PlatformConfigs {
+    pub aws: AwsConfig,
     pub azure: AzureConfig,
     pub entra: EntraConfig,
     pub okta: OktaConfig,
@@ -170,6 +171,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             entra: parts
                 .extensions
                 .get::<Arc<crate::entra::Config>>()
+                .cloned()
+                .map(Extension),
+            aws: parts
+                .extensions
+                .get::<Arc<aws_connector::Config>>()
                 .cloned()
                 .map(Extension),
             google_cloud: parts
