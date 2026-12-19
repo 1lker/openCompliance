@@ -69,7 +69,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
   relativeTime = false, detailColumn = "test", checkAction = "phone", showCheckExplanation = false,
 }: {
   label: string;
-  labels?: TableLabels;
+  labels?: Partial<TableLabels>;
   actions?: (row: T) => ReactNode;
   rows: readonly T[];
   running: boolean;
@@ -112,8 +112,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     if (status(row) === "unavailable") return narrow ? null : unavailable;
     if (!row.checkedAt) {
       if (running && (runningFor?.(row.ruleId) ?? true)) return <LifecycleText kind="connector_run" state="running" />;
-      if (relativeTime) return <Text color="secondary">{t("connectors.noRunYet")}</Text>;
-      return narrow || (checkAction === "always" && row.checkId)
+      return (narrow && !relativeTime) || (checkAction === "always" && row.checkId)
         ? null : <Text color="secondary">{labels?.notRun ?? t("providers.common.notRunYet")}</Text>;
     }
     const time = relativeTime ? <RelativeTime value={row.checkedAt} isCompact /> : <DateText value={row.checkedAt} withTime />;

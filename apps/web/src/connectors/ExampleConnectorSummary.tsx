@@ -181,6 +181,7 @@ export function ExampleConnectorSummary({ provider, access }: {
   }
   const display = providerDisplay[provider];
   const entries = testsOf(catalog.data.entries, provider);
+  const noRunYet = t("connectors.noRunYet");
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
   const sharedTable = CLOUD_TEST_TABLES.includes(provider);
   const rows = entries
@@ -215,7 +216,7 @@ export function ExampleConnectorSummary({ provider, access }: {
               {connector?.nextRunAt ? intervalText(24) : t("connectors.onRequest")}
             </MetadataListItem>
             <MetadataListItem label={t("connectors.latestRun")}>
-              {latestRun ? <DateText value={latestRun} withTime /> : t("connectors.noRunYet")}
+              {latestRun ? <DateText value={latestRun} withTime /> : noRunYet}
             </MetadataListItem>
             {connector?.nextRunAt && (
               <MetadataListItem label={t("connectors.nextRun")}>
@@ -246,7 +247,14 @@ export function ExampleConnectorSummary({ provider, access }: {
                 .filter((segment) => segment.count > 0)}
             />
             {sharedTable ? (
-              <ConnectorTestsTable relativeTime checkAction="date" rows={rows} label={t("connectors.providerTests", { provider: display.label })} running={false} />
+              <ConnectorTestsTable
+                relativeTime
+                checkAction="date"
+                rows={rows}
+                label={t("connectors.providerTests", { provider: display.label })}
+                labels={{ notRun: noRunYet }}
+                running={false}
+              />
             ) : (
               <TestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} />
             )}
