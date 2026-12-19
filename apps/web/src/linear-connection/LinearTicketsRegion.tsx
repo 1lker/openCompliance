@@ -328,6 +328,9 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
           </InlineRow>
           <InlineFacts
             items={[
+              item.teamKey,
+              item.currentState,
+              item.labels.length > 0 ? item.labels.join(", ") : null,
               assigneeOf(item)
                 ? t("providers.linear.assigneeNamed", { v0: assigneeOf(item) })
                 : requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing"),
@@ -349,18 +352,19 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
     },
   }];
 
+  const showApprovalOwner = !isAccess && tickets.some((item) => item.approvalAssignment);
   const columns: TableColumn<LinearTicketResult>[] = [
-    { key: "ticket", header: t("providers.linear.issue"), width: proportional(1.5, { minWidth: 0 }), renderCell: ticketCell },
+    { key: "ticket", header: t("providers.linear.issue"), width: proportional(showApprovalOwner ? 1.15 : 1.5, { minWidth: 0 }), renderCell: ticketCell },
     { key: "requester", header: isAccess ? t("providers.linear.creator2") : t("providers.linear.assignee"), width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
-    ...(!isAccess && tickets.some((item) => item.approvalAssignment) ? [{
+    ...(showApprovalOwner ? [{
       key: "approvalOwner",
       header: t("providers.linear.assigneeAtApproval"),
-      width: proportional(0.85, { minWidth: 0 }),
+      width: proportional(1.5, { minWidth: 0 }),
       renderCell: (item: LinearTicketResult) => (
         <Text color="secondary">{approvalOwner(item) ?? t("providers.common.notRecorded")}</Text>
       ),
     }] : []),
-    { key: "approval", header: t("providers.common.approval"), width: proportional(1.15, { minWidth: 0 }), renderCell: approvalCell },
+    { key: "approval", header: t("providers.common.approval"), width: proportional(showApprovalOwner ? 1.5 : 1.15, { minWidth: 0 }), renderCell: approvalCell },
     { key: "implemented", header: completionLabel, width: proportional(0.9, { minWidth: 0 }), renderCell: completionCell },
   ];
 
