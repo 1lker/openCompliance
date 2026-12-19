@@ -617,6 +617,7 @@
     "rosterNotConfirmed": "Personalliste nicht bestätigt",
     "aTestSettingIsNotSet": "Testeinstellung fehlt",
     "testSettingsOverlap": "Testeinstellungen überschneiden sich",
+    "noPeopleRoster": "Noch kein HR-System hat eine Personalliste geteilt",
     "lastRunIncomplete": "Letzter Lauf unvollständig",
     "theSecretFileCannotBeRead": "Die Datei mit dem Geheimnis kann nicht gelesen werden.",
     "theSecretReferenceIsNotARegular": "Der Verweis auf das Geheimnis zeigt auf keine reguläre Datei im Verzeichnis für Geheimnisse.",

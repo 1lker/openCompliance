@@ -426,6 +426,7 @@
     "unconfirmedRoster": "Nog geen beslissing over een verschil in de ledenlijst",
     "missingSetting": "Er ontbreekt een testinstelling",
     "overlappingSettings": "Testinstellingen overlappen",
+    "noPeopleRoster": "Nog geen HR-systeem heeft een personeelslijst gedeeld",
     "connect": "{{provider}} verbinden",
     "version": "Versie {{version}}",
     "onRequest": "Op aanvraag",

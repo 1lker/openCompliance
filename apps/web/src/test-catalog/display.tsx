@@ -22,6 +22,7 @@ const REASON_LABELS: Record<CoverageReason, string> = {
   unconfirmed_roster: "tests.unconfirmedRoster",
   setting_not_set: "tests.missingSetting",
   overlapping_settings: "tests.overlappingSettings",
+  no_people_roster: "tests.noPeopleRoster",
 };
 
 function settingNotSetText(unsetSettings?: readonly string[]): string {
@@ -220,8 +221,10 @@ export function EntryState({
     ? settingsHref
     : undefined;
   // A gap the connection causes (a refused permission, an unreachable source) is fixed on the connector's screen.
+  // A missing people roster is fixed by connecting an HR system, not here.
   const fixLink = fix && entry.scopes.some((scope) =>
-    scope.result !== "passed" && scope.coverageReasons.some((reason) => reason !== "setting_not_set" && reason !== "overlapping_settings"))
+    scope.result !== "passed" && scope.coverageReasons.some((reason) =>
+      reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster"))
     ? fix
     : undefined;
   return (

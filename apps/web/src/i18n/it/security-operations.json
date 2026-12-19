@@ -426,6 +426,7 @@
     "unconfirmedRoster": "Una discrepanza nell’elenco del personale è ancora da valutare",
     "missingSetting": "Manca un’impostazione del test",
     "overlappingSettings": "Impostazioni del test sovrapposte",
+    "noPeopleRoster": "Nessun sistema HR ha ancora condiviso un elenco del personale",
     "connect": "Collega {{provider}}",
     "version": "Versione {{version}}",
     "onRequest": "Su richiesta",
