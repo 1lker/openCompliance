@@ -5,6 +5,7 @@ import type { AccessGrant } from "./definition";
 const grantKeys = new Map([
   ["Claude Console Admin API key", "anthropic"],
   ["Organization Administration: Read", "openai"],
+  ["Clerk instance secret key", "clerk"],
   ["Observer", "fleet"],
   ["personio:persons:read", "personio"],
   ["read:mfa_policies", "auth0Policies"],
