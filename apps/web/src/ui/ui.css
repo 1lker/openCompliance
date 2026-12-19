@@ -3264,18 +3264,19 @@ th[aria-sort] .oc-register-sort > button {
 }
 .oc-compact-line:has(+ .oc-compact-meta) {
   justify-content: space-between;
+  min-block-size: var(--spacing-6);
 }
 .oc-compact-status {
-  display: inline-flex;
+  display: flex;
+  flex: none;
   align-items: center;
   inline-size: max-content;
-  vertical-align: middle;
 }
 .oc-compact-date,
 .oc-compact-fact {
   font-size: var(--text-supporting-size);
   line-height: var(--text-supporting-leading);
-  color: var(--color-text-gray);
+  color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -3292,4 +3293,22 @@ th[aria-sort] .oc-register-sort > button {
 .oc-compact-meta > .oc-compact-date::before {
   content: "·";
   margin-inline-end: var(--spacing-2);
+}
+
+/* The entire row is the touch target. Keep the menu's own hit area without enlarging the title line. */
+.oc-compact-line > :is(a, button):first-child {
+  min-block-size: 0;
+  font-weight: var(--font-weight-medium);
+  line-height: var(--text-body-leading);
+}
+.oc-compact-line > .oc-row-hover-actions {
+  display: flex;
+  align-items: center;
+  block-size: var(--spacing-6);
+}
+.oc-register-table[data-oc-kind] tr:has(.oc-compact-row) > td:not(:first-child):has([aria-haspopup="menu"]) {
+  padding-block: var(--spacing-2);
+}
+.oc-compact-date time {
+  color: var(--color-text-secondary);
 }

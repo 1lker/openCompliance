@@ -6,17 +6,15 @@ import type { RenderTestRow } from "./rules";
 export function RenderTestsTable({
   rows,
   finishedAt,
-  running,
 }: {
   rows: readonly RenderTestRow[];
   finishedAt: string | null;
-  running: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   return (
     <ConnectorTestsTable
       label={t("providers.render.renderTests")}
-      running={running}
+      running={false}
       rows={rows.map((row) => ({
         ...row,
         result: row.outcome,

@@ -72,8 +72,10 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
     : reasonOf ? reasonOf(row) : defaultReason(row, settingsNamed?.(row.ruleId) ?? false);
 
   const resultCell = (row: T) => {
-    if (status(row) === "loading") return <CellPendingSkeleton />;
-    if (status(row) === "unavailable" || row.result === null) return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
+    if (status(row) === "loading") return <CompactStatus><CellPendingSkeleton /></CompactStatus>;
+    if (status(row) === "unavailable" || row.result === null) {
+      return <CompactStatus><Text color="secondary">{t("providers.common.notAvailable")}</Text></CompactStatus>;
+    }
     return (
       <CompactStatus reason={reason(row)}>
         <TestResultCell result={row.result} coverage={row.coverage} />
@@ -113,14 +115,14 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
   };
 
   const testCell = (row: T, narrow = false) => {
-    const opensCheck = row.checkId && (narrow || !row.checkedAt);
+    const checkId = narrow || !row.checkedAt ? row.checkId : null;
     const destination = row.openRecords ? { onClick: row.openRecords }
-      : { href: opensCheck && row.checkId ? evidenceHref(row.checkId) : testHref(row.ruleId) };
+      : { href: checkId ? evidenceHref(checkId) : testHref(row.ruleId) };
     return (
       <CompactRow
         title={(
           <Link {...destination} type="inherit" color="inherit" weight="medium" maxLines={narrow ? 2 : 1}
-            aria-label={row.openRecords || opensCheck ? `${row.title} · ${action(row)}` : undefined}>
+            aria-label={row.openRecords || checkId ? `${row.title} · ${action(row)}` : undefined}>
             {row.title}
           </Link>
         )}

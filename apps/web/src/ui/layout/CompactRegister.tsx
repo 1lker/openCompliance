@@ -24,6 +24,7 @@ export function useStatusColumnWidth(initial: number) {
     };
     measure();
     const resize = new ResizeObserver(measure);
+    resize.observe(table);
     for (const content of table.querySelectorAll(".oc-compact-status")) resize.observe(content);
     return () => resize.disconnect();
   });
@@ -32,10 +33,10 @@ export function useStatusColumnWidth(initial: number) {
 
 export function CompactStatus({ children, reason }: { children: ReactNode; reason?: string | null }) {
   return (
-    <span className="oc-compact-status" title={reason || undefined}>
+    <div className="oc-compact-status" title={reason || undefined}>
       {children}
       {reason && <VisuallyHidden>{reason}</VisuallyHidden>}
-    </span>
+    </div>
   );
 }
 

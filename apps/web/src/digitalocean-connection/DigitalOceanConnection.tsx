@@ -399,7 +399,6 @@ export default function DigitalOceanConnection({ access }: {
           <DigitalOceanTestsTable
             rows={testRows}
             finishedAt={latestRun?.finishedAt ?? null}
-            running={running}
           />
         )}
       </Region>

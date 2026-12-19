@@ -506,7 +506,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           : t("providers.mongodbAtlas.connectAMongoDBAtlasOrganizationToRunAutomated")}
       >
         {active || latestRun !== null ? (
-          <TestsTable latestRun={latestRun} running={running} />
+          <TestsTable latestRun={latestRun} />
         ) : (
           <EmptyState
             variant="first-use"

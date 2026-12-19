@@ -5,10 +5,8 @@ import type { MongodbAtlasRun } from "./transport";
 
 export function TestsTable({
   latestRun,
-  running,
 }: {
   latestRun: MongodbAtlasRun | null;
-  running: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const rows = buildTestRows(latestRun);
@@ -16,7 +14,7 @@ export function TestsTable({
   return (
     <ConnectorTestsTable
       label={t("providers.mongodbAtlas.mongodbAtlasTests")}
-      running={running}
+      running={false}
       rows={rows.map((row) => ({
         ...row,
         result: row.outcome,
