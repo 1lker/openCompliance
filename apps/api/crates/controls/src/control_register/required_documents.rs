@@ -52,11 +52,21 @@ pub struct RequiredDocument {
     due_on: Option<NaiveDate>,
 }
 
+/// Totals for the member's entire list, before taking a cursor page.
+#[derive(Default, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RequiredDocumentCounts {
+    missing: usize,
+    due_or_stale: usize,
+    collected: usize,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RequiredDocumentPage {
     access: Member,
     items: Vec<RequiredDocument>,
+    counts: RequiredDocumentCounts,
     #[schema(required = true)]
     next_after: Option<String>,
 }
@@ -118,6 +128,7 @@ pub async fn list(
 
     // Group before slicing the page, using the same interval fallback and clock as the control.
     let days = due_soon_days(window);
+    let mut counts = RequiredDocumentCounts::default();
     let mut items = Vec::with_capacity(rows.len());
     for row in rows {
         let DbJson(definition) = row.definition;
@@ -129,6 +140,12 @@ pub async fn list(
             row.today,
             days,
         );
+        match state {
+            EvidenceItemState::Missing => counts.missing += 1,
+            EvidenceItemState::DueSoon | EvidenceItemState::Stale => counts.due_or_stale += 1,
+            EvidenceItemState::Current => counts.collected += 1,
+            EvidenceItemState::NotApplicable => continue,
+        }
         items.push(RequiredDocument {
             id: row.id.to_string(),
             control_id: row.control_id.to_string(),
@@ -158,6 +175,7 @@ pub async fn list(
     };
     Ok(Json(RequiredDocumentPage {
         access: member,
+        counts,
         items,
         next_after,
     }))
