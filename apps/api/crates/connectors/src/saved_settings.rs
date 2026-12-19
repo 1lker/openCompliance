@@ -62,6 +62,11 @@ impl<'a> Scope<'a> {
     }
 }
 
+/// The connectors a workspace connects with settings of its own in `multi` mode. The connection
+/// form answers 404 there for every other one: no part of the server reads its settings by
+/// workspace yet.
+pub const WORKSPACE_PROVIDERS: &[Provider] = &[Provider::Digitalocean];
+
 /// The first part of the additional data of a workspace's own setting. No provider has this name,
 /// so a value sealed for a workspace never opens as the installation's, or the other way round.
 pub const WORKSPACE_AAD: &str = "connector-setting/v2";
@@ -122,6 +127,91 @@ pub async fn apply(
     startup::clear_refusals();
     *LOADED_AT.write().unwrap_or_else(PoisonError::into_inner) = Some(chrono::Utc::now());
     Ok(applied)
+}
+
+/// Opens the secrets workspaces saved for themselves, one workspace's at a time. It never reads
+/// the installation's settings, the environment or a file.
+pub struct WorkspaceSecrets(ring::aead::LessSafeKey);
+
+impl WorkspaceSecrets {
+    pub fn new(secret: &EncryptionSecret) -> Self {
+        Self(secret.key(Purpose::ConnectorSetting))
+    }
+
+    /// The secret `workspace` saved as `key`, or `None` when it saved none or the saved one does
+    /// not open. The row stays locked against a change for the rest of the caller's transaction.
+    pub async fn read<'e, T>(
+        &self,
+        executor: impl PgExecutor<'e>,
+        workspace: &str,
+        provider: Provider,
+        key: &str,
+        parse: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<Option<T>, sqlx::Error> {
+        let sealed: Option<Option<Vec<u8>>> = sqlx::query_scalar(
+            "SELECT sealed_value FROM connector_settings
+              WHERE workspace_id = $1 AND provider = $2 AND setting = $3 FOR SHARE",
+        )
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(key)
+        .fetch_optional(executor)
+        .await?;
+        Ok(sealed.flatten().and_then(|sealed| {
+            open_compliance_core::server_secret::open(
+                &self.0,
+                &aad(Scope::Workspace(workspace), provider, key),
+                &sealed,
+                |plain| parse(std::str::from_utf8(plain).ok()?),
+            )
+        }))
+    }
+}
+
+/// The SQL condition that the workspace named by the expression `workspace` connects `provider`
+/// with settings of its own: it saved `key` and has not turned the connector off. `workspace` and
+/// `key` come from the source, never from a request.
+pub fn in_use_sql(workspace: &'static str, provider: Provider, key: &'static str) -> String {
+    let provider = provider.as_str();
+    format!(
+        "(EXISTS (SELECT FROM connector_settings own
+                   WHERE own.workspace_id = {workspace} AND own.provider = '{provider}'
+                     AND own.setting = '{key}')
+          AND NOT EXISTS (SELECT FROM connector_switches off
+                           WHERE off.workspace_id = {workspace} AND off.provider = '{provider}'))"
+    )
+}
+
+/// Whether `workspace` connects `provider` with settings of its own now. See [`in_use_sql`].
+pub async fn in_use<'e>(
+    executor: impl PgExecutor<'e>,
+    workspace: &str,
+    provider: Provider,
+    key: &'static str,
+) -> Result<bool, sqlx::Error> {
+    let condition = in_use_sql("$1", provider, key);
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {condition}")))
+        .bind(workspace)
+        .fetch_one(executor)
+        .await
+}
+
+/// Locks `workspace`'s saved settings of `provider` before a save writes anything else, in the
+/// order every reader that connects with them takes its locks.
+pub async fn lock_own<'e>(
+    executor: impl PgExecutor<'e>,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT FROM connector_settings WHERE workspace_id = $1 AND provider = $2
+          ORDER BY setting FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .execute(executor)
+    .await
+    .map(|_| ())
 }
 
 // The runtime files remain available to setup checks. For a connector with live
@@ -406,6 +496,32 @@ pub fn unreadable() -> Vec<String> {
         .read()
         .unwrap_or_else(PoisonError::into_inner)
         .clone()
+}
+
+/// The secrets `workspace` saved for `connection` that do not open with the server's encryption
+/// secret, by setting.
+pub async fn unreadable_own<'e>(
+    executor: impl PgExecutor<'e>,
+    workspace: &str,
+    connection: &'static Connection,
+    secret: Option<&EncryptionSecret>,
+) -> Result<Vec<String>, sqlx::Error> {
+    let sealed: Vec<(String, Vec<u8>)> = sqlx::query_as(
+        "SELECT setting, sealed_value FROM connector_settings
+          WHERE workspace_id = $1 AND provider = $2 AND sealed_value IS NOT NULL ORDER BY setting",
+    )
+    .bind(workspace)
+    .bind(connection.provider.as_str())
+    .fetch_all(executor)
+    .await?;
+    Ok(sealed
+        .into_iter()
+        .filter(|(key, sealed)| {
+            let aad = aad(Scope::Workspace(workspace), connection.provider, key);
+            !secret.is_some_and(|secret| secret.can_open(Purpose::ConnectorSetting, &aad, sealed))
+        })
+        .map(|(key, _)| key)
+        .collect())
 }
 
 /// Empties `directory` (only the files this module wrote) and makes it readable by the server's

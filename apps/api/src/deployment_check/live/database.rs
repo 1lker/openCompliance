@@ -185,7 +185,7 @@ pub(super) async fn connector_workspaces(
         _ => None,
     };
     let digitalocean = match &target.digitalocean {
-        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        ConnectorSetup::Ready(config) => config.workspace(),
         _ => None,
     };
     let mongodb_atlas = match &target.mongodb_atlas {

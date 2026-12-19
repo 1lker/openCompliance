@@ -265,7 +265,17 @@ pub(super) async fn start_and_layer(
         .map(|config| tokio::spawn(render_connector::schedule(state.pool.clone(), config)));
     let digitalocean = enabled_or_off(
         "DigitalOcean",
-        digitalocean_connector::Config::load(&state.access, oidc),
+        if state.access.multi_workspace {
+            // Each workspace saves its own token, sealed with the encryption secret. Without the
+            // secret none can, so there is nothing to serve.
+            open_compliance_core::server_secret::configure().and_then(|secret| {
+                secret
+                    .map(|secret| digitalocean_connector::Config::for_each_workspace(&secret))
+                    .transpose()
+            })
+        } else {
+            digitalocean_connector::Config::load(&state.access, oidc)
+        },
     );
     let digitalocean_schedule = digitalocean
         .clone()

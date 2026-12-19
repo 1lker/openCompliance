@@ -1,12 +1,13 @@
 //! Verify against the running connector, never an endpoint supplied in the save.
 //! The settings and inventory versions must still match after the provider replies.
+//! These connectors run on the installation's settings, so only those are read here.
 
 use crate::{
     AppError, ErrorCode, connector_contract::Provider, connector_inventory as inventory, errors,
     test_catalog_routes::PlatformConfigs,
 };
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::saved_settings::{Change, Connection};
+use open_compliance_connectors::saved_settings::{Change, Connection, Scope};
 use open_compliance_connectors::{account_identity, saved_settings::Candidate};
 
 type Versions = Vec<(String, DateTime<Utc>)>;
@@ -65,7 +66,7 @@ impl Fence {
                     != self.identity)
             || open_compliance_connectors::saved_settings::turned_off(
                 &mut *conn,
-                super::SCOPE,
+                Scope::Installation,
                 provider,
             )
             .await
@@ -229,13 +230,16 @@ pub(super) async fn verify(
         } else {
             "OPEN_COMPLIANCE_OCI_FINGERPRINT"
         };
-        let saved_id =
-            open_compliance_connectors::saved_settings::current(pool, super::SCOPE, connection)
-                .await
-                .map_err(errors::database_unavailable)?
-                .into_iter()
-                .find(|field| field.field.key == id_key)
-                .and_then(|field| field.value);
+        let saved_id = open_compliance_connectors::saved_settings::current(
+            pool,
+            Scope::Installation,
+            connection,
+        )
+        .await
+        .map_err(errors::database_unavailable)?
+        .into_iter()
+        .find(|field| field.field.key == id_key)
+        .and_then(|field| field.value);
         let id = proposed
             .get(id_key)
             .or(saved_id.as_deref())

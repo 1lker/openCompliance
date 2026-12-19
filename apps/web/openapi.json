@@ -33028,7 +33028,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved. The server reloads its connectors. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.",
+            "description": "Saved. The server reloads its connectors, unless it hosts several workspaces. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.",
             "content": {
               "application/json": {
                 "schema": {
@@ -33120,7 +33120,7 @@
         },
         "responses": {
           "200": {
-            "description": "Turned on or off; the server loads its connectors again when this changed anything",
+            "description": "Turned on or off; the server loads its connectors again when this changed anything, unless it hosts several workspaces",
             "content": {
               "application/json": {
                 "schema": {
@@ -116841,7 +116841,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "When the server last loaded its connectors. A save answers before the server loads them\nagain; once this changes, `refusal` says whether it took the saved settings."
+            "description": "When the server last loaded its connectors. A save answers before the server loads them\nagain; once this changes, `refusal` says whether it took the saved settings. A server that\nhosts several workspaces reads a workspace's settings each time it uses them, so there this\nis the time of the answer."
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
@@ -116851,7 +116851,7 @@
               "string",
               "null"
             ],
-            "description": "Why the server refused the connector's settings at its last start, when it did. Names the\nsetting and what is wrong, never its value."
+            "description": "Why the server refused the connector's settings at its last start, when it did. Names the\nsetting and what is wrong, never its value. Absent on a server that hosts several\nworkspaces, which takes no connector settings at its start."
           },
           "turnedOff": {
             "type": "boolean",
@@ -116862,7 +116862,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Saved secrets of this connector that the server could not open at its last start."
+            "description": "Saved secrets of this connector that the server could not open: at its last start, or now\nfor a workspace's own."
           },
           "verifiedAccount": {
             "type": "boolean",
@@ -125860,7 +125860,7 @@
       },
       "DigitaloceanConnectRequest": {
         "type": "object",
-        "description": "Request body to connect or update the DigitalOcean connector parameters.\nCredentials are NEVER accepted in the request body; the server reads the PAT strictly from\n`OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.",
+        "description": "Request body to connect or update the DigitalOcean connector parameters.\nCredentials are NEVER accepted in the request body; the server reads the PAT strictly from\n`OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` or, when it hosts several workspaces, from the token\nthis workspace saved.",
         "properties": {
           "parameters": {
             "oneOf": [

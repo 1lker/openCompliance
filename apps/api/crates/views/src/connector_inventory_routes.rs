@@ -454,7 +454,9 @@ async fn bootstraps(
         });
     }
     if let Some(config) =
-        digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
+        digitalocean_connector::routes::configured_for(&platforms.digitalocean, database, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
     {
         let target = connected_target(database, Provider::Digitalocean, workspace).await?;
         items.push(Bootstrap {
