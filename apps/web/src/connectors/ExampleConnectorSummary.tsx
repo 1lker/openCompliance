@@ -1,4 +1,4 @@
-import { ConnectorTestsTable } from "./ConnectorTestsTable";
+import { CHECKED_COLUMN_WIDTH, ConnectorTestsTable } from "./ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "./connectorText";
 import { Link } from "@astryxdesign/core/Link";
@@ -101,7 +101,7 @@ function TestsTable({ rows, label }: { rows: readonly TestRow[]; label: string }
       width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: (row) => <CheckResultBadge result={row.result} size="supporting" />,
     },
-    { key: "checked", header: t("providers.common.checked"), width: pixel(104), align: "end", renderCell: checked },
+    { key: "checked", header: t("providers.common.checked"), width: pixel(CHECKED_COLUMN_WIDTH), align: "end", renderCell: checked },
   ];
   const narrowColumns: TableColumn<TestRow>[] = [
     {

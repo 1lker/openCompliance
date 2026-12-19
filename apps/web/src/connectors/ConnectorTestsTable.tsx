@@ -18,6 +18,9 @@ import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { TestResultCell } from "../ui/status/TestResultCell";
 
+/** Register width for a compact relative timestamp, including cell padding. */
+export const CHECKED_COLUMN_WIDTH = 104;
+
 /** Space for the existing email-domain row menu. */
 const ACTIONS_COLUMN_WIDTH = 56;
 
@@ -95,7 +98,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
     if (row.checkedAt && (row.checkId || row.openRecords)) {
       const content = (
         <>
-          {checkedTime(row)}
+          <Text type="supporting" color="inherit" hasTabularNumbers>{checkedTime(row)}</Text>
           <VisuallyHidden>{` · ${t("providers.common.openCheck")}`}</VisuallyHidden>
         </>
       );
@@ -119,7 +122,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
       <TightStack>
         {narrow && actions ? (
           <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">{title}{actions(row)}</InlineRow>
-        ) : title}
+        ) : narrow ? title : <Text maxLines={1}>{title}</Text>}
         {failed && row.checkId && access && readsChecks(access) && <FailingFinding access={access} checkId={row.checkId} />}
         {failed && row.finding && <Text color="secondary" maxLines={2}>{row.finding}</Text>}
         {facts.some(Boolean) && <InlineFacts items={facts} />}
@@ -147,11 +150,11 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
     {
       key: "test",
       header: t("providers.common.test"),
-      width: proportional(2, { minWidth: 0 }),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (row) => testCell(row),
     },
     { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "checked", header: t("providers.common.checked"), width: pixel(CHECKED_COLUMN_WIDTH), align: "end", renderCell: checkedCell },
   ];
 
   if (actions) {
