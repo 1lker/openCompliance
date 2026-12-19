@@ -1354,7 +1354,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team ID",
-        "hint": "The number after team_id= in the team page's address. Empty checks every host"
+        "hint": "Fleet 4 team number. For Fleet 5, leave empty and limit the user’s access to the intended fleet."
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API token",
@@ -1566,7 +1566,7 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "API client ID",
-        "hint": "From Settings > API roles and clients in Jamf Pro"
+        "hint": "In Jamf Pro, open Settings > System > API Roles and Clients > API Clients"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API client secret",
