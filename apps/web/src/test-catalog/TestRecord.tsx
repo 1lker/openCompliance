@@ -795,7 +795,8 @@ export default function TestRecord({
       {why && (
         <Tile>
           {summary && <WrittenText as="p">{summary}</WrittenText>}
-          <WrittenText as="p"><Text as="span" type="label">{t("tests.whyItMatters")}</Text> {why}</WrittenText>
+          <Text type="label">{t("tests.whyItMatters")}</Text>
+          <WrittenText as="p">{why}</WrittenText>
         </Tile>
       )}
       {activeTab === "runs" && (
