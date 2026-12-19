@@ -15,11 +15,11 @@ import {
 import { DateText, RelativeTime } from "../ui/DateText";
 import { formatDate, parseInstant } from "../ui/format";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { InlineFacts, RegisterTable, RowSection, RowSections, RowSummary, TightStack } from "../ui/layout";
+import { InlineFacts, InlineRow, RegisterTable, RowSection, RowSections, RowSummary, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
-import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
+import { ConnectorHealthText, MissingSettingsText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionEffort } from "./connectionEffort";
@@ -205,7 +205,6 @@ function RowStatus({ row, groupId }: { row: ConnectorListRow; groupId?: string }
   // A group named by a state says it once, in its header: its rows do not repeat it (DESIGN.md 4.3, "Groups in a
   // list"; product owner, 18 Dec 2026, for the Connected group). Every other state keeps its mark.
   const notConnected = groupId === "not_connected" ? null : <Text type="supporting" color="secondary">{connectorText("connectors.notConnected")}</Text>;
-  if (row.settingsMissing) return <ConnectorHealthText state="settings_missing" size="supporting" />;
   if (row.kind === "file_import") return <FileImportStatus row={row} />;
   if (row.kind === "task_sync" && row.connected.length === 0) return notConnected;
   if (row.kind === "not_enabled" && row.refusal !== undefined) return <ConnectorHealthText state="failing" size="supporting" />;
@@ -243,7 +242,6 @@ function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string; 
     ? connectorText("connectors.isTheConfiguredRepositoryAndIsNot", { repository: connector.collectedResource.resource })
     : undefined;
   // The reason that lists a row under Needs attention comes first, whatever else the row says.
-  if (row.settingsMissing) return plain(notSelected);
   if (lastRunIncomplete(connector)) {
     return { fact: connectorText("connectors.lastRunIncomplete"), title: connectorText("connectors.lastRunIncomplete"), attention: true, note: notSelected };
   }
@@ -536,6 +534,7 @@ export default function ConnectorTable({
       const coverage = row.kind === "file_import" || row.kind === "task_sync" ? undefined : coverageByProvider?.get(row.provider);
       const items = rowItems(row);
       const detail = statusDetail(row);
+      const status = <RowStatus row={row} groupId={groupId} />;
       const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
         : row.kind === "own" && row.read.status === "ready" ? row.read.connection.lastRunAt : null;
       const lastImport = fileImport && row.read.status === "ready" ? row.read.lastImportAt : null;
@@ -596,7 +595,9 @@ export default function ConnectorTable({
         <RowSummary
           columns={columns}
           title={<ConnectorTitle row={row} />}
-          status={<RowStatus row={row} groupId={groupId} />}
+          status={coverage?.settingsMissing ? (
+            <InlineRow as="span">{status}<MissingSettingsText size="supporting" /></InlineRow>
+          ) : status}
           metaTitle={[
             summaryTone ? summary : undefined,
             detailTitle,

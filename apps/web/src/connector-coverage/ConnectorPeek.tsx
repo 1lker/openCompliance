@@ -19,7 +19,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { countedTest } from "./counting";
-import { CONNECTOR_STATES, connectionStatus, notCountedReason, RequirementCodes, setupGuide, UnreadScopes } from "./display";
+import { CONNECTOR_STATES, connectionStatus, settingsMissing, notCountedReason, RequirementCodes, setupGuide, UnreadScopes } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 
@@ -182,8 +182,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
   const administers = !lacksViewCapability(access, "connectors");
   const sharedReason = reasonForAllTests(connector);
   // A connector that has not completed a run says so in its Connection fact; the tests do not say it again.
-  const reasonAbove = health === "settings_missing"
-    || (sharedReason === CONNECTOR_STATES[connector.state].notRun && detail !== undefined) ? undefined : sharedReason;
+  const reasonAbove = sharedReason === CONNECTOR_STATES[connector.state].notRun && detail !== undefined ? undefined : sharedReason;
   const noControl = noControlSummary(connector);
   const noRequirement = noRequirementSummary(connector, hasFrameworks);
   return (
@@ -201,7 +200,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
     >
       <Facts placement="peek">
         <MetadataListItem label={t("connectors.connection")}>
-          <ConnectorHealthText state={health} reason={detail} />
+          <ConnectorHealthText state={health} reason={detail} settingsMissing={settingsMissing(connector)} />
         </MetadataListItem>
         <MetadataListItem label={t("connectors.reads")}>
           <Text>{resources}</Text>

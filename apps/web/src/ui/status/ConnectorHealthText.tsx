@@ -1,12 +1,11 @@
-import { Icon } from "@astryxdesign/core/Icon";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { InlineRow } from "../layout/InlineFacts";
 import { translate } from "../../i18n/controlsFrameworks";
 import type { ReactNode } from "react";
 import type { ConnectorHealth } from "../../api";
 import { formOf, StatusMark, type BadgeTone, type StatusAppearance, type StatusTextSize } from "./StatusMark";
 
 /** The connection states the kit draws: the API's health, plus a connection that is failing. */
-export type ConnectionHealthState = ConnectorHealth | "failing" | "settings_missing";
+export type ConnectionHealthState = ConnectorHealth | "failing";
 
 type HealthForm =
   | { label: string; form: "done" | "plain" }
@@ -28,24 +27,25 @@ export const CONNECTOR_HEALTH_FORMS: Record<ConnectionHealthState, HealthForm> =
   // not a working connection, so never the done mark.
   configured: { get label() { return translate("notCheckedYet"); }, form: "plain" },
   verified: CONNECTED,
-  settings_missing: { get label() { return translate("settingsMissing"); }, form: "badge", tone: "warning" },
   degraded: NEEDS_ATTENTION,
   revoked: NEEDS_ATTENTION,
   failing: { get label() { return NEEDS_ATTENTION.label; }, form: "badge", tone: "error" },
 };
 
-export function ConnectorHealthText({ state, reason, size, appearance, iconOnly }: {
-  iconOnly?: boolean;
+export function MissingSettingsText({ size }: { size?: StatusTextSize }) {
+  return <StatusMark form="badge" tone="warning" label={translate("settingsMissing")} size={size} />;
+}
+
+export function ConnectorHealthText({ state, reason, size, appearance, settingsMissing }: {
+  settingsMissing?: boolean;
   state: ConnectionHealthState;
   reason?: ReactNode;
   size?: StatusTextSize;
   appearance?: StatusAppearance;
 }) {
   const health: HealthForm = formOf(CONNECTOR_HEALTH_FORMS, state);
-  if (iconOnly && state === "verified") {
-    return <><Icon icon="check" size="sm" color="success" /><VisuallyHidden>{health.label}</VisuallyHidden></>;
-  }
-  return health.form === "badge"
+  const mark = health.form === "badge"
     ? <StatusMark form="badge" tone={health.tone} label={health.label} detail={reason} size={size} />
     : <StatusMark form={health.form} appearance={appearance} label={health.label} detail={reason} size={size} />;
+  return settingsMissing ? <InlineRow as="span">{mark}<MissingSettingsText size={size} /></InlineRow> : mark;
 }

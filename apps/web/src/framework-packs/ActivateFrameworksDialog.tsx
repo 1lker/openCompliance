@@ -17,35 +17,27 @@ function activationDescription(names: readonly string[], requirementCount?: numb
 }
 
 /** The one confirmation before a framework is activated, on the Frameworks list and in the starter controls flow. */
-export function ActivateFrameworksDialog({ names, requirementCount, isIso, showSelection, isBusy, error, onConfirm, onCancel }: {
+export function ActivateFrameworksDialog({ names, requirementCount, isIso, isBusy, error, onConfirm, onCancel }: {
   /** The frameworks about to be activated. */
   names: readonly string[];
   /** Optional requirement count when confirming a single framework. */
   requirementCount?: number;
   /** True when activating ISO/IEC 27001 so the dialog mentions its ISMS workspace. */
   isIso?: boolean;
-  /** In Company profile the selection can be above the fold when Continue is pressed. */
-  showSelection?: boolean;
   isBusy: boolean;
   /** Why the last attempt failed; the dialog stays open so the person can try again. */
   error?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const { t, i18n } = useTranslation("controls-frameworks");
+  const { t } = useTranslation("controls-frameworks");
   const several = names.length > 1;
-  const selection = showSelection && several ? new Intl.ListFormat(i18n.language).format(names)
-    : showSelection && requirementCount !== undefined
-      ? t("requirementCount", { count: requirementCount, value: formatInlineCount(requirementCount) })
-      : undefined;
   return (
     <ConfirmDialog
       isOpen
       onClose={onCancel}
       title={several ? t("activate1Frameworks", { value: formatInlineCount(names.length) }) : t("activate1", { value: names[0] })}
-      description={selection
-        ? t(isIso ? "profileIsoActivationHelp" : "profileActivationHelp", { selection })
-        : activationDescription(names, requirementCount, isIso)}
+      description={activationDescription(names, requirementCount, isIso)}
       error={error}
       actionLabel={error ? t("tryAgainText") : several ? t("activate1FrameworksText", { value: formatInlineCount(names.length) }) : t("activate1Text", { value: names[0] })}
       actionVariant="primary"

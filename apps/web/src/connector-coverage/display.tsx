@@ -67,7 +67,7 @@ export const CONNECTOR_STATES: Record<CoverageConnectorState, ConnectorState> = 
   },
 };
 
-/** Only the setup label changes. A blocked test still has no complete run and covers nothing. */
+/** A missing setting is a test blocker, independent of the connection and its last complete run. */
 export function settingsMissing(connector: CoverageConnector) {
   if (connector.state !== "never_run") return false;
   const reasons = connector.tests.flatMap((test) => test.partialReasons);
@@ -75,7 +75,6 @@ export function settingsMissing(connector: CoverageConnector) {
 }
 
 export function connectionStatus(connector: CoverageConnector) {
-  if (settingsMissing(connector)) return { health: "settings_missing" as const, detail: undefined };
   return {
     health: connector.health === "revoked" ? "failing" as const : connector.health,
     detail: CONNECTOR_STATES[connector.state].detail,

@@ -9,7 +9,6 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { settingsMissing } from "../connector-coverage/display";
 import { ConnectorCatalogue } from "../connector-coverage/ConnectorCatalogue";
 import ConnectorPeek from "../connector-coverage/ConnectorPeek";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
@@ -203,6 +202,8 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const { isExampleWorkspace } = useExampleIdentity(access);
   const vm = useConnectorInventory(access, onAccessChange);
   const { rows, fileImportRows, taskSyncRows, failed: unreadOwn, failedFileImports, retry: retryOwn } = useConnectorRows(access, vm.connectors, vm.refused);
+  // The list draws the connectors and, with them, the file-import sources; the catalogue and the peek take connectors only.
+  const listRows = useMemo<ConnectorListRow[]>(() => [...rows, ...fileImportRows, ...taskSyncRows], [rows, fileImportRows, taskSyncRows]);
   const unreadLabels = [
     ...unreadOwn.map((provider) => providerDisplay[provider].label),
     ...failedFileImports.map((source) => fileImportDisplay[source].label),
@@ -231,25 +232,6 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const language = i18n.language;
   const needle = searchText(query.trim(), language);
 
-  const coverageConnectorByProvider = useMemo(() => {
-    const map = new Map<ConnectorProvider, CoverageConnector>();
-    if (!canReadCoverage) return map;
-    for (const connector of coverageQuery.data?.connectors ?? []) {
-      map.set(connector.provider, connector);
-    }
-    return map;
-  }, [canReadCoverage, coverageQuery.data]);
-
-  const listRows = useMemo<ConnectorListRow[]>(() => [
-    ...rows.map((row) => {
-      const coverage = coverageConnectorByProvider.get(row.provider);
-      const health = connectorRowHealth(row);
-      return coverage && (health === "configured" || health === "verified") && settingsMissing(coverage)
-        ? { ...row, settingsMissing: true } : row;
-    }),
-    ...fileImportRows,
-    ...taskSyncRows,
-  ], [rows, fileImportRows, taskSyncRows, coverageConnectorByProvider]);
   const sortedRows = useMemo(() => sortConnectorRows(listRows), [listRows]);
   const filteredRows = useMemo(() => sortedRows.filter((row) => {
     if (!matchesStatusFilter(row, statusFilter)) return false;
@@ -292,6 +274,15 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     () => sections?.flatMap((section) => (section.isOpen ? section.rows : [])) ?? filteredRows,
     [sections, filteredRows],
   );
+
+  const coverageConnectorByProvider = useMemo(() => {
+    const map = new Map<ConnectorProvider, CoverageConnector>();
+    if (!canReadCoverage) return map;
+    for (const connector of coverageQuery.data?.connectors ?? []) {
+      map.set(connector.provider, connector);
+    }
+    return map;
+  }, [canReadCoverage, coverageQuery.data]);
 
   const coverageSummaryByProvider = useMemo(() => {
     const map = new Map<ConnectorProvider, ConnectorCoverageSummary>();

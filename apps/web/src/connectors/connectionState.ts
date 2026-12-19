@@ -118,7 +118,7 @@ export function lastRunIncomplete(connector: Connector): boolean {
  */
 export function needsAttention(row: ConnectorListRow): boolean {
   const health = connectorRowHealth(row);
-  return row.settingsMissing === true || health === "failing" || health === "degraded" || health === "revoked" || health === "failed"
+  return health === "failing" || health === "degraded" || health === "revoked" || health === "failed"
     || (row.kind === "inventory" && lastRunIncomplete(row.connector))
     || (row.kind === "not_enabled" && row.refusal !== undefined);
 }

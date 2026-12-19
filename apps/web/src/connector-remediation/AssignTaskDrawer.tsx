@@ -221,8 +221,8 @@ export default function AssignTaskDrawer({
     <FormDrawer isOpen={isOpen} title={title} onClose={onClose} onSubmit={() => void submit()}
       submitLabel={title} isSubmitting={busy} isDirty={isDirty} disabledReason={missing || undefined}
       error={failure ? FAILURE_TEXT[failure] : undefined}>
+      <Text color="secondary">{copy.subtitle}</Text>
       <PersonPicker access={access} role="operator" {...OWNER_CAPABILITY} label={t("connectors.owner")} value={owner}
-        labelTooltip={copy.subtitle}
         onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
         knownPeople={task?.owner ? [task.owner] : suggested ? [suggested] : undefined} />
       {existingTask ? (

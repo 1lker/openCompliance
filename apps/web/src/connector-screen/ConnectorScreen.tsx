@@ -16,7 +16,7 @@ import { useCredentialChange } from "../connectors/connectionMenu";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { ConnectionSetOnServerError, removeConnection } from "../connectors/connectorSettings";
 import { providerDisplay } from "../connectors/providerDisplay";
-import { runStatus, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { runNeedsSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected, type ConnectorProvider } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -379,6 +379,7 @@ type ConnectionPage = Omit<PageProps, "type" | "mark"> & {
   health?: ConnectionHealthState;
   /** Why the connection is not healthy, shown beside its health in the title line. */
   healthReason?: ReactNode;
+  settingsMissing?: boolean;
 };
 
 type DefinitionProps<C extends BaseConnection> = {
@@ -392,7 +393,7 @@ export default function ConnectorScreen<C extends BaseConnection>(props: Definit
   return <ConnectionContent {...props} />;
 }
 
-function ConnectionContent({ provider, health, healthReason, status, denied, failure, setup, ...page }: ConnectionPage) {
+function ConnectionContent({ provider, health, healthReason, settingsMissing, status, denied, failure, setup, ...page }: ConnectionPage) {
   const id = useId();
   const headingId = page.headingId ?? id;
   const mark = useMemo(() => ({ kind: "connector", id: provider }) as const, [provider]);
@@ -418,7 +419,7 @@ function ConnectionContent({ provider, health, healthReason, status, denied, fai
       {...page}
       type="connection"
       mark={mark}
-      status={health === undefined ? status : <ConnectorHealthText state={health} reason={healthReason} />}
+      status={health === undefined ? status : <ConnectorHealthText state={health} reason={healthReason} settingsMissing={settingsMissing} />}
     />
   );
 }
@@ -771,7 +772,8 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
   return (
     <ConnectorScreen
       provider={provider}
-      health={disconnected ? "not_configured" : runStatus(connection.health, testRows)}
+      health={disconnected ? "not_configured" : connection.health}
+      settingsMissing={!disconnected && runNeedsSettings(testRows)}
       actions={headerActions}
       notice={<ConnectorScreenNotice definition={definition} connection={connection} dataFailure={dataFailure} />}
       facts={facts}

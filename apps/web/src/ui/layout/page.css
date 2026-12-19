@@ -895,16 +895,6 @@ ol.oc-rows {
   border-block-start: 0;
 }
 
-/* Two-line links keep the same compact inset at phone width and use the supporting type step. */
-.oc-list-row-item[data-rows-kind="links"]:has(.oc-list-row-meta-line) {
-  --oc-link-meta-size: var(--text-supporting-size);
-  padding-block: var(--spacing-2);
-}
-
-.oc-list-row-item[data-rows-kind="links"] .oc-list-row-meta-line {
-  --text-supporting-size: var(--oc-link-meta-size);
-}
-
 /* Rows that only go somewhere sit as close as claude.ai's sidebar rows; below 40rem they keep the touch height. */
 @media (width >= 40rem) {
   .oc-list-row-item[data-rows-kind="links"] {

@@ -35,3 +35,19 @@ export function RowWithAction({ summary, action }: { summary: ReactNode; action?
     </HStack>
   );
 }
+
+/** An ordered setup step keeps its name, status and action visible even while the status loads. */
+export function SetupActionRow({ title, status, description, action }: {
+  title: ReactNode;
+  status?: ReactNode;
+  description?: ReactNode;
+  action: ReactNode;
+}) {
+  return (
+    <div className="oc-setup-action-row">
+      <div className="oc-setup-action-title">{title}{status}</div>
+      {description && <div className="oc-setup-action-description">{description}</div>}
+      <div className="oc-setup-action-end">{action}</div>
+    </div>
+  );
+}
