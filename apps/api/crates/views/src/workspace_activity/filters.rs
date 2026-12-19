@@ -281,6 +281,7 @@ pub struct ParsedActivityFilters {
 /// Raw query parameters fed into [`ParsedActivityFilters::parse`].
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RawActivityFilterParams<'a> {
+    pub multi_workspace: bool,
     pub actor: Option<&'a str>,
     pub record_type: Option<&'a str>,
     pub record_id: Option<&'a str>,
@@ -295,6 +296,7 @@ pub struct RawActivityFilterParams<'a> {
 impl ParsedActivityFilters {
     pub fn parse(raw: RawActivityFilterParams<'_>) -> Result<Self, AppError> {
         let RawActivityFilterParams {
+            multi_workspace,
             actor,
             record_type,
             record_id,
@@ -315,21 +317,15 @@ impl ParsedActivityFilters {
         let record_types = parse_csv_tokens(record_type, |token| {
             ActivityRecordType::parse(token).ok_or_else(invalid)
         })?;
-        let kinds = parse_csv_tokens(kind, |token| {
-            if is_known_kind(token) {
+        let parse_kind = |token: &str| {
+            if (multi_workspace || token != "workspace_export_queued") && is_known_kind(token) {
                 Ok(token.to_owned())
             } else {
                 Err(invalid())
             }
-        })?;
-
-        let excluded_kinds = parse_csv_tokens(exclude_kind, |token| {
-            if is_known_kind(token) {
-                Ok(token.to_owned())
-            } else {
-                Err(invalid())
-            }
-        })?;
+        };
+        let kinds = parse_csv_tokens(kind, parse_kind)?;
+        let excluded_kinds = parse_csv_tokens(exclude_kind, parse_kind)?;
 
         let parsed_record_id = match record_id.map(str::trim).filter(|value| !value.is_empty()) {
             None => None,

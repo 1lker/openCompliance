@@ -866,7 +866,7 @@
     "cancel": "Cancel",
     "close": "Close",
     "discardTitle": "Discard changes?",
-    "discardBody": "What you entered in {{subject}} will be lost.",
+    "discardBody": "You’ll lose your edits in “{{subject}}”.",
     "discard": "Discard changes",
     "keep": "Keep editing"
   },

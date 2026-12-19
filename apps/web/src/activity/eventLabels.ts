@@ -615,6 +615,8 @@ export function actionLabel(event: ActivityEvent): string {
 }
 
 export function eventKindLabel(kind: string): string {
+  // This event exists only in multi mode. Keep it out of the shared filter choices.
+  if (kind === "workspace_export_queued") return translate("events.workspace_export_queued");
   if (kind === "cookie_banner_published") return i18n.t("cookies.publicationEvent");
   const label = labels.get(kind);
   return label?.() ?? translate("recordedActivity");

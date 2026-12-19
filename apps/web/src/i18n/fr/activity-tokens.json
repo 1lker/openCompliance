@@ -152,6 +152,7 @@
     "platform_workspace_resumed": "Espace de travail réactivé",
     "platform_workspace_deleted": "Espace de travail supprimé",
     "platform_service_account_created": "Premier compte de service créé",
+    "workspace_export_queued": "Export de récupération de l’espace de travail mis en file d’attente",
     "platform_request_refused": "Requête de plateforme refusée",
     "service_token_rotated": "Jeton d’un compte de service renouvelé",
     "service_token_limited": "Limite de débit d’un compte de service atteinte",

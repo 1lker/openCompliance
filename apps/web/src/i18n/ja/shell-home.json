@@ -866,7 +866,7 @@
     "cancel": "キャンセル",
     "close": "閉じる",
     "discardTitle": "変更を破棄しますか？",
-    "discardBody": "{{subject}} に入力した内容は失われます。",
+    "discardBody": "「{{subject}}」での変更は失われます。",
     "discard": "変更を破棄",
     "keep": "編集を続ける"
   },

@@ -202,7 +202,7 @@
   "scopeReturn": {
     "action": "Weer opnemen in het toepassingsgebied",
     "day": "Eerste dag weer binnen het toepassingsgebied (UTC)",
-    "dateHint": "Kies {{date}} of later. Eerdere perioden blijven bewaard.",
+    "dateHint": "Kies {{date}} of een latere datum om een nieuwe periode te starten.",
     "dateError": "Kies een dag op of na {{date}}.",
     "reason": "Reden",
     "reasonHint": "Leg uit waarom dit onderdeel weer binnen het toepassingsgebied valt.",
