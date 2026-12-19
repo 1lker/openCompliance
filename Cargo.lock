@@ -3950,6 +3950,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
+ "base64 0.23.1",
  "chrono",
  "ctor-lite",
  "getrandom 0.4.4",

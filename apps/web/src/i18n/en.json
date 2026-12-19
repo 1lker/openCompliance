@@ -757,6 +757,7 @@
     "oidcHelp": "Members sign in through Keycloak, Okta, Auth0 or another OpenID Connect provider.",
     "connected": "On the sign-in page as “Continue with {{name}}”.",
     "loading": "Loading sign-in providers",
+    "loadFailed": "Could not load",
     "retry": "Retry",
     "connect": "Connect",
     "manage": "Manage",

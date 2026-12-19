@@ -2821,6 +2821,25 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         body: |_, _| json!({}),
         event: None,
     };
+    // Connecting a provider reads it first, with no transaction open, and writes afterwards.
+    static PROVIDER_ISSUER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let provider = crate::oidc_store::tests::OidcIdpFixture::start_for(
+        "http://127.0.0.1:3000/api/sign-in/provider/callback",
+    )
+    .await;
+    PROVIDER_ISSUER.get_or_init(|| provider.issuer.clone());
+    let connect_provider = Writer {
+        name: "connect a sign-in provider",
+        method: Method::PUT,
+        path: "/api/workspace/sign-in-providers",
+        body: |_, _| {
+            json!({
+                "kind": "oidc", "label": "Keycloak", "issuer": PROVIDER_ISSUER.get().unwrap(),
+                "clientId": "fixture-client", "clientSecret": "synthetic-client-secret-for-test-only",
+            })
+        },
+        event: Some("sign_in_providers_changed"),
+    };
     let sign_in_provider = Writer {
         name: "remove a sign-in provider",
         method: Method::DELETE,
@@ -2903,6 +2922,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             areas,
             session_length,
             session_activity,
+            connect_provider,
             sign_in_provider,
         ])
         .chain(own_password)

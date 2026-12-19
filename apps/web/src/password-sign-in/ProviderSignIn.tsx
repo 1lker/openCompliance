@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Actions, ContentStack, Notice, Region } from "../ui/layout";
 import { signInErrorNotice, type SignInErrorNotice } from "../workspace-session/signInError";
@@ -20,6 +20,14 @@ export function ProviderSignIn({ headingLevel, providers, returnTo, secondary }:
   const { t } = useTranslation();
   const [leaving, setLeaving] = useState<SignInProviderOption["kind"]>();
   const [error, setError] = useState<SignInErrorNotice | null>(null);
+  // Coming back with the browser's Back button can show this page as it was left: mid-leave.
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => {
+      if (event.persisted) setLeaving(undefined);
+    };
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, []);
   const start = (kind: SignInProviderOption["kind"]) => {
     if (leaving) return;
     setLeaving(kind);

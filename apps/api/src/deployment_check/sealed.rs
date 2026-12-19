@@ -169,7 +169,7 @@ pub(super) const COLUMNS: &[Column] = &[
         "workspace_sign_in_providers",
         "client_secret",
         SignInProviderSecret,
-        &["workspace_id", "kind"],
+        &["workspace_id", "kind", "issuer"],
     ),
 ];
 

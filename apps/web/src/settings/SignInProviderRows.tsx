@@ -81,7 +81,12 @@ export function SignInProviderRows({ access }: { access: WorkspaceAccess }) {
               ? t("signInProviders.connected", { name })
               : t(kind === "google" ? "signInProviders.googleHelp" : "signInProviders.oidcHelp")}
             value={query.isPending ? <InlineTextSkeleton label={t("signInProviders.loading")} />
-              : query.isError ? <Button variant="secondary" label={t("signInProviders.retry")} onClick={() => void query.refetch()} />
+              : query.isError ? (
+                <InlineRow justify="end">
+                  <Text color="secondary">{t("signInProviders.loadFailed")}</Text>
+                  <Button variant="secondary" label={t("signInProviders.retry")} onClick={() => void query.refetch()} />
+                </InlineRow>
+              )
                 : (
                   <InlineRow justify="end">
                     {(provider || settings?.offered) && (

@@ -104,12 +104,11 @@ struct Connection {
     revision: String,
 }
 
-fn secret_aad(workspace: &str, kind: &str) -> Vec<u8> {
-    let mut aad = Vec::with_capacity(workspace.len() + kind.len() + 1);
-    aad.extend_from_slice(workspace.as_bytes());
-    aad.push(0);
-    aad.extend_from_slice(kind.as_bytes());
-    aad
+/// What a sealed client secret is bound to: its workspace, kind and issuer. A row whose issuer
+/// was changed in the database no longer opens, so the secret is never sent to another address
+/// than the one it was saved for.
+fn secret_aad(workspace: &str, kind: &str, issuer: &str) -> Vec<u8> {
+    [workspace, kind, issuer].join("\0").into_bytes()
 }
 
 /// The client secret as it is used. A sealed one needs the encryption secret it was sealed
@@ -120,7 +119,11 @@ fn usable_secret(encryption: Option<&EncryptionSecret>, connection: &Connection)
     }
     encryption?.open_for(
         Purpose::SignInProviderSecret,
-        &secret_aad(&connection.workspace_id, &connection.kind),
+        &secret_aad(
+            &connection.workspace_id,
+            &connection.kind,
+            &connection.issuer,
+        ),
         &connection.client_secret,
         |plain| String::from_utf8(plain.to_vec()).ok(),
     )
@@ -141,25 +144,34 @@ async fn discover(
     client_id: &str,
     secret: &str,
 ) -> Option<Provider> {
-    let allow_loopback = !state.access.secure();
+    // A server on plain http is on this machine (the origin rule allows no other), and there a
+    // provider on this machine may be tried out. Everywhere else the provider is reached at
+    // public addresses only: its issuer, and every address its description names, each time a
+    // connection is made.
+    let local_try_out = !state.access.secure() && issuer.starts_with("http://");
     if kind == SignInProviderKind::Oidc {
         net_guard::resolve_and_validate_http_url(
             issuer,
-            net_guard::HttpGuardPolicy { allow_loopback },
+            net_guard::HttpGuardPolicy {
+                allow_loopback: local_try_out,
+            },
         )
         .await
         .ok()?;
     }
-    Provider::discover(Config {
+    let config = Config {
         issuer,
         client_id,
         client_secret: Some(secret),
         redirect_uri: &redirect_url(state),
         required_acr: None,
-        allow_loopback_http: allow_loopback,
-    })
-    .await
-    .ok()
+        allow_loopback_http: !state.access.secure(),
+    };
+    if local_try_out {
+        Provider::discover(config).await.ok()
+    } else {
+        Provider::discover_public(config).await.ok()
+    }
 }
 
 /// How long a provider's description and signing keys are used before they are read again.
@@ -171,6 +183,11 @@ static DISCOVERED: LazyLock<Mutex<HashMap<String, Discovered>>> = LazyLock::new(
 
 /// A provider's client, and when it was built.
 type Discovered = (Instant, Arc<Provider>);
+
+/// How long a provider that did not answer is left alone. Anybody may start a sign-in, so a
+/// provider that is down is asked again at most this often, not once for every start.
+const UNREACHABLE_KEPT: Duration = Duration::from_secs(30);
+static UNREACHABLE: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Mutex::default);
 
 fn keep_discovered(revision: &str, provider: Arc<Provider>) {
     let mut kept = DISCOVERED.lock().unwrap_or_else(|p| p.into_inner());
@@ -203,18 +220,31 @@ async fn discovered(
     if let Some(provider) = kept {
         return Some(provider);
     }
+    {
+        let mut unreachable = UNREACHABLE.lock().unwrap_or_else(|p| p.into_inner());
+        unreachable.retain(|_, since| since.elapsed() < UNREACHABLE_KEPT);
+        if unreachable.contains_key(&connection.revision) {
+            return None;
+        }
+    }
     let kind = SignInProviderKind::parse(&connection.kind)?;
     let secret = usable_secret(encryption, connection)?;
-    let provider = Arc::new(
-        discover(
-            state,
-            kind,
-            &connection.issuer,
-            &connection.client_id,
-            &secret,
-        )
-        .await?,
-    );
+    let Some(provider) = discover(
+        state,
+        kind,
+        &connection.issuer,
+        &connection.client_id,
+        &secret,
+    )
+    .await
+    else {
+        let mut unreachable = UNREACHABLE.lock().unwrap_or_else(|p| p.into_inner());
+        if unreachable.len() < 64 {
+            unreachable.insert(connection.revision.clone(), Instant::now());
+        }
+        return None;
+    };
+    let provider = Arc::new(provider);
     keep_discovered(&connection.revision, provider.clone());
     Some(provider)
 }
@@ -434,7 +464,7 @@ pub async fn save(
             encryption
                 .seal_for(
                     Purpose::SignInProviderSecret,
-                    &secret_aad(workspace, kind.as_str()),
+                    &secret_aad(workspace, kind.as_str(), issuer),
                     secret.as_bytes(),
                 )
                 .map_err(|_| AppError::internal(ErrorCode::SealFailed))?,
@@ -643,7 +673,7 @@ pub struct ProviderSignInRedirect {
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "No provider of this kind is connected, or the server signs in another way", body = ApiError),
-        (status = 429, description = "Too many failed sign-in attempts; Retry-After says when to try again", body = ApiError),
+        (status = 429, description = "This address started too many sign-ins at a provider, or made too many failed sign-in attempts; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The sign-in could not be started: the provider did not answer", body = ApiError)
     )
 )]
@@ -660,6 +690,10 @@ pub async fn start(
         return Err(errors::not_found());
     }
     state.access.require_origin(&headers)?;
+    // Counted before anything is read: starting a sign-in proves nothing and keeps a row.
+    if let Some(Extension(throttle)) = throttle.as_ref() {
+        throttle.admit_provider_start(throttle.source_ip(peer, &headers))?;
+    }
     let attempt = Attempt::new(throttle, peer, &headers);
     attempt.admit_source()?;
     let Json(input) = input.map_err(|_| errors::invalid())?;
@@ -690,6 +724,22 @@ pub async fn start(
         .await
         .map_err(errors::database_unavailable)?;
     if !access::local_sign_in_is_current(&mut tx, &state.access).await? {
+        return Err(errors::not_found());
+    }
+    // The connection first, as a change or a removal holds it before the sign-ins under it:
+    // a start that swept first could hold rows the change is about to delete while waiting
+    // for the connection the change holds. One changed or removed in between starts nothing.
+    let held: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM workspace_sign_in_providers
+         WHERE workspace_id = $1 AND kind = $2 AND revision = $3 FOR KEY SHARE",
+    )
+    .bind(&connection.workspace_id)
+    .bind(&connection.kind)
+    .bind(&connection.revision)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if held.is_none() {
         return Err(errors::not_found());
     }
     // Sign-ins that ran out are swept here, leaving alone any that another request holds.
@@ -919,6 +969,8 @@ pub async fn callback(
         .map_err(errors::database_unavailable)?;
     if member.is_none()
         && let Some(email) = identity.email.as_deref()
+        && (connection.kind != SignInProviderKind::Google.as_str()
+            || oidc_provider::google_runs_mailbox(email, identity.hosted_domain.as_deref()))
         && let Some(candidate) = member_with_email(&mut tx, workspace, email).await?
     {
         // Refused when the member already has an account of this provider, or the account went

@@ -757,6 +757,7 @@
     "oidcHelp": "Üyeler Keycloak, Okta, Auth0 veya başka bir OpenID Connect sağlayıcısıyla giriş yapar.",
     "connected": "Giriş sayfasında “{{name}} ile devam et” olarak görünür.",
     "loading": "Giriş sağlayıcıları yükleniyor",
+    "loadFailed": "Yüklenemedi",
     "retry": "Tekrar dene",
     "connect": "Bağla",
     "manage": "Yönet",
