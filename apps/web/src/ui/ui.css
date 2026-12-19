@@ -673,24 +673,18 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 
 .oc-row-with-action-narrow {
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
   gap: var(--spacing-2);
   min-inline-size: 0;
 }
 
 .oc-row-with-action-summary {
   min-inline-size: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
 }
 
-.oc-row-with-action-narrow:has(> .oc-row-with-action-end [aria-haspopup="menu"]):not(:has(> .oc-row-with-action-end :is(a, button:not([aria-haspopup="menu"])))) {
-  flex-direction: row;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
-.oc-row-with-action-narrow:has(> .oc-row-with-action-end [aria-haspopup="menu"]):not(:has(> .oc-row-with-action-end :is(a, button:not([aria-haspopup="menu"])))) > .oc-row-with-action-end {
-  flex: none;
+.oc-row-with-action-end .oc-actions {
+  flex-wrap: nowrap;
 }
 
 .oc-page-regions > :not([hidden]) + :not([hidden]) {
@@ -1680,65 +1674,32 @@ a:has(.oc-break-at-separators) {
   }
 }
 
-/*
- * Below 640 the heading row is the same wrapping flex row as above it, whatever the action is (one Button, several
- * buttons, a SegmentedControl): the action sits at the end of the title's row when it fits there, and when it does not
- * it takes its own line under the title, start-aligned and at its natural width, so no label is cut. The count goes
- * under the title, and a description keeps its own line last.
- */
+/* Only the heading yields space. Counts, help and controls stay on the first grid row. */
 @media (width < 40rem) {
   .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .oc-region-title-row > .oc-region-tools {
     display: flex;
-    flex-wrap: wrap;
+    grid-column: 2;
+    grid-row: 1;
     align-items: center;
     gap: var(--spacing-2);
   }
 
-  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-title {
-    flex: 1 1 auto;
-    max-inline-size: 100%;
-  }
-
-  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-description {
-    flex: 0 0 100%;
-    order: 2;
-  }
-
-  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-2);
-    flex: 0 1 auto;
-    max-inline-size: 100%;
-    order: 1;
-  }
-
-  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-actions {
-    flex: 0 1 auto;
-    max-inline-size: 100%;
-  }
-
-  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-menu {
+  .oc-region-title-group > :last-child,
+  .oc-region-title-line > :last-child {
     flex: none;
   }
 
-  /* A region with a description keeps its title line as tall as a button, with or without an action, so an action that
-   * arrives after the data moves nothing, and the description keeps its gap to the title line above it. */
-  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description) > .oc-region-heading > .oc-region-title {
-    display: grid;
-    align-content: center;
-    min-block-size: var(--spacing-11);
+  .oc-region-title .oc-mark,
+  .oc-region-tools .oc-actions {
+    flex-wrap: nowrap;
   }
 
-  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description):has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
-    row-gap: var(--spacing-1);
-  }
-
-  .oc-region-title > .oc-region-title-group {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
+  .oc-region-title .oc-mark-name {
+    min-inline-size: 0;
   }
 }
 

@@ -779,13 +779,3 @@
 .oc-home-card .oc-divider-row:last-child {
   padding-block-end: 0;
 }
-
-.oc-home-card .oc-row-with-action-end {
-  display: flex;
-  justify-content: flex-start;
-  margin-inline-start: calc(-1 * var(--spacing-3));
-}
-
-.oc-home-card .oc-row-with-action-end > * {
-  justify-content: flex-start;
-}

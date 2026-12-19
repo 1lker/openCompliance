@@ -1,3 +1,4 @@
+import { CompactActions } from "../CompactActions";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -372,7 +373,7 @@ export type RowSummaryProps = {
   /**
    * The row's one main action when the row has no page of its own to open (a quiet ghost `Button`, such as "Link
    * policy"): after the status, always visible, so touch and keyboard users see it without hovering. Below 640 px it
-   * sits beside the status, under the title. The row's whole-row click runs it.
+   * stays at the end of the title line as an icon. The row's whole-row click runs it.
    */
   action?: ReactNode;
   /** The row's "⋯" menu, last on the title line, shown on hover and focus; adds no height. */
@@ -413,7 +414,7 @@ export function RowSummary({
             ))}
           </div>
           {statusSize !== "none" && <span className="oc-list-row-status" id={statusId}>{status}</span>}
-          {action && <span className="oc-list-row-action">{action}</span>}
+          {action && <span className="oc-list-row-action"><CompactActions>{action}</CompactActions></span>}
           {menu ? (
             <div className="oc-list-row-menu">
               <RowHoverActions>{menu}</RowHoverActions>
@@ -431,7 +432,7 @@ export function RowSummary({
       <div className="oc-list-row-head">
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}
-        {action && <span className="oc-list-row-action">{action}</span>}
+        {action && <span className="oc-list-row-action"><CompactActions>{action}</CompactActions></span>}
         {menu ? (
           <div className="oc-list-row-menu">
             <RowHoverActions>{menu}</RowHoverActions>
