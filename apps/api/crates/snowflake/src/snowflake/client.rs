@@ -32,7 +32,7 @@ use crate::{
         REQUEST_TIMEOUT, RedactedHeaderToken, backoff_delay, build_hardened_client,
         rate_limit_wait, read_response_status_first,
     },
-    secret_file::{self, SecretBuffer},
+    secret_file,
 };
 
 const JWT_LIFETIME_SECS: i64 = 3600;
@@ -665,16 +665,16 @@ pub(crate) async fn mint_bearer_token(
     let secret = secret_file::read(private_key_file)
         .await
         .map_err(|_| SourceError::Authentication)?;
-    mint_bearer_token_from_buffer(account, user, &secret, now_unix)
+    mint_bearer_token_from_pem(account, user, secret.as_str(), now_unix)
 }
 
-pub(crate) fn mint_bearer_token_from_buffer(
+pub(crate) fn mint_bearer_token_from_pem(
     account: &str,
     user: &str,
-    secret: &SecretBuffer,
+    secret: &str,
     now_unix: i64,
 ) -> Result<RedactedHeaderToken, SourceError> {
-    let spki_fp = rsa_spki_fingerprint_b64(secret.as_str()).ok_or(SourceError::Authentication)?;
+    let spki_fp = rsa_spki_fingerprint_b64(secret).ok_or(SourceError::Authentication)?;
     let encoding_key =
         EncodingKey::from_rsa_pem(secret.as_bytes()).map_err(|_| SourceError::Authentication)?;
 
