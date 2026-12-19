@@ -1,6 +1,7 @@
 {
   "evidence": {
     "finding": {
+      "rowFailed": "Échecs ({{failing}}) : {{items}}",
       "row": "{{failing}} sur {{total}} · {{items}}",
       "bucket": "Compartiments S3 en échec ({{failing}} sur {{total}}) : {{items}}.",
       "unreadBuckets": "Compartiments S3 avec preuves incomplètes ({{failing}} sur {{total}}) : {{items}}.",

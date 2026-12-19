@@ -3278,7 +3278,7 @@ th[aria-sort] .oc-register-sort > button {
 
 .oc-test-fact,
 .oc-test-time {
-  color: var(--color-text-gray);
+  color: var(--oc-gray-11, var(--color-text-secondary));
   font-size: var(--text-supporting-size);
   line-height: var(--text-supporting-leading);
 }

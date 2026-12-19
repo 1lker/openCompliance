@@ -21,7 +21,7 @@ export function readsChecks(access: WorkspaceAccess): boolean {
 type Finding = NonNullable<Check["finding"]>;
 
 /** Same full wording for the banner, peek, record and row tooltip. */
-export function findingText(finding: Finding, status: Check["status"]) {
+function findingText(finding: Finding, status: Check["status"]) {
   const { unit, failing, total, itemLabels } = finding;
   const remaining = failing - itemLabels.length;
   const incomplete = status === "insufficient_evidence";
@@ -36,7 +36,10 @@ export function findingText(finding: Finding, status: Check["status"]) {
     items: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(itemLabels),
   };
   const sentence = evidenceText(`evidence.finding.${key}`, values);
-  const compact = total == null ? sentence : evidenceText("evidence.finding.row", values);
+  const compact = evidenceText(total == null ? "evidence.finding.rowFailed" : "evidence.finding.row", {
+    ...values,
+    items: new Intl.ListFormat(i18n.language, { type: "unit", style: "short" }).format(itemLabels),
+  });
   const more = remaining > 0 ? evidenceText("evidence.finding.more", { amount: formatCount(remaining) }) : null;
   return { sentence, compact, more };
 }
