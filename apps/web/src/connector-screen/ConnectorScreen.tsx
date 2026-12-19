@@ -166,11 +166,9 @@ function buildTestRows<C extends BaseConnection>(
   for (const known of definition.tests) {
     seen.add(known.ruleId);
     const title = byId.get(known.ruleId)?.title;
-    // The catalogue names the provider, while the connection heading already does.
-    const english = translate(known.titleKey, { lng: "en" });
-    const shipped = title === english || title?.toLowerCase() ===
-      `${providerDisplay[definition.provider].label} ${english}`.toLowerCase();
-    rows.push(toRow(known.ruleId, title && !shipped ? title : translate(known.titleKey)));
+    // Keep custom or newer catalogue titles verbatim.
+    rows.push(toRow(known.ruleId, title != null && title !== translate(known.titleKey, { lng: "en" })
+      ? title : translate(known.titleKey)));
   }
   for (const entry of entries ?? []) {
     if (entry.provider === definition.provider && !seen.has(entry.ruleId)) {

@@ -1,4 +1,3 @@
-import { MissingSettingsNotice } from "../connector-screen/ConnectorScreenNotice";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
@@ -363,18 +362,6 @@ export default function JiraNotice({ connection, dataFailure }: {
     accessAssessment,
     overlappingJiraAccessStatuses(connection.accessRequestParameters),
   );
-
-  // Keep the specific overlap and legacy advice when the run cannot name every missing setting.
-  const settings = [
-    { state: changeSettings, ruleId: JIRA_RULE_ID, title: t("providers.jira.jiraCloudChangeApprovals"), labels: PARAMETER_LABELS },
-    { state: accessSettings, ruleId: JIRA_ACCESS_RULE_ID, title: t("providers.jira.jiraCloudAccessRequestApprovals"), labels: ACCESS_PARAMETER_LABELS },
-  ];
-  if (settings.every(({ state }) => !state || (!state.hasOverlap && state.missingParameters.length > 0))) {
-    const tests = settings.flatMap(({ state, ruleId, title, labels }) => state ? [{
-      ruleId, title, missing: state.missingParameters.map((key) => labels[key] ?? key),
-    }] : []);
-    if (tests.length > 0) return <MissingSettingsNotice tests={tests} />;
-  }
 
   if (changeSettings && accessSettings) {
     if (changeSettings.overlapOnly && accessSettings.overlapOnly) {

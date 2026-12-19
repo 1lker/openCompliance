@@ -235,7 +235,7 @@ export function RowSection({ label, count, meta, add, help, defaultIsOpen = true
       chevronPosition="start"
       trigger={(
         // One row, so a label drawn as a status badge keeps its count beside it.
-        <HStack as="span" gap={2} vAlign="center" wrap={meta ? "wrap" : undefined}>
+        <HStack as="span" gap={2} vAlign="center">
           <Text weight="medium">{label}</Text>
           {count === undefined ? null : (
             <>
@@ -363,6 +363,8 @@ export type RowSummaryProps = {
   status?: ReactNode;
   /** One muted metadata line (`InlineFacts`); truncates with ellipsis. */
   meta?: ReactNode;
+  /** A fact with its own wrapping line below the title when the row's columns stack. */
+  stackedDetail?: ReactNode;
   /** Plain-text string shown on hover over the truncated metadata line. */
   metaTitle?: string;
   /** Optional date in the end slot of the metadata line. */
@@ -395,7 +397,7 @@ export type RowSummaryProps = {
  * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize,
+  title, status, meta, metaTitle, date, note, stackedDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize,
 }: RowSummaryProps) {
   const inColumns = useRowColumns() && columns !== undefined && columns.length > 0;
   if (inColumns) {
@@ -438,6 +440,7 @@ export function RowSummary({
           </div>
         ) : keepsMenuSlot && <div className="oc-list-row-menu" data-empty="true" aria-hidden="true" />}
       </div>
+      {stackedDetail && <Text type="supporting" color="secondary">{stackedDetail}</Text>}
       {(meta || date) && (
         <div className="oc-list-row-meta-line">
           {meta && (

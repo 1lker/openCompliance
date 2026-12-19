@@ -1,11 +1,10 @@
 import { grantLabel } from "./grants";
 import { Trans, useTranslation } from "react-i18next";
-import { Text } from "@astryxdesign/core/Text";
 import { Banner } from "@astryxdesign/core/Banner";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { testRecordHref } from "../test-catalog/route";
-import { PageFailure, SettingCode, TightStack } from "../ui/layout";
+import { PageFailure, SettingCode } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
 import { views } from "../workspace-nav";
 import { translate } from "../i18n/workspaceAdmin";
@@ -195,14 +194,41 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
   }
 
   const unset = missingSettingsTests(definition, connection);
-  if (unset.length > 0) {
+  const [onlyTest] = unset;
+  if (onlyTest) {
+    const names = [...new Set(unset.flatMap(({ missing }) => missing))]
+      .map((name) => definition.parameterNames[name] ?? name);
+    const title = t("connections.missingSettings", { names: listFormat.format(names) });
+    if (unset.length === 1) {
+      return (
+        <Banner
+          status="warning"
+          role="status"
+          title={title}
+          description={(
+            <Trans ns="workspace-admin" i18nKey="connections.setMissing" count={names.length}
+              values={{ advice: definition.unsetParameterAdvice }}
+              components={{ linkTo: <TextLink type="inherit" href={testRecordHref(onlyTest.ruleId, "settings")}>
+                {t("connections.settingsLink")}
+              </TextLink> }} />
+          )}
+        />
+      );
+    }
+    // Each test keeps its settings on its own page: one link per test, in one sentence.
+    const links = listFormat.formatToParts(unset.map(({ title: testTitle }) => testTitle)).map((part, index) => {
+      if (part.type !== "element") return <Fragment key={index}>{part.value}</Fragment>;
+      const test = unset.find(({ title: testTitle }) => testTitle === part.value);
+      return test
+        ? <TextLink type="inherit" key={index} href={testRecordHref(test.ruleId, "settings")}>{part.value}</TextLink>
+        : <Fragment key={index}>{part.value}</Fragment>;
+    });
     return (
-      <MissingSettingsNotice
-        tests={unset.map((test) => ({
-          ...test,
-          missing: test.missing.map((key) => definition.parameterNames[key] ?? key),
-        }))}
-        advice={unset.length === 1 ? definition.unsetParameterAdvice : undefined}
+      <Banner
+        status="warning"
+        role="status"
+        title={title}
+        description={<>{t("connections.setMissingTests", { count: unset.length })} {links}.</>}
       />
     );
   }
@@ -211,33 +237,4 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
   if (advisory) return <Banner status="warning" role="status" title={advisory.title} description={advisory.description} />;
 
   return null;
-}
-
-/** Count settings per test, since even identical names open separate settings pages. */
-export function MissingSettingsNotice({ tests, advice }: {
-  tests: readonly { ruleId: string; title: string; missing: readonly string[] }[];
-  advice?: string;
-}) {
-  const { t, i18n } = useTranslation("workspace-admin");
-  const count = tests.reduce((sum, test) => sum + test.missing.length, 0);
-  const list = new Intl.ListFormat(i18n.language, { type: "conjunction" });
-  return (
-    <Banner
-      status="warning"
-      role="status"
-      title={t("connections.setMissingTests", { count })}
-      description={(
-        <TightStack as="span">
-          {tests.map(({ ruleId, title, missing }) => (
-            <Text key={ruleId} type="inherit">
-              <Trans ns="workspace-admin" i18nKey="connections.settingOnTest"
-                values={{ names: list.format(missing) }}
-                components={{ linkTo: <TextLink type="inherit" href={testRecordHref(ruleId, "settings")}>{title}</TextLink> }} />
-            </Text>
-          ))}
-          {advice && <Text type="inherit">{advice}</Text>}
-        </TightStack>
-      )}
-    />
-  );
 }

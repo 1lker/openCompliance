@@ -1,5 +1,5 @@
 import { SortMenu } from "../ui/SortMenu";
-import { isSharedByAll, visibleProperties } from "../ui/listDisplay";
+import { visibleProperties } from "../ui/listDisplay";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { searchText } from "../connectors/connectorText";
@@ -492,14 +492,13 @@ function CatalogList({
   const builtInTable = useMemo(() => {
     if (!searchable || entries.length === 0) return null;
 
+    // Keep the reason and last run on every row, even when the whole group shares them.
     // Inside a result group the header already names the result, so its rows do not say it again.
     const shown = visibleProperties(filters);
-    const columnsFor = (
-      inResultGroup: boolean, rows: readonly TestCatalogEntry[], sharedReason?: string, sharedRun = false,
-    ): TableColumn<TestCatalogEntry>[] => {
+    const columnsFor = (inResultGroup: boolean, rows: readonly TestCatalogEntry[]): TableColumn<TestCatalogEntry>[] => {
       const hasDisabledRows = !reviewer && rows.some((entry) => entry.state === "disabled");
       const hasOwners = shown("owner") && rows.some((entry) => entry.owner);
-      const hasReasons = !sharedReason && rows.some((entry) => undecidedReason(entry, reviewer) !== undefined);
+      const hasReasons = rows.some((entry) => undecidedReason(entry, reviewer) !== undefined);
       return [{
       key: "title",
       header: t("tests.test"),
@@ -507,11 +506,11 @@ function CatalogList({
       renderCell: (entry) => {
         const isCurrent = peekRuleId === entry.ruleId;
         const disabled = entry.state === "disabled" && !reviewer;
-        const reason = sharedReason ? undefined : undecidedReason(entry, reviewer);
+        const reason = undecidedReason(entry, reviewer);
         const source = disabled ? disabledReason(entry) : undefined;
         const supports = shown("supports") ? supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework) : undefined;
         const owner = shown("owner") ? ownerText(entry) : undefined;
-        const run = shown("run") && !sharedRun ? <LastCompleteRunFact entry={entry} /> : undefined;
+        const run = shown("run") ? <LastCompleteRunFact entry={entry} /> : undefined;
         return (
           <RowSummary
             title={(
@@ -524,7 +523,6 @@ function CatalogList({
                   <Link
                     href={catalogHref(filters, entry.ruleId)}
                     color="inherit"
-                    maxLines={1}
                     tooltip={entry.title}
                     aria-current={isCurrent ? "true" : undefined}
                     onClick={(event) => {
@@ -548,10 +546,10 @@ function CatalogList({
               ...(shown("supports") ? [{ key: "supports", size: "content" as const, content: supports }] : []),
               // Why a test waits gets a place only in a table where some test waits, so no table keeps an empty column.
               ...(hasReasons ? [{ key: "cadence", size: "reason" as const, content: reason }] : []),
-              ...(shown("run") && !sharedRun ? [{ key: "run", size: "person" as const, content: run }] : []),
+              ...(shown("run") ? [{ key: "run", size: "person" as const, content: run }] : []),
             ]}
+            stackedDetail={reason}
             meta={source || owner || supports ? <InlineFacts items={[source, owner, supports]} /> : undefined}
-            note={reason}
             date={run}
           />
         );
@@ -651,51 +649,39 @@ function CatalogList({
     if (sections) {
       return (
         <RowSections>
-          {sections.map(({ section, rows }) => {
-            // Compare the full group, even when only its first page is visible.
-            const first = rows[0];
-            const reason = first && isSharedByAll(rows, (row) => undecidedReason(row, reviewer))
-              ? undecidedReason(first, reviewer) : undefined;
-            const sharedRun = shown("run") && isSharedByAll(rows, (row) => lastCompleteRun(row.scopes));
-            return (
-              <RowSection
-                meta={reason || sharedRun ? (
-                  <Text type="supporting" color="secondary">
-                    <InlineFacts items={[reason, sharedRun && first ? <LastCompleteRunFact key="run" entry={first} /> : undefined]} />
-                  </Text>
-                ) : undefined}
-                key={section}
-                label={sectionLabel(section)}
-                count={rows.length}
-                isOpen={openGroups.some((group) => group.section === section)}
-                onOpenChange={(isOpen) => toggleGroup(section, isOpen)}
-              >
-                <RegisterTable
-                  kind="records"
-                  aria-label={section === NOT_NEEDED
-                    ? t("tests.notNeeded")
-                    : section === "disabled" ? t("tests.disabled") : CHECK_RESULT_FORMS[section].label}
-                  data={sectionRows({ section, rows })}
-                  idKey="ruleId"
-                  columns={columnsFor(section !== NOT_NEEDED && !(reviewer && section === "disabled"), sectionRows({ section, rows }), reason, sharedRun)}
-                  isOneColumnList
-                />
-                {section !== NOT_NEEDED && rows.length > CATALOG_PAGE_SIZE ? (
-                  <Actions isFlush>
-                    <ActionLink
-                      href={catalogHref({ ...filters, status: [section], page: 1 })}
-                      label={t("tests.showAll", { number: formatInlineCount(rows.length) })}
-                      onClick={(event) => {
-                        if (!isPlainLinkClick(event)) return;
-                        event.preventDefault();
-                        updateFilters({ status: [section] });
-                      }}
-                    />
-                  </Actions>
-                ) : null}
-              </RowSection>
-            );
-          })}
+          {sections.map(({ section, rows }) => (
+            <RowSection
+              key={section}
+              label={sectionLabel(section)}
+              count={rows.length}
+              isOpen={openGroups.some((group) => group.section === section)}
+              onOpenChange={(isOpen) => toggleGroup(section, isOpen)}
+            >
+              <RegisterTable
+                kind="records"
+                aria-label={section === NOT_NEEDED
+                  ? t("tests.notNeeded")
+                  : section === "disabled" ? t("tests.disabled") : CHECK_RESULT_FORMS[section].label}
+                data={sectionRows({ section, rows })}
+                idKey="ruleId"
+                columns={columnsFor(section !== NOT_NEEDED && !(reviewer && section === "disabled"), sectionRows({ section, rows }))}
+                isOneColumnList
+              />
+              {section !== NOT_NEEDED && rows.length > CATALOG_PAGE_SIZE ? (
+                <Actions isFlush>
+                  <ActionLink
+                    href={catalogHref({ ...filters, status: [section], page: 1 })}
+                    label={t("tests.showAll", { number: formatInlineCount(rows.length) })}
+                    onClick={(event) => {
+                      if (!isPlainLinkClick(event)) return;
+                      event.preventDefault();
+                      updateFilters({ status: [section] });
+                    }}
+                  />
+                </Actions>
+              ) : null}
+            </RowSection>
+          ))}
         </RowSections>
       );
     }

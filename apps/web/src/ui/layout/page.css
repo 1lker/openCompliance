@@ -1349,11 +1349,9 @@ ol.oc-rows {
   flex: 0 1 auto;
 }
 
-.oc-list-row-head:has([data-size="content"], [data-size="reason"]) .oc-mark-name {
-  min-inline-size: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.oc-list-row-column:is([data-size="reason"], [data-size="content"]) > * {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .oc-list-row-column[data-size="short"] {
