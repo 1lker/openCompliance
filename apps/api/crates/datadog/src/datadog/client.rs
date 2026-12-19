@@ -15,7 +15,7 @@ use std::{
 use chrono::Utc;
 use open_compliance_connectors::http::retry_after_header;
 use open_compliance_core::evidence_store::MAX_OBJECT_BYTES;
-use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
+use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{
     Client, Response, StatusCode,
     header::{self, HeaderMap, HeaderValue},
@@ -63,8 +63,7 @@ pub(crate) const MAX_BODY_BYTES: usize = MAX_OBJECT_BYTES;
 /// `apps/api/crates/gitlab/src/gitlab/client.rs:50`.
 const MAX_ERROR_BODY_BYTES: usize = 4_096;
 
-/// Bounded pagination cap matching `apps/api/crates/digitalocean/src/digitalocean_connector/client.rs:35`.
-pub(crate) const MAX_PAGES: usize = 500;
+pub(crate) use open_compliance_connectors::http_support::MAX_PAGES;
 
 /// Maximum documented `page[size]` for `GET /api/v2/security_monitoring/rules`
 /// (`https://docs.datadoghq.com/api/latest/security-monitoring/list-rules.md`, read 2026-12-08).
@@ -718,7 +717,7 @@ impl Datadog {
             .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
             .timeout(REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {

@@ -35,7 +35,7 @@ use crate::{
         store as contract_store,
     },
     connector_inventory,
-    oidc_provider::REQUEST_TIMEOUT,
+    http_defaults::REQUEST_TIMEOUT,
     people::{PersonRef, person_sql},
     test_settings,
 };

@@ -19,7 +19,7 @@ use reqwest::redirect::Policy;
 use tokio::net::TcpStream;
 use url::{Host, Url};
 
-use crate::oidc_provider::{CONNECT_TIMEOUT, REQUEST_TIMEOUT};
+use crate::http_defaults::{CONNECT_TIMEOUT, REQUEST_TIMEOUT};
 
 /// TCP mail submission ports accepted for workspace UI-configured SMTP relays.
 pub const UI_SMTP_ALLOWED_PORTS: [u16; 3] = [465, 587, 2525];
@@ -398,7 +398,7 @@ pub fn build_pinned_http_client(
         .redirect(Policy::none())
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)
-        .user_agent("Open Compliance")
+        .user_agent(crate::http_defaults::USER_AGENT)
         .dns_resolver(Arc::new(PinnedDnsResolver::new(pinned_addrs)))
         .build()
         .map_err(|_| NetGuardError::ClientBuildFailed)

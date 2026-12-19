@@ -22,7 +22,7 @@ use crate::{
         REPORT_BACKOFF_BASE, REPORT_BACKOFF_MAX,
         source::{CallError, Page, S3Bucket, S3ObjectLock},
     },
-    oidc_provider::REQUEST_TIMEOUT,
+    http_defaults::REQUEST_TIMEOUT,
 };
 
 /// AWS SDK standard retry mode maximum attempts (1 initial + 2 retries).

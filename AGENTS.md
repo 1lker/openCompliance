@@ -54,8 +54,8 @@ The API is a Cargo workspace (`Cargo.toml` at the root lists `apps/api` and `app
 | `open-compliance-connectors` | `apps/api/crates/connectors` | `connector_contract`, `checks`, `collection_catch_up`, `connector_inventory`: the platform every connector uses. Uses `core` and the two client crates. |
 | `open-compliance-github` | `apps/api/crates/github` | `github_routes`, `github_repositories`, `github_schedule`, `github_schedule_store`, `github_store`, `github_window_store`, `github_inventory`, `github_remediation`, `github_remediation_store`, `github_tests`, `portable_bundle`. |
 | `open-compliance-google` | `apps/api/crates/google` | `google_routes`, `google_schedule`. |
-| `open-compliance-azure` | `apps/api/crates/azure` | `azure`. Uses `core`, `connectors` and `google-workspace` (its request timeout). |
-| `open-compliance-google-cloud` | `apps/api/crates/google-cloud` | `google_cloud`. Uses `core`, `connectors` and `google-workspace` (its request timeout). |
+| `open-compliance-azure` | `apps/api/crates/azure` | `azure`. Uses `core` and `connectors`; its tests use the content digest of `google-workspace`. |
+| `open-compliance-google-cloud` | `apps/api/crates/google-cloud` | `google_cloud`. Uses `core` and `connectors`; its tests use the content digest of `google-workspace`. |
 | `open-compliance-email-domain` | `apps/api/crates/email-domain` | `email_domain`; the only user of `hickory-resolver`. |
 | `open-compliance-slack` | `apps/api/crates/slack` | `slack_connector`. |
 | `open-compliance-aws` | `apps/api/crates/aws` | `aws_connector`; the only user of the `aws-*` SDK crates. |

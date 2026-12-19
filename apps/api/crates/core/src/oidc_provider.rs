@@ -1,4 +1,4 @@
-use std::{fmt, future::Future, net::SocketAddr, pin::Pin, sync::Arc, time::Duration};
+use std::{fmt, future::Future, net::SocketAddr, pin::Pin, sync::Arc};
 
 use base64::Engine as _;
 
@@ -17,11 +17,12 @@ use openidconnect::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{limits, net_guard, validation};
+use crate::{
+    http_defaults::{CONNECT_TIMEOUT, REQUEST_TIMEOUT},
+    limits, net_guard, validation,
+};
 
 pub const MAX_RESPONSE_BYTES: usize = 256 * 1024;
-pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
-pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Maximum byte length of a post-sign-in return address, matching the `/api/oidc/start` form limit.
 const MAX_RETURN_TO_BYTES: usize = 1024;
 

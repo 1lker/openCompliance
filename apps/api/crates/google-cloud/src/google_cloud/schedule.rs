@@ -12,7 +12,7 @@ use super::{
     Config,
     run::{self, RunError},
 };
-use open_compliance_google_workspace::REQUEST_TIMEOUT;
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 use crate::{
     connector_contract::{

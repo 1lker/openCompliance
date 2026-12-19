@@ -10,8 +10,8 @@ use open_compliance_connectors::{
     connector_contract, connector_inventory, device_roster, hr_roster, test_settings,
 };
 use open_compliance_core::{
-    ApiError, AppError, AppState, ErrorCode, access, config, errors, installation_identity,
-    oidc_provider, people, server_secret, valid_id,
+    ApiError, AppError, AppState, ErrorCode, access, config, errors, installation_identity, people,
+    server_secret, valid_id,
 };
 
 pub use routes::routes;

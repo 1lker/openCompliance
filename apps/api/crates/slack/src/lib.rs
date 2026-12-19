@@ -6,8 +6,7 @@ pub mod slack_connector;
 
 use open_compliance_connectors::{connector_contract, hr_roster, test_settings};
 use open_compliance_core::{
-    AppError, AppState, ErrorCode, access, config, errors, oidc_provider, people, server_secret,
-    valid_id,
+    AppError, AppState, ErrorCode, access, config, errors, people, server_secret, valid_id,
 };
 
 pub use routes::routes;

@@ -1,6 +1,6 @@
 //! Personio connector: an API credential with the read-only `personio:persons:read` scope lists
 //! the people of one Personio account, evaluates whether the roster is complete, and stores a
-//! receipt that replays offline. It uses `core`, `connectors`, and `google-workspace`.
+//! receipt that replays offline. It uses `core` and `connectors`.
 
 pub mod personio;
 mod routes;

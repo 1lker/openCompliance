@@ -15,7 +15,7 @@ use base64::{
     engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD},
 };
 use open_compliance_connectors::microsoft_graph::auth as shared;
-use open_compliance_google_workspace::REQUEST_TIMEOUT;
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 use rustix::process::{Pid, Signal, kill_process_group};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;

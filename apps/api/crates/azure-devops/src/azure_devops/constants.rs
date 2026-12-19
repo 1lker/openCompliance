@@ -94,7 +94,7 @@ pub(crate) const DEFAULT_TOP_PAGE_SIZE: usize = 100;
 pub(crate) const MAX_RETRY_AFTER_SECONDS: u64 = 30;
 
 /// Floor on HTTP 429 retry backoff so `Retry-After: 0` or a past HTTP-date never tight-loops.
-/// Matches `open_compliance_google_workspace::BACKOFF_UNIT` (1 second).
+/// Matches `open_compliance_core::http_defaults::BACKOFF_UNIT` (1 second).
 pub(crate) const MIN_RETRY_AFTER_SECONDS: u64 = 1;
 
 /// Maximum retry attempts after HTTP 429 on a single request during a collection run before

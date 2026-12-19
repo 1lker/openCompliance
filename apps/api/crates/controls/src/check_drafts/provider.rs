@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     config,
-    oidc_provider::{CONNECT_TIMEOUT, MAX_RESPONSE_BYTES, REQUEST_TIMEOUT},
+    http_defaults::{CONNECT_TIMEOUT, REQUEST_TIMEOUT},
+    oidc_provider::MAX_RESPONSE_BYTES,
 };
 
 const URL_VARIABLE: &str = "OPEN_COMPLIANCE_DRAFT_MODEL_URL";

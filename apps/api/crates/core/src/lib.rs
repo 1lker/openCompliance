@@ -13,6 +13,7 @@ pub mod connector_response_limit;
 pub mod error_codes;
 pub mod errors;
 pub mod evidence_store;
+pub mod http_defaults;
 pub mod installation_identity;
 pub mod limits;
 pub mod net_guard;

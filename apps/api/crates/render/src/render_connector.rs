@@ -54,7 +54,7 @@ use crate::{
         secret_reference::{self, ReferenceError},
     },
     hr_roster,
-    oidc_provider::REQUEST_TIMEOUT,
+    http_defaults::REQUEST_TIMEOUT,
     server_secret::{self, EncryptionSecret, Purpose},
 };
 

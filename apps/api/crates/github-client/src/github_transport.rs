@@ -225,7 +225,7 @@ impl GitHubTransport {
             .gzip(true)
             .redirect(Policy::none())
             .timeout(Duration::from_secs(10))
-            .user_agent("Open Compliance")
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| SourceError::Configuration)?;
         Ok(Self {

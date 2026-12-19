@@ -18,7 +18,7 @@ use std::{future::Future, time::Duration};
 
 use axum::http::{HeaderMap, header};
 use chrono::{DateTime, Utc};
-use open_compliance_google_workspace::REQUEST_TIMEOUT;
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 use serde_json::Value;
 
 pub use auth::Credentials;

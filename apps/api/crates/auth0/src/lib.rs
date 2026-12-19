@@ -1,7 +1,7 @@
 //! Auth0 connector: a machine-to-machine application with two read-only Management API scopes
 //! reads the tenant's multi-factor authentication policy and factors, evaluates whether the
 //! tenant always requires a second factor, and stores a receipt that replays offline. It uses
-//! `core`, `connectors`, and `google-workspace`.
+//! `core` and `connectors`.
 
 pub mod auth0;
 mod routes;

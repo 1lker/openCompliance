@@ -27,10 +27,8 @@ use super::{
         sign,
     },
 };
-use crate::{
-    net_guard::{self, DestinationKind, HttpGuardPolicy, NetGuardError},
-    oidc_provider::REQUEST_TIMEOUT,
-};
+use crate::net_guard::{self, DestinationKind, HttpGuardPolicy, NetGuardError};
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 /// Maximum remote HTTP response body bytes drained and discarded per attempt (4 KiB, Plan §6.2).
 const MAX_DISCARD_RESPONSE_BYTES: usize = 4 * 1024;

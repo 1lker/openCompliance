@@ -11,7 +11,7 @@ use tokio_rustls::TlsConnector;
 use url::{Host, Url};
 use x509_cert::{Certificate, der::Decode};
 
-use crate::oidc_provider::REQUEST_TIMEOUT;
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 use super::{Probe, ProbeId, Status, Threshold};
 

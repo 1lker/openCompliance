@@ -206,7 +206,7 @@ impl Config {
         let Some(token) = AccessToken::parse_and_wipe(raw) else {
             return LiveProbeOutcome::CredentialUnreadable;
         };
-        let probe_deadline = Instant::now() + client::REQUEST_TIMEOUT;
+        let probe_deadline = Instant::now() + open_compliance_core::http_defaults::REQUEST_TIMEOUT;
         if let Err(err) = self.heroku.account(&token, probe_deadline).await {
             return match err {
                 SourceError::Authentication | SourceError::PermissionDenied => {

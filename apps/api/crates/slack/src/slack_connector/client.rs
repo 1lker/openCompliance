@@ -8,7 +8,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 use tokio::time::Instant;
 use url::Url;
 
-use crate::oidc_provider::REQUEST_TIMEOUT;
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 /// Where the Slack Web API answers.
 pub(crate) const API_ORIGIN: &str = "https://slack.com/api/";
@@ -417,7 +417,7 @@ impl Slack {
             .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
             .timeout(REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| SlackError::Unavailable)?;
         Ok(Self { http, origin })

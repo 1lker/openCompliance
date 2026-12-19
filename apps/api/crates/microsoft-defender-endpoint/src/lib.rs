@@ -1,7 +1,7 @@
 //! Microsoft Defender for Endpoint connector: authenticates with its own Microsoft Entra app
 //! registration, lists machines of one tenant through the Defender for Endpoint API, and joins
 //! them with the workspace's recorded device roster to verify endpoint onboarding and reporting.
-//! It uses `core`, `connectors` and `google-workspace` shared transport constants only.
+//! It uses `core` and `connectors`, and `google-workspace` for its content digest in tests.
 
 pub mod microsoft_defender_endpoint;
 mod routes;

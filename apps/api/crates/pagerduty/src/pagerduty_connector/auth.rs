@@ -14,7 +14,7 @@ use std::{
 
 use chrono::Utc;
 use open_compliance_connectors::http::retry_after_header;
-use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
+use open_compliance_core::http_defaults::BACKOFF_DOUBLINGS;
 use reqwest::{Client, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;

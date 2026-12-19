@@ -3,7 +3,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use reqwest::{StatusCode, redirect::Policy};
 use serde::Deserialize;
 
-use crate::{DEFAULT_BIND, config, oidc_provider::REQUEST_TIMEOUT};
+use crate::{DEFAULT_BIND, config};
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 const HEALTH_PATH: &str = "/api/health/ready";
 

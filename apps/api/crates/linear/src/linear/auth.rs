@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
+use open_compliance_core::http_defaults::BACKOFF_DOUBLINGS;
 use reqwest::{Client, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;

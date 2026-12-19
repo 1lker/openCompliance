@@ -22,7 +22,7 @@ use super::rules::{
     OwnerLogStreamConfig, PostgresCredential, PostgresInstance, PostgresRecovery, Project,
     ResourceLogStream, Service, SourceError, TeamMember,
 };
-use crate::oidc_provider::REQUEST_TIMEOUT;
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 /// Default Render Public API origin.
 /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
@@ -183,7 +183,7 @@ impl Render {
             .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
             .timeout(REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
