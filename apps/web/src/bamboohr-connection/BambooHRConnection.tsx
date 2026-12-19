@@ -1,34 +1,19 @@
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
+import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
-import { useCredentialChange } from "../connectors/connectionMenu";
-import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { setConnected } from "../connectors/transport";
-import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { intervalText } from "../connectors/ScheduleDialog";
+import { ApiError } from "../shared/apiError";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { useActionToast } from "../ui/feedback";
-import {
-  ContentStack,
-  Facts,
-  Page,
-  PageFailure,
-  PageHeaderMenu,
-  Region,
-} from "../ui/layout";
-import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { ContentStack, Facts, Region } from "../ui/layout";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -36,11 +21,7 @@ import { lacksViewCapability } from "../workspace-session/capabilities";
 import HrRosterRegion, { type PeriodFailure } from "../hr-roster/HrRosterRegion";
 import BambooHRAccessRegion from "./BambooHRAccessRegion";
 import BambooHRNotice, { type DataFailure } from "./BambooHRNotice";
-import {
-  bamboohrConnectionKeys,
-  bamboohrConnectionQuery,
-  bamboohrTestsQuery,
-} from "./queries";
+import { bamboohrConnectionKeys, bamboohrConnectionQuery, bamboohrTestsQuery } from "./queries";
 import {
   loadBamboohrJoinersAndLeavers,
   ROSTER_COMPLETE_RULE_ID,
@@ -49,10 +30,7 @@ import {
   type BamboohrConnection as Connection,
   type BamboohrRun,
 } from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { PageUnavailable } from "../routes/ViewUnavailable";
 
-const BAMBOOHR_MARK = { kind: "connector", id: "bamboohr" } as const;
 const GOOGLE_LEAVERS_RULE_ID = "google-workspace.leavers-suspended";
 const SLACK_LEAVERS_RULE_ID = "slack.leavers-deactivated";
 
@@ -62,7 +40,6 @@ type Load =
   | { kind: "error" }
   | { kind: "ready"; connection: Connection };
 
-type ScheduleChange = { intervalHours: number; enabled: boolean };
 type CatalogLoadState = "loading" | "error" | "forbidden" | "ready";
 
 const BAMBOOHR_TESTS = [
@@ -259,14 +236,7 @@ function peopleFactValue(connection: Connection): string {
 export default function BambooHRConnection({ access }: {
   access: WorkspaceAccess;
 }) {
-  const removal = useConnectionRemoval(access, "bamboohr");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
-  const toast = useActionToast();
-  const [editingSchedule, setEditingSchedule] = useState(false);
-  const [scheduleError, setScheduleError] = useState("");
-  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
-  const [disconnectError, setDisconnectError] = useState("");
   const [periodFailure, setPeriodFailure] = useState<PeriodFailure | null>(null);
 
   const queryClient = useQueryClient();
@@ -281,7 +251,6 @@ export default function BambooHRConnection({ access }: {
           : { kind: "error" }
       : { kind: "loading" };
 
-  const credentials = useCredentialChange(access, "bamboohr", Boolean(query.data?.configured && !query.data.disconnected));
   const configured = load.kind === "ready" && load.connection.configured;
   const canReadCatalog = !lacksViewCapability(access, "tests");
   const testsQuery = useQuery(bamboohrTestsQuery(access, configured));
@@ -332,94 +301,33 @@ export default function BambooHRConnection({ access }: {
     void queryClient.invalidateQueries({ queryKey: bamboohrConnectionKeys.tests(access), exact: true });
   }, [access, queryClient]);
 
-  const { mutate: startRun, isPending: starting } = useMutation({
-    mutationFn: () => runBamboohrCheck(access),
-    onSuccess: (next) => writeConnection(next),
+  const { headerActions, overlays } = useScheduledActions({
+    provider: "bamboohr",
+    access,
+    connection: query.data,
+    run: runBamboohrCheck,
+    schedule: scheduleBamboohrCheck,
+    writeConnection,
+    refresh,
+    scheduleErrorMessage,
+    text: {
+      started: t("providers.bamboohr.bamboohrCheckStarted"),
+      busy: t("providers.bamboohr.aBambooHRRunIsAlreadyInProgress"),
+      disconnected: t("providers.bamboohr.bamboohrIsDisconnected"),
+      paused: t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2"),
+      conflict: t("providers.bamboohr.theBambooHRCheckCouldNotStartRightNow"),
+      missing: t("providers.bamboohr.bamboohrIsNotConfiguredForThisWorkspace"),
+      failed: t("providers.bamboohr.theBambooHRCheckCouldNotRun"),
+      disconnectFailed: t("providers.bamboohr.bamboohrCouldNotBeDisconnectedTryAgain"),
+      connected: t("providers.bamboohr.bamboohrIsConnectedAgain"),
+      reconnectFailed: t("providers.bamboohr.bamboohrCouldNotBeReconnectedTryAgain"),
+      menu: t("providers.bamboohr.bamboohrConnectionActions"),
+      subtitle: t("providers.bamboohr.scheduledRunsReadBambooHRAtThisIntervalIn"),
+      confirm: t("providers.bamboohr.disconnectBambooHR"),
+      hint: t("providers.bamboohr.noNewRunStartsIncludingScheduledRunsAnd"),
+      runAgain: t("providers.common.runAgain"),
+    },
   });
-
-  const { mutate: saveSchedule, isPending: savingSchedule } = useMutation({
-    mutationFn: ({ intervalHours, enabled }: ScheduleChange) =>
-      scheduleBamboohrCheck(access, intervalHours, enabled),
-    onSuccess: (next) => writeConnection(next),
-  });
-
-  const { mutate: mutateConnection, isPending: togglingConnection } = useMutation({
-    mutationFn: (connected: boolean) => setConnected(access, "bamboohr", connected),
-    onSuccess: () => refresh(),
-  });
-
-  const runNow = useCallback(() => {
-    toast.clearFailures();
-    startRun(undefined, {
-      onSuccess: () => toast.done(t("providers.bamboohr.bamboohrCheckStarted")),
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        if (error instanceof ApiError && error.status === 409) {
-          const message = error.code === "bamboohr_run_in_progress"
-            ? t("providers.bamboohr.aBambooHRRunIsAlreadyInProgress")
-            : error.code === "connector_disconnected"
-              ? t("providers.bamboohr.bamboohrIsDisconnected")
-              : error.code === "collection_paused"
-                ? t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2")
-                : t("providers.bamboohr.theBambooHRCheckCouldNotStartRightNow");
-          toast.failed(message);
-          refresh();
-        } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed(t("providers.bamboohr.bamboohrIsNotConfiguredForThisWorkspace"));
-          refresh();
-        } else {
-          toast.failed(t("providers.bamboohr.theBambooHRCheckCouldNotRun"), { retry: runNow });
-        }
-      },
-    });
-  }, [startRun, refresh, toast]);
-
-  const openSchedule = useCallback(() => {
-    toast.clearFailures();
-    setScheduleError("");
-    setEditingSchedule(true);
-  }, [toast]);
-
-  const changeSchedule = useCallback((change: ScheduleChange, fromDialog: boolean) => {
-    setScheduleError("");
-    saveSchedule(change, {
-      onSuccess: () => {
-        setEditingSchedule(false);
-        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
-      },
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        const message = scheduleErrorMessage(error, change.enabled);
-        if (fromDialog) setScheduleError(message);
-        else toast.failed(message);
-        refresh();
-      },
-    });
-  }, [saveSchedule, toast, refresh]);
-
-  const confirmDisconnect = useCallback(() => {
-    setDisconnectError("");
-    mutateConnection(false, {
-      onSuccess: () => {
-        setConfirmingDisconnect(false);
-        toast.done(t("providers.bamboohr.bamboohrIsDisconnected"));
-      },
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        setDisconnectError(t("providers.bamboohr.bamboohrCouldNotBeDisconnectedTryAgain"));
-      },
-    });
-  }, [mutateConnection, toast]);
-
-  const reconnect = useCallback(() => {
-    mutateConnection(true, {
-      onSuccess: () => toast.done(t("providers.bamboohr.bamboohrIsConnectedAgain")),
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        toast.failed(t("providers.bamboohr.bamboohrCouldNotBeReconnectedTryAgain"));
-      },
-    });
-  }, [mutateConnection, toast]);
 
   const testRows = useMemo(
     () => (load.kind === "ready" && load.connection.configured
@@ -432,100 +340,46 @@ export default function BambooHRConnection({ access }: {
 
   if (load.kind === "unavailable") {
     return (
-      <Page type="connection" mark={BAMBOOHR_MARK} actions={null}>
-        <PageUnavailable reason="role" />
-      </Page>
+      <ConnectorScreen provider="bamboohr" denied />
     );
   }
 
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={BAMBOOHR_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.bamboohr.couldNotLoadTheBambooHRConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot2")}
-          onRetry={() => void query.refetch()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="bamboohr"
+        failure={{
+          title: t("providers.bamboohr.couldNotLoadTheBambooHRConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultsCouldNot2"),
+          onRetry: () => void query.refetch(),
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={BAMBOOHR_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="bamboohr"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.bamboohr.theBambooHRPeopleRosterCheckAndDownstreamOffboarding")}
-          permissions={(
+      <ConnectorScreen
+        provider="bamboohr"
+        setup={{
+          access,
+          consequence: t("providers.bamboohr.theBambooHRPeopleRosterCheckAndDownstreamOffboarding"),
+          permissions: (
             <BambooHRAccessRegion
               scopes={connection.scopes}
               configured={false}
               subdomain={null}
               credentialSource={null}
             />
-          )}
-        />
-      </Page>
+          ),
+        }}
+      />
     );
   }
 
   const { running, disconnected, schedule } = connection;
-  const scheduleOn = schedule?.enabled ?? false;
-  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = connection.latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
-
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={savingSchedule || disconnected}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={starting || running}
-        isDisabled={starting || running || disconnected}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.bamboohr.bamboohrConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: savingSchedule,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: togglingConnection,
-              onClick: () => {
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = catalogState !== "forbidden" && testsQuery.isRefetchError;
@@ -570,41 +424,10 @@ export default function BambooHRConnection({ access }: {
     </ContentStack>
   );
 
-  const overlays = (
-    <>
-      {credentials.isOpen && <ConnectorConnect provider="bamboohr" access={access} onReplacementClose={credentials.close} />}
-      {removal.dialog}
-      <OverlayPresence value={editingSchedule}>
-        <ScheduleDialog
-          enabled={scheduleOn}
-          intervalHours={intervalHours}
-          busy={savingSchedule}
-          error={scheduleError}
-          subtitle={t("providers.bamboohr.scheduledRunsReadBambooHRAtThisIntervalIn")}
-          onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
-          onClose={() => setEditingSchedule(false)}
-        />
-      </OverlayPresence>
-
-      <OverlayPresence value={confirmingDisconnect}>
-        <ConfirmDialog
-          onClose={() => setConfirmingDisconnect(false)}
-          title={t("providers.bamboohr.disconnectBambooHR")}
-          description={t("providers.bamboohr.noNewRunStartsIncludingScheduledRunsAnd")}
-          actionLabel={t("providers.common.disconnect")}
-          isBusy={togglingConnection}
-          error={disconnectError || undefined}
-          onConfirm={confirmDisconnect}
-        />
-      </OverlayPresence>
-    </>
-  );
-
   return (
-    <Page
-      type="connection"
-      mark={BAMBOOHR_MARK}
-      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="bamboohr"
+      health={disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={<BambooHRNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
@@ -637,6 +460,6 @@ export default function BambooHRConnection({ access }: {
         subdomain={connection.subdomain}
         credentialSource={connection.credentialSource}
       />
-    </Page>
+    </ConnectorScreen>
   );
 }

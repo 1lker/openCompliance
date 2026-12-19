@@ -1,3 +1,5 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -5,7 +7,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
@@ -16,27 +18,28 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, EmptyState, Facts, Page, PageFailure, PageHeaderMenu, Region, Rows, TightStack } from "../ui/layout";
+import {
+  ContentStack,
+  EmptyState,
+  Facts,
+  PageFailure,
+  PageHeaderMenu,
+  Region,
+  Rows,
+  TightStack,
+} from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { renderOverlayError, shouldCloseRenderOverlay } from "./actionResult";
 import { ConnectRenderDrawer } from "./ConnectRenderDrawer";
 import { RenderTestsTable } from "./RenderTestsTable";
-import {
-  buildTestRows,
-  PLAN_LABELS,
-  RUN_FAILURES,
-  type RenderNoticeFailure,
-} from "./rules";
+import { buildTestRows, PLAN_LABELS, RUN_FAILURES, type RenderNoticeFailure } from "./rules";
 import type { RenderConnection as Connection, RenderConnectRequest } from "./transport";
 import { useRenderConnection } from "./useRenderConnection";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
-const RENDER_MARK = { kind: "connector", id: "render" } as const;
 const scheduleSubtitleText = () => connectorText("providers.render.scheduledRunsReadTheRenderWorkspaceAtThis");
 
 /**
@@ -125,7 +128,6 @@ export default function RenderConnection({ access }: {
 }) {
   const removal = useConnectionRemoval(access, "render");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const narrow = useIsNarrow();
   const toast = useActionToast();
   const [connectOpen, setConnectOpen] = useState(false);
@@ -174,7 +176,7 @@ export default function RenderConnection({ access }: {
 
   if (load.kind === "unavailable") {
     return (
-      <Page type="connection" mark={RENDER_MARK} actions={null}>
+      <ConnectorScreen provider="render" actions={null}>
         <PageFailure
           kind="refresh"
           announcement="status"
@@ -182,35 +184,30 @@ export default function RenderConnection({ access }: {
           title={t("providers.render.renderIsNotAvailableHere")}
           description={t("providers.render.theRenderConnectorIsUnavailableInThisWorkspace")}
         />
-      </Page>
+      </ConnectorScreen>
     );
   }
 
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={RENDER_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.render.couldNotLoadTheRenderConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
-          onRetry={refresh}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="render"
+        failure={{
+          title: t("providers.render.couldNotLoadTheRenderConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultsCouldNot"),
+          onRetry: refresh,
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={RENDER_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="render"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.render.renderSecurityTestsCannotRunUntilAnAdministrator")}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="render"
+        setup={{ access, consequence: t("providers.render.renderSecurityTestsCannotRunUntilAnAdministrator") }}
+      />
     );
   }
 
@@ -252,49 +249,38 @@ export default function RenderConnection({ access }: {
       />
       <PageHeaderMenu label={t("providers.render.renderConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
     </>
-  ) : (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={busy !== "" || running}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={busy === "run" || running}
-        isDisabled={busy !== "" || running}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.render.renderConnectionActions")}
-        items={[
-          { label: t("providers.common.editConnection"), isDisabled: busy !== "" || running, onClick: openConnect },
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: busy !== "" || running, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: busy !== "",
-              onClick: () => void submitSchedule(intervalHours, false, false),
-            },
-          ] : []),
-          { type: "divider" as const },
-          ...credentials.items,
-          { type: "divider" as const },
-          {
-            label: t("providers.common.disconnect"),
-            variant: "destructive" as const,
-            isDisabled: busy !== "",
-            onClick: openDisconnect,
-          },
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
+  ) : scheduledHeader({
+    label: t("providers.render.renderConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: busy === "run" || running,
+      disabled: busy !== "" || running,
+      start: runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: busy !== "" || running,
+      disableDisabled: busy !== "",
+      edit: openSchedule,
+      disable: () => void submitSchedule(intervalHours, false, false),
+    },
+    divideSchedule: false,
+    beforeSchedule: [
+      { label: t("providers.common.editConnection"), isDisabled: busy !== "" || running, onClick: openConnect },
+    ],
+    items: [
+      { type: "divider" as const },
+      ...credentials.items,
+      { type: "divider" as const },
+      {
+        label: t("providers.common.disconnect"),
+        variant: "destructive" as const,
+        isDisabled: busy !== "",
+        onClick: openDisconnect,
+      },
+      ...removal.items(disconnected),
+    ],
+  });
 
   const notice = (
     <PageNotice
@@ -383,10 +369,9 @@ export default function RenderConnection({ access }: {
         : t("providers.render.theLatestResultForEachRenderTestOpen");
 
   return (
-    <Page
-      type="connection"
-      mark={RENDER_MARK}
-      status={<ConnectorHealthText state={isConnected ? connection.health : "not_configured"} />}
+    <ConnectorScreen
+      provider="render"
+      health={isConnected ? connection.health : "not_configured"}
       actions={headerActions}
       notice={notice}
       facts={facts}
@@ -480,6 +465,6 @@ export default function RenderConnection({ access }: {
           </Rows>
         )}
       </Region>
-    </Page>
+    </ConnectorScreen>
   );
 }

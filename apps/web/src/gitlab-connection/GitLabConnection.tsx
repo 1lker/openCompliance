@@ -1,10 +1,12 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
@@ -16,25 +18,26 @@ import { reasonText } from "../test-catalog/display";
 import type { SettingChange } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, EmptyState, Facts, MachineText, Page, PageFailure, PageHeaderMenu, Region, Rows } from "../ui/layout";
+import {
+  ContentStack,
+  EmptyState,
+  Facts,
+  MachineText,
+  PageFailure,
+  PageHeaderMenu,
+  Region,
+  Rows,
+} from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { runFailureDetails, runFailureToast } from "./copy";
-import {
-  GitlabConnectDrawer,
-  TokenExpiryWarningDialog,
-  type GitlabConnectDrawerMode,
-} from "./GitlabConnectOverlays";
+import { GitlabConnectDrawer, TokenExpiryWarningDialog, type GitlabConnectDrawerMode } from "./GitlabConnectOverlays";
 import { GitlabEmergencySettingsRegion, GitlabSettingDialog } from "./GitlabEmergencySettingsRegion";
 import { GitlabProjectDecisionDrawer, GitlabProjectsRegion } from "./GitlabProjectsRegion";
-import {
-  GitlabRetrospectiveApprovalDrawer,
-  GitlabRetrospectiveApprovalsRegion,
-} from "./GitlabRetrospectiveApprovalsRegion";
+import { GitlabRetrospectiveApprovalDrawer, GitlabRetrospectiveApprovalsRegion } from "./GitlabRetrospectiveApprovalsRegion";
 import { GitlabTestsRegion, type GitlabCatalogState } from "./GitlabTestsRegion";
 import {
   describeConnectError,
@@ -53,10 +56,8 @@ import {
   type GitlabRetrospectiveApprovalRequest,
 } from "./transport";
 import { useGitlabConnection, type GitlabSettingEntry } from "./useGitlabConnection";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
-const GITLAB_MARK = { kind: "connector", id: "gitlab" } as const;
 const scheduleSubtitleText = () => connectorText("providers.gitlab.scheduledRunsCollectGitLabMergeRequestsAndProject");
 
 type DataFailure = {
@@ -217,7 +218,6 @@ function PageNotice({
 export default function GitLabConnection({ access }: { access: WorkspaceAccess }) {
   const removal = useConnectionRemoval(access, "gitlab");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const toast = useActionToast();
 
   const [connectMode, setConnectMode] = useState<GitlabConnectDrawerMode | null>(null);
@@ -488,28 +488,23 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
 
   if (status === null) {
     return (
-      <Page type="connection" mark={GITLAB_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.gitlab.couldNotLoadTheGitLabConnection")}
-          description={t("providers.gitlab.theConnectionAndLatestResultsCouldNotBe")}
-          onRetry={() => void connectionQuery.refetch()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="gitlab"
+        failure={{
+          title: t("providers.gitlab.couldNotLoadTheGitLabConnection"),
+          description: t("providers.gitlab.theConnectionAndLatestResultsCouldNotBe"),
+          onRetry: () => void connectionQuery.refetch(),
+        }}
+      />
     );
   }
 
   if (!status.configured) {
     return (
-      <Page type="connection" mark={GITLAB_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="gitlab"
-          labelledBy={headingId}
-          access={effectiveAccess}
-          consequence={t("providers.gitlab.gitlabMergeRequestAndApprovalTestsCannotRun")}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="gitlab"
+        setup={{ access: effectiveAccess, consequence: t("providers.gitlab.gitlabMergeRequestAndApprovalTestsCannotRun") }}
+      />
     );
   }
 
@@ -556,61 +551,50 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       />
       <PageHeaderMenu label={t("providers.gitlab.gitlabConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
     </>
-  ) : (
-    <>
-      {!scheduleEnabled && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={anyMutating}
-          onClick={openScheduleDialog}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={runMutation.isPending}
-        isDisabled={anyMutating}
-        onClick={handleRunNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.gitlab.gitlabConnectionActions")}
-        items={[
-          {
-            label: t("providers.common.verifyConnection"),
-            isDisabled: anyMutating,
-            onClick: () => openConnectDrawer("verify"),
-          },
-          ...(scheduleEnabled ? [
-            { label: t("providers.common.editSchedule"), isDisabled: anyMutating, onClick: openScheduleDialog },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: anyMutating,
-              onClick: () => handleScheduleChange(intervalHours, false, false),
-            },
-          ] : []),
-          {
-            label: t("providers.gitlab.tokenExpiryWarning"),
-            isDisabled: anyMutating,
-            onClick: openWarningDialog,
-          },
-          { type: "divider" as const },
-          ...credentials.items,
-          { type: "divider" as const },
-          {
-            label: t("providers.common.disconnect"),
-            variant: "destructive" as const,
-            isDisabled: anyMutating,
-            onClick: () => {
-              setDisconnectError("");
-              setConfirmingDisconnect(true);
-            },
-          },
-          ...removal.items(!connected),
-        ]}
-      />
-    </>
-  );
+  ) : scheduledHeader({
+    label: t("providers.gitlab.gitlabConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: runMutation.isPending,
+      disabled: anyMutating,
+      start: handleRunNow,
+    },
+    schedule: {
+      enabled: scheduleEnabled,
+      editDisabled: anyMutating,
+      disableDisabled: anyMutating,
+      edit: openScheduleDialog,
+      disable: () => handleScheduleChange(intervalHours, false, false),
+    },
+    divideSchedule: false,
+    beforeSchedule: [
+      {
+        label: t("providers.common.verifyConnection"),
+        isDisabled: anyMutating,
+        onClick: () => openConnectDrawer("verify"),
+      },
+    ],
+    items: [
+      {
+        label: t("providers.gitlab.tokenExpiryWarning"),
+        isDisabled: anyMutating,
+        onClick: openWarningDialog,
+      },
+      { type: "divider" as const },
+      ...credentials.items,
+      { type: "divider" as const },
+      {
+        label: t("providers.common.disconnect"),
+        variant: "destructive" as const,
+        isDisabled: anyMutating,
+        onClick: () => {
+          setDisconnectError("");
+          setConfirmingDisconnect(true);
+        },
+      },
+      ...removal.items(!connected),
+    ],
+  });
 
   const facts = connection ? (
     <ContentStack as="section" aria-label={t("providers.common.connection")}>
@@ -729,10 +713,9 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
   const rulesError = canReadTests && (mergedMrRuleQuery.isError || approvalRuleQuery.isError);
 
   return (
-    <Page
-      type="connection"
-      mark={GITLAB_MARK}
-      status={<ConnectorHealthText state={connected ? status.health : "not_configured"} />}
+    <ConnectorScreen
+      provider="gitlab"
+      health={connected ? status.health : "not_configured"}
       actions={headerActions}
       notice={(
         <PageNotice
@@ -870,6 +853,6 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
           </Region>
         </>
       )}
-    </Page>
+    </ConnectorScreen>
   );
 }

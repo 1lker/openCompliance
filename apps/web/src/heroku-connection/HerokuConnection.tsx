@@ -1,3 +1,5 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -5,7 +7,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useId } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
@@ -15,19 +16,23 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { ContentStack, EmptyState, Facts, MachineText, Page, PageFailure, PageHeaderMenu, Region, Rows } from "../ui/layout";
+import {
+  ContentStack,
+  EmptyState,
+  Facts,
+  MachineText,
+  PageFailure,
+  PageHeaderMenu,
+  Region,
+  Rows,
+} from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
-import {
-  HerokuConnectDialog,
-  HerokuParametersDrawer,
-  type HerokuConnectDialogMode,
-} from "./HerokuOverlays";
+import { HerokuConnectDialog, HerokuParametersDrawer, type HerokuConnectDialogMode } from "./HerokuOverlays";
 import { HerokuTestsTable } from "./HerokuTestsTable";
 import {
   configuredParameterRows,
@@ -39,10 +44,8 @@ import {
 } from "./rules";
 import type { HerokuConnection as Connection } from "./transport";
 import { useHerokuConnection } from "./useHerokuConnection";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { TextLink } from "../ui/layout/TextLink";
 
-const HEROKU_MARK = { kind: "connector", id: "heroku" } as const;
 const scheduleSubtitleText = () => connectorText("providers.heroku.scheduledRunsReadTheHerokuAccountAtThis");
 
 /**
@@ -123,7 +126,6 @@ function PageNotice({
 export default function HerokuConnection({ access }: { access: WorkspaceAccess }) {
   const removal = useConnectionRemoval(access, "heroku");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const vm = useHerokuConnection(access);
   const current = vm.load.kind === "ready" ? vm.load.connection : undefined;
   const credentials = useCredentialChange(access, "heroku", Boolean(current?.connection && !current.disconnected));
@@ -132,7 +134,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
   if (vm.load.kind === "error") {
     const unavailable = vm.load.error instanceof ApiError && vm.load.error.status === 404;
     return (
-      <Page type="connection" mark={HEROKU_MARK} actions={null}>
+      <ConnectorScreen provider="heroku" actions={null}>
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -142,21 +144,17 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
             : t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
           onRetry={vm.refresh}
         />
-      </Page>
+      </ConnectorScreen>
     );
   }
 
   const { connection } = vm.load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={HEROKU_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="heroku"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.heroku.herokuComplianceTestsCannotRunUntilAnAdministrator")}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="heroku"
+        setup={{ access, consequence: t("providers.heroku.herokuComplianceTestsCannotRunUntilAnAdministrator") }}
+      />
     );
   }
 
@@ -178,54 +176,39 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
       />
       <PageHeaderMenu label={t("providers.heroku.herokuConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
     </>
-  ) : (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={busy !== "" || disconnected}
-          onClick={vm.openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={busy === "run" || running}
-        isDisabled={busy !== "" || running || disconnected}
-        onClick={vm.runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.heroku.herokuConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: busy !== "" || disconnected, onClick: vm.openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: busy !== "",
-              onClick: () => vm.saveSchedule(intervalHours, false, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...(!disconnected ? [
-            { label: t("providers.heroku.changePlan"), isDisabled: busy !== "" || running, onClick: vm.openConnect },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: busy !== "", onClick: vm.openConnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: busy !== "",
-              onClick: vm.openDisconnect,
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
+  ) : scheduledHeader({
+    label: t("providers.heroku.herokuConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: busy === "run" || running,
+      disabled: busy !== "" || running || disconnected,
+      start: vm.runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: busy !== "" || disconnected,
+      disableDisabled: busy !== "",
+      edit: vm.openSchedule,
+      disable: () => vm.saveSchedule(intervalHours, false, false),
+    },
+    items: [
+      ...(!disconnected ? [
+        { label: t("providers.heroku.changePlan"), isDisabled: busy !== "" || running, onClick: vm.openConnect },
+        { type: "divider" as const },
+      ] : []),
+      ...credentials.items,
+      { type: "divider" as const },
+      ...(disconnected
+        ? [{ label: t("providers.common.reconnect"), isDisabled: busy !== "", onClick: vm.openConnect }]
+        : [{
+          label: t("providers.common.disconnect"),
+          variant: "destructive" as const,
+          isDisabled: busy !== "",
+          onClick: vm.openDisconnect,
+        }]),
+      ...removal.items(disconnected),
+    ],
+  });
 
   const facts = connected ? (
     <ContentStack as="section" aria-label={t("providers.common.connection")}>
@@ -359,10 +342,9 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
   );
 
   return (
-    <Page
-      type="connection"
-      mark={HEROKU_MARK}
-      status={<ConnectorHealthText state={connected && !disconnected ? connection.health : "not_configured"} />}
+    <ConnectorScreen
+      provider="heroku"
+      health={connected && !disconnected ? connection.health : "not_configured"}
       actions={headerActions}
       notice={(
         <PageNotice
@@ -458,6 +440,6 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
           {accessRegion}
         </>
       )}
-    </Page>
+    </ConnectorScreen>
   );
 }
