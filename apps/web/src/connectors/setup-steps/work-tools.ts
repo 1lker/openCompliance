@@ -94,7 +94,7 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("notion.owner") },
     {
       text: text("notion.create"),
-      link: { href: "https://www.notion.so/profile/integrations", label: text("links.notionIntegrations") },
+      link: { href: "https://app.notion.com/developers/connections", label: text("links.notionIntegrations") },
     },
     { text: text("notion.capabilities") },
     { text: text("notion.connect") },

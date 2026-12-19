@@ -1486,11 +1486,11 @@
       },
       "NOTION_NAME": {
         "label": "Notion çalışma alanı adı",
-        "hint": "Entegrasyonun ait olduğu çalışma alanının adı"
+        "hint": "Dahili bağlantıyı oluşturduğunuz çalışma alanının adı"
       },
       "NOTION_TOKEN_FILE": {
         "label": "Entegrasyon belirteci",
-        "hint": "E-posta adresleriyle kullanıcı bilgilerini okuyabilen bir entegrasyonun Internal Integration Secret değeri"
+        "hint": "Dahili bağlantının Configuration sekmesindeki API belirteci. User information with email addresses seçili olmalıdır."
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
