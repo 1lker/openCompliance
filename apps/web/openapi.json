@@ -80540,6 +80540,166 @@
         "x-required-capability": "public"
       }
     },
+    "/api/sign-in/reset": {
+      "post": {
+        "tags": [
+          "password_sign_in::reset"
+        ],
+        "summary": "Asks for a reset link. The answer is the same, after the same work, whether a member signs\nin with the email or not: the link is looked up and sent after the answer has gone. One\naddress asks for a few links in a quarter of an hour. A member is sent a few in a quarter of\nan hour and in a day, whoever asks: past that nothing more is sent and the last link stays,\nso nobody fills a member's mailbox or keeps replacing the link before the member uses it.",
+        "operationId": "requestPasswordReset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Taken. A member who signs in with this email and a password is sent a link that works once, for 30 minutes, unless three were made for them in the current fifteen-minute window or ten in the current day-long one (each window starts with its first link); anybody else is sent nothing"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Password reset by email is unavailable: the server signs in another way or cannot send email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many reset links asked for from this address; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/sign-in/reset/password": {
+      "post": {
+        "tags": [
+          "password_sign_in::reset"
+        ],
+        "summary": "Sets a new password for the member a reset link belongs to, once they have also given their\nsecond step, and signs them in. The authenticator app, the recovery codes and the passkeys\nstay; every other session of the member ends. Five wrong second steps end the link, and they\nare counted per member across links, apart from the second steps of the member's sign-ins.",
+        "operationId": "resetPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The password changed, the member's other sessions ended and a session cookie is issued"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`credentials_invalid`: the code is wrong or was used. `sign_in_required`: the workspace no longer signs this member in by password. Or the reviewer's audit access has ended: then the explanation is included and nothing changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessEndedRefusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link no longer works: it was used, replaced by a newer one or has run out, the password it was made for was changed, or its member no longer signs in with a password at the email it went to. Or password sign-in is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`password_too_short`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed sign-in attempts, or the server is busy checking passwords; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The password could not be changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/signature-requests": {
       "get": {
         "tags": [
@@ -166958,6 +167118,60 @@
         },
         "additionalProperties": false
       },
+      "PasswordReset": {
+        "type": "object",
+        "required": [
+          "token",
+          "password"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The six digits the authenticator app shows now.",
+            "maxLength": 6,
+            "minLength": 6
+          },
+          "password": {
+            "type": "string",
+            "description": "The new password. At least 12 characters.",
+            "maxLength": 256,
+            "minLength": 12
+          },
+          "recoveryCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the member's unused recovery codes, in place of `code`.",
+            "maxLength": 32
+          },
+          "token": {
+            "type": "string",
+            "description": "The one-time code of the reset link.",
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordResetRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "The work email the member signs in with.",
+            "maxLength": 254
+          }
+        },
+        "additionalProperties": false
+      },
       "PasswordSignIn": {
         "type": "object",
         "required": [
@@ -192787,7 +193001,8 @@
         "description": "What the sign-in page offers besides what the deployment's mode already says.",
         "required": [
           "password",
-          "passkey"
+          "passkey",
+          "passwordReset"
         ],
         "properties": {
           "passkey": {
@@ -192797,6 +193012,10 @@
           "password": {
             "type": "boolean",
             "description": "Whether members can sign in with their email and password here."
+          },
+          "passwordReset": {
+            "type": "boolean",
+            "description": "Whether a member who forgot their password can ask for a reset link by email: wherever\nthey sign in with a password, when the server can send email."
           }
         }
       },
