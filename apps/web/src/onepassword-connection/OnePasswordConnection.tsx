@@ -1,36 +1,21 @@
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
+import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
-import { useCredentialChange } from "../connectors/connectionMenu";
-import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { setConnected } from "../connectors/transport";
-import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { intervalText } from "../connectors/ScheduleDialog";
+import { ApiError } from "../shared/apiError";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import {
-  ContentStack,
-  Facts,
-  Page,
-  PageFailure,
-  PageHeaderMenu,
-  Region,
-} from "../ui/layout";
-import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { ContentStack, Facts, Region } from "../ui/layout";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -41,11 +26,7 @@ import OnePasswordNotice, {
   type DataFailure,
 } from "./OnePasswordNotice";
 import OnePasswordPeopleRegion from "./OnePasswordPeopleRegion";
-import {
-  onePasswordConnectionKeys,
-  onePasswordConnectionQuery,
-  onePasswordTestsQuery,
-} from "./queries";
+import { onePasswordConnectionKeys, onePasswordConnectionQuery, onePasswordTestsQuery } from "./queries";
 import {
   ONEPASSWORD_MFA_RULE_ID,
   ONEPASSWORD_RULE_ID,
@@ -54,10 +35,6 @@ import {
   type OnepasswordConnection as Connection,
   type OnepasswordRun,
 } from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { PageUnavailable } from "../routes/ViewUnavailable";
-
-const ONEPASSWORD_MARK = { kind: "connector", id: "onepassword" } as const;
 
 type Load =
   | { kind: "loading" }
@@ -65,7 +42,6 @@ type Load =
   | { kind: "error" }
   | { kind: "ready"; connection: Connection };
 
-type ScheduleChange = { intervalHours: number; enabled: boolean };
 type CatalogLoadState = "loading" | "error" | "ready";
 
 const SHIPPED_TESTS = [
@@ -282,14 +258,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
 export default function OnePasswordConnection({ access }: {
   access: WorkspaceAccess;
 }) {
-  const removal = useConnectionRemoval(access, "onepassword");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
-  const toast = useActionToast();
-  const [editingSchedule, setEditingSchedule] = useState(false);
-  const [scheduleError, setScheduleError] = useState("");
-  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
-  const [disconnectError, setDisconnectError] = useState("");
 
   const queryClient = useQueryClient();
   const query = useQuery(onePasswordConnectionQuery(access));
@@ -304,7 +273,6 @@ export default function OnePasswordConnection({ access }: {
       : { kind: "loading" };
 
   const configured = load.kind === "ready" && load.connection.configured;
-  const credentials = useCredentialChange(access, "onepassword", configured && !query.data?.disconnected);
   const testsQuery = useQuery(onePasswordTestsQuery(access, configured));
   const catalogState: CatalogLoadState = testsQuery.data
     ? "ready"
@@ -335,94 +303,33 @@ export default function OnePasswordConnection({ access }: {
     void queryClient.invalidateQueries({ queryKey: onePasswordConnectionKeys.tests(access), exact: true });
   }, [access, queryClient]);
 
-  const { mutate: startRun, isPending: starting } = useMutation({
-    mutationFn: () => runOnePasswordCheck(access),
-    onSuccess: (next) => writeConnection(next),
+  const { headerActions, overlays } = useScheduledActions({
+    provider: "onepassword",
+    access,
+    connection: query.data,
+    run: runOnePasswordCheck,
+    schedule: scheduleOnePasswordCheck,
+    writeConnection,
+    refresh,
+    scheduleErrorMessage,
+    text: {
+      started: t("providers.onepassword.1passwordCheckStarted"),
+      busy: t("providers.onepassword.a1PasswordRunIsAlreadyInProgress"),
+      disconnected: t("providers.onepassword.1passwordIsDisconnected"),
+      paused: t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis"),
+      conflict: t("providers.onepassword.the1PasswordCheckCouldNotStartRightNow"),
+      missing: t("providers.onepassword.1passwordIsNotConfiguredForThisWorkspace"),
+      failed: t("providers.onepassword.the1PasswordCheckCouldNotRun"),
+      disconnectFailed: t("providers.onepassword.1passwordCouldNotBeDisconnectedTryAgain"),
+      connected: t("providers.onepassword.1passwordIsConnectedAgain"),
+      reconnectFailed: t("providers.onepassword.1passwordCouldNotBeReconnectedTryAgain"),
+      menu: t("providers.onepassword.1passwordConnectionActions"),
+      subtitle: t("providers.onepassword.scheduledRunsRead1PasswordAtThisIntervalIn"),
+      confirm: t("providers.onepassword.disconnect1Password"),
+      hint: t("providers.common.noNewRunStartsIncludingScheduledRunsEvery"),
+      runAgain: t("providers.common.runAgain2"),
+    },
   });
-
-  const { mutate: saveSchedule, isPending: savingSchedule } = useMutation({
-    mutationFn: ({ intervalHours, enabled }: ScheduleChange) =>
-      scheduleOnePasswordCheck(access, intervalHours, enabled),
-    onSuccess: (next) => writeConnection(next),
-  });
-
-  const { mutate: mutateConnection, isPending: togglingConnection } = useMutation({
-    mutationFn: (connected: boolean) => setConnected(access, "onepassword", connected),
-    onSuccess: () => refresh(),
-  });
-
-  const runNow = useCallback(() => {
-    toast.clearFailures();
-    startRun(undefined, {
-      onSuccess: () => toast.done(t("providers.onepassword.1passwordCheckStarted")),
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        if (error instanceof ApiError && error.status === 409) {
-          const message = error.code === "onepassword_run_in_progress"
-            ? t("providers.onepassword.a1PasswordRunIsAlreadyInProgress")
-            : error.code === "connector_disconnected"
-              ? t("providers.onepassword.1passwordIsDisconnected")
-              : error.code === "collection_paused"
-                ? t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis")
-                : t("providers.onepassword.the1PasswordCheckCouldNotStartRightNow");
-          toast.failed(message);
-          refresh();
-        } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed(t("providers.onepassword.1passwordIsNotConfiguredForThisWorkspace"));
-          refresh();
-        } else {
-          toast.failed(t("providers.onepassword.the1PasswordCheckCouldNotRun"), { retry: runNow });
-        }
-      },
-    });
-  }, [startRun, refresh, toast]);
-
-  const openSchedule = useCallback(() => {
-    toast.clearFailures();
-    setScheduleError("");
-    setEditingSchedule(true);
-  }, [toast]);
-
-  const changeSchedule = useCallback((change: ScheduleChange, fromDialog: boolean) => {
-    setScheduleError("");
-    saveSchedule(change, {
-      onSuccess: () => {
-        setEditingSchedule(false);
-        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
-      },
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        const message = scheduleErrorMessage(error, change.enabled);
-        if (fromDialog) setScheduleError(message);
-        else toast.failed(message);
-        refresh();
-      },
-    });
-  }, [saveSchedule, toast, refresh]);
-
-  const confirmDisconnect = useCallback(() => {
-    setDisconnectError("");
-    mutateConnection(false, {
-      onSuccess: () => {
-        setConfirmingDisconnect(false);
-        toast.done(t("providers.onepassword.1passwordIsDisconnected"));
-      },
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        setDisconnectError(t("providers.onepassword.1passwordCouldNotBeDisconnectedTryAgain"));
-      },
-    });
-  }, [mutateConnection, toast]);
-
-  const reconnect = useCallback(() => {
-    mutateConnection(true, {
-      onSuccess: () => toast.done(t("providers.onepassword.1passwordIsConnectedAgain")),
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        toast.failed(t("providers.onepassword.1passwordCouldNotBeReconnectedTryAgain"));
-      },
-    });
-  }, [mutateConnection, toast]);
 
   const testRows = load.kind === "ready" && load.connection.configured
     ? buildTestRows(load.connection, testsQuery.data?.entries, catalogState)
@@ -432,99 +339,44 @@ export default function OnePasswordConnection({ access }: {
 
   if (load.kind === "unavailable") {
     return (
-      <Page type="connection" mark={ONEPASSWORD_MARK} actions={null}>
-        <PageUnavailable reason="role" />
-      </Page>
+      <ConnectorScreen provider="onepassword" denied />
     );
   }
 
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={ONEPASSWORD_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.onepassword.couldNotLoadThe1PasswordConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
-          onRetry={() => void query.refetch()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="onepassword"
+        failure={{
+          title: t("providers.onepassword.couldNotLoadThe1PasswordConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultsCouldNot"),
+          onRetry: () => void query.refetch(),
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={ONEPASSWORD_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="onepassword"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.onepassword.workforceEnrollmentLeaverSuspensionAndMFADisableChecks")}
-          permissions={(
+      <ConnectorScreen
+        provider="onepassword"
+        setup={{
+          access,
+          consequence: t("providers.onepassword.workforceEnrollmentLeaverSuspensionAndMFADisableChecks"),
+          permissions: (
             <OnePasswordAccessRegion
               scopes={connection.scopes}
               configured={false}
               description={t("providers.onepassword.theReadOnlyOAuthAppUsesAnOperator")}
             />
-          )}
-        />
-      </Page>
+          ),
+        }}
+      />
     );
   }
 
   const { running, disconnected, schedule } = connection;
-  const scheduleOn = schedule?.enabled ?? false;
-  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
-
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={savingSchedule || disconnected}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={starting || running}
-        isDisabled={starting || running || disconnected}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.onepassword.1passwordConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: savingSchedule,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: togglingConnection,
-              onClick: () => {
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = testsQuery.isRefetchError;
@@ -570,41 +422,10 @@ export default function OnePasswordConnection({ access }: {
     </ContentStack>
   );
 
-  const overlays = (
-    <>
-      {credentials.isOpen && <ConnectorConnect provider="onepassword" access={access} onReplacementClose={credentials.close} />}
-      {removal.dialog}
-      <OverlayPresence value={editingSchedule}>
-        <ScheduleDialog
-          enabled={scheduleOn}
-          intervalHours={intervalHours}
-          busy={savingSchedule}
-          error={scheduleError}
-          subtitle={t("providers.onepassword.scheduledRunsRead1PasswordAtThisIntervalIn")}
-          onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
-          onClose={() => setEditingSchedule(false)}
-        />
-      </OverlayPresence>
-
-      <OverlayPresence value={confirmingDisconnect}>
-        <ConfirmDialog
-          onClose={() => setConfirmingDisconnect(false)}
-          title={t("providers.onepassword.disconnect1Password")}
-          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
-          actionLabel={t("providers.common.disconnect")}
-          isBusy={togglingConnection}
-          error={disconnectError || undefined}
-          onConfirm={confirmDisconnect}
-        />
-      </OverlayPresence>
-    </>
-  );
-
   return (
-    <Page
-      type="connection"
-      mark={ONEPASSWORD_MARK}
-      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="onepassword"
+      health={disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={<OnePasswordNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
@@ -627,6 +448,6 @@ export default function OnePasswordConnection({ access }: {
         configured
         description={t("providers.onepassword.readOnlyOAuthScopesGrantedToThe1Password")}
       />
-    </Page>
+    </ConnectorScreen>
   );
 }
