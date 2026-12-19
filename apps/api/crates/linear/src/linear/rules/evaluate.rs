@@ -620,24 +620,8 @@ fn evaluate_domain(
             title: ticket.title.clone(),
             current_state: ticket.current_state.clone(),
             requester: ticket.requester.clone(),
-            assignee: if spec.use_assignment_history
-                && let Some(at) = outcome.approval_at
-            {
-                assignee_at(ticket, changes, at).map(|id| Actor {
-                    id: id.to_owned(),
-                    name: [
-                        ticket.assignee.as_ref(),
-                        ticket.requester.as_ref(),
-                        outcome.approver.as_ref(),
-                    ]
-                    .into_iter()
-                    .flatten()
-                    .find(|actor| actor.id == id)
-                    .and_then(|actor| actor.name.clone()),
-                })
-            } else {
-                ticket.assignee.clone()
-            },
+            // The Assignee column describes the listing. Only the approval decision uses history.
+            assignee: ticket.assignee.clone(),
             approver: outcome.approver,
             approval_at: outcome.approval_at,
             implemented_at: Some(outcome.implemented_at),
