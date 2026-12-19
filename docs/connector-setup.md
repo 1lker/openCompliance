@@ -2886,7 +2886,7 @@ An administrator can connect it from **Connectors** > **Fleet** > **Connect** in
 The **Connect Fleet** form asks for **Server address**, an optional **Team ID**, and **API token**.
 
 1. **Server address:** the address you open Fleet at, such as `https://fleet.example.com`.
-2. Create an API-only user with the **Observer** role. With `fleetctl`:
+2. As an admin, create an **API-only** user with the **Observer** role. For global access only, use `fleetctl`:
 
    ```sh
    fleetctl user create --name "Open Compliance" --email open-compliance@example.com \
@@ -2894,7 +2894,7 @@ The **Connect Fleet** form asks for **Server address**, an optional **Team ID**,
    ```
 
    It prints the user's API token. In the Fleet UI you can also add the user under **Settings** > **Users**.
-3. **Team ID** (optional): to read one team only, give the user **Observer** on that team instead, and copy the team's number from the address of its page (`team_id=…`). Leave it empty to read every host.
+3. **Team ID** (optional): for one fleet (a team in Fleet 4), use Fleet Premium and assign **Observer** only on that fleet instead of using the global command. For Fleet 4, enter the numeric team ID. For Fleet 5, leave this field empty and scope access through the user’s role. The connector sends `team_id` when filled, while Fleet 5 documents `fleet_id`. Without a filter, the connector reads all hosts visible to the user.
 4. In Open Compliance, open **Connectors** > **Fleet**, choose **Connect Fleet**, fill the values and choose **Save and connect**.
 
 Connected looks like this: the **Fleet** row on **Connectors** reads **Connected** and the disk encryption check shows results.
