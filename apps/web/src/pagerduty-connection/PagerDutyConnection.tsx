@@ -1,43 +1,32 @@
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
+import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
-import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
-import { useCredentialChange } from "../connectors/connectionMenu";
-import { setConnected } from "../connectors/transport";
-import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { intervalText } from "../connectors/ScheduleDialog";
 import { evidenceHref } from "../overview-workflow/workflowState";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
   InlineFacts,
   InlineRow,
-  Page,
-  PageFailure,
-  PageHeaderMenu,
   Region,
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CHECK_RESULT_COLUMN_WIDTH,  type CheckResult } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { CHECK_RESULT_COLUMN_WIDTH, type CheckResult } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -57,20 +46,14 @@ import {
   type PagerdutyConnection as Connection,
   type PagerdutyTestSummary,
 } from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
-
-const PAGERDUTY_MARK = { kind: "connector", id: "pagerduty" } as const;
 
 type Load =
   | { kind: "loading" }
   | { kind: "unavailable" }
   | { kind: "error" }
   | { kind: "ready"; connection: Connection };
-
-type ScheduleChange = { intervalHours: number; enabled: boolean };
 
 const SHIPPED_TESTS = [
   {
@@ -263,18 +246,10 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
 
 /** The PagerDuty account this workspace reads: its four checks, service on-call coverage, incidents, audit trail, and read-only scopes. */
 export default function PagerDutyConnection({ access }: { access: WorkspaceAccess }) {
-  const removal = useConnectionRemoval(access, "pagerduty");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
-  const toast = useActionToast();
-  const [editingSchedule, setEditingSchedule] = useState(false);
-  const [scheduleError, setScheduleError] = useState("");
-  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
-  const [disconnectError, setDisconnectError] = useState("");
 
   const queryClient = useQueryClient();
   const query = useQuery(pagerDutyConnectionQuery(access));
-  const credentials = useCredentialChange(access, "pagerduty", Boolean(query.data?.configured && !query.data.disconnected));
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching
@@ -293,94 +268,33 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
     void queryClient.invalidateQueries({ queryKey: pagerDutyConnectionKeys.connection(access), exact: true });
   }, [access, queryClient]);
 
-  const { mutate: startRun, isPending: starting } = useMutation({
-    mutationFn: () => runPagerDutyCheck(access),
-    onSuccess: (next) => writeConnection(next),
+  const { headerActions, overlays } = useScheduledActions({
+    provider: "pagerduty",
+    access,
+    connection: query.data,
+    run: runPagerDutyCheck,
+    schedule: schedulePagerDutyCheck,
+    writeConnection,
+    refresh,
+    scheduleErrorMessage,
+    text: {
+      started: t("providers.pagerduty.pagerdutyCheckStarted"),
+      busy: t("providers.pagerduty.aPagerDutyRunIsAlreadyInProgress"),
+      disconnected: t("providers.pagerduty.pagerdutyIsDisconnected"),
+      paused: t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis"),
+      conflict: t("providers.pagerduty.thePagerDutyCheckCouldNotStartRightNow"),
+      missing: t("providers.pagerduty.pagerdutyIsNotConfiguredForThisWorkspace"),
+      failed: t("providers.pagerduty.thePagerDutyCheckCouldNotRun"),
+      disconnectFailed: t("providers.pagerduty.pagerdutyCouldNotBeDisconnectedTryAgain"),
+      connected: t("providers.pagerduty.pagerdutyIsConnectedAgain"),
+      reconnectFailed: t("providers.pagerduty.pagerdutyCouldNotBeReconnected"),
+      menu: t("providers.pagerduty.pagerdutyConnectionActions"),
+      subtitle: t("providers.pagerduty.scheduledRunsReadPagerDutyAtThisIntervalIn"),
+      confirm: t("providers.pagerduty.disconnectPagerDuty"),
+      hint: t("providers.common.noNewRunStartsIncludingScheduledRunsEvery"),
+      runAgain: t("providers.common.runAgain2"),
+    },
   });
-
-  const { mutate: saveSchedule, isPending: savingSchedule } = useMutation({
-    mutationFn: ({ intervalHours, enabled }: ScheduleChange) =>
-      schedulePagerDutyCheck(access, intervalHours, enabled),
-    onSuccess: (next) => writeConnection(next),
-  });
-
-  const { mutate: mutateConnection, isPending: togglingConnection } = useMutation({
-    mutationFn: (connected: boolean) => setConnected(access, "pagerduty", connected),
-    onSuccess: () => refresh(),
-  });
-
-  const runNow = useCallback(() => {
-    toast.clearFailures();
-    startRun(undefined, {
-      onSuccess: () => toast.done(t("providers.pagerduty.pagerdutyCheckStarted")),
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        if (error instanceof ApiError && error.status === 409) {
-          const message = error.code === "pagerduty_run_in_progress"
-            ? t("providers.pagerduty.aPagerDutyRunIsAlreadyInProgress")
-            : error.code === "connector_disconnected"
-              ? t("providers.pagerduty.pagerdutyIsDisconnected")
-              : error.code === "collection_paused"
-                ? t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis")
-                : t("providers.pagerduty.thePagerDutyCheckCouldNotStartRightNow");
-          toast.failed(message);
-          refresh();
-        } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed(t("providers.pagerduty.pagerdutyIsNotConfiguredForThisWorkspace"));
-          refresh();
-        } else {
-          toast.failed(t("providers.pagerduty.thePagerDutyCheckCouldNotRun"), { retry: runNow });
-        }
-      },
-    });
-  }, [startRun, refresh, toast]);
-
-  const openSchedule = useCallback(() => {
-    toast.clearFailures();
-    setScheduleError("");
-    setEditingSchedule(true);
-  }, [toast]);
-
-  const changeSchedule = useCallback((change: ScheduleChange, fromDialog: boolean) => {
-    setScheduleError("");
-    saveSchedule(change, {
-      onSuccess: () => {
-        setEditingSchedule(false);
-        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
-      },
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        const message = scheduleErrorMessage(error, change.enabled);
-        if (fromDialog) setScheduleError(message);
-        else toast.failed(message);
-        refresh();
-      },
-    });
-  }, [saveSchedule, toast, refresh]);
-
-  const confirmDisconnect = useCallback(() => {
-    setDisconnectError("");
-    mutateConnection(false, {
-      onSuccess: () => {
-        setConfirmingDisconnect(false);
-        toast.done(t("providers.pagerduty.pagerdutyIsDisconnected"));
-      },
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        setDisconnectError(t("providers.pagerduty.pagerdutyCouldNotBeDisconnectedTryAgain"));
-      },
-    });
-  }, [mutateConnection, toast]);
-
-  const reconnect = useCallback(() => {
-    mutateConnection(true, {
-      onSuccess: () => toast.done(t("providers.pagerduty.pagerdutyIsConnectedAgain")),
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        toast.failed(t("providers.pagerduty.pagerdutyCouldNotBeReconnected"), { retry: reconnect });
-      },
-    });
-  }, [mutateConnection, toast]);
 
   const testRows = load.kind === "ready" && load.connection.configured ? buildTestRows(load.connection) : [];
 
@@ -388,100 +302,45 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
 
   if (load.kind === "unavailable") {
     return (
-      <Page type="connection" mark={PAGERDUTY_MARK} actions={null}>
-        <PageUnavailable reason="role" />
-      </Page>
+      <ConnectorScreen provider="pagerduty" denied />
     );
   }
 
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={PAGERDUTY_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.pagerduty.couldNotLoadThePagerDutyConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
-          onRetry={() => void query.refetch()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="pagerduty"
+        failure={{
+          title: t("providers.pagerduty.couldNotLoadThePagerDutyConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultsCouldNot"),
+          onRetry: () => void query.refetch(),
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={PAGERDUTY_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="pagerduty"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.pagerduty.onCallCoverageIncidentLifecyclePostIncidentReview")}
-          permissions={(
+      <ConnectorScreen
+        provider="pagerduty"
+        setup={{
+          access,
+          consequence: t("providers.pagerduty.onCallCoverageIncidentLifecyclePostIncidentReview"),
+          permissions: (
             <PagerDutyAccessRegion
               scopes={connection.scopes}
               configured={false}
               authMode={connection.authMode}
               credentialSource={connection.credentialSource}
             />
-          )}
-        />
-      </Page>
+          ),
+        }}
+      />
     );
   }
 
   const { running, disconnected, schedule } = connection;
-  const scheduleOn = schedule?.enabled ?? false;
-  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
-
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={savingSchedule || disconnected}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={starting || running}
-        isDisabled={starting || running || disconnected}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.pagerduty.pagerdutyConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: savingSchedule,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: togglingConnection,
-              onClick: () => {
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
 
   const refreshFailure: RefreshFailure | null = query.isRefetchError
     ? {
@@ -515,41 +374,10 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
     </ContentStack>
   );
 
-  const overlays = (
-    <>
-      {credentials.isOpen && <ConnectorConnect provider="pagerduty" access={access} onReplacementClose={credentials.close} />}
-      {removal.dialog}
-      <OverlayPresence value={editingSchedule}>
-        <ScheduleDialog
-          enabled={scheduleOn}
-          intervalHours={intervalHours}
-          busy={savingSchedule}
-          error={scheduleError}
-          subtitle={t("providers.pagerduty.scheduledRunsReadPagerDutyAtThisIntervalIn")}
-          onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
-          onClose={() => setEditingSchedule(false)}
-        />
-      </OverlayPresence>
-
-      <OverlayPresence value={confirmingDisconnect}>
-        <ConfirmDialog
-          onClose={() => setConfirmingDisconnect(false)}
-          title={t("providers.pagerduty.disconnectPagerDuty")}
-          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
-          actionLabel={t("providers.common.disconnect")}
-          isBusy={togglingConnection}
-          error={disconnectError || undefined}
-          onConfirm={confirmDisconnect}
-        />
-      </OverlayPresence>
-    </>
-  );
-
   return (
-    <Page
-      type="connection"
-      mark={PAGERDUTY_MARK}
-      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="pagerduty"
+      health={disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={<PagerDutyNotice connection={connection} refreshFailure={refreshFailure} />}
       facts={facts}
@@ -575,6 +403,6 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
         authMode={connection.authMode}
         credentialSource={connection.credentialSource}
       />
-    </Page>
+    </ConnectorScreen>
   );
 }
