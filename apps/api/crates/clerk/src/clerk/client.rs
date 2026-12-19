@@ -89,7 +89,7 @@ struct User {
     two_factor_enabled: Option<bool>,
 }
 
-pub(crate) fn valid_id(value: &str, prefix: &str) -> bool {
+pub(crate) fn valid_clerk_id(value: &str, prefix: &str) -> bool {
     value.len() <= 64
         && value.strip_prefix(prefix).is_some_and(|suffix| {
             !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_alphanumeric())
@@ -272,7 +272,7 @@ impl Clerk {
                     .public_user_data
                     .ok_or(SourceError::InvalidResponse)?
                     .user_id;
-                if !valid_id(&id, "user_") {
+                if !valid_clerk_id(&id, "user_") {
                     return Err(SourceError::InvalidResponse);
                 }
                 if !admins.insert(id.clone()) {
