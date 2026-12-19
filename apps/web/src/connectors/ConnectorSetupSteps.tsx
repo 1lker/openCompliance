@@ -3,7 +3,6 @@ import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { setupGuide } from "../connector-coverage/display";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { Region, Rows, TightStack } from "../ui/layout";
 import { providerDisplay } from "./providerDisplay";
@@ -31,7 +30,6 @@ export function ConnectorSetupSteps({ provider, consequence }: { provider: Conne
     <Region
       title={t("setupSteps.title")}
       description={`${consequence} ${t("connectors.adminConnect")}`}
-      meta={<ConnectorHealthText state="not_configured" />}
     >
       <Text>{t("setupSteps.intro", { name })}</Text>
       {!hasGuide && <ActionLink href={guide} label={t("setupSteps.openSetupGuide")} isExternal isFlush />}

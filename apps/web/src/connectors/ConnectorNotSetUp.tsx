@@ -31,11 +31,12 @@ export function ConnectorNotSetUp({
   const { isExampleWorkspace, settled } = useExampleIdentity(access);
   // The example workspace's server answers every connector as connected to a synthetic account: show that
   // connection and its tests, not the steps that turn the connector on.
+  if (!settled) return null;
   if (isExampleWorkspace && access) return <ExampleConnectorSummary provider={provider} access={access} />;
   const isOperator = access !== undefined && access.workspaceId !== "demo" && !isRoleRestricted(access, "setup-check");
   return (
     <>
-      {isOperator && settled ? (
+      {isOperator ? (
         <>
           <ConnectorSetupSteps provider={provider} consequence={consequence} />
           <ConnectorConnect provider={provider} access={access} />
