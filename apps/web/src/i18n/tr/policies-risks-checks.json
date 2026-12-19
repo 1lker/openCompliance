@@ -1916,7 +1916,7 @@
     "linkRetest": "Doğrulanmış tekrar testini bağla",
     "findingRetest": "Doğrulanmış tekrar testi aranıyor",
     "unavailable": "Doğrulanmış tekrar testi araması kullanılamıyor.",
-    "noRetest": "Bu doğrulamanın zamanlanmış tekrar testleri arasında doğrulanmış bir sonuç bulunamadı.",
+    "noRetest": "Bu doğrulama için zamanlanmış yeniden çalıştırmalarda onaylanmış bir sonuç bulunamadı.",
     "incomplete": "Düzeltme araması tamamlanmadı",
     "searchOlder": "Önceki düzeltmelerde ara",
     "searchFailed": "Doğrulanmış tekrar testi bulunamadı",

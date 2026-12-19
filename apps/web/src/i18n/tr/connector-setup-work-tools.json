@@ -23,7 +23,7 @@
     "address": "“GitLab bağla”yı bir kez daha seçin, GitLab adresiniz https://gitlab.com değilse girin ve kapsamdaki projeleri belirleyin."
   },
   "bitbucket": {
-    "admin": "Üye e-postalarını sorgulamak ve depo izinlerini görmek için çalışma alanı yöneticisi olan ayrı bir Atlassian hesabı kullanın. Bu yetki olmadan iki adımlı doğrulama ve yönetici denetimlerinde kanıt yetersiz görünebilir.",
+    "admin": "Üye e-postalarını sorgulamak ve depo izinlerini görmek için çalışma alanı yöneticisi olan ayrı bir Atlassian hesabı kullanın. Bu yetki olmadan iki adımlı doğrulama ve yönetici doğrulamalarında kanıt yetersiz görünebilir.",
     "openTokens": "O hesapla giriş yapıp Create API token with scopes'u seçin.",
     "create": "Belirtece ad verin, son kullanma tarihini belirleyip Next'i seçin. Bitbucket'ı seçip Next'e tıklayın. Mümkünse erişimi ilgili çalışma alanıyla sınırlayın. Yalnızca read:pullrequest:bitbucket, read:repository:bitbucket ve read:workspace:bitbucket kapsamlarını seçin. İlk kapsam yorum eklemeye de izin verir ancak entegrasyon yalnızca okuma yapar. Next'i seçin, izinleri gözden geçirip Create token'a tıklayın. Belirteç yalnızca bir kez gösterilir. Hemen kopyalayın.",
     "connect": "“Bitbucket Cloud bağlantısını kur”u seçin, belirteci yapıştırın ve kaydedin.",
@@ -41,7 +41,7 @@
     "cloudId": "Cloud ID: bu adresi kendi site adınızla açın ve cloudId değerini kopyalayın.",
     "openTokens": "İlgili her alanda Browse spaces izni olan ve erişimi kısıtlı kayıtları görebilen ayrı bir Atlassian hesabı kullanın. Jira Service Management (JSM) için hesap müşteri taleplerini de görebilmelidir.",
     "create": "Create API token with scopes seçeneğini seçin. Belirtece ad verin, geçerlilik süresini (1–365 gün) belirleyin ve Jira’yı seçin. read:jira-work ve read:jira-user kapsamlarını işaretleyin. Yalnızca JSM kullanıyorsanız read:servicedesk-request kapsamını da ekleyin. Sırasıyla Create ve Copy to clipboard düğmelerine basın.",
-    "plan": "JSM testleri onay kayıtlarını kullanır. Değişiklik yönetimi için Premium veya Enterprise gerekir. Free ve Standard planlarındaki mevcut alanlarda tanımlı talep türleri korunur. Onay kayıtlarına erişilemezse kanıt yetersiz kalabilir. Diğer projelerde tüm planlarda iş akışı durumları kontrol edilir.",
+    "plan": "JSM doğrulamaları onay kayıtlarını kullanır. Değişiklik yönetimi için Premium veya Enterprise gerekir. Free ve Standard planlarındaki mevcut alanlarda tanımlı talep türleri korunur. Onay kayıtlarına erişilemezse kanıt yetersiz kalabilir. Diğer projelerde tüm planlarda iş akışı durumları kontrol edilir.",
     "connect": "“Jira Cloud bağlantısını kur” seçeneğini seçip bulut kimliğini girin. Kapsamlarını belirlediğiniz API belirtecini ve hesabın e-posta adresini girin veya OAuth 2.0 erişim belirteci kullanıp e-posta alanını boş bırakın. Site adresi isteğe bağlıdır. “Kaydet ve bağlan”ı seçin. Her Jira testinin Ayarlar bölümünde projeleri ve durumları belirtin."
   },
   "slack": {
@@ -89,7 +89,7 @@
     "connect": "OpenAI bağlantı formuna kuruluş kimliğini ve yönetici anahtarını girip kaydedin. Test ayarlarında ayrılan çalışanlar için ek süreyi, anahtar yaşı sınırını ve en fazla kaç kuruluş sahibi olabileceğini belirleyin."
   },
   "clerk": {
-    "role": "Clerk Dashboard’da uygulamayı ve ortamı seçin. Owner rolünü veya Business planında Admin rolünü kullanın. Bu test yalnızca Clerk kuruluşlarında org:admin rolüne sahip kullanıcıları kapsar.",
+    "role": "Clerk Dashboard’da uygulamayı ve ortamı seçin. Owner rolünü veya Business planında Admin rolünü kullanın. Bu doğrulama yalnızca Clerk kuruluşlarında org:admin rolüne sahip kullanıcıları kapsar.",
     "create": "Configure → API keys bölümünü açın. Open Compliance için bir gizli anahtar ekleyin ve görüntülendiğinde kopyalayın.",
     "permissions": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir.",
     "instance": "Sunucunuzda GET /v1/instance yanıtının id alanından ins_ ile başlayan örnek kimliğini kopyalayın.",
