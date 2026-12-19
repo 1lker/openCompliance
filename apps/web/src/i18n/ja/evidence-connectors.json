@@ -6119,6 +6119,7 @@
     "rowWritesOnly": "担当者と完了のみ書き込み"
   },
   "setupSteps": {
+    "intro": "{{name}} に接続すると、証跡の収集とテストの実行ができます。",
     "title": "接続方法",
     "openSetupGuide": "設定ガイドを開く"
   }
