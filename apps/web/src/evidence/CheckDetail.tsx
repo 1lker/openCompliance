@@ -455,7 +455,8 @@ export function CheckDetail({
   const sourceView = sourceSetup?.href ? viewForPath(sourceSetup.href) : undefined;
   const fixesSource = Boolean(
     sourceGap && access && access.role === "operator" && sourceView && !lacksViewCapability(access, sourceView)
-    && check.source?.coverageReasons.some((reason) => reason !== "setting_not_set" && reason !== "overlapping_settings"),
+    && check.source?.coverageReasons.some((reason) =>
+      reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster"),
   );
   const showPromotedException = Boolean(
     access

@@ -205,7 +205,6 @@
     "vercel": "Accedi per visualizzare la connessione a Vercel",
     "cloudflare": "Accedi per visualizzare la connessione a Cloudflare",
     "netlify": "Accedi per visualizzare la connessione a Netlify",
-    "heroku": "Accedi per visualizzare la connessione a Heroku",
     "render": "Accedi per visualizzare la connessione a Render",
     "digitalocean": "Accedi per visualizzare la connessione a DigitalOcean",
     "mongodb-atlas": "Accedi per visualizzare la connessione a MongoDB Atlas",

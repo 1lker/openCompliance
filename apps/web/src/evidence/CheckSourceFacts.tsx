@@ -26,6 +26,7 @@ const reasons: Record<CheckSource["coverageReasons"][number], string> = {
   get unconfirmed_roster() { return translate("undecidedRosterDifference"); },
   get setting_not_set() { return translate("testSettingNotSet"); },
   get overlapping_settings() { return translate("overlappingTestSettings"); },
+  get no_people_roster() { return translate("noPeopleRoster"); },
 };
 
 
@@ -109,7 +110,6 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   vercel: { get label() { return translate("vercelTeam"); }, identifier: false },
   cloudflare: { get label() { return translate("cloudflareAccount"); }, identifier: false },
   netlify: { get label() { return translate("netlifyTeam"); }, identifier: false },
-  heroku: { get label() { return translate("herokuAccount"); }, identifier: false },
   render: { get label() { return translate("renderWorkspace"); }, identifier: false },
   digitalocean: { get label() { return translate("digitaloceanTeam"); }, identifier: false },
   mongodb_atlas: { get label() { return translate("mongodbAtlasOrganization"); }, identifier: false },

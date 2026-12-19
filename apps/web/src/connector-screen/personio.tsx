@@ -1,3 +1,4 @@
+import { DifferenceGroups } from "../connectors/DifferenceGroups";
 import { translate } from "../i18n/workspaceAdmin";
 import { useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -14,7 +15,7 @@ const RULE_ID = "personio.roster-complete";
 const SECRET_FILE = "OPEN_COMPLIANCE_PERSONIO_CLIENT_SECRET_FILE";
 
 function personName(person: Person): string {
-  return person.email?.trim() || translate("connections.personioNoEmail");
+  return person.email?.trim() || (person.standing === "missing_email" ? person.personId : translate("connections.personioNoEmail"));
 }
 
 const ORDER: Record<Person["standing"], number> = { missing_email: 0, status_unknown: 1, complete: 2, out_of_scope: 3 };
@@ -29,19 +30,22 @@ function PeopleTable({ people }: { people: readonly Person[] }) {
       renderCell: (person) => <NamedCell name={personName(person)} id={person.personId} />,
     },
     { key: "status", header: t("connections.personioStatus"), width: proportional(0.9, { minWidth: 0 }), renderCell: status },
-    { key: "standing", header: t("connections.personioRoster"), width: proportional(1.1, { minWidth: 0 }), renderCell: standing },
   ];
   const narrowColumns: TableColumn<Person>[] = [{
     key: "personId", header: t("connections.personioPerson"), width: proportional(1),
     renderCell: (person) => (
       <TightStack>
         <NamedCell name={personName(person)} id={person.personId} />
-        {standing(person)}
+        {status(person)}
       </TightStack>
     ),
   }];
   return (
-    <RegisterTable kind="log" aria-label={t("connections.personioPeople")} data={people} idKey="personId" columns={columns} narrowColumns={narrowColumns} />
+    <DifferenceGroups rows={people} groupKey={(person) => person.standing} label={standing}>
+      {(group) => (
+        <RegisterTable kind="log" aria-label={t("connections.personioPeople")} data={group} idKey="personId" columns={columns} narrowColumns={narrowColumns} />
+      )}
+    </DifferenceGroups>
   );
 }
 
@@ -108,9 +112,7 @@ export const personioScreen: ConnectorScreenDefinition<Connection> = {
       coverageReasons: assessment.coverageReasons,
       missingParameters: assessment.missingParameters,
       checkId: run.checkId,
-      summary: assessment.coverage !== "unknown" && assessment.inScope > 0
-        ? translate("connections.personioSummary", { complete: assessment.complete, count: assessment.inScope })
-        : null,
+      summary: null,
     };
   },
   failures: {

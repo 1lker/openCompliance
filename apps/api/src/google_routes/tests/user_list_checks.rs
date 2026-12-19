@@ -723,7 +723,7 @@ async fn the_leaver_check_reads_the_hr_roster_and_unset_grace_days_decide_only_a
     assert_eq!(status, StatusCode::OK);
     let (check, outcome, record) = setup.latest(LEAVERS).await;
     assert_eq!(outcome, "insufficient_evidence");
-    assert_eq!(record["coverage"]["reasons"], json!(["source_unavailable"]));
+    assert_eq!(record["coverage"]["reasons"], json!(["no_people_roster"]));
     assert_eq!(label(&record, "evidence-gap-roster"), "Evidence gap");
     assert_eq!(
         setup.replay(&check).await.outcome.as_str(),

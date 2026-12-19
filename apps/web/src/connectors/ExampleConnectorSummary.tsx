@@ -68,7 +68,7 @@ const RESULT_ORDER: readonly CheckResult[] = ["failed", "insufficient_evidence",
 
 /** Examples use the same check links as their connected tables. */
 const CLOUD_TEST_TABLES: readonly ConnectorProvider[] = [
-  "aws", "azure", "google_cloud", "heroku", "render", "digitalocean", "mongodb_atlas",
+  "aws", "azure", "google_cloud", "render", "digitalocean", "mongodb_atlas",
 ];
 
 type TestRow = { ruleId: string; title: string; result: CheckResult; checkedAt: string | null };

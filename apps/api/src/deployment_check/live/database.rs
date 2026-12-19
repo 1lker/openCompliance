@@ -176,10 +176,6 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
-    let heroku = match &target.heroku {
-        ConnectorSetup::Ready(config) => Some(config.workspace()),
-        _ => None,
-    };
     let render = match &target.render {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -350,7 +346,6 @@ pub(super) async fn connector_workspaces(
         (ProbeId::VercelWorkspace, vercel),
         (ProbeId::CloudflareWorkspace, cloudflare),
         (ProbeId::NetlifyWorkspace, netlify),
-        (ProbeId::HerokuWorkspace, heroku),
         (ProbeId::RenderWorkspace, render),
         (ProbeId::DigitaloceanWorkspace, digitalocean),
         (ProbeId::MongodbAtlasWorkspace, mongodb_atlas),

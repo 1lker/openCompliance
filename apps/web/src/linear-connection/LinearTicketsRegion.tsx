@@ -1,3 +1,4 @@
+import { DifferenceGroups } from "../connectors/DifferenceGroups";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -23,8 +24,7 @@ import {
 import { ActionLink } from "../ui/layout/ActionLink";
 import { TextLink } from "../ui/layout/TextLink";
 
-/** Human-readable issue approval summary shared by Tests rows and issue regions. */
-export function approvalSummary(
+function approvalSummary(
   assessment: Pick<LinearAssessment, "approved" | "retrospectivelyApproved" | "sampledTickets">,
 ): string {
   const retrospective = assessment.retrospectivelyApproved ?? 0;
@@ -282,15 +282,8 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
       : <Text color="secondary">{t("providers.common.notRecorded")}</Text>
   );
 
-  const standingCell = (item: LinearTicketResult) => (
-    <LifecycleText
-      kind="ticketing_approval"
-      state={item.standing}
-      detail={!isAccess && item.emergencyLabelMatched && item.standing !== "approved"
-        ? t("providers.common.emergency", { v0: item.emergencyLabelMatched })
-        : undefined}
-    />
-  );
+  const emergency = (item: LinearTicketResult) =>
+    !isAccess && item.standing !== "approved" ? item.emergencyLabelMatched : null;
 
   const narrowColumns: TableColumn<LinearTicketResult>[] = [{
     key: "ticket",
@@ -329,7 +322,6 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
             ]}
           />
           <InlineRow>
-            {standingCell(item)}
             {safeLinks.map((pr, index) => (
               <TextLink key={pr.url} href={pr.url} isExternalLink>
                 {pullRequestLabel(pr, index)}
@@ -346,18 +338,31 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
     { key: "requester", header: t("providers.linear.creator2"), width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
     { key: "approval", header: t("providers.common.approval"), width: proportional(1.15, { minWidth: 0 }), renderCell: approvalCell },
     { key: "implemented", header: completionLabel, width: proportional(0.9, { minWidth: 0 }), renderCell: completionCell },
-    { key: "standing", header: t("providers.common.status"), width: proportional(1.5, { minWidth: 0 }), renderCell: standingCell },
   ];
 
   return (
-    <RegisterTable
-      kind="log"
-      aria-label={isAccess ? t("providers.linear.linearSampledAccessRequests") : t("providers.linear.linearSampledChangeIssues")}
-      data={tickets}
-      idKey="issueId"
-      columns={columns}
-      narrowColumns={narrowColumns}
-    />
+    <DifferenceGroups
+      rows={tickets}
+      groupKey={(item) => JSON.stringify([item.standing, emergency(item)])}
+      label={(item) => (
+        <LifecycleText
+          kind="ticketing_approval"
+          state={item.standing}
+          detail={emergency(item) ? t("providers.common.emergency", { v0: item.emergencyLabelMatched }) : undefined}
+        />
+      )}
+    >
+      {(group) => (
+        <RegisterTable
+          kind="log"
+          aria-label={isAccess ? t("providers.linear.linearSampledAccessRequests") : t("providers.linear.linearSampledChangeIssues")}
+          data={group}
+          idKey="issueId"
+          columns={columns}
+          narrowColumns={narrowColumns}
+        />
+      )}
+    </DifferenceGroups>
   );
 }
 
