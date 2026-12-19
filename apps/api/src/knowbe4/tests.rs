@@ -312,7 +312,7 @@ async fn missing_roster_unset_settings_validation_and_provider_errors_are_insuff
     assert_eq!(no_roster_coverage["covers"], false, "{no_roster_coverage}");
     assert_eq!(
         no_roster_coverage["partialReasons"],
-        json!(["source_unavailable"]),
+        json!(["no_people_roster"]),
         "{no_roster_coverage}"
     );
 

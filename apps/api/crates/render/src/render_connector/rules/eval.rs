@@ -1466,7 +1466,12 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
         );
         return ctx.finish(
             rule,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(
+                false,
+                crate::connector_contract::leavers::roster_gap_reason(
+                    ctx.inputs.hr_roster.is_some(),
+                ),
+            ),
             Outcome::InsufficientEvidence,
             facts,
             format!(
@@ -2430,7 +2435,12 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
         );
         return ctx.finish(
             rule,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(
+                false,
+                crate::connector_contract::leavers::roster_gap_reason(
+                    ctx.inputs.hr_roster.is_some(),
+                ),
+            ),
             Outcome::InsufficientEvidence,
             facts,
             format!(
