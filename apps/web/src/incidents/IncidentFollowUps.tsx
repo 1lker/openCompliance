@@ -211,6 +211,7 @@ export default function IncidentFollowUps({
         label={t("status")}
         isLabelHidden
         defaultValue="open"
+        isViewSwitch
         value={route.followUpStatus}
         options={STATUS_FILTERS.map((value) => ({
           value,
@@ -266,7 +267,7 @@ export default function IncidentFollowUps({
 
   // Recording an incident belongs to the incidents list, which opens its form on arrival.
   const recordIncident = (
-    <Button
+    <Button data-create-action="true"
       id="record-incident"
       icon={<Icon icon="oc:add" />}
       label={t("recordIncident")}

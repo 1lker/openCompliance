@@ -8,7 +8,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { useId } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
+import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -119,9 +121,12 @@ function PageNotice({
 
 /** The Heroku account this workspace reads through a read-only OAuth token file, its tests, parameters and access. */
 export default function HerokuConnection({ access }: { access: WorkspaceAccess }) {
+  const removal = useConnectionRemoval(access, "heroku");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const vm = useHerokuConnection(access);
+  const current = vm.load.kind === "ready" ? vm.load.connection : undefined;
+  const credentials = useCredentialChange(access, "heroku", Boolean(current?.connection && !current.disconnected));
 
   if (vm.load.kind === "loading") return <WorkspacePending view="heroku" />;
   if (vm.load.kind === "error") {
@@ -171,7 +176,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
         isDisabled={busy !== ""}
         onClick={vm.openConnect}
       />
-      <PageHeaderMenu label={t("providers.heroku.herokuConnectionActions")} items={connectionHeaderLinks} />
+      <PageHeaderMenu label={t("providers.heroku.herokuConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
     </>
   ) : (
     <>
@@ -206,7 +211,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
             { label: t("providers.heroku.changePlan"), isDisabled: busy !== "" || running, onClick: vm.openConnect },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: busy !== "", onClick: vm.openConnect }]
@@ -216,6 +221,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
               isDisabled: busy !== "",
               onClick: vm.openDisconnect,
             }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -253,6 +259,8 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
 
   const overlays = (
     <>
+      {removal.dialog}
+      {credentials.isOpen && <ConnectorConnect provider="heroku" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={vm.connectOpen ? connectMode : null}>
         {(activeMode) => (
           <HerokuConnectDialog

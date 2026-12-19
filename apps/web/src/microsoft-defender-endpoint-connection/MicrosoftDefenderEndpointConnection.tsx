@@ -7,7 +7,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
@@ -86,6 +88,7 @@ function rosterFactValue(connection: Connection): string {
 export default function MicrosoftDefenderEndpointConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "microsoft_defender_endpoint");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -96,6 +99,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
 
   const queryClient = useQueryClient();
   const query = useQuery(microsoftDefenderEndpointConnectionQuery(access));
+  const credentials = useCredentialChange(access, "microsoft_defender_endpoint", Boolean(query.data?.configured && !query.data.disconnected));
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching
@@ -333,7 +337,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -346,6 +350,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
                 setConfirmingDisconnect(true);
               },
             }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -395,6 +400,8 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="microsoft_defender_endpoint" access={access} onReplacementClose={credentials.close} />}
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

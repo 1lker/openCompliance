@@ -7,7 +7,8 @@ use crate::{
     ops_metrics, setup_check, vendors, workspace_activity, workspace_brand, workspace_name,
 };
 use open_compliance_identity::{
-    embedding, language_settings, my_name, platform, roles, saml, scim, website_profile,
+    embedding, language_settings, my_name, password_sign_in, platform, roles, saml, scim,
+    session_settings, website_profile,
 };
 
 define_openapi! {
@@ -35,6 +36,8 @@ define_openapi! {
         ops_health::ready,
         ops_metrics::public_endpoint,
         access::current_session,
+        access::session_lifetime,
+        access::record_activity,
         embedding::read_origins,
         embedding::save_origins,
         embedding::issue,
@@ -48,6 +51,17 @@ define_openapi! {
         language_settings::read,
         language_settings::set_mine,
         language_settings::set_default,
+        session_settings::show,
+        session_settings::change,
+        password_sign_in::options,
+        password_sign_in::sign_in,
+        password_sign_in::finish,
+        password_sign_in::show,
+        password_sign_in::start,
+        password_sign_in::change,
+        password_sign_in::confirm,
+        password_sign_in::remove,
+        password_sign_in::replace_codes,
         my_name::set_mine,
         workspace_name::rename,
         website_profile::read,

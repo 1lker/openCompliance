@@ -84,7 +84,6 @@ define_openapi! {
         connector_settings_routes::read,
         connector_settings_routes::save,
         connector_settings_routes::switch,
-        connector_inventory_routes::validate,
         connector_inventory_routes::change_scope,
         connector_inventory_routes::rotate_secret_reference,
         connector_inventory_routes::disconnect,

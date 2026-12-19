@@ -69,17 +69,22 @@ fn verify_portable(workspace: &str, result: &crate::connector_contract::CheckRes
 }
 
 #[test]
-fn parsers_reject_personal_api_keys_sanitize_pr_urls_and_validate_inputs() {
-    // Reject lin_api_ Personal API Keys (both cases), blank, control chars, and > 8192 bytes.
+fn parsers_accept_personal_api_keys_sanitize_pr_urls_and_validate_inputs() {
+    // A lin_api_ personal API key goes in the Authorization header by itself; an OAuth access
+    // token goes behind Bearer. Blank, control chars, and > 8192 bytes are refused.
+    let key = ApiToken::parse_checked("  lin_api_secretpersonalkey123  ").expect("an API key");
     assert_eq!(
-        ApiToken::parse_checked("lin_api_secretpersonalkey123"),
-        Err(TokenParseError::PersonalApiKey)
+        key.authorization_header().unwrap().as_bytes(),
+        b"lin_api_secretpersonalkey123"
     );
     assert_eq!(
-        ApiToken::parse_checked("  LIN_API_UPPERCASE  "),
-        Err(TokenParseError::PersonalApiKey)
+        ApiToken::parse(OAUTH_TOKEN)
+            .unwrap()
+            .authorization_header()
+            .unwrap()
+            .as_bytes(),
+        format!("Bearer {OAUTH_TOKEN}").as_bytes()
     );
-    assert!(ApiToken::parse("lin_api_secretpersonalkey123").is_none());
     assert_eq!(
         ApiToken::parse_checked("   "),
         Err(TokenParseError::Invalid)
@@ -225,6 +230,27 @@ async fn approved_fixture_passes_replays_offline_and_uses_read_only_metadata_que
         collected.started_at,
     );
     assert_eq!(verify_portable("northwind", &result), Outcome::Passed);
+    assert!(result.failing_resources().is_empty());
+
+    fake.serve_self_approved(Utc::now());
+    let collected = observe(&config, &settings, super::deadline()).await;
+    let result = rules::result(
+        "northwind",
+        config.organization(),
+        &config.target_name(),
+        &collected.receipt.inputs,
+        &collected.receipt.assessment,
+        &collected.settings,
+        collected.started_at,
+    );
+    assert_eq!(verify_portable("northwind", &result), Outcome::Failed);
+    assert_eq!(
+        result.failing_resources(),
+        &[crate::connector_contract::FailingResource::new(
+            "issue/iss-102",
+            "ENG-102"
+        )]
+    );
 }
 
 #[tokio::test]
@@ -373,18 +399,18 @@ async fn secrets_never_appear_in_debug_receipts_check_records_or_logs() {
 }
 
 #[tokio::test]
-async fn personal_api_key_or_unreadable_token_file_marks_revoked_without_network_calls() {
+async fn blank_or_unreadable_token_file_marks_revoked_without_network_calls() {
     let fake = FakeLinear::start().await;
     fake.serve_approved(Utc::now());
 
-    // 1. Personal API Key (`lin_api_...`) rejected locally before any HTTP call.
-    let (_dir, pak_path) = token_file_with("lin_api_do_not_accept_rw_keys\n");
-    let cfg_pak = Config::fixture("northwind", fake.origin.clone(), ORGANIZATION, pak_path);
-    let col_pak = observe(&cfg_pak, &default_settings(), super::deadline()).await;
-    assert_eq!(col_pak.failure, Some(Failure::TokenUnreadable));
-    assert_eq!(col_pak.health.state, HealthState::Revoked);
+    // 1. A blank token file is rejected locally before any HTTP call.
+    let (_dir, blank_path) = token_file_with("  \n");
+    let cfg_blank = Config::fixture("northwind", fake.origin.clone(), ORGANIZATION, blank_path);
+    let col_blank = observe(&cfg_blank, &default_settings(), super::deadline()).await;
+    assert_eq!(col_blank.failure, Some(Failure::TokenUnreadable));
+    assert_eq!(col_blank.health.state, HealthState::Revoked);
     assert_eq!(
-        col_pak.receipt.assessment.outcome,
+        col_blank.receipt.assessment.outcome,
         Outcome::InsufficientEvidence
     );
     assert_eq!(fake.queries().len(), 0);
@@ -490,7 +516,7 @@ fn config_validation_supports_oauth_client_credentials_and_enforces_mutual_exclu
     assert_eq!(loaded.auth_mode(), AuthMode::OauthApp);
     assert_eq!(
         AuthMode::TokenFile.credential_source_hint(),
-        "OAuth 2.0 bearer token"
+        "API key or OAuth 2.0 access token"
     );
     assert_eq!(
         AuthMode::OauthApp.credential_source_hint(),

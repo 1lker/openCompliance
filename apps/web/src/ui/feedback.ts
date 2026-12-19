@@ -108,6 +108,12 @@ export interface ActionToast {
   failed: (message: string, options?: FailedOptions) => void;
   /** Closes every lasting error toast. A screen calls it when it opens a form, so no toast covers the form. */
   clearFailures: () => void;
+  /**
+   * Something the person should know before it happens, such as a session about to end. The toast stays until it
+   * is dismissed, its action is pressed or the returned function is called, also while a form opens (`clearToasts`
+   * leaves it); `id` names it, so a newer one with the same `id` replaces it in place.
+   */
+  lasting: (id: string, message: string, action?: { label: string; run: () => void }) => () => void;
 }
 
 /**
@@ -126,12 +132,12 @@ export function failedToastBody(message: string) {
 /** Dismiss functions of the error toasts on screen, by toast ID. Error toasts never hide on their own. */
 const failures = new Map<string, () => void>();
 
-/** Dismiss functions of every toast on screen, by toast ID. */
+/** Dismiss functions of the outcome toasts on screen, by toast ID. */
 const shown = new Map<string, () => void>();
 
 /**
- * Closes every toast on screen. A form drawer calls it as it opens: a toast sits in the corner where the
- * drawer's pinned footer is, so it would cover Cancel and the primary action.
+ * Closes every outcome toast on screen. A form drawer calls it as it opens: a toast sits in the corner where the
+ * drawer's pinned footer is, so it would cover Cancel and the primary action. A `lasting` notice stays.
  */
 export function clearToasts() {
   const open = [...shown.values()];
@@ -227,6 +233,24 @@ export function useActionToast(): ActionToast {
         held.current.set(uniqueID, hide);
         failures.set(uniqueID, hide);
         requestAnimationFrame(raiseToastViewport);
+      },
+      lasting(id, message, next) {
+        const uniqueID = `lasting:${id}`;
+        const dismiss = { current: () => {} };
+        const hide = showToast({
+          body: message,
+          endContent: next ? action(next.label, next.run, dismiss) : undefined,
+          uniqueID,
+          isAutoHide: false,
+          onHide: () => {
+            if (held.current.get(uniqueID) === hide) held.current.delete(uniqueID);
+          },
+        });
+        dismiss.current = hide;
+        // Not in `shown`: a form that opens clears the outcome toasts, and this one is still owed to its reader.
+        held.current.set(uniqueID, hide);
+        requestAnimationFrame(raiseToastViewport);
+        return hide;
       },
       clearFailures() {
         const open = [...failures.values()];

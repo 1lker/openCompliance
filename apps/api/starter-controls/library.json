@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 81,
+  "version": 83,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1716,10 +1716,12 @@
         "google-workspace.leavers-suspended@2",
         "rippling.leavers-have-end-date@1",
         "slack.leavers-deactivated@1",
+        "openai.leaver-access@1",
         "azure-rbac-no-disabled-accounts@1",
         "github.accounts-linked-to-current-people@1",
         "jumpcloud.leavers-suspended@1",
         "supabase-org-leavers-removed@1",
+        "anthropic.leavers-removed@1",
         "vercel-leavers-removed@1",
         "cloudflare-leavers-removed@1",
         "netlify-leavers-removed@1",
@@ -1875,6 +1877,8 @@
       "evidenceType": "policy",
       "reviewInterval": "yearly",
       "connectorTests": [
+        "posthog.restrict-invitations@1",
+        "posthog.default-access@1",
         "google-cloud.iam-basic-roles-not-used@1",
         "google-cloud.bucket-not-public@1",
         "google-cloud.bucket-uniform-access@1",
@@ -1920,6 +1924,7 @@
         "notion.members-allowed-domains@1",
         "microsoft-entra-id-m365-sharepoint-external-sharing@1",
         "aws-s3-buckets-not-public@1",
+        "oci.private-buckets@1",
         "aws-bedrockagentcore-gateway-authorizer@1",
         "aws-emr-block-public-access@1"
       ],
@@ -2377,6 +2382,7 @@
         "render-members-linked-to-people@2",
         "render-no-inactive-members@2",
         "render-postgres-credential-rotation@1",
+        "anthropic.api-keys@1",
         "digitalocean-spaces-keys-rotated@1",
         "digitalocean-ssh-keys-approved-inventory@1",
         "mongodb-atlas-org-owners-bounded@1",
@@ -2545,6 +2551,8 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
       "connectorTests": [
+        "kubernetes.cluster-admin-bindings@1",
+        "kubernetes.privileged-pods@1",
         "google-cloud.iam-basic-roles-not-used@1",
         "slack.admins-2fa-or-sso@1",
         "slack.owner-admin-count@1",
@@ -2553,6 +2561,7 @@
         "microsoft-entra-id-admin-mfa@1",
         "okta.admin-mfa@1",
         "google-workspace.super-admin-count@2",
+        "openai.owner-count@1",
         "aws-iam-admin-users-mfa@1",
         "aws-iam-no-full-admin-custom-policies@1",
         "google-cloud.iam-sa-no-admin-roles@1",
@@ -2874,9 +2883,16 @@
       "evidenceType": "policy",
       "reviewInterval": "yearly",
       "connectorTests": [
+        "posthog.privileged-two-factor@1",
+        "posthog.require-two-factor@1",
+        "posthog.domain-sso@1",
         "google-cloud.iam-sa-keys-rotated@1",
+        "oci.api-key-age@1",
+        "openai.project-keys@1",
         "slack.all-users-2fa-or-sso@1",
+        "clerk.admin-mfa@1",
         "sentry.members-two-factor@1",
+        "oci.user-mfa@1",
         "zendesk.team-members-two-factor@1",
         "github.org-2fa-required@1",
         "github.members-without-2fa@1",
@@ -2888,7 +2904,11 @@
         "aws-iam-console-users-mfa@1",
         "github.secret-alerts-resolved@1",
         "jumpcloud.users-mfa-configured@2",
-        "supabase-auth-mfa-enabled@1",
+        "supabase-auth-mfa-enabled@2",
+        "supabase-auth-leaked-passwords@1",
+        "supabase-auth-password-length@1",
+        "supabase-auth-email-confirmation@1",
+        "supabase-auth-refresh-rotation@1",
         "supabase-org-members-mfa@1",
         "vercel-saml-sso-enforced@1",
         "cloudflare-account-2fa-enforced@1",
@@ -2902,6 +2922,7 @@
         "heroku-connector-account-no-stale-ssh-keys@1",
         "render-all-members-mfa@1",
         "render-postgres-credential-rotation@1",
+        "anthropic.api-keys@1",
         "digitalocean-spaces-keys-rotated@1",
         "digitalocean-ssh-keys-strong-algorithms@1",
         "digitalocean-microvm-tokens-expire@1",
@@ -4874,6 +4895,7 @@
       "evidenceType": "record",
       "reviewInterval": "quarterly",
       "connectorTests": [
+        "kubernetes.pod-security@1",
         "google-cloud.no-default-network@1",
         "email-domain-spf-record-published@1",
         "email-domain-spf-fails-unapproved-senders@1",
@@ -5392,6 +5414,7 @@
       "evidenceType": "record",
       "reviewInterval": "yearly",
       "connectorTests": [
+        "kubernetes.secrets-encryption@1",
         "google-cloud.sql-ssl-enforced@1",
         "azure-storage-secure-transfer@1",
         "azure-storage-min-tls@1",
@@ -5954,6 +5977,7 @@
         "bitbucket-repository-visibility-approved@1",
         "microsoft-entra-id-m365-sharepoint-external-sharing@1",
         "aws-s3-buckets-not-public@1",
+        "oci.private-buckets@1",
         "aws-autoscaling-launchconfig-no-public-ip@1",
         "aws-dms-replication-instance-not-public@1",
         "aws-emr-primary-node-no-public-ip@1",
@@ -6427,7 +6451,9 @@
         "azure-event-log-immutability-and-access-protection@1",
         "aws-cloudtrail-all-regions@1",
         "aws-cloudtrail-log-protection@1",
+        "oci.audit-retention@1",
         "aws-guardduty-enabled@1",
+        "oci.cloud-guard@1",
         "aws-guardduty-runtime-and-server-coverage@1",
         "google-cloud.scc-threat-detection-enabled@1",
         "aws-config-recorder-enabled@1",
@@ -6802,6 +6828,7 @@
       "evidenceType": "record",
       "reviewInterval": "yearly",
       "connectorTests": [
+        "kubernetes.network-policies@1",
         "google-cloud.no-default-network@1",
         "google-cloud.fw-no-public-ssh@1",
         "google-cloud.fw-no-public-rdp@1",
@@ -8290,6 +8317,7 @@
       "reviewInterval": "yearly",
       "connectorTests": [
         "aws-cloudtrail-log-protection@1",
+        "oci.audit-retention@1",
         "aws-cloudwatch-log-group-protection@1",
         "google-cloud.logging-bucket-and-sink-immutability@1",
         "vercel-audit-log-drain-enabled-and-healthy@1",
@@ -9882,6 +9910,9 @@
         }
       ],
       "connectorTests": [
+        "posthog.discard-ips@1",
+        "posthog.recording-disabled@1",
+        "posthog.event-retention@1",
         "mongodb-atlas-project-ai-and-data-explorer-settings@1"
       ]
     },
@@ -12496,8 +12527,11 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "google-cloud.iam-sa-keys-rotated@1",
+        "oci.api-key-age@1",
+        "openai.project-keys@1",
         "mongodb-atlas-service-account-secret-hygiene@1",
         "digitalocean-spaces-keys-least-privilege@1",
+        "anthropic.api-keys@1",
         "digitalocean-spaces-keys-rotated@1",
         "digitalocean-ssh-keys-approved-inventory@1",
         "heroku-connector-account-no-stale-ssh-keys@1"

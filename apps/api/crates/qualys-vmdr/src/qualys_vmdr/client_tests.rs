@@ -181,4 +181,65 @@ async fn client_rejects_cross_origin_looping_and_page_cap_1980_pagination() {
         capped.inputs.detections_error,
         Some(SourceError::PaginationGap)
     );
+
+    use super::rules;
+    use crate::test_settings::Value;
+    let mut settings = rules::RuleSettings::defaults();
+    settings.scanned = settings.scanned.with_for(
+        rules::SCANNED_PARAMETERS.parameters,
+        rules::SCAN_WINDOW_DAYS.key,
+        Value::Days { days: 7 },
+    );
+    for key in [
+        rules::SCAN_WINDOW_DAYS.key,
+        rules::CRITICAL_DAYS.key,
+        rules::HIGH_DAYS.key,
+    ] {
+        settings.sla = settings.sla.with_for(
+            rules::SLA_PARAMETERS.parameters,
+            key,
+            Value::Days { days: 7 },
+        );
+    }
+    fake.scan_too_old();
+    let scans = observe(&config, settings.parameters(), long_deadline())
+        .await
+        .inputs;
+    let result = rules::scanned_result(
+        "northwind",
+        &scans,
+        &rules::assess_scanned(&scans),
+        &settings.scanned,
+        scans.observed_at,
+    );
+    assert_eq!(
+        result
+            .failing_resources()
+            .iter()
+            .map(|item| item.name.as_str())
+            .collect::<Vec<_>>(),
+        [super::test_support::HOST_STALE_ID]
+    );
+
+    fake.critical_and_high_past_deadline();
+    let mut inputs = observe(&config, settings.parameters(), long_deadline())
+        .await
+        .inputs;
+    let overdue = |inputs: &super::model::Inputs| {
+        rules::sla_result(
+            "northwind",
+            inputs,
+            &rules::assess_sla(inputs),
+            &settings.sla,
+            inputs.observed_at,
+        )
+    };
+    let result = overdue(&inputs);
+    assert_eq!(result.failing_resources().len(), 1);
+    assert_eq!(
+        result.failing_resources()[0].id,
+        format!("host/{}", HOST_WEB_ID)
+    );
+    inputs.hosts_error = Some(SourceError::PaginationGap);
+    assert!(overdue(&inputs).failing_resources().is_empty());
 }

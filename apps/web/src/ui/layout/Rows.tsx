@@ -197,7 +197,14 @@ export function RowGoEnd({ count }: { count?: number | string }) {
  * The groups of one list, each a `RowSection`. Each group has a filled header, so the
  * groups need only `gap={4}` between them to read apart: a folded group is one header, and headers sit close.
  */
-export function RowSections({ children }: { children?: ReactNode }) {
+export function RowSections({ children, "aria-label": label }: { children?: ReactNode; "aria-label"?: string }) {
+  if (label) {
+    return (
+      <VStack gap={4} role="list" aria-label={label}>
+        {Children.map(children, (section) => section && <div role="listitem">{section}</div>)}
+      </VStack>
+    );
+  }
   return <VStack gap={4}>{children}</VStack>;
 }
 

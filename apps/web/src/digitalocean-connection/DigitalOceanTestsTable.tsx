@@ -1,4 +1,6 @@
 import { connectorCount, connectorText } from "../connectors/connectorText";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -6,8 +8,7 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { InlineRow, RegisterTable, TightStack } from "../ui/layout";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { CoverageText } from "../ui/status/CoverageText";
+import { CHECK_RESULT_COLUMN_WIDTH } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { DigitalOceanTestRow } from "./catalog";
 import { TextLink } from "../ui/layout/TextLink";
@@ -31,24 +32,19 @@ export default function DigitalOceanTestsTable({
   running: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  // Why the result is short of decided, under the test's title (one chip in the result column).
+  const reasonLine = (row: DigitalOceanTestRow) => {
+    const reason = row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined;
+    return reason ? <Text type="supporting" color="secondary">{reason}</Text> : null;
+  };
+
   const resultCell = (row: DigitalOceanTestRow) => (
-    <TightStack>
-      <CheckResultBadge result={row.outcome} />
-      {row.coverage && (
-        <CoverageText
-          coverage={row.coverage}
-          detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
-        />
-      )}
-    </TightStack>
+    <TestResultCell result={row.outcome} coverage={row.coverage} />
   );
 
   const checkedCell = (row: DigitalOceanTestRow) => (
     row.checkId && finishedAt ? (
-      <TightStack>
-        <DateText value={finishedAt} withTime />
-        <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />
-      </TightStack>
+      <TextLink href={evidenceHref(row.checkId)}><DateText value={finishedAt} withTime /><VisuallyHidden>{` · ${t("providers.common.openCheck2")}`}</VisuallyHidden></TextLink>
     ) : running ? (
       <LifecycleText kind="connector_run" state="running" />
     ) : (
@@ -66,6 +62,7 @@ export default function DigitalOceanTestsTable({
         return (
           <TightStack>
             <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+            {reasonLine(row)}
             {count && <Text type="supporting" color="secondary">{count}</Text>}
             <InlineRow>
               {resultCell(row)}
@@ -90,6 +87,7 @@ export default function DigitalOceanTestsTable({
         return (
           <TightStack>
             <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+            {reasonLine(row)}
             {count && <Text type="supporting" color="secondary">{count}</Text>}
           </TightStack>
         );

@@ -384,6 +384,37 @@ pub(crate) fn direct_children_with_limits<'a>(
 /// enforcing DTD/entity restrictions (allowing at most one bare external-DTD-only prolog
 /// `<!DOCTYPE <NAME> SYSTEM "<url>">`), balanced tags, nesting depth, and element count limits.
 pub fn root_element(xml: &str) -> Result<(&str, Option<&str>), XmlError> {
+    inspect_root(xml, |_, _, _| Ok(()))
+}
+
+/// Inspect actual elements only. A fake INFO tag in a comment or CDATA is not
+/// account evidence. Every subscription ID in the scan section must agree.
+pub(crate) fn subscription_id(xml: &str) -> Option<String> {
+    let mut found = None;
+    inspect_root(xml, |parents, tag, rest| {
+        if parents.starts_with(&["RECORD", "SUBSCRIPTION", "FO", "SCAN"])
+            && tag == r#"INFO key="subscription_id""#
+        {
+            let (raw, _) = rest.split_once("</INFO>").ok_or(XmlError::Malformed)?;
+            let id = leaf_text(raw)?
+                .trim()
+                .parse::<u64>()
+                .map_err(|_| XmlError::Malformed)?;
+            if id == 0 || found.is_some_and(|prior| prior != id) {
+                return Err(XmlError::Malformed);
+            }
+            found = Some(id);
+        }
+        Ok(())
+    })
+    .ok()?;
+    found.map(|id| id.to_string())
+}
+
+fn inspect_root(
+    xml: &str,
+    mut visit: impl FnMut(&[&str], &str, &str) -> Result<(), XmlError>,
+) -> Result<(&str, Option<&str>), XmlError> {
     scan_markup_declarations(xml, true)?;
 
     let mut root: Option<(&str, Option<&str>)> = None;
@@ -499,6 +530,7 @@ pub fn root_element(xml: &str) -> Result<(&str, Option<&str>), XmlError> {
                 root = Some((tag_name, None));
                 root_capture_start = Some(open_end + 1);
             }
+            visit(&stack, raw_tag, &xml[open_end + 1..])?;
             stack.push(tag_name);
         }
 
@@ -585,5 +617,14 @@ mod tests {
         assert_eq!(unescape("&xxe;"), Err(XmlError::Malformed));
         assert_eq!(unescape("&#0;"), Err(XmlError::Malformed));
         assert_eq!(unescape("&#x00;"), Err(XmlError::Malformed));
+        let info = r#"<INFO key="subscription_id"><![CDATA[123]]></INFO>"#;
+        let record = |body: &str| {
+            format!("<RECORD><SUBSCRIPTION><FO><SCAN>{body}</SCAN></FO></SUBSCRIPTION></RECORD>")
+        };
+        assert_eq!(subscription_id(&record(info)).as_deref(), Some("123"));
+        assert!(subscription_id(&record(&format!("<!--{info}-->"))).is_none());
+        assert!(
+            subscription_id(&record(&format!("{info}{}", info.replace("123", "456")))).is_none()
+        );
     }
 }

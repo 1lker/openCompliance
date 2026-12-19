@@ -53,7 +53,7 @@
   "vercel": {
     "teamId": "Öffnen Sie in Vercel die Settings > General des Teams und kopieren Sie die Team ID (team_…).",
     "member": "Fügen Sie unter Settings > Members ein eigenes Mitglied mit der Rolle Viewer (Pro Viewer bei Pro) und Zwei-Faktor-Anmeldung hinzu.",
-    "createToken": "Erstellen Sie als dieses Mitglied unter Account Settings > Tokens ein Token für Ihr Team mit Ablaufdatum.",
+    "createToken": "Erstellen Sie als dieses Mitglied unter Account Settings > Tokens ein Token für Ihr Team mit Ablaufdatum. Wählen Sie bei Scope das Team und All Projects, kein einzelnes Projekt: Ein Projekt-Token kann Mitglieder, Zertifikate und Teameinstellungen nicht lesen.",
     "openTokens": "Tokens öffnen",
     "connect": "Wählen Sie Connect Vercel, geben Sie Team-ID und Token ein und speichern Sie."
   },

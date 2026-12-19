@@ -433,7 +433,7 @@ pub(crate) fn evaluate_manual_rule(
             },
         )
     });
-    build_bounded_result(
+    let result = build_bounded_result(
         workspace,
         Collection {
             rule,
@@ -455,5 +455,10 @@ pub(crate) fn evaluate_manual_rule(
         serde_json::to_value(&payload).unwrap_or_default(),
         Some(settings),
         undecided,
-    )
+    );
+    if requires_branch {
+        super::workspace::repository_failure(workspace, result)
+    } else {
+        result
+    }
 }

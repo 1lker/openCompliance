@@ -321,6 +321,83 @@ async fn end_to_end_northwind_collection_passes_all_28_rules_and_redacts_every_s
     assert_eq!(drains[0].redacted_url, "https://logs.siem.example:8443");
     assert_eq!(drains[0].scheme, "https");
     assert!(!drains[0].has_insecure_fragment);
+
+    // A selection must identify every failure on replay, even after a rename.
+    let now = Utc::now();
+    let mut inputs = northwind_passing_inputs(now);
+    let apps = inputs.team_apps.get_mut("team-nw-1").unwrap();
+    apps[0].locked = Some(false);
+    apps[2].locked = Some(false);
+    let domain = &mut inputs.app_domains.get_mut("app-prod-1").unwrap()[0];
+    domain.acm_status = None;
+    domain.sni_endpoint_id = None;
+    inputs.parameters.approved_collaborator_emails = Some(vec![]);
+    inputs.parameters.allowed_collaborator_domains = Some(vec![]);
+    let receipt = Receipt::new(inputs.clone());
+    let results = receipt.replay_results(now, now);
+    assert_portable_replay(&results);
+    let locks = "heroku-team-apps-locked";
+    for (rule, expected) in [
+        (locks, &["app/app-fir-1", "app/app-prod-1"][..]),
+        ("heroku-custom-domains-tls-active", &["domain/dom-1"]),
+        (
+            "heroku-app-collaborators-authorized",
+            &["collaborator/col-1"],
+        ),
+    ] {
+        let result = find_rule(&results, rule);
+        assert_eq!(result.outcome(), Outcome::Failed);
+        assert_eq!(
+            result
+                .failing_resources()
+                .iter()
+                .map(|r| r.id.as_str())
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+    let apps = inputs.team_apps.get_mut("team-nw-1").unwrap();
+    inputs.parameters.production_apps = None;
+    apps[0].name = "renamed".to_owned();
+    let renamed = evaluate_all(&inputs, now, now);
+    let resource = &find_rule(&renamed, locks).failing_resources()[1];
+    assert_eq!(resource.id, "app/app-prod-1");
+    assert_eq!(resource.name, "renamed");
+
+    inputs.teams_error = Some(SourceError::PaginationGap);
+    let partial = evaluate_all(&inputs, now, now);
+    let result = find_rule(&partial, locks);
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert!(result.failing_resources().is_empty());
+    inputs.teams_error = None;
+
+    // Neither an unknown lock state nor an unsafe identifier may leave a selectable subset.
+    for (locked, id) in [
+        (None, "app-fir-1"),
+        (Some(false), "bad\nid"),
+        (Some(false), ""),
+    ] {
+        let app = &mut inputs.team_apps.get_mut("team-nw-1").unwrap()[2];
+        app.locked = locked;
+        app.id = id.to_owned();
+        let results = evaluate_all(&inputs, now, now);
+        let result = find_rule(&results, locks);
+        assert_eq!(result.outcome(), Outcome::Failed);
+        assert!(result.failing_resources().is_empty());
+    }
+
+    let apps = inputs.team_apps.get_mut("team-nw-1").unwrap();
+    let template = apps[0].clone();
+    *apps = (0..=crate::connector_contract::FAILING_RESOURCES_MAX)
+        .map(|index| super::client::TeamApp {
+            id: format!("app-{index}"),
+            ..template.clone()
+        })
+        .collect();
+    let oversized = evaluate_all(&inputs, now, now);
+    let result = find_rule(&oversized, locks);
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert!(result.failing_resources().is_empty());
 }
 
 #[test]

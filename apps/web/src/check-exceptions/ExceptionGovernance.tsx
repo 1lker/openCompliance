@@ -20,20 +20,28 @@ import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { decidedAsLabel, singleOperatorText } from "./approvalMark";
-import { CoveredBy, CoveredRuns } from "./ExceptionCoverage";
+import { CoveredBy, CoveredRuns, PartlyAccepted, ResourceNames } from "./ExceptionCoverage";
 import ExceptionDecisionForm from "./ExceptionDecisionForm";
 import ExceptionForm from "./ExceptionForm";
 import { asksForProposal, renewalTarget } from "./route";
-import { exceptionReasons, type CheckException, type ExceptionResponse, type VerifiedRetest } from "./transport";
+import { exceptionReasons, type CheckException, type ExceptionResponse, type FailingResource, type VerifiedRetest } from "./transport";
 import { useCheckException } from "./useCheckException";
 import { useEarlierExceptions } from "./useEarlierExceptions";
 import VerifiedRetestPicker from "./VerifiedRetestPicker";
 import { ActionLink } from "../ui/layout/ActionLink";
 
-function ExceptionRecord({ proposal, placement }: { proposal: CheckException; placement: "peek" | "page" }) {
+function ExceptionRecord({ proposal, failing, placement }: {
+  proposal: CheckException;
+  /** The resources this run failed on. */
+  failing: readonly FailingResource[];
+  placement: "peek" | "page";
+}) {
   const { t } = useTranslation("policies-risks-checks");
   const { decision, withdrawal } = proposal;
   const expiry = expiryLabel(proposal.state);
+  const accepted = proposal.acceptedResources;
+  const acceptedIds = new Set(accepted?.map((resource) => resource.id));
+  const stillFailing = accepted ? failing.filter((resource) => !acceptedIds.has(resource.id)) : [];
   return (
     <ContentStack>
       <Facts placement={placement}>
@@ -52,6 +60,12 @@ function ExceptionRecord({ proposal, placement }: { proposal: CheckException; pl
               <Text type="supporting" color="secondary"><DateText value={withdrawal.withdrawnAt} withTime /></Text>
             </TightStack>
           </MetadataListItem>
+        )}
+        {accepted && (
+          <MetadataListItem label={t("exceptions.accepts")}><ResourceNames resources={accepted} /></MetadataListItem>
+        )}
+        {stillFailing.length > 0 && (
+          <MetadataListItem label={t("exceptions.stillFailing")}><ResourceNames resources={stillFailing} /></MetadataListItem>
         )}
         {proposal.riskTitle && (
           <MetadataListItem label={t("exceptions.acceptedRisk")}><Text>{proposal.riskTitle}</Text></MetadataListItem>
@@ -411,11 +425,14 @@ export default function ExceptionGovernance({
             isDisabled={vm.status === "loading"} onClick={vm.conflict === "revision" ? reloadEvidence : () => void vm.reload()} />} />
       )}
       {proposal?.state === "undecidable" && <Text as="p" color="secondary">{t("exceptions.undecidable")}</Text>}
-      {proposal && <ExceptionRecord proposal={proposal} placement={factsPlacement} />}
+      {proposal && <ExceptionRecord proposal={proposal} failing={vm.data?.failingResources ?? []} placement={factsPlacement} />}
       {proposal?.verifiedRetest && <RetestSummary retest={proposal.verifiedRetest} placement={factsPlacement} />}
       {vm.data?.coveredBy && !proposal && <CoveredBy covering={vm.data.coveredBy} />}
+      {vm.data?.partlyAccepted && !vm.data.coveredBy && proposal?.state !== "approved" && (
+        <PartlyAccepted partly={vm.data.partlyAccepted} failing={vm.data.failingResources} />
+      )}
       {vm.pendingElsewhere && <PendingElsewhere pending={vm.pendingElsewhere} canProposeLater={followsUp} />}
-      {vm.status === "ready" && !proposal && !vm.data?.coveredBy && !vm.pendingElsewhere && (
+      {vm.status === "ready" && !proposal && !vm.data?.coveredBy && !vm.data?.partlyAccepted && !vm.pendingElsewhere && (
         <Text as="p" color="secondary">{historical || vm.data?.eligible
           ? t("exceptions.none")
           : t("exceptions.revisionUnavailable")}</Text>
@@ -455,6 +472,7 @@ export default function ExceptionGovernance({
       </OverlayPresence>
       <OverlayPresence value={showingForm && mode === "proposal"}>
         <ExceptionForm access={access} checkTitle={checkTitle} renewsExceptionId={vm.renewsExceptionId}
+          failingResources={vm.data?.failingResources} acceptedBefore={vm.renewsAccepted}
           latestExpiresAt={vm.data?.latestExpiresAt} maximumMonths={vm.data?.maximumMonths} busy={vm.saving} error={vm.error}
           expiryError={vm.expiryError} onOwnerAccessError={vm.ownerAccessError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
       </OverlayPresence>

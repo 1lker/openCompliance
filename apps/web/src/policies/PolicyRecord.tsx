@@ -420,12 +420,11 @@ export default function PolicyRecord({
               />
             ),
           })),
-          {
+          // Nothing in force yet is what the header's Draft chip already says, so the fact is left out until a revision is.
+          ...(policy.inForceRevision === null ? [] : [{
             label: sameAsInForce ? t("policies.effectiveFrom") : t("policies.inForce"),
             value:
-              policy.inForceRevision === null ? (
-                t("policies.nothingInForceYet")
-              ) : sameAsInForce ? (
+              sameAsInForce ? (
                 <PolicyDate value={policy.effectiveFrom} missing="" />
               ) : (
                 <>
@@ -434,14 +433,17 @@ export default function PolicyRecord({
                     components={{ date: <PolicyDate value={policy.effectiveFrom} missing="" /> }} />
                 </>
               ),
-          },
+          }]),
           ...(policy.inForceRevision !== null
             ? [{
               label: t("policies.nextReview"),
               value: <InlineFacts tone="body" items={[<PolicyNextReview key="date" policy={policy} />, reviewEvery]} />,
             }]
             : reviewEvery ? [{ label: t("policies.reviewInterval"), value: reviewEvery }] : []),
-          { label: t("policies.latestRevision"), value: <Text as="span" hasTabularNumbers>{t("policies.numberedRevision", { value: formatInlineCount(currentRevision.revision) })}</Text> },
+          // The Revision tab's section title names the latest revision while it is open, so the fact would say it twice.
+          ...(tab === "revision" && !historical ? [] : [
+            { label: t("policies.latestRevision"), value: <Text as="span" hasTabularNumbers>{t("policies.numberedRevision", { value: formatInlineCount(currentRevision.revision) })}</Text> },
+          ]),
         ]}
       />
     </ContentStack>
@@ -675,7 +677,8 @@ export default function PolicyRecord({
             <ProseMeasure>
               <ContentStack>
                 {/* Where the policy came from belongs with its text; the facts strip keeps its five facts (DESIGN.md 4.1). */}
-                {policy.template && (
+                {/* A template of the policy's own name would only repeat the title, unless a newer version waits. */}
+                {policy.template && (policy.template.title !== policy.title || hasNewerTemplate(policy.template)) && (
                   <InlineFacts
                     items={[
                       t("policies.startedFrom", { title: policy.template.title ?? t("policies.aTemplateThisReleaseNoLongerShips") }),

@@ -575,6 +575,45 @@ impl fmt::Debug for Deel {
     }
 }
 
+impl super::Config {
+    /// Best-effort account metadata only. Provider responses and credentials stay local.
+    pub async fn verified_account(&self) -> Option<String> {
+        self.account_for(self.active_credential().await?).await
+    }
+
+    pub(super) async fn active_credential(&self) -> Option<Token> {
+        open_compliance_connectors::saved_settings::credential(
+            open_compliance_connectors::connector_contract::Provider::Deel,
+            super::TOKEN_FILE,
+            &self.token_file,
+            Token::new,
+        )
+        .await
+    }
+
+    pub async fn accepts_replacement(
+        &self,
+        candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        expected: &str,
+    ) -> bool {
+        let Some(value) = candidate.get(super::TOKEN_FILE).and_then(Token::new) else {
+            return false;
+        };
+        self.account_for(value).await.as_deref() == Some(expected)
+    }
+
+    async fn account_for(&self, token: Token) -> Option<String> {
+        let until = super::deadline();
+        let url = self.deel.origin.join("/rest/organizations").ok()?;
+        let bytes = self.deel.fetch(url, &token, until).await.ok()?;
+        let data: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        let [org] = data["data"].as_array()?.as_slice() else {
+            return None;
+        };
+        Some(org["id"].as_str()?.to_owned())
+    }
+}
+
 impl Deel {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
         let client = Client::builder()

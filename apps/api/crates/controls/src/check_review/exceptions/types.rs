@@ -4,6 +4,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{constants::EXCEPTION_MAX_MONTHS, coverage};
+use crate::connector_contract::FailingResource;
 use crate::{
     AppError, ErrorCode,
     access::{Member, Role},
@@ -145,6 +146,12 @@ pub struct CheckException {
     /// Earlier exception this proposal renews; that exception and its decision stay unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) renews_exception_id: Option<String>,
+    /// The resources this exception accepts, named as the run it was proposed on named them;
+    /// absent when it accepts the whole rule and target. Any other resource that fails still
+    /// fails the check.
+    #[sqlx(json)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) accepted_resources: Option<Vec<FailingResource>>,
 }
 
 impl CheckException {
@@ -238,7 +245,21 @@ macro_rules! exception_select_from {
             'linkedBy',",
     person_sql!("retest.workspace_id", "retest.linked_by_member_id"),
     "
-       )) END AS verified_retest
+       )) END AS verified_retest,
+       CASE WHEN p.accepted_resources IS NULL THEN 'null'::jsonb ELSE (
+            SELECT COALESCE(jsonb_agg(jsonb_build_object('id',accepted.id,'name',COALESCE(named.name,accepted.id))
+                                      ORDER BY COALESCE(named.name,accepted.id),accepted.id),'[]'::jsonb)
+            FROM unnest(p.accepted_resources) AS accepted(id)
+            LEFT JOIN LATERAL (
+                SELECT resource->>'name' AS name
+                FROM connector_check_records excepted, jsonb_array_elements(
+                     CASE WHEN jsonb_typeof(excepted.record->'failingResources')='array'
+                          THEN excepted.record->'failingResources' ELSE '[]'::jsonb END) resource
+                WHERE (excepted.workspace_id,excepted.check_id)=(p.workspace_id,p.check_id)
+                  AND resource->>'id'=accepted.id
+                LIMIT 1
+            ) named ON true
+       ) END AS accepted_resources
      FROM check_exception_proposals p
      LEFT JOIN check_exception_decisions d ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
      LEFT JOIN program_controls control ON (control.workspace_id,control.id)=(p.workspace_id,p.compensating_control_id)
@@ -300,6 +321,11 @@ pub struct ProposeException {
     pub(super) risk_id: Option<String>,
     /// Decided or expired exception of this check that this proposal renews.
     pub(super) renews_exception_id: Option<String>,
+    /// IDs of the resources the exception accepts, each one this check failed on; omit to
+    /// accept the whole rule and target.
+    #[serde(default)]
+    #[schema(max_items = 100)]
+    pub(super) accepted_resources: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -361,6 +387,14 @@ pub struct ExceptionResponse {
     /// on write responses, and only when that exception is listed in `earlier`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) proposal_waits_for: Option<String>,
+    /// The resources this run failed on, which a proposal may accept one by one; empty when the
+    /// run names none and an exception can only accept its whole rule and target.
+    pub(super) failing_resources: Vec<FailingResource>,
+    /// For a failed run no exception covers: the approved exception, decided before it on another
+    /// run of its rule and target, that accepts some of the resources it failed on. Operators and
+    /// approvers only.
+    #[schema(required = true)]
+    pub(super) partly_accepted: Option<coverage::PartlyAccepted>,
 }
 
 #[derive(Deserialize)]

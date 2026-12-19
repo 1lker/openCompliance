@@ -16,7 +16,7 @@ pub use super::leavers::{
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
         health::{HealthChange, HealthState},
     },
     hr_roster, test_settings,
@@ -207,6 +207,20 @@ pub(crate) fn health(error: Option<SlackError>, observed_any: bool) -> HealthCha
     }
 }
 
+/// Use only the Slack user ID already in the evidence, never a profile name or email.
+/// A malformed ID makes the entire failure list unsuitable for scoped exceptions.
+pub(super) fn failing_member(id: &str) -> Option<FailingResource> {
+    if id.len() < 2
+        || !id.starts_with(['U', 'W'])
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+    {
+        return None;
+    }
+    Some(FailingResource::new(format!("slack-user/{id}"), id))
+}
+
 impl Reading<'_> {
     pub(crate) fn coverage(&self) -> Coverage {
         match self.listing.error {
@@ -298,7 +312,7 @@ impl Reading<'_> {
         let admin = self.admin_facts();
         let mut observations: Vec<Observation> = self.plan_observation().into_iter().collect();
         let mut settled = true;
-        let mut failed = false;
+        let mut failed = Vec::new();
         let mut counted = 0_usize;
         for member in self
             .listing
@@ -321,7 +335,7 @@ impl Reading<'_> {
                     "signs in through SSO; the operator has not confirmed that the identity provider enforces multi-factor authentication.".to_owned()
                 }
                 (_, Some(user)) if user.has_2fa == Some(false) && user.has_sso == Some(false) => {
-                    failed = true;
+                    failed.push(member.id.as_str());
                     "neither two-factor authentication nor SSO is on.".to_owned()
                 }
                 (_, Some(_)) => {
@@ -337,7 +351,7 @@ impl Reading<'_> {
                 (Some(false), None)
                     if self.sso_not_used && self.plan == Some(Plan::NotEnterprise) =>
                 {
-                    failed = true;
+                    failed.push(member.id.as_str());
                     "two-factor authentication is off, and the operator confirmed that this workspace does not use SSO.".to_owned()
                 }
                 (Some(false), None) => {
@@ -355,12 +369,17 @@ impl Reading<'_> {
             };
             observations.push(self.observation(member, label, detail));
         }
-        let evaluated = if failed {
+        let evaluated = if !failed.is_empty() {
             Outcome::Failed
         } else if settled {
             Outcome::Passed
         } else {
             Outcome::InsufficientEvidence
+        };
+        let resources = if settled && coverage.state() == CoverageState::Complete {
+            failed.into_iter().map(failing_member).collect()
+        } else {
+            None
         };
         CheckResult::new(
             self.collection(rule, coverage),
@@ -371,8 +390,10 @@ impl Reading<'_> {
                 self.team_name
             ),
         )
+        .with_failing_resources(resources)
     }
 
+    // The limit applies to the group. No individual holder is singled out as excess.
     fn owner_admin_count(&self, parameters: Parameters) -> CheckResult {
         let mut coverage = self.coverage();
         let organization = self.organization_roles();

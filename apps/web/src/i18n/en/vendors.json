@@ -139,6 +139,11 @@
   "tier": "Tier",
   "dataShared": "Data shared",
   "processingRole": "Processing role",
+  "processingRoleHint": {
+    "none": "No personal data, e.g. office supplies",
+    "processor": "Staff or lead data for your own use",
+    "subprocessor": "Customer data to run your service"
+  },
   "country": "Country",
   "legalEntity": "Legal entity",
   "website": "Website",

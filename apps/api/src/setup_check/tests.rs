@@ -330,9 +330,138 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
     let mut headers = HeaderMap::new();
     headers.insert(header::COOKIE, cookie.parse().unwrap());
 
+    let clerk = crate::clerk::Config::from_settings(&state.access, true, |key| match key {
+        "OPEN_COMPLIANCE_CLERK_WORKSPACE" => Some(other_workspace.clone()),
+        "OPEN_COMPLIANCE_CLERK_INSTANCE_ID" => Some("ins_Other".into()),
+        "OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE" => Some("unused".into()),
+        _ => None,
+    })
+    .unwrap()
+    .unwrap();
+    let foreign = app.clone().layer(axum::Extension(clerk));
+    for (method, suffix, expected) in [
+        (Method::GET, "", StatusCode::OK),
+        (Method::POST, "/runs", StatusCode::NOT_FOUND),
+        (Method::POST, "/schedule", StatusCode::NOT_FOUND),
+    ] {
+        let mut payload = json!({"workspaceId":workspace,"memberId":"owner"});
+        if suffix == "/schedule" {
+            payload["intervalHours"] = json!(24);
+            payload["enabled"] = json!(true);
+        }
+        let mut responses = Vec::new();
+        for router in [&app, &foreign] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method.clone())
+                        .uri(format!("/api/connectors/clerk{suffix}"))
+                        .header(header::COOKIE, &cookie)
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(payload.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected);
+            responses.push(to_bytes(response.into_body(), 65536).await.unwrap());
+        }
+        assert_eq!(responses[0], responses[1]);
+    }
+
+    let cluster = crate::kubernetes::Config::from_settings(&state.access, true, |key| {
+        Some(match key {
+            "OPEN_COMPLIANCE_KUBERNETES_WORKSPACE" => other_workspace.clone(),
+            "OPEN_COMPLIANCE_KUBERNETES_URL" => "https://api.example.com".into(),
+            _ => "unused".into(),
+        })
+    })
+    .unwrap()
+    .unwrap();
+    for path in [
+        "/api/connectors/kubernetes",
+        "/api/connectors/kubernetes/runs",
+        "/api/connectors/kubernetes/schedule",
+    ] {
+        let mut answers = Vec::new();
+        for router in [
+            app.clone(),
+            app.clone().layer(axum::Extension(cluster.clone())),
+        ] {
+            let request = if path.ends_with("kubernetes") {
+                Request::get(path).body(Body::empty()).unwrap()
+            } else {
+                let mut body = serde_json::json!({"workspaceId":workspace,"memberId":"owner"});
+                if path.ends_with("schedule") {
+                    body["enabled"] = true.into();
+                    body["intervalHours"] = 24.into();
+                }
+                Request::post(path)
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap()
+            };
+            let mut request = request;
+            request
+                .headers_mut()
+                .insert(header::COOKIE, cookie.parse().unwrap());
+            let response = router.oneshot(request).await.unwrap();
+            assert_eq!(
+                response.status(),
+                if path.ends_with("kubernetes") {
+                    StatusCode::OK
+                } else {
+                    StatusCode::NOT_FOUND
+                }
+            );
+            answers.push(to_bytes(response.into_body(), 65536).await.unwrap());
+        }
+        assert_eq!(answers[0], answers[1]);
+    }
     let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api = Url::parse(&format!("http://{}/", closed.local_addr().unwrap())).unwrap();
     drop(closed);
+    // An unreadable key records one incomplete run in its own workspace only.
+    let local_oci =
+        crate::oci::test_support::fixture(workspace.clone(), api.clone(), "missing-oci-key".into());
+    let claim = crate::oci::claim_now(&mut pool.acquire().await.unwrap(), &workspace)
+        .await
+        .unwrap()
+        .unwrap();
+    let run_id = crate::oci::run(
+        &pool,
+        &local_oci,
+        &claim,
+        crate::oci::deadline(),
+        crate::oci::Trigger::Manual,
+        Some("owner"),
+    )
+    .await
+    .unwrap();
+    let recorded = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM oci_runs r JOIN connector_check_records c
+         ON c.workspace_id = r.workspace_id AND c.check_id = ANY(r.check_ids)
+         WHERE r.id = $1 AND r.workspace_id = $2 AND NOT r.complete
+         AND r.failure = 'secret_unreadable' AND c.provider = 'oci' AND c.coverage = 'unknown'",
+    )
+    .bind(run_id)
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded, 5);
+    let other_oci = std::sync::Arc::new(crate::oci::test_support::fixture(
+        other_workspace.clone(),
+        api.clone(),
+        "unused".into(),
+    ));
+    assert!(
+        crate::oci::routes::configured_for(&Some(axum::Extension(other_oci.clone())), &workspace)
+            .is_none()
+    );
     let connector = Connection::fixture(
         other_workspace,
         AppCredentials::new(
@@ -373,7 +502,13 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
+        openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
+        posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
         zendesk: ConnectorSetup::Disabled,
@@ -415,16 +550,28 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
             check(&state, &headers, target),
         )
     };
-    let (disabled, ready) = (
+    let (disabled, mut ready) = (
         target(ConnectorSetup::Disabled),
         target(ConnectorSetup::Ready(connector)),
     );
+    ready.oci = ConnectorSetup::Ready(other_oci);
     let Ok(without) = serve(&disabled).await else {
         panic!("the operator reads the setup check");
     };
     let Ok(with_other) = serve(&ready).await else {
         panic!("the operator reads the setup check");
     };
+    let oci_probe = |report: &SetupCheck| {
+        serde_json::to_value(
+            report
+                .probes
+                .iter()
+                .find(|p| p.id == ProbeId::OciConnection)
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(oci_probe(&with_other), oci_probe(&without));
     assert_eq!(github_app(&with_other), github_app(&without));
     assert_eq!(with_other.next_step, without.next_step);
     assert_eq!(with_other.ready, without.ready);
@@ -630,7 +777,13 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
+            openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
+            posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
             zendesk: ConnectorSetup::Disabled,
@@ -686,7 +839,13 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
+        openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
+        posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
         zendesk: ConnectorSetup::Disabled,
@@ -1037,7 +1196,13 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
+            openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
+            posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
             zendesk: ConnectorSetup::Disabled,
@@ -1093,7 +1258,13 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
+        openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
+        posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
         zendesk: ConnectorSetup::Disabled,
@@ -1296,7 +1467,13 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
+            openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
+            posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
             zendesk: ConnectorSetup::Disabled,
@@ -1355,7 +1532,13 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
+        openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
+        posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
         zendesk: ConnectorSetup::Disabled,
@@ -1520,7 +1703,13 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
+            openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
+            posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
             zendesk: ConnectorSetup::Disabled,
@@ -1576,7 +1765,13 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
+        openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
+        posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
         zendesk: ConnectorSetup::Disabled,
@@ -1739,7 +1934,13 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
+            openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
+            posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
             zendesk: ConnectorSetup::Disabled,
@@ -1795,7 +1996,13 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
+        openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
+        posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
         zendesk: ConnectorSetup::Disabled,
@@ -1954,7 +2161,13 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
+            openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
+            posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
             zendesk: ConnectorSetup::Disabled,
@@ -2010,7 +2223,13 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
+        openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
+        posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
         zendesk: ConnectorSetup::Disabled,
@@ -2184,7 +2403,13 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
+            openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
+            posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
             zendesk: ConnectorSetup::Disabled,
@@ -2240,7 +2465,13 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
+        openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
+        posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
         zendesk: ConnectorSetup::Disabled,
@@ -2327,8 +2558,8 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
     assert!(!serialized.contains(jira_secret));
     assert!(!serialized.contains(linear_secret));
 
-    // 3. Linear lin_api_ Personal API Key is rejected with personal_api_key_rejected without
-    // claiming read/write access and without leaking the key.
+    // 3. A Linear lin_api_ personal API key is a usable credential, reported without leaking
+    // the key.
     std::fs::write(&linear_file, format!("{personal_key_secret}\n")).unwrap();
     let Ok(with_pak) = serve(&own_target).await else {
         panic!("the operator reads the setup check");
@@ -2336,18 +2567,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
     let pak_json = serde_json::to_value(&with_pak).unwrap();
     assert_eq!(
         status_of(&pak_json, "linear_connection"),
-        ("failed", "personal_api_key_rejected")
-    );
-    let linear_probe = pak_json["probes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|probe| probe["id"] == "linear_connection")
-        .unwrap();
-    let hint = linear_probe["hint"].as_str().unwrap().to_ascii_lowercase();
-    assert!(
-        !hint.contains("read/write") && !hint.contains("read-write"),
-        "personal_api_key_rejected hint must not claim read/write access: {hint}"
+        ("ok", "configured")
     );
     assert!(!pak_json.to_string().contains(personal_key_secret));
 
@@ -2403,7 +2623,13 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
+            openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
+            posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
             zendesk: ConnectorSetup::Disabled,
@@ -2588,7 +2814,13 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
+            openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
+            posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
             zendesk: ConnectorSetup::Disabled,
@@ -2752,7 +2984,13 @@ async fn sophos_central_setup_check_probes_scope_to_workspace_and_never_leak_sec
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
+            openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
+            posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
             zendesk: ConnectorSetup::Disabled,
@@ -2959,7 +3197,13 @@ async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_ne
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
+            openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
+            posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
             zendesk: ConnectorSetup::Disabled,

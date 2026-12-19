@@ -29,8 +29,8 @@ Rules: DESIGN.md §4.4, §4.6, §4.10, §1.6 Footer, §1.8. Components: `apps/we
 ## Buttons: four variants, one job each
 
 - `primary`: the one main action of the view, in `PageHeader`, a peek footer or a drawer footer. Label = verb + object
-  (`Save control`, `Add risk`), never `Submit` or `OK`. `New …`, `Add …`, `Create …`, `Record incident`,
-  `Record exercise`, `Define custom rule` get a plus from `withCreateIcon`; add no other decorative icon.
+  (`Save control`, `Add risk`), never `Submit` or `OK`. A create primary (`New …`, `Add …`, `Record incident`)
+  carries `data-create-action="true"` and gets a plus from `withCreateIcon`; add no other decorative icon.
 - `secondary` (outlined): every other text action, `Cancel` and `Back` included.
 - `ghost`: icon buttons (with `label`, lint), text buttons that carry an icon (`✕ Clear filters`), actions inside a row.
   A ghost text button with no icon is wrong: make it secondary, or an `ActionLink` if it goes somewhere.

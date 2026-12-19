@@ -947,6 +947,12 @@
     "actions": "Acciones de conexión de {{label}}",
     "scheduleHint": "Las ejecuciones programadas leen {{label}} con este intervalo en UTC hasta que desactive la programación.",
     "confirmDisconnect": "¿Desconectar {{label}}?",
+    "remove": "Quitar conexión",
+    "confirmRemove": "¿Quitar la conexión de {{label}}?",
+    "removeHint": "Las claves y los datos de la cuenta guardados se eliminan de este servidor y sus pruebas dejan de ejecutarse. Las ejecuciones, comprobaciones y recibos anteriores siguen siendo legibles y exportables. Para volver a ejecutar sus pruebas, conéctelo de nuevo.",
+    "removed": "Conexión de {{label}} quitada.",
+    "removeFailed": "No se pudo quitar la conexión de {{label}}. Inténtelo de nuevo.",
+    "removeServerSet": "{{label}} está configurado en el entorno del servidor, así que no se puede quitar aquí.",
     "refreshFailed": "No se pudieron actualizar los datos de {{label}}",
     "testHint": "No se pudieron cargar los enlaces de comprobación ni los resultados del catálogo para las pruebas de {{label}}. Inténtelo de nuevo.",
     "reconnectHint": "Las ejecuciones programadas se detienen y se conservan los resultados anteriores. Vuelva a conectar {{label}} aquí o en <linkTo/> para repetir las pruebas.",
@@ -1005,7 +1011,10 @@
     "loginDate": "Sesión iniciada el <date/>",
     "scanDate": "Análisis del <date/>",
     "connectorLink": "Conectores",
-    "settingsLink": "ajustes de la prueba"
+    "settingsLink": "ajustes de la prueba",
+    "useDomain": "Usar {{domain}}",
+    "domainSet": "Dominios de correo permitidos: {{domain}}. Vuelve a ejecutar para comprobar los miembros.",
+    "domainSetFailed": "No se pudo configurar el dominio de correo permitido"
   },
   "lifecycle": {
     "scope": {

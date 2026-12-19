@@ -29,7 +29,7 @@ A Tenable Vulnerability Management administrator performs these steps once in th
    - Grant **`Can View`** permission on **`All Assets`** (required for asset and vulnerability exports).
    - Grant **`Can View [16]`** permission on in-scope scans (required for `GET /scans` supplemental scan history).
    - **Custom-role equivalent:** If your organization uses custom roles, grant only `VM.VM_EXPLORE.VM_EXPLORE.EXPORT` and `VM.VM_SCAN.VM_SCAN.READ` scoped to `All Assets`.
-   - **FedRAMP GovCloud caveat (`fedcloud`):** Tenable documents that `POST /assets/v2/export` on FedRAMP GovCloud requires **`Administrator [64]`**. On `fedcloud`, if `Basic [16]` returns HTTP `403` on `/assets/v2/export`, `tenable-vm.assets-scanned@1` fails closed (`insufficient_evidence`, `missing_permission`) while any proven overdue critical or high finding observed from `/vulns/export` still fails `tenable-vm.critical-high-within-sla@1`.
+   - **FedRAMP GovCloud caveat (`fedcloud`):** [Tenable requires **`Administrator [64]`** for `POST /assets/v2/export` on FedRAMP GovCloud](https://developer.tenable.com/reference/export-assets-v2). On `fedcloud`, if `Basic [16]` returns HTTP `403` on `/assets/v2/export`, `tenable-vm.assets-scanned@1` fails closed (`insufficient_evidence`, `missing_permission`) while any proven overdue critical or high finding observed from `/vulns/export` still fails `tenable-vm.critical-high-within-sla@1`.
 2. Generate API keys (**Access Key** and **Secret Key**) for that user and copy each key into its own regular server-side file (see [Connect the server](#connect-the-server)).
 
 ### Required read-only permissions and why each is needed

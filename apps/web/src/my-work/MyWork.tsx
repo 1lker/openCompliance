@@ -1153,7 +1153,7 @@ export default function MyWork({
       toolbar={filterBarNode}
       notice={notice}
       primaryAction={canManageTeam ? (
-        <Button label={t("myWork.task.new")} variant="primary" icon={<Icon icon="oc:add" />} isDisabled={creatingTask} onClick={() => setCreatingTask(true)} />
+        <Button data-create-action="true" label={t("myWork.task.new")} variant="primary" icon={<Icon icon="oc:add" />} isDisabled={creatingTask} onClick={() => setCreatingTask(true)} />
       ) : undefined}
       overlays={overlays}
       isBusy={isFetching}

@@ -201,6 +201,40 @@ async fn fixture_1_passing_run_and_offline_replay_with_zero_secret_leakage() {
     assert!(run_complete(&collected, &check));
     assert!(portable::fits(WORKSPACE, &check));
 
+    let failed_ids = |inputs: &super::rules::Inputs| {
+        result(
+            WORKSPACE,
+            config.site(),
+            &config.target_name(),
+            inputs,
+            &super::rules::assess(inputs, &settings),
+            &settings,
+            collected.started_at,
+        )
+        .failing_resources()
+        .iter()
+        .map(|resource| resource.id.clone())
+        .collect::<Vec<_>>()
+    };
+    let mut inputs = collected.receipt.inputs.clone();
+    inputs.indexes[0].standard_retention_days = Some(1);
+    inputs.archives[0].state = super::rules::ArchiveState::Failing;
+    inputs.monitors[0].muted_all_indefinitely = true;
+    assert_eq!(failed_ids(&inputs), ["archive/arch-1", "log-index/main"]);
+    inputs.security_rules[0].is_enabled = false;
+    assert_eq!(
+        failed_ids(&inputs),
+        [
+            "archive/arch-1",
+            "log-index/main",
+            "monitor/101",
+            "security-rule/rule-iam-1"
+        ]
+    );
+    inputs.monitors.clear();
+    inputs.security_rules.clear();
+    assert!(failed_ids(&inputs).is_empty());
+
     let mut bundle = portable_bundle(&check);
     let verified = bundle.replay_judged([RULE], &[JUDGE]).unwrap();
     assert_eq!(verified.outcome, ContractOutcome::Passed);

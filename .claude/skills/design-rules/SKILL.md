@@ -28,7 +28,7 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 
 - [ ] Nothing underlined, at rest or on hover: inline words are `TextLink`, a standalone step is `ActionLink`, a row title is the row `Link`, a catalogue card opens as a whole. No `hasUnderline`, no `text-decoration: underline`.
 - [ ] Button variants: one `primary` per view; `secondary` for every other text action (`Cancel`, `Back`); `ghost` only for icons, icon+text and in-row; `destructive` only in `ConfirmDialog`.
-- [ ] Header actions `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; create primaries start with New / Add / Create (the plus is automatic).
+- [ ] Header actions `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; a create primary carries `data-create-action="true"` (the plus and the `C` key follow; never inferred from the label).
 - [ ] Destructive menu items last, after a divider (`withDestructiveLast`).
 - [ ] Every "on" state (current tab or page, applied filter, pressed toggle, chosen option, selected row) shows the accent (`--oc-current-bg` / `--oc-current-ink`, `--oc-selected-bg`), never a grey fill (DESIGN.md rule 17).
 - [ ] Every status comes from a `src/ui/status` family; no chip repeats the title, tab, filter or heading; one chip per row.

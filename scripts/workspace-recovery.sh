@@ -165,7 +165,13 @@ OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE
 OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE
 OPEN_COMPLIANCE_RENDER_TOKEN_FILE
 OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE
+OPEN_COMPLIANCE_OCI_PRIVATE_KEY_FILE
+OPEN_COMPLIANCE_OPENAI_ADMIN_KEY_FILE
+OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE
+OPEN_COMPLIANCE_KUBERNETES_CA_FILE
+OPEN_COMPLIANCE_KUBERNETES_AUTH_TOKEN_FILE
 OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE
+OPEN_COMPLIANCE_POSTHOG_AUTH_TOKEN_FILE
 OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE
 OPEN_COMPLIANCE_SLACK_TOKEN_FILE
 OPEN_COMPLIANCE_SMTP_PASSWORD_FILE
@@ -947,7 +953,7 @@ run_pg_dump() {
             docker exec --user postgres "$database_container" sh -ec '
                 exec pg_dump --format=custom --no-password --host=/var/run/postgresql \
                     --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" \
-                    --exclude-table-data=public.access_codes --exclude-table-data=public.sessions --exclude-table-data=public.embed_links \
+                    --exclude-table-data=public.access_codes --exclude-table-data=public.sign_in_challenges --exclude-table-data=public.sessions --exclude-table-data=public.embed_links \
                     --exclude-table-data=public.oidc_login_attempts \
                     --exclude-table-data=public.identity_invitations \
                     --exclude-table-data=public.first_setup_token
@@ -956,14 +962,14 @@ run_pg_dump() {
         host)
             PGSERVICEFILE="$pg_host_service_file" \
                 pg_dump --format=custom --no-password --dbname="service=oc_recovery" \
-                    --exclude-table-data=public.access_codes --exclude-table-data=public.sessions --exclude-table-data=public.embed_links \
+                    --exclude-table-data=public.access_codes --exclude-table-data=public.sign_in_challenges --exclude-table-data=public.sessions --exclude-table-data=public.embed_links \
                     --exclude-table-data=public.oidc_login_attempts \
                     --exclude-table-data=public.identity_invitations \
                     --exclude-table-data=public.first_setup_token
             ;;
         docker_postgres)
             pg_docker_exec pg_dump --format=custom --no-password --dbname="service=oc_recovery" \
-                --exclude-table-data=public.access_codes --exclude-table-data=public.sessions --exclude-table-data=public.embed_links \
+                --exclude-table-data=public.access_codes --exclude-table-data=public.sign_in_challenges --exclude-table-data=public.sessions --exclude-table-data=public.embed_links \
                 --exclude-table-data=public.oidc_login_attempts \
                 --exclude-table-data=public.identity_invitations \
                 --exclude-table-data=public.first_setup_token

@@ -45,6 +45,7 @@ export function googleStatusReply(overrides: Partial<GoogleWorkspaceStatusReply>
     ],
     grant: null,
     missingScopes: [],
+    runRequested: false,
     health: "verified",
     schedule: null,
     roster: { entries: [], differences: [], seededAt: null, discoveredAt: null },

@@ -37,6 +37,7 @@ import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { RecordSystemDrawer } from "./RecordSystemDrawer";
 import { useAssetList } from "./queries";
+import { EmptyState as OcEmptyState } from "../ui/states";
 import {
   assetHref,
   assetsHref,
@@ -304,7 +305,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       <Page
         type="register"
         primaryAction={(
-          <Button label={t("addSystem")} icon={<Icon icon="oc:add" />} variant="primary" onClick={() => navigate({ ...route, openRecord: true }, false)} />
+          <Button data-create-action="true" label={t("addSystem")} icon={<Icon icon="oc:add" />} variant="primary" onClick={() => navigate({ ...route, openRecord: true }, false)} />
         )}
         notice={notice}
         overlays={(
@@ -365,11 +366,10 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
               )}
             />
           ) : page && (
-            <EmptyState
-              headingLevel={2}
-              title={t("noAssetsYet")}
-              description={inventory("awsInventory.empty")}
-            />
+            <OcEmptyState variant="first-use" headingLevel={2}
+              hint={inventory("awsInventory.empty")}>
+              {t("noAssetsYet")}
+            </OcEmptyState>
           )}
         </ContentStack>
       </Page>

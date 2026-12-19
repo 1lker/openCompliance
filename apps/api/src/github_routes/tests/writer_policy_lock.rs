@@ -65,8 +65,36 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 251] {
+fn writers() -> [Writer; 257] {
     [
+        Writer {
+            name: "run Clerk MFA check",
+            method: Method::POST,
+            path: "/api/connectors/clerk/runs",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
+            event: Some("clerk_collected"),
+        },
+        Writer {
+            name: "schedule Clerk MFA check",
+            method: Method::POST,
+            path: "/api/connectors/clerk/schedule",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"enabled":true,"intervalHours":24}),
+            event: Some("clerk_schedule_configured"),
+        },
+        Writer {
+            name: "kubernetes/runs",
+            method: Method::POST,
+            path: "/api/connectors/kubernetes/runs",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
+            event: Some("kubernetes_collected"),
+        },
+        Writer {
+            name: "kubernetes/schedule",
+            method: Method::POST,
+            path: "/api/connectors/kubernetes/schedule",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"intervalHours":24,"enabled":true}),
+            event: Some("kubernetes_schedule_configured"),
+        },
         Writer {
             name: "workspace/frame-origins",
             method: Method::PUT,
@@ -934,6 +962,20 @@ fn writers() -> [Writer; 251] {
             path: "/api/connectors/supabase/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("supabase_schedule_configured"),
+        },
+        Writer {
+            name: "run the PostHog checks",
+            method: Method::POST,
+            path: "/api/connectors/posthog/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("posthog_collected"),
+        },
+        Writer {
+            name: "configure the PostHog schedule",
+            method: Method::POST,
+            path: "/api/connectors/posthog/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("posthog_schedule_configured"),
         },
         Writer {
             name: "run the Vercel checks",
@@ -2772,10 +2814,71 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         body: |_, _| json!({"hidden":["governance","privacy"]}),
         event: Some("workspace_areas_changed"),
     };
+    let session_length = Writer {
+        name: "set how long sessions last",
+        method: Method::PUT,
+        path: "/api/workspace/session-settings",
+        body: |_, _| json!({"idleMinutes":60,"maxMinutes":1440}),
+        event: Some("session_settings_changed"),
+    };
+    let session_activity = Writer {
+        name: "record session activity",
+        method: Method::POST,
+        path: "/api/session/activity",
+        body: |_, _| json!({}),
+        event: None,
+    };
+    // A member's own password: every change to it is a write under the sign-in mode it was
+    // admitted in, so none of them lands once the server signs in another way.
+    let own_password = [
+        (
+            "start a password",
+            Method::POST,
+            "/api/account/password",
+            (|_, _| json!({"password":"a long phrase nobody else types"})) as fn(&str, &str) -> Value,
+            None,
+        ),
+        (
+            "confirm a password",
+            Method::POST,
+            "/api/account/password/confirm",
+            |_, _| json!({"code":"000000"}),
+            Some("password_set"),
+        ),
+        (
+            "change a password",
+            Method::PUT,
+            "/api/account/password",
+            |_, _| json!({"currentPassword":"a long phrase nobody else types","newPassword":"another phrase for the same door"}),
+            Some("password_changed"),
+        ),
+        (
+            "remove a password",
+            Method::POST,
+            "/api/account/password/remove",
+            |_, _| json!({"currentPassword":"a long phrase nobody else types"}),
+            Some("password_removed"),
+        ),
+        (
+            "replace recovery codes",
+            Method::POST,
+            "/api/account/recovery-codes",
+            |_, _| json!({"currentPassword":"a long phrase nobody else types"}),
+            Some("recovery_codes_replaced"),
+        ),
+    ]
+    .map(|(name, method, path, body, event)| Writer {
+        name,
+        method,
+        path,
+        body,
+        event,
+    });
     for writer in writers()
         .into_iter()
         .chain(template_writers())
-        .chain([branding, areas])
+        .chain([branding, areas, session_length, session_activity])
+        .chain(own_password)
     {
         // Every writer starts from a signed-in operator in preview mode, the old mode.
         crate::oidc_store::activate_policy(&pool, None, true)

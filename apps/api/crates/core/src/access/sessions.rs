@@ -5,7 +5,8 @@ use axum::{
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
-use serde::Deserialize;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
@@ -267,6 +268,13 @@ pub async fn sign_in(
     event(&mut transaction, &member.0, &member.1, "signed_in", None)
         .await
         .map_err(errors::database_unavailable)?;
+    // A link or a code is one step: what an earlier password sign-in recorded no longer holds.
+    sqlx::query("DELETE FROM member_sign_in_factors WHERE workspace_id = $1 AND member_id = $2")
+        .bind(&member.0)
+        .bind(&member.1)
+        .execute(&mut *transaction)
+        .await
+        .map_err(errors::database_unavailable)?;
     // After the previous session has ended with its own record, and under the membership
     // lock, the same order as a role change or a deactivation of this member.
     oidc_store::purge_expired_member_credentials(&mut transaction, &member.0, &member.1)
@@ -287,6 +295,167 @@ pub async fn sign_in(
             .access
             .session_cookies(&token, SESSION_MAX_AGE_SECONDS),
     ))
+}
+
+/// How a member proved who they are on a server that signs in without an identity provider.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LocalMethod {
+    /// A password and a second step: a code from the member's authenticator app or one of their
+    /// one-time recovery codes.
+    Password,
+}
+
+impl LocalMethod {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Password => "password",
+        }
+    }
+}
+
+/// Whether this server signs members in itself (a link, a code, a password), which it does only
+/// without an identity provider. Holds the sign-in policy until the transaction ends, like the
+/// access-code sign-in, so a mode change waits for the sign-in or the sign-in sees the new mode.
+pub async fn local_sign_in_is_current(
+    connection: &mut PgConnection,
+    policy: &super::AccessPolicy,
+) -> Result<bool, AppError> {
+    if policy.oidc.is_some() {
+        return Ok(false);
+    }
+    oidc_store::require_preview_policy(connection)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
+/// Holds a member's row the way every sign-in does before it reads or writes what depends on
+/// it (codes, passwords, sessions), so a role change or a deactivation waits or goes first.
+/// Answers whether the member exists.
+pub async fn hold_membership(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<bool, AppError> {
+    sqlx::query_scalar::<_, i32>(
+        "SELECT 1 FROM workspace_members
+         WHERE workspace_id = $1 AND member_id = $2 FOR NO KEY UPDATE",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(connection)
+    .await
+    .map(|held| held.is_some())
+    .map_err(errors::database_unavailable)
+}
+
+/// Whether the browser's session was opened by an administrator's link or a host-issued code,
+/// no longer than `minutes` ago: not by a password, an identity provider or SAML, and not inside
+/// another site's frame. A session's start never moves once it is opened.
+pub async fn opened_by_link_within(
+    connection: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    minutes: i32,
+) -> Result<bool, AppError> {
+    let Some(digest) = state.access.session_digest(headers) else {
+        return Ok(false);
+    };
+    sqlx::query_scalar::<_, bool>(
+        "SELECT authentication_method = 'preview' AND local_method IS NULL
+                AND embedded_origin IS NULL
+                AND started_at > statement_timestamp() - make_interval(mins => $2)
+         FROM sessions WHERE digest = $1",
+    )
+    .bind(digest.as_slice())
+    .bind(minutes)
+    .fetch_optional(connection)
+    .await
+    .map(|fresh| fresh.unwrap_or(false))
+    .map_err(errors::database_unavailable)
+}
+
+/// Ends every session of a member except the browser's own: after a password change, whoever
+/// else held a session signs in again.
+pub async fn end_other_sessions(
+    connection: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    workspace: &str,
+    member: &str,
+) -> Result<(), AppError> {
+    let own = state.access.session_digest(headers);
+    sqlx::query(
+        "DELETE FROM sessions
+         WHERE workspace_id = $1 AND member_id = $2 AND digest IS DISTINCT FROM $3",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(own.as_ref().map(<[u8; 32]>::as_slice))
+    .execute(connection)
+    .await
+    .map(|_| ())
+    .map_err(errors::database_unavailable)
+}
+
+/// Opens a browser session for a member who has just proved both steps of a local sign-in, and
+/// answers the cookies that carry it. The same steps, in the same order, as the access-code
+/// sign-in: a suspended company and a workspace that requires SAML refuse, a reviewer whose
+/// audit access has ended is told why, the browser's previous session ends with its own record,
+/// and the sign-in is recorded. The caller has checked [`local_sign_in_is_current`] and holds
+/// the member's row ([`hold_membership`]) in this transaction, and commits it.
+pub async fn open_local_session(
+    connection: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    workspace: &str,
+    member: &str,
+    method: LocalMethod,
+) -> Result<HeaderMap, AppError> {
+    if state.access.multi_workspace {
+        crate::platform::require_active(connection, workspace).await?;
+    }
+    super::saml::check_fallback(connection, workspace, member).await?;
+    let token = random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    let digest = digest_token(&token).expect("Generated token is valid");
+    sqlx::query(
+        "INSERT INTO sessions (digest, workspace_id, member_id, local_method)
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(digest.as_slice())
+    .bind(workspace)
+    .bind(member)
+    .bind(method.as_str())
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some(explanation) = ended::explanation(connection, workspace, member)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        return Err(ended::access_ended_error(explanation));
+    }
+    end_browser_sessions(connection, &state.access, headers).await?;
+    event(connection, workspace, member, "signed_in", None)
+        .await
+        .map_err(errors::database_unavailable)?;
+    // Both steps were proved here, so the member's latest sign-in had a second factor.
+    sqlx::query(
+        "INSERT INTO member_sign_in_factors (workspace_id, member_id, second_factor)
+         VALUES ($1, $2, true)
+         ON CONFLICT (workspace_id, member_id) DO UPDATE
+         SET second_factor = true, signed_in_at = statement_timestamp()",
+    )
+    .bind(workspace)
+    .bind(member)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    oidc_store::purge_expired_member_credentials(connection, workspace, member)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(state
+        .access
+        .session_cookies(&token, SESSION_MAX_AGE_SECONDS))
 }
 
 #[utoipa::path(
@@ -317,6 +486,95 @@ pub async fn sign_out(
         tx.commit().await.map_err(errors::database_unavailable)?;
     }
     Ok((StatusCode::NO_CONTENT, state.access.session_cookies("", 0)))
+}
+
+/// When the browser's session ends.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionLifetime {
+    /// The session ends then unless the browser reports its reader again before.
+    expires_at: DateTime<Utc>,
+    /// The session ends then however much it is used: the reader signs in again.
+    sign_in_again_at: DateTime<Utc>,
+}
+
+/// When the browser's session ends. Reading it is not use: it never moves the end, so a tab
+/// can ask before it warns its reader, also when another tab kept the session alive.
+#[utoipa::path(
+    get,
+    path = "/api/session/activity",
+    operation_id = "readSessionLifetime",
+    responses(
+        (status = 200, description = "When the session ends", body = SessionLifetime),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 500, description = "The session could not be read", body = ApiError)
+    )
+)]
+pub async fn session_lifetime(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<SessionLifetime>, AppError> {
+    let (mut tx, _member) = super::guard(&state, &headers).await?;
+    let digest = state
+        .access
+        .session_digest(&headers)
+        .ok_or_else(unauthorized)?;
+    let (expires_at, sign_in_again_at) = sqlx::query_as::<_, (DateTime<Utc>, DateTime<Utc>)>(
+        "SELECT expires_at, started_at + make_interval(mins => session_max_minutes(workspace_id))
+         FROM sessions WHERE digest = $1 AND expires_at > statement_timestamp()",
+    )
+    .bind(digest.as_slice())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(unauthorized)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(SessionLifetime {
+        expires_at,
+        sign_in_again_at,
+    }))
+}
+
+/// The browser reports that its reader is there. A session ends after the workspace's time
+/// without such a report, so a tab left open does not keep it alive by its own background reads.
+#[utoipa::path(
+    post,
+    path = "/api/session/activity",
+    operation_id = "recordSessionActivity",
+    responses(
+        (status = 200, description = "The session was extended; when it ends now", body = SessionLifetime),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 500, description = "The session could not be extended", body = ApiError)
+    )
+)]
+pub async fn record_activity(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<SessionLifetime>, AppError> {
+    let (mut tx, _member) = super::guard(&state, &headers).await?;
+    // Only the browser's own session reports activity, never a token acting for a member.
+    let digest = state
+        .access
+        .session_digest(&headers)
+        .ok_or_else(unauthorized)?;
+    let (expires_at, sign_in_again_at) = sqlx::query_as::<_, (DateTime<Utc>, DateTime<Utc>)>(
+        "UPDATE sessions SET last_active_at = statement_timestamp(),
+             expires_at = session_expiry(workspace_id, started_at, statement_timestamp())
+         WHERE digest = $1 AND expires_at > statement_timestamp()
+         RETURNING expires_at,
+             started_at + make_interval(mins => session_max_minutes(workspace_id))",
+    )
+    .bind(digest.as_slice())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(unauthorized)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(SessionLifetime {
+        expires_at,
+        sign_in_again_at,
+    }))
 }
 
 pub async fn end_browser_sessions(

@@ -11,8 +11,10 @@ use crate::{AppError, ErrorCode, errors, oidc_store};
 pub const DEMO_WORKSPACE: &str = "demo";
 /// The workspace the approval example seeds.
 pub const WORKSPACE: &str = "approval-example";
-/// Matches the default expiry of the sessions table.
-pub const SESSION_MAX_AGE_SECONDS: u32 = 8 * 60 * 60;
+/// How long the browser keeps the session cookie: the longest session a workspace may choose
+/// (`workspace_session_settings.max_minutes`). The server ends the session itself, by the
+/// workspace's limits (`session_expiry` in the database), usually long before the cookie goes.
+pub const SESSION_MAX_AGE_SECONDS: u32 = 30 * 24 * 60 * 60;
 
 #[derive(Clone)]
 pub struct AccessPolicy {
@@ -193,6 +195,31 @@ impl AccessPolicy {
             HeaderValue::from_str(&cookie).expect("Internal session cookie is valid ASCII");
         value.set_sensitive(true);
         [(header::SET_COOKIE, value)]
+    }
+
+    fn sign_in_step_cookie_name(&self) -> &'static str {
+        if self.secure {
+            "__Host-oc_sign_in_step"
+        } else {
+            "oc_loopback_sign_in_step"
+        }
+    }
+
+    /// The cookie of a sign-in that has given a password and still owes its second step. It is
+    /// never a session: it only names the pending step, for a few minutes.
+    pub fn sign_in_step_cookie(&self, value: &str, max_age: u32) -> HeaderValue {
+        let secure = if self.secure { "; Secure" } else { "" };
+        let mut cookie = HeaderValue::from_str(&format!(
+            "{}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}",
+            self.sign_in_step_cookie_name(),
+        ))
+        .expect("Internal sign-in step cookie is valid ASCII");
+        cookie.set_sensitive(true);
+        cookie
+    }
+
+    pub fn sign_in_step_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
+        digest_token(unique_cookie(headers, self.sign_in_step_cookie_name())?)
     }
 
     pub fn normal_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {

@@ -1720,6 +1720,11 @@ fn evaluate_security_alerts_triage(
         .collect();
     prioritized.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
 
+    let failed = prioritized
+        .iter()
+        .take_while(|(priority, _)| *priority == 0)
+        .map(|(_, alert)| alert.id.as_str())
+        .collect::<Vec<_>>();
     let item_facts: Vec<Observation> = prioritized
         .into_iter()
         .map(|(_, alert)| {
@@ -1761,7 +1766,7 @@ fn evaluate_security_alerts_triage(
     };
     let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
 
-    fit_observations(
+    let check = fit_observations(
         &config.workspace,
         |facts| {
             CheckResult::new(
@@ -1788,7 +1793,12 @@ fn evaluate_security_alerts_triage(
             plural: "security alerts",
         },
         finished_at,
-    )
+    );
+    if unclassified_alerts == 0 && corrupt_timestamp_alerts == 0 {
+        super::rules::name_failures(check, config, "alert", failed)
+    } else {
+        check
+    }
 }
 
 // ===========================================================================
@@ -2355,7 +2365,7 @@ fn evaluate_secure_score_controls(
     };
     let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
 
-    fit_observations(
+    let check = fit_observations(
         &config.workspace,
         |facts| {
             CheckResult::new(
@@ -2382,7 +2392,20 @@ fn evaluate_secure_score_controls(
             plural: "Secure Score controls",
         },
         finished_at,
-    )
+    );
+    if required_controls
+        .as_ref()
+        .is_some_and(|required| required.len() == inputs.passed.len() + inputs.failed.len())
+    {
+        super::rules::name_failures(
+            check,
+            config,
+            "secure-score-control",
+            inputs.failed.iter().map(String::as_str),
+        )
+    } else {
+        check
+    }
 }
 
 // ===========================================================================

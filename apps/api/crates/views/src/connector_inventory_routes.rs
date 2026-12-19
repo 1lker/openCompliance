@@ -19,7 +19,7 @@ use crate::{
     auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{Provider, health},
     connector_inventory::{
-        self, Bootstrap, Connector, SecretProblem, SecretReference, describe, lock_provider,
+        self, Bootstrap, Connector, SecretReference, describe, lock_provider,
         secret_reference::{self, ReferenceError},
         store,
     },
@@ -34,7 +34,9 @@ use crate::{
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
     vercel,
 };
-use crate::{confluence, notion, sentry, zendesk};
+use crate::{
+    anthropic, clerk, confluence, kubernetes, notion, oci, openai, posthog, sentry, zendesk,
+};
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "connector_inventory::routes";
@@ -587,9 +589,87 @@ async fn bootstraps(
             has_connection: true,
         });
     }
+    if let Some(config) = oci::routes::configured_for(&platforms.oci, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Oci,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
+    if let Some(config) = anthropic::routes::configured_for(&platforms.anthropic, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Anthropic,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
+    if let Some(config) = openai::routes::configured_for(&platforms.openai, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Openai,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
+    if let Some(config) = clerk::routes::configured_for(&platforms.clerk, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Clerk,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
+    if let Some(config) = kubernetes::routes::configured_for(&platforms.kubernetes, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Kubernetes,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
     if let Some(config) = sentry::routes::configured_for(&platforms.sentry, workspace) {
         items.push(Bootstrap {
             provider: Provider::Sentry,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
+    if let Some(config) = posthog::routes::configured_for(&platforms.posthog, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Posthog,
             resources: vec![config.target().to_owned()],
             selected_by_id: false,
             secret: SecretReference::file(config.token_file()),
@@ -1144,7 +1224,13 @@ fn provider(value: &str) -> Result<Provider, AppError> {
         "auth0" => Ok(Provider::Auth0),
         "tailscale" => Ok(Provider::Tailscale),
         "sentinelone" => Ok(Provider::Sentinelone),
+        "oci" => Ok(Provider::Oci),
+        "anthropic" => Ok(Provider::Anthropic),
+        "openai" => Ok(Provider::Openai),
+        "clerk" => Ok(Provider::Clerk),
+        "kubernetes" => Ok(Provider::Kubernetes),
         "sentry" => Ok(Provider::Sentry),
+        "posthog" => Ok(Provider::Posthog),
         "notion" => Ok(Provider::Notion),
         "confluence" => Ok(Provider::Confluence),
         "zendesk" => Ok(Provider::Zendesk),
@@ -1354,105 +1440,6 @@ pub async fn server_setup(
     }))
 }
 
-#[utoipa::path(
-    post,
-    path = "/api/connectors/inventory/{provider}/validate",
-    operation_id = "validateConnector",
-    tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk")),
-    responses(
-        (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected", body = Validation),
-        (status = 401, description = "A current session is required", body = ApiError),
-        (status = 403, description = "Operator access or request origin was refused", body = ApiError),
-        (status = 404, description = "No such connector in this workspace", body = ApiError),
-        (status = 409, description = "The connector is disconnected or cannot be validated here", body = ApiError),
-        (status = 422, description = "The current secret reference cannot be read", body = ApiError)
-    )
-)]
-#[allow(clippy::too_many_arguments)]
-pub async fn validate(
-    State(state): State<AppState>,
-    google: GoogleConfig,
-    azure: AzureConfig,
-    aws: AwsConfig,
-    entra: EntraConfig,
-    okta: OktaConfig,
-    rippling: RipplingConfig,
-    jumpcloud: JumpcloudConfig,
-    platforms: PlatformConfigs,
-    Path(provider_name): Path<String>,
-    headers: HeaderMap,
-) -> Result<Json<Validation>, AppError> {
-    state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
-    let provider = provider(&provider_name)?;
-    // A restored key file is read again before the connector is described and checked.
-    if provider == Provider::Github
-        && let Some(connection) = github_connection(&state, &member.workspace_id)
-    {
-        github::reload_unreadable_key(&mut tx, connection)
-            .await
-            .map_err(errors::database_unavailable)?;
-    }
-    let bootstrap = bootstrap_for(
-        &mut tx,
-        &state,
-        &google,
-        &azure,
-        &aws,
-        &entra,
-        &okta,
-        &rippling,
-        &jumpcloud,
-        &platforms,
-        &member.workspace_id,
-        provider,
-    )
-    .await?;
-    let connection = changeable(&state, &bootstrap, &member.workspace_id)?;
-    let row = store::read(&mut tx, &member.workspace_id, bootstrap.provider)
-        .await
-        .map_err(errors::database_unavailable)?;
-    if row
-        .as_ref()
-        .is_some_and(|row| row.disconnected_at.is_some())
-    {
-        return Err(disconnected());
-    }
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    let (resources, _) = bootstrap.effective(row.as_ref());
-    let reference = row.and_then(|row| row.secret_reference);
-    let credentials = github::read_key(connection, reference.as_deref())
-        .await
-        .credentials
-        .map_err(|problem| {
-            unreadable(match problem {
-                SecretProblem::Refused => ReferenceError::Refused,
-                SecretProblem::Unreadable | SecretProblem::InvalidKey => ReferenceError::Unreadable,
-            })
-        })?;
-    let read = github::validate(connection, &credentials, &resources).await;
-
-    let mut tx = same_operator(&state, &headers, &member).await?;
-    health::record(
-        &mut tx,
-        &member.workspace_id,
-        bootstrap.provider,
-        read.health,
-    )
-    .await
-    .map_err(errors::database_unavailable)?;
-    let connector = describe(&mut tx, &member.workspace_id, &bootstrap)
-        .await
-        .map_err(errors::database_unavailable)?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(Validation {
-        access: member,
-        connector,
-        resources: read.checks,
-    }))
-}
-
 fn unreadable(error: ReferenceError) -> AppError {
     match error {
         ReferenceError::Refused => errors::invalid_code(ErrorCode::SecretReferenceRefused),
@@ -1465,7 +1452,7 @@ fn unreadable(error: ReferenceError) -> AppError {
     path = "/api/connectors/inventory/{provider}/scope",
     operation_id = "changeConnectorScope",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, kubernetes, sentry, posthog, notion, confluence or zendesk")),
     request_body = ScopeRequest,
     responses(
         (status = 200, description = "The connector with its new resource selection", body = Change),
@@ -1565,7 +1552,7 @@ pub async fn change_scope(
     path = "/api/connectors/inventory/{provider}/secret-reference",
     operation_id = "rotateConnectorSecretReference",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, kubernetes, sentry, posthog, notion, confluence or zendesk")),
     request_body = SecretReferenceRequest,
     responses(
         (status = 200, description = "The new reference passed a dry read and serves the next run; the replaced one is kept until then", body = Validation),
@@ -1896,7 +1883,13 @@ async fn set_connected(
                     | Provider::Sentinelone
                     | Provider::Tailscale
                     | Provider::Auth0
+                    | Provider::Oci
+                    | Provider::Anthropic
+                    | Provider::Openai
+                    | Provider::Clerk
+                    | Provider::Kubernetes
                     | Provider::Sentry
+                    | Provider::Posthog
                     | Provider::Notion
                     | Provider::Confluence
                     | Provider::Zendesk
@@ -2029,7 +2022,7 @@ async fn entra_next_run(
     path = "/api/connectors/inventory/{provider}/disconnect",
     operation_id = "disconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, kubernetes, sentry, posthog, notion, confluence or zendesk")),
     responses(
         (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Heroku, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential is deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -2073,7 +2066,7 @@ pub async fn disconnect(
     path = "/api/connectors/inventory/{provider}/reconnect",
     operation_id = "reconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, kubernetes, sentry, posthog, notion, confluence or zendesk")),
     responses(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),

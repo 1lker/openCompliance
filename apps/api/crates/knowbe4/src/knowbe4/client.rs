@@ -716,6 +716,46 @@ impl fmt::Debug for KnowBe4 {
     }
 }
 
+impl super::Config {
+    /// Best-effort account metadata only. Provider responses and credentials stay local.
+    pub async fn verified_account(&self) -> Option<String> {
+        self.account_for(self.active_credential().await?).await
+    }
+
+    pub(super) async fn active_credential(&self) -> Option<ApiKey> {
+        open_compliance_connectors::saved_settings::credential(
+            open_compliance_connectors::connector_contract::Provider::Knowbe4,
+            super::API_KEY_FILE,
+            &self.api_key_file,
+            ApiKey::new,
+        )
+        .await
+    }
+
+    pub async fn accepts_replacement(
+        &self,
+        candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        expected: &str,
+    ) -> bool {
+        let Some(value) = candidate.get(super::API_KEY_FILE).and_then(ApiKey::new) else {
+            return false;
+        };
+        self.account_for(value).await.as_deref() == Some(expected)
+    }
+
+    async fn account_for(&self, key: ApiKey) -> Option<String> {
+        let until = super::deadline();
+        let url = self.knowbe4.endpoint_url(ACCOUNT_PATH, &[]);
+        let (bytes, _) = self.knowbe4.fetch_json(url, &key, until).await.ok()?;
+        let account: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        // Some plans return only a display name and domains, neither identifies an account.
+        let id = account.get("account_id").or_else(|| account.get("id"))?;
+        id.as_str()
+            .map(str::to_owned)
+            .or_else(|| id.as_u64().filter(|n| *n > 0).map(|n| n.to_string()))
+    }
+}
+
 impl KnowBe4 {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
         let client = Client::builder()

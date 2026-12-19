@@ -26,7 +26,8 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, CoverageReason, CoverageState, Outcome, health::HealthState, portable,
+        CheckResult, CoverageReason, CoverageState, FailingResource, Outcome, health::HealthState,
+        portable,
     },
     hr_roster::Recorded,
     test_settings::{Settings, Value as SettingValue},
@@ -117,6 +118,58 @@ async fn pro_passing_workspace_passes_all_ten_rules_replays_offline_and_leaks_no
             "legacy env var secret value leaked"
         );
     }
+
+    let mut inputs = collected.receipt.inputs;
+    let owner = inputs
+        .members
+        .iter_mut()
+        .find(|m| m.id == "mem-ben")
+        .unwrap();
+    owner.email = Some("cleo@northwind.example".to_owned());
+    for site in &mut inputs.sites {
+        site.force_ssl = Some(false);
+    }
+    inputs
+        .site_certificates
+        .insert(SITE_APP_ID.to_owned(), rules::CertificateRead::Missing);
+    inputs.site_databases.insert(
+        SITE_APP_ID.to_owned(),
+        rules::DatabaseRead::Provisioned { snapshots: vec![] },
+    );
+    let results = rules::results(WORKSPACE, &inputs, collected.started_at);
+    verify_all_portable(&results);
+    let map = by_rule(&results);
+    for rule in [rules::OWNER_ROSTER_APPROVED, rules::LEAVERS_REMOVED] {
+        assert_eq!(
+            map[rule.id].failing_resources(),
+            &[FailingResource::new("member/mem-ben", "mem-ben")]
+        );
+    }
+    let app = FailingResource::new(format!("site/{SITE_APP_ID}"), SITE_APP_ID);
+    for rule in [
+        rules::SITE_TLS_CERTIFICATE_VALID,
+        rules::DATABASE_BACKUPS_CURRENT,
+    ] {
+        assert_eq!(map[rule.id].failing_resources(), std::slice::from_ref(&app));
+    }
+    let https = rules::SITE_HTTPS_ENFORCED.id;
+    assert_eq!(
+        map[https].failing_resources(),
+        &[
+            app,
+            FailingResource::new("site/site-docs-02", "site-docs-02")
+        ]
+    );
+
+    // A known failure still fails when another site is undecided or cannot be named.
+    for (id, force_ssl) in [("unknown", None), ("bad/id", Some(false))] {
+        inputs.sites[0].id = id.to_owned();
+        inputs.sites[0].force_ssl = force_ssl;
+        let results = rules::results(WORKSPACE, &inputs, collected.started_at);
+        let check = by_rule(&results)[https];
+        assert_eq!(check.outcome(), Outcome::Failed);
+        assert!(check.failing_resources().is_empty());
+    }
 }
 
 #[tokio::test]
@@ -167,6 +220,37 @@ async fn env_secret_marking_isolation_and_scanning_catch_violations_without_leak
     assert_eq!(
         map[SECRETS_SCANNING_NOT_DISABLED.id].outcome(),
         Outcome::Failed
+    );
+
+    let site = FailingResource::new(format!("site/{SITE_APP_ID}"), SITE_APP_ID);
+    for rule in [
+        ENV_SENSITIVE_VARS_MARKED_SECRET,
+        SECRETS_SCANNING_NOT_DISABLED,
+    ] {
+        assert_eq!(
+            map[rule.id].failing_resources(),
+            std::slice::from_ref(&site)
+        );
+    }
+    // A team-wide finding prevents accepting the site alone.
+    assert!(
+        map[ENV_PRODUCTION_SECRETS_ISOLATED.id]
+            .failing_resources()
+            .is_empty()
+    );
+    let mut inputs = collected.receipt.inputs.clone();
+    inputs.team_env.clear();
+    let site_only = rules::results(WORKSPACE, &inputs, collected.started_at);
+    assert_eq!(
+        by_rule(&site_only)[ENV_PRODUCTION_SECRETS_ISOLATED.id].failing_resources(),
+        &[site]
+    );
+    inputs.sites_error = Some(rules::SourceError::PaginationGap);
+    let partial = rules::results(WORKSPACE, &inputs, collected.started_at);
+    assert!(
+        partial
+            .iter()
+            .all(|result| result.failing_resources().is_empty())
     );
 
     // Canary values must NEVER appear anywhere in receipt or results.

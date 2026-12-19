@@ -34,6 +34,7 @@ export type EvidenceRoute = EvidenceFilters & {
 };
 
 const CURSOR_TIME = "afterCheckedAt";
+const CURSOR_RESULT = "afterResult";
 const CURSOR_ID = "afterId";
 const FOLLOW_UP_PARAM = "followUp";
 const SEARCH_PARAM = "q";
@@ -48,8 +49,10 @@ export function parseEvidenceRoute(search: string): EvidenceRoute {
   const params = new URLSearchParams(search);
   const checkedAt = params.get(CURSOR_TIME);
   const id = params.get(CURSOR_ID);
-  const cursor = isTimestamp(checkedAt) && id !== null && id !== ""
-    ? { checkedAt, id }
+  // Chronological bookmarks have no status. Restart those at the first band.
+  const status = params.get(CURSOR_RESULT);
+  const cursor = isCheckStatus(status) && isTimestamp(checkedAt) && id !== null && id !== ""
+    ? { checkedAt, id, status }
     : null;
   const rawFollowUp = params.get(FOLLOW_UP_PARAM);
   const followUpId = rawFollowUp !== null && FOLLOW_UP_ID.test(rawFollowUp) ? rawFollowUp : null;
@@ -84,6 +87,7 @@ export function pageKey(
     route.repository,
     route.latest,
     route.cursor?.checkedAt ?? null,
+    route.cursor?.status ?? null,
     route.cursor?.id ?? null,
   ]);
 }
@@ -93,6 +97,7 @@ export function withoutPageCursor(search: string): string {
   const params = new URLSearchParams(search);
   params.delete(CURSOR_TIME);
   params.delete(CURSOR_ID);
+  params.delete(CURSOR_RESULT);
   return `?${params}`;
 }
 
@@ -111,6 +116,7 @@ export function evidencePageSearch(
   if (cursor) {
     params.set(CURSOR_TIME, cursor.checkedAt);
     params.set(CURSOR_ID, cursor.id);
+    if (cursor.status) params.set(CURSOR_RESULT, cursor.status);
   }
   return `?${params}`;
 }

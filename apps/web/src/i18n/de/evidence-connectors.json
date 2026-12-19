@@ -514,7 +514,6 @@
     "requestFallback": "Eine Anfrage",
     "skippedPrompt": "{{prompt}}: {{reason}}",
     "bytes": "{{amount}} B",
-    "rowMeta": "{{subject}}, {{source}}",
     "rowTitle": "{{title}} {{subject}} {{source}}",
     "fileVersion": "· Version",
     "revisionNumber": "Version {{revision}}",
@@ -590,7 +589,6 @@
     "apiClientSecret": "API-Clientgeheimnis",
     "administratorAPIKey": "API-Schlüssel des Administrators",
     "reportingAPIKey": "API-Schlüssel für Berichte",
-    "oauthClientSecretOptionalOAuthAccessToken": "OAuth-Clientgeheimnis (optional), OAuth-Zugriffstoken (optional)",
     "serviceAccountSecret": "Dienstkontogeheimnis",
     "personalAccessToken": "Persönliches Zugriffstoken",
     "readOnlyAPIKeyOptionalOAuthClient": "API-Schlüssel mit reinem Lesezugriff (optional), OAuth-Clientgeheimnis (optional)",
@@ -809,6 +807,11 @@
     "thisServerDoesNotConnectRealAccounts": "Dieser Server stellt keine Verbindung zu echten Konten her.",
     "aValueIsEmptyTooLongOr": "Ein Wert ist leer, zu lang oder mehrzeilig.",
     "setOnTheServerSoItIs": "Auf dem Server festgelegt. Änderungen sind nur dort möglich.",
+    "savedValueRemovedWhenYouSave": "Wird beim Speichern entfernt.",
+    "removeTheSavedValue": "Gespeicherten Wert entfernen",
+    "keepTheSavedValue": "Gespeicherten Wert behalten",
+    "removeTheSavedValueOf": "Gespeicherten Wert von {{name}} entfernen",
+    "keepTheSavedValueOf": "Gespeicherten Wert von {{name}} behalten",
     "savedLeaveEmptyToKeepItOr": "Gespeichert. Lassen Sie das Feld leer, um den Wert beizubehalten, oder geben Sie einen neuen ein.",
     "settingsSavedTheServerIsConnectingIt": "Einstellungen für {{name}} gespeichert. Der Server stellt die Verbindung her.",
     "settingsCouldNotBeSaved": "Einstellungen für {{name}} konnten nicht gespeichert werden.",
@@ -824,6 +827,7 @@
     "secretChanged": "Das Verschlüsselungsgeheimnis des Servers hat sich seit dem Speichern geändert. Geben Sie den Schlüssel erneut ein.",
     "keysAreEncryptedOnTheServerAnd": "Schlüssel werden auf dem Server verschlüsselt und danach nicht mehr angezeigt.",
     "enterThe": "Füllen Sie das Feld „{{name}}“ aus.",
+    "fillInOneOf": "Eines davon wird benötigt: {{names}}.",
     "turnOff": "Deaktivieren",
     "enterEachRepositoryAsOwnerNameOne": "Geben Sie pro Zeile ein Repository im Format owner/name an.",
     "enterAFileNameOrPathInside": "Geben Sie einen Dateinamen oder Pfad innerhalb des Verzeichnisses für Konnektorgeheimnisse ein.",
@@ -845,9 +849,6 @@
     "disconnectJumpCloud": "{{base}} Sie können die Verbindung später wiederherstellen. Open Compliance löscht außerdem den verschlüsselt gespeicherten JumpCloud-API-Schlüssel, die gespeicherte Verbindung und den Zeitplan. Verbinden Sie JumpCloud danach erneut auf der JumpCloud-Seite.",
     "disconnectAndDelete": "{{base}} Gespeicherte Anmeldedaten werden gelöscht. Stellen Sie die Verbindung auf der Seite „{{name}}“ wieder her, um erneut Daten zu erfassen.",
     "disconnectLater": "{{base}} Sie können die Verbindung später wiederherstellen.",
-    "validation": "Validierung von {{name}}",
-    "installationChecked": "Noch kein Repository ausgewählt. Daher wurde die Installation der App geprüft. Die Tabelle zeigt die Antwort.",
-    "needs": "Erforderliche Berechtigungen: {{permissions}}",
     "couldNotBeTurnedOff": "{{name}} konnte nicht deaktiviert werden.",
     "jumpCloudReconnected": "JumpCloud wieder verbunden. Verbinden Sie JumpCloud auf der JumpCloud-Seite erneut, um den API-Schlüssel verschlüsselt zu speichern und die Läufe fortzusetzen.",
     "isConnectedAgain": "{{name}} ist wieder verbunden.",
@@ -864,7 +865,6 @@
     "searchConnectors": "Konnektoren suchen",
     "status": "Status",
     "category": "Kategorie",
-    "validate": "{{name}} validieren",
     "backToList": "Zurück zur Liste",
     "addConnector": "Konnektor hinzufügen",
     "clearSearch": "Suche löschen",
@@ -897,7 +897,6 @@
     "notScheduled": "Nicht geplant",
     "lastAttempt": "Letzter Versuch",
     "reconnect": "Erneut verbinden",
-    "validateDetail": "Validieren",
     "connectDetail": "Verbinden",
     "lastRunDate": "Letzter Lauf am {{date}}",
     "tests": "Tests: {{status}}",
@@ -1469,15 +1468,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth-Client-ID",
-        "hint": "Aus Settings > API > OAuth Applications in Linear, mit einem Client-Secret; oder unten ein Token"
+        "hint": "Nur für eine Linear-OAuth-App, mit ihrem Client-Secret; leer lassen, wenn Sie einen API-Schlüssel verwenden"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth-Clientgeheimnis",
         "hint": "Einer Linear-OAuth-App mit aktivierten Client credentials und nur dem Bereich read"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "OAuth-Zugriffstoken",
-        "hint": "Mit dem Berechtigungsumfang read"
+        "label": "API-Schlüssel",
+        "hint": "Aus Settings > Account > Security & Access in Linear, nur mit Read erstellt; oder ein OAuth-Zugriffstoken mit dem Scope read"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Mandanten-ID",
@@ -3999,6 +3998,8 @@
       "rosterAccounts": "Konten in der Liste",
       "savesARosterDecisionKeepsItAndRecords": "Speichert die Entscheidung zur Liste dauerhaft und erfasst sie im Aktivitätsprotokoll.",
       "scheduleDisabled": "Zeitplan deaktiviert.",
+      "runStarted": "Lauf gestartet. Die Ergebnisse erscheinen hier in etwa einer Minute.",
+      "couldNotStartTheRunTryAgain": "Der Lauf konnte nicht gestartet werden. Versuchen Sie es erneut.",
       "scheduleSaved2": "Zeitplan gespeichert.",
       "scheduledCollection": "Geplante Erfassung",
       "scheduledCollectionIsNotSetUpOnThis": "Auf diesem Server ist keine geplante Erfassung eingerichtet. Die Genehmigung gilt daher nur für diese Erfassung. Open Compliance speichert kein Token.",
@@ -4040,7 +4041,8 @@
       "unexpected": "Unerwartet",
       "value2StepVerification": "Bestätigung in zwei Schritten",
       "value2StepVerificationEnforced": "Bestätigung in zwei Schritten erzwungen",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "War bereits Administrator, als diese Installation die Rollen zum ersten Mal auslas, steht aber nicht in der Liste."
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "War bereits Administrator, als diese Installation die Rollen zum ersten Mal auslas, steht aber nicht in der Liste.",
+      "signInAndRun": "Bei Google anmelden und ausführen"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Ein Heroku-Lauf ist bereits aktiv.",
@@ -4875,6 +4877,7 @@
       "nothingWasReadFromLinearSOAuthToken": "Vom OAuth-Token-Endpunkt oder GraphQL-Endpunkt von Linear wurden keine Daten gelesen. Prüfen Sie die Netzwerkverbindung und starten Sie den Lauf erneut.",
       "nothingWasReadFromLinearTheTokenMay": "Aus Linear wurden keine Daten gelesen. Das Token ist möglicherweise abgelaufen, wurde widerrufen oder gehört zu einem anderen Arbeitsbereich in Linear. Bitten Sie den Serveradministrator, es zu aktualisieren, und starten Sie den Lauf erneut.",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "Vom GraphQL-Endpunkt von Linear wurden keine Daten gelesen. Prüfen Sie die Netzwerkverbindung und starten Sie den Lauf erneut.",
+      "apiKeyOrOAuthAccessToken": "API-Schlüssel oder OAuth-Zugriffstoken",
       "oauth20ClientCredentials": "OAuth 2.0-Client-Anmeldedaten",
       "planSupport": "Unterstützte Tarife",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "GraphQL-Lesezugriff auf die Identität des Arbeitsbereichs, zugängliche Teams, aktive und archivierte Vorgänge in konfigurierten Teams, Workflow-Statuswechsel und angehängte Pull Requests.",

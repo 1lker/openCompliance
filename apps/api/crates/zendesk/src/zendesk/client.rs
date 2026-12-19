@@ -1,7 +1,7 @@
 //! Read-only calls to one Zendesk account: `GET /api/v2/users` for admins and agents, page by
 //! page.
 //!
-//! Strictly HTTP `GET` with redirects disabled (`Policy::none()`) so the `Authorization` header
+//! Only the OAuth exchange uses POST. Redirects are disabled (`Policy::none()`) so the `Authorization` header
 //! never leaks cross-origin. The next page is asked for by the cursor Zendesk returns in `meta`;
 //! the address in `links.next` is never followed.
 
@@ -21,7 +21,7 @@ use super::rules::{Member, SourceError};
 /// Users read per page; Zendesk's largest cursor page.
 pub const PAGE_SIZE: usize = 100;
 
-/// The `Authorization` value of one run: Basic authentication of `{email}/token:{api token}`.
+/// The `Authorization` value of one run: Basic or OAuth Bearer.
 /// Held in memory only; never prints and is wiped on drop.
 pub struct Credential(String);
 
@@ -157,6 +157,59 @@ impl Zendesk {
             origin,
             backoff_unit: BACKOFF_UNIT,
         })
+    }
+
+    /// Exchange a confidential client's secret once per run, under the listing deadline.
+    pub async fn client_credentials(
+        &self,
+        id: &str,
+        secret: &str,
+        deadline: Instant,
+    ) -> Result<Credential, SourceError> {
+        use open_compliance_core::{
+            connector_response_limit::read_response_body, secret_wipe::WipedBytes,
+        };
+        #[derive(Deserialize)]
+        struct Grant<'a> {
+            access_token: &'a str,
+            token_type: &'a str,
+            scope: &'a str,
+        }
+        let mut url = self.origin.clone();
+        url.set_path("/oauth/tokens");
+        let request = self.client.post(url).form(&[
+            ("grant_type", "client_credentials"),
+            ("client_id", id),
+            ("client_secret", secret),
+            ("scope", "users:read"),
+        ]);
+        let response = tokio::time::timeout_at(deadline, request.send())
+            .await
+            .map_err(|_| SourceError::Unavailable)?
+            .map_err(|_| SourceError::Unavailable)?;
+        match response.status() {
+            StatusCode::OK => (),
+            StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+                return Err(SourceError::Authentication);
+            }
+            StatusCode::TOO_MANY_REQUESTS => return Err(SourceError::RateLimited),
+            _ => return Err(SourceError::Unavailable),
+        }
+        let body = WipedBytes::new(
+            read_response_body(response, Some(deadline), Some(65536))
+                .await
+                .map_err(|_| SourceError::Unavailable)?,
+        );
+        let grant: Grant<'_> =
+            serde_json::from_slice(body.as_slice()).map_err(|_| SourceError::Unavailable)?;
+        if !grant.token_type.eq_ignore_ascii_case("bearer")
+            || grant.scope != "users:read"
+            || grant.access_token.is_empty()
+            || !grant.access_token.bytes().all(|b| b.is_ascii_graphic())
+        {
+            return Err(SourceError::Authentication);
+        }
+        Ok(Credential(format!("Bearer {}", grant.access_token)))
     }
 
     fn page_url(&self, cursor: Option<&str>) -> Url {

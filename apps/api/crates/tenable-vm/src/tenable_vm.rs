@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 use utoipa::ToSchema;
 
-use self::client::{ApiKeys, TenableVmClient};
+use self::client::TenableVmClient;
 #[cfg(test)]
 pub(crate) use self::model::is_official_origin;
 pub use self::model::{
@@ -49,7 +49,6 @@ use crate::{
         CoverageReason,
         health::{HealthChange, HealthState},
     },
-    secret_file,
     test_settings::Settings,
 };
 
@@ -317,7 +316,7 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
 }
 
 /// Reads Tenable VM REST API for one run with no database transaction held:
-/// loads both API key files fresh via `secret_file::read`, collects `/scans`, `/assets/v2/export`,
+/// loads both API key files fresh from the active settings or external files, collects `/scans`, `/assets/v2/export`,
 /// and `/vulns/export` with independent per-endpoint error capture (short-circuiting remaining
 /// calls only on HTTP 401 or unreadable credentials), and classifies failure and health.
 pub async fn observe(
@@ -340,13 +339,7 @@ pub async fn observe(
         findings: Vec::new(),
     };
 
-    let keys = match (
-        secret_file::read(&config.access_key_file).await,
-        secret_file::read(&config.secret_key_file).await,
-    ) {
-        (Ok(access), Ok(secret)) => ApiKeys::new(access.as_str(), secret.as_str()),
-        _ => None,
-    };
+    let keys = config.active_credential().await;
 
     let failure = match keys {
         None => {

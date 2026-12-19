@@ -226,6 +226,31 @@ impl Session {
     /// Loads the source credentials, assumes the configured role (again for every run) and
     /// confirms the account before anything is read.
     pub async fn open(config: &Config) -> Result<Self, SessionError> {
+        if let Some(key) = &config.access_key {
+            let active = open_compliance_connectors::saved_settings::credential_pair(
+                crate::connector_contract::Provider::Aws,
+                "OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE",
+                "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID",
+                &key.file,
+                &key.id,
+                |id, value| {
+                    Some(super::AccessKey {
+                        id: id.to_owned(),
+                        secret: super::parse_secret(value)?,
+                        file: key.file.clone(),
+                    })
+                },
+            )
+            .await
+            .ok_or(SessionError::Identity(CallError::Denied))?;
+            let mut current = config.clone();
+            current.access_key = Some(active);
+            return Self::open_configured(&current).await;
+        }
+        Self::open_configured(config).await
+    }
+
+    pub(super) async fn open_configured(config: &Config) -> Result<Self, SessionError> {
         let mut loader = aws_config::defaults(BehaviorVersion::latest())
             .http_client(
                 Builder::new()

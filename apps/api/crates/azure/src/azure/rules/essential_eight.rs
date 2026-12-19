@@ -3164,8 +3164,8 @@ struct DefenderVmCoverage {
     healthy_va_vms: HashSet<String>,
     healthy_va_subscription: bool,
     disabled_vm_extensions: Vec<(String, String)>,
-    disabled_extensions: Vec<(String, String)>,
-    unhealthy_assessments: Vec<(String, String)>,
+    disabled_extensions: Vec<(String, String, Option<String>)>,
+    unhealthy_assessments: Vec<(String, String, String)>,
     any_paid_defender_plan: bool,
     vm_plan_capable: bool,
     vm_agentless_explicitly_enabled: bool,
@@ -3209,7 +3209,8 @@ impl DefenderVmCoverage {
                     "assessment-{}",
                     arm_path_key(assessment["id"].as_str(), &resource_name(assessment), a_idx)
                 );
-                cov.unhealthy_assessments.push((key, display.to_owned()));
+                cov.unhealthy_assessments
+                    .push((key, display.to_owned(), target_id.clone()));
                 if is_vm_target {
                     cov.unhealthy_va_vms.insert(target_id);
                 } else if looks_like_vm_assessment {
@@ -3265,16 +3266,22 @@ impl DefenderVmCoverage {
                             if seen_disabled.insert((normalize(plan_name), normalize(ext_name))) {
                                 cov.disabled_vm_extensions
                                     .push((plan_name.to_owned(), ext_name.to_owned()));
-                                cov.disabled_extensions
-                                    .push((plan_name.to_owned(), ext_name.to_owned()));
+                                cov.disabled_extensions.push((
+                                    plan_name.to_owned(),
+                                    ext_name.to_owned(),
+                                    pricing["id"].as_str().map(str::to_owned),
+                                ));
                             }
                         } else if (is_containers_plan && (is_container_ext || is_vm_ext))
                             || (is_cspm_plan && is_container_ext)
                         {
                             plan_container_ext_disabled = true;
                             if seen_disabled.insert((normalize(plan_name), normalize(ext_name))) {
-                                cov.disabled_extensions
-                                    .push((plan_name.to_owned(), ext_name.to_owned()));
+                                cov.disabled_extensions.push((
+                                    plan_name.to_owned(),
+                                    ext_name.to_owned(),
+                                    pricing["id"].as_str().map(str::to_owned),
+                                ));
                             }
                         }
                     } else if enabled.eq_ignore_ascii_case("True") {
@@ -3528,7 +3535,7 @@ fn defender_vulnerability_sla(snapshot: &Snapshot, as_of: DateTime<Utc>) -> Eval
         };
         let age = as_of.signed_duration_since(ts);
         if age > sla {
-            eval.fail();
+            eval.fail_id(Some(&resource_id));
             let _ = checked_inc(&mut overdue_findings);
             let qualifier = if is_exploited && !severity.eq_ignore_ascii_case("Critical") {
                 format!("{severity}, exploited")
@@ -3600,7 +3607,7 @@ fn defender_vulnerability_sla(snapshot: &Snapshot, as_of: DateTime<Utc>) -> Eval
         };
         let age = as_of.signed_duration_since(published);
         if age > sla {
-            eval.fail();
+            eval.fail_id(Some(&vm_id));
             let _ = checked_inc(&mut overdue_findings);
             let exploit_note = if critical {
                 ""
@@ -4220,7 +4227,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, settings: &Settings) -> Evalu
                                         } else {
                                             privileged_principals.insert(member_id_norm.clone());
                                             if !approved_set.contains(&member_id_norm) {
-                                                eval.fail();
+                                                eval.fail_resource(assignment);
                                                 failing_rows.push((
                                                     member_key,
                                                     "Unapproved backup access".to_owned(),
@@ -4250,7 +4257,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, settings: &Settings) -> Evalu
                             privileged_principals.insert(principal_id.clone());
                         }
                         if !approved_set.contains(&principal_id) {
-                            eval.fail();
+                            eval.fail_resource(assignment);
                             failing_rows.push((
                                 obs_key,
                                 "Unapproved backup access".to_owned(),
@@ -4490,7 +4497,7 @@ fn machine_config_windows_hardening(snapshot: &Snapshot, settings: &Settings) ->
                         ),
                     );
                 } else {
-                    eval.fail();
+                    eval.fail_resource(vm);
                     eval.trimmable_fact(
                         obs_key,
                         "Missing Machine Configuration",
@@ -4511,7 +4518,7 @@ fn machine_config_windows_hardening(snapshot: &Snapshot, settings: &Settings) ->
                 .iter()
                 .any(|status| status.eq_ignore_ascii_case("NonCompliant"))
             {
-                eval.fail();
+                eval.fail_resource(vm);
                 eval.trimmable_fact(
                     obs_key,
                     "Machine Configuration",
@@ -4563,8 +4570,8 @@ fn defender_vulnerability_scanning_coverage(
     eval.gap(&snapshot.application_gateways, "application gateways");
 
     let vm_coverage = DefenderVmCoverage::from_snapshot(snapshot);
-    for (key, display) in &vm_coverage.unhealthy_assessments {
-        eval.fail();
+    for (key, display, target_id) in &vm_coverage.unhealthy_assessments {
+        eval.fail_id(Some(target_id));
         eval.fact(
             key.clone(),
             "Scanner coverage assessment",
@@ -4658,7 +4665,7 @@ fn defender_vulnerability_scanning_coverage(
                     );
                 } else {
                     any_vm_failed = true;
-                    eval.fail();
+                    eval.fail_resource(vm);
                     eval.fact(
                         obs_key,
                         "Stale VM scan",
@@ -4688,7 +4695,7 @@ fn defender_vulnerability_scanning_coverage(
             }
             None => {
                 any_vm_failed = true;
-                eval.fail();
+                eval.fail_resource(vm);
                 eval.fact(
                     obs_key,
                     "Missing VM scan",
@@ -4704,8 +4711,8 @@ fn defender_vulnerability_scanning_coverage(
     {
         if !vm_coverage.any_active_plan() && latest_patch_scan.is_empty() {
             if !scan_read_gap && !vm_coverage.disabled_extensions.is_empty() {
-                for (plan_name, ext_name) in &vm_coverage.disabled_extensions {
-                    eval.fail();
+                for (plan_name, ext_name, plan_id) in &vm_coverage.disabled_extensions {
+                    eval.fail_id(plan_id.as_deref());
                     eval.fact(
                         format!("extension-{}-{}", normalize(plan_name), normalize(ext_name)),
                         "Disabled scanner extension",
@@ -5270,7 +5277,7 @@ fn monitor_dcr_windows_event_logging(snapshot: &Snapshot) -> Evaluation {
         );
         if associations.items.is_empty() {
             if associations.gap.is_none() {
-                eval.fail();
+                eval.fail_resource(vm);
                 eval.fact(
                     format!("dcr-{vm_key}"),
                     "Missing DCR association",
@@ -5402,7 +5409,7 @@ fn monitor_dcr_windows_event_logging(snapshot: &Snapshot) -> Evaluation {
             };
             eval.fact(format!("dcr-{vm_key}"), "Unresolved DCR", detail);
         } else {
-            eval.fail();
+            eval.fail_resource(vm);
             let mut gaps = Vec::new();
             if !misconfigured_channels.is_empty() {
                 gaps.push(format!(
@@ -5676,7 +5683,7 @@ fn vm_os_version_and_eol(
                 ));
             }
             SupportStatus::Unsupported => {
-                eval.fail();
+                eval.fail_resource(vm);
                 failing_facts.push((
                     format!("os-{vm_key}"),
                     "Unsupported VM OS".to_owned(),
@@ -5830,7 +5837,7 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> Evaluatio
                 ));
             }
             CurrencyStatus::Outdated => {
-                eval.fail();
+                eval.fail_resource(vm);
                 failing_facts.push((
                     format!("os-currency-{vm_key}"),
                     "Older VM OS release".to_owned(),
@@ -6104,7 +6111,7 @@ fn backup_coverage_and_jobs(
             }
             Some(state) if is_failed_protection_state(state) => {
                 acc.has_unconditional_failure = true;
-                eval.fail();
+                eval.fail_id(source_id);
                 eval.trimmable_fact(
                     format!("backup-{v_key}-{item_key}"),
                     "Backup protection inactive",
@@ -6149,7 +6156,7 @@ fn backup_coverage_and_jobs(
             }
             Some("failed" | "unhealthy" | "canceled" | "cancelled") => {
                 acc.has_unconditional_failure = true;
-                eval.fail();
+                eval.fail_id(source_id);
                 eval.trimmable_fact(
                     format!("backup-status-{v_key}-{item_key}"),
                     "Failed backup",
@@ -6207,7 +6214,7 @@ fn backup_coverage_and_jobs(
                         Some(max_age) => {
                             let age = as_of.signed_duration_since(ts);
                             if age > max_age {
-                                eval.fail();
+                                eval.fail_id(source_id);
                                 eval.trimmable_fact(
                                     format!("backup-age-{v_key}-{item_key}"),
                                     "Stale backup",
@@ -6251,7 +6258,7 @@ fn backup_coverage_and_jobs(
             match retention {
                 Some(days) if days >= u32::from(min_days) => {}
                 Some(days) => {
-                    eval.fail();
+                    eval.fail_id(source_id);
                     eval.trimmable_fact(
                         format!("backup-retention-{v_key}-{item_key}"),
                         "Short backup retention",
@@ -6371,7 +6378,7 @@ fn backup_coverage_and_jobs(
             let vm_id = vm["id"].as_str().map(normalize).unwrap_or_default();
             if !acc.protected_sources.contains(&vm_id) {
                 acc.has_unconditional_failure = true;
-                eval.fail();
+                eval.fail_resource(vm);
                 eval.trimmable_fact(
                     format!("unprotected-vm-{vm_key}"),
                     "Unprotected VM",
@@ -6504,7 +6511,7 @@ fn backup_restore_jobs(
         "Data Protection backup vaults",
     );
 
-    let mut active_vaults: Vec<(String, String, &super::super::source::Listing)> = Vec::new();
+    let mut active_vaults = Vec::new();
     let mut item_gaps = snapshot.recovery_vaults.vaults.gap.is_some()
         || snapshot.backup_vaults.vaults.gap.is_some();
 
@@ -6524,7 +6531,7 @@ fn backup_restore_jobs(
             eval.gap(items, &format!("protected items of {v_key}"));
         }
         if !items.items.is_empty() {
-            active_vaults.push((v_key, name, jobs));
+            active_vaults.push((v_key, name, vault, jobs));
         }
     }
     for (((v_idx, vault), instances), jobs) in snapshot
@@ -6543,13 +6550,13 @@ fn backup_restore_jobs(
             eval.gap(instances, &format!("backup instances of {v_key}"));
         }
         if !instances.items.is_empty() {
-            active_vaults.push((v_key, name, jobs));
+            active_vaults.push((v_key, name, vault, jobs));
         }
     }
 
     let recorded_vaults: Vec<RecordedRestoreVault> = active_vaults
         .iter()
-        .map(|(_, _, jobs)| summarize_restore_vault(jobs, as_of))
+        .map(|(_, _, _, jobs)| summarize_restore_vault(jobs, as_of))
         .collect();
     eval.judged = Some(to_judged_value(&BackupRestoreJudged::Evaluated(
         BackupRestoreInputs {
@@ -6582,7 +6589,7 @@ fn backup_restore_jobs(
     };
     let job_history_days = settings.days(BACKUP_JOB_HISTORY_DAYS.key);
 
-    for (v_key, vault_name, jobs) in active_vaults {
+    for (v_key, vault_name, vault, jobs) in active_vaults {
         eval.gap(jobs, &format!("restore jobs of {v_key}"));
         let mut newest: Option<(DateTime<Utc>, RestoreOutcome, String)> = None;
         let mut unparseable_restore_ts = false;
@@ -6662,7 +6669,7 @@ fn backup_restore_jobs(
                 );
             }
             Some((_, RestoreOutcome::Failed, raw)) => {
-                eval.fail();
+                eval.fail_resource(vault);
                 eval.trimmable_fact(
                     obs_key,
                     "Failed restore test",
@@ -6706,7 +6713,7 @@ fn backup_restore_jobs(
             None if older_history_present
                 || job_history_days.is_some_and(|history| interval_days <= history) =>
             {
-                eval.fail();
+                eval.fail_resource(vault);
                 eval.trimmable_fact(
                     obs_key,
                     "No restore test",
@@ -6792,7 +6799,7 @@ fn backup_vault_immutability_lock(snapshot: &Snapshot, settings: &Settings) -> E
                 Some("locked") => {}
                 Some("disabled" | "unlocked") => {
                     has_immutability_or_soft_delete_failure = true;
-                    eval.fail();
+                    eval.fail_resource(vault);
                 }
                 _ => {
                     has_immutability_or_soft_delete_undecided = true;
@@ -6803,7 +6810,7 @@ fn backup_vault_immutability_lock(snapshot: &Snapshot, settings: &Settings) -> E
                 Some(val) if val.eq_ignore_ascii_case(expected_soft_delete) => {}
                 Some("off" | "on" | "disabled" | "enabled") => {
                     has_immutability_or_soft_delete_failure = true;
-                    eval.fail();
+                    eval.fail_resource(vault);
                 }
                 _ => {
                     has_immutability_or_soft_delete_undecided = true;
@@ -6827,7 +6834,7 @@ fn backup_vault_immutability_lock(snapshot: &Snapshot, settings: &Settings) -> E
                     if proxies.gap.is_some() {
                         eval.undecided();
                     } else {
-                        eval.fail();
+                        eval.fail_resource(vault);
                     }
                 }
             }
@@ -6992,6 +6999,7 @@ fn backup_vault_security_and_resilience(snapshot: &Snapshot, settings: &Settings
 
     let check_common = |eval: &mut Evaluation,
                         acc: &mut ResilienceAccum,
+                        vault: &Value,
                         v_key: &str,
                         name: &str,
                         redundancies: &[Option<&str>],
@@ -7003,7 +7011,7 @@ fn backup_vault_security_and_resilience(snapshot: &Snapshot, settings: &Settings
             Some("on" | "alwayson" | "enabled") => {}
             Some("off" | "disabled") => {
                 acc.has_unconditional_failure = true;
-                eval.fail();
+                eval.fail_resource(vault);
             }
             _ => {
                 acc.has_unconditional_undecided = true;
@@ -7014,7 +7022,7 @@ fn backup_vault_security_and_resilience(snapshot: &Snapshot, settings: &Settings
             Some("unlocked" | "locked") => {}
             Some("disabled") => {
                 acc.has_unconditional_failure = true;
-                eval.fail();
+                eval.fail_resource(vault);
             }
             _ => {
                 acc.has_unconditional_undecided = true;
@@ -7031,7 +7039,7 @@ fn backup_vault_security_and_resilience(snapshot: &Snapshot, settings: &Settings
         if let Some(min_days) = soft_delete_min_days {
             match soft_days {
                 Some(days) if days >= u32::from(min_days) => {}
-                Some(_) => eval.fail(),
+                Some(_) => eval.fail_resource(vault),
                 None => eval.undecided(),
             }
         }
@@ -7063,11 +7071,11 @@ fn backup_vault_security_and_resilience(snapshot: &Snapshot, settings: &Settings
                         });
                         if let Some(required) = required_redundancy.as_ref() {
                             if !redundancy_satisfies(&tier, required) {
-                                eval.fail();
+                                eval.fail_resource(vault);
                             } else if is_geo_redundant_tier(&tier) {
                                 match crr_state {
                                     CrrState::Enabled => {}
-                                    CrrState::Disabled => eval.fail(),
+                                    CrrState::Disabled => eval.fail_resource(vault),
                                     CrrState::Unknown => eval.undecided(),
                                 }
                             }
@@ -7144,6 +7152,7 @@ fn backup_vault_security_and_resilience(snapshot: &Snapshot, settings: &Settings
         check_common(
             &mut eval,
             &mut acc,
+            vault,
             &v_key,
             &name,
             &[redundancy],
@@ -7176,6 +7185,7 @@ fn backup_vault_security_and_resilience(snapshot: &Snapshot, settings: &Settings
         check_common(
             &mut eval,
             &mut acc,
+            vault,
             &v_key,
             &name,
             &redundancies,
@@ -7298,7 +7308,7 @@ fn unsupported_online_service_runtimes(
                 .is_some_and(|code| code.eq_ignore_ascii_case("Unhealthy"))
         {
             unhealthy_eol = true;
-            eval.fail();
+            eval.fail_id(Some(&assessment_target_resource_id(assessment)));
             let display = props["displayName"].as_str().unwrap_or_default();
             eval.trimmable_fact(
                 format!(
@@ -7453,7 +7463,7 @@ fn unsupported_online_service_runtimes(
                     ));
                 }
                 SupportStatus::Unsupported => {
-                    eval.fail();
+                    eval.fail_resource(site);
                     failing_facts.push((
                         obs_key,
                         "Unsupported App Service runtime".to_owned(),
@@ -7545,7 +7555,7 @@ fn unsupported_online_service_runtimes(
                         ));
                     }
                     SupportStatus::Unsupported => {
-                        eval.fail();
+                        eval.fail_resource(cluster);
                         failing_facts.push((
                             format!("aks-{cluster_key}"),
                             "Unsupported AKS version".to_owned(),
@@ -7638,7 +7648,7 @@ fn unsupported_online_service_runtimes(
                                 ));
                             }
                             SupportStatus::Unsupported => {
-                                eval.fail();
+                                eval.fail_resource(cluster);
                                 failing_facts.push((
                                     pool_key,
                                     "Unsupported AKS node pool version".to_owned(),

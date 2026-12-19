@@ -32,7 +32,7 @@ import {
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Pager } from "../ui/states";
+import { Pager, EmptyState as OcEmptyState } from "../ui/states";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -502,11 +502,10 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
       </SettingRows>
       <FilterBar committedSearch={search.q} label={t("filterAPITokens")} count={count ? countText : undefined}>{search.input}</FilterBar>
       {count === 0 && vm.page === 1 ? (
-        <EmptyState
-          title={t("noAPITokensYet")}
-          headingLevel={2}
-          description={t("emptyTokensHint")}
-        />
+        <OcEmptyState variant="first-use" headingLevel={2}
+          hint={t("emptyTokensHint")}>
+          {t("noAPITokensYet")}
+        </OcEmptyState>
       ) : (
         <ContentStack as="section" aria-label={t("workspaceAPITokens")}>
           {count > 0 ? (

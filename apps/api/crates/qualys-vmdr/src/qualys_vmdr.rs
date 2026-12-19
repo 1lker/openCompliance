@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 use utoipa::ToSchema;
 
-use self::client::{BasicCredentials, DetectionHostScan, QualysClient};
+use self::client::{DetectionHostScan, QualysClient};
 pub(crate) use self::model::PERM_READER_API;
 #[cfg(test)]
 pub(crate) use self::model::is_official_origin;
@@ -49,7 +49,6 @@ use crate::{
         CoverageReason,
         health::{HealthChange, HealthState},
     },
-    secret_file,
     test_settings::Settings,
 };
 
@@ -355,7 +354,7 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
 }
 
 /// Reads Qualys VM API v2 for one run with no database transaction held:
-/// loads username and password files fresh via `secret_file::read`, constructs redacted Basic
+/// loads username and password files fresh from the active settings or external files, constructs redacted Basic
 /// credentials, fetches `/api/2.0/fo/asset/host/` and `/api/2.0/fo/asset/host/vm/detection/`
 /// independently, merges host scan timestamps across both endpoints, and classifies health.
 pub async fn observe(
@@ -376,13 +375,7 @@ pub async fn observe(
         detections: Vec::new(),
     };
 
-    let credentials = match (
-        secret_file::read(&config.username_file).await,
-        secret_file::read(&config.password_file).await,
-    ) {
-        (Ok(user), Ok(pass)) => BasicCredentials::new(user.as_str(), pass.as_str()),
-        _ => None,
-    };
+    let credentials = config.active_credential().await;
 
     let failure = match credentials {
         None => {

@@ -20,6 +20,7 @@ import { firstRunHidden, guidesFirstRun, hideFirstRun, showFirstRunAgain } from 
 import { useActionToast } from "../ui/feedback";
 import { FrameOrigins } from "./FrameOrigins";
 import { SamlRow } from "./SamlSettings";
+import { SessionSettingsRows } from "./SessionSettingsRows";
 import { TestSelectionSettings } from "./TestSelectionSettings";
 import RolesSection from "./RolesSection";
 import { WorkspaceAreas } from "./WorkspaceAreasRow";
@@ -175,6 +176,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           {showsBrand && canRename && brand && <WorkspaceBrandRow access={access} brand={brand} />}
           {access.workspaceId !== "demo" && reachesSection(access, "workspaceLanguage") && <WorkspaceLanguageRow access={access} />}
           <SettingRow label={t("settings.signIn")} labelTooltip={t("settings.serverNote")} value={signInValue} />
+          {showsBrand && meets(access, "workspace_administration:workspace") && <SessionSettingsRows access={access} />}
           {showsBrand && meets(access, "workspace_administration:workspace") && <SamlRow access={access} />}
           {showsBrand && meets(access, "workspace_administration:workspace") && <FrameOrigins access={access} />}
         </SettingRows>

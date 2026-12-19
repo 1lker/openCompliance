@@ -477,7 +477,7 @@
         "findings_assessment": "Bulgu değerlendirmesi",
         "reference_control": "Referans kontrol",
         "ebios_rm_study": "EBIOS RM çalışması",
-        "processing_activity": "İşleme faaliyeti",
+        "processing_activity": "Veri işleme faaliyeti",
         "third_party_entity": "Üçüncü taraf kuruluş",
         "third_party_assessment": "Üçüncü taraf değerlendirmesi",
         "third_party_solution": "Üçüncü taraf çözümü",
@@ -863,6 +863,74 @@
     "unreachable": "{{label}} hizmetine ulaşılamadı",
     "unreachableHint": "Hiçbir şey okunmadı. Bu sunucunun {{label}} hizmetine ulaşabildiğini doğrulayıp yeniden çalıştırın.",
     "notionUnset": "Ayarlanana kadar üyeler kararsız kalır ve test yetersiz kanıt kaydeder.",
+    "posthogRule0": "Yetkili hesaplarda iki faktörlü kimlik doğrulama",
+    "posthogRule1": "Kuruluşta iki faktörlü kimlik doğrulama zorunluluğu",
+    "posthogRule2": "Davet yetkisinin yöneticiler ve kuruluş sahipleriyle sınırlandırılması",
+    "posthogRule3": "Doğrulanmış alan adlarında tek oturum açma zorunluluğu",
+    "posthogRule4": "Projede istemci IP adreslerinin silinmesi",
+    "posthogRule5": "Projede oturum kaydının kapalı olması",
+    "posthogRule6": "Proje olaylarının sorgulanabileceği sürenin sınırlanması",
+    "posthogRule7": "Projeye erişim için açıkça izin verilmesi",
+    "posthogAccess": "Varsayılan proje erişimini okur.",
+    "posthogSetup": "Kuruluşu, üyelerini ve projeyi okuma izni olan bir kişisel API anahtarı oluşturun.",
+    "posthogRefused": "Anahtarın okuma izinlerini ve seçilen kuruluş ile projeye erişimini kontrol edin.",
+    "posthogRequired": "Kuruluş erişimini ve proje gizlilik ayarlarını incelemek için PostHog bağlantısını kurun.",
+    "posthogOrg": "Güvenlik ilkelerini ve kimlik doğrulama alan adlarını okur.",
+    "posthogMembers": "Üye rollerini ve iki faktörlü kimlik doğrulama durumunu okur.",
+    "posthogProject": "IP adresi, oturum kaydı ve veri saklama ayarlarını okur.",
+    "ociMfa": "OCI IAM kullanıcıları için çok faktörlü kimlik doğrulama",
+    "ociAge": "OCI API anahtarlarının yaşı",
+    "ociBuckets": "OCI özel depolama alanları",
+    "ociRetention": "OCI Audit kayıtlarının saklama süresi",
+    "ociGuard": "OCI Cloud Guard durumu",
+    "ociScope": "Kiracılık ve bölge",
+    "ociSetup": "Yalnızca okuma yetkisi olan ayrı bir IAM kullanıcısı ve API imzalama anahtarı kullanın.",
+    "ociReads": "IAM üst verilerini, bölgedeki depolama alanlarının görünürlüğünü, Audit saklama süresini ve Cloud Guard durumunu okur.",
+    "ociRefused": "Kiracılığın kök bölmesindeki grup ilkelerini kontrol edin.",
+    "ociRequired": "Beş testi çalıştırmadan önce OCI bağlantısını kurun.",
+    "ociUnreadable": "İmzalama anahtarı okunamıyor",
+    "ociPem": "RSA özel anahtar dosyasını ve izinlerini kontrol edin.",
+    "ociSignature": "Kullanıcıyı, kiracılığı, parmak izini ve sunucu saatini kontrol edin.",
+    "ociMaxAge": "Azami anahtar yaşı (gün)",
+    "ociMinRetention": "Asgari saklama süresi (gün)",
+    "anthropic": "Anthropic",
+    "anthropicLeavers": "İşten ayrılanların erişimi",
+    "anthropicKeys": "API anahtarlarının yaşı ve sahipliği",
+    "anthropicSetup": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu bağlayıcı yalnızca GET istekleri gönderir.",
+    "anthropicRefused": "Yönetici API anahtarının seçilen kuruluşa ait olduğunu doğrulayın.",
+    "anthropicRequired": "Erişimi ve etkin API anahtarlarını kontrol etmek için Anthropic bağlantısını kurun.",
+    "anthropicGrace": "İşten ayrılma sonrası ek süre (gün)",
+    "anthropicRoster": "Personel listesinin azami yaşı (gün)",
+    "anthropicFailed_one": "{{count}} kaynak kontrolden geçemedi",
+    "anthropicFailed_other": "{{count}} kaynak kontrolden geçemedi",
+    "anthropicAge": "API anahtarının azami yaşı (gün)",
+    "openaiLeavers": "İşten ayrılanların OpenAI erişimi",
+    "openaiKeys": "OpenAI proje API anahtarlarının yaşı ve sahipliği",
+    "openaiOwners": "OpenAI kuruluş sahibi sayısı",
+    "openaiSetup": "OpenAI kullanıcılarını, davetleri, projeleri ve etkin API anahtarlarının bilgilerini okumak için salt okunur bir kuruluş yönetici anahtarı kullanın.",
+    "openaiRefused": "Yönetici anahtarına Organization Administration için Read izni verin.",
+    "openaiRequired": "Kuruluşu bağlayana kadar OpenAI erişim ve anahtar kontrolleri çalışmaz.",
+    "openaiAge": "En yüksek anahtar yaşı (gün)",
+    "openaiCount": "En fazla kuruluş sahibi sayısı",
+    "openaiGrace": "İşten ayrılma sonrası ek süre (gün)",
+    "clerkRule": "Clerk kuruluş yöneticileri için çok faktörlü kimlik doğrulama",
+    "clerkSetup": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir.",
+    "clerkInstance": "Örnek kimliği",
+    "clerkAdmins": "Kuruluş yöneticileri",
+    "clerkEmpty": "org:admin rolüne sahip kullanıcı bulunamadı.",
+    "clerkRefused": "Örnek kimliğini ve gizli anahtarı kontrol edip testi yeniden çalıştırın.",
+    "clerkRequired": "Kuruluş yöneticilerinin çok faktörlü kimlik doğrulama durumunu kontrol etmek için bir Clerk örneği bağlayın.",
+    "kubernetesCluster": "Küme",
+    "kubernetesBindings": "Cluster-admin rol bağlamaları",
+    "kubernetesPolicies": "Her ad alanında ağ ilkesi",
+    "kubernetesPods": "Ayrıcalıklı kapsayıcılar",
+    "kubernetesLabels": "Pod Security uygulama etiketleri",
+    "kubernetesSecrets": "Depolanan Secret verilerinin şifrelenmesi",
+    "kubernetesSetup": "view rolüne ve ClusterRoleBinding nesnelerini listeleme iznine sahip özel bir ServiceAccount kullanın.",
+    "kubernetesRefused": "İlgili kaynakları listeleme izinlerini kontrol edin.",
+    "kubernetesRequired": "Kubernetes kanıtlarını toplamak için bir küme bağlayın.",
+    "kubernetesUnknown": "API, depolama şifrelemesini doğrulayamaz. Secret nesneleri okunmaz.",
+    "kubernetesCount": "{{total}} kaynak incelendi, {{number}} kaynak işaretlendi",
     "sentryRule": "Sentry üyelerinde iki adımlı doğrulama",
     "sentrySetup": "Sentry'de yalnızca Member: Read izniyle bir dahili entegrasyon oluşturun. Belirteci yalnızca üyeleri listeler; yazma veya yönetici izni vermeyin.",
     "sentryRefused": "Belirteç member:read kapsamına sahip olana kadar iki adımlı doğrulama testi yetersiz kanıt kaydeder.",
@@ -876,9 +944,12 @@
     "confluenceRefused": "Hesap alanları ve izinlerini görebilene kadar anonim erişim testi yetersiz kanıt kaydeder.",
     "confluenceRequired": "Bir yönetici API belirteciyle bir Confluence Cloud sitesi bağlayana kadar anonim erişim denetimi çalışamaz.",
     "zendeskRule": "Zendesk ekip üyelerinde iki adımlı doğrulama",
-    "zendeskSetup": "Yönetim Merkezi'nde bir yönetici için API belirteci oluşturun. Zendesk ekip üyelerinin iki adımlı doğrulama durumunu yalnızca yöneticilere gösterir; bağlayıcı yalnızca yöneticileri ve temsilcileri okur.",
-    "zendeskRefused": "Belirteç bir yöneticiye ait olana kadar iki adımlı doğrulama testi yetersiz kanıt kaydeder.",
-    "zendeskRequired": "Bir yönetici, bir yöneticinin API belirteciyle bir Zendesk hesabı bağlayana kadar ekip üyelerinin iki adımlı doğrulama denetimi çalışamaz.",
+    "zendeskSetup": "Bir yöneticinin oluşturduğu, yalnızca users:read izni olan gizli OAuth istemcisini veya mevcut bir yönetici API belirtecini kullanın.",
+    "zendeskRefused": "Ekip üyelerinin iki adımlı doğrulama durumunu okumak için yönetici yetkisi gerekir.",
+    "zendeskRequired": "Ekip üyelerinin iki adımlı doğrulama durumunu denetlemek için Zendesk’e OAuth veya mevcut bir yönetici API belirteciyle bağlanın.",
+    "zendeskAccess": "Bağlayıcı, users:read izniyle veya mevcut bir yönetici API belirteciyle yöneticileri ve temsilcileri okur.",
+    "zendeskUnreadable": "Zendesk kimlik bilgileri dosyası okunamadı",
+    "zendeskRetry": "OAuth istemcisinin gizli anahtarını ve users:read iznini ya da mevcut yönetici API belirtecini kontrol edin. Gizli anahtarı veya belirteci değiştirmek için bağlantı bilgilerini güncelleyin.",
     "notSet": "Ayarlanmadı",
     "none": "Yok",
     "testSettings": "Test ayarları",
@@ -1054,6 +1125,12 @@
     "actions": "{{label}} bağlantı işlemleri",
     "scheduleHint": "Zamanlamayı kapatana kadar {{label}} verileri UTC saatine göre bu aralıklarla okunur.",
     "confirmDisconnect": "{{label}} bağlantısı kesilsin mi?",
+    "remove": "Bağlantıyı kaldır",
+    "confirmRemove": "{{label}} bağlantısı kaldırılsın mı?",
+    "removeHint": "Kayıtlı anahtarlar ve hesap bilgileri bu sunucudan silinir, testleri çalışmayı bırakır. Önceki tüm çalıştırmalar, kontroller ve makbuzlar okunabilir ve dışa aktarılabilir kalır. Testlerini yeniden çalıştırmak için yeniden bağlayın.",
+    "removed": "{{label}} bağlantısı kaldırıldı.",
+    "removeFailed": "{{label}} bağlantısı kaldırılamadı. Tekrar deneyin.",
+    "removeServerSet": "{{label}} sunucunun ortam ayarlarında kurulmuş, buradan kaldırılamaz.",
     "refreshFailed": "{{label}} verileri yenilenemedi",
     "testHint": "{{label}} testlerine ait kontrol bağlantıları ve katalog sonuçları yüklenemedi. Tekrar deneyin.",
     "reconnectHint": "Zamanlanmış çalıştırmalar durduruldu. Önceki sonuçlar korunuyor. Testleri tekrar çalıştırmak için {{label}} bağlantısını buradan veya <linkTo/> sayfasından yeniden kurun.",
@@ -1115,7 +1192,10 @@
       "grant_other": "{{number}} yetkinin tümü verildi",
       "role_one": "{{number}} rol verildi",
       "role_other": "{{number}} rolün tümü verildi"
-    }
+    },
+    "useDomain": "{{domain}} kullan",
+    "domainSet": "İzin verilen e-posta alan adları {{domain}} olarak ayarlandı. Üyeleri denetlemek için yeniden çalıştırın.",
+    "domainSetFailed": "İzin verilen e-posta alan adı ayarlanamadı"
   },
   "lifecycle": {
     "scope": {
@@ -1281,6 +1361,14 @@
     }
   },
   "grants": {
+    "openai": {
+      "label": "Organization Administration: Read",
+      "purpose": "Kullanıcıları, davetleri, projeleri ve etkin proje API anahtarlarının bilgilerini okur."
+    },
+    "clerk": {
+      "label": "Clerk örneğinin gizli anahtarı",
+      "purpose": "Örnek kimliğini, kuruluş üyeliklerini ve yöneticilerin çok faktörlü kimlik doğrulama durumunu okur. Clerk salt okunur bir örnek anahtarı sunmaz. Bağlayıcı yalnızca GET istekleri gönderir."
+    },
     "fleet": {
       "label": "Observer",
       "purpose": "GET /api/v1/fleet/hosts üzerinden cihazları platform, seri numarası, işletim sistemi sürümü, ekip, son görülme zamanı ve disk şifreleme durumuyla birlikte listeler. Fleet’in salt okunur Observer rolünü tüm sistem için veya yalnızca bağlantının veri okuduğu ekip için verin."
@@ -1300,6 +1388,10 @@
     "auth0Factors": {
       "label": "read:guardian_factors",
       "purpose": "GET /api/v2/guardian/factors üzerinden hangi çok faktörlü kimlik doğrulama faktörlerinin etkin olduğunu okur."
+    },
+    "anthropic": {
+      "label": "Claude Console yönetici API anahtarı",
+      "purpose": "Kuruluşu, üyeleri, davetleri, çalışma alanlarını ve API anahtarlarının üst verilerini okur. Bu anahtar yazma yetkisi de verir."
     },
     "personio": {
       "label": "personio:persons:read",
@@ -1536,7 +1628,7 @@
       "connector_attention": "Bağlantı",
       "risk_acceptance_decision": "Risk kabulü",
       "risk_acceptance_review": "Risk kabulü incelemesi",
-      "risk_owner_acceptance": "Kalan riskin kabulü",
+      "risk_owner_acceptance": "Artık riskin kabulü",
       "management_review": "Yönetimin gözden geçirmesi",
       "internal_audit": "İç denetim",
       "corrective_action": "Düzeltici faaliyet",
@@ -1544,7 +1636,7 @@
       "setup_evidence": "Zorunlu kanıt",
       "setup_policy": "Zorunlu politika",
       "setup_step": "Kurulum adımı",
-      "processing_activity": "İşleme faaliyeti",
+      "processing_activity": "Veri işleme faaliyeti",
       "data_subject_request": "İlgili kişi başvurusu",
       "vulnerability": "Güvenlik açığı",
       "change_record": "Değişiklik kaydı",
@@ -1555,7 +1647,7 @@
       "training": "Eğitim",
       "mention": "Bahsetme",
       "ad_hoc_task": "Görev",
-      "offboarding_overdue": "Geciken işten çıkış"
+      "offboarding_overdue": "Geciken işten ayrılma"
     },
     "scope": {
       "mine": "Benim",
@@ -1688,6 +1780,8 @@
         "connectors_working": "{{total}} bağlayıcıdan {{done}} tanesi çalışıyor"
       }
     },
+    "overdueOffboardingItems_one": "{{value}} gecikmiş işlem",
+    "overdueOffboardingItems_other": "{{value}} gecikmiş işlem",
     "overdueAcknowledgements": "{{value}} gecikmiş teyit"
   },
   "assistants": {
@@ -2113,8 +2207,8 @@
     "matchingFailed": "Eşleşen üyeler yüklenemedi",
     "previousList": "Son yüklenen liste gösteriliyor.",
     "pages": "Üye sayfaları",
-    "retryRevoke": "İptali yeniden dene",
-    "retryDeactivate": "Devre dışı bırakmayı yeniden dene",
+    "retryRevoke": "İptali tekrar dene",
+    "retryDeactivate": "Devre dışı bırakmayı tekrar dene",
     "deactivateMember": "Üyeyi devre dışı bırak",
     "empty": "Henüz üye yok",
     "emptyHint": "Operatörlere, denetçilere, test uzmanlarına ve katılımcılara bu çalışma alanına erişim vermek için Üye ekle seçeneğini kullanın.",
@@ -2782,11 +2876,11 @@
     "hint": "Bu çalışma alanının kullanmadığı bir alanı kapatırsanız tüm üyelerin menüsünden çıkar. Sayfaları ve kayıtları durur.",
     "shown": "{{area}} menüye geri geldi",
     "hidden": "{{area}} menüden çıktı",
-    "failed": "Değişiklik kaydedilemedi. Yeniden deneyin.",
+    "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
     "about": {
       "vulnerabilities": "Tarayıcılardan ve sızma testlerinden gelen bulgular ve giderme süreleri.",
       "governance": "Yasal ve sözleşmesel yükümlülüklerin ve yapay zekâ sistemlerinin kayıtları.",
-      "privacy": "GDPR, UK GDPR ve KVKK için veri sahibi talepleri, işleme faaliyetleri ve değerlendirmeler.",
+      "privacy": "GDPR, UK GDPR ve KVKK için ilgili kişi başvuruları, veri işleme faaliyetleri ve değerlendirmeler.",
       "trust-center": "Politikalarınızı ve belgelerinizi müşterilerle paylaşan herkese açık sayfa."
     }
   },
@@ -2827,5 +2921,21 @@
     "part": "Hangi testler sayılır",
     "loadError": "Hangi testlerin sayılacağı yüklenemedi",
     "refreshError": "Hangi testlerin sayılacağı yenilenemedi"
+  },
+  "sessions": {
+    "idle": "Şu kadar kullanılmazsa oturumu kapat",
+    "max": "En geç şu sürede yeniden giriş iste",
+    "minutes_one": "{{count}} dakika",
+    "minutes_other": "{{count}} dakika",
+    "hours_one": "{{count}} saat",
+    "hours_other": "{{count}} saat",
+    "days_one": "{{count}} gün",
+    "days_other": "{{count}} gün",
+    "saved": "Oturum süresi kaydedildi",
+    "failed": "Oturum süresi kaydedilemedi. Tekrar deneyin.",
+    "loading": "Oturum süresi yükleniyor",
+    "part": "oturum süresi",
+    "loadError": "Oturum süresi yüklenemedi",
+    "refreshError": "Oturum süresi yenilenemedi"
   }
 }

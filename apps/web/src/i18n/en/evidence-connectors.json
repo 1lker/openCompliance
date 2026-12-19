@@ -10,8 +10,8 @@
     "answered_other": "{{total}} answered follow-ups",
     "waiting_one": "{{total}} follow-up awaiting operator",
     "waiting_other": "{{total}} follow-ups awaiting operator",
-    "showing_one": "Showing {{total}} check, newest first",
-    "showing_other": "Showing {{total}} checks, newest first",
+    "showing_one": "Showing {{total}} check, newest first within each result",
+    "showing_other": "Showing {{total}} checks, newest first within each result",
     "unloaded_one": "One audit engagement could not be loaded",
     "unloaded_other": "{{total}} audit engagements could not be loaded",
     "updated_one": "The starter library has {{total}} new or updated evidence item for this control.",
@@ -250,13 +250,13 @@
     "uploadedLabel": "· Uploaded",
     "downloadVersionLabel": "Download {{fileName}}, version {{version}}",
     "checksPages": "Checks pages",
-    "newestChecks": "Newest checks",
-    "olderChecks": "Older checks",
+    "newestChecks": "First page",
+    "olderChecks": "Next page",
     "filterChecks": "Filter checks",
     "searchChecks": "Search checks",
     "noChecksOnThisPage": "No checks on this page",
     "noChecksMatch": "No checks match",
-    "theChecksChangedSinceThisPageWas": "The checks changed since this page was read; they start again on the newest page.",
+    "theChecksChangedSinceThisPageWas": "The checks have changed. Return to the first page to see the updated list.",
     "tryAnotherSearchOrClearTheActive": "Try another search or clear the active filters.",
     "clearFilters": "Clear filters",
     "result": "Result",
@@ -514,7 +514,6 @@
     "requestFallback": "A request",
     "skippedPrompt": "{{prompt}}: {{reason}}",
     "bytes": "{{amount}} B",
-    "rowMeta": "{{subject}}, {{source}}",
     "rowTitle": "{{title}} {{subject}} {{source}}",
     "fileVersion": "· Version",
     "revisionNumber": "Revision {{revision}}",
@@ -581,6 +580,8 @@
     "apiKeyApplicationKey": "API key, Application key",
     "organizationAPIToken": "Organization API token",
     "readOnlyToken": "Read-only token",
+    "zendeskMethod": "Sign-in method",
+    "zendeskOAuth": "OAuth",
     "apiToken": "API token",
     "privateKey": "Private key",
     "accessToken": "Access token",
@@ -590,7 +591,6 @@
     "apiClientSecret": "API client secret",
     "administratorAPIKey": "Administrator API key",
     "reportingAPIKey": "Reporting API key",
-    "oauthClientSecretOptionalOAuthAccessToken": "OAuth client secret (optional), OAuth access token (optional)",
     "serviceAccountSecret": "Service account secret",
     "personalAccessToken": "Personal access token",
     "readOnlyAPIKeyOptionalOAuthClient": "Read-only API key (optional), OAuth client secret (optional)",
@@ -602,6 +602,11 @@
     "accessKeySecretKey": "Access key, Secret key",
     "teamAccessToken": "Team access token",
     "noCredentialsRequired": "No credentials required",
+    "changeCredentials": "Change credentials",
+    "saveCredentials": "Save credentials",
+    "credentialsChanged": "Credentials changed.",
+    "replacementUnverified": "We couldn’t verify these credentials for the connected account. The current credentials are still in use.",
+    "connectionChanged": "The connection changed. Refresh the page and try again.",
     "openWorkspaceSettings": "Open Workspace settings",
     "accessRefusedOrRevoked": "Access refused or revoked",
     "aPermissionIsMissing": "A permission is missing",
@@ -731,6 +736,17 @@
     "openTailscale": "Open Tailscale",
     "openAuth0": "Open Auth0",
     "openPersonio": "Open Personio",
+    "openOci": "Open OCI",
+    "oci": "Oracle Cloud Infrastructure",
+    "ociResources": "IAM, API keys, storage, Audit and Cloud Guard",
+    "ociSigningKey": "API signing key",
+    "openAnthropic": "Open Anthropic",
+    "anthropicResources": "Members, invitations, workspaces and API keys",
+    "openClerk": "Open Clerk",
+    "clerkResources": "Organization administrators and MFA",
+    "openKubernetes": "Open Kubernetes",
+    "kubernetes": "Kubernetes",
+    "kubernetesResources": "Cluster access, namespaces and pods",
     "openSentry": "Open Sentry",
     "openNotion": "Open Notion",
     "openConfluence": "Open Confluence",
@@ -750,6 +766,14 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "posthog": "PostHog",
+    "openPosthog": "Open PostHog",
+    "posthogResources": "Organization and project settings",
+    "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "openaiResources": "Users, invitations and project API keys",
+    "openOpenai": "Open OpenAI",
+    "clerk": "Clerk",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -819,6 +843,11 @@
     "thisServerDoesNotConnectRealAccounts": "This server does not connect real accounts.",
     "aValueIsEmptyTooLongOr": "A value is empty, too long, or not on one line.",
     "setOnTheServerSoItIs": "Set on the server, so it is changed there.",
+    "savedValueRemovedWhenYouSave": "Removed when you save.",
+    "removeTheSavedValue": "Remove the saved value",
+    "keepTheSavedValue": "Keep the saved value",
+    "removeTheSavedValueOf": "Remove the saved value of {{name}}",
+    "keepTheSavedValueOf": "Keep the saved value of {{name}}",
     "savedLeaveEmptyToKeepItOr": "Saved. Leave empty to keep it, or enter a new one to replace it.",
     "settingsRefused": "Settings refused",
     "settingsSavedTheServerIsConnectingIt": "{{name}} settings saved. The server is connecting it.",
@@ -835,6 +864,7 @@
     "secretChanged": "The server's encryption secret changed since it was saved. Enter the key again.",
     "keysAreEncryptedOnTheServerAnd": "Keys are encrypted on the server and never shown again.",
     "enterThe": "Enter the {{name}}.",
+    "fillInOneOf": "One of these is needed: {{names}}.",
     "turnOff": "Turn off",
     "enterEachRepositoryAsOwnerNameOne": "Enter each repository as owner/name, one per line.",
     "enterAFileNameOrPathInside": "Enter a file name or path inside the connector secret directory.",
@@ -856,9 +886,6 @@
     "disconnectJumpCloud": "{{base}} You can reconnect later. Open Compliance also deletes the sealed JumpCloud API key, saved connection and schedule; after reconnecting, connect JumpCloud again on the JumpCloud page.",
     "disconnectAndDelete": "{{base}} Stored credentials are deleted; reconnect on the {{name}} page to collect again.",
     "disconnectLater": "{{base}} You can reconnect later.",
-    "validation": "{{name}} validation",
-    "installationChecked": "No repository is selected yet, so the App's installation was checked instead. The table shows what it answered.",
-    "needs": "Needs {{permissions}}",
     "exampleReadOnly": "{{name}} uses an example account. You can only turn off or disconnect a real account.",
     "couldNotBeTurnedOff": "{{name}} could not be turned off.",
     "jumpCloudReconnected": "JumpCloud reconnected. Connect it again on the JumpCloud page to seal the API key and resume runs.",
@@ -876,7 +903,6 @@
     "searchConnectors": "Search connectors",
     "status": "Status",
     "category": "Category",
-    "validate": "Validate {{name}}",
     "backToList": "Back to list",
     "addConnector": "Add connector",
     "clearSearch": "Clear search",
@@ -909,7 +935,6 @@
     "notScheduled": "Not scheduled",
     "lastAttempt": "Last attempt",
     "reconnect": "Reconnect",
-    "validateDetail": "Validate",
     "connectDetail": "Connect",
     "lastRunDate": "Last run {{date}}",
     "tests": "Tests: {{status}}",
@@ -1203,7 +1228,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "Integrations > Directory > OAuth Application, grant type Client credentials"
+        "hint": "Under Integrations, open Directory if shown, then OAuth Application > Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Client secret",
@@ -1291,7 +1316,7 @@
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Account API token",
-        "hint": "Read-only, from Manage account > Account API tokens"
+        "hint": "Read-only, from Manage account > Settings > Account settings > Access management > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API address",
@@ -1307,7 +1332,7 @@
       },
       "DATADOG_SITE": {
         "label": "Site",
-        "hint": "The domain in your Datadog address, such as datadoghq.com or datadoghq.eu"
+        "hint": "Use datadoghq.com for app.datadoghq.com or datadoghq.eu for app.datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "API key",
@@ -1315,7 +1340,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Application key",
-        "hint": "From the service account's Application Keys, scoped to the four read permissions"
+        "hint": "Use the service account’s application key with the four read permissions. This field does not accept service access tokens"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Organization API token",
@@ -1331,7 +1356,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team ID",
-        "hint": "The number after team_id= in the team page's address. Empty checks every host"
+        "hint": "Fleet 4 team number. For Fleet 5, leave empty and limit the user’s access to the intended fleet."
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API token",
@@ -1346,8 +1371,8 @@
         "hint": "Of a service user with the Viewer role"
       },
       "TAILSCALE_TAILNET": {
-        "label": "Tailnet name",
-        "hint": "Such as example.com, from Settings > General"
+        "label": "Tailnet ID",
+        "hint": "Copy Tailnet ID from Settings > General in Tailscale"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth client ID",
@@ -1371,11 +1396,83 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "Of an API credential, from Settings > Integrations > API credentials"
+        "hint": "From the custom integration in Marketplace > Connected Integrations"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "Of an API credential with read access to Persons"
+        "hint": "API secret of the custom integration with Employees read access"
+      },
+      "POSTHOG_URL": {
+        "label": "PostHog address",
+        "hint": "Leave blank for US Cloud. Use https://eu.posthog.com for EU Cloud or your public HTTPS origin. Re-enter the key if you change the address."
+      },
+      "POSTHOG_ORGANIZATION": {
+        "label": "Organization UUID",
+        "hint": "The organization that owns the project"
+      },
+      "POSTHOG_PROJECT": {
+        "label": "Project ID",
+        "hint": "Numeric ID from project settings"
+      },
+      "POSTHOG_AUTH_TOKEN_FILE": {
+        "label": "Personal API key",
+        "hint": "Read access only for organization, organization members, project and access control"
+      },
+      "OCI_TENANCY": {
+        "label": "Tenancy OCID",
+        "hint": "From the API key configuration preview"
+      },
+      "OCI_USER": {
+        "label": "User OCID",
+        "hint": "The dedicated read-only user"
+      },
+      "OCI_REGION": {
+        "label": "Region",
+        "hint": "Commercial region identifier, such as eu-frankfurt-1"
+      },
+      "OCI_FINGERPRINT": {
+        "label": "Fingerprint",
+        "hint": "The API signing key fingerprint"
+      },
+      "OCI_PRIVATE_KEY_FILE": {
+        "label": "Private key",
+        "hint": "Unencrypted RSA private key in PEM format"
+      },
+      "ANTHROPIC_ORGANIZATION": {
+        "label": "Organization ID",
+        "hint": "From Claude Console under Settings > Organization"
+      },
+      "ANTHROPIC_ADMIN_KEY_FILE": {
+        "label": "Admin API key",
+        "hint": "A Claude Console Admin API key can make changes across the organization. This connector only sends GET requests."
+      },
+      "OPENAI_ORGANIZATION": {
+        "label": "Organization ID",
+        "hint": "The ID starting with org- in General settings"
+      },
+      "OPENAI_ADMIN_KEY_FILE": {
+        "label": "Admin key",
+        "hint": "An API Platform organization admin key with read access only"
+      },
+      "CLERK_INSTANCE_ID": {
+        "label": "Instance ID",
+        "hint": "The ID starting with ins_ returned by GET /v1/instance."
+      },
+      "CLERK_SECRET_KEY_FILE": {
+        "label": "Secret key",
+        "hint": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests."
+      },
+      "KUBERNETES_URL": {
+        "label": "API server",
+        "hint": "HTTPS address with a DNS name and optional port"
+      },
+      "KUBERNETES_CA_FILE": {
+        "label": "Cluster CA",
+        "hint": "PEM certificate for the API server"
+      },
+      "KUBERNETES_AUTH_TOKEN_FILE": {
+        "label": "ServiceAccount token",
+        "hint": "Bound to the view ClusterRole and the additional binding list rule"
       },
       "SENTRY_URL": {
         "label": "Sentry address",
@@ -1391,11 +1488,11 @@
       },
       "NOTION_NAME": {
         "label": "Notion workspace name",
-        "hint": "The name of the workspace the integration belongs to"
+        "hint": "The workspace where you created the internal connection"
       },
       "NOTION_TOKEN_FILE": {
         "label": "Integration token",
-        "hint": "The Internal Integration Secret of an integration that may read user information with email addresses"
+        "hint": "Copy the API token from Configuration after selecting User information with email addresses."
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
@@ -1413,13 +1510,21 @@
         "label": "Subdomain",
         "hint": "The first part of your zendesk.com address, such as example"
       },
+      "ZENDESK_CLIENT_ID": {
+        "label": "OAuth client ID",
+        "hint": "Identifier of the confidential OAuth client"
+      },
+      "ZENDESK_CLIENT_SECRET_FILE": {
+        "label": "OAuth client secret",
+        "hint": "Shown once when you save the client"
+      },
       "ZENDESK_EMAIL": {
         "label": "Admin email",
-        "hint": "Of the admin the API token belongs to"
+        "hint": "Email of the admin who owns the existing token"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API token",
-        "hint": "From Admin Center > Apps and integrations > APIs > Zendesk API"
+        "hint": "Use an existing token before April 30, 2027"
       },
       "GITHUB_APP_ID": {
         "label": "App ID",
@@ -1435,7 +1540,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Access token",
-        "hint": "From Settings > Access tokens, with read_api only"
+        "hint": "Use only read_api. For a group or project, go to Settings > Access tokens. For a personal token, choose Legacy token under Generate token"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organization ID",
@@ -1451,7 +1556,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Customer ID",
-        "hint": "Google Admin console > Account settings > Profile. Such as C01234567, not my_customer"
+        "hint": "Google Admin console > Account > Account settings > Profile. Such as C01234567, not my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth client ID",
@@ -1471,7 +1576,7 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "API client ID",
-        "hint": "From Settings > API roles and clients in Jamf Pro"
+        "hint": "In Jamf Pro, open Settings > System > API Roles and Clients > API Clients"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API client secret",
@@ -1482,16 +1587,16 @@
         "hint": "A UUID; open https://<site>.atlassian.net/_edge/tenant_info to see it"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "API token",
-        "hint": "A scoped API token from id.atlassian.com > Security > API tokens, or an OAuth access token"
+        "label": "API token or OAuth access token",
+        "hint": "Use a scoped Atlassian API token or an OAuth 2.0 (3LO) access token"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Account email",
-        "hint": "Of the Atlassian account the API token belongs to"
+        "hint": "Required for a scoped API token. Enter the token owner’s email. Leave blank for OAuth 2.0"
       },
       "JIRA_SITE_URL": {
         "label": "Site address",
-        "hint": "Such as https://example.atlassian.net"
+        "hint": "For display only, e.g. https://example.atlassian.net without a path, query or fragment"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "Administrator API key",
@@ -1499,7 +1604,7 @@
       },
       "JUMPCLOUD_REGION": {
         "label": "Region",
-        "hint": "us (default) or eu"
+        "hint": "us (default), eu or in"
       },
       "KANDJI_URL": {
         "label": "API address",
@@ -1523,15 +1628,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth client ID",
-        "hint": "From Settings > API > OAuth Applications in Linear, with a client secret; or a token below"
+        "hint": "Only for a Linear OAuth app, with its client secret; leave empty when you use an API key"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth client secret",
         "hint": "Of a Linear OAuth app with Client credentials turned on and the read scope only"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "OAuth access token",
-        "hint": "With the read scope"
+        "label": "API key",
+        "hint": "From Settings > Account > Security & Access in Linear, created with Read only; or an OAuth access token with the read scope"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Tenant ID",
@@ -1623,7 +1728,7 @@
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Read-only API key",
-        "hint": "From Integrations > API Access Keys, read-only; or an OAuth app below"
+        "hint": "Use a read-only key from Integrations > Developer Tools > API Access Keys or the OAuth app below"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdomain",
@@ -1639,7 +1744,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "From the address you sign in at: qualysguard.qualys.com is US1, qualysguard.qualys.eu is EU1"
+        "hint": "Use the platform URL in your registration email. Enter US1 for qualysguard.qualys.com or EU1 for qualysguard.qualys.eu."
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Username",
@@ -1679,11 +1784,11 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "User OAuth token",
-        "hint": "From the app's Install App page; starts with xoxp-"
+        "hint": "OAuth & Permissions > OAuth Tokens. Use the user token starting with xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Account identifier",
-        "hint": "Such as myorg-myaccount, from your account menu > Account > View account details in Snowsight"
+        "hint": "In the Snowsight account selector, choose View account details and copy the identifier, such as myorg-myaccount"
       },
       "SNOWFLAKE_USER": {
         "label": "User",
@@ -1715,7 +1820,7 @@
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API client ID",
-        "hint": "From Global Settings > API Credentials Management in Sophos Central"
+        "hint": "In Sophos Fusion Admin, open Global Settings > Access Control > API Credentials"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "API client secret",
@@ -1727,11 +1832,11 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Scoped access token",
-        "hint": "Read-only, starts with sbp_, from Account Settings > Access Tokens"
+        "hint": "Read-only, starts with sbp_fc, from Account Settings > Access Tokens"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Access key",
-        "hint": "From Settings > My Account > API Keys in Tenable Vulnerability Management"
+        "hint": "In Tenable VM, open the user menu > My Profile > API Keys"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "Secret key",
@@ -2748,7 +2853,7 @@
       "theTestsCatalogCouldNotBeLoaded": "The tests catalog could not be loaded",
       "theTestsCatalogCouldNotBeRefreshed": "The tests catalog could not be refreshed",
       "thenRunAgain": ", then run again.",
-      "thenRunsAgain": ", then runs again.",
+      "thenRunsAgain": ". Then run the checks again.",
       "thisValueDoesNotFitTheSetting": "This value does not fit the setting.",
       "toRunChecksAgain": "to run checks again.",
       "toRunTheCheckAgain": "to run the check again.",
@@ -3910,6 +4015,7 @@
       "theConnectionCouldNotBeReadTryAgain": "The connection could not be read. Try again."
     },
     "googleWorkspace": {
+      "signInAndRun": "Sign in to Google and run",
       "aReadOnlyScopeWasNotGrantedOr": "Google refused a read. Check that every scope below is granted, that the Admin SDK, Cloud Identity, Chrome Policy and Chrome Management APIs are enabled in the Google Cloud project of the OAuth client, and that a super admin gave the consent. Then run again.",
       "googleApisAreNotEnabled": "Google APIs are not enabled",
       "enableTheseApisInProjectThenRunAgain": "Google refused the reads because these APIs are not enabled in Google Cloud project {{project}}, which holds the OAuth client. Enable each one, then run again.",
@@ -4042,6 +4148,8 @@
       "rosterAccounts": "Roster accounts",
       "savesARosterDecisionKeepsItAndRecords": "Saves a roster decision, keeps it and records it in Activity log.",
       "scheduleDisabled": "Schedule disabled.",
+      "runStarted": "Run started. Its results appear here in about a minute.",
+      "couldNotStartTheRunTryAgain": "Could not start the run. Try again.",
       "scheduleSaved2": "Schedule saved.",
       "scheduledCollection": "Scheduled collection",
       "scheduledCollectionIsNotSetUpOnThis": "Scheduled collection is not set up on this server, so this approval is used for this collection only and Open Compliance keeps no token.",
@@ -4778,9 +4886,9 @@
       "peopleEnrolments": "People & enrolments",
       "readOnlyGETEndpointsCalledOnTheRegional": "Read-only GET endpoints called on the regional KnowBe4 Reporting API (never the write-capable User Event API).",
       "replaceTheReadOnlyReportingAPIBearerToken": "Replace the read-only Reporting API Bearer token in",
-      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting API access requires KnowBe4 Platinum, Diamond, SAT Foundation, or SAT Advanced. Training completion stays insufficient evidence until Reporting API access is enabled.",
+      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting API access requires KnowBe4 Platinum, Diamond, SAT Foundations, or SAT Advanced. Training completion stays insufficient evidence until Reporting API access is enabled.",
       "scheduledRunsReadKnowBe4AtThisIntervalIn": "Scheduled runs read KnowBe4 at this interval, in UTC, until you turn the schedule off.",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Security awareness training completion checks cannot run until an administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundation, or SAT Advanced plan) with a read-only Reporting API Bearer token.",
+      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Security awareness training completion checks cannot run until an administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundations, or SAT Advanced plan) with a read-only Reporting API Bearer token.",
       "setBeforeDecidingTrainingCompletion": "Set {{v0}} before deciding training completion",
       "startDateNotReported": "Start date not reported",
       "started": "Started",
@@ -4921,6 +5029,7 @@
       "nothingWasReadFromLinearSOAuthToken": "Nothing was read from Linear's OAuth token or GraphQL endpoint. Check network reachability and run again.",
       "nothingWasReadFromLinearTheTokenMay": "Nothing was read from Linear. The token may have expired, been revoked, or belong to another Linear workspace; ask the server administrator to update it, then run again.",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "Nothing was read from the Linear GraphQL endpoint. Check network reachability and run again.",
+      "apiKeyOrOAuthAccessToken": "API key or OAuth access token",
       "oauth20ClientCredentials": "OAuth 2.0 client credentials",
       "planSupport": "Plan support",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "Read-only GraphQL access to workspace identity, accessible teams, active and archived issues in configured teams, workflow state transitions, and pull request attachments.",
@@ -6024,6 +6133,10 @@
       "peopleRecordedAsHavingLeftInHRAre": "People recorded as having left in HR are removed from the Supabase organization",
       "pointInTimeRecoveryPITRIsActiveAnd": "Point-in-Time Recovery (PITR) is active and healthy on provisioned projects",
       "postgresSSLTLSEnforcementIsEnabledAndApplied": "Postgres SSL/TLS enforcement is enabled and applied",
+      "authLeakedPasswords": "Leaked password protection is enabled",
+      "authPasswordLength": "The minimum password length is at least eight characters",
+      "authEmailConfirmation": "Automatic email confirmation is disabled",
+      "authRefreshRotation": "Refresh token rotation is enabled",
       "projectSupabaseAuthEnablesMFAEnrollmentAndVerification": "Project Supabase Auth enables MFA enrollment and verification",
       "rowLevelSecurityAndDataAPIExposureChecks": "Row Level Security and Data API exposure checks have no ERROR findings",
       "scheduledRunsAreStoppedAndEarlierResultsStay11": "Scheduled runs are stopped and earlier results stay. Reconnect Supabase on",

@@ -2,20 +2,27 @@
 //! its settings (secrets are sealed with the server encryption secret and never sent back), and
 //! turn it off or on. A save or a switch reloads the server's connectors.
 
+use std::sync::Arc;
+
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
-use open_compliance_connectors::saved_settings::{self, Change, SaveError, Source};
+use open_compliance_connectors::saved_settings::{
+    self, Candidate, Change, CredentialUpdate, SaveError, Source,
+};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    azure_devops, bitbucket,
     connector_contract::{Provider, schedule},
-    errors,
+    connector_inventory, device_roster, digitalocean_connector, errors, gitlab, heroku_connector,
+    jumpcloud_connector, mongodb_atlas_connector, render_connector,
+    test_catalog_routes::{JumpcloudConfig, PlatformConfigs},
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -47,6 +54,8 @@ pub struct SettingField {
     /// A token, key or password: never sent back, only whether it is set.
     secret: bool,
     optional: bool,
+    /// One of the form's alternatives: one of them is needed, so none is optional by itself.
+    alternative: bool,
     source: SettingSource,
     /// The current value of a non-secret setting.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -69,6 +78,8 @@ pub struct Settings {
     refusal: Option<String>,
     /// The server can seal secrets (it has an encryption secret).
     can_save_secrets: bool,
+    /// The current connection has a verified account identifier.
+    verified_account: bool,
     /// Saved secrets of this connector that the server could not open at its last start.
     unreadable: Vec<String>,
     /// When the server last loaded its connectors. A save answers before the server loads them
@@ -78,7 +89,7 @@ pub struct Settings {
 }
 
 /// One field of a save: a new value, or `null` to forget the saved one.
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = ConnectorSettingChange)]
 pub struct SettingChange {
@@ -86,12 +97,15 @@ pub struct SettingChange {
     value: Option<String>,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = ConnectorSettingsSave)]
 pub struct SaveRequest {
     #[schema(max_items = 16)]
     changes: Vec<SettingChange>,
+    /// Require an existing connection. Never fall back to initial setup after a disconnect.
+    #[serde(default)]
+    replace: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -136,6 +150,7 @@ async fn view(
             hint: current.field.hint,
             secret: current.field.secret,
             optional: current.field.optional,
+            alternative: current.field.alternative,
             source: match current.source {
                 Source::Environment => SettingSource::Environment,
                 Source::App => SettingSource::App,
@@ -151,7 +166,17 @@ async fn view(
         .into_iter()
         .filter(|key| connection.keys().any(|own| own == key))
         .collect();
+    let verified_account = open_compliance_connectors::account_identity::verified(
+        tx,
+        &member.workspace_id,
+        connection.provider,
+        false,
+    )
+    .await
+    .map_err(errors::database_unavailable)?
+    .is_some();
     Ok(Settings {
+        verified_account,
         access: member,
         provider: connection.provider,
         fields,
@@ -189,6 +214,194 @@ pub async fn read(
     Ok(Json(settings))
 }
 
+/// Clearing the settings alone would leave a second, usable credential in the
+/// connection row. Use the same cleanup as Disconnect in the settings transaction.
+/// Only a complete removal may do this, never an optional field edit.
+async fn remove_sealed(
+    tx: &mut sqlx::PgConnection,
+    member: &Member,
+    connection: &'static saved_settings::Connection,
+    changes: &[(String, Change)],
+) -> Result<(), AppError> {
+    let provider = connection.provider;
+    let workspace = &member.workspace_id;
+    let actor = &member.member_id;
+    if provider == Provider::Jumpcloud {
+        device_roster::lock(tx, workspace, provider)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
+    let inventory = sqlx::query_scalar::<_, bool>(
+        "SELECT disconnected_at IS NULL FROM connector_inventory
+         WHERE workspace_id=$1 AND provider=$2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let connected = inventory.unwrap_or(false);
+    match provider {
+        Provider::Digitalocean => {
+            digitalocean_connector::disconnect_from_inventory(tx, workspace, actor).await
+        }
+        Provider::Heroku => heroku_connector::disconnect_from_inventory(tx, workspace, actor).await,
+        Provider::Render => render_connector::disconnect_from_inventory(tx, workspace, actor).await,
+        Provider::MongodbAtlas => {
+            mongodb_atlas_connector::disconnect_from_inventory(tx, workspace, actor).await
+        }
+        Provider::Jumpcloud => {
+            jumpcloud_connector::routes::finish_disconnect(tx, workspace, actor, connected)
+                .await
+                .map(|_| ())
+        }
+        Provider::Bitbucket => {
+            bitbucket::routes::finish_disconnect(tx, workspace, actor, connected)
+                .await
+                .map(|_| ())
+        }
+        Provider::AzureDevops => {
+            azure_devops::routes::finish_disconnect(tx, workspace, actor, connected)
+                .await
+                .map(|_| ())
+        }
+        Provider::Gitlab => gitlab::routes::finish_disconnect(tx, workspace, actor, connected)
+            .await
+            .map(|_| ()),
+        _ => return Err(errors::invalid()),
+    }
+    .map_err(errors::database_unavailable)?;
+    let fields = saved_settings::current(&mut *tx, connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let saved: std::collections::BTreeSet<_> = fields
+        .iter()
+        .filter(|field| field.source == Source::App)
+        .map(|field| field.field.key)
+        .collect();
+    if saved.len() != changes.len()
+        || saved != changes.iter().map(|(key, _)| key.as_str()).collect()
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+    }
+    // The secret is gone. A future setup must be able to establish a fresh connection.
+    connector_inventory::store::set_connected(tx, workspace, provider, true, actor)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
+mod live_credentials;
+
+/// First setup has no active row. A replacement must verify against that row and
+/// prepare a fenced update before the settings writer takes any locks.
+async fn prepare_replacement(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    provider: Provider,
+    changes: &[(String, Change)],
+    platforms: &PlatformConfigs,
+    jumpcloud: &JumpcloudConfig,
+) -> Result<Option<CredentialUpdate>, AppError> {
+    let candidate = Candidate(changes);
+    let table = match provider {
+        Provider::AzureDevops => {
+            return Box::pin(azure_devops::routes::prepare_replacement(
+                pool,
+                workspace,
+                &platforms.azure_devops,
+                &candidate,
+            ))
+            .await;
+        }
+        Provider::Bitbucket => {
+            return Box::pin(bitbucket::routes::prepare_replacement(
+                pool,
+                workspace,
+                &platforms.bitbucket,
+                &candidate,
+            ))
+            .await;
+        }
+        Provider::Gitlab => {
+            return Box::pin(gitlab::routes::prepare_replacement(
+                pool,
+                workspace,
+                &platforms.gitlab,
+                &candidate,
+            ))
+            .await;
+        }
+        Provider::Jumpcloud => {
+            return Box::pin(jumpcloud_connector::routes::prepare_replacement(
+                pool, workspace, jumpcloud, &candidate,
+            ))
+            .await;
+        }
+        Provider::MongodbAtlas => {
+            return Box::pin(mongodb_atlas_connector::routes::prepare_replacement(
+                pool,
+                workspace,
+                &platforms.mongodb_atlas,
+                &candidate,
+            ))
+            .await;
+        }
+        Provider::Render => {
+            return Box::pin(render_connector::routes::prepare_replacement(
+                pool,
+                workspace,
+                &platforms.render,
+                &candidate,
+            ))
+            .await;
+        }
+        Provider::Digitalocean => "digitalocean",
+        Provider::Heroku => "heroku",
+        _ => return Ok(None),
+    };
+    let query =
+        format!("SELECT target_id, claim_fence FROM {table}_connections WHERE workspace_id = $1");
+    let Some((target, fence)) = sqlx::query_as::<_, (String, i64)>(sqlx::AssertSqlSafe(query))
+        .bind(workspace)
+        .fetch_optional(pool)
+        .await
+        .map_err(errors::database_unavailable)?
+    else {
+        return Ok(None);
+    };
+    // Both forms have exactly one field. Never validate one value and save another.
+    let [(_, Change::Set(value))] = changes else {
+        return Err(errors::invalid());
+    };
+    let unavailable = || errors::conflict(ErrorCode::ConnectorUnavailable);
+    let sealed = match provider {
+        Provider::Digitalocean => {
+            let config =
+                digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
+                    .ok_or_else(unavailable)?;
+            digitalocean_connector::routes::replacement(&config, &target, value).await
+        }
+        Provider::Heroku => {
+            let config = heroku_connector::routes::configured_for(&platforms.heroku, workspace)
+                .ok_or_else(unavailable)?;
+            heroku_connector::routes::replacement(&config, &target, value).await
+        }
+        _ => return Err(unavailable()),
+    }
+    .ok_or_else(|| errors::conflict(ErrorCode::SecretReferenceUnverified))?;
+    let update = format!(
+        "UPDATE {table}_connections SET sealed_token = $3,
+                claim_fence = nextval('{table}_connection_fence')
+         WHERE workspace_id = $1 AND claim_fence = $2"
+    );
+    Ok(Some(
+        sqlx::query(sqlx::AssertSqlSafe(update))
+            .bind(workspace.to_owned())
+            .bind(fence)
+            .bind(sealed),
+    ))
+}
+
 #[utoipa::path(
     put,
     path = "/api/connectors/{provider}/settings",
@@ -197,23 +410,26 @@ pub async fn read(
     params(("provider" = String, Path, description = "A connector the app can connect, such as datadog")),
     request_body = SaveRequest,
     responses(
-        (status = 200, description = "Saved; the server loads its connectors again, and a connector that reads on a schedule reads right after (one nobody scheduled yet gets a schedule every 24 hours; a schedule turned off stays off)", body = Settings),
+        (status = 200, description = "Saved. The server reloads its connectors. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.", body = Settings),
         (status = 400, description = "A value is empty, too long or not one line, or the request is malformed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Administrator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector, a setting outside its form, or unavailable in public demo mode", body = ApiError),
-        (status = 409, description = "The server's environment sets this setting, the server has no encryption secret for a secret, or this server cannot change connectors", body = ApiError)
+        (status = 409, description = "The setting is managed by the environment, encryption or changes are unavailable, the connection changed, or the replacement could not be verified for this account", body = ApiError)
     )
 )]
 pub async fn save(
     State(state): State<AppState>,
+    platforms: PlatformConfigs,
+    jumpcloud: JumpcloudConfig,
+    encryption: Option<Extension<Arc<open_compliance_core::server_secret::EncryptionSecret>>>,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SaveRequest>, JsonRejection>,
 ) -> Result<Json<Settings>, AppError> {
     state.access.require_single_workspace()?;
     state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let connection = connection(&provider_name)?;
     require_changeable(&state)?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
@@ -228,20 +444,114 @@ pub async fn save(
             (change.key, value)
         })
         .collect();
+    if connection.provider == Provider::Posthog && !crate::posthog::valid_changes(&changes) {
+        return Err(errors::invalid());
+    }
     let sets_a_value = changes
         .iter()
         .any(|(_, change)| matches!(change, Change::Set(_)));
-    let secret = encryption_secret();
-    let rows = saved_settings::validate(connection, &changes, secret.as_ref()).map_err(
-        |error| match error {
-            SaveError::UnknownSetting(_) => errors::not_found(),
-            SaveError::SetByEnvironment(_) => {
-                errors::conflict(ErrorCode::ConnectorSettingSetByEnvironment)
+    let secret = encryption_secret()
+        .map(Arc::new)
+        .or_else(|| encryption.map(|Extension(secret)| secret));
+    let rows =
+        saved_settings::validate(connection, &changes, secret.as_deref()).map_err(|error| {
+            match error {
+                SaveError::UnknownSetting(_) => errors::not_found(),
+                SaveError::SetByEnvironment(_) => {
+                    errors::conflict(ErrorCode::ConnectorSettingSetByEnvironment)
+                }
+                SaveError::InvalidValue(_) => errors::invalid(),
+                SaveError::NoEncryptionSecret => {
+                    errors::conflict(ErrorCode::EncryptionNotConfigured)
+                }
             }
-            SaveError::InvalidValue(_) => errors::invalid(),
-            SaveError::NoEncryptionSecret => errors::conflict(ErrorCode::EncryptionNotConfigured),
-        },
-    )?;
+        })?;
+    let removing = !payload.replace
+        && !sets_a_value
+        && matches!(
+            connection.provider,
+            Provider::Digitalocean
+                | Provider::Heroku
+                | Provider::Render
+                | Provider::MongodbAtlas
+                | Provider::Jumpcloud
+                | Provider::Bitbucket
+                | Provider::AzureDevops
+                | Provider::Gitlab
+        );
+    let replacement = if removing {
+        None
+    } else {
+        prepare_replacement(
+            &state.pool,
+            &member.workspace_id,
+            connection.provider,
+            &changes,
+            &platforms,
+            &jumpcloud,
+        )
+        .await?
+    };
+    let live = live_credentials::verify(
+        &state.pool,
+        &member.workspace_id,
+        connection,
+        &changes,
+        &platforms,
+    )
+    .await?;
+    if payload.replace && (!sets_a_value || (replacement.is_none() && live.is_none())) {
+        return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+    }
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    if connection.provider == Provider::Zendesk {
+        // Settings are installation-wide. Serialize even two first saves with no rows to lock.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext('connector_settings:zendesk'))")
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        if live.is_none() {
+            let fields = saved_settings::current(&mut *tx, connection)
+                .await
+                .map_err(errors::database_unavailable)?;
+            if !crate::zendesk::valid_setup(&fields, &changes) {
+                return Err(errors::invalid());
+            }
+        }
+    }
+    if removing {
+        remove_sealed(&mut tx, &member, connection, &changes).await?;
+    }
+    if let Some(fence) = &live {
+        fence
+            .check(&mut tx, &member.workspace_id, connection.provider)
+            .await?;
+    }
+    let initial = replacement.is_none() && live.is_none();
+    if let Some(update) = replacement {
+        if connection.provider == Provider::Gitlab {
+            // Project decisions lock this row before changing the selection. Wait for
+            // any pending decision before taking the update's statement snapshot.
+            sqlx::query("SELECT 1 FROM gitlab_connections WHERE workspace_id = $1 FOR UPDATE")
+                .bind(&member.workspace_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?;
+        }
+        let result = update
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        if result.rows_affected() != 1 {
+            return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+        }
+    }
     saved_settings::save(
         &mut tx,
         connection,
@@ -251,8 +561,13 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_input)?;
+    if let Some(fence) = &live {
+        fence
+            .confirm_identity(&mut tx, &member.workspace_id, connection.provider)
+            .await?;
+    }
     // The connector reads as soon as the server has loaded it again with these settings.
-    if sets_a_value {
+    if sets_a_value && initial {
         schedule::read_after_save(
             &mut tx,
             connection.provider,

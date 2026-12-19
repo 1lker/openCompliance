@@ -947,6 +947,12 @@
     "actions": "Ações da conexão de {{label}}",
     "scheduleHint": "As execuções agendadas leem {{label}} neste intervalo, em UTC, até você desativar o agendamento.",
     "confirmDisconnect": "Desconectar {{label}}?",
+    "remove": "Remover conexão",
+    "confirmRemove": "Remover a conexão com {{label}}?",
+    "removeHint": "As chaves e os dados da conta salvos são excluídos deste servidor e os testes param de ser executados. Execuções, verificações e recibos anteriores continuam legíveis e exportáveis. Para executar os testes de novo, conecte novamente.",
+    "removed": "Conexão com {{label}} removida.",
+    "removeFailed": "Não foi possível remover a conexão com {{label}}. Tente novamente.",
+    "removeServerSet": "{{label}} está configurado no ambiente do servidor e não pode ser removido aqui.",
     "refreshFailed": "Não foi possível atualizar os dados de {{label}}",
     "testHint": "Não foi possível carregar os vínculos de verificação e os resultados do catálogo dos testes de {{label}}. Tente novamente.",
     "reconnectHint": "As execuções agendadas foram interrompidas e os resultados anteriores permanecem. Reconecte {{label}} aqui ou em <linkTo/> para executar os testes novamente.",
@@ -1005,7 +1011,10 @@
     "loginDate": "Login em <date/>",
     "scanDate": "Varredura em <date/>",
     "connectorLink": "Conectores",
-    "settingsLink": "configurações do teste"
+    "settingsLink": "configurações do teste",
+    "useDomain": "Usar {{domain}}",
+    "domainSet": "Domínios de e-mail permitidos definidos como {{domain}}. Execute novamente para verificar os membros.",
+    "domainSetFailed": "Não foi possível definir o domínio de e-mail permitido"
   },
   "lifecycle": {
     "scope": {

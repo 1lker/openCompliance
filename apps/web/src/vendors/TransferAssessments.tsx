@@ -3,7 +3,6 @@ import { formatInlineCount } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -14,7 +13,7 @@ import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { useActionToast } from "../ui/feedback";
-import { CursorPagination, Facts, ListRow, PageFailure, Region, Rows } from "../ui/layout";
+import { Actions, CursorPagination, Facts, ListRow, PageFailure, Region, Rows } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -22,6 +21,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { vendorKeys } from "./queries";
 import { loadTransfers, recordTransfer, type Transfer, type TransferInput, type Vendor } from "./transport";
+import { EmptyState } from "../ui/states";
 
 const narratives = ["description", "mechanism", "risks", "safeguards", "residualRisk"] as const;
 type Props = {
@@ -53,15 +53,16 @@ export function TransferAssessments({ vendor, access, onAccessChange }: Props) {
   const title = t("impact.title");
   const next = data?.nextBefore;
   return (
-    <Region title={title} actions={vendor.status !== "ended" && data ? (
-      <Button variant="secondary" label={t("impact.new")} onClick={() => setEditing(vendor)} />
-    ) : undefined}>
+    <Region title={title}>
+      {vendor.status !== "ended" && data && (
+        <Actions><Button variant="secondary" label={t("impact.new")} onClick={() => setEditing(vendor)} /></Actions>
+      )}
       {query.isError && (
         <PageFailure kind={data ? "refresh" : "load"} title={t("impact.failed")}
           isRetrying={query.isFetching} onRetry={query.refetch} />
       )}
       {query.isPending && <RegionSkeleton label={t("impact.loading")} rows={2} />}
-      {data && (data.records.length === 0 ? <Text color="secondary">{t("impact.empty")}</Text> : (
+      {data && (data.records.length === 0 ? <EmptyState variant="first-use">{t("impact.empty")}</EmptyState> : (
         <Rows aria-label={title}>
           {data.records.map(record => (
             <ListRow key={record.id} title={country(record.destination)}

@@ -409,6 +409,12 @@ pub(super) async fn respond(
 ) -> Result<ExceptionResponse, AppError> {
     people::as_seen_by(access.role, &mut exception);
     let covered_by = coverage::covering(&mut tx, &access, &check_id).await?;
+    let failing_resources =
+        coverage::failing_resources(&mut tx, &access.workspace_id, &check_id).await?;
+    let partly_accepted = match &exception {
+        Some(own) if matches!(own.state, ExceptionState::Approved) => None,
+        _ => coverage::partly_accepted(&mut tx, &access, &check_id).await?,
+    };
     tx.commit().await.map_err(database_error)?;
     Ok(ExceptionResponse {
         access,
@@ -422,5 +428,7 @@ pub(super) async fn respond(
         maximum_months: None,
         covered_by,
         proposal_waits_for: None,
+        failing_resources,
+        partly_accepted,
     })
 }

@@ -2,7 +2,7 @@
 
 ## Members and evidence access
 
-The first administrator comes from the setup link (see [Run locally](self-hosting.md#run-locally)). In preview mode, an administrator adds people under **Settings > Members** and sends each the invitation link the app shows once. The link carries a single-use sign-in code after `#`, so the code never reaches server logs; it lasts seven days until the person first signs in, and a new link for someone who has signed in before lasts 15 minutes. On the deployment host, an operator can also issue a 15-minute, single-use sign-in code. A session lasts up to eight hours. Switching authentication modes invalidates earlier preview sessions and unused codes. Send links and codes through a private channel. When server email is configured (the `OPEN_COMPLIANCE_SMTP_*` settings), the link dialog also offers to email the link to the person's contact email; the server sends it at once and keeps neither the link nor a delivery record.
+The first administrator comes from the setup link (see [Run locally](self-hosting.md#run-locally)). In preview mode, an administrator adds people under **Settings > Members** and sends each the invitation link the app shows once. The link carries a single-use sign-in code after `#`, so the code never reaches server logs; it lasts seven days until the person first signs in, and a new link for someone who has signed in before lasts 15 minutes. On the deployment host, an operator can also issue a 15-minute, single-use sign-in code. A session ends after 24 hours without use and at the latest 7 days after sign-in; see [How long a session lasts](#how-long-a-session-lasts). Switching authentication modes invalidates earlier preview sessions and unused codes. Send links and codes through a private channel. When server email is configured (the `OPEN_COMPLIANCE_SMTP_*` settings), the link dialog also offers to email the link to the person's contact email; the server sends it at once and keeps neither the link nor a delivery record.
 
 ```sh
 docker compose exec -T app open-compliance-api issue-access default owner operator
@@ -23,6 +23,42 @@ Reissuing a code replaces unused codes for that membership. Revocation removes i
 Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the exact browser-facing origin when using a different local hostname, the Vite dev server, or an HTTPS reverse proxy. Operator-issued codes are available in preview mode. An unset authentication mode selects preview only for an HTTP loopback origin and a database that has never used OIDC. Set `OPEN_COMPLIANCE_AUTH_MODE=preview` to opt in to codes on an HTTPS private preview. HTTPS origins use a Secure session cookie. Keep bundled PostgreSQL credentials confined to the internal Compose `backend` network and supply a unique `OPEN_COMPLIANCE_POSTGRES_PASSWORD` (or use `deploy/compose/external-postgres.yaml`). Only `deploy/compose/approval-example.yaml` embeds a local synthetic password.
 
 Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKit against a fresh, isolated Docker database with synthetic records.
+
+## Sign in with a password
+
+On a server without an identity provider (preview mode), a member can sign in with their email and a password instead of asking an administrator for a new link each time. A password alone never opens a session: every password sign-in also needs a six-digit code from an authenticator app (any app that reads the standard QR code, such as 1Password, Google Authenticator or Aegis), or one of the member's recovery codes. A server that uses shared sign-in with OIDC or SAML does not offer passwords; there the identity provider holds them. A server that hosts several companies does not offer them yet either, and a member whose company requires SAML has no password unless they are its recovery member.
+
+A member sets it up once, while signed in, under **Settings**, **Account**, **Password**. Their member record needs an email, and no other member may have the same one when the password is set, because the email is what says who is signing in:
+
+1. Choose a password of at least 12 characters. Any characters; length is what counts.
+2. Scan the QR code with the authenticator app and enter the code it shows. Until this step the password signs nobody in.
+3. Keep the ten recovery codes the app shows once. Each works one time in place of the authenticator code.
+
+The sign-in page then opens on the email and password fields, with **Use a sign-in link** beside them for a link or code from an administrator; a page opened from an invitation link starts on the link. The same **Password** row changes the password, makes new recovery codes and removes the password. Changing the password asks for the current one and ends the member's other sessions. Removing it removes the authenticator app and the recovery codes too and also ends the other sessions, and the member goes back to sign-in links. Activity records each of these, and each use of a recovery code.
+
+An administrator's link or a host-issued code still signs anyone in, so a member who loses the app and the recovery codes, or forgets the password, is not locked out: within ten minutes of signing in by a link the row's menu offers **Set a new password** (`canReplace` in the member's state), which removes the old one with its app and its codes and ends every other session of theirs. That is also how to take back an account on which somebody else set a password. Removing a member removes their password.
+
+The server keeps none of it as given: the password as an Argon2id hash with its own salt, the recovery codes as SHA-256 digests, and the authenticator secret sealed under the server's encryption secret when `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` is set (see [Cryptography](cryptography.md)). An email nobody has answers exactly like a wrong password. Wrong passwords are limited per email and wrong codes per member, with the same numbers as every other sign-in attempt (`OPEN_COMPLIANCE_SIGN_IN_MEMBER_MAX_ATTEMPTS`) but counted apart from sign-in links and from each other, so somebody who only knows a member's email cannot keep them from signing in by link, and somebody who has the password but not the app cannot keep the member from changing it. Five wrong codes end a password step, which lasts five minutes. The server checks one password at a time for an email, at most four at once for sign-ins from one address and in all, and two more for signed-in members; a second check for the same email is answered 429 with `Retry-After` at once, and a check that has waited ten seconds for its turn is answered the same. A password check that is given up before its answer arrives counts as a wrong password, so giving up is no way around the limits.
+
+Passwords stay in the database when the server moves to shared sign-in, where nobody can use them, and work again if it moves back.
+
+These are the routes.
+
+| Route | What it does |
+|---|---|
+| `GET /api/sign-in` | Whether this server offers password sign-in |
+| `POST /api/sign-in/password` | First step: email and password. Answers `{"step":"code"}` and no session |
+| `POST /api/sign-in/code` | Second step: `code` or `recoveryCode`. Opens the session |
+| `GET /api/account/sign-in` | The member's own state: email, when the password changed, recovery codes left, whether a new password may replace it now |
+| `POST /api/account/password`, `POST /api/account/password/confirm` | Set a password, then confirm it with a first authenticator code |
+| `PUT /api/account/password`, `POST /api/account/password/remove` | Change or remove it, with the current password |
+| `POST /api/account/recovery-codes` | Replace the recovery codes, with the current password |
+
+## How long a session lasts
+
+A session ends after a time without use, and at the latest a fixed time after sign-in, however it was started (a sign-in link, the identity provider, SAML or an embedded sign-in). Out of the box that is 24 hours without use and 7 days in all. A workspace administrator changes both under **Settings > Workspace**: **Sign out after no use for** (1 hour to 7 days) and **Sign in again at least every** (1 day to 30 days). Through the API (`PUT /api/workspace/session-settings`) the time without use can be anything from 15 minutes and the longest session anything from 1 hour, both up to 30 days. A shorter limit applies to open sessions at once; a longer one applies to an open session from its next use. Activity records the change.
+
+Only a press, a key or a scroll counts as use. Opening the app, or a tab left open, does not keep a session alive. Five minutes before a session ends the app says when; before the idle limit, **Stay signed in** or any use of the page keeps it.
 
 ## Shared sign-in with OIDC
 

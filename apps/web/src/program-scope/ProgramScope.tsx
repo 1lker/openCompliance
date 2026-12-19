@@ -16,7 +16,7 @@ import { formatDate } from "../ui/format";
 import { ContentStack, FilterBar, FilterSelector, Page, PageFailure } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Pager } from "../ui/states";
+import { Pager, EmptyState as OcEmptyState } from "../ui/states";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import CorrectScopeFirstDayDialog from "./CorrectScopeFirstDayDialog";
@@ -394,6 +394,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         options={filterOptions}
         value={filter}
         defaultValue="active"
+        isViewSwitch
         onChange={(value) => navigate({ filter: value === "retired" ? "retired" : "active", entryId: null, query: box.takeCommittedDraft() }, { replace: true })}
       />
     </FilterBar>
@@ -482,7 +483,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     <Page
       type="register"
       primaryAction={(
-        <Button label={t("scope.add")} variant="primary" icon={<Icon icon="oc:add" />} isDisabled={records.status === "loading" && !records.page}
+        <Button data-create-action="true" label={t("scope.add")} variant="primary" icon={<Icon icon="oc:add" />} isDisabled={records.status === "loading" && !records.page}
           onClick={() => { setErrorKey(""); setForm("create"); }} />
       )}
       toolbar={toolbar}
@@ -517,11 +518,10 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
               actions={<Button label={t("scope.clearSearch")} variant="secondary" onClick={() => box.onChange("")} />}
             />
           ) : (
-            <EmptyState headingLevel={2}
-              title={filter === "active" ? t("scope.empty") : t("scope.emptyRetired")}
-              description={filter === "active"
-                ? t("scope.emptyHint")
-                : t("scope.emptyRetiredHint")} />
+            <OcEmptyState variant="first-use" headingLevel={2}
+              hint={filter === "active" ? t("scope.emptyHint") : t("scope.emptyRetiredHint")}>
+              {filter === "active" ? t("scope.empty") : t("scope.emptyRetired")}
+            </OcEmptyState>
           ))}
           {pageActions}
         </ContentStack>

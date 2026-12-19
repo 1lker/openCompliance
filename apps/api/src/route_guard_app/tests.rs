@@ -1421,7 +1421,7 @@ fn guard_bypasses(source: &str) -> BTreeSet<usize> {
 
 /// A module file of each crate of the API, relative to `apps/api`. The walk must find every one,
 /// and every crate in `crates/` must have one here, so a crate the walk misses fails the check.
-const KNOWN_FILES: [&str; 59] = [
+const KNOWN_FILES: [&str; 65] = [
     "src/route_guard_app.rs",
     "crates/audit/src/vendors.rs",
     "crates/aws/src/aws_connector.rs",
@@ -1456,7 +1456,13 @@ const KNOWN_FILES: [&str; 59] = [
     "crates/auth0/src/auth0.rs",
     "crates/tailscale/src/tailscale.rs",
     "crates/sentinelone/src/sentinelone.rs",
+    "crates/oci/src/oci.rs",
+    "crates/anthropic/src/anthropic.rs",
+    "crates/openai/src/openai.rs",
+    "crates/clerk/src/clerk.rs",
+    "crates/kubernetes/src/kubernetes.rs",
     "crates/sentry/src/sentry.rs",
+    "crates/posthog/src/posthog.rs",
     "crates/notion/src/notion.rs",
     "crates/confluence/src/confluence.rs",
     "crates/zendesk/src/zendesk.rs",
@@ -1707,6 +1713,12 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("POST", "/session"),
     // Signs out, also when the session has already ended.
     ("DELETE", "/session"),
+    // The sign-in page asks whether to offer a password form; it answers one flag.
+    ("GET", "/sign-in"),
+    // The first step of a password sign-in: an email and a password, before any session.
+    ("POST", "/sign-in/password"),
+    // The second step, for the browser the first step gave its cookie to; it opens the session.
+    ("POST", "/sign-in/code"),
     // Sign-in checks for the synthetic roster before a session exists.
     ("GET", "/example/roster"),
     // The approval example switches between its synthetic members, only in example mode.

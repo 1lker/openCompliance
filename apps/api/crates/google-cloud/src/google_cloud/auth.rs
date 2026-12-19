@@ -528,10 +528,10 @@ async fn mint_tokens(
 ) -> Result<VerifiedTokens, AuthError> {
     match credentials {
         Credentials::KeyFile(path) => {
-            let bytes = tokio::fs::read(path)
+            let text = open_compliance_connectors::saved_settings::auth_file(path)
                 .await
-                .map_err(|_| AuthError::Unreadable)?;
-            let key: KeyFile = serde_json::from_slice(&bytes).map_err(|_| AuthError::Unreadable)?;
+                .ok_or(AuthError::Unreadable)?;
+            let key: KeyFile = serde_json::from_str(&text).map_err(|_| AuthError::Unreadable)?;
             let uri = key.token_uri.as_deref();
             Ok(VerifiedTokens {
                 tokens: Tokens {

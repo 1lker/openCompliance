@@ -16,6 +16,7 @@ use super::{
         SourceError, TicketResult, TicketStanding,
     },
 };
+use crate::connector_contract::{CoverageState, FailingResource, portable};
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Observation, Outcome as ContractOutcome,
@@ -230,6 +231,29 @@ struct ResultContext<'a> {
     overlapping: Vec<String>,
     lookback_days: Option<u32>,
     started_at: DateTime<Utc>,
+}
+
+fn failing_issues(assessment: &Assessment) -> Option<Vec<FailingResource>> {
+    if assessment.coverage != CoverageState::Complete
+        || assessment.tickets.iter().any(|t| t.standing.is_undecided())
+    {
+        return None;
+    }
+    assessment
+        .tickets
+        .iter()
+        .filter(|ticket| ticket.standing.is_failure())
+        .map(|ticket| {
+            let id = &ticket.issue_id;
+            if id.is_empty() || id.chars().any(char::is_whitespace) {
+                return None;
+            }
+            Some(FailingResource::new(
+                format!("issue/{id}"),
+                &ticket.identifier,
+            ))
+        })
+        .collect()
 }
 
 fn build_check_result(ctx: ResultContext<'_>) -> CheckResult {
@@ -498,7 +522,7 @@ fn build_check_result(ctx: ResultContext<'_>) -> CheckResult {
     let judged = &ctx.judged;
     let started_at = ctx.started_at;
 
-    fit_portable_observations(target.workspace, listed.len(), |kept| {
+    let result = fit_portable_observations(target.workspace, listed.len(), |kept| {
         let mut observations = facts.clone();
         if domain == ApprovalDomain::Change
             && !assessment.tickets_retrospectively_approved.is_empty()
@@ -575,7 +599,11 @@ fn build_check_result(ctx: ResultContext<'_>) -> CheckResult {
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().cloned())
         .with_overlapping_settings(overlapping_settings.iter().cloned())
-    })
+    });
+    portable::without_unfit_resources(
+        target.workspace,
+        result.with_failing_resources(failing_issues(assessment)),
+    )
 }
 
 fn judged_from_assessment(

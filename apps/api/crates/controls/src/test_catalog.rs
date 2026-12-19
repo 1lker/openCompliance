@@ -17,12 +17,13 @@ use open_compliance_hr::people_joins;
 
 pub use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
-    auth0,
+    anthropic, auth0,
     aws_connector::rules as aws,
     azure::rules as azure,
     azure_devops::rules as ado,
     bamboohr,
     bitbucket::rules as bitbucket,
+    clerk,
     cloudflare::rules as cloudflare,
     confluence,
     connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
@@ -34,11 +35,11 @@ use crate::{
     github_tests,
     gitlab::rules as gitlab,
     google_cloud::rules as gcp,
-    heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
-    microsoft_defender_endpoint, mongodb_atlas_connector,
+    heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, kubernetes,
+    linear, microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
-    notion, okta_connector, onepassword, pagerduty_connector, personio, qualys_vmdr,
-    render_connector, rippling, sentinelone, sentry,
+    notion, oci, okta_connector, onepassword, openai, pagerduty_connector, personio, posthog,
+    qualys_vmdr, render_connector, rippling, sentinelone, sentry,
     slack_connector::rules as slack,
     snowflake, snyk, sophos_central,
     supabase::rules as supabase,
@@ -448,6 +449,10 @@ pub const SHIPPED: &[CatalogRule] = &[
     supabase::CATALOG[8],
     supabase::CATALOG[9],
     supabase::CATALOG[10],
+    supabase::CATALOG[11],
+    supabase::CATALOG[12],
+    supabase::CATALOG[13],
+    supabase::CATALOG[14],
     vercel::CATALOG[0],
     vercel::CATALOG[1],
     vercel::CATALOG[2],
@@ -608,7 +613,31 @@ pub const SHIPPED: &[CatalogRule] = &[
     auth0::rules::CATALOG[0],
     tailscale::rules::CATALOG[0],
     sentinelone::rules::CATALOG[0],
+    oci::rules::CATALOG[0],
+    oci::rules::CATALOG[1],
+    oci::rules::CATALOG[2],
+    oci::rules::CATALOG[3],
+    oci::rules::CATALOG[4],
+    anthropic::rules::CATALOG[0],
+    anthropic::rules::CATALOG[1],
+    openai::rules::CATALOG[0],
+    openai::rules::CATALOG[1],
+    openai::rules::CATALOG[2],
+    clerk::rules::CATALOG[0],
+    kubernetes::rules::CATALOG[0],
+    kubernetes::rules::CATALOG[1],
+    kubernetes::rules::CATALOG[2],
+    kubernetes::rules::CATALOG[3],
+    kubernetes::rules::CATALOG[4],
     sentry::rules::CATALOG[0],
+    posthog::rules::CATALOG[0],
+    posthog::rules::CATALOG[1],
+    posthog::rules::CATALOG[2],
+    posthog::rules::CATALOG[3],
+    posthog::rules::CATALOG[4],
+    posthog::rules::CATALOG[5],
+    posthog::rules::CATALOG[6],
+    posthog::rules::CATALOG[7],
     notion::rules::CATALOG[0],
     confluence::rules::CATALOG[0],
     zendesk::rules::CATALOG[0],
@@ -731,7 +760,13 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(auth0::rules::RULES);
     rules.extend(tailscale::rules::RULES);
     rules.extend(sentinelone::rules::RULES);
+    rules.extend(oci::rules::RULES);
+    rules.extend(anthropic::rules::RULES);
+    rules.extend(openai::rules::RULES);
+    rules.extend(clerk::rules::RULES);
+    rules.extend(kubernetes::rules::RULES);
     rules.extend(sentry::rules::RULES);
+    rules.extend(posthog::rules::RULES);
     rules.extend(notion::rules::RULES);
     rules.extend(confluence::rules::RULES);
     rules.extend(zendesk::rules::RULES);
@@ -824,6 +859,10 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(auth0::rules::PARAMETERS)
         .chain(tailscale::rules::PARAMETERS)
         .chain(sentinelone::rules::PARAMETERS)
+        .chain(oci::rules::PARAMETERS)
+        .chain(anthropic::rules::PARAMETERS)
+        .chain(openai::rules::PARAMETERS)
+        .chain(clerk::rules::PARAMETERS)
         .chain(sentry::rules::PARAMETERS)
         .chain(notion::rules::PARAMETERS)
         .chain(confluence::rules::PARAMETERS)
@@ -941,7 +980,13 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(auth0::rules::JUDGES)
         .chain(tailscale::rules::JUDGES)
         .chain(sentinelone::rules::JUDGES)
+        .chain(oci::rules::JUDGES)
+        .chain(anthropic::rules::JUDGES)
+        .chain(openai::rules::JUDGES)
+        .chain(clerk::rules::JUDGES)
+        .chain(kubernetes::rules::JUDGES)
         .chain(sentry::rules::JUDGES)
+        .chain(posthog::rules::JUDGES)
         .chain(notion::rules::JUDGES)
         .chain(confluence::rules::JUDGES)
         .chain(zendesk::rules::JUDGES)

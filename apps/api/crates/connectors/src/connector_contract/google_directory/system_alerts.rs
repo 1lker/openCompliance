@@ -563,6 +563,13 @@ pub fn system_alert_notifications_result(
         }
     }
 
+    let mut resources = super::Failures::new(
+        !any_policy_unreadable
+            && evaluation
+                .assessments
+                .iter()
+                .all(|a| !a.matched_policies.is_empty()),
+    );
     let mut required_policy_keys = BTreeSet::new();
     for policy in policies {
         let key = format!("alert-policy-{}", policy.name);
@@ -580,6 +587,10 @@ pub fn system_alert_notifications_result(
         let label = match issues.as_deref() {
             Some([]) => "Required alert rule",
             Some(list) if list.iter().any(|kind| kind.is_definitive_failure()) => {
+                resources.add(
+                    "policies",
+                    policy.name.strip_prefix("policies/").unwrap_or_default(),
+                );
                 "Required alert rule non-compliant"
             }
             Some(_) if is_required => "Required alert rule unreadable",
@@ -615,7 +626,10 @@ pub fn system_alert_notifications_result(
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone());
 
-    within_export(run, result, &required_policy_keys)
+    resources.attach(
+        run.workspace,
+        within_export(run, result, &required_policy_keys),
+    )
 }
 
 #[cfg(test)]

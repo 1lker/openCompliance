@@ -1,4 +1,4 @@
-//! Zendesk connector: an API token of an admin lists the admins and agents of one Zendesk
+//! Zendesk connector: an admin-owned OAuth client or API token lists the admins and agents of one Zendesk
 //! account, evaluates that each has two-factor authentication turned on, and stores a receipt
 //! that replays offline.
 //! It uses `core`, `connectors`, and `google-workspace` (its request timeout).

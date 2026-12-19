@@ -1,7 +1,7 @@
 //! Supabase connector: a read-only Scoped Personal Access Token reads one Supabase organization,
 //! its members, non-branch projects, database network restrictions, SSL enforcement, backups,
 //! Security Advisor findings, Storage buckets and project Auth MFA settings. One run evaluates all
-//! 11 checks on the schedule an operator enables or on demand, keeping a receipt that replays
+//! 15 checks on the schedule an operator enables or on demand, keeping a receipt that replays
 //! offline.
 
 pub mod client;
@@ -74,6 +74,17 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    /// Probe only the configured target. This read does not record a run or health event.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = Token::new(value) else {
+            return false;
+        };
+        self.supabase
+            .organization(self.target(), &token, deadline())
+            .await
+            .is_ok_and(|org| org.slug == self.target())
+    }
+
     /// Every Supabase deployment setting, as startup checks name them.
     pub const SETTINGS: [&str; 3] = SETTINGS;
 
@@ -289,7 +300,7 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
 }
 
 /// Reads the Supabase organization and its active non-branch projects with no database access,
-/// evaluating all 11 checks with `roster` and `settings`.
+/// evaluating all 15 checks with `roster` and `settings`.
 pub async fn observe(
     config: &Config,
     roster: Option<hr_roster::Recorded>,
@@ -333,10 +344,13 @@ pub async fn observe_latest(
         leaver_settings: settings.leavers.all().to_vec(),
         storage_settings: settings.storage_buckets.all().to_vec(),
     };
-    let token = tokio::fs::read_to_string(&config.token_file)
-        .await
-        .ok()
-        .and_then(|value| Token::new(&value));
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Supabase,
+        TOKEN_FILE,
+        &config.token_file,
+        Token::new,
+    )
+    .await;
     let mut missing: BTreeSet<&'static str> = BTreeSet::new();
     let failure = match token {
         None => {
@@ -542,7 +556,7 @@ pub struct Claim {
     fence: i64,
 }
 
-/// Stores a run in the caller's transaction: all 11 checks through the connector contract,
+/// Stores a run in the caller's transaction: all 15 checks through the connector contract,
 /// health, the run row with its check summaries and receipt, and (for manual runs) its Activity
 /// event. Refused when the connector was disconnected while the run read.
 pub async fn store_run(

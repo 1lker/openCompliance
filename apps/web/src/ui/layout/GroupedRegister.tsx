@@ -30,7 +30,7 @@ function readChoices(key: string): Choices {
  * For a server page, also group its rows in order and expose only open rows to selection and peek.
  */
 export function usePageGroups<T extends { id: string }>(
-  { workspaceId, memberId }: WorkspaceAccess,
+  { workspaceId, memberId }: Pick<WorkspaceAccess, "workspaceId" | "memberId">,
   list: string,
   page?: { rows: readonly T[]; keyOf: ((row: T) => string) | undefined; peekId: string | null },
 ) {
@@ -108,6 +108,8 @@ export function GroupedRegister<T extends Record<string, unknown>>({
                 aria-label={label}
                 data={section.rows}
                 tableRef={section === first ? table.tableRef : undefined}
+                // The column header is said once, above the first open group, as Linear does.
+                sortHeaders={section === first ? table.sortHeaders : undefined}
                 hasSelectAll={false}
                 pagination={undefined}
               />

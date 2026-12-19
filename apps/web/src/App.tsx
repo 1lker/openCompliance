@@ -18,6 +18,7 @@ import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
 import { parseControlsRoute } from "./controls/FocusedControl";
 import { useRefusedForRole } from "./connector-return/useRefusedForRole";
 import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
+import { useSessionActivity } from "./workspace-session/sessionActivity";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
 import { CREATE_API_TOKEN_BUTTON_ID } from "./api-tokens/ApiTokensView";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
@@ -99,6 +100,7 @@ function WorkspaceApp({
     else if (signedOut) rememberSignedIn(undefined);
   }, [accessRole, signedOut]);
   useQuerySessionScope(sessionKey, onAccessChange);
+  useSessionActivity(!!access && !publicDemo && access.workspaceId !== "demo", sessionKey);
   useSessionLanguage(publicDemo ? "demo" : access, sessionResolved && state.kind !== "loading");
   // A screen that owns its page header says so once it renders; while its code loads or after that load failed, the shell's stays.
   const [screenOwnsHeader, setScreenOwnsHeader] = useState(false);
@@ -365,15 +367,15 @@ function WorkspaceApp({
         ripplingHeaderAction
       ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
         && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
-        <Button id={NEW_CONTROL_BUTTON_ID} label={controls("newControl")} variant="primary"
+        <Button data-create-action="true" id={NEW_CONTROL_BUTTON_ID} label={controls("newControl")} variant="primary"
           onClick={() => setControlCreateRequested(true)} />
       ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
-        <Button id={ADD_MEMBER_BUTTON_ID} label={t("states.addMember")} variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+        <Button data-create-action="true" id={ADD_MEMBER_BUTTON_ID} label={t("states.addMember")} variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
       ) : access?.role === "operator" && view === "api-tokens" && !roleRestricted && !verifyingNavigation ? (
-        <Button id={CREATE_API_TOKEN_BUTTON_ID} label={t("states.createAPIToken")} variant="primary" isDisabled={!apiTokenCreateReady}
+        <Button data-create-action="true" id={CREATE_API_TOKEN_BUTTON_ID} label={t("states.createAPIToken")} variant="primary" isDisabled={!apiTokenCreateReady}
           onClick={() => setApiTokenCreateRequest((count) => count + 1)} />
       ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
-        <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label={t("states.newEngagement")} variant="primary"
+        <Button data-create-action="true" id={CREATE_ENGAGEMENT_BUTTON_ID} label={t("states.newEngagement")} variant="primary"
           onClick={() => setEngagementCreateRequested(true)} />
       ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted
         && reachesSection(access, "notificationChannels") ? (

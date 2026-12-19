@@ -66,7 +66,7 @@ pub const PERMISSION_PURPOSES: [(&str, &str); 9] = [
     ),
     (
         rules::AUTH_CONFIG_READ,
-        "Project Supabase Auth MFA enrollment and verification flags (no secrets read).",
+        "Project Auth settings for MFA, password protection, email confirmation and refresh token rotation.",
     ),
 ];
 

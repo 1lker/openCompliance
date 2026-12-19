@@ -9,7 +9,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
@@ -269,6 +271,7 @@ export default function AzureConnection({ access }: {
   access: WorkspaceAccess;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const removal = useConnectionRemoval(access, "azure");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const {
@@ -281,6 +284,7 @@ export default function AzureConnection({ access }: {
   const [disconnectError, setDisconnectError] = useState("");
   const toast = useActionToast();
 
+  const credentials = useCredentialChange(access, "azure", viewState.kind === "ready" && viewState.connection.configured && !viewState.connection.disconnected);
   if (viewState.kind === "loading") return <WorkspacePending view="azure" />;
 
   if (viewState.kind === "unavailable") {
@@ -351,7 +355,7 @@ export default function AzureConnection({ access }: {
           { label: t("providers.common.disableSchedule"), isDisabled: savingSchedule, onClick: () => void submitSchedule(false, intervalHours) },
           { type: "divider" as const },
         ] : []),
-        ...connectionHeaderLinks,
+        ...credentials.items,
         { type: "divider" as const },
         ...(connection.disconnected
           ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: () => void reconnect() }]
@@ -362,6 +366,7 @@ export default function AzureConnection({ access }: {
               setConfirmingDisconnect(true);
             },
           }]),
+        ...removal.items(connection.disconnected),
       ]} />
     </>
   );
@@ -377,6 +382,8 @@ export default function AzureConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="azure" access={access} onReplacementClose={credentials.close} />}
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

@@ -40,7 +40,7 @@ const github: Connector = {
   nextRunAt: "2026-12-04T06:00:00Z",
   collectedResource: { resource: "northwind/payments-api", selected: true },
   secretProblem: null,
-  actions: { validate: true, changeScope: true, rotateSecret: true },
+  actions: { changeScope: true, rotateSecret: true },
 };
 
 const google: Connector = {
@@ -59,7 +59,7 @@ const google: Connector = {
   nextRunAt: null,
   collectedResource: null,
   secretProblem: null,
-  actions: { validate: false, changeScope: false, rotateSecret: false },
+  actions: { changeScope: false, rotateSecret: false },
 };
 
 /** Google Cloud reads two projects through a service account it impersonates; the inventory names the setting that chooses it. */
@@ -79,7 +79,7 @@ const googleCloud: Connector = {
   nextRunAt: "2026-12-05T09:00:00Z",
   collectedResource: null,
   secretProblem: null,
-  actions: { validate: false, changeScope: false, rotateSecret: false },
+  actions: { changeScope: false, rotateSecret: false },
 };
 
 /** What the Google Cloud page reads for itself. */
@@ -225,6 +225,40 @@ test("lists every connector with its state, and its name opens its own page", as
   await expect(page).toHaveURL("/google-cloud");
   await expect(page.getByRole("heading", { name: "Google Cloud", level: 1 })).toBeVisible();
   await expect(page.getByRole("table", { name: "Google Cloud tests for Northwind production" })).toBeVisible();
+
+  // A saved credential stays write-only, and a refused replacement keeps the operator in the form.
+  const ocean = "**/api/connectors/digitalocean";
+  await page.route(ocean, (route) => route.fulfill({ json: {
+    access: operator, configured: true, hasTokenFile: true, secretReference: null,
+    health: "verified", disconnected: false, running: false, latestRun: null, nextRunAt: null,
+    schedule: { enabled: true, intervalHours: 24 }, scopes: [],
+    connection: {
+      targetId: "team", targetName: "Northwind", plan: "standard", parameters: {},
+      connectedAt: "2026-12-05T09:00:00Z", connectedBy: { id: operator.memberId, displayName: "Priya Shah" },
+    },
+  } }));
+  const key = "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE";
+  const settings = {
+    access: operator, turnedOff: false, canSaveSecrets: true, unreadable: [], loadedAt: null,
+    fields: [{ key, label: "Read-only token", hint: "", secret: true, optional: false, alternative: false, source: "app" }],
+  };
+  await page.route(ocean + "/settings", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: settings });
+    expect(route.request().postDataJSON()).toEqual({ replace: true, changes: [{ key, value: "invalid" }] });
+    return route.fulfill({ status: 409, json: { error: "secret_reference_unverified" } });
+  });
+  const form = page.waitForResponse(ocean + "/settings");
+  await page.goto("/digitalocean");
+  await form;
+  await page.getByRole("button", { name: "DigitalOcean connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Change credentials" }).click();
+  const drawer = page.getByRole("dialog", { name: "Change credentials" });
+  const input = drawer.getByLabel("Read-only token", { exact: false }).first();
+  await expect(input).toHaveValue("");
+  await input.fill("invalid");
+  await drawer.getByRole("button", { name: "Save credentials" }).click();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(input).toBeEditable();
 });
 
 /** An internal member who holds these presets, as the session serves them. */

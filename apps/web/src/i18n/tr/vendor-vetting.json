@@ -26,7 +26,7 @@
   "kinds": {
     "security": "Güvenliğe genel bakış",
     "dpa": "Veri işleme sözleşmesi",
-    "subprocessors": "Alt veri işleyenler listesi",
+    "subprocessors": "Alt işleyenler listesi",
     "iso27001": "ISO/IEC 27001",
     "iso27701": "ISO/IEC 27701",
     "iso42001": "ISO/IEC 42001",

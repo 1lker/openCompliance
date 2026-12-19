@@ -18,11 +18,11 @@
     "none": "Web sitem yok",
     "invalid": "sirketiniz.com gibi bir web sitesi girin.",
     "unreachableTitle": "Bu web sitesini okuyamadık",
-    "unreachable": "Hiçbir şey kaybolmadı: devam edip şirket bilgilerini kendiniz girin ya da adresi kontrol edip yeniden deneyin.",
+    "unreachable": "Hiçbir şey kaybolmadı: devam edip şirket bilgilerini kendiniz girin ya da adresi kontrol edip tekrar deneyin.",
     "refusedTitle": "Bu adres herkese açık bir web sitesi değil",
     "refused": "Şirketinizin herkese açık https web sitesini girin ya da onsuz devam edin.",
-    "failed": "Web sitesi sorulamadı. Yeniden deneyin ya da onsuz devam edin.",
-    "tryAgain": "Yeniden dene",
+    "failed": "Web sitesi sorulamadı. Tekrar deneyin ya da onsuz devam edin.",
+    "tryAgain": "Tekrar dene",
     "without": "Onsuz devam et"
   },
   "company": {
@@ -71,7 +71,7 @@
     "active": "Zaten etkin",
     "loading": "Çerçeveler yükleniyor…",
     "failed": "Çerçeveler yüklenemedi.",
-    "retry": "Yeniden dene",
+    "retry": "Tekrar dene",
     "requirements_one": "{{count}} gereksinim",
     "requirements_other": "{{count}} gereksinim",
     "reason": {
@@ -113,9 +113,9 @@
   "saving": {
     "title": "{{name}} kuruluyor",
     "failed": "Kurulum bitmeden durdu",
-    "failedDetail": "Kaydedilenler duruyor. Kalanı bitirmek için yeniden deneyin.",
+    "failedDetail": "Kaydedilenler duruyor. Kalanı bitirmek için tekrar deneyin.",
     "readOnly": "Bu örnek çalışma alanı salt okunur olduğu için hiçbir şey kaydedilmedi.",
-    "retry": "Yeniden dene"
+    "retry": "Tekrar dene"
   },
   "done": {
     "title": "{{name}} kuruldu",

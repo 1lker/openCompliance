@@ -10,8 +10,8 @@
     "answered_other": "{{total}} yanıtlanan takip talebi",
     "waiting_one": "{{total}} operatör bekleyen takip talebi",
     "waiting_other": "{{total}} operatör bekleyen takip talebi",
-    "showing_one": "Yeniden eskiye {{total}} test gösteriliyor",
-    "showing_other": "Yeniden eskiye {{total}} test gösteriliyor",
+    "showing_one": "{{total}} test gösteriliyor. Her sonuç grubunda en yeni testler önce gelir.",
+    "showing_other": "{{total}} test gösteriliyor. Her sonuç grubunda en yeni testler önce gelir.",
     "unloaded_one": "Bir denetim yüklenemedi",
     "unloaded_other": "{{total}} denetim yüklenemedi",
     "updated_one": "Başlangıç kitaplığında bu kontrol için {{total}} yeni veya güncellenmiş kanıt öğesi var.",
@@ -250,13 +250,13 @@
     "uploadedLabel": "· Yüklenme tarihi",
     "downloadVersionLabel": "{{fileName}} belgesinin {{version}} sürümünü indir",
     "checksPages": "Test sayfaları",
-    "newestChecks": "En yeni testler",
-    "olderChecks": "Daha eski testler",
+    "newestChecks": "İlk sayfa",
+    "olderChecks": "Sonraki sayfa",
     "filterChecks": "Testleri filtrele",
     "searchChecks": "Testlerde ara",
     "noChecksOnThisPage": "Bu sayfada test yok",
     "noChecksMatch": "Eşleşen test yok",
-    "theChecksChangedSinceThisPageWas": "Sayfa yüklendikten sonra testler değişti. Liste en yeni sayfadan başlıyor.",
+    "theChecksChangedSinceThisPageWas": "Testler değişti. Güncel listeyi görmek için ilk sayfaya dönün.",
     "tryAnotherSearchOrClearTheActive": "Başka bir arama yapın veya etkin filtreleri temizleyin.",
     "clearFilters": "Filtreleri temizle",
     "result": "Sonuç",
@@ -514,7 +514,6 @@
     "requestFallback": "Bir talep",
     "skippedPrompt": "{{prompt}}: {{reason}}",
     "bytes": "{{amount}} B",
-    "rowMeta": "{{subject}}, {{source}}",
     "rowTitle": "{{title}} {{subject}} {{source}}",
     "fileVersion": "· Sürüm",
     "revisionNumber": "Sürüm {{revision}}",
@@ -581,6 +580,8 @@
     "apiKeyApplicationKey": "API anahtarı, uygulama anahtarı",
     "organizationAPIToken": "Kuruluş API belirteci",
     "readOnlyToken": "Salt okunur belirteç",
+    "zendeskMethod": "Oturum açma yöntemi",
+    "zendeskOAuth": "OAuth",
     "apiToken": "API belirteci",
     "privateKey": "Özel anahtar",
     "accessToken": "Erişim belirteci",
@@ -590,7 +591,6 @@
     "apiClientSecret": "API istemci gizli anahtarı",
     "administratorAPIKey": "Yönetici API anahtarı",
     "reportingAPIKey": "Raporlama API anahtarı",
-    "oauthClientSecretOptionalOAuthAccessToken": "OAuth istemci gizli anahtarı (isteğe bağlı), OAuth erişim belirteci (isteğe bağlı)",
     "serviceAccountSecret": "Hizmet hesabı gizli anahtarı",
     "personalAccessToken": "Kişisel erişim belirteci",
     "readOnlyAPIKeyOptionalOAuthClient": "Salt okunur API anahtarı (isteğe bağlı), OAuth istemci gizli anahtarı (isteğe bağlı)",
@@ -602,6 +602,11 @@
     "accessKeySecretKey": "Erişim anahtarı, gizli anahtar",
     "teamAccessToken": "Ekip erişim belirteci",
     "noCredentialsRequired": "Kimlik bilgisi gerekmiyor",
+    "changeCredentials": "Kimlik bilgilerini değiştir",
+    "saveCredentials": "Kimlik bilgilerini kaydet",
+    "credentialsChanged": "Kimlik bilgileri değiştirildi.",
+    "replacementUnverified": "Bu kimlik bilgileri bağlı hesap için doğrulanamadı. Mevcut kimlik bilgileri kullanılmaya devam ediyor.",
+    "connectionChanged": "Bağlantı değişti. Sayfayı yenileyip tekrar deneyin.",
     "openWorkspaceSettings": "Çalışma alanı ayarlarını aç",
     "accessRefusedOrRevoked": "Erişim reddedildi veya iptal edildi",
     "aPermissionIsMissing": "Bir izin eksik",
@@ -731,6 +736,17 @@
     "openTailscale": "Tailscale sayfasını aç",
     "openAuth0": "Auth0 sayfasını aç",
     "openPersonio": "Personio sayfasını aç",
+    "openOci": "OCI’yi aç",
+    "oci": "Oracle Cloud Infrastructure",
+    "ociResources": "IAM, API anahtarları, depolama, Audit ve Cloud Guard",
+    "ociSigningKey": "API imzalama anahtarı",
+    "openAnthropic": "Anthropic sayfasını aç",
+    "anthropicResources": "Üyeler, davetler, çalışma alanları ve API anahtarları",
+    "openClerk": "Clerk sayfasını aç",
+    "clerkResources": "Kuruluş yöneticileri ve çok faktörlü kimlik doğrulama",
+    "openKubernetes": "Kubernetes’i aç",
+    "kubernetes": "Kubernetes",
+    "kubernetesResources": "Küme erişimi, ad alanları ve podlar",
     "openSentry": "Sentry sayfasını aç",
     "openNotion": "Notion sayfasını aç",
     "openConfluence": "Confluence sayfasını aç",
@@ -750,6 +766,14 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "posthog": "PostHog",
+    "openPosthog": "PostHog’u aç",
+    "posthogResources": "Kuruluş ve proje ayarları",
+    "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "openaiResources": "Kullanıcılar, davetler ve proje API anahtarları",
+    "openOpenai": "OpenAI bağlantısını aç",
+    "clerk": "Clerk",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -819,6 +843,11 @@
     "thisServerDoesNotConnectRealAccounts": "Bu sunucu gerçek hesaplara bağlanmaz.",
     "aValueIsEmptyTooLongOr": "Bir değer boş, çok uzun veya birden fazla satır içeriyor.",
     "setOnTheServerSoItIs": "Sunucuda ayarlandığı için oradan değiştirilmelidir.",
+    "savedValueRemovedWhenYouSave": "Kaydedince kaldırılır.",
+    "removeTheSavedValue": "Kayıtlı değeri kaldır",
+    "keepTheSavedValue": "Kayıtlı değeri koru",
+    "removeTheSavedValueOf": "{{name}} için kayıtlı değeri kaldır",
+    "keepTheSavedValueOf": "{{name}} için kayıtlı değeri koru",
     "savedLeaveEmptyToKeepItOr": "Kaydedildi. Korumak için boş bırakın veya değiştirmek için yenisini girin.",
     "settingsRefused": "Ayarlar reddedildi",
     "settingsSavedTheServerIsConnectingIt": "{{name}} ayarları kaydedildi. Sunucu bağlantıyı kuruyor.",
@@ -835,6 +864,7 @@
     "secretChanged": "Anahtar kaydedildikten sonra sunucunun şifreleme anahtarı değişti. Anahtarı tekrar girin.",
     "keysAreEncryptedOnTheServerAnd": "Anahtarlar sunucuda şifrelenir ve bir daha gösterilmez.",
     "enterThe": "{{name}} alanını doldurun.",
+    "fillInOneOf": "Bunlardan biri gerekli: {{names}}.",
     "turnOff": "Devre dışı bırak",
     "enterEachRepositoryAsOwnerNameOne": "Her kod deposunu ayrı bir satıra sahip/ad biçiminde girin.",
     "enterAFileNameOrPathInside": "Entegrasyon gizli bilgileri dizinindeki bir dosyanın adını veya yolunu girin.",
@@ -856,9 +886,6 @@
     "disconnectJumpCloud": "{{base}} Daha sonra tekrar bağlanabilirsiniz. Open Compliance ayrıca şifrelenmiş JumpCloud API anahtarını, kayıtlı bağlantıyı ve zamanlamayı siler. Yeniden bağlandıktan sonra JumpCloud sayfasından JumpCloud bağlantısını tekrar kurun.",
     "disconnectAndDelete": "{{base}} Kayıtlı kimlik bilgileri silinir. Tekrar veri toplamak için {{name}} sayfasından yeniden bağlanın.",
     "disconnectLater": "{{base}} Daha sonra tekrar bağlanabilirsiniz.",
-    "validation": "{{name}} doğrulaması",
-    "installationChecked": "Henüz kod deposu seçilmediği için uygulama kurulumu kontrol edildi. Tabloda alınan yanıt gösteriliyor.",
-    "needs": "Gerekli izinler: {{permissions}}",
     "exampleReadOnly": "{{name}} örnek bir hesap kullanıyor. Yalnızca gerçek bir hesabı devre dışı bırakabilir veya bağlantısını kesebilirsiniz.",
     "couldNotBeTurnedOff": "{{name}} devre dışı bırakılamadı.",
     "jumpCloudReconnected": "JumpCloud yeniden bağlandı. API anahtarını şifrelemek ve çalıştırmaları sürdürmek için JumpCloud sayfasından bağlantıyı tekrar kurun.",
@@ -876,7 +903,6 @@
     "searchConnectors": "Entegrasyonlarda ara",
     "status": "Durum",
     "category": "Kategori",
-    "validate": "{{name}} bağlantısını doğrula",
     "backToList": "Listeye dön",
     "addConnector": "Entegrasyon ekle",
     "clearSearch": "Aramayı temizle",
@@ -909,7 +935,6 @@
     "notScheduled": "Planlanmadı",
     "lastAttempt": "Son deneme",
     "reconnect": "Yeniden bağlan",
-    "validateDetail": "Doğrula",
     "connectDetail": "Bağlan",
     "lastRunDate": "Son çalıştırma {{date}}",
     "tests": "Testler: {{status}}",
@@ -1203,7 +1228,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Integrations > Directory > OAuth Application, izin türü Client credentials"
+        "hint": "Integrations bölümünde varsa Directory seçeneğini açın, ardından OAuth Application > Client credentials yolunu izleyin"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
@@ -1291,7 +1316,7 @@
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Hesap API belirteci",
-        "hint": "Salt okunur, Manage account > Account API tokens'tan"
+        "hint": "Salt okunur belirteci şu bölümden alın: Manage account > Settings > Account settings > Access management > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API adresi",
@@ -1307,7 +1332,7 @@
       },
       "DATADOG_SITE": {
         "label": "Site",
-        "hint": "Datadog adresinizdeki alan adı, örneğin datadoghq.com veya datadoghq.eu"
+        "hint": "app.datadoghq.com için datadoghq.com, app.datadoghq.eu için datadoghq.eu girin"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "API anahtarı",
@@ -1315,7 +1340,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Uygulama anahtarı",
-        "hint": "Hizmet hesabının Application Keys bölümünden, dört okuma izniyle sınırlı"
+        "hint": "Hizmet hesabının dört okuma izniyle sınırlı uygulama anahtarını kullanın. Hizmet erişim belirteci bu alanda geçerli değildir"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Kuruluş API belirteci",
@@ -1331,7 +1356,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Ekip kimliği",
-        "hint": "Ekip sayfasının adresinde team_id='den sonraki sayı. Boşsa tüm ana makineler kontrol edilir"
+        "hint": "Fleet 4 ekip numarası. Fleet 5’te boş bırakın ve kullanıcının erişimini ilgili filoyla sınırlayın."
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API belirteci",
@@ -1346,8 +1371,8 @@
         "hint": "Viewer rolüne sahip bir hizmet kullanıcısına ait olmalıdır"
       },
       "TAILSCALE_TAILNET": {
-        "label": "Tailnet adı",
-        "hint": "Örneğin example.com. Settings > General sayfasında yazar"
+        "label": "Tailnet kimliği",
+        "hint": "Tailscale’de Settings > General bölümündeki Tailnet ID değerini kopyalayın"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
@@ -1371,11 +1396,83 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Ayarlar > Entegrasyonlar > API kimlik bilgileri altındaki bir API kimlik bilgisine ait olmalıdır"
+        "hint": "Marketplace > Connected Integrations bölümündeki özel entegrasyonun Client ID değeri"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
+        "hint": "Employees için okuma izni olan özel entegrasyonun API secret değeri"
+      },
+      "POSTHOG_URL": {
+        "label": "PostHog adresi",
+        "hint": "ABD bulutu için boş bırakın. AB bulutu için https://eu.posthog.com, kendi sunucunuz için herkese açık HTTPS adresini girin. Adresi değiştirirseniz anahtarı yeniden girin."
+      },
+      "POSTHOG_ORGANIZATION": {
+        "label": "Kuruluş UUID’si",
+        "hint": "Projenin bağlı olduğu kuruluşun kimliği"
+      },
+      "POSTHOG_PROJECT": {
+        "label": "Proje kimliği",
+        "hint": "Proje ayarlarındaki sayısal kimlik"
+      },
+      "POSTHOG_AUTH_TOKEN_FILE": {
+        "label": "Kişisel API anahtarı",
+        "hint": "Yalnızca kuruluş, kuruluş üyeleri, proje ve erişim denetimi için okuma izni"
+      },
+      "OCI_TENANCY": {
+        "label": "Kiracılık OCID’si",
+        "hint": "API anahtarı yapılandırma önizlemesinde yer alır"
+      },
+      "OCI_USER": {
+        "label": "Kullanıcı OCID’si",
+        "hint": "Bu bağlantı için oluşturduğunuz salt okunur kullanıcı"
+      },
+      "OCI_REGION": {
+        "label": "Bölge",
+        "hint": "Ticari bölge tanımlayıcısı, örneğin eu-frankfurt-1"
+      },
+      "OCI_FINGERPRINT": {
+        "label": "Parmak izi",
+        "hint": "API imzalama anahtarının parmak izi"
+      },
+      "OCI_PRIVATE_KEY_FILE": {
+        "label": "Özel anahtar",
+        "hint": "PEM biçiminde, parola koruması olmayan RSA özel anahtarı"
+      },
+      "ANTHROPIC_ORGANIZATION": {
+        "label": "Kuruluş kimliği",
+        "hint": "Claude Console içindeki Settings > Organization bölümünden alın"
+      },
+      "ANTHROPIC_ADMIN_KEY_FILE": {
+        "label": "Yönetici API anahtarı",
+        "hint": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu bağlayıcı yalnızca GET istekleri gönderir."
+      },
+      "OPENAI_ORGANIZATION": {
+        "label": "Kuruluş kimliği",
+        "hint": "General sayfasındaki org- ile başlayan kimlik"
+      },
+      "OPENAI_ADMIN_KEY_FILE": {
+        "label": "Yönetici anahtarı",
+        "hint": "Yalnızca okuma izni olan API Platform kuruluş anahtarı"
+      },
+      "CLERK_INSTANCE_ID": {
+        "label": "Örnek kimliği",
+        "hint": "GET /v1/instance yanıtında ins_ ile başlayan kimlik."
+      },
+      "CLERK_SECRET_KEY_FILE": {
+        "label": "Gizli anahtar",
+        "hint": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir."
+      },
+      "KUBERNETES_URL": {
+        "label": "API sunucusu",
+        "hint": "DNS adı ve isteğe bağlı bağlantı noktası içeren HTTPS adresi"
+      },
+      "KUBERNETES_CA_FILE": {
+        "label": "Küme sertifika yetkilisi",
+        "hint": "API sunucusunun PEM biçimindeki sertifika yetkilisi sertifikası"
+      },
+      "KUBERNETES_AUTH_TOKEN_FILE": {
+        "label": "ServiceAccount belirteci",
+        "hint": "view küme rolüne ve bağlamaları listeleme kuralına sahip hesap için"
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",
@@ -1391,11 +1488,11 @@
       },
       "NOTION_NAME": {
         "label": "Notion çalışma alanı adı",
-        "hint": "Entegrasyonun ait olduğu çalışma alanının adı"
+        "hint": "Dahili bağlantıyı oluşturduğunuz çalışma alanının adı"
       },
       "NOTION_TOKEN_FILE": {
         "label": "Entegrasyon belirteci",
-        "hint": "E-posta adresleriyle kullanıcı bilgilerini okuyabilen bir entegrasyonun Internal Integration Secret değeri"
+        "hint": "Dahili bağlantının Configuration sekmesindeki API belirteci. User information with email addresses seçili olmalıdır."
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
@@ -1413,13 +1510,21 @@
         "label": "Alt alan adı",
         "hint": "zendesk.com adresinizin ilk kısmı, örneğin example"
       },
+      "ZENDESK_CLIENT_ID": {
+        "label": "OAuth istemci kimliği",
+        "hint": "Confidential türündeki OAuth istemcisinin kimliği"
+      },
+      "ZENDESK_CLIENT_SECRET_FILE": {
+        "label": "OAuth istemcisinin gizli anahtarı",
+        "hint": "İstemciyi kaydederken yalnızca bir kez gösterilir"
+      },
       "ZENDESK_EMAIL": {
         "label": "Yönetici e-postası",
-        "hint": "API belirtecinin ait olduğu yöneticinin"
+        "hint": "Mevcut belirtecin sahibi olan yöneticinin e-posta adresi"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API belirteci",
-        "hint": "Admin Center > Apps and integrations > APIs > Zendesk API sayfasından"
+        "hint": "Mevcut bir belirteci 30 Nisan 2027’den önce kullanın"
       },
       "GITHUB_APP_ID": {
         "label": "Uygulama kimliği",
@@ -1435,7 +1540,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Erişim belirteci",
-        "hint": "Settings > Access tokens sayfasından, yalnızca read_api izniyle"
+        "hint": "Yalnızca read_api kapsamını seçin. Grup veya proje için Settings > Access tokens bölümüne gidin. Kişisel belirteç için Generate token menüsünden Legacy token seçeneğini seçin"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Kuruluş kimliği",
@@ -1451,7 +1556,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Müşteri kimliği",
-        "hint": "Google Yönetici konsolu > Hesap ayarları > Profil. Örneğin C01234567, my_customer değil"
+        "hint": "Google Yönetici konsolu > Hesap > Hesap ayarları > Profil. Örneğin C01234567, my_customer değil"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
@@ -1471,7 +1576,7 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "API istemci kimliği",
-        "hint": "Jamf Pro'da Settings > API roles and clients sayfasından"
+        "hint": "Jamf Pro’da Settings > System > API Roles and Clients > API Clients yolunu izleyin"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API istemci gizli anahtarı",
@@ -1482,16 +1587,16 @@
         "hint": "Bir UUID; görmek için https://<site>.atlassian.net/_edge/tenant_info adresini açın"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "API belirteci",
-        "hint": "id.atlassian.com > Security > API tokens sayfasından kapsamlı bir API belirteci ya da OAuth erişim belirteci"
+        "label": "API belirteci veya OAuth erişim belirteci",
+        "hint": "Kapsamlarını belirlediğiniz bir Atlassian API belirteci veya OAuth 2.0 (3LO) erişim belirteci kullanın"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Hesap e-posta adresi",
-        "hint": "API belirtecinin ait olduğu Atlassian hesabının"
+        "hint": "API belirteci için belirteç sahibinin e-posta adresi zorunludur. OAuth 2.0 için boş bırakın"
       },
       "JIRA_SITE_URL": {
         "label": "Site adresi",
-        "hint": "Örneğin https://example.atlassian.net"
+        "hint": "Yalnızca gösterim için kullanılır. https://example.atlassian.net gibi bir adres girin. Yol, sorgu veya sayfa içi bağlantı eklemeyin"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "Yönetici API anahtarı",
@@ -1499,7 +1604,7 @@
       },
       "JUMPCLOUD_REGION": {
         "label": "Bölge",
-        "hint": "us (varsayılan) veya eu"
+        "hint": "us (varsayılan), eu veya in"
       },
       "KANDJI_URL": {
         "label": "API adresi",
@@ -1523,15 +1628,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
-        "hint": "Linear'da Settings > API > OAuth Applications'tan, istemci gizli anahtarıyla; veya aşağıya bir belirteç"
+        "hint": "Yalnızca bir Linear OAuth uygulaması için, istemci gizli anahtarıyla; API anahtarı kullanıyorsanız boş bırakın"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth istemci gizli anahtarı",
         "hint": "Client credentials açık ve yalnızca read kapsamlı bir Linear OAuth uygulamasının gizli anahtarı"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "OAuth erişim belirteci",
-        "hint": "Okuma kapsamıyla"
+        "label": "API anahtarı",
+        "hint": "Linear'da Settings > Account > Security & Access'ten, yalnızca Read izniyle oluşturulmuş; veya read kapsamlı bir OAuth erişim belirteci"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Kiracı kimliği",
@@ -1623,7 +1728,7 @@
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Salt okunur API anahtarı",
-        "hint": "Integrations > API Access Keys'ten, salt okunur; veya aşağıda bir OAuth uygulaması"
+        "hint": "Integrations > Developer Tools > API Access Keys bölümünden salt okunur bir anahtar veya aşağıdaki OAuth uygulamasını kullanın."
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Alt alan adı",
@@ -1639,7 +1744,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "Oturum açtığınız adresten: qualysguard.qualys.com US1, qualysguard.qualys.eu EU1"
+        "hint": "Kayıt e-postasındaki platform adresine bakın. qualysguard.qualys.com için US1, qualysguard.qualys.eu için EU1 girin."
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Kullanıcı adı",
@@ -1679,11 +1784,11 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "Kullanıcı OAuth belirteci",
-        "hint": "Uygulamanın Install App sayfasından; xoxp- ile başlar"
+        "hint": "OAuth & Permissions > OAuth Tokens bölümünde xoxp- ile başlayan kullanıcı belirtecini kullanın"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Hesap tanımlayıcısı",
-        "hint": "Örneğin myorg-myaccount, Snowsight'ta hesap menüsü > Account > View account details'ten"
+        "hint": "Snowsight hesap seçicisinde View account details seçeneğini seçip tanımlayıcıyı (ör. myorg-myaccount) kopyalayın"
       },
       "SNOWFLAKE_USER": {
         "label": "Kullanıcı",
@@ -1715,7 +1820,7 @@
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API istemci kimliği",
-        "hint": "Sophos Central'da Global Settings > API Credentials Management sayfasından"
+        "hint": "Sophos Fusion Admin’de Global Settings > Access Control > API Credentials yolunu izleyin"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "API istemci gizli anahtarı",
@@ -1727,11 +1832,11 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Kapsamı sınırlı erişim belirteci",
-        "hint": "Salt okunur, sbp_ ile başlar, Account Settings > Access Tokens'tan"
+        "hint": "Salt okunur, sbp_fc ile başlar, Account Settings > Access Tokens'tan"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Erişim anahtarı",
-        "hint": "Tenable Vulnerability Management'ta Settings > My Account > API Keys sayfasından"
+        "hint": "Tenable VM’de kullanıcı menüsünden My Profile > API Keys yolunu izleyin."
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "Gizli anahtar",
@@ -2102,7 +2207,7 @@
       "scheduledRunsAreStoppedAndEarlierResultsStay2": "Zamanlanmış çalıştırmalar durduruldu. Önceki sonuçlar okunabilir. Kimlik bilgilerini doğrulamak ve yeniden veri toplamak için Azure DevOps bağlantısını yeniden kurun.",
       "scheduledRunsReadTheAzureDevOpsOrganisationAt": "Zamanlamayı kapatana kadar Azure DevOps kuruluşu UTC’ye göre bu aralıklarla okunur.",
       "serverConfigured": "Sunucu yapılandırıldı",
-      "stampsAnIndependentRetrospectiveApprovalServerSideIn": "Sonradan verilen bağımsız onaya sunucuda UTC zaman damgası ekler ve onayı etkinlik günlüğüne kaydeder.",
+      "stampsAnIndependentRetrospectiveApprovalServerSideIn": "Sonradan verilen bağımsız onaya sunucuda UTC zaman damgası ekler ve onayı etkinlik kaydına işler.",
       "tenantGUIDOrVerifiedDomainNameForExample": "Kiracı GUID değeri veya doğrulanmış alan adı (ör. contoso.onmicrosoft.com).",
       "theAuditingConfirmationCouldNotBeSaved": "Denetim onayı kaydedilemedi.",
       "theAzureDevOpsCheckCouldNotRun": "Azure DevOps testi çalıştırılamadı.",
@@ -3087,7 +3192,7 @@
       "appPlatformDomainsEnforceTLS12With": "App Platform alan adlarında etkin sertifikalar ve tehdit kontrolüyle TLS 1.2 veya üzeri zorunlu",
       "changeDigitalOceanPlan": "DigitalOcean planını değiştir",
       "changePlan": "Planı değiştir",
-      "checkTheTeamSDigitalOceanPlanEntitlementsAnd": "Ekibin DigitalOcean planındaki hakları kontrol edip doğrulamayı yeniden deneyin.",
+      "checkTheTeamSDigitalOceanPlanEntitlementsAnd": "Ekibin DigitalOcean planındaki hakları kontrol edip doğrulamayı tekrar deneyin.",
       "collectionIsPaused": "Veri toplama duraklatıldı",
       "collectionStoppedSoEvidenceFromAnotherTeamIs": "Başka bir ekibin kanıtlarının bu bağlantıya karışmaması için veri toplama durdu. Hesap değiştirmek için DigitalOcean bağlantısını yeniden kurun.",
       "connectDigitalOcean": "DigitalOcean bağla",
@@ -3953,7 +4058,7 @@
       "eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles": "Her veri toplamada yetkilendirilmiş roller ve gruplar üzerinden edinilen roller dâhil tüm rol atamaları okunur ve bir operatörün doğruladığı listeyle karşılaştırılır.",
       "earlierDecisions": "Önceki kararlar",
       "enrolledIn2StepVerification": "İki adımlı doğrulamaya kayıtlı",
-      "enterWhyAsActivityWillRecordIt": "Etkinlik günlüğüne kaydedilecek gerekçeyi girin.",
+      "enterWhyAsActivityWillRecordIt": "Etkinlik kaydına işlenecek gerekçeyi girin.",
       "excludeFromTheCheckedPopulation": "Kontrol edilen hesaplardan hariç tut",
       "excludedAs": "Hariç tutma türü:",
       "exportCollection": "Veri toplama kaydını dışa aktar",
@@ -3991,7 +4096,7 @@
       "inTheRosterButNoLongerHoldsAn": "Listede ancak artık yönetici rolü yok.",
       "inactiveAccounts": "{{suspended}} askıya alındı · {{archived}} arşivlendi",
       "lastReadOn": "Son okuma tarihi",
-      "laterCollectionsCheckThisAdministratorAgainTheDecision": "Sonraki veri toplamalarında bu yönetici yeniden kontrol edilir. Karar saklanır ve etkinlik günlüğüne kaydedilir.",
+      "laterCollectionsCheckThisAdministratorAgainTheDecision": "Sonraki veri toplamalarında bu yönetici yeniden kontrol edilir. Karar saklanır ve etkinlik kaydına işlenir.",
       "laterCollectionsCheckThisAdministratorS2Step": "Sonraki veri toplamalarında bu yöneticinin iki adımlı doğrulaması kontrol edilir.",
       "moreGoogleWorkspaceActions": "Diğer Google Workspace işlemleri",
       "newAdministratorNotYetInRoster": "Henüz listede olmayan yeni yönetici",
@@ -4040,8 +4145,10 @@
       "roleAssignmentsHaveNotBeenReadInFull": "Rol atamalarının tamamı henüz okunmadı.",
       "roster": "Liste",
       "rosterAccounts": "Listedeki hesaplar",
-      "savesARosterDecisionKeepsItAndRecords": "Liste kararını saklar ve etkinlik günlüğüne kaydeder.",
+      "savesARosterDecisionKeepsItAndRecords": "Liste kararını saklar ve etkinlik kaydına işler.",
       "scheduleDisabled": "Zamanlama devre dışı bırakıldı.",
+      "runStarted": "Çalıştırma başladı. Sonuçlar yaklaşık bir dakika içinde burada görünür.",
+      "couldNotStartTheRunTryAgain": "Çalıştırma başlatılamadı. Yeniden deneyin.",
       "scheduleSaved2": "Zamanlama kaydedildi.",
       "scheduledCollection": "Zamanlanmış veri toplama",
       "scheduledCollectionIsNotSetUpOnThis": "Bu sunucuda zamanlanmış veri toplama kurulmadığı için onay yalnızca bu veri toplama işleminde kullanılır. Open Compliance belirteç saklamaz.",
@@ -4086,7 +4193,8 @@
       "wasAlreadyAnAdministratorWhenThisInstallFirst": "Bu kurulum rolleri ilk okuduğunda zaten yöneticiydi ancak listede yok.",
       "runDetails": "Çalıştırma ayrıntıları",
       "allPermissionsGranted_one": "{{amount}} izin verildi",
-      "allPermissionsGranted_other": "{{amount}} iznin tümü verildi"
+      "allPermissionsGranted_other": "{{amount}} iznin tümü verildi",
+      "signInAndRun": "Google'a giriş yap ve çalıştır"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Bir Heroku çalıştırması zaten sürüyor.",
@@ -4778,9 +4886,9 @@
       "peopleEnrolments": "Kişiler ve kayıtlar",
       "readOnlyGETEndpointsCalledOnTheRegional": "Bölgesel KnowBe4 Reporting API üzerinde çağrılan salt okunur GET uç noktaları. Yazma yetkili User Event API asla kullanılmaz.",
       "replaceTheReadOnlyReportingAPIBearerToken": "Salt okunur Reporting API Bearer belirtecinin değiştirileceği dosya:",
-      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting API erişimi için KnowBe4 Platinum, Diamond, SAT Foundation veya SAT Advanced gerekir. Reporting API erişimi etkinleştirilene kadar eğitim tamamlama kanıtı yetersiz kalır.",
+      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting API erişimi için KnowBe4 Platinum, Diamond, SAT Foundations veya SAT Advanced gerekir. Reporting API erişimi etkinleştirilene kadar eğitim tamamlama kanıtı yetersiz kalır.",
       "scheduledRunsReadKnowBe4AtThisIntervalIn": "Zamanlamayı kapatana kadar KnowBe4 verileri UTC saatine göre bu aralıklarla okunur.",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Bir yönetici salt okunur bir Reporting API Bearer belirteciyle KnowBe4 hesabı (Platinum, Diamond, SAT Foundation veya SAT Advanced planı) bağlayana kadar güvenlik farkındalığı eğitimini tamamlama kontrolleri çalıştırılamaz.",
+      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Bir yönetici salt okunur bir Reporting API Bearer belirteciyle KnowBe4 hesabı (Platinum, Diamond, SAT Foundations veya SAT Advanced planı) bağlayana kadar güvenlik farkındalığı eğitimini tamamlama kontrolleri çalıştırılamaz.",
       "setBeforeDecidingTrainingCompletion": "Eğitimin tamamlanmasına karar vermeden önce {{v0}} ayarını yapın",
       "startDateNotReported": "Başlangıç tarihi bildirilmedi",
       "started": "Başlangıç",
@@ -4921,6 +5029,7 @@
       "nothingWasReadFromLinearSOAuthToken": "Linear OAuth belirteci veya GraphQL uç noktasından veri okunamadı. Ağ erişimini kontrol edip tekrar çalıştırın.",
       "nothingWasReadFromLinearTheTokenMay": "Linear verileri okunamadı. Belirteç iptal edilmiş, süresi dolmuş veya başka bir Linear çalışma alanına ait olabilir. Sunucu yöneticisinden güncellemesini isteyip tekrar çalıştırın.",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "Linear GraphQL uç noktasından veri okunamadı. Ağ erişimini kontrol edip tekrar çalıştırın.",
+      "apiKeyOrOAuthAccessToken": "API anahtarı veya OAuth erişim belirteci",
       "oauth20ClientCredentials": "OAuth 2.0 istemci kimlik bilgileri",
       "planSupport": "Plan desteği",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "Çalışma alanı kimliğine, erişilebilir ekiplere, yapılandırılan ekiplerdeki etkin ve arşivlenmiş kayıtlara, iş akışı geçişlerine ve çekme isteği eklerine salt okunur GraphQL erişimi.",
@@ -6024,6 +6133,10 @@
       "peopleRecordedAsHavingLeftInHRAre": "İK kayıtlarında ayrıldığı belirtilen kişiler Supabase kuruluşundan kaldırılıyor",
       "pointInTimeRecoveryPITRIsActiveAnd": "Oluşturulan projelerde belirli bir ana geri yükleme (PITR) etkin ve sorunsuz",
       "postgresSSLTLSEnforcementIsEnabledAndApplied": "Postgres SSL/TLS zorunluluğu etkin ve uygulanıyor",
+      "authLeakedPasswords": "Sızdırılmış parolalara karşı koruma etkin",
+      "authPasswordLength": "En az sekiz karakterli parola zorunlu",
+      "authEmailConfirmation": "Otomatik e-posta onayı devre dışı",
+      "authRefreshRotation": "Yenileme belirteçleri her kullanımda değiştiriliyor",
       "projectSupabaseAuthEnablesMFAEnrollmentAndVerification": "Proje Supabase Auth yapılandırmasında MFA kaydı ve doğrulaması etkin",
       "rowLevelSecurityAndDataAPIExposureChecks": "Satır düzeyinde güvenlik ve Data API erişim kontrollerinde ERROR bulgusu yok",
       "scheduledRunsAreStoppedAndEarlierResultsStay11": "Zamanlanmış çalıştırmalar durduruldu. Önceki sonuçlar korunur. Supabase bağlantısını yeniden kurmak için şu bölümü açın:",
@@ -6155,7 +6268,7 @@
     "setByTheServerFile": "Görev eşitlemeyi sunucudaki dosya belirliyor",
     "setByTheServerFileDetail": "OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE ayarının gösterdiği dosyada değiştirin ya da görev eşitlemeyi buradan yönetmek için o ayarı kaldırın.",
     "aValueIsMissingOrAlreadyUsed": "Bir değer eksik, çok uzun veya zaten kullanılıyor.",
-    "theChangeWasNotSaved": "Değişiklik kaydedilmedi. Yeniden deneyin.",
+    "theChangeWasNotSaved": "Değişiklik kaydedilmedi. Tekrar deneyin.",
     "couldNotBeLoaded": "Görev eşitleme yüklenemedi",
     "enterTheSecretsAgain": "Sunucunun şifreleme anahtarı değişti. Bağlantıyı düzenleyip {{name}} anahtarlarını yeniden girin.",
     "webhookUrl": "Webhook adresi",
