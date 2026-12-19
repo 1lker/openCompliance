@@ -1,10 +1,10 @@
 {
   "googleCloud": {
-    "openCloudShell": "Open Cloud Shell as an Owner of the project.",
+    "openCloudShell": "Open Cloud Shell with permission to enable APIs, create custom roles, service accounts and keys, and grant project access. If your organization blocks keys, use server-side impersonation instead.",
     "openCloudShellLink": "Open Cloud Shell",
-    "runScript": "Replace PROJECT_ID on the first line, then paste it all into Cloud Shell. It turns on the read APIs, creates the service account open-compliance-reader with 8 viewer roles and one custom role (read-only, no data access) and downloads its key as key.json.",
-    "organization": "For every project of an organization, run the setup script with --organization instead.",
-    "connect": "Choose Connect Google Cloud, enter the same project ID, choose key.json and save. Then delete key.json from your computer."
+    "runScript": "For a new project connection, replace PROJECT_ID on the first line and paste the commands into Cloud Shell. They enable the base APIs, create a dedicated service account with one custom read-only role and download key.json. Enable the APIs for the services you check in that project.",
+    "organization": "For an entire organization, use the setup script with --organization and --host-project. Review its broader roles first. Security Reviewer includes access to log entries.",
+    "connect": "Choose Connect Google Cloud, enter the project ID or organization ID, select key.json and save. Delete the copies from your computer and Cloud Shell."
   },
   "oci": {
     "role": "Ask an IAM administrator to create a dedicated user in the Default domain and add it only to OCReaders.",

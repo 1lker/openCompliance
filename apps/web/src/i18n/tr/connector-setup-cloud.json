@@ -1,10 +1,10 @@
 {
   "googleCloud": {
-    "openCloudShell": "Cloud Shell'i projenin Sahibi (Owner) olarak açın.",
+    "openCloudShell": "API etkinleştirme, özel rol, hizmet hesabı ve anahtar oluşturma, ayrıca proje erişimi verme yetkisine sahip bir hesapla Cloud Shell'i açın. Kuruluşunuz anahtar oluşturmayı engelliyorsa sunucuda hizmet hesabının kimliğine bürünme yöntemini kullanın.",
     "openCloudShellLink": "Cloud Shell'i aç",
-    "runScript": "İlk satırdaki PROJECT_ID'yi değiştirin, sonra hepsini Cloud Shell'e yapıştırın. Okuma API'lerini açar, open-compliance-reader hizmet hesabını 8 görüntüleyici rolü ve bir özel rolle (salt okunur, veri erişimi yok) oluşturur ve anahtarını key.json olarak indirir.",
-    "organization": "Bir kuruluşun tüm projeleri için bunun yerine kurulum betiğini --organization ile çalıştırın.",
-    "connect": "Connect Google Cloud'u seçin, aynı proje kimliğini girin, key.json dosyasını seçip kaydedin. Sonra key.json dosyasını bilgisayarınızdan silin."
+    "runScript": "Yeni bir proje bağlantısı için ilk satırdaki PROJECT_ID'yi değiştirin ve komutları Cloud Shell'e yapıştırın. Komutlar temel API'leri etkinleştirir, yalnızca okuma yetkisi veren tek bir özel rolle ayrı bir hizmet hesabı oluşturur ve key.json dosyasını indirir. Projede denetleyeceğiniz hizmetlerin API'lerini de etkinleştirin.",
+    "organization": "Kuruluşun tamamı için kurulum betiğini --organization ve --host-project ile çalıştırın. Önce betiğin verdiği daha geniş kapsamlı rolleri inceleyin. Security Reviewer rolü günlük kayıtlarına erişim de sağlar.",
+    "connect": "Google Cloud bağlantısını kur'u seçin, proje veya kuruluş kimliğini girin, key.json dosyasını seçip kaydedin. Bilgisayarınızdaki ve Cloud Shell'deki kopyaları silin."
   },
   "oci": {
     "role": "Kimlik yöneticinizden varsayılan kimlik etki alanında yalnızca OCReaders grubuna üye bir kullanıcı oluşturmasını isteyin.",

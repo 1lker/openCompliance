@@ -4,16 +4,19 @@ import type { SetupSteps } from "./types";
 
 const text = i18n.getFixedT(null, "connector-setup-cloud");
 
-/** What the setup script does for one project, written out so the page shows exactly what runs (docs/connector-setup.md). */
+/** Project access for the default collectors. Organization discovery and opt-in log content are separate. */
 const GCP_COMMANDS = [
   "P=PROJECT_ID",
-  "SA=open-compliance-reader@$P.iam.gserviceaccount.com",
+  "(",
+  "set -e",
+  "SA=open-compliance-project-reader@$P.iam.gserviceaccount.com",
   "gcloud services enable iamcredentials.googleapis.com iam.googleapis.com cloudresourcemanager.googleapis.com serviceusage.googleapis.com storage.googleapis.com sqladmin.googleapis.com logging.googleapis.com run.googleapis.com cloudfunctions.googleapis.com cloudkms.googleapis.com bigquery.googleapis.com essentialcontacts.googleapis.com monitoring.googleapis.com --project $P",
-  "gcloud iam service-accounts describe $SA --project $P >/dev/null 2>&1 || gcloud iam service-accounts create open-compliance-reader --project $P --display-name \"Open Compliance read-only\"",
-  "gcloud iam roles describe openComplianceReadOnly --project $P >/dev/null 2>&1 || gcloud iam roles create openComplianceReadOnly --project $P --title \"Open Compliance Read-Only Metadata\" --stage GA --permissions backupdr.backupVaults.list,backupdr.backupPlans.list,backupdr.backupPlanAssociations.list,backupdr.locations.list,backupdr.operations.list,cloudsecurityscanner.scans.list,cloudsecurityscanner.scanruns.list,compute.instances.list,logging.sinks.list",
-  "for r in roles/iam.securityReviewer roles/osconfig.viewer roles/securitycenter.findingsViewer roles/serviceusage.serviceUsageViewer roles/cloudfunctions.viewer roles/appengine.appViewer roles/container.clusterViewer roles/bigquery.metadataViewer projects/$P/roles/openComplianceReadOnly; do gcloud projects add-iam-policy-binding $P --member serviceAccount:$SA --role $r --condition None --quiet >/dev/null; done",
+  "gcloud iam roles create openComplianceProjectReader --project $P --title 'Open Compliance project reader' --stage GA --permissions appengine.services.list,appengine.versions.list,backupdr.backupPlanAssociations.list,backupdr.backupPlans.list,backupdr.backupVaults.list,backupdr.locations.list,backupdr.operations.list,bigquery.datasets.get,cloudfunctions.functions.getIamPolicy,cloudfunctions.functions.list,cloudkms.cryptoKeys.getIamPolicy,cloudkms.cryptoKeys.list,cloudkms.keyRings.getIamPolicy,cloudkms.keyRings.list,cloudkms.locations.list,cloudsecurityscanner.scanruns.list,cloudsecurityscanner.scans.list,cloudsql.instances.list,compute.firewalls.list,compute.instances.list,compute.networks.list,container.clusters.list,essentialcontacts.contacts.list,iam.serviceAccountKeys.list,iam.serviceAccounts.list,logging.buckets.list,logging.sinks.list,monitoring.alertPolicies.list,osconfig.inventories.list,osconfig.osPolicyAssignmentReports.list,osconfig.osPolicyAssignments.list,osconfig.vulnerabilityReports.list,resourcemanager.projects.get,resourcemanager.projects.getIamPolicy,run.locations.list,run.services.getIamPolicy,run.services.list,securitycenter.findings.list,securitycentermanagement.securityCenterServices.list,serviceusage.services.list,storage.buckets.getIamPolicy,storage.buckets.list",
+  "gcloud iam service-accounts create open-compliance-project-reader --project $P --display-name 'Open Compliance project reader'",
+  "gcloud projects add-iam-policy-binding $P --member serviceAccount:$SA --role projects/$P/roles/openComplianceProjectReader --condition None --quiet >/dev/null",
   "gcloud iam service-accounts keys create key.json --iam-account $SA",
   "cloudshell download key.json",
+  ")",
 ].join("\n");
 
 /** An IAM user with AWS's read-only SecurityAudit policy and the one restore-job read it lacks (docs/connector-setup.md). */

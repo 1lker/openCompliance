@@ -1238,7 +1238,11 @@ The **Connect Google Cloud** form asks for three values: **Organization ID** or 
 
 **2. Create the read-only service account and its key**
 
-1. In the Google Cloud console, open **Cloud Shell** (the `>_` button at the top right) as an **Owner** of the project.
+For one project, the commands on the connection page create a new service account (`open-compliance-project-reader`) and one custom role (`openComplianceProjectReader`). They stop if either name is taken. Use the existing key for a saved connection. The role grants only the project reads listed below, without log contents or organization discovery. Enable the APIs for the services you check, including Compute Engine, OS Config, Backup and DR, GKE, App Engine, Web Security Scanner and Security Command Center where applicable.
+
+For multiple projects or an organization, review the broader grants below before using the deployment script. Both paths require permission to enable APIs, create custom roles, create service accounts and keys, and grant access at the selected scope. If key creation is blocked, see step 3 below.
+
+1. In the Google Cloud console, choose **Activate Cloud Shell**.
 2. Download the setup script and run it. For projects:
 
    ```sh
@@ -1252,7 +1256,7 @@ The **Connect Google Cloud** form asks for three values: **Organization ID** or 
    bash setup-read-only.sh --organization 123456789012 --host-project my-ops-project --key-file key.json
    ```
 
-3. The script turns on the read APIs, creates the service account `open-compliance-reader@<host project>.iam.gserviceaccount.com`, and gives it eight Google read-only roles and one custom role, `openComplianceReadOnly` ([Access the tests need](#access-the-tests-need) lists them). It gives no Owner, Editor or Viewer role and no access to data. Then it writes one JSON key for that account to `key.json`, readable only by you, and prints what to enter in the form. It refuses to overwrite a file that already exists, and is otherwise safe to run again; a second run names the keys the account already has.
+3. The script turns on the read APIs, creates the service account `open-compliance-reader@<host project>.iam.gserviceaccount.com`, and gives it eight Google read-only roles and one custom role, `openComplianceReadOnly` ([Access the tests need](#access-the-tests-need) lists them). It gives no basic role, but Security Reviewer includes log access. Then it writes one JSON key for that account to `key.json`, readable only by you, and prints what to enter in the form. It refuses to overwrite a file that already exists, and is otherwise safe to run again; a second run names the keys the account already has.
 4. Download the key to your computer: `cloudshell download key.json`.
 5. With `--organization`, the script turns the APIs on only in the host project. Turn them on in each other project with the `gcloud services enable` command under [Set up with the script](#set-up-with-the-script). A project where an API is off shows that API's tests as insufficient evidence, not as passed.
 
@@ -1350,9 +1354,56 @@ Earlier builds read these 13 Google Cloud Essential Eight deployment environment
 
 ### Access the tests need
 
-The service account receives **eight predefined non-data viewer roles** plus **one narrow custom metadata role (`openComplianceReadOnly`)** on each project or on the organization — no basic role, no write role, and no data-access role:
+The one-project commands on the connection page grant these permissions in a custom role:
 
-- **Predefined non-data viewer roles:**
+```text
+appengine.services.list
+appengine.versions.list
+backupdr.backupPlanAssociations.list
+backupdr.backupPlans.list
+backupdr.backupVaults.list
+backupdr.locations.list
+backupdr.operations.list
+bigquery.datasets.get
+cloudfunctions.functions.getIamPolicy
+cloudfunctions.functions.list
+cloudkms.cryptoKeys.getIamPolicy
+cloudkms.cryptoKeys.list
+cloudkms.keyRings.getIamPolicy
+cloudkms.keyRings.list
+cloudkms.locations.list
+cloudsecurityscanner.scanruns.list
+cloudsecurityscanner.scans.list
+cloudsql.instances.list
+compute.firewalls.list
+compute.instances.list
+compute.networks.list
+container.clusters.list
+essentialcontacts.contacts.list
+iam.serviceAccountKeys.list
+iam.serviceAccounts.list
+logging.buckets.list
+logging.sinks.list
+monitoring.alertPolicies.list
+osconfig.inventories.list
+osconfig.osPolicyAssignmentReports.list
+osconfig.osPolicyAssignments.list
+osconfig.vulnerabilityReports.list
+resourcemanager.projects.get
+resourcemanager.projects.getIamPolicy
+run.locations.list
+run.services.getIamPolicy
+run.services.list
+securitycenter.findings.list
+securitycentermanagement.securityCenterServices.list
+serviceusage.services.list
+storage.buckets.getIamPolicy
+storage.buckets.list
+```
+
+The deployment script and manual commands below use eight predefined roles and one custom role on each project or the organization. These grants are broader than the reads the client uses. In particular, [Security Reviewer](https://docs.cloud.google.com/iam/docs/roles-permissions/iam#iam.securityReviewer) includes `logging.logEntries.list` and `logging.privateLogEntries.list`.
+
+- **Predefined roles and the reads they cover:**
   - `roles/iam.securityReviewer` — `resourcemanager.projects.getIamPolicy`, `iam.serviceAccounts.list`, `iam.serviceAccountKeys.list`, `storage.buckets.list`, `storage.buckets.getIamPolicy`, `compute.networks.list`, `compute.firewalls.list`, `cloudsql.instances.list`, `run.locations.list`, `run.services.list`, `run.services.getIamPolicy`, `cloudfunctions.functions.list`, `cloudfunctions.functions.getIamPolicy`, `cloudkms.locations.list`, `cloudkms.keyRings.list`, `cloudkms.cryptoKeys.list`, `cloudkms.keyRings.getIamPolicy`, `cloudkms.cryptoKeys.getIamPolicy`, `essentialcontacts.contacts.list` (for `google-cloud.essential-contacts-security`), `monitoring.alertPolicies.list` (for `google-cloud.logging-sinks-and-alerts`), `logging.buckets.list` (for `google-cloud.logging-bucket-and-sink-immutability`), and `securitycentermanagement.securityCenterServices.list` (for `google-cloud.scc-threat-detection-enabled` and `google-cloud.scc-threat-findings-triaged`), plus `resourcemanager.projects.list`, `resourcemanager.folders.list`, `resourcemanager.organizations.getIamPolicy`, and `resourcemanager.folders.getIamPolicy` in organization scope. With a list of projects the inherited policies are not read, and the basic-roles, audit-logs, and service-account-admin results say so.
   - `roles/osconfig.viewer` — `osconfig.vulnerabilityReports.list`, `osconfig.inventories.list`, `osconfig.osPolicyAssignments.list`, and `osconfig.osPolicyAssignmentReports.list`.
   - `roles/securitycenter.findingsViewer` — `securitycenter.findings.list`.
@@ -1361,12 +1412,12 @@ The service account receives **eight predefined non-data viewer roles** plus **o
   - `roles/appengine.appViewer` — `appengine.services.list` and `appengine.versions.list`.
   - `roles/container.clusterViewer` — `container.clusters.list`.
   - `roles/bigquery.metadataViewer` — grants `bigquery.datasets.get` (and `resourcemanager.projects.list`) to inspect BigQuery dataset metadata and ACLs for `google-cloud.bq-dataset-not-public` without table data access (`roles/iam.securityReviewer` does not include `bigquery.datasets.get`).
-- **Custom role `openComplianceReadOnly` (9 exact read-only `.list` permissions where no non-data predefined viewer role fits):**
+- **Custom role `openComplianceReadOnly` (9 read-only list permissions that overlap with Security Reviewer):**
   - `backupdr.backupVaults.list`, `backupdr.backupPlans.list`, `backupdr.backupPlanAssociations.list`, `backupdr.locations.list`, `backupdr.operations.list` — `roles/backupdr.viewer` includes backup object access and is flagged as a restricted backup role by `google-cloud.backupdr-vault-iam-controls`.
   - `cloudsecurityscanner.scans.list`, `cloudsecurityscanner.scanruns.list` — Web Security Scanner has no read-only predefined viewer role (`roles/cloudsecurityscanner.runner` can start and stop scans).
   - `compute.instances.list` — `roles/compute.viewer` also grants VM screenshots and guest attributes.
   - `logging.sinks.list` — `roles/logging.viewer` grants opt-in log-content reading and `roles/logging.configWriter` grants write access.
-- **Opt-in log-content reading (`logging.logEntries.list`, excluded from the default setup):** Reading log entry contents is opt-in and is not granted by `deploy/gcp/setup-read-only.sh`. **Verify connection** probes `logging.logEntries.list` and runs call `entries:list` only when `app_control_log_window_hours` is configured on `google-cloud.cloud-logging-app-control-events`'s **Settings** page. Missing `logging.logEntries.list` makes only `google-cloud.cloud-logging-app-control-events` insufficient evidence and never degrades connector health. To opt in, create a custom role granting `logging.logEntries.list` (or bind `roles/logging.viewer` if your policy allows reading project logs) on the target projects or organization.
+- **Opt-in log-content reading:** The one-project role omits `logging.logEntries.list`. Grant it separately only if you enable log-content checks. The deployment script already grants it through Security Reviewer. **Verify connection** probes `logging.logEntries.list` and runs call `entries:list` only when `app_control_log_window_hours` is configured on `google-cloud.cloud-logging-app-control-events`'s **Settings** page. Missing `logging.logEntries.list` makes only `google-cloud.cloud-logging-app-control-events` insufficient evidence and never degrades connector health. To opt in, create a custom role granting `logging.logEntries.list` (or bind `roles/logging.viewer` if your policy allows reading project logs) on the target projects or organization.
 
 The identity that runs Open Compliance needs only **Service Account Token Creator** (`roles/iam.serviceAccountTokenCreator`) on that one service account. Tokens are scoped to `cloud-platform.read-only` and `compute.readonly` where the API accepts them (Resource Manager, Cloud Storage, Compute Engine, and BigQuery); a bucket's allow policy, IAM, Cloud SQL Admin, Cloud Run Admin, Cloud KMS, Backup and DR, OS Config, Service Usage, Security Command Center, Web Security Scanner, Cloud Functions, App Engine, GKE, and Cloud Logging accept `cloud-platform`, and the IAM roles keep every call read-only. [Security Reviewer](https://cloud.google.com/iam/docs/roles-permissions/iam#iam.securityReviewer) · [BigQuery Metadata Viewer](https://cloud.google.com/iam/docs/roles-permissions/bigquery#bigquery.metadataViewer) · [Service account impersonation](https://cloud.google.com/iam/docs/service-account-impersonation) · [generateAccessToken](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/generateAccessToken)
 
