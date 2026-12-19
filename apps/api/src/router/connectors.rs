@@ -23,7 +23,6 @@ pub(super) fn routes() -> ApiRoutes {
         .merge(open_compliance_github::routes())
         .merge(open_compliance_gitlab::routes())
         .merge(open_compliance_google::routes())
-        .merge(open_compliance_heroku::routes())
         .merge(open_compliance_hr::routes())
         .merge(open_compliance_intune::routes())
         .merge(open_compliance_jamf_pro::routes())

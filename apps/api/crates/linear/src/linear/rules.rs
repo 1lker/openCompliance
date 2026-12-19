@@ -2,7 +2,8 @@
 //!
 //! Linear has no native approval object, so approvals are verified from complete `IssueHistory`
 //! workflow state transitions into operator-configured approved states by an actor other than the
-//! issue creator before implementation or access grant. A stored receipt carries every normalized
+//! issue's assignee (a change; its creator while unassigned) or creator (an access request) before
+//! implementation or access grant. A stored receipt carries every normalized
 //! issue input (metadata, state transitions, and sanitized linked pull request attachments — never
 //! descriptions, comments, emails, or tokens) and the operator parameters used. Each recorded check
 //! also carries its operator settings and compact judged counts (`JudgedInputs` /
@@ -17,6 +18,7 @@ mod types;
 
 #[cfg(test)]
 pub(crate) use self::catalog::valid_team_key;
+pub(crate) use self::evaluate::reaches_target;
 pub(crate) use self::result::{CheckTarget, access_result_with_judged, result_with_judged};
 pub use self::{
     catalog::{

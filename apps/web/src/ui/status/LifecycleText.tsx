@@ -349,6 +349,7 @@ export const LIFECYCLES = {
     get granted() { return done(adminText("lifecycle.connector_scope.granted")); },
     get missing() { return attention(adminText("lifecycle.connector_scope.missing")); },
     get unchecked() { return plain(adminText("lifecycle.connector_scope.unchecked")); },
+    get unread() { return plain(adminText("lifecycle.connector_scope.unread")); },
   },
   entra_roster: {
     get not_evaluated() { return attention(commonText("lifecycle.entra_roster.not_evaluated")); },

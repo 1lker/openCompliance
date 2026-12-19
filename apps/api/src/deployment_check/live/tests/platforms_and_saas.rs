@@ -8,8 +8,6 @@ fn compose_forwards_platform_connectors_settings_with_secret_overlays() {
     };
     let compose = read("compose.yaml");
     for setting in [
-        "OPEN_COMPLIANCE_HEROKU_WORKSPACE",
-        "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
         "OPEN_COMPLIANCE_RENDER_WORKSPACE",
         "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
         "OPEN_COMPLIANCE_RENDER_ORG_ID",
@@ -29,11 +27,6 @@ fn compose_forwards_platform_connectors_settings_with_secret_overlays() {
         );
     }
     for (overlay, setting, secret_path) in [
-        (
-            "deploy/compose/heroku.yaml",
-            "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
-            "/run/secrets/heroku_api_token",
-        ),
         (
             "deploy/compose/render.yaml",
             "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
@@ -67,7 +60,6 @@ fn compose_forwards_platform_connectors_settings_with_secret_overlays() {
     }
     let guide = connector_setup_docs();
     for expected in [
-        "deploy/compose/heroku.yaml",
         "deploy/compose/render.yaml",
         "deploy/compose/render-org-audit.yaml",
         "deploy/compose/digitalocean.yaml",
@@ -365,17 +357,14 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
             assert_eq!(unset[i].outcome(), Outcome::InsufficientEvidence);
         }
     }
-    let heroku_file = dir.path().join("heroku-token");
     let render_file = dir.path().join("render-token");
     let do_file = dir.path().join("do-token");
     let atlas_file = dir.path().join("atlas-secret");
 
-    let heroku_secret = "heroku-probe-sentinel-never-print";
     let render_secret = "rnd_probe-sentinel-never-print";
     let do_secret = "dop_v1_probe-sentinel-never-print";
     let atlas_secret = "atlas-probe-sentinel-never-print";
 
-    std::fs::write(&heroku_file, format!("{heroku_secret}\n")).unwrap();
     std::fs::write(&render_file, format!("{render_secret}\n")).unwrap();
     std::fs::write(&do_file, format!("{do_secret}\n")).unwrap();
     std::fs::write(&atlas_file, format!("{atlas_secret}\n")).unwrap();
@@ -385,7 +374,6 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
 
     // Refusal classification on missing settings, demo mode, and missing encryption secret.
     let ws_only: &[(&str, &str)] = &[
-        ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
         ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
         ("OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE", "northwind"),
         ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
@@ -395,10 +383,10 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
             .iter()
             .find_map(|(name, value)| (*name == key).then(|| (*value).to_owned()))
     };
-    let h_demo = heroku::load_with(&demo_policy, &lookup_ws_only, enc);
+    let r_demo = render::load_with(&demo_policy, &lookup_ws_only, enc);
     assert_probe(
-        &heroku::probes(&h_demo, Scope::Installation, false).await[0],
-        ProbeId::HerokuConnection,
+        &render::probes(&r_demo, Scope::Installation, false).await[0],
+        ProbeId::RenderConnection,
         Status::Failed,
         "public_demo",
     );
@@ -416,16 +404,16 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         Status::Failed,
         "client_secret_file_missing",
     );
-    let heroku_file_str = heroku_file.to_str().unwrap().to_owned();
-    let lookup_heroku_no_enc = |key: &str| match key {
-        "OPEN_COMPLIANCE_HEROKU_WORKSPACE" => Some("northwind".to_owned()),
-        "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE" => Some(heroku_file_str.clone()),
+    let render_file_str = render_file.to_str().unwrap().to_owned();
+    let lookup_render_no_enc = |key: &str| match key {
+        "OPEN_COMPLIANCE_RENDER_WORKSPACE" => Some("northwind".to_owned()),
+        "OPEN_COMPLIANCE_RENDER_TOKEN_FILE" => Some(render_file_str.clone()),
         _ => None,
     };
-    let h_no_enc = heroku::load_with(&policy, &lookup_heroku_no_enc, no_enc);
+    let r_no_enc = render::load_with(&policy, &lookup_render_no_enc, no_enc);
     assert_probe(
-        &heroku::probes(&h_no_enc, Scope::Installation, false).await[0],
-        ProbeId::HerokuConnection,
+        &render::probes(&r_no_enc, Scope::Installation, false).await[0],
+        ProbeId::RenderConnection,
         Status::Failed,
         "encryption_secret_missing",
     );
@@ -446,7 +434,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
                     assert!(req.headers().contains_key("authorization"));
                     match path {
                         "/v1/instance" => Json(json!({"id":"ins_Test"})).into_response(),
-                        "/v1/organization_memberships" => {
+                        "/v1/organizations/org_Staff/memberships" => {
                             let first = req.uri().query().unwrap().contains("offset=0");
                             let id = if first { "First" } else { "Second" };
                             Json(json!({"total_count":2,"data":[{
@@ -454,8 +442,10 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
                                 "public_user_data":{"user_id":format!("user_{id}")}
                             }]})).into_response()
                         }
-                        "/v1/users/user_First" => Json(json!({"id":"user_First","two_factor_enabled":true})).into_response(),
-                        "/v1/users/user_Second" => Json(json!({"id":"user_Second","two_factor_enabled":false,"private_metadata":{"ignored":"discard-me"}})).into_response(),
+                        "/v1/users" => Json(json!([
+                            {"id":"user_First","two_factor_enabled":true},
+                            {"id":"user_Second","two_factor_enabled":false,"private_metadata":{"ignored":"discard-me"}}
+                        ])).into_response(),
                         _ => StatusCode::NOT_FOUND.into_response(),
                     }
                 }
@@ -507,14 +497,16 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         let sentinel = format!("synthetic-{}", origin.port().unwrap());
         let key = AuthToken::new(&sentinel).unwrap();
         let until = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
-        let wrong = client.list_members(&key, "ins_Other", until).await;
+        let staff = vec!["org_Staff".to_owned()];
+        let wrong = client.list_members(&key, "ins_Other", &staff, until).await;
         assert_eq!(wrong.error, Some(SourceError::InvalidResponse));
         assert!(wrong.members.is_empty());
-        let listing = client.list_members(&key, "ins_Test", until).await;
+        let listing = client.list_members(&key, "ins_Test", &staff, until).await;
         assert_eq!(listing.error, None);
         let mut inputs = Inputs {
             target: "ins_Test".into(),
             observed_at: Utc::now(),
+            staff_organizations: Some(staff),
             members: listing.members,
             source_error: listing.error,
         };
@@ -544,11 +536,6 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
             Some(Outcome::InsufficientEvidence)
         );
     }
-    let h_cfg = ConnectorSetup::Ready(crate::heroku_connector::Config::fixture(
-        "northwind",
-        origin.clone(),
-        heroku_file.clone(),
-    ));
     let r_cfg = ConnectorSetup::Ready(crate::render_connector::Config::fixture(
         "northwind",
         origin.clone(),
@@ -586,12 +573,6 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
 
         // Paused restored installation -> Skipped(collection_paused) without calling upstream
         assert_probe(
-            &heroku::probes(&h_cfg, Scope::Workspace("northwind"), true).await[0],
-            ProbeId::HerokuConnection,
-            Status::Skipped,
-            "collection_paused",
-        );
-        assert_probe(
             &render::probes(&r_cfg, Scope::Workspace("northwind"), true).await[0],
             ProbeId::RenderConnection,
             Status::Skipped,
@@ -612,8 +593,6 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
 
         // 200 -> Verified (and Configured for Atlas without env client_id)
         status_code.store(200, Ordering::SeqCst);
-        let hp = heroku::probes(&h_cfg, Scope::Workspace("northwind"), false).await;
-        assert_probe(&hp[0], ProbeId::HerokuConnection, Status::Ok, "verified");
         let rp = render::probes(&r_cfg, Scope::Workspace("northwind"), false).await;
         assert_probe(&rp[0], ProbeId::RenderConnection, Status::Ok, "verified");
         let dp = digitalocean::probes(&d_cfg, Scope::Workspace("northwind"), false).await;
@@ -638,19 +617,12 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
             Status::Ok,
             "configured",
         );
-        collected.extend(hp);
         collected.extend(rp);
         collected.extend(dp);
         collected.extend(ap);
         collected.extend(ap_conf);
 
         // Other workspace -> Skipped
-        assert_probe(
-            &heroku::probes(&h_cfg, Scope::Workspace("other"), false).await[0],
-            ProbeId::HerokuConnection,
-            Status::Skipped,
-            "not_enabled",
-        );
         assert_probe(
             &render::probes(&r_cfg, Scope::Workspace("other"), false).await[0],
             ProbeId::RenderConnection,
@@ -673,12 +645,6 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         // 401 -> credential_refused
         status_code.store(401, Ordering::SeqCst);
         for (probe, id) in [
-            (
-                heroku::probes(&h_cfg, Scope::Installation, false)
-                    .await
-                    .remove(0),
-                ProbeId::HerokuConnection,
-            ),
             (
                 render::probes(&r_cfg, Scope::Installation, false)
                     .await
@@ -705,12 +671,6 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         // 503 -> *_unreachable
         status_code.store(503, Ordering::SeqCst);
         assert_probe(
-            &heroku::probes(&h_cfg, Scope::Installation, false).await[0],
-            ProbeId::HerokuConnection,
-            Status::Failed,
-            "heroku_unreachable",
-        );
-        assert_probe(
             &render::probes(&r_cfg, Scope::Installation, false).await[0],
             ProbeId::RenderConnection,
             Status::Failed,
@@ -730,16 +690,9 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         );
 
         // Missing file after startup -> token_unreadable / client_secret_unreadable
-        std::fs::remove_file(&heroku_file).unwrap();
         std::fs::remove_file(&render_file).unwrap();
         std::fs::remove_file(&do_file).unwrap();
         std::fs::remove_file(&atlas_file).unwrap();
-        assert_probe(
-            &heroku::probes(&h_cfg, Scope::Installation, false).await[0],
-            ProbeId::HerokuConnection,
-            Status::Failed,
-            "token_unreadable",
-        );
         assert_probe(
             &render::probes(&r_cfg, Scope::Installation, false).await[0],
             ProbeId::RenderConnection,
@@ -765,54 +718,10 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
     .await;
 
     let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
-    for secret in [heroku_secret, render_secret, do_secret, atlas_secret] {
+    for secret in [render_secret, do_secret, atlas_secret] {
         assert!(!serialized.contains(secret), "probe output leaked a secret");
         assert!(!logs.contains(secret), "probe logs leaked a secret");
     }
-}
-
-#[tokio::test]
-async fn heroku_probe_live_refuses_identity_only_token_lacking_read_scope() {
-    let dir = tempfile::tempdir().unwrap();
-    let heroku_file = dir.path().join("heroku-token");
-    std::fs::write(&heroku_file, "heroku-identity-only-token\n").unwrap();
-
-    let server = serve(
-        Router::new().fallback(|req: axum::extract::Request| async move {
-            match req.uri().path() {
-                "/account" => Json(json!({
-                    "id": "acc-probe-1",
-                    "email": "ops@example.test",
-                    "name": "Probe Org"
-                }))
-                .into_response(),
-                "/apps" => (
-                    StatusCode::FORBIDDEN,
-                    Json(json!({
-                        "id": "forbidden",
-                        "message": "The OAuth token does not have the required scope."
-                    })),
-                )
-                    .into_response(),
-                _ => StatusCode::NOT_FOUND.into_response(),
-            }
-        }),
-    )
-    .await;
-    let origin = Url::parse(&format!("http://{}", server.address)).unwrap();
-
-    let cfg = ConnectorSetup::Ready(crate::heroku_connector::Config::fixture(
-        "northwind",
-        origin,
-        heroku_file,
-    ));
-    let probes = heroku::probes(&cfg, Scope::Workspace("northwind"), false).await;
-    assert_probe(
-        &probes[0],
-        ProbeId::HerokuConnection,
-        Status::Failed,
-        "credential_refused",
-    );
 }
 
 #[tokio::test]
@@ -1249,7 +1158,6 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         vercel: ConnectorSetup::Disabled,
         cloudflare: ConnectorSetup::Disabled,
         netlify: ConnectorSetup::Disabled,
-        heroku: ConnectorSetup::Disabled,
         render: ConnectorSetup::Disabled,
         digitalocean: ConnectorSetup::Disabled,
         mongodb_atlas: ConnectorSetup::Disabled,
@@ -1655,7 +1563,6 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         vercel: ConnectorSetup::Disabled,
         cloudflare: ConnectorSetup::Disabled,
         netlify: ConnectorSetup::Disabled,
-        heroku: ConnectorSetup::Disabled,
         render: ConnectorSetup::Disabled,
         digitalocean: ConnectorSetup::Disabled,
         mongodb_atlas: ConnectorSetup::Disabled,

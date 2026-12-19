@@ -100,11 +100,6 @@ const SUPABASE_PERMISSIONS = [
   "Auth config",
 ].join("\n");
 
-const HEROKU_COMMANDS = [
-  "heroku login",
-  "heroku authorizations:create --scope=identity,read --description=\"Open Compliance read-only\"",
-].join("\n");
-
 const SNOWFLAKE_KEY_COMMANDS = [
   "openssl genrsa 2048 | openssl pkcs8 -topk8 -inform PEM -out open-compliance-snowflake.p8 -nocrypt",
   "openssl rsa -in open-compliance-snowflake.p8 -pubout -out open-compliance-snowflake.pub",
@@ -192,15 +187,6 @@ Allow group Default/OCReaders to read all-resources in tenancy where request.ope
     },
     { text: text("digitalocean.scopes"), code: DIGITALOCEAN_SCOPES },
     { text: text("digitalocean.connect") },
-  ],
-  heroku: () => [
-    { text: text("heroku.user") },
-    {
-      text: text("heroku.installCli"),
-      link: { href: "https://devcenter.heroku.com/articles/heroku-cli", label: text("heroku.getCli") },
-    },
-    { text: text("heroku.createToken"), code: HEROKU_COMMANDS },
-    { text: text("heroku.connect") },
   ],
   render: () => [
     {

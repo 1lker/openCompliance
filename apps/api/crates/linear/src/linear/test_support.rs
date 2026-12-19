@@ -1,7 +1,8 @@
 //! Synthetic Linear GraphQL and OAuth 2.0 token server and fixture builders for tests.
 //! Serves `POST /oauth/token` (`client_credentials`) and `POST /graphql` for `TicketingTeams`,
-//! `TicketingIssues`, `TicketingIssueLabels`, `TicketingIssueDetails`, `TicketingIssueHistory`,
-//! and `TicketingIssueAttachments`. No test calls a live Linear API.
+//! `TicketingIssues` (with each issue's first history and attachments pages nested from the
+//! issue's details or history script), `TicketingIssueLabels`, `TicketingIssueHistoryBatch`, and
+//! `TicketingIssueAttachments`. No test calls a live Linear API.
 
 use std::{
     collections::HashMap,
@@ -721,7 +722,8 @@ impl FakeLinear {
             .insert((issue_id.to_owned(), after.to_owned()), pages);
     }
 
-    /// Scripts responses for `TicketingIssueDetails` keyed by `issue_id`.
+    /// Scripts an issue's first history and attachments pages, served nested in its
+    /// `TicketingIssues` node, keyed by `issue_id`.
     pub fn set_issue_details(&self, issue_id: &str, pages: Vec<Page>) {
         self.inner
             .lock()
@@ -730,7 +732,9 @@ impl FakeLinear {
             .insert(issue_id.to_owned(), pages);
     }
 
-    /// Scripts responses for `TicketingIssueHistory` keyed by `(issue_id, after)`.
+    /// Scripts an issue's history pages keyed by `(issue_id, after)`: the `""` page is served
+    /// nested in its `TicketingIssues` node when it has no details script, later pages through
+    /// `TicketingIssueHistoryBatch`.
     pub fn set_issue_history(&self, issue_id: &str, after: &str, pages: Vec<Page>) {
         self.inner
             .lock()
@@ -1110,6 +1114,64 @@ impl FakeLinear {
     }
 }
 
+/// Copies an issue's scripted first history and attachments pages (the `TicketingIssueDetails`
+/// script, or else the first `TicketingIssueHistory` page) into its listing node, the way Linear
+/// returns them nested in `TicketingIssues`, and records which script was read.
+fn inline_issue_reads(
+    node: &mut Value,
+    details: &HashMap<String, Vec<Page>>,
+    histories: &HashMap<(String, String), Vec<Page>>,
+    hits: &HashMap<String, usize>,
+    served: &mut Vec<String>,
+) {
+    let Some(id) = node.get("id").and_then(Value::as_str).map(str::to_owned) else {
+        return;
+    };
+    let scripted = |key: String, pages: Option<&Vec<Page>>| {
+        let pages = pages?;
+        let hit = hits.get(&key).copied().unwrap_or(0);
+        let page = pages[hit.min(pages.len() - 1)].clone();
+        match page {
+            Page {
+                status: StatusCode::OK,
+                body: PageBody::Json(body),
+                ..
+            } => body
+                .pointer("/data/issue")
+                .cloned()
+                .map(|issue| (key, issue)),
+            _ => Some((key, Value::Null)),
+        }
+    };
+    let read = scripted(format!("details:{id}"), details.get(&id)).or_else(|| {
+        scripted(
+            format!("history:{id}:"),
+            histories.get(&(id.clone(), String::new())),
+        )
+    });
+    let Some((key, issue)) = read else {
+        return;
+    };
+    served.push(key);
+    let Some(obj) = node.as_object_mut() else {
+        return;
+    };
+    for field in ["history", "attachments"] {
+        match issue.get(field) {
+            Some(value) => {
+                obj.insert(field.to_owned(), value.clone());
+            }
+            None if field == "attachments" && !issue.is_null() => {
+                obj.insert(
+                    field.to_owned(),
+                    json!({ "nodes": [], "pageInfo": page_info_json(false, None) }),
+                );
+            }
+            None => {}
+        }
+    }
+}
+
 fn filter_archived_nodes(connection: &mut Value, include_archived: bool) {
     let Some(nodes) = connection.get_mut("nodes").and_then(Value::as_array_mut) else {
         return;
@@ -1374,11 +1436,69 @@ fn handle_sync(
     let response = if payload.query.contains("query TicketingTeams") {
         let pages = inner.teams.get(&after).cloned();
         take_page(inner, format!("teams:{after}"), pages.as_ref())
+    } else if payload.query.contains("query TicketingIssueHistoryBatch") {
+        let mut data = serde_json::Map::new();
+        let include_history = query_field_includes_archived(&payload.query, "history(");
+        let mut index = 0usize;
+        let mut failure = None;
+        while let Some(id) = payload
+            .variables
+            .get(format!("id{index}"))
+            .and_then(Value::as_str)
+        {
+            let after = payload
+                .variables
+                .get(format!("after{index}"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let key = format!("history:{id}:{after}");
+            let hit = {
+                let count = inner.hits.entry(key).or_default();
+                *count += 1;
+                *count
+            };
+            let page = inner
+                .issue_history
+                .get(&(id.to_owned(), after))
+                .map(|pages| pages[(hit - 1).min(pages.len() - 1)].clone());
+            match page {
+                Some(Page {
+                    status: StatusCode::OK,
+                    body: PageBody::Json(mut body),
+                    ..
+                }) if body.pointer("/data/issue").is_some() => {
+                    if let Some(history) = body.pointer_mut("/data/issue/history") {
+                        filter_archived_nodes(history, include_history);
+                    }
+                    let issue = body.pointer("/data/issue").cloned().unwrap_or(Value::Null);
+                    data.insert(format!("i{index}"), issue);
+                }
+                Some(page) => {
+                    failure.get_or_insert(page);
+                }
+                None => {
+                    data.insert(format!("i{index}"), Value::Null);
+                }
+            }
+            index += 1;
+        }
+        match failure {
+            Some(page) => page.into_response(),
+            None => Page::data(Value::Object(data)).into_response(),
+        }
     } else if payload.query.contains("query TicketingIssues") {
         let pages = inner.issues.get(&after).cloned();
         let include_issues = query_field_includes_archived(&payload.query, "issues(");
         let include_labels = query_field_includes_archived(&payload.query, "labels(");
-        take_page_with(inner, format!("issues:{after}"), pages.as_ref(), |body| {
+        let include_history = query_field_includes_archived(&payload.query, "history(");
+        let include_attachments = query_field_includes_archived(&payload.query, "attachments(");
+        let inline = payload.query.contains("history(");
+        let details = inner.issue_details.clone();
+        let histories = inner.issue_history.clone();
+        let hits = inner.hits.clone();
+        let mut served: Vec<String> = Vec::new();
+        let response = take_page_with(inner, format!("issues:{after}"), pages.as_ref(), |body| {
             if let Some(issues) = body.pointer_mut("/data/issues") {
                 filter_archived_nodes(issues, include_issues);
                 if let Some(nodes) = issues.get_mut("nodes").and_then(Value::as_array_mut) {
@@ -1386,10 +1506,23 @@ fn handle_sync(
                         if let Some(labels) = node.get_mut("labels") {
                             filter_archived_nodes(labels, include_labels);
                         }
+                        if inline {
+                            inline_issue_reads(node, &details, &histories, &hits, &mut served);
+                            if let Some(history) = node.get_mut("history") {
+                                filter_archived_nodes(history, include_history);
+                            }
+                            if let Some(attachments) = node.get_mut("attachments") {
+                                filter_archived_nodes(attachments, include_attachments);
+                            }
+                        }
                     }
                 }
             }
-        })
+        });
+        for key in served {
+            *inner.hits.entry(key).or_default() += 1;
+        }
+        response
     } else if payload.query.contains("query TicketingIssueLabels") {
         let pages = inner
             .issue_labels
@@ -1403,39 +1536,6 @@ fn handle_sync(
             |body| {
                 if let Some(labels) = body.pointer_mut("/data/issue/labels") {
                     filter_archived_nodes(labels, include_labels);
-                }
-            },
-        )
-    } else if payload.query.contains("query TicketingIssueDetails") {
-        let pages = inner.issue_details.get(&issue_id).cloned();
-        let include_history = query_field_includes_archived(&payload.query, "history(");
-        let include_attachments = query_field_includes_archived(&payload.query, "attachments(");
-        take_page_with(
-            inner,
-            format!("details:{issue_id}"),
-            pages.as_ref(),
-            |body| {
-                if let Some(history) = body.pointer_mut("/data/issue/history") {
-                    filter_archived_nodes(history, include_history);
-                }
-                if let Some(attachments) = body.pointer_mut("/data/issue/attachments") {
-                    filter_archived_nodes(attachments, include_attachments);
-                }
-            },
-        )
-    } else if payload.query.contains("query TicketingIssueHistory") {
-        let pages = inner
-            .issue_history
-            .get(&(issue_id.clone(), after.clone()))
-            .cloned();
-        let include_history = query_field_includes_archived(&payload.query, "history(");
-        take_page_with(
-            inner,
-            format!("history:{issue_id}:{after}"),
-            pages.as_ref(),
-            |body| {
-                if let Some(history) = body.pointer_mut("/data/issue/history") {
-                    filter_archived_nodes(history, include_history);
                 }
             },
         )

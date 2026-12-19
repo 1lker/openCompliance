@@ -44,7 +44,6 @@ impl Inventory for Configs {
             Provider::Snowflake => bound!(snowflake).account().to_owned(),
             Provider::Pagerduty => bound!(pagerduty_connector).target_id(),
             Provider::Slack => bound!(slack_connector).team_id().to_owned(),
-            Provider::Heroku => installed!(heroku_connector),
             Provider::Jumpcloud => installed!(jumpcloud_connector),
             Provider::Render => installed!(render_connector),
             Provider::MongodbAtlas => installed!(mongodb_atlas_connector),
