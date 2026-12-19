@@ -81,6 +81,25 @@ fn valid_client_id(value: &str) -> bool {
 }
 
 impl Config {
+    /// Check the submitted credential with the configured client and target only.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = ClientSecret::new(value) else {
+            return false;
+        };
+        let until = deadline();
+        let Ok(access) = self.sophos.token(&self.client_id, &token, until).await else {
+            return false;
+        };
+        let Ok(tenant) = self.sophos.whoami(&access, until).await else {
+            return false;
+        };
+        self.sophos
+            .endpoints(&tenant, &access, until)
+            .await
+            .error
+            .is_none()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -258,10 +277,13 @@ pub async fn observe(
     let mut inputs = Inputs::empty(started_at);
     inputs.roster = roster;
 
-    let secret = crate::secret_file::read(&config.client_secret_file)
-        .await
-        .ok()
-        .and_then(|value| ClientSecret::new(value.as_str()));
+    let secret = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::SophosCentral,
+        CLIENT_SECRET_FILE,
+        &config.client_secret_file,
+        ClientSecret::new,
+    )
+    .await;
 
     let failure = match secret {
         None => {
