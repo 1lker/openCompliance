@@ -553,7 +553,8 @@ pub(crate) fn settings_run_health(
         | CoverageReason::OutOfLicence
         | CoverageReason::UnconfirmedRoster
         | CoverageReason::SettingNotSet
-        | CoverageReason::OverlappingSettings => {
+        | CoverageReason::OverlappingSettings
+        | CoverageReason::NoPeopleRoster => {
             if reached {
                 HealthState::Degraded
             } else {

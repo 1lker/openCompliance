@@ -1648,7 +1648,9 @@ pub fn result<'a>(
             target.clone(),
             Evaluation {
                 outcome: Outcome::InsufficientEvidence,
-                gaps: vec![Gap::because(CoverageReason::SourceUnavailable)],
+                gaps: vec![Gap::because(
+                    crate::connector_contract::leavers::missing_roster_reason(roster),
+                )],
                 facts,
                 named: None,
             },
