@@ -32,7 +32,6 @@
   "connectors/gitlab-setup": "GitLab kurulumu",
   "connectors/google-cloud-setup": "Google Cloud kurulumu",
   "connectors/google-workspace-setup": "Google Workspace kurulumu",
-  "connectors/heroku-setup": "Heroku kurulumu",
   "connectors/jamf-pro-setup": "Jamf Pro kurulumu",
   "connectors/jira-cloud-setup": "Jira Cloud kurulumu",
   "connectors/jumpcloud-setup": "JumpCloud kurulumu",

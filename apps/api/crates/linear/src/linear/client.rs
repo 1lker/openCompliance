@@ -10,6 +10,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     fmt,
+    sync::LazyLock,
     time::Duration,
 };
 
@@ -24,9 +25,7 @@ use url::Url;
 
 use super::{
     auth::{AuthSession, ClientSecret, OauthAccessToken, TokenFailure, request_oauth_token},
-    rules::{
-        Actor, AttachmentsFetch, HistoryFetch, LinkedPullRequest, SourceError, StateTransition,
-    },
+    rules::{Actor, AttachmentsFetch, LinkedPullRequest, SourceError, StateTransition},
 };
 use crate::{evidence_store, limits, secret_file};
 
@@ -70,17 +69,50 @@ const QUERY_TEAMS: &str = r#"query TicketingTeams($after: String) {
   }
 }"#;
 
-pub(crate) const QUERY_ISSUES: &str = r#"query TicketingIssues($teamIds: [ID!], $updatedAfter: DateTimeOrDuration!, $after: String) {
+/// Issues read per `TicketingIssues` page. Each issue carries its first history page
+/// ([`PAGE_SIZE`] entries at about 5 points each), [`INLINE_LABELS`] labels and
+/// [`INLINE_ATTACHMENTS`] attachments. Linear prices a query at 0.1 point a field and 1 point an
+/// object, with a connection's children multiplied by its `first`, so one issue costs about 300
+/// points and a page of 25 about 7,500, under the 10,000-point cap of a single query.
+/// Source: <https://linear.app/developers/rate-limiting>.
+pub const ISSUE_PAGE_SIZE: usize = 25;
+
+/// Labels read inline with each listed issue; an issue with more pages the rest on its own.
+pub const INLINE_LABELS: usize = 20;
+
+/// Pull request attachments read inline with each listed issue; an issue that reaches an
+/// implemented state with more pages the rest on its own.
+pub const INLINE_ATTACHMENTS: usize = 10;
+
+/// Issues whose next history page is read together in one aliased query. Each alias costs about
+/// 255 points ([`PAGE_SIZE`] entries at about 5 points each), so 25 stay near 6,400 points.
+pub const HISTORY_BATCH_SIZE: usize = 25;
+
+/// The fields read for each `IssueHistory` entry and its page cursor.
+const HISTORY_SELECTION: &str = "nodes {
+        id
+        createdAt
+        fromState { id name type }
+        toState { id name type }
+        actor { id name }
+      }
+      pageInfo { hasNextPage endCursor }";
+
+/// Lists issues with their assignee, labels, first history page and first attachments page in
+/// one query, so a run asks Linear once per [`ISSUE_PAGE_SIZE`] issues instead of once per issue.
+pub(crate) static QUERY_ISSUES: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        r#"query TicketingIssues($teamIds: [ID!], $updatedAfter: DateTimeOrDuration!, $after: String) {{
   issues(
-    first: 50
+    first: {ISSUE_PAGE_SIZE}
     after: $after
     includeArchived: true
-    filter: {
-      team: { id: { in: $teamIds } }
-      updatedAt: { gte: $updatedAfter }
-    }
-  ) {
-    nodes {
+    filter: {{
+      team: {{ id: {{ in: $teamIds }} }}
+      updatedAt: {{ gte: $updatedAfter }}
+    }}
+  ) {{
+    nodes {{
       id
       identifier
       title
@@ -88,59 +120,56 @@ pub(crate) const QUERY_ISSUES: &str = r#"query TicketingIssues($teamIds: [ID!], 
       createdAt
       updatedAt
       completedAt
-      team { id key name }
-      state { id name type }
-      creator { id name }
-      labels(first: 50, includeArchived: true) {
-        nodes { name }
-        pageInfo { hasNextPage endCursor }
-      }
+      team {{ id key name }}
+      state {{ id name type }}
+      creator {{ id name }}
+      assignee {{ id name }}
+      labels(first: {INLINE_LABELS}, includeArchived: true) {{
+        nodes {{ name }}
+        pageInfo {{ hasNextPage endCursor }}
+      }}
+      history(first: {PAGE_SIZE}, includeArchived: true) {{
+      {HISTORY_SELECTION}
+      }}
+      attachments(first: {INLINE_ATTACHMENTS}, includeArchived: true) {{
+        nodes {{ id url title sourceType }}
+        pageInfo {{ hasNextPage endCursor }}
+      }}
+    }}
+    pageInfo {{ hasNextPage endCursor }}
+  }}
+}}"#
+    )
+});
+
+/// Reads the next history page of up to [`HISTORY_BATCH_SIZE`] issues in one query, one alias
+/// (`i0`, `i1`, ...) per issue.
+pub(crate) fn history_batch_query(count: usize) -> String {
+    let mut variables = Vec::with_capacity(count);
+    let mut fields = String::new();
+    for index in 0..count {
+        variables.push(format!("$id{index}: String!, $after{index}: String"));
+        fields.push_str(&format!(
+            "  i{index}: issue(id: $id{index}) {{
+    id
+    history(first: {PAGE_SIZE}, after: $after{index}, includeArchived: true) {{
+      {HISTORY_SELECTION}
+    }}
+  }}
+"
+        ));
     }
-    pageInfo { hasNextPage endCursor }
-  }
-}"#;
+    format!(
+        "query TicketingIssueHistoryBatch({}) {{\n{fields}}}",
+        variables.join(", ")
+    )
+}
 
 pub(crate) const QUERY_ISSUE_LABELS: &str = r#"query TicketingIssueLabels($id: String!, $after: String) {
   issue(id: $id) {
     id
     labels(first: 50, after: $after, includeArchived: true) {
       nodes { name }
-      pageInfo { hasNextPage endCursor }
-    }
-  }
-}"#;
-
-pub(crate) const QUERY_ISSUE_DETAILS: &str = r#"query TicketingIssueDetails($id: String!, $historyAfter: String, $attachmentsAfter: String) {
-  issue(id: $id) {
-    id
-    history(first: 50, after: $historyAfter, includeArchived: true) {
-      nodes {
-        id
-        createdAt
-        fromState { id name type }
-        toState { id name type }
-        actor { id name }
-      }
-      pageInfo { hasNextPage endCursor }
-    }
-    attachments(first: 50, after: $attachmentsAfter, includeArchived: true) {
-      nodes { id url title sourceType }
-      pageInfo { hasNextPage endCursor }
-    }
-  }
-}"#;
-
-pub(crate) const QUERY_ISSUE_HISTORY: &str = r#"query TicketingIssueHistory($id: String!, $after: String) {
-  issue(id: $id) {
-    id
-    history(first: 50, after: $after, includeArchived: true) {
-      nodes {
-        id
-        createdAt
-        fromState { id name type }
-        toState { id name type }
-        actor { id name }
-      }
       pageInfo { hasNextPage endCursor }
     }
   }
@@ -285,7 +314,16 @@ impl ApiToken {
     }
 }
 
-/// One issue returned by paginated `issues(first: 50)` (metadata + complete labels only).
+/// The first page of a connection read inline with a listed issue, and the cursor of its next
+/// page when it has one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FirstPage<T> {
+    pub items: T,
+    pub next_cursor: Option<String>,
+}
+
+/// One issue returned by paginated `issues(first: ISSUE_PAGE_SIZE)`: metadata, complete labels,
+/// and the first page of its history and of its pull request attachments.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListedIssue {
     pub issue_id: String,
@@ -298,6 +336,11 @@ pub struct ListedIssue {
     pub updated_at: Option<DateTime<Utc>>,
     pub completed_at: Option<DateTime<Utc>>,
     pub requester: Option<Actor>,
+    /// Who the issue is assigned to: the person doing the work.
+    pub assignee: Option<Actor>,
+    pub history: Result<FirstPage<Vec<StateTransition>>, SourceError>,
+    /// Sanitized pull request links keyed by URL, with their titles.
+    pub attachments: Result<FirstPage<BTreeMap<String, Option<String>>>, SourceError>,
 }
 
 /// Paginated issue listing result.
@@ -350,13 +393,6 @@ pub enum TeamsError {
     OrganizationMismatch,
     /// Transport, auth, scope, rate-limit, pagination, or GraphQL error.
     Source(SourceError),
-}
-
-/// Per-issue history and pull request attachment reads.
-#[derive(Debug)]
-pub struct IssueDetails {
-    pub history: HistoryFetch,
-    pub attachments: AttachmentsFetch,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -479,7 +515,13 @@ struct RawIssue {
     #[serde(default)]
     creator: Option<RawUser>,
     #[serde(default)]
+    assignee: Option<RawUser>,
+    #[serde(default)]
     labels: Option<RawLabelConnection>,
+    #[serde(default)]
+    history: Option<RawHistoryConnection>,
+    #[serde(default)]
+    attachments: Option<RawAttachmentConnection>,
 }
 
 #[derive(Deserialize)]
@@ -540,29 +582,6 @@ struct IssueLabelsData {
 struct RawIssueLabelsNode {
     #[serde(default)]
     labels: Option<RawLabelConnection>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct IssueDetailsData {
-    #[serde(default)]
-    issue: Option<RawIssueDetailsNode>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RawIssueDetailsNode {
-    #[serde(default)]
-    history: Option<RawHistoryConnection>,
-    #[serde(default)]
-    attachments: Option<RawAttachmentConnection>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct IssueHistoryData {
-    #[serde(default)]
-    issue: Option<RawIssueHistoryNode>,
 }
 
 #[derive(Deserialize)]
@@ -763,6 +782,37 @@ fn append_attachments(entries: Vec<RawAttachment>, out: &mut BTreeMap<String, Op
     }
 }
 
+/// The first history page read inline with a listed issue. A missing connection, entry list, or
+/// cursor marks this one issue unreadable without failing the listing.
+fn inline_history(
+    connection: Option<RawHistoryConnection>,
+) -> Result<FirstPage<Vec<StateTransition>>, SourceError> {
+    let connection = connection.ok_or(SourceError::InvalidResponse)?;
+    let nodes = connection.nodes.ok_or(SourceError::InvalidResponse)?;
+    let mut transitions = Vec::new();
+    append_transitions(nodes, &mut transitions)?;
+    let next_cursor = next_cursor(connection.page_info.as_ref(), &mut HashSet::new())?;
+    Ok(FirstPage {
+        items: transitions,
+        next_cursor,
+    })
+}
+
+/// The first pull request attachments page read inline with a listed issue.
+fn inline_attachments(
+    connection: Option<RawAttachmentConnection>,
+) -> Result<FirstPage<BTreeMap<String, Option<String>>>, SourceError> {
+    let connection = connection.ok_or(SourceError::InvalidResponse)?;
+    let nodes = connection.nodes.ok_or(SourceError::InvalidResponse)?;
+    let mut links = BTreeMap::new();
+    append_attachments(nodes, &mut links);
+    let next_cursor = next_cursor(connection.page_info.as_ref(), &mut HashSet::new())?;
+    Ok(FirstPage {
+        items: links,
+        next_cursor,
+    })
+}
+
 /// Whether a Linear rate-limit bucket header indicates exhaustion (`<= 0`) or is absent.
 fn bucket_exhausted(headers: &header::HeaderMap, remaining_header: &str) -> bool {
     headers
@@ -917,7 +967,7 @@ impl LinearClient {
     async fn query<T: DeserializeOwned>(
         &self,
         auth: &mut AuthSession<'_>,
-        query: &'static str,
+        query: &str,
         variables: Value,
         deadline: Instant,
     ) -> Result<T, FetchError> {
@@ -1227,7 +1277,7 @@ impl LinearClient {
             let data: IssuesData = match self
                 .query(
                     auth,
-                    QUERY_ISSUES,
+                    QUERY_ISSUES.as_str(),
                     json!({
                         "teamIds": team_ids,
                         "updatedAfter": updated_after_str,
@@ -1325,6 +1375,9 @@ impl LinearClient {
                 let updated_at = raw.updated_at.as_deref().and_then(parse_linear_timestamp);
                 let completed_at = raw.completed_at.as_deref().and_then(parse_linear_timestamp);
                 let requester = raw.creator.and_then(RawUser::into_actor);
+                let assignee = raw.assignee.and_then(RawUser::into_actor);
+                let history = inline_history(raw.history);
+                let attachments = inline_attachments(raw.attachments);
 
                 let Some(labels) = raw.labels else {
                     return Listing {
@@ -1398,6 +1451,9 @@ impl LinearClient {
                         updated_at,
                         completed_at,
                         requester,
+                        assignee,
+                        history,
+                        attachments,
                     },
                 );
             }
@@ -1416,44 +1472,6 @@ impl LinearClient {
                         error: Some(error),
                     };
                 }
-            }
-        }
-    }
-
-    async fn continue_history(
-        &self,
-        auth: &mut AuthSession<'_>,
-        issue_id: &str,
-        first_cursor: String,
-        transitions: &mut Vec<StateTransition>,
-        deadline: Instant,
-    ) -> Result<(), SourceError> {
-        let mut after = first_cursor;
-        let mut seen_cursors: HashSet<String> = HashSet::new();
-        seen_cursors.insert(after.clone());
-
-        loop {
-            if Instant::now() >= deadline {
-                return Err(SourceError::PaginationGap);
-            }
-            let data: IssueHistoryData = self
-                .query(
-                    auth,
-                    QUERY_ISSUE_HISTORY,
-                    json!({ "id": issue_id, "after": after }),
-                    deadline,
-                )
-                .await
-                .map_err(|error| map_fetch_error(error, false))?;
-            let history = data
-                .issue
-                .and_then(|issue| issue.history)
-                .ok_or(SourceError::PaginationGap)?;
-            let nodes = history.nodes.ok_or(SourceError::PaginationGap)?;
-            append_transitions(nodes, transitions)?;
-            match next_cursor(history.page_info.as_ref(), &mut seen_cursors)? {
-                Some(cursor) => after = cursor,
-                None => return Ok(()),
             }
         }
     }
@@ -1496,231 +1514,120 @@ impl LinearClient {
         }
     }
 
-    /// Reads paginated workflow state transitions (`history`) and sanitized pull request
-    /// attachments (`attachments`) for one Linear issue, keeping every query well below Linear's
-    /// 10,000-point complexity cap and failing closed on cursor anomalies, GraphQL errors, or
-    /// deadline expiry.
-    pub async fn issue_details(
+    /// Reads every remaining pull request attachment page of one issue after its inline first
+    /// page, returning sanitized links sorted by URL.
+    pub async fn remaining_attachments(
         &self,
         auth: &mut AuthSession<'_>,
         issue_id: &str,
+        first: FirstPage<BTreeMap<String, Option<String>>>,
         deadline: Instant,
-    ) -> IssueDetails {
-        if Instant::now() >= deadline {
-            return IssueDetails {
-                history: HistoryFetch::Error {
-                    error: SourceError::Unavailable,
-                },
-                attachments: AttachmentsFetch::NotRequested,
-            };
-        }
-        let data: IssueDetailsData = match self
-            .query(
-                auth,
-                QUERY_ISSUE_DETAILS,
-                json!({
-                    "id": issue_id,
-                    "historyAfter": Value::Null,
-                    "attachmentsAfter": Value::Null,
-                }),
-                deadline,
-            )
-            .await
+    ) -> AttachmentsFetch {
+        let mut links = first.items;
+        if let Some(cursor) = first.next_cursor
+            && let Err(error) = self
+                .continue_attachments(auth, issue_id, cursor, &mut links, deadline)
+                .await
         {
-            Ok(data) => data,
-            Err(error) => {
-                return IssueDetails {
-                    history: HistoryFetch::Error {
-                        error: map_fetch_error(error, true),
-                    },
-                    attachments: AttachmentsFetch::NotRequested,
-                };
-            }
-        };
-
-        let Some(issue) = data.issue else {
-            return IssueDetails {
-                history: HistoryFetch::Error {
-                    error: SourceError::InvalidResponse,
-                },
-                attachments: AttachmentsFetch::NotRequested,
-            };
-        };
-
-        let history = match issue.history {
-            None => HistoryFetch::Error {
-                error: SourceError::InvalidResponse,
-            },
-            Some(conn) => match conn.nodes {
-                None => HistoryFetch::Error {
-                    error: SourceError::InvalidResponse,
-                },
-                Some(nodes) => {
-                    let mut transitions = Vec::new();
-                    match append_transitions(nodes, &mut transitions) {
-                        Err(error) => HistoryFetch::Error { error },
-                        Ok(()) => {
-                            let mut seen = HashSet::new();
-                            match next_cursor(conn.page_info.as_ref(), &mut seen) {
-                                Err(error) => HistoryFetch::Error { error },
-                                Ok(None) => {
-                                    transitions.sort_by(|a, b| {
-                                        (a.created_at, &a.from_state, &a.to_state).cmp(&(
-                                            b.created_at,
-                                            &b.from_state,
-                                            &b.to_state,
-                                        ))
-                                    });
-                                    HistoryFetch::Ok { transitions }
-                                }
-                                Ok(Some(cursor)) => match self
-                                    .continue_history(
-                                        auth,
-                                        issue_id,
-                                        cursor,
-                                        &mut transitions,
-                                        deadline,
-                                    )
-                                    .await
-                                {
-                                    Ok(()) => {
-                                        transitions.sort_by(|a, b| {
-                                            (a.created_at, &a.from_state, &a.to_state).cmp(&(
-                                                b.created_at,
-                                                &b.from_state,
-                                                &b.to_state,
-                                            ))
-                                        });
-                                        HistoryFetch::Ok { transitions }
-                                    }
-                                    Err(error) => HistoryFetch::Error { error },
-                                },
-                            }
-                        }
-                    }
-                }
-            },
-        };
-
-        let attachments = match issue.attachments {
-            None => AttachmentsFetch::Error {
-                error: SourceError::InvalidResponse,
-            },
-            Some(conn) => match conn.nodes {
-                None => AttachmentsFetch::Error {
-                    error: SourceError::InvalidResponse,
-                },
-                Some(nodes) => {
-                    let mut by_url: BTreeMap<String, Option<String>> = BTreeMap::new();
-                    append_attachments(nodes, &mut by_url);
-                    let mut seen = HashSet::new();
-                    match next_cursor(conn.page_info.as_ref(), &mut seen) {
-                        Err(error) => AttachmentsFetch::Error { error },
-                        Ok(None) => AttachmentsFetch::Ok {
-                            links: by_url
-                                .into_iter()
-                                .map(|(url, title)| LinkedPullRequest { url, title })
-                                .collect(),
-                        },
-                        Ok(Some(cursor)) => match self
-                            .continue_attachments(auth, issue_id, cursor, &mut by_url, deadline)
-                            .await
-                        {
-                            Ok(()) => AttachmentsFetch::Ok {
-                                links: by_url
-                                    .into_iter()
-                                    .map(|(url, title)| LinkedPullRequest { url, title })
-                                    .collect(),
-                            },
-                            Err(error) => AttachmentsFetch::Error { error },
-                        },
-                    }
-                }
-            },
-        };
-
-        IssueDetails {
-            history,
-            attachments,
+            return AttachmentsFetch::Error { error };
+        }
+        AttachmentsFetch::Ok {
+            links: links
+                .into_iter()
+                .map(|(url, title)| LinkedPullRequest { url, title })
+                .collect(),
         }
     }
 
-    /// Reads paginated workflow state transitions (`history` with `includeArchived: true`) for one
-    /// Linear issue without requesting pull request attachments (used by access-request checks).
-    pub async fn issue_history(
+    /// Reads the remaining history pages of every issue in `pending` (issue id and the cursor
+    /// after its inline first page), [`HISTORY_BATCH_SIZE`] issues per query, and returns each
+    /// issue's further transitions or the error that stopped them. Fails closed on cursor
+    /// anomalies, GraphQL errors, and deadline expiry; a refused credential stops every issue
+    /// still waiting.
+    pub async fn remaining_histories(
         &self,
         auth: &mut AuthSession<'_>,
-        issue_id: &str,
+        pending: Vec<(String, String)>,
         deadline: Instant,
-    ) -> HistoryFetch {
-        if Instant::now() >= deadline {
-            return HistoryFetch::Error {
-                error: SourceError::Unavailable,
-            };
+    ) -> BTreeMap<String, Result<Vec<StateTransition>, SourceError>> {
+        struct Waiting {
+            issue_id: String,
+            cursor: String,
+            seen: HashSet<String>,
+            transitions: Vec<StateTransition>,
         }
-        let data: IssueHistoryData = match self
-            .query(
-                auth,
-                QUERY_ISSUE_HISTORY,
-                json!({
-                    "id": issue_id,
-                    "after": Value::Null,
-                }),
-                deadline,
-            )
-            .await
-        {
-            Ok(data) => data,
-            Err(error) => {
-                return HistoryFetch::Error {
-                    error: map_fetch_error(error, true),
-                };
-            }
-        };
 
-        let Some(conn) = data.issue.and_then(|issue| issue.history) else {
-            return HistoryFetch::Error {
-                error: SourceError::InvalidResponse,
-            };
-        };
-        let Some(nodes) = conn.nodes else {
-            return HistoryFetch::Error {
-                error: SourceError::InvalidResponse,
-            };
-        };
-        let mut transitions = Vec::new();
-        if let Err(error) = append_transitions(nodes, &mut transitions) {
-            return HistoryFetch::Error { error };
-        }
-        let mut seen = HashSet::new();
-        match next_cursor(conn.page_info.as_ref(), &mut seen) {
-            Err(error) => HistoryFetch::Error { error },
-            Ok(None) => {
-                transitions.sort_by(|a, b| {
-                    (a.created_at, &a.from_state, &a.to_state).cmp(&(
-                        b.created_at,
-                        &b.from_state,
-                        &b.to_state,
-                    ))
-                });
-                HistoryFetch::Ok { transitions }
+        let mut results = BTreeMap::new();
+        let mut queue: Vec<Waiting> = pending
+            .into_iter()
+            .map(|(issue_id, cursor)| Waiting {
+                seen: HashSet::from([cursor.clone()]),
+                issue_id,
+                cursor,
+                transitions: Vec::new(),
+            })
+            .collect();
+
+        while !queue.is_empty() {
+            let take = queue.len().min(HISTORY_BATCH_SIZE);
+            let batch: Vec<Waiting> = queue.drain(..take).collect();
+            if Instant::now() >= deadline {
+                for waiting in batch.into_iter().chain(queue.drain(..)) {
+                    results.insert(waiting.issue_id, Err(SourceError::PaginationGap));
+                }
+                break;
             }
-            Ok(Some(cursor)) => match self
-                .continue_history(auth, issue_id, cursor, &mut transitions, deadline)
+            let mut variables = serde_json::Map::new();
+            for (index, waiting) in batch.iter().enumerate() {
+                variables.insert(format!("id{index}"), json!(waiting.issue_id));
+                variables.insert(format!("after{index}"), json!(waiting.cursor));
+            }
+            let query = history_batch_query(batch.len());
+            let data: BTreeMap<String, Option<RawIssueHistoryNode>> = match self
+                .query(auth, &query, Value::Object(variables), deadline)
                 .await
             {
-                Ok(()) => {
-                    transitions.sort_by(|a, b| {
-                        (a.created_at, &a.from_state, &a.to_state).cmp(&(
-                            b.created_at,
-                            &b.from_state,
-                            &b.to_state,
-                        ))
-                    });
-                    HistoryFetch::Ok { transitions }
+                Ok(data) => data,
+                Err(error) => {
+                    let error = map_fetch_error(error, false);
+                    let stop_all = error == SourceError::Authentication;
+                    for waiting in batch {
+                        results.insert(waiting.issue_id, Err(error));
+                    }
+                    if stop_all {
+                        for waiting in queue.drain(..) {
+                            results.insert(waiting.issue_id, Err(error));
+                        }
+                    }
+                    continue;
                 }
-                Err(error) => HistoryFetch::Error { error },
-            },
+            };
+            let mut data = data;
+            for (index, mut waiting) in batch.into_iter().enumerate() {
+                let page = data
+                    .remove(&format!("i{index}"))
+                    .flatten()
+                    .and_then(|issue| issue.history)
+                    .ok_or(SourceError::PaginationGap)
+                    .and_then(|history| {
+                        let nodes = history.nodes.ok_or(SourceError::PaginationGap)?;
+                        append_transitions(nodes, &mut waiting.transitions)?;
+                        next_cursor(history.page_info.as_ref(), &mut waiting.seen)
+                    });
+                match page {
+                    Ok(Some(cursor)) => {
+                        waiting.cursor = cursor;
+                        queue.push(waiting);
+                    }
+                    Ok(None) => {
+                        results.insert(waiting.issue_id, Ok(waiting.transitions));
+                    }
+                    Err(error) => {
+                        results.insert(waiting.issue_id, Err(error));
+                    }
+                }
+            }
         }
+        results
     }
 }

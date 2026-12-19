@@ -133,7 +133,7 @@
     "teams": "OAuthの場合、アプリは最初は公開チームにのみアクセスできます。最初のトークンが発行されたら、アプリの詳細ページで必要な非公開チームへのアクセスを付与してください。"
   },
   "confluence": {
-    "site": "サイト：Confluence のアドレスの最初の部分です。https://example.atlassian.net なら example。",
+    "site": "Site: Confluence が開くアドレスの先頭部分です。https://example.atlassian.net/wiki なら example。Atlassian Home には表示されません。Atlassian Administration > Apps に各アプリのアドレスが表示されます。",
     "token": "すべてのスペースを閲覧できる専用の Atlassian アカウントでサインインし、Create API token（スコープなしの従来のもの）を選びます。コピーします。",
     "connect": "「Confluenceに接続」を選び、サイト、アカウントのメール、トークンを入力して保存します。"
   }

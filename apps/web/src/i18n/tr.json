@@ -262,7 +262,6 @@
     "vercel": "Vercel bağlantısını görmek için giriş yapın",
     "cloudflare": "Cloudflare bağlantısını görmek için giriş yapın",
     "netlify": "Netlify bağlantısını görmek için giriş yapın",
-    "heroku": "Heroku bağlantısını görmek için giriş yapın",
     "render": "Render bağlantısını görmek için giriş yapın",
     "digitalocean": "DigitalOcean bağlantısını görmek için giriş yapın",
     "mongodb-atlas": "MongoDB Atlas bağlantısını görmek için giriş yapın",

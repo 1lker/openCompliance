@@ -32,7 +32,7 @@ use crate::{
 /// Each Anthropic permission the connector's credential needs and why.
 pub const PERMISSION_PURPOSES: [(&str, &str); 1] = [(
     rules::READ_PERMISSION,
-    "Read the organization, members, invitations, workspaces and API key metadata. This key also grants write access.",
+    "Read the organization, members, invitations and API key metadata. This key also grants write access.",
 )];
 
 /// The activity event an operator's schedule change records.
@@ -248,8 +248,7 @@ async fn read_connection(
                 permission.granted = rules::permission_granted(&receipt.inputs);
             }
             if matches!(health, HealthState::Degraded | HealthState::Revoked) {
-                health_reason =
-                    rules::primary_source_error(&receipt.inputs).map(rules::source_error_reason);
+                health_reason = rules::health_reason(&receipt.inputs);
             }
             let outcome = receipt.overall_outcome();
             Run {

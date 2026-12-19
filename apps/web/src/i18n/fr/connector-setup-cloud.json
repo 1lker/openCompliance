@@ -42,13 +42,6 @@
     "scopes": "Fixez une expiration, choisissez Custom Scopes et cochez uniquement ces portées de lecture. Ne choisissez jamais Read Only ni secret:read : elles peuvent lire des valeurs secrètes.",
     "connect": "Choisissez Connect DigitalOcean, collez le jeton (dop_v1_…) et enregistrez. Choisissez ensuite Connect DigitalOcean une fois de plus sur cette page."
   },
-  "heroku": {
-    "user": "Utilisez un utilisateur Heroku dédié avec connexion multifacteur, pas un utilisateur d'authentification unique.",
-    "installCli": "Installez la CLI Heroku sur votre ordinateur.",
-    "getCli": "Obtenir la CLI Heroku",
-    "createToken": "Créez un jeton en lecture seule et copiez le Token affiché. N'ajoutez jamais read-protected, global ni une portée d'écriture.",
-    "connect": "Choisissez Connect Heroku, collez le jeton et enregistrez. Choisissez ensuite Connect Heroku une fois de plus sur cette page."
-  },
   "render": {
     "createKey": "Dans le Render Dashboard, ouvrez Account Settings > API Keys > Create API Key et choisissez votre espace de travail.",
     "openApiKeys": "Ouvrir les clés d'API",

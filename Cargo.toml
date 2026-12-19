@@ -116,7 +116,6 @@ open-compliance-supabase = { path = "apps/api/crates/supabase" }
 open-compliance-vercel = { path = "apps/api/crates/vercel" }
 open-compliance-cloudflare = { path = "apps/api/crates/cloudflare" }
 open-compliance-netlify = { path = "apps/api/crates/netlify" }
-open-compliance-heroku = { path = "apps/api/crates/heroku" }
 open-compliance-render = { path = "apps/api/crates/render" }
 open-compliance-digitalocean = { path = "apps/api/crates/digitalocean" }
 open-compliance-mongodb-atlas = { path = "apps/api/crates/mongodb-atlas" }
