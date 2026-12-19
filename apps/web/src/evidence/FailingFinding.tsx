@@ -9,13 +9,15 @@ import { evidenceText } from "./messages";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { formatCount } from "../ui/format";
 import { TextLink } from "../ui/layout/TextLink";
-import { lacksViewCapability } from "../workspace-session/capabilities";
+import { meets, viewRequirements } from "../workspace-session/capabilities";
+import { TightStack } from "../ui/layout";
 import { checkDetailQuery, CheckScopeError, failingFinding } from "./checkFinding";
 import { STALE_TIME } from "../shared/queryTiming";
 
 /** Whether this member may read a check's own record, so a screen may read and link it beside a test. */
 export function readsChecks(access: WorkspaceAccess): boolean {
-  return access.role === "operator" && !lacksViewCapability(access, "evidence");
+  const requirement = viewRequirements.evidence;
+  return requirement !== undefined && meets(access, requirement.requires);
 }
 
 type Finding = NonNullable<Check["finding"]>;
@@ -100,7 +102,15 @@ export function FailingFinding({ access, checkId, fallback = null }: {
   });
   if (readable && check.isPending) return null;
   if (!readable || !check.isSuccess) return <>{fallback}</>;
-  if (check.data.finding) return <Text color="secondary"><FindingSentence check={check.data} /></Text>;
   const finding = check.data.status === "failed" ? failingFinding(check.data) : undefined;
-  return finding ? <Text color="secondary" maxLines={2}>{finding.text}</Text> : <>{fallback}</>;
+  if (!check.data.finding) {
+    return finding ? <Text color="secondary">{finding.text}</Text> : <>{fallback}</>;
+  }
+  // The recorded explanation remains visible alongside the connector's count and names.
+  return (
+    <TightStack>
+      <Text color="secondary"><FindingSentence check={check.data} /></Text>
+      <Text color="secondary">{finding?.text ?? check.data.description}</Text>
+    </TightStack>
+  );
 }

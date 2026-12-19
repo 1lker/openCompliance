@@ -53,6 +53,7 @@ import { lacksViewCapability, reachesSection } from "../workspace-session/capabi
 import { providerDisplay } from "../connectors/providerDisplay";
 import { viewForPath } from "../routes/paths";
 import { reasonText } from "../test-catalog/display";
+import { useIsNarrow } from "../ui/breakpoints";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { CheckSourceFacts } from "./CheckSourceFacts";
 import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
@@ -436,6 +437,7 @@ export function CheckDetail({
     }] : []),
   ];
 
+  const narrow = useIsNarrow();
   const needsAttention = check.status === "failed" || check.status === "insufficient_evidence";
   // Why the check could not decide, in the words the test and connector pages use, and where it is fixed.
   const sourceGap = check.status === "insufficient_evidence" && check.source && check.source.coverageReasons.length > 0
@@ -443,7 +445,7 @@ export function CheckDetail({
     : null;
   // What failed, in one line: a summary that states the finding, or the observations that did not pass, named rather
   // than quoted so the banner does not repeat the observations below it.
-  const finding = !check.finding && check.status === "failed" ? failingFinding(check) : undefined;
+  const finding = check.status === "failed" ? failingFinding(check) : undefined;
   const failedHeadline = finding
     ? finding.observations.length > 0
       ? t("evidence.observationsDidNotPass", {
@@ -451,6 +453,10 @@ export function CheckDetail({
         observations: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(finding.observations),
       })
       : finding.text
+    : undefined;
+  const headline = sourceGap ?? failedHeadline ?? check.description;
+  const explanation = sourceGap || (finding && finding.observations.length > 0 && !restatesTest(check))
+    ? check.description
     : undefined;
   const sourceSetup = check.source ? providerDisplay[check.source.provider].setup : null;
   const sourceView = sourceSetup?.href ? viewForPath(sourceSetup.href) : undefined;
@@ -504,7 +510,7 @@ export function CheckDetail({
             </>
           )}
           actions={canExport || checkMenuItems.length > 0 ? (
-            <Actions align="end">
+            <Actions align={narrow ? "start" : "end"}>
               {canExport && (
                 <Button
                   label={t("evidence.downloadEvidence")}
@@ -532,10 +538,8 @@ export function CheckDetail({
         {needsAttention && (
           <Notice
             status={check.status === "failed" ? "error" : "warning"}
-            title={check.finding ? <FindingSentence check={check} /> : sourceGap ?? failedHeadline ?? check.description}
-            description={check.finding ? sourceGap ?? undefined : sourceGap || (finding && finding.observations.length > 0 && !restatesTest(check))
-              ? check.description
-              : undefined}
+            title={check.finding ? <FindingSentence check={check} /> : headline}
+            description={check.finding ? <>{headline}{explanation && <><br />{explanation}</>}</> : explanation}
             action={fixesSource && sourceSetup?.href ? <ActionLink href={sourceSetup.href} label={sourceSetup.label} /> : undefined}
             announcement="none"
           />
