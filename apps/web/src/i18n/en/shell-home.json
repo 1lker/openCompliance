@@ -343,6 +343,8 @@
     "needsSetting": "Needs a setting",
     "noRun": "No run yet",
     "partialRead": "Source partly read",
+    "moreConnectors_one": "{{value}} more connector",
+    "moreConnectors_other": "{{value}} more connectors",
     "checkConnectors": "Check connectors",
     "anAdministratorChecksConnectors": "An administrator checks connectors.",
     "connectASource": "Connect a source",

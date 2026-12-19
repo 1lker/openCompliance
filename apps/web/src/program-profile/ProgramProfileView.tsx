@@ -28,7 +28,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import {
-  ActionLink, Actions, ContentStack, DividerRow, DividerRows, ItemLines, Page, PageFailure, ListRow, Rows, RowGoEnd, RowWithAction,
+  ActionLink, Actions, ContentStack, DividerRow, DividerRows, InlineRow, ItemLines, ListRow, Page, PageFailure, RowGoEnd, Rows, RowWithAction,
 } from "../ui/layout";
 import { packListName } from "../framework-packs/frameworkFamilies";
 import { Mark } from "../ui/marks/Mark";
@@ -417,9 +417,14 @@ function ConnectorSteps({ access, providers, fallback, onAccessChange }: {
           action = <GuideLinks guide={setupGuide(provider)} label={t("programProfileView.setupGuide", { provider: label })} />;
         }
         return (
-          <ListRow key={provider} href={href} title={<Mark kind="connector" id={provider}>{label}</Mark>}
+          <ListRow key={provider} href={href}
             activateLabel={href && !configured ? t("programProfileView.setup", { provider: label }) : undefined}
-            status={action} />
+            title={(
+              <InlineRow justify="between">
+                <Mark kind="connector" id={provider}>{label}</Mark>
+                {action}
+              </InlineRow>
+            )} />
         );
       })}
     </Rows>

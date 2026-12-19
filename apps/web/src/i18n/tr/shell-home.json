@@ -343,6 +343,8 @@
     "needsSetting": "Ayar gerekiyor",
     "noRun": "Henüz çalıştırılmadı",
     "partialRead": "Kaynağın bir kısmı okunamadı",
+    "moreConnectors_one": "{{value}} entegrasyon daha",
+    "moreConnectors_other": "{{value}} entegrasyon daha",
     "checkConnectors": "Entegrasyonları kontrol et",
     "anAdministratorChecksConnectors": "Entegrasyonları yönetici kontrol eder.",
     "connectASource": "Kaynak bağla",

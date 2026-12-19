@@ -17,7 +17,7 @@ import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { ProfilePromptRow } from "../program-profile/ProfilePromptRow";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionLink, DividerRow, DividerRows, HomeCard, InlineFacts, InlineRow, ItemLines, ListRow, Rows, RowWithAction, TightStack } from "../ui/layout";
+import { ActionLink, DividerRow, DividerRows, FoldedRows, HomeCard, InlineFacts, InlineRow, ItemLines, ListRow, Rows, RowWithAction, TightStack } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -278,12 +278,17 @@ function connectorReason(connector: Checklist["connectors"][number]) {
   return connector.state === "never_run" ? t("setup.noRun") : t("setup.partialRead");
 }
 
+/** Keep a large workspace from pushing the remaining stages out of reach. */
+const CONNECTOR_PREVIEW = 6;
+
 function ConnectorIssues({ checklist, access }: { checklist: Checklist; access: WorkspaceAccess }) {
-  const issues = checklist.connectors.filter((item) => item.state !== "healthy" || item.reason === "setting_not_set");
+  const issues = checklist.connectors
+    .filter((item) => item.state !== "healthy" || item.reason === "setting_not_set")
+    .sort((a, b) => Number(a.state === "never_run" && !a.reason) - Number(b.state === "never_run" && !b.reason));
   if (!issues.length) return null;
-  return (
+  const rows = (items: typeof issues) => (
     <Rows kind="links" aria-label={t("setup.checkConnectors")}>
-      {issues.map((item) => {
+      {items.map((item) => {
         const { provider } = item;
         const { label, setup } = providerDisplay[provider];
         const href = setup.href && canOpenProviderSetup(access, provider) ? setup.href : connectorPeekHref(provider);
@@ -297,6 +302,17 @@ function ConnectorIssues({ checklist, access }: { checklist: Checklist; access: 
         );
       })}
     </Rows>
+  );
+  const more = issues.slice(CONNECTOR_PREVIEW);
+  return (
+    <>
+      {rows(issues.slice(0, CONNECTOR_PREVIEW))}
+      {more.length > 0 && (
+        <FoldedRows label={t("setup.moreConnectors", { count: more.length, value: formatCount(more.length) })}>
+          {rows(more)}
+        </FoldedRows>
+      )}
+    </>
   );
 }
 
