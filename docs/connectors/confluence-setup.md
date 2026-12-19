@@ -1,0 +1,27 @@
+# Confluence setup
+
+The Confluence connector reads the current spaces of one Confluence Cloud site (`GET /wiki/api/v2/spaces`) and each space's permissions (`GET /wiki/api/v2/spaces/{id}/permissions`) with an Atlassian account's email address and API token, and evaluates **No Confluence space open to anonymous visitors** (`confluence.no-anonymous-space-access@1`): no space may grant a permission to anonymous users. It connects only to `https://<site>.atlassian.net`, issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Confluence, and reads no page content. Confluence Data Center is not supported. Like the other enterprise connectors it refuses to start in public demo mode.
+
+An administrator can connect it from **Connectors** > **Confluence** > **Connect** in the app, or with the settings below.
+
+## Connect Confluence step by step
+
+The **Connect Confluence** form asks for **Site**, **Account email** and **API token**.
+
+1. **Site:** the first part of your Confluence address: `example` for `https://example.atlassian.net`.
+2. Use a dedicated Atlassian account with [site access (**Can use**)](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-space/) that can [view every space](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-space-permissions/). The site lists only spaces visible to the account.
+3. Sign in as that account and open [API tokens](https://id.atlassian.com/manage-profile/security/api-tokens). Choose **Create API token** (without scopes), name it, set an expiration date (1–365 days) and select **Create**. Select **Copy to clipboard** now. [Atlassian only shows the token once](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/).
+4. In Open Compliance, open **Connectors** > **Confluence**, choose **Connect Confluence**, fill the site, the account's email and the token, and choose **Save and connect**.
+
+Connected looks like this: the **Confluence** row on **Connectors** reads **Connected** and the anonymous access check shows a result.
+
+## Confluence settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_CONFLUENCE_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
+| `OPEN_COMPLIANCE_CONFLUENCE_SITE` | The site name: `example` for `https://example.atlassian.net` |
+| `OPEN_COMPLIANCE_CONFLUENCE_EMAIL` | The email address of the Atlassian account the API token belongs to |
+| `OPEN_COMPLIANCE_CONFLUENCE_API_TOKEN_FILE` | Path to the regular file holding the API token (<= 64 KiB) |
+
+With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/confluence.yaml` mounts the token file read-only at `/run/secrets/confluence_api_token`. Use a dedicated account that can view every space (a space the account cannot see is not listed, so the check cannot cover it), and create its token at **Atlassian account** > **Security** > **API tokens**. Use a classic (unscoped) API token: the connector signs in at the site's own address, where Atlassian's scoped tokens are not accepted. Under **Tests** > **Settings**, **Excluded spaces** (`excluded_spaces`) leaves named space keys out of scope, for example a public documentation space. A space whose permissions could not be read stays undecided. Operators run checks on demand (`POST /api/connectors/confluence/runs`), configure the 1–168 hour schedule (`POST /api/connectors/confluence/schedule`), inspect recorded runs (`GET /api/connectors/confluence`), and disconnect or reconnect via **Connectors**.

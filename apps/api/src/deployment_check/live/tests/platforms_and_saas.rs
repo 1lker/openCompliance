@@ -65,7 +65,7 @@ fn compose_forwards_platform_connectors_settings_with_secret_overlays() {
             "{overlay} does not mount host file from {setting}"
         );
     }
-    let guide = read("docs/connector-setup.md");
+    let guide = connector_setup_docs();
     for expected in [
         "deploy/compose/heroku.yaml",
         "deploy/compose/render.yaml",
@@ -75,7 +75,7 @@ fn compose_forwards_platform_connectors_settings_with_secret_overlays() {
     ] {
         assert!(
             guide.contains(expected),
-            "docs/connector-setup.md does not document {expected}"
+            "connector setup documentation does not document {expected}"
         );
     }
 }

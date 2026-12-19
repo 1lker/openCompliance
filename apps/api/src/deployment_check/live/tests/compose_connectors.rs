@@ -173,14 +173,7 @@ fn compose_base_omits_ambient_cloud_credentials_and_aws_overlays_opt_in() {
         "deploy/compose/aws.yaml should only forward the documented non-file AWS_* SDK variables"
     );
 
-    let guide = read_repo_file("docs/connector-setup.md");
-    let aws_section = guide
-        .split_once("\n## AWS account setup\n")
-        .expect("docs/connector-setup.md defines AWS account setup")
-        .1
-        .split_once("\n## Google Workspace setup\n")
-        .expect("docs/connector-setup.md defines Google Workspace setup after AWS")
-        .0;
+    let aws_section = read_repo_file("docs/connectors/aws-account-setup.md");
     let aws_overlays = [
         "deploy/compose/aws.yaml",
         "deploy/compose/aws-config.yaml",
@@ -189,7 +182,7 @@ fn compose_base_omits_ambient_cloud_credentials_and_aws_overlays_opt_in() {
     for overlay in aws_overlays {
         assert!(
             aws_section.contains(overlay),
-            "docs/connector-setup.md AWS account setup section does not document {overlay}"
+            "docs/connectors/aws-account-setup.md does not document {overlay}"
         );
     }
 }
@@ -626,12 +619,12 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
         ),
     ];
 
-    let guide = read_repo_file("docs/connector-setup.md");
+    let guide = super::connector_setup_docs();
     for (overlay, entries) in overlays {
         let content = read_repo_file(overlay);
         assert!(
             guide.contains(overlay),
-            "docs/connector-setup.md does not document {overlay}"
+            "connector setup documentation does not document {overlay}"
         );
         for (setting, secret_name, secret_path) in *entries {
             assert!(
