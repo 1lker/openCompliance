@@ -1,3 +1,4 @@
+import { DifferenceGroups } from "../connectors/DifferenceGroups";
 import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -54,15 +55,6 @@ function Differences({
       )}
     />
   );
-  const facts = (difference: GoogleRosterDifferenceView) => (
-    <TightStack>
-      <Text as="span">{DIFFERENCE_LABELS[difference.kind]}</Text>
-      <Text as="span" type="supporting" color="secondary">
-        {differenceDescription(difference)}
-      </Text>
-      {difference.exclusion && <ReopenedExclusion difference={difference} exclusion={difference.exclusion} />}
-    </TightStack>
-  );
   const reviewButton = (difference: GoogleRosterDifferenceView) => (
     <Button
       label={t("providers.googleWorkspace.review")}
@@ -78,7 +70,7 @@ function Differences({
     renderCell: (difference) => (
       <ContentStack>
         {account(difference)}
-        {facts(difference)}
+        {difference.exclusion && <ReopenedExclusion difference={difference} exclusion={difference.exclusion} />}
         <Actions stretchBelow="narrow">{reviewButton(difference)}</Actions>
       </ContentStack>
     ),
@@ -88,13 +80,12 @@ function Differences({
       key: "userId",
       header: t("providers.common.administrator"),
       width: proportional(1, { minWidth: 0 }),
-      renderCell: account,
-    },
-    {
-      key: "kind",
-      header: t("providers.common.difference"),
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: facts,
+      renderCell: (difference) => (
+        <TightStack>
+          {account(difference)}
+          {difference.exclusion && <ReopenedExclusion difference={difference} exclusion={difference.exclusion} />}
+        </TightStack>
+      ),
     },
     // The button sits beside the difference it reviews, not under it.
     {
@@ -112,14 +103,23 @@ function Differences({
       meta={t("providers.common.open", { v0: differences.length })}
       description={t("providers.googleWorkspace.coverageStaysPartialUntilEveryDifferenceIsAccepted")}
     >
-      <RegisterTable
-        kind="log"
-        aria-label={t("providers.common.differences")}
-        data={differences}
-        idKey="userId"
-        columns={columns}
-        narrowColumns={narrowColumns}
-      />
+      <DifferenceGroups
+        rows={differences}
+        groupKey={(row) => row.kind === "new" ? row.cause ?? "became_administrator" : row.kind}
+        label={(row) => DIFFERENCE_LABELS[row.kind]}
+        explanation={(row) => <Text as="p" color="secondary">{differenceDescription(row)}</Text>}
+      >
+        {(group) => (
+          <RegisterTable
+            kind="log"
+            aria-label={t("providers.common.differences")}
+            data={group}
+            idKey="userId"
+            columns={columns}
+            narrowColumns={narrowColumns}
+          />
+        )}
+      </DifferenceGroups>
     </Region>
   );
 }

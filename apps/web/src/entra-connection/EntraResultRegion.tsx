@@ -67,7 +67,8 @@ function buildTestRows(
     ? {
       result: connection.result.result,
       coverage: coverageKinds[connection.result.coverage],
-      coverageReasons: connection.result.coverageReasons,
+      coverageReasons: connection.result.coverageReasons.filter((reason) =>
+        reason !== "unconfirmed_roster" || !connection.result?.evidence?.differences.length),
       checkedAt: connection.result.checkedAt,
       checkId: connection.result.checkId,
     }
