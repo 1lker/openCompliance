@@ -743,7 +743,7 @@
     "openClerk": "Clerk öffnen",
     "openDoppler": "Doppler öffnen",
     "clerkResources": "Organisationsadministratoren und MFA",
-    "dopplerResources": "Mitglieder-MFA und Service-Account-Token",
+    "dopplerResources": "Workplace",
     "openKubernetes": "Kubernetes öffnen",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Clusterzugriff, Namespaces und Pods",

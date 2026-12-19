@@ -743,7 +743,7 @@
     "openClerk": "Clerkを開く",
     "openDoppler": "Doppler を開く",
     "clerkResources": "組織の管理者とMFA",
-    "dopplerResources": "メンバーの MFA とサービスアカウントのトークン",
+    "dopplerResources": "ワークプレイス",
     "openKubernetes": "Kubernetesを開く",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "クラスターへのアクセス、名前空間、Pod",

@@ -28,9 +28,20 @@ pub const PER_PAGE: usize = 100;
 /// The most pages one listing reads before the run calls it a pagination gap.
 pub const MAX_PAGES: usize = 200;
 
-/// The workplace member `access` values Doppler documents for its built-in roles. Owners and
-/// admins reach every project and environment, production included.
-pub const FULL_ACCESS_ROLES: [&str; 2] = ["owner", "admin"];
+/// The longest member, service account or token name the connector keeps.
+pub const NAME_MAX: usize = 200;
+
+/// The prefixes of Doppler's token formats. A name or address carrying one of them looks like a
+/// leaked token, so the run refuses it rather than store it in a receipt. A bare `dp.` is not
+/// enough: addresses such as `anna.dp@gdp.org` are ordinary.
+pub const TOKEN_PREFIXES: [&str; 6] = [
+    AUDIT_TOKEN_PREFIX,
+    SERVICE_ACCOUNT_TOKEN_PREFIX,
+    "dp.st.",
+    "dp.ct.",
+    "dp.pt.",
+    "dp.scim.",
+];
 
 /// The longest Doppler workplace ID, slug or role identifier the connector accepts.
 pub const ID_MAX: usize = 128;

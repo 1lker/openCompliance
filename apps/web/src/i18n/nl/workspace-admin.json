@@ -927,7 +927,7 @@
     "dopplerScim": "SCIM-provisioning",
     "dopplerOn": "Aan",
     "dopplerSetup": "Het audittoken is alleen-lezen en ziet geen secrets. Het optionele serviceaccounttoken toont alleen serviceaccounts en hun tokens.",
-    "dopplerRefused": "Controleer de workplace-ID en het audittoken en voer de tests opnieuw uit.",
+    "dopplerRefused": "Controleer de workplace-ID en de tokens en voer de tests opnieuw uit.",
     "dopplerRequired": "Koppel een Doppler-workplace om de MFA van leden en tokens van serviceaccounts te controleren.",
     "dopplerTokensSummary": "{{number}} van {{total}} binnen het beleid",
     "dopplerIdle": "Maximaal aantal dagen dat een token ongebruikt mag blijven",

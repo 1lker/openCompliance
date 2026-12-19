@@ -754,7 +754,7 @@
     "openClerk": "Abrir Clerk",
     "openDoppler": "Abrir Doppler",
     "clerkResources": "Administradores de la organización y MFA",
-    "dopplerResources": "MFA de miembros y tokens de cuentas de servicio",
+    "dopplerResources": "Workplace",
     "openKubernetes": "Abrir Kubernetes",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Acceso al clúster, namespaces y pods",

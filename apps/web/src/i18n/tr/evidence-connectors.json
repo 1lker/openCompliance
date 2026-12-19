@@ -743,7 +743,7 @@
     "openClerk": "Clerk sayfasını aç",
     "openDoppler": "Doppler'ı aç",
     "clerkResources": "Kuruluş yöneticileri ve çok faktörlü kimlik doğrulama",
-    "dopplerResources": "Üye MFA'sı ve hizmet hesabı token'ları",
+    "dopplerResources": "Çalışma alanı",
     "openKubernetes": "Kubernetes’i aç",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Küme erişimi, ad alanları ve podlar",

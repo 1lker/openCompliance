@@ -927,7 +927,7 @@
     "dopplerScim": "SCIM provisioning",
     "dopplerOn": "On",
     "dopplerSetup": "The Audit token is read-only and cannot see secrets. The optional service account token only lists service accounts and their tokens.",
-    "dopplerRefused": "Check the workplace ID and the Audit token, then run the tests again.",
+    "dopplerRefused": "Check the workplace ID and the tokens, then run the tests again.",
     "dopplerRequired": "Connect a Doppler workplace to check member MFA and service account tokens.",
     "dopplerTokensSummary": "{{number}} of {{total}} within policy",
     "dopplerIdle": "Maximum days a token may go unused",

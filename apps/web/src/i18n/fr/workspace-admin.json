@@ -938,7 +938,7 @@
     "dopplerScim": "Provisionnement SCIM",
     "dopplerOn": "Activé",
     "dopplerSetup": "Le jeton d’audit est en lecture seule et ne voit aucun secret. Le jeton de compte de service, facultatif, liste uniquement les comptes de service et leurs jetons.",
-    "dopplerRefused": "Vérifiez l’ID du workplace et le jeton d’audit, puis relancez les tests.",
+    "dopplerRefused": "Vérifiez l’ID du workplace et les jetons, puis relancez les tests.",
     "dopplerRequired": "Connectez un workplace Doppler pour vérifier la MFA des membres et les jetons des comptes de service.",
     "dopplerTokensSummary": "{{number}} sur {{total}} conformes à la politique",
     "dopplerIdle": "Nombre maximal de jours sans utilisation d’un jeton",

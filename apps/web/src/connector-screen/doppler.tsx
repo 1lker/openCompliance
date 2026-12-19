@@ -103,14 +103,16 @@ export const dopplerScreen: ConnectorScreenDefinition<Connection> = {
       coverageReasons: assessment.coverageReasons,
       missingParameters: assessment.missingParameters,
       checkId,
-      summary: !read ? null : ruleId === MFA_RULE
-        ? translate("connections.twoFactorSummary", { number: formatInlineCount(assessment.passing), total: formatInlineCount(assessment.inScope) })
-        : translate("connections.dopplerTokensSummary", { number: formatInlineCount(assessment.passing), total: formatInlineCount(assessment.inScope) }),
+      // The member counts already stand in the Members region below; say them once.
+      summary: read && ruleId === TOKENS_RULE
+        ? translate("connections.dopplerTokensSummary", { number: formatInlineCount(assessment.passing), total: formatInlineCount(assessment.inScope) })
+        : null,
     };
   },
   failures: tokenFailures(() => providerDisplay.doppler.label),
   secretSetting: TOKEN_FILE,
   parameterNames: {
+    get maxIdleDays() { return translate("connections.dopplerIdle"); },
     get max_idle_days() { return translate("connections.dopplerIdle"); },
   },
   get unsetParameterAdvice() { return translate("connections.unset"); },

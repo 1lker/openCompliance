@@ -927,7 +927,7 @@
     "dopplerScim": "SCIM hazırlama",
     "dopplerOn": "Açık",
     "dopplerSetup": "Audit token'ı salt okunurdur ve gizli değerleri göremez. İsteğe bağlı hizmet hesabı token'ı yalnızca hizmet hesaplarını ve token'larını listeler.",
-    "dopplerRefused": "Workplace kimliğini ve Audit token'ını kontrol edin, ardından testleri yeniden çalıştırın.",
+    "dopplerRefused": "Workplace kimliğini ve token'ları kontrol edin, ardından testleri yeniden çalıştırın.",
     "dopplerRequired": "Üye MFA'sını ve hizmet hesabı token'larını doğrulamak için bir Doppler çalışma alanı bağlayın.",
     "dopplerTokensSummary": "{{total}} token'dan {{number}} tanesi politikaya uygun",
     "dopplerIdle": "Bir token'ın kullanılmadan kalabileceği en fazla gün",

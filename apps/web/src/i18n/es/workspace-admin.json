@@ -938,7 +938,7 @@
     "dopplerScim": "Aprovisionamiento SCIM",
     "dopplerOn": "Activado",
     "dopplerSetup": "El token de auditoría es de solo lectura y no puede ver secretos. El token opcional de cuenta de servicio solo lista las cuentas de servicio y sus tokens.",
-    "dopplerRefused": "Revisa el ID del workplace y el token de auditoría y vuelve a ejecutar las pruebas.",
+    "dopplerRefused": "Revisa el ID del workplace y los tokens y vuelve a ejecutar las pruebas.",
     "dopplerRequired": "Conecta un workplace de Doppler para comprobar la MFA de los miembros y los tokens de cuentas de servicio.",
     "dopplerTokensSummary": "{{number}} de {{total}} dentro de la política",
     "dopplerIdle": "Días máximos que un token puede pasar sin usarse",

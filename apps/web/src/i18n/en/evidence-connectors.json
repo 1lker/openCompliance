@@ -743,7 +743,7 @@
     "openClerk": "Open Clerk",
     "openDoppler": "Open Doppler",
     "clerkResources": "Organization administrators and MFA",
-    "dopplerResources": "Member MFA and service account tokens",
+    "dopplerResources": "Workplace",
     "openKubernetes": "Open Kubernetes",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Cluster access, namespaces and pods",

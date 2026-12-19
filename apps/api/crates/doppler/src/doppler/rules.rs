@@ -545,7 +545,7 @@ fn evaluate_tokens(inputs: &Inputs) -> Evaluation {
                     if no_expiry || days.is_some_and(|d| idle(last, now, d)) {
                         failures.push(FailingResource::new(
                             format!("service-account-token/{}/{}", account.slug, token.slug),
-                            &format!("{} / {}", account.name, token.name),
+                            format!("{} / {}", account.name, token.name),
                         ));
                     } else if days.is_some() && token.created_at <= now && last <= now {
                         passing += 1;

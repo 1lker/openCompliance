@@ -927,7 +927,7 @@
     "dopplerScim": "SCIM-Bereitstellung",
     "dopplerOn": "Ein",
     "dopplerSetup": "Das Audit-Token ist nur lesend und sieht keine Secrets. Das optionale Service-Account-Token listet nur Service-Accounts und ihre Token auf.",
-    "dopplerRefused": "Prüfen Sie die Workplace-ID und das Audit-Token und führen Sie die Tests erneut aus.",
+    "dopplerRefused": "Prüfen Sie die Workplace-ID und die Token und führen Sie die Tests erneut aus.",
     "dopplerRequired": "Verbinden Sie einen Doppler-Workplace, um Mitglieder-MFA und Service-Account-Token zu prüfen.",
     "dopplerTokensSummary": "{{number}} von {{total}} innerhalb der Richtlinie",
     "dopplerIdle": "Maximale Tage ohne Nutzung eines Tokens",

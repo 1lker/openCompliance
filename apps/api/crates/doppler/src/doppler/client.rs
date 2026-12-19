@@ -11,8 +11,9 @@ use url::Url;
 
 use super::{
     constants::{
-        AUDIT_TOKEN_PREFIX, ID_MAX, MAX_PAGES, ME_PATH, PER_PAGE, SERVICE_ACCOUNT_TOKEN_PREFIX,
-        SERVICE_ACCOUNTS_PATH, USERS_PATH, WORKPLACE_PATH,
+        AUDIT_TOKEN_PREFIX, ID_MAX, MAX_PAGES, ME_PATH, NAME_MAX, PER_PAGE,
+        SERVICE_ACCOUNT_TOKEN_PREFIX, SERVICE_ACCOUNTS_PATH, TOKEN_PREFIXES, USERS_PATH,
+        WORKPLACE_PATH,
     },
     rules::SourceError,
 };
@@ -97,7 +98,9 @@ pub(super) fn valid_doppler_id(id: &str) -> bool {
 }
 
 fn plain_text(value: &str, max: usize) -> bool {
-    value.len() <= max && !value.contains(char::is_control) && !value.contains("dp.")
+    value.len() <= max
+        && !value.contains(char::is_control)
+        && !TOKEN_PREFIXES.iter().any(|prefix| value.contains(prefix))
 }
 
 impl Doppler {
@@ -219,7 +222,7 @@ impl Doppler {
         if !workplace
             .name
             .as_deref()
-            .is_none_or(|name| plain_text(name, 200))
+            .is_none_or(|name| plain_text(name, NAME_MAX))
         {
             return Err(SourceError::InvalidResponse);
         }
@@ -334,7 +337,7 @@ impl Doppler {
         for value in listed {
             let listed: ListedServiceAccount =
                 serde_json::from_value(value).map_err(|_| SourceError::InvalidResponse)?;
-            if !valid_doppler_id(&listed.slug) || !plain_text(&listed.name, 200) {
+            if !valid_doppler_id(&listed.slug) || !plain_text(&listed.name, NAME_MAX) {
                 return Err(SourceError::InvalidResponse);
             }
             if !seen.insert(listed.slug.clone()) {
@@ -352,7 +355,7 @@ impl Doppler {
             {
                 let api_token: ApiToken =
                     serde_json::from_value(value).map_err(|_| SourceError::InvalidResponse)?;
-                if !valid_doppler_id(&api_token.slug) || !plain_text(&api_token.name, 200) {
+                if !valid_doppler_id(&api_token.slug) || !plain_text(&api_token.name, NAME_MAX) {
                     return Err(SourceError::InvalidResponse);
                 }
                 if !token_slugs.insert(api_token.slug.clone()) {
@@ -439,7 +442,7 @@ impl WorkplaceUser {
             .user
             .name
             .map(|name| name.trim().to_owned())
-            .filter(|name| !name.is_empty() && plain_text(name, 200));
+            .filter(|name| !name.is_empty() && plain_text(name, NAME_MAX));
         Some(Member {
             id: self.id,
             email: self.user.email,

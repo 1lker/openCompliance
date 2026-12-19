@@ -938,7 +938,7 @@
     "dopplerScim": "Provisioning SCIM",
     "dopplerOn": "Attivo",
     "dopplerSetup": "Il token di audit è di sola lettura e non vede i segreti. Il token facoltativo dell’account di servizio elenca solo gli account di servizio e i loro token.",
-    "dopplerRefused": "Controlla l’ID del workplace e il token di audit, poi esegui di nuovo i test.",
+    "dopplerRefused": "Controlla l’ID del workplace e i token, poi esegui di nuovo i test.",
     "dopplerRequired": "Collega un workplace Doppler per controllare la MFA dei membri e i token degli account di servizio.",
     "dopplerTokensSummary": "{{number}} su {{total}} conformi alla policy",
     "dopplerIdle": "Giorni massimi di inutilizzo di un token",
