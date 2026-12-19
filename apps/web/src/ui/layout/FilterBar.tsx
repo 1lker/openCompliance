@@ -808,6 +808,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
         aria-label={label}
         className="oc-filter-bar"
         data-overflow-managed={manageOverflow ? "true" : undefined}
+        data-fully-folded={manageOverflow && hasOverflowButton && visibleIndexes.length === 0 ? "true" : undefined}
         data-fold-facets={foldFacets ? "true" : undefined}
         data-narrow-row={narrow && !insideFilterBar ? "true" : undefined}
         data-applied-line={applied.length > 0 ? "true" : undefined}
