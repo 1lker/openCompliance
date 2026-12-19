@@ -80,6 +80,7 @@ export default function UploadQuestionnaireDrawer({
   const [sheets, setSheets] = useState<Sheet[] | null>(null);
   const [sheetProblems, setSheetProblems] = useState<Record<number, string>>({});
   const reading = useRef<AbortController | null>(null);
+  const [previewing, setPreviewing] = useState(false);
 
   useEffect(() => () => { mutation.current?.abort(); reading.current?.abort(); }, []);
 
@@ -87,6 +88,7 @@ export default function UploadQuestionnaireDrawer({
     reading.current?.abort();
     const controller = new AbortController();
     reading.current = controller;
+    setPreviewing(true);
     try {
       const found = await previewQuestionnaire(access, await base64Of(chosen), withRequestTimeout(controller.signal));
       if (controller.signal.aborted) return;
@@ -110,7 +112,10 @@ export default function UploadQuestionnaireDrawer({
       }
       // Any other failure leaves no sheet cards: the upload then reads the sheets as the server finds them.
     } finally {
-      if (reading.current === controller) reading.current = null;
+      if (reading.current === controller) {
+        reading.current = null;
+        setPreviewing(false);
+      }
     }
   }
 
@@ -200,11 +205,13 @@ export default function UploadQuestionnaireDrawer({
   return (
     <FormDrawer
       title={t("questionnaires.uploadQuestionnaire")}
+      size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
       onSubmit={() => void submit()}
       cancelLabel={t("actions.cancel")}
       submitLabel={t("questionnaires.upload")}
       isSubmitting={busy}
+      isSubmitDisabled={previewing}
       isDirty={Boolean(title || requester || file || dueOn)}
       error={serverError.shown}
       onFormChange={serverError.edited}
@@ -224,7 +231,11 @@ export default function UploadQuestionnaireDrawer({
             setSheetProblems({});
             setProblems(({ file: _replaced, ...rest }) => rest);
             if (chosen) void readSheets(chosen);
-            else reading.current?.abort();
+            else {
+              reading.current?.abort();
+              reading.current = null;
+              setPreviewing(false);
+            }
             if (chosen && !title) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
           }}
         />

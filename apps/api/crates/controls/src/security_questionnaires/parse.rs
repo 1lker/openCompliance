@@ -86,12 +86,6 @@ pub struct SheetPreview {
 /// A row's filled cells by 0-based column.
 type Row = BTreeMap<u32, String>;
 
-/// A sheet's rows with their row numbers, or `None` when its cells could not be read.
-struct Sheet {
-    name: String,
-    rows: Option<Vec<(u32, Row)>>,
-}
-
 /// The longest header or sample text a preview carries.
 const PREVIEW_TEXT_MAX: usize = 120;
 
@@ -123,6 +117,10 @@ fn fold(text: &str) -> String {
 /// as an instruction.
 const HEADER_WORDS_MAX: usize = 4;
 const LONE_HEADER_WORDS_MAX: usize = 2;
+/// The most characters a header cell in a script without case (Chinese, Japanese, Korean) has,
+/// and has alone in its row.
+const CASELESS_HEADER_CHARS_MAX: usize = 8;
+const LONE_CASELESS_HEADER_CHARS_MAX: usize = 4;
 
 /// Whether a header cell names one of `words`: as a whole word in a script with case, anywhere in
 /// the cell in a script without case. A cell that ends like a sentence or is longer than a header
@@ -149,7 +147,12 @@ fn header_names(cell: &str, words: &[String], alone: bool) -> bool {
         if word.chars().any(char::is_lowercase) {
             tokens.contains(word.as_str())
         } else {
-            cell.contains(word.as_str())
+            let most = if alone {
+                LONE_CASELESS_HEADER_CHARS_MAX
+            } else {
+                CASELESS_HEADER_CHARS_MAX
+            };
+            cell.chars().count() <= most && cell.contains(word.as_str())
         }
     })
 }
@@ -164,7 +167,6 @@ pub fn parse_chosen(
     bytes: Vec<u8>,
     choices: &[SheetChoice],
 ) -> Result<Vec<ParsedQuestion>, ParseFailure> {
-    let sheets = sheets(bytes, false)?;
     let mut names = BTreeSet::new();
     for choice in choices {
         let layout = choice.layout;
@@ -176,9 +178,6 @@ pub fn parse_chosen(
             || layout
                 .header_row
                 .is_some_and(|row| row == 0 || row > ROWS_MAX)
-            || !sheets
-                .iter()
-                .any(|sheet| sheet.name == choice.name && sheet.rows.is_some())
         {
             return Err(ParseFailure::UnknownChoice);
         }
@@ -187,13 +186,16 @@ pub fn parse_chosen(
         return Err(ParseFailure::UnknownChoice);
     }
     let mut read = Vec::new();
-    for sheet in &sheets {
-        if let (Some(choice), Some(rows)) = (
-            choices.iter().find(|choice| choice.name == sheet.name),
-            &sheet.rows,
-        ) {
-            read.push((sheet.name.as_str(), questions(rows, choice.layout)?));
-        }
+    each_sheet(bytes, false, |name, rows| {
+        let Some(choice) = choices.iter().find(|choice| choice.name == name) else {
+            return Ok(());
+        };
+        let rows = rows.ok_or(ParseFailure::UnknownChoice)?;
+        read.push((name.to_owned(), questions(rows, choice.layout)?));
+        Ok(())
+    })?;
+    if read.len() != choices.len() {
+        return Err(ParseFailure::UnknownChoice);
     }
     combine(read)
 }
@@ -201,25 +203,22 @@ pub fn parse_chosen(
 /// Every sheet of `bytes` with where its questions are, how many there are, and whether an upload
 /// with no chosen sheets reads it.
 pub fn preview(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
-    let sheets = sheets(bytes, false)?;
-    let layouts: Vec<Option<Layout>> = sheets
-        .iter()
-        .map(|sheet| sheet.rows.as_deref().map(layout))
-        .collect();
-    let defaults = read_by_default(&layouts);
     let mut previews = Vec::new();
-    for ((sheet, found), read_by_default) in sheets.iter().zip(layouts).zip(defaults) {
-        let (Some(rows), Some(layout)) = (&sheet.rows, found) else {
+    let mut layouts = Vec::new();
+    each_sheet(bytes, false, |name, rows| {
+        let Some(rows) = rows else {
+            layouts.push(None);
             previews.push(SheetPreview {
-                name: sheet.name.clone(),
+                name: name.to_owned(),
                 readable: false,
                 layout: Layout::default(),
                 columns: Vec::new(),
                 questions: Err(ParseFailure::Unreadable),
                 read_by_default: false,
             });
-            continue;
+            return Ok(());
         };
+        let layout = layout(rows);
         let questions = if layout.question_column.is_some() {
             questions(rows, layout).and_then(|found| {
                 if found.is_empty() {
@@ -231,14 +230,19 @@ pub fn preview(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
         } else {
             Err(ParseFailure::NoQuestions)
         };
+        layouts.push(Some(layout));
         previews.push(SheetPreview {
-            name: sheet.name.clone(),
+            name: name.to_owned(),
             readable: true,
             layout,
             columns: columns(rows, layout.header_row),
             questions,
-            read_by_default,
+            read_by_default: false,
         });
+        Ok(())
+    })?;
+    for (preview, read) in previews.iter_mut().zip(read_by_default(&layouts)) {
+        preview.read_by_default = read;
     }
     Ok(previews)
 }
@@ -260,27 +264,43 @@ pub fn visitor(bytes: Vec<u8>, csv: bool) -> Option<Vec<ParsedQuestion>> {
     .then_some(found)
 }
 
+/// Reads every sheet's questions as the sheet is read, so only one sheet's cells are held at a
+/// time; a visitor's file is refused as soon as its sheets hold more questions than it may send.
 fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, ParseFailure> {
-    let sheets = sheets(bytes, visitor)?;
-    if visitor && sheets.iter().any(|sheet| sheet.rows.is_none()) {
-        return Err(ParseFailure::Unreadable);
-    }
-    let layouts: Vec<Option<Layout>> = sheets
-        .iter()
-        .map(|sheet| sheet.rows.as_deref().map(layout))
-        .collect();
-    let defaults = read_by_default(&layouts);
+    let mut sheets = Vec::new();
+    let mut held = 0;
+    each_sheet(bytes, visitor, |name, rows| {
+        let Some(rows) = rows else {
+            sheets.push((name.to_owned(), None, Ok(Vec::new())));
+            return Ok(());
+        };
+        let layout = layout(rows);
+        let found = questions(rows, layout);
+        held += found.as_ref().map_or(0, Vec::len);
+        if visitor && held > VISITOR_QUESTIONS_MAX {
+            return Err(ParseFailure::Unreadable);
+        }
+        sheets.push((name.to_owned(), Some(layout), found));
+        Ok(())
+    })?;
+    let layouts: Vec<Option<Layout>> = sheets.iter().map(|(_, layout, _)| *layout).collect();
     let mut read = Vec::new();
-    for ((sheet, found), chosen) in sheets.iter().zip(layouts).zip(defaults) {
-        if let (true, Some(rows), Some(layout)) = (chosen, &sheet.rows, found) {
-            read.push((sheet.name.as_str(), questions(rows, layout)?));
+    for ((name, _, found), chosen) in sheets.into_iter().zip(read_by_default(&layouts)) {
+        if chosen {
+            read.push((name, found?));
         }
     }
     combine(read)
 }
 
-/// The sheets of a workbook, or CSV text as one sheet with no name.
-fn sheets(bytes: Vec<u8>, visitor: bool) -> Result<Vec<Sheet>, ParseFailure> {
+/// Hands each sheet of a workbook to `read` in workbook order, its rows with their row numbers or
+/// `None` when its cells could not be read, then drops them; CSV text is one sheet with no name.
+/// A visitor's workbook with a sheet that cannot be read is refused.
+fn each_sheet(
+    bytes: Vec<u8>,
+    visitor: bool,
+    mut read: impl FnMut(&str, Option<&[(u32, Row)]>) -> Result<(), ParseFailure>,
+) -> Result<(), ParseFailure> {
     if bytes.starts_with(b"PK\x03\x04") {
         let mut workbook = if visitor {
             Workbook::visitor(bytes)
@@ -289,17 +309,16 @@ fn sheets(bytes: Vec<u8>, visitor: bool) -> Result<Vec<Sheet>, ParseFailure> {
         }
         .ok_or(ParseFailure::Unreadable)?;
         let names: Vec<String> = workbook.sheet_names().map(str::to_owned).collect();
-        let mut sheets = Vec::new();
         for name in names {
-            let rows = workbook
+            let rows: Option<Vec<(u32, Row)>> = workbook
                 .cells(&name)
                 .map(|cells| cells.into_iter().collect());
             if visitor && rows.is_none() {
                 return Err(ParseFailure::Unreadable);
             }
-            sheets.push(Sheet { name, rows });
+            read(&name, rows.as_deref())?;
         }
-        return Ok(sheets);
+        return Ok(());
     }
     let text = String::from_utf8(bytes).map_err(|_| ParseFailure::Unreadable)?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
@@ -330,10 +349,7 @@ fn sheets(bytes: Vec<u8>, visitor: bool) -> Result<Vec<Sheet>, ParseFailure> {
             .collect();
         rows.push((number, row));
     }
-    Ok(vec![Sheet {
-        name: String::new(),
-        rows: Some(rows),
-    }])
+    read("", Some(&rows))
 }
 
 /// Where a sheet's questions are: under a question header, or in a plain list. A sheet with
@@ -482,7 +498,7 @@ fn questions(rows: &[(u32, Row)], layout: Layout) -> Result<Vec<ParsedQuestion>,
 
 /// The questions of the sheets read, in order; with more than one sheet, a question with no
 /// section takes its sheet's name.
-fn combine(read: Vec<(&str, Vec<ParsedQuestion>)>) -> Result<Vec<ParsedQuestion>, ParseFailure> {
+fn combine(read: Vec<(String, Vec<ParsedQuestion>)>) -> Result<Vec<ParsedQuestion>, ParseFailure> {
     let read: Vec<_> = read
         .into_iter()
         .filter(|(_, found)| !found.is_empty())
@@ -493,7 +509,7 @@ fn combine(read: Vec<(&str, Vec<ParsedQuestion>)>) -> Result<Vec<ParsedQuestion>
     let named = read.len() > 1;
     let mut all = Vec::new();
     for (name, found) in read {
-        let fallback = if named { text(name, TITLE_MAX)? } else { None };
+        let fallback = if named { text(&name, TITLE_MAX)? } else { None };
         all.extend(found.into_iter().map(|mut question| {
             if question.section.is_none() {
                 question.section.clone_from(&fallback);
@@ -584,6 +600,12 @@ mod tests {
         assert_eq!(
             parse(japanese.into()).unwrap()[0].section.as_deref(),
             Some("アクセス")
+        );
+        // An instruction line is not a header in a script without spaces either.
+        let chinese = "请回答以下所有问题,\n类别,问题\n访问,是否使用多因素认证？\n";
+        assert_eq!(
+            parse(chinese.into()).unwrap()[0].question,
+            "是否使用多因素认证？"
         );
 
         // Every sheet with a question header is read; a sheet without a section column names

@@ -756,7 +756,8 @@ fn parse_error(failure: parse::ParseFailure) -> AppError {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
-        (status = 413, description = "The file is larger than an import may be (import_too_large)", body = ApiError)
+        (status = 413, description = "The file is larger than an import may be (import_too_large)", body = ApiError),
+        (status = 500, description = "The file could not be read", body = ApiError)
     )
 )]
 pub async fn preview(
@@ -771,7 +772,11 @@ pub async fn preview(
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(input.file.trim())
         .map_err(|_| errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable))?;
-    let sheets = parse::preview(bytes).map_err(parse_error)?;
+    // A large workbook takes a while to read: off the async workers, like the other file imports.
+    let sheets = tokio::task::spawn_blocking(move || parse::preview(bytes))
+        .await
+        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?
+        .map_err(parse_error)?;
     Ok(Json(SecurityQuestionnairePreview {
         access: member,
         sheets: sheets
