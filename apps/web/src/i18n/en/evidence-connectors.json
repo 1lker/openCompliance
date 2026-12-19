@@ -1803,7 +1803,7 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Scoped access token",
-        "hint": "Read-only, starts with sbp_, from Account Settings > Access Tokens"
+        "hint": "Read-only, starts with sbp_fc, from Account Settings > Access Tokens"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Access key",
