@@ -85,7 +85,7 @@ pub(crate) fn site(value: &str) -> Option<String> {
 /// The email address of the Atlassian account the API token belongs to.
 pub(crate) fn account_email(value: &str) -> Option<String> {
     let email = value.trim();
-    (email.len() <= 254
+    (email.len() <= open_compliance_core::limits::EMAIL_MAX
         && email.bytes().all(|byte| byte.is_ascii_graphic())
         && !email.contains(['/', ':'])
         && email

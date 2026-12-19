@@ -297,7 +297,7 @@ pub async fn act(
     if input.consent.is_some() || input.full_name.is_some() {
         let name = input.full_name.as_deref().unwrap_or_default().trim();
         if input.consent != Some(true)
-            || name.chars().count() > 160
+            || name.chars().count() > open_compliance_core::limits::TITLE_MAX
             || name.chars().any(char::is_control)
             || !name.chars().any(char::is_alphabetic)
         {

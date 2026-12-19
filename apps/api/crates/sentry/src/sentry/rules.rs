@@ -67,7 +67,7 @@ pub(crate) const COLLECTOR_VERSION: &str = "sentry-collector@1";
 /// An email address, as far as an exclusion needs: one `@` with text on both sides and no spaces.
 fn valid_email(name: &str) -> bool {
     let name = name.trim();
-    name.len() <= 254
+    name.len() <= open_compliance_core::limits::EMAIL_MAX
         && !name.contains(char::is_whitespace)
         && name
             .split_once('@')

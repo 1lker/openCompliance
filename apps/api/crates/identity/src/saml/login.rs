@@ -320,12 +320,12 @@ pub async fn consume(
     .map_err(|_| refused())??;
     let email = attribute(&a, &c.email_attribute)?.to_ascii_lowercase();
     let name = attribute(&a, &c.name_attribute)?;
-    if email.len() > 254
+    if email.len() > open_compliance_core::limits::EMAIL_MAX
         || !email.is_ascii()
         || email.matches('@').count() != 1
         || email.starts_with('@')
         || !c.domains.iter().any(|d| email.ends_with(&format!("@{d}")))
-        || name.chars().count() > 160
+        || name.chars().count() > open_compliance_core::limits::TITLE_MAX
     {
         return Err(refused());
     }
