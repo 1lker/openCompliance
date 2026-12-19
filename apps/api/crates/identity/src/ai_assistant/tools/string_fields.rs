@@ -181,14 +181,14 @@ const NON_PERSONAL: &[&str] = &[
 // are replaced with a count. Classify exact names so new keys need review.
 #[rustfmt::skip]
 const PERSONAL: &[&str] = &[
-    "account", "affectedPeople", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
+    "account", "acknowledgementLink", "affectedPeople", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
     "codeExpiresAt", "contactDetails", "contactEmail", "contentName", "createdByDisplayName", "department",
     "displayName", "dpoContact", "email", "entraAdministrator", "failing", "fullName", "googleAdministrator", "healthReason",
     "identifyingNotes", "invitedByDisplayName", "lastSignedInAt", "login", "managerName",
     "ndaAcceptedName", "ndaExempt", "ndaExemptMatch", "oktaAdministrator", "organisation", "owedTo",
     "participants", "personDisplayName", "personEmail", "personName", "phone",
     "removedByDisplayName", "representativeContact", "requester", "requesterEmail", "requesterName",
-    "revokedByDisplayName", "sampleLabel", "screening", "screeningCompletedOn", "target", "userPrincipalName",
+    "revokedByDisplayName", "sampleLabel", "screening", "screeningCompletedOn", "target", "typedName", "userPrincipalName",
     "visitor", "withdrawnByName",
 ];
 

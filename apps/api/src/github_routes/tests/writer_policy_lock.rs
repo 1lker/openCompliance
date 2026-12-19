@@ -65,7 +65,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 257] {
+fn writers() -> [Writer; 258] {
     [
         Writer {
             name: "run Clerk MFA check",
@@ -593,6 +593,13 @@ fn writers() -> [Writer; 257] {
                 })
             },
             event: Some("policy_revision_recorded"),
+        },
+        Writer {
+            name: "issue a policy acknowledgement link",
+            method: Method::POST,
+            path: "/api/policy-acknowledgements/recipients/1/link",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: None,
         },
         Writer {
             name: "acknowledge every listed assigned policy",

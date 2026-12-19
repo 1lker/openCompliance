@@ -1659,6 +1659,9 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
 const PUBLIC_ROUTES: &[(&str, &str)] = &[
+    // Directory-only recipients present a one-use proof to read and accept one policy revision.
+    ("POST", "/public/policy-acknowledgements/read"),
+    ("POST", "/public/policy-acknowledgements/accept"),
     // Browser proof precedes the session and never carries the backend credential.
     ("GET", "/embed/start"),
     ("POST", "/embed/finish"),

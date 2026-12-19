@@ -481,6 +481,7 @@ struct State {
     signup_domains: BucketTable<(IpAddr, String)>,
     confirmation_domains: BucketTable<(IpAddr, String)>,
     signup_mailboxes: BucketTable<String>,
+    acknowledgement_sources: BucketTable<IpAddr>,
     reset_sources: BucketTable<IpAddr>,
     reset_members: BucketTable<MemberTarget>,
     reset_member_days: BucketTable<MemberTarget>,
@@ -612,6 +613,19 @@ impl SignInThrottle {
         if mailbox.failures > SIGNUP_MAILBOX_LIMIT {
             return Err(crate::access::ended::rate_limited_error(
                 mailbox.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Use the reset-link source budget without consuming anyone's recovery attempts.
+    pub fn admit_acknowledgement(&self, source: IpAddr) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let bucket = state.acknowledgement_sources.bump(signup_source(source), RESET_WINDOW, now);
+        if bucket.failures > RESET_SOURCE_LIMIT {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(RESET_WINDOW, now).unwrap_or(1),
             ));
         }
         Ok(())
