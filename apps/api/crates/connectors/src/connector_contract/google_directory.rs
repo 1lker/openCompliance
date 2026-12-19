@@ -73,6 +73,7 @@ pub const ALL_USERS_2SV_CATALOG: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: ALL_USERS_2SV.version,
+            why_it_matters: None,
             checks: "Reads every user of the tenant and checks that each active user, one that is neither suspended nor archived, is enrolled in 2-Step Verification. The record shows overall counts, lists organizational units, unenrolled active users and excluded accounts up to the portable export size limit with any remaining items counted, and carries the excluded accounts the run judged with.",
             passes_when: "The user list was read in full, at least one active user was judged, and every active user outside the excluded accounts is enrolled in 2-Step Verification.",
             fails_when: "An active user outside the excluded accounts is not enrolled in 2-Step Verification.",
@@ -80,6 +81,7 @@ pub const ALL_USERS_2SV_CATALOG: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: ALL_USERS_2SV_V1.version,
+            why_it_matters: None,
             checks: "Reads every user of the tenant and checks that each active user, one that is neither suspended nor archived, is enrolled in 2-Step Verification. The record shows how many active users are enrolled in each organizational unit and lists every user that is not enrolled and every excluded account.",
             passes_when: "The user list was read in full, at least one active user was judged, and every active user outside the excluded accounts is enrolled in 2-Step Verification.",
             fails_when: "An active user outside the excluded accounts is not enrolled in 2-Step Verification.",
@@ -117,6 +119,7 @@ pub const SUPER_ADMIN_COUNT_CATALOG: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: SUPER_ADMIN_COUNT.version,
+            why_it_matters: None,
             checks: "Reads every user of the tenant and counts the active super admins: accounts Google reports as super admins that are neither suspended nor archived, without the break-glass accounts. The record lists counted accounts with their last sign-in and break-glass accounts up to the portable export size limit with any remaining accounts counted, and carries the break-glass accounts and the range the run judged with.",
             passes_when: "The user list was read in full and the number of counted super admins is at least the minimum and at most the maximum of the range, which is 2 to 8 by the CISA SCuBA baseline until the operator sets another.",
             fails_when: "The number of counted super admins is below the minimum or above the maximum.",
@@ -124,6 +127,7 @@ pub const SUPER_ADMIN_COUNT_CATALOG: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: SUPER_ADMIN_COUNT_V1.version,
+            why_it_matters: None,
             checks: "Reads every user of the tenant and counts the active super admins: accounts Google reports as super admins that are neither suspended nor archived, without the break-glass accounts. The record lists every counted account with its last sign-in and every break-glass account.",
             passes_when: "The user list was read in full and the number of counted super admins is at least the minimum and at most the maximum the operator set, which are 2 and 8 until the operator changes them.",
             fails_when: "The number of counted super admins is below the minimum or above the maximum.",
@@ -160,6 +164,7 @@ pub const ENFORCEMENT_POLICY_CATALOG: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: ENFORCEMENT_POLICY.version,
+            why_it_matters: None,
             checks: "Reads every 2-Step Verification enforcement policy of the tenant through the Cloud Identity Policy API and the full user list. Checks that each organizational unit, and each group within its unit, with a policy of its own has enforcement in force now, and that every active user's own setting reports enforcement, which also covers a unit that takes its policy from the unit above and a unit with no policy at all. The record shows overall counts, lists policies, organizational units without enforcement and exported judged accounts up to the portable export size limit with any remaining items counted, and carries the excluded accounts the run judged with.",
             passes_when: "The policy list and the user list were read in full, an organizational unit has an enforcement policy of its own, every organizational unit and group with a policy of its own has an enforcement start time in the past, and every active user outside the excluded accounts reports enforcement on.",
             fails_when: "A unit or group has an enforcement start time in the future, none, or one at the start of 1970, which means enforcement is off; only groups have an enforcement policy and no organizational unit does; an active user outside the excluded accounts reports enforcement off; or no enforcement policy exists and the user list was not read. A failure found while the other list could not be read is still a failure.",
@@ -167,6 +172,7 @@ pub const ENFORCEMENT_POLICY_CATALOG: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: ENFORCEMENT_POLICY_V1.version,
+            why_it_matters: None,
             checks: "Reads every 2-Step Verification enforcement policy of the tenant through the Cloud Identity Policy API and the full user list. Checks that each organizational unit, and each group within its unit, with a policy of its own has enforcement in force now, and that every active user's own setting reports enforcement, which also covers a unit that takes its policy from the unit above and a unit with no policy at all.",
             passes_when: "The policy list and the user list were read in full, an organizational unit has an enforcement policy of its own, every organizational unit and group with a policy of its own has an enforcement start time in the past, and every active user outside the excluded accounts reports enforcement on.",
             fails_when: "A unit or group has an enforcement start time in the future, none, or one at the start of 1970, which means enforcement is off; only groups have an enforcement policy and no organizational unit does; an active user outside the excluded accounts reports enforcement off; or no enforcement policy exists and the user list was not read. A failure found while the other list could not be read is still a failure.",

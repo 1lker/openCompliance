@@ -49,6 +49,7 @@ pub const CHECK_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Remove every member the check lists from the Notion workspace, or have them join with their company email address. Review guests in Notion's Settings > People, because Notion's API does not list them. When evidence is insufficient, set the Allowed email domains in this test's Settings section, give the integration the capability to read user information including email addresses, and run the check again.",
     versions: &[RuleVersion {
         version: CHECK_RULE_VERSION,
+        why_it_matters: None,
         checks: "Reads every user from GET /v1/users, page by page, and the email address Notion reports for each person. Reads no page, database or block.",
         passes_when: "The allowed email domains are set, at least one member is in scope, the user listing completed, and every member's email address is on an allowed domain.",
         fails_when: "Any member's email address is on a domain outside the allowed ones.",

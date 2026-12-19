@@ -72,6 +72,7 @@ pub const CATALOG_DEFENDER_PROTECTION_STATE: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: RULE_VERSION,
+            why_it_matters: None,
             checks: "Lists managed devices and reads windowsProtectionState per managed Windows computer over Microsoft Graph v1.0, checking malwareProtectionEnabled, realTimeProtectionEnabled, tamperProtectionEnabled, signatureUpdateOverdue, productStatus (windowsDefenderProductStatus flag names and bitmasks), and lastReportedDateTime. quickScanOverdue is recorded for context only and does not affect pass/fail.",
             passes_when: "All required parameters are set, device and protection-state reads completed in full, at least one Windows computer is in scope, and every Windows computer in scope reports malwareProtectionEnabled = true, realTimeProtectionEnabled = true, tamperProtectionEnabled = true, signatureUpdateOverdue = false, a recognized productStatus with no critical failure flags (such as noStatus or noStatusFlagsSet), and lastReportedDateTime within the operator's last-sync window.",
             fails_when: "Any Windows computer in scope reports malwareProtectionEnabled = false, realTimeProtectionEnabled = false, tamperProtectionEnabled = false, signatureUpdateOverdue = true, or a critical windowsDefenderProductStatus flag (serviceNotRunning, serviceStartedWithoutMalwareProtection, avSignaturesOutOfDate, asSignaturesOutOfDate, productExpired, threatRemediationFailedCritically, platformOutOfDate, or signatureOrPlatformEndOfLifeIsPastOrIsImpending) within the operator's last-sync window.",
@@ -79,6 +80,7 @@ pub const CATALOG_DEFENDER_PROTECTION_STATE: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: RULE_V1_VERSION,
+            why_it_matters: None,
             checks: "Lists managed devices and reads windowsProtectionState per managed Windows computer over Microsoft Graph v1.0, checking malwareProtectionEnabled, realTimeProtectionEnabled, tamperProtectionEnabled, signatureUpdateOverdue, and lastReportedDateTime.",
             passes_when: "All required parameters are set, device and protection-state reads completed in full, at least one Windows computer is in scope, and every Windows computer in scope reports malwareProtectionEnabled = true, realTimeProtectionEnabled = true, tamperProtectionEnabled = true, signatureUpdateOverdue = false, and lastReportedDateTime within the operator's last-sync window.",
             fails_when: "Any Windows computer in scope reports malwareProtectionEnabled = false, realTimeProtectionEnabled = false, tamperProtectionEnabled = false, or signatureUpdateOverdue = true within the operator's last-sync window.",

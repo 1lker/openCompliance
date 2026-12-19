@@ -52,6 +52,7 @@ pub const CATALOG_SCC_THREAT_FINDINGS_TRIAGED: CatalogRule = CatalogRule {
     how_to_fix: "Triage each active threat finding within your SLA: investigate it, then mark it INACTIVE or mute it with a reason. Keep Event Threat Detection or VM Threat Detection on (Security Command Center Premium or Enterprise).",
     versions: &[RuleVersion {
         version: SCC_THREAT_FINDINGS_TRIAGED.version,
+        why_it_matters: None,
         checks: "Lists active, unmuted THREAT findings (Event, VM, and Container Threat Detection) in Security Command Center v2 and compares the age of each finding at or above the minimum severity, from createTime (or eventTime), with the operator's triage SLA for its severity (ISM-1228). Reads the Security Command Center services to confirm a threat detector is on.",
         passes_when: "A threat detector is effectively ENABLED, every finding source was read in full, and no active, unmuted threat finding at or above the minimum severity is older than its severity's triage SLA.",
         fails_when: "Any active, unmuted threat finding at or above the minimum severity is older than its severity's triage SLA.",

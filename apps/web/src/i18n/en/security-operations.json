@@ -338,6 +338,7 @@
     "recordSections": "Record sections",
     "testSections": "Test record sections",
     "sectionCount": "{{label}} · {{number}}",
+    "whyItMatters": "Why it matters",
     "passesWhen": "Passes when",
     "failsWhen": "Fails when",
     "insufficientWhen": "Insufficient evidence when",

@@ -63,6 +63,7 @@ pub const FILEVAULT_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Deploy a FileVault configuration profile (Security & Privacy / FileVault payload) with key escrow to every managed Mac and confirm encryption completes. When evidence is insufficient, grant the API role the Read Computers privilege, set the Inventory report age window in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: FILEVAULT_RULE_VERSION,
+        why_it_matters: None,
         checks: "Reads DISK_ENCRYPTION.bootPartitionEncryptionDetails.partitionFileVault2State, GENERAL.remoteManagement.managed, GENERAL.reportDate, and GROUP_MEMBERSHIPS from GET /api/v4/computers-inventory for every computer in the Jamf Pro server. Never reads recovery keys.",
         passes_when: "At least one managed Mac is in scope, every page up to totalCount was read in full, every in-scope computer has an inventory report within the operator's window, and every in-scope computer reports partitionFileVault2State = ENCRYPTED.",
         fails_when: "Any in-scope computer with a recent inventory report reports UNENCRYPTED, DECRYPTED, DECRYPTING, DECRYPTING_PAUSED, or INELIGIBLE.",
@@ -76,6 +77,7 @@ pub const ANTIMALWARE_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Deploy the organization's approved anti-malware or EDR application to every managed Mac and confirm it appears in Jamf Pro inventory. When evidence is insufficient, grant the API role the Read Computers privilege, set the Inventory report age window and Approved anti-malware applications in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: ANTIMALWARE_RULE_VERSION,
+        why_it_matters: None,
         checks: "Reads APPLICATIONS (name, bundleId, version), GENERAL.remoteManagement.managed, GENERAL.reportDate, and GROUP_MEMBERSHIPS from GET /api/v4/computers-inventory for every computer in the Jamf Pro server, checking whether at least one approved application is installed. Verifies presence only; prefer an EDR connector's sensor coverage test when connected.",
         passes_when: "At least one managed Mac is in scope, every page up to totalCount was read in full, every in-scope computer has an inventory report within the operator's window, and every in-scope computer lists at least one approved anti-malware or EDR application by name or bundle identifier.",
         fails_when: "Any in-scope computer with a recent inventory report lists none of the operator's approved anti-malware or EDR applications.",

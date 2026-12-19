@@ -338,6 +338,7 @@
     "recordSections": "Seções do registro",
     "testSections": "Seções do registro de teste",
     "sectionCount": "{{label}} · {{number}}",
+    "whyItMatters": "Por que isso importa",
     "passesWhen": "Passa quando",
     "failsWhen": "Falha quando",
     "insufficientWhen": "Evidência insuficiente quando",

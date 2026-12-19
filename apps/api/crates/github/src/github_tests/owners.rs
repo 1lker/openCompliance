@@ -100,6 +100,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Change unapproved owners to regular members in the organization's People settings, or add approved owner usernames on this test's page. When evidence is insufficient, accept the Members (read) permission for the GitHub App and set the approved owners list on this test's page.",
     versions: &[RuleVersion {
         version: ORGANIZATION_OWNERS.version,
+        why_it_matters: Some("An unexpected owner can change access to every repository in the organization."),
         checks: "Organization members holding the owner (admin) role, read through every page with Members (read), compared without regard to case against the approved organization owners list set on this test's page. GitHub's members documentation states that concealed members are returned when the caller is an organization member and does not state whether a GitHub App installation token sees concealed members.",
         passes_when: "The owner listing was read in full, returned at least one owner, the approved owners list is set, and every returned owner username is on the approved list.",
         fails_when: "The owner listing was read in full, returned at least one owner, the approved owners list is set or confirmed empty, and at least one returned owner is not on the approved list.",

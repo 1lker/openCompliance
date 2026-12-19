@@ -45,6 +45,7 @@ pub const CHECK_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Enable MFA methods in Clerk and ask the listed administrators to enroll a second factor, or remove unneeded administrator roles. For missing evidence, verify the instance ID and key and rerun the check.",
     versions: &[RuleVersion {
         version: CHECK_RULE_VERSION,
+        why_it_matters: None,
         checks: "Verify GET /instance, page through GET /organization_memberships and read two_factor_enabled with GET /users/{user_id} for each distinct org:admin.",
         passes_when: "All pages and administrator records were read, at least one administrator exists and every administrator has MFA enabled.",
         fails_when: "Clerk reports two_factor_enabled as false for any organization administrator.",

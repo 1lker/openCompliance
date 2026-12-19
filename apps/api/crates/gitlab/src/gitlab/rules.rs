@@ -111,6 +111,7 @@ pub const CATALOG: [CatalogRule; 4] = [
         how_to_fix: "Require at least one independent approval on the final head commit before merging to the production branch, enable resetting approvals on push, and record independent retrospective approval in Open Compliance within the configured window for emergency changes.",
         versions: &[RuleVersion {
             version: MERGED_MR_APPROVED.version,
+            why_it_matters: None,
             checks: "Every merge request merged to the production branch during the window: author, approvers, server-side diff version push times and head commit SHAs, system activity notes, merged head SHA, merge user, labels, approval rule overrides, and recorded retrospective approvals for emergency changes.",
             passes_when: "Every merged merge request has at least one active independent pre-merge approval on the merged head commit with no bypassed or overwritten required approvals, or is an emergency change with verified independent retrospective approval recorded within the configured window.",
             fails_when: "A merged merge request has only self-approval, stale approval from before a later push or older commit, post-merge approval, dismissed or reset approvals, bypassed or overwritten required approvals, or an emergency change past its retrospective-approval deadline without verified independent retrospective approval.",
@@ -124,6 +125,7 @@ pub const CATALOG: [CatalogRule; 4] = [
         versions: &[
             RuleVersion {
                 version: APPROVAL_RULE_ON_PRODUCTION_BRANCH.version,
+                why_it_matters: None,
                 checks: "Project approval rules, protected branches for the production branch, and project approval setting disable_overriding_approvers_per_merge_request, checking whether an any_approver or regular rule applies with approvals_required within the operator's required_approvals range and per-merge-request approval rule overrides are disabled.",
                 passes_when: "required_approvals is set, at least one any_approver or regular approval rule applies to the production branch with approvals_required within that range, and disable_overriding_approvers_per_merge_request is true.",
                 fails_when: "required_approvals is set, approval rules, protected branches, and project approval settings were read in full, and either no qualifying approval rule applies to the production branch with approvals_required within that range or disable_overriding_approvers_per_merge_request is false.",
@@ -131,6 +133,7 @@ pub const CATALOG: [CatalogRule; 4] = [
             },
             RuleVersion {
                 version: APPROVAL_RULE_ON_PRODUCTION_BRANCH_V1.version,
+                why_it_matters: None,
                 checks: "Project approval rules and protected branches for the production branch, checking whether an any_approver or regular rule applies with approvals_required within the operator's required_approvals range.",
                 passes_when: "required_approvals is set and at least one any_approver or regular approval rule applies to the production branch with approvals_required within that range.",
                 fails_when: "required_approvals is set, approval rules and protected branches were read in full, and no qualifying approval rule applies to the production branch with approvals_required within that range.",
@@ -144,6 +147,7 @@ pub const CATALOG: [CatalogRule; 4] = [
         how_to_fix: "Turn on 'Prevent approval by merge request creator' (merge_requests_author_approval = false) and 'Prevent approvals by users who add commits' (merge_requests_disable_committers_approval = true) in project merge request approval settings.",
         versions: &[RuleVersion {
             version: AUTHOR_AND_COMMITTERS_CANNOT_APPROVE.version,
+            why_it_matters: None,
             checks: "Project merge request approval settings merge_requests_author_approval and merge_requests_disable_committers_approval.",
             passes_when: "merge_requests_author_approval is false and merge_requests_disable_committers_approval is true.",
             fails_when: "Authors are allowed to approve their own merge requests or committers are allowed to approve merge requests they added commits to.",
@@ -156,6 +160,7 @@ pub const CATALOG: [CatalogRule; 4] = [
         how_to_fix: "Turn on 'Remove all approvals when commits are added to the source branch' (reset_approvals_on_push = true) in project merge request approval settings.",
         versions: &[RuleVersion {
             version: APPROVALS_RESET_ON_PUSH.version,
+            why_it_matters: None,
             checks: "Project merge request approval setting reset_approvals_on_push (and selective_code_owner_removals for context).",
             passes_when: "reset_approvals_on_push is true.",
             fails_when: "reset_approvals_on_push is false (including when only selective_code_owner_removals is enabled).",

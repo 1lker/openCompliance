@@ -54,6 +54,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Enable sensor uninstall and maintenance protection (uninstall_protection = ENABLED) on every assigned CrowdStrike Falcon sensor update policy, ensure every active host has an enabled policy applied, grant Sensor update policies: READ and Hosts: READ, and run again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
+        why_it_matters: None,
         checks: "Lists CrowdStrike Falcon sensor update policies (GET /policy/combined/sensor-update/v2) and active computer Falcon hosts (GET /devices/combined/devices/v1, excluding Mobile and Pod sensors), joining each host via device_policies.sensor_update.policy_id to verify every active host runs an applied, non-exempt, enabled sensor update policy with settings.uninstall_protection = ENABLED. Partial coverage: protects Falcon endpoint telemetry sensor persistence against local removal/tampering only; does not inspect OS local event log ACLs or centralised SIEM archive immutability.",
         passes_when: "Both listings completed in full, at least one in-scope active host exists, and every in-scope active host has an applied, non-exempt, enabled sensor update policy with uninstall_protection = ENABLED.",
         fails_when: "Both listings completed in full and any in-scope active host definitely lacks an applied, enabled sensor update policy with uninstall_protection = ENABLED (including DISABLED, MAINTENANCE_MODE, NOT_SUPPORTED, disabled policy, unapplied policy, missing policy assignment, or policy not found).",

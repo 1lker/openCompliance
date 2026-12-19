@@ -321,6 +321,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Add a branch protection rule or a ruleset that targets the default branch in the repository or organization settings. When evidence is insufficient, accept the Administration (read) permission for the GitHub App and run the tests again.",
         versions: &[RuleVersion {
             version: BRANCH_PROTECTED.version,
+            why_it_matters: Some("An unprotected default branch can accept changes that bypass the team’s safeguards."),
             checks: "Classic branch protection and active rulesets, from the repository and the organization, on the repository's default branch. A ruleset in evaluate or disabled enforcement does not count.",
             passes_when: "GitHub returns branch protection for the default branch, or at least one active rule applies to it.",
             fails_when: "GitHub reports the branch as not protected (or branch protection and rulesets are not available on this GitHub plan for private repositories) and no active rule applies to it.",
@@ -333,6 +334,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Require a pull request with at least one approving review before merging, in branch protection or in a ruleset's pull request rule for the default branch.",
         versions: &[RuleVersion {
             version: APPROVING_REVIEWS.version,
+            why_it_matters: Some("A required review gives someone else a chance to catch mistakes before a merge."),
             checks: "The required approving review count from classic branch protection and from the pull request rule of every active ruleset on the default branch. GitHub enforces the most restrictive, so the highest count is the effective one.",
             passes_when: "The effective required approving review count is at least 1.",
             fails_when: "No pull request requirement applies, or the effective count is 0.",
@@ -345,6 +347,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Turn on dismissing stale approvals when new commits are pushed, or require approval of the most recent push, for the default branch.",
         versions: &[RuleVersion {
             version: STALE_APPROVALS.version,
+            why_it_matters: Some("A late change can slip into an approved request without anyone reviewing it."),
             checks: "Whether approvals are dismissed when new commits are pushed, or the most recent push must be approved by someone other than its author, on the default branch.",
             passes_when: "Classic protection dismisses stale reviews or requires approval of the last push, or an active pull request rule does.",
             fails_when: "Neither setting is on in any source that applies to the branch.",
@@ -357,6 +360,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Block force pushes and deletion of the default branch in branch protection, or add the matching rules to a ruleset that targets it.",
         versions: &[RuleVersion {
             version: FORCE_PUSH_AND_DELETION.version,
+            why_it_matters: Some("Someone could erase shared work by deleting the branch or rewriting its history."),
             checks: "Force-push and deletion settings on the default branch: classic protection's allow force pushes and allow deletions, and active non fast-forward and deletion rules. Either source may block each action.",
             passes_when: "Force pushes are blocked and deletion is blocked by at least one source that applies.",
             fails_when: "Force pushes or deletion are allowed by every source that applies.",
@@ -369,6 +373,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Require status checks to pass before merging, in branch protection or in a ruleset's required status checks rule for the default branch.",
         versions: &[RuleVersion {
             version: STATUS_CHECKS.version,
+            why_it_matters: Some("Broken code can reach the default branch even when automated checks fail."),
             checks: "Required status checks on the default branch from classic protection and from the required status checks rule of every active ruleset.",
             passes_when: "Classic protection lists at least one required check, or an active rule does.",
             fails_when: "No required status check applies.",
@@ -381,6 +386,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Add a CODEOWNERS file in .github/, the repository root or docs/, and require review from code owners for the default branch.",
         versions: &[RuleVersion {
             version: CODE_OWNER_REVIEW.version,
+            why_it_matters: Some("A sensitive change can go unnoticed by the people responsible for the affected files."),
             checks: "Whether code owner review is required on the default branch by classic protection or an active pull request rule, and whether a CODEOWNERS file exists in .github/, the root or docs/ on that branch.",
             passes_when: "Code owner review is required and a CODEOWNERS file exists.",
             fails_when: "Code owner review is not required, or no CODEOWNERS file exists. The test fails when no CODEOWNERS file exists, even if review settings could not be read.",
@@ -393,6 +399,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Turn on Dependabot alerts in the repository's Code security settings, or in a code security configuration applied to it.",
         versions: &[RuleVersion {
             version: DEPENDABOT_ALERTS.version,
+            why_it_matters: Some("The team may never hear about a known security flaw in a package it uses."),
             checks: "Whether Dependabot alerts are on for the repository.",
             passes_when: "GitHub reports Dependabot alerts as enabled.",
             fails_when: "GitHub reports Dependabot alerts as not enabled.",
@@ -405,6 +412,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Turn on secret scanning and push protection in the repository's Code security settings, or in a code security configuration applied to it.",
         versions: &[RuleVersion {
             version: SECRET_SCANNING.version,
+            why_it_matters: Some("A single push can expose a working password or access key in the repository history."),
             checks: "The secret scanning and push protection statuses of the repository, read from the repository and, where GitHub hides them there, from the code security configuration GitHub has applied to it.",
             passes_when: "Both secret scanning and push protection are enabled.",
             fails_when: "Secret scanning or push protection is disabled.",
@@ -417,6 +425,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Require two-factor authentication in the organization's Authentication security settings. When evidence is insufficient, accept the Organization administration (read) permission for the GitHub App, or keep a screenshot of the setting as manual evidence.",
         versions: &[RuleVersion {
             version: ORGANIZATION_TWO_FACTOR.version,
+            why_it_matters: Some("A stolen password alone should not give someone access to the organization."),
             checks: "The organization's two-factor requirement setting, read with Organization administration (read) from the organization and, when that field is empty, confirmed through GraphQL.",
             passes_when: "The organization reports that two-factor authentication is required.",
             fails_when: "The organization reports that two-factor authentication is not required.",
@@ -430,6 +439,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         versions: &[
             RuleVersion {
                 version: CODE_SCANNING.version,
+                why_it_matters: Some("Security flaws in new code can go unnoticed without automated scanning."),
                 checks: "Whether code scanning default setup is configured on the repository, read with Administration (read), and whether any code scanning analysis of the default branch exists, as advanced setup uploads them, listed with Code scanning alerts (read).",
                 passes_when: "Default setup is configured or a default branch analysis exists, and GitHub does not report scanning disabled or unavailable on the plan.",
                 fails_when: "Never. This test requires evidence that code scanning is on.",
@@ -437,6 +447,7 @@ pub const CATALOG: [CatalogRule; 22] = [
             },
             RuleVersion {
                 version: CODE_SCANNING_V1.version,
+                why_it_matters: Some("Security flaws in new code can go unnoticed without automated scanning."),
                 checks: "Whether code scanning default setup is configured on the repository, read with Administration (read), and whether any code scanning analysis of the default branch exists, as advanced setup uploads them, listed with Code scanning alerts (read).",
                 passes_when: "Default setup is configured, or at least one code scanning analysis of the default branch exists.",
                 fails_when: "Default setup is not configured and GitHub reports no code scanning analysis of the default branch, or GitHub reports that code scanning is not enabled for the repository.",
@@ -450,6 +461,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Ask each listed member to turn on two-factor authentication with an authenticator app, a security key or a passkey, or require two-factor authentication in the organization's Authentication security settings. When evidence is insufficient, accept the Members (read) permission for the GitHub App, or keep an export of the People page filtered by two-factor authentication as manual evidence.",
         versions: &[RuleVersion {
             version: MEMBERS_TWO_FACTOR.version,
+            why_it_matters: Some("A weak second sign-in step can leave a member’s account vulnerable to takeover."),
             checks: "Every member of the organization, and the members GitHub lists with the two-factor filters for disabled and for insecure methods, each listing read through every page.",
             passes_when: "Both filtered listings were read in full and are empty.",
             fails_when: "Every listing was read in full, each filtered listing names only members of the unfiltered listing without returning all of them, and at least one filtered listing names a member.",
@@ -462,6 +474,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Ask each listed outside collaborator to turn on two-factor authentication with an authenticator app, a security key or a passkey, or remove their access. When evidence is insufficient, accept the Members (read) permission for the GitHub App, or keep an export of the outside collaborators filtered by two-factor authentication as manual evidence.",
         versions: &[RuleVersion {
             version: COLLABORATORS_TWO_FACTOR.version,
+            why_it_matters: Some("An attacker can use a collaborator’s poorly protected account to reach private code."),
             checks: "Every outside collaborator of the organization, and the outside collaborators GitHub lists with the two-factor filters for disabled and for insecure methods, each listing read through every page.",
             passes_when: "Both filtered listings were read in full and are empty.",
             fails_when: "Every listing was read in full, each filtered listing names only outside collaborators of the unfiltered listing without returning all of them, and at least one filtered listing names an outside collaborator.",
@@ -474,6 +487,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Update or remove the vulnerable dependency, or dismiss the alert with a reason, for each critical Dependabot alert open longer than the days set. Set the days on this test's page. When evidence is insufficient, turn on Dependabot alerts and accept the Administration (read) and Dependabot alerts (read) permissions for the GitHub App.",
         versions: &[RuleVersion {
             version: DEPENDABOT_CRITICAL.version,
+            why_it_matters: Some("An unresolved critical flaw in a dependency can put the whole application at risk."),
             checks: "Whether Dependabot alerts are on, read with Administration (read), and every open Dependabot alert of the repository, listed through every page with Dependabot alerts (read). Each critical alert is aged from when GitHub opened it to the end of the run. The record names each alert open longer than its days, or open while they are not set, with its number, opening time, severity, package, ecosystem and advisory ids.",
             passes_when: "Dependabot alerts are on, every open alert was listed, and no critical alert is open longer than the days set. With no critical alert open the test passes even while the days are not set.",
             fails_when: "Every open alert was listed and a critical alert has been open longer than the days set.",
@@ -486,6 +500,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Update or remove the vulnerable dependency, or dismiss the alert with a reason, for each high severity Dependabot alert open longer than the days set. Set the days on this test's page. When evidence is insufficient, turn on Dependabot alerts and accept the Administration (read) and Dependabot alerts (read) permissions for the GitHub App.",
         versions: &[RuleVersion {
             version: DEPENDABOT_HIGH.version,
+            why_it_matters: Some("Delays give attackers more time to exploit a serious flaw in a package you use."),
             checks: "Whether Dependabot alerts are on, read with Administration (read), and every open Dependabot alert of the repository, listed through every page with Dependabot alerts (read). Each high severity alert is aged from when GitHub opened it to the end of the run. The record names each alert open longer than its days, or open while they are not set, with its number, opening time, severity, package, ecosystem and advisory ids.",
             passes_when: "Dependabot alerts are on, every open alert was listed, and no high severity alert is open longer than the days set. With no high severity alert open the test passes even while the days are not set.",
             fails_when: "Every open alert was listed and a high severity alert has been open longer than the days set.",
@@ -498,6 +513,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Update or remove the vulnerable dependency, or dismiss the alert with a reason, for each medium or low severity Dependabot alert open longer than the days set for its severity. Set the days for each severity on this test's page. When evidence is insufficient, turn on Dependabot alerts and accept the Administration (read) and Dependabot alerts (read) permissions for the GitHub App.",
         versions: &[RuleVersion {
             version: DEPENDABOT_MEDIUM_LOW.version,
+            why_it_matters: Some("Less severe flaws can build up across packages and become harder to fix together."),
             checks: "Whether Dependabot alerts are on, read with Administration (read), and every open Dependabot alert of the repository, listed through every page with Dependabot alerts (read). Each medium alert is judged with the days set for medium alerts and each low alert with the days set for low alerts, aged from when GitHub opened it to the end of the run. The record names each alert open longer than its days, or open while they are not set, with its number, opening time, severity, package, ecosystem and advisory ids.",
             passes_when: "Dependabot alerts are on, every open alert was listed, and no medium or low alert is open longer than the days set for its severity. A severity with no open alert passes even while its days are not set.",
             fails_when: "Every open alert was listed and a medium or low alert has been open longer than the days set for its severity.",
@@ -510,6 +526,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Fix the code, or dismiss the alert with a reason, for each code scanning alert of critical or high security severity open longer than the days set for its severity. Set the days for each severity on this test's page. When evidence is insufficient, set up code scanning and accept the Administration (read) and Code scanning alerts (read) permissions for the GitHub App; on private and internal repositories code scanning also needs GitHub Code Security.",
         versions: &[RuleVersion {
             version: CODE_SCANNING_CRITICAL_HIGH.version,
+            why_it_matters: Some("A serious flaw left in the code can expose users long after the team learns about it."),
             checks: "Whether code scanning runs on the default branch, as the Code scanning on test reads it, and every open code scanning alert of the default branch, listed through every page with Code scanning alerts (read). Each alert whose rule has a critical security severity is judged with the days set for critical alerts and each high alert with the days set for high alerts, aged from when GitHub opened it to the end of the run. The record names each alert open longer than its days, or open while they are not set, with its number, opening time, security severity, rule and tool.",
             passes_when: "Code scanning runs, every open alert was listed, and no critical or high alert is open longer than the days set for its severity. A severity with no open alert passes even while its days are not set.",
             fails_when: "Every open alert was listed and a critical or high alert has been open longer than the days set for its severity.",
@@ -522,6 +539,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Revoke and rotate the exposed secret, then close the alert, for each secret scanning alert open longer than the days set. Set the days on this test's page. When evidence is insufficient, turn on secret scanning and accept the Administration (read) and Secret scanning alerts (read) permissions for the GitHub App.",
         versions: &[RuleVersion {
             version: SECRET_ALERTS_RESOLVED.version,
+            why_it_matters: Some("An exposed key may still give someone access while the alert goes unresolved."),
             checks: "Whether secret scanning is on, read as the Secret scanning and push protection on test reads it, and every open secret scanning alert of the repository, listed through every page with Secret scanning alerts (read) and with the secrets hidden. Each alert is aged from when GitHub opened it to the end of the run. The record names each alert open longer than the days set, or open while they are not set, with its number, opening time, secret type and validity, never the secret.",
             passes_when: "Secret scanning is on, every open alert was listed, and no alert is open longer than the days set. With no alert open the test passes even while the days are not set.",
             fails_when: "Every open alert was listed and an alert has been open longer than the days set.",
@@ -534,6 +552,7 @@ pub const CATALOG: [CatalogRule; 22] = [
         how_to_fix: "Make the repository private or internal in its settings, or, when it is meant to be public, add its full name to the approved public repositories on this test's page.",
         versions: &[RuleVersion {
             version: REPOSITORY_VISIBILITY.version,
+            why_it_matters: Some("A visibility change can publish private code and its entire history by mistake."),
             checks: "The repository's visibility as GitHub shows it, read with Metadata (read), and, for a public repository, whether its full name is on the approved public repositories set on this test's page. Names are compared without regard to case.",
             passes_when: "The repository is private or internal, or it is public and on the approved list. A repository that is not public passes even while the list is not set.",
             fails_when: "The repository is public and the approved list, set or confirmed empty, does not name it.",

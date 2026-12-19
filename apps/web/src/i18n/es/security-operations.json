@@ -338,6 +338,7 @@
     "recordSections": "Secciones del registro",
     "testSections": "Secciones del registro de la prueba",
     "sectionCount": "{{label}} · {{number}}",
+    "whyItMatters": "Por qué importa",
     "passesWhen": "Se supera cuando",
     "failsWhen": "Falla cuando",
     "insufficientWhen": "Evidencia insuficiente cuando",

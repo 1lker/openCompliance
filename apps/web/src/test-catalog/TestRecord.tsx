@@ -799,6 +799,11 @@ export default function TestRecord({
               onRetry={() => void goToRunsPage(activePageError.target)}
             />
           )}
+          {current.whyItMatters && (
+            <DetailRegion title={t("tests.whyItMatters")}>
+              <Text>{current.whyItMatters}</Text>
+            </DetailRegion>
+          )}
           <Runs
             entry={entry}
             runs={runs}

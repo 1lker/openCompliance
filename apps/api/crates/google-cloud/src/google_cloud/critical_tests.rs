@@ -159,6 +159,7 @@ pub const CATALOG_AUDIT_LOGS_DATA_ACCESS: CatalogRule = CatalogRule {
     how_to_fix: "Enable Data Access audit logs (ADMIN_READ, DATA_READ, and DATA_WRITE by default) for allServices in IAM Audit Logs on the organization or project, and remove all exemptedMembers from every audit log configuration. When evidence is insufficient, grant the connector's service account Security Reviewer on the project or organization and run the tests again.",
     versions: &[RuleVersion {
         version: AUDIT_LOGS_DATA_ACCESS.version,
+        why_it_matters: None,
         checks: "Reads auditConfigs from the project's allow policy and, when the connector reads an organization, from the organization and each folder above the project. Verifies that the union of log types configured under allServices covers every required audit log type (ADMIN_READ, DATA_READ, and DATA_WRITE by default) and checks every service and level for exemptedMembers. With a list of projects inherited policies are not read, and the result says so.",
         passes_when: "Every required audit log type is enabled under allServices across the readable policies, no audit log configuration lists any exemptedMembers, and every policy in scope was read.",
         fails_when: "Any audit log configuration at any level lists exemptedMembers, or, when all policies in scope were read, at least one required log type is missing from allServices.",
@@ -172,6 +173,7 @@ pub const CATALOG_IAM_SA_NO_ADMIN_ROLES: CatalogRule = CatalogRule {
     how_to_fix: "Replace Owner, Editor, and admin roles on user-created service accounts with narrow least-privilege predefined or custom roles. When evidence is insufficient, grant the connector's service account Security Reviewer on the project or organization and run the tests again.",
     versions: &[RuleVersion {
         version: IAM_SA_NO_ADMIN_ROLES.version,
+        why_it_matters: None,
         checks: "Lists the project's service accounts and inspects allow policy bindings on the project (and inherited folders and organization when reading an organization) for user-created service accounts holding roles/owner, roles/editor, or any role whose name contains admin. Google-managed service agents are excluded. With a list of projects inherited policies are not read, and the result says so.",
         passes_when: "No user-created service account holds roles/owner, roles/editor, or an admin role in any policy read, and both service accounts and all policies in scope were read in full.",
         fails_when: "At least one user-created service account holds roles/owner, roles/editor, or an admin role on the project or an inherited folder or organization; each account, role, and resource is listed.",
@@ -185,6 +187,7 @@ pub const CATALOG_FW_NO_PUBLIC_ALL_PORTS: CatalogRule = CatalogRule {
     how_to_fix: "Restrict firewall rules to the specific protocols, ports, and private CIDR ranges required, or remove overly permissive ingress rules. Documented exceptions can be listed in the exempt firewall rules parameter. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer and run the tests again.",
     versions: &[RuleVersion {
         version: FW_NO_PUBLIC_ALL_PORTS.version,
+        why_it_matters: None,
         checks: "Inspects every enabled ingress firewall rule with allow entries. Flags rules that expose any protocol or port outside the allowed public protocol-ports parameter from a public source range (0.0.0.0/0 by default), or that allow all TCP ports (1-65535) or all UDP ports (1-65535) from any non-private IPv4 or IPv6 CIDR range.",
         passes_when: "Every enabled, non-exempt ingress firewall rule stays within the allowed public protocols and ports for public source ranges and does not open all TCP or all UDP ports to any non-private CIDR range.",
         fails_when: "At least one enabled, non-exempt ingress firewall rule exposes disallowed protocols or ports to a public source range, or allows all TCP or all UDP ports from a non-private CIDR range.",
@@ -198,6 +201,7 @@ pub const CATALOG_RUN_NO_PUBLIC_INVOKER: CatalogRule = CatalogRule {
     how_to_fix: "Remove allUsers and allAuthenticatedUsers from Cloud Run service IAM policies, keep invoker IAM authentication enabled, or restrict ingress to INGRESS_TRAFFIC_INTERNAL_ONLY or INGRESS_TRAFFIC_NONE. Services meant to be public can be listed in the intentionally public services parameter. When evidence is insufficient, enable the Cloud Run Admin API and grant Security Reviewer on the project.",
     versions: &[RuleVersion {
         version: RUN_NO_PUBLIC_INVOKER.version,
+        why_it_matters: None,
         checks: "Lists Cloud Run locations and services and reads each service's ingress setting, invokerIamDisabled flag, and IAM allow policy for grants to allUsers or allAuthenticatedUsers.",
         passes_when: "Every Cloud Run service has a specified ingress setting, every service and region policy was read, and no service outside the intentionally public list permits public invocation with public ingress.",
         fails_when: "At least one Cloud Run service outside the intentionally public list allows public invocation (allUsers, allAuthenticatedUsers, or invokerIamDisabled) with ingress outside the non-public ingress list.",
@@ -211,6 +215,7 @@ pub const CATALOG_FUNCTIONS_NO_PUBLIC_INVOKER: CatalogRule = CatalogRule {
     how_to_fix: "Remove allUsers and allAuthenticatedUsers from invoker roles on the Cloud Function and (for 2nd gen) its backing Cloud Run service, keep invoker IAM authentication enabled, or restrict both the function ingress and backing Cloud Run ingress to non-public settings. Functions meant to be public can be listed in the intentionally public functions parameter. When evidence is insufficient, enable the Cloud Functions and Cloud Run Admin APIs and grant Security Reviewer (which includes cloudfunctions.functions.list, cloudfunctions.functions.getIamPolicy, run.locations.list, run.services.list, and run.services.getIamPolicy) on the project.",
     versions: &[RuleVersion {
         version: FUNCTIONS_NO_PUBLIC_INVOKER.version,
+        why_it_matters: None,
         checks: "Lists HTTP-triggered Cloud Functions via both the v2 and v1 APIs, cross-checks 1st gen coverage between them, reads each function's IAM allow policy (via v1 for 1st gen and v2 for 2nd gen), and for 2nd gen functions also inspects the backing Cloud Run service's ingress setting, invokerIamDisabled flag, and IAM policy.",
         passes_when: "The Cloud Functions API is enabled, v1 and v2 listings agree with no unreachable locations, all function and backing Cloud Run services and policies were read with specified backing ingress, and no HTTP function outside the intentionally public list permits public invocation while exposed by its own or its backing Cloud Run ingress.",
         fails_when: "At least one HTTP-triggered Cloud Function outside the intentionally public list grants public invocation (allUsers, allAuthenticatedUsers, or backing Cloud Run invokerIamDisabled) while either its ingressSettings or (for 2nd gen) its backing Cloud Run ingress allows public traffic.",
@@ -224,6 +229,7 @@ pub const CATALOG_SQL_AUTOMATED_BACKUPS: CatalogRule = CatalogRule {
     how_to_fix: "Enable automated backups on every primary Cloud SQL instance and configure retained backup counts to meet your recovery policy. When evidence is insufficient, enable the Cloud SQL Admin API or grant the connector's service account Security Reviewer on the project and run the tests again.",
     versions: &[RuleVersion {
         version: SQL_AUTOMATED_BACKUPS.version,
+        why_it_matters: None,
         checks: "Reads settings.backupConfiguration for every Cloud SQL primary instance in the project (READ_REPLICA_INSTANCE, READ_POOL_INSTANCE, and ON_PREMISES_INSTANCE are skipped) to verify automated backups are enabled and, when configured, that retainedBackups meets the operator minimum.",
         passes_when: "Every evaluated Cloud SQL primary instance has automated backups enabled and meets any configured minimum retained backup count, or the project has no evaluated primary instances.",
         fails_when: "At least one evaluated Cloud SQL primary instance has automated backups disabled, or retains fewer backups than the operator-configured minimum.",
@@ -237,6 +243,7 @@ pub const CATALOG_KMS_KEY_NOT_PUBLIC: CatalogRule = CatalogRule {
     how_to_fix: "Remove allUsers and allAuthenticatedUsers from IAM policies on all Cloud KMS key rings and crypto keys. When evidence is insufficient, enable the Cloud KMS API and grant the connector's service account Security Reviewer on the project and run the tests again.",
     versions: &[RuleVersion {
         version: KMS_KEY_NOT_PUBLIC.version,
+        why_it_matters: None,
         checks: "Lists Cloud KMS locations, key rings, and crypto keys and inspects the IAM allow policy of every key ring and crypto key for grants to allUsers or allAuthenticatedUsers.",
         passes_when: "All Cloud KMS locations, key rings, crypto keys, and IAM policies were read in full and none grants access to allUsers or allAuthenticatedUsers.",
         fails_when: "At least one Cloud KMS key ring or crypto key grants IAM access to allUsers or allAuthenticatedUsers; each resource and public binding is listed.",
@@ -250,6 +257,7 @@ pub const CATALOG_BQ_DATASET_NOT_PUBLIC: CatalogRule = CatalogRule {
     how_to_fix: "Remove allUsers and allAuthenticatedUsers entries (both specialGroup and iamMember) from BigQuery dataset access controls. When evidence is insufficient, enable the BigQuery API and grant the connector's service account roles/bigquery.metadataViewer on the project and run the tests again.",
     versions: &[RuleVersion {
         version: BQ_DATASET_NOT_PUBLIC.version,
+        why_it_matters: None,
         checks: "Lists all BigQuery datasets in the project (including hidden datasets with all=true), reads each dataset's access controls at accessPolicyVersion=3, and checks every access entry for allUsers or allAuthenticatedUsers in specialGroup or iamMember.",
         passes_when: "All BigQuery datasets and their access controls were read in full and none grants access to allUsers or allAuthenticatedUsers.",
         fails_when: "At least one BigQuery dataset grants access to allUsers or allAuthenticatedUsers via specialGroup or iamMember; each dataset and public access entry is listed.",

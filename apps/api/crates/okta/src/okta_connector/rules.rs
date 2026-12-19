@@ -58,6 +58,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Enrol every administrator in a factor that proves possession of a device or key, preferably Okta Verify or a security key rather than SMS or a voice call, set every rule of the Okta Admin Console authentication policy that allows access to require two factors, and remove admin roles from accounts that are not on the roster.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
+        why_it_matters: None,
         checks: "Finds every administrator from role assignments, direct and through groups, compares them with the confirmed roster, and for each roster account reads its status, enrolled factors and the Admin Console policy rules that apply to it.",
         passes_when: "Every active account in the roster has an active factor that proves possession of a device or key, SMS and voice calls included, and every Admin Console rule that admits it requires two factors, and no administrator is outside the roster or an unexpired exclusion.",
         fails_when: "An active account in the roster has no such factor, or an Admin Console rule that admits it allows one factor.",

@@ -403,6 +403,7 @@ pub const CATALOG_BACKUPDR_VAULT_IAM_CONTROLS: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: BACKUPDR_VAULT_IAM_CONTROLS.version,
+            why_it_matters: None,
             checks: "Lists active Backup and DR BackupVaults and inspects project (and inherited folder/organization) IAM allow policies for Backup and DR access, restore, modify/delete, and broad basic roles against the approved backup admin principals setting. With a list of projects inherited policies are not read, and the result says so.",
             passes_when: "At least one active BackupVault exists, no vault sets accessRestriction to UNRESTRICTED, the approved backup admin principals setting is configured, and every principal holding a backup or broad project role (other than the Google Backup and DR service agent) is in that allowlist. Not applicable when the project has no active BackupVault (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault sets accessRestriction to UNRESTRICTED, any public member holds a backup or broad role, or a principal outside the approved backup admin principals setting (including any non-service-agent principal when confirmed none) holds a backup access, restore, modify/delete, or basic role.",
@@ -410,6 +411,7 @@ pub const CATALOG_BACKUPDR_VAULT_IAM_CONTROLS: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: BACKUPDR_VAULT_IAM_CONTROLS_V1.version,
+            why_it_matters: None,
             checks: "Lists active Backup and DR BackupVaults and inspects project (and inherited folder/organization) IAM allow policies for Backup and DR access, restore, modify/delete, and broad basic roles. With a list of projects inherited policies are not read, and the result says so.",
             passes_when: "At least one active BackupVault exists, no vault sets accessRestriction to UNRESTRICTED, and every principal holding a backup or broad project role (other than the Google Backup and DR service agent) is listed in the approved backup administrator principals parameter.",
             fails_when: "Any active BackupVault sets accessRestriction to UNRESTRICTED, any public member holds a backup or broad role, or a principal outside the approved backup administrator list holds a backup access, restore, modify/delete, or basic role.",
@@ -424,6 +426,7 @@ pub const CATALOG_VM_OS_VULNERABILITY_REMEDIATION_SLA: CatalogRule = CatalogRule
     how_to_fix: "Enable VM Manager OS Config on running Compute Engine VMs and patch critical OS vulnerabilities within 48 hours, non-critical vulnerabilities on internet-facing VMs within 14 days, and non-critical vulnerabilities on internal VMs within 30 days.",
     versions: &[RuleVersion {
         version: VM_OS_VULNERABILITY_REMEDIATION_SLA.version,
+        why_it_matters: None,
         checks: "Reads running Compute Engine VMs and their zone-scoped OS Config VulnerabilityReports, checking upgradable OS CVEs against Essential Eight remediation SLAs: 48 hours for critical (ISM-1877, ISM-1696), 14 days for non-critical on internet-facing VMs (ISM-1694), and 30 days for non-critical on internal VMs (ISM-1695, ISM-1902).",
         passes_when: "Every running Compute Engine VM has an OS Config vulnerability report with zero overdue upgradable OS vulnerabilities. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Compute Engine VM has an upgradable OS vulnerability exceeding its Essential Eight SLA.",
@@ -437,6 +440,7 @@ pub const CATALOG_VULNERABILITY_SCANNING_CADENCE: CatalogRule = CatalogRule {
     how_to_fix: "Ensure VM Manager OS Config reports refresh within 24 hours on internet-facing VMs and 14 days on internal VMs, configure Web Security Scanner with a 1-day interval and daily successful runs, and enable containerscanning.googleapis.com for container workloads.",
     versions: &[RuleVersion {
         version: VULNERABILITY_SCANNING_CADENCE.version,
+        why_it_matters: None,
         checks: "Checks OS Config VulnerabilityReport freshness (24 hours for internet-facing VMs per ISM-1701, 14 days for internal VMs per ISM-1702), Web Security Scanner daily schedule and run freshness (24 hours per ISM-1698), and Container Scanning API enablement for container workloads (ISM-1698, ISM-1700).",
         passes_when: "At least one scanner target or service is active and every running VM, Web Security Scanner configuration, and container workload meets its Essential Eight scanning cadence.",
         fails_when: "Any internet-facing VM or Web Security Scanner target exceeds 24 hours since its last successful scan, any scan config interval exceeds 1 day, any internal VM exceeds 14 days, or GKE workloads lack Container Scanning.",
@@ -450,6 +454,7 @@ pub const CATALOG_SCC_VULNERABILITY_SLA: CatalogRule = CatalogRule {
     how_to_fix: "Enable Security Command Center vulnerability detectors and remediate active non-CVE and fixable CVE findings within 48 hours when critical or exploited, 14 days for non-critical online services, and 30 days for internal applications.",
     versions: &[RuleVersion {
         version: SCC_VULNERABILITY_SLA.version,
+        why_it_matters: None,
         checks: "Lists active, unmuted VULNERABILITY findings in Security Command Center v2 (non-CVE vulnerability findings and CVE findings with an available fix) and evaluates finding age against 48 hours for critical/exploited findings (ISM-1876), 14 days for non-critical online services (ISM-1690), and 30 days for internal applications (ISM-1693).",
         passes_when: "Security Command Center v2 is readable in full and zero active, unmuted non-CVE or fixable CVE vulnerability findings exceed their Essential Eight SLA.",
         fails_when: "Any active, unmuted non-CVE or fixable CVE vulnerability finding exceeds its Essential Eight SLA.",
@@ -464,6 +469,7 @@ pub const CATALOG_OSCONFIG_APP_CONTROL_POLICIES: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: OSCONFIG_APP_CONTROL_POLICIES.version,
+            why_it_matters: None,
             checks: "Verifies that every running Compute Engine VM reports COMPLIANT for an application control VM Manager OS Policy Assignment listed on this test's Settings page (ISM-1490, ISM-1656).",
             passes_when: "At least one application control OS Policy Assignment ID is configured on this test's Settings page and every running Compute Engine VM has a COMPLIANT assignment report. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
             fails_when: "Any running Compute Engine VM reports NON_COMPLIANT or lacks a report for a designated assignment present in its zone.",
@@ -471,6 +477,7 @@ pub const CATALOG_OSCONFIG_APP_CONTROL_POLICIES: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: OSCONFIG_APP_CONTROL_POLICIES_V1.version,
+            why_it_matters: None,
             checks: "Verifies that every running Compute Engine VM reports COMPLIANT for an operator-designated application control VM Manager OS Policy Assignment (ISM-1490, ISM-1656).",
             passes_when: "Application control OS Policy Assignment IDs are configured and every running Compute Engine VM has a COMPLIANT assignment report, or the project has no running VMs.",
             fails_when: "Any running Compute Engine VM reports NON_COMPLIANT or lacks a report for a designated assignment present in its zone.",
@@ -485,6 +492,7 @@ pub const CATALOG_OSCONFIG_WINDOWS_INVENTORY: CatalogRule = CatalogRule {
     how_to_fix: "Disable or remove standalone Internet Explorer 11 and .NET Framework 3.5 (including 2.0 and 3.0) on all Windows Compute Engine VMs and ensure VM Manager OS Inventory is enabled.",
     versions: &[RuleVersion {
         version: OSCONFIG_WINDOWS_INVENTORY.version,
+        why_it_matters: None,
         checks: "Reads full VM Manager OS Config inventories for running Compute Engine VMs and inspects Windows installed applications for standalone Internet Explorer 11 (ISM-1654) and .NET Framework 3.5 / 3.0 / 2.0 (ISM-1655).",
         passes_when: "Every running Compute Engine VM reports an OS Config inventory and no Windows VM has Internet Explorer 11 or .NET Framework 3.5 (incl. 2.0/3.0) installed. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Windows Compute Engine VM reports standalone Internet Explorer 11 or .NET Framework 3.5 / 3.0 / 2.0 installed.",
@@ -499,6 +507,7 @@ pub const CATALOG_VM_OS_VERSION_AND_EOL: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: VM_OS_VERSION_AND_EOL.version,
+            why_it_matters: None,
             checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences against the shipped vendor lifecycle catalog and optional per-workspace support-date overrides on this test's Settings page, recording which source decided each VM (ISM-1501).",
             passes_when: "Every running Compute Engine VM has an OS Config inventory whose release is on or before its end-of-support date as of the run date. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
             fails_when: "Any running Compute Engine VM runs an operating system whose end-of-support date is earlier than the run date.",
@@ -506,6 +515,7 @@ pub const CATALOG_VM_OS_VERSION_AND_EOL: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: VM_OS_VERSION_AND_EOL_V1.version,
+            why_it_matters: None,
             checks: "Compares each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) against the operator-configured supported N / N-1 and unsupported OS lifecycle catalogs (ISM-1407, ISM-1501).",
             passes_when: "A supported OS release catalog is configured and every running Compute Engine VM matches a supported release (and none matches an unsupported release).",
             fails_when: "Any running Compute Engine VM runs an OS release listed in the unsupported catalog.",
@@ -520,6 +530,7 @@ pub const CATALOG_VM_OS_RELEASE_CURRENCY: CatalogRule = CatalogRule {
     how_to_fix: "Upgrade Compute Engine VMs running operating system releases older than the vendor's latest or previous (N or N-1) release, enable VM Manager OS Inventory on running VMs, or configure per-workspace release-currency overrides on this test's Settings page.",
     versions: &[RuleVersion {
         version: VM_OS_RELEASE_CURRENCY.version,
+        why_it_matters: None,
         checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences for latest or previous (N or N-1) OS release currency against the shipped lifecycle catalog and optional per-workspace release-currency overrides on this test's Settings page (ISM-1407). Judged apart from vendor end-of-support dates (ISM-1501) so extended-support releases older than N-1 can pass ISM-1501 while failing ISM-1407.",
         passes_when: "Every running Compute Engine VM has an OS Config inventory classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Compute Engine VM runs an operating system classified as older than the vendor's latest or previous (N or N-1) release.",
@@ -534,6 +545,7 @@ pub const CATALOG_BACKUPDR_PLAN_COVERAGE_AND_JOBS: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: BACKUPDR_PLAN_COVERAGE_AND_JOBS.version,
+            why_it_matters: None,
             checks: "Inspects Backup and DR backupPlans and backupPlanAssociations for active state, rule backupRetentionDays, lastBackupState, and lastSuccessfulBackupConsistencyTime against the workspace retention and freshness settings (ISM-1511).",
             passes_when: "Minimum backup retention days and maximum backup age hours are set on this test's Settings page, at least one active association exists, every association and referenced plan is active and meets minimum retention, and every rule succeeded within the maximum backup age.",
             fails_when: "Any association or referenced plan is not active, any rule reports FAILED or PERMISSION_DENIED, retention is below the configured minimum, or the latest successful backup exceeds the configured maximum age.",
@@ -541,6 +553,7 @@ pub const CATALOG_BACKUPDR_PLAN_COVERAGE_AND_JOBS: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: BACKUPDR_PLAN_COVERAGE_AND_JOBS_V1.version,
+            why_it_matters: None,
             checks: "Inspects Backup and DR backupPlans and backupPlanAssociations for active state, rule backupRetentionDays, lastBackupState, and lastSuccessfulBackupConsistencyTime against operator retention and freshness parameters (ISM-1511).",
             passes_when: "Retention and backup-age parameters are configured, at least one active association exists, every association and referenced plan is active and meets minimum retention, and every rule succeeded within the maximum backup age.",
             fails_when: "Any association or referenced plan is not active, any rule reports FAILED or PERMISSION_DENIED, retention is below the operator minimum, or the latest successful backup exceeds the operator maximum age.",
@@ -556,6 +569,7 @@ pub const CATALOG_BACKUPDR_RESTORE_OPERATIONS: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: BACKUPDR_RESTORE_OPERATIONS.version,
+            why_it_matters: None,
             checks: "Lists Backup and DR locations and long-running operations looking for completed restore operations within the restore-testing interval set on this test's Settings page (ISM-1515).",
             passes_when: "The restore-testing interval is set on this test's Settings page and at least one completed Backup and DR restore operation succeeded without error within that interval.",
             fails_when: "Restore operations occurred within the configured interval and every completed restore operation terminated with an error.",
@@ -563,6 +577,7 @@ pub const CATALOG_BACKUPDR_RESTORE_OPERATIONS: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: BACKUPDR_RESTORE_OPERATIONS_V1.version,
+            why_it_matters: None,
             checks: "Lists Backup and DR locations and long-running operations looking for completed restore operations within the operator-configured restore-test interval (ISM-1515).",
             passes_when: "A restore-test interval is configured and at least one completed Backup and DR restore operation succeeded without error within that interval.",
             fails_when: "Restore operations occurred within the configured interval and every completed restore operation terminated with an error.",
@@ -578,6 +593,7 @@ pub const CATALOG_BACKUPDR_VAULT_IMMUTABILITY_LOCK: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: BACKUPDR_VAULT_IMMUTABILITY_LOCK.version,
+            why_it_matters: None,
             checks: "Inspects every active Backup and DR BackupVault for a backupMinimumEnforcedRetentionDuration meeting the workspace minimum backup retention setting and an effectiveTime lock already in force (ISM-1708).",
             passes_when: "Minimum backup retention days is set on this test's Settings page, at least one active BackupVault exists, and every active BackupVault has an active effectiveTime lock (<= run time) and enforced retention meeting that minimum. Not applicable when the project has no active BackupVault (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault has no effectiveTime lock, a future effectiveTime, zero/missing minimum enforced retention, or retention below the configured minimum.",
@@ -585,6 +601,7 @@ pub const CATALOG_BACKUPDR_VAULT_IMMUTABILITY_LOCK: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: BACKUPDR_VAULT_IMMUTABILITY_LOCK_V1.version,
+            why_it_matters: None,
             checks: "Inspects every active Backup and DR BackupVault for a non-zero backupMinimumEnforcedRetentionDuration (meeting optional OPEN_COMPLIANCE_GCP_MIN_BACKUP_RETENTION_DAYS when set) and an effectiveTime lock already in force (ISM-1708).",
             passes_when: "At least one active BackupVault exists and every active BackupVault has an active effectiveTime lock (<= run time) and non-zero minimum enforced retention (meeting any configured minimum).",
             fails_when: "Any active BackupVault has no effectiveTime lock, a future effectiveTime, zero/missing minimum enforced retention, or retention below the configured minimum.",
@@ -600,6 +617,7 @@ pub const CATALOG_BACKUPDR_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = CatalogR
     versions: &[
         RuleVersion {
             version: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.version,
+            why_it_matters: None,
             checks: "Inspects active Backup and DR BackupVaults for restricted accessRestriction, non-zero enforced retention, CMEK encryptionConfig, and vault location against workspace resilience settings (ISM-1811).",
             passes_when: "CMEK requirement and at least one allowed BackupVault location are set on this test's Settings page, at least one active BackupVault exists, and every active vault restricts access, enforces non-zero retention, and meets CMEK and location policies. Not applicable when the project has no active BackupVault (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault allows UNRESTRICTED access, has zero/missing enforced retention, lacks CMEK when required, or resides outside allowed locations.",
@@ -607,6 +625,7 @@ pub const CATALOG_BACKUPDR_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = CatalogR
         },
         RuleVersion {
             version: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE_V1.version,
+            why_it_matters: None,
             checks: "Inspects active Backup and DR BackupVaults for restricted accessRestriction, non-zero enforced retention, CMEK encryptionConfig, and vault location against operator resilience targets (ISM-1811).",
             passes_when: "Operator resilience parameters are configured, at least one active BackupVault exists, and every active vault restricts access, enforces non-zero retention, and meets CMEK and location policies.",
             fails_when: "Any active BackupVault allows UNRESTRICTED access, has zero/missing enforced retention, lacks CMEK when required, or resides outside allowed locations.",
@@ -622,6 +641,7 @@ pub const CATALOG_CLOUD_LOGGING_APP_CONTROL_EVENTS: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: CLOUD_LOGGING_APP_CONTROL_EVENTS.version,
+            why_it_matters: None,
             checks: "Inspects Cloud Logging sinks for an enabled non-_Required sink whose filter includes application control logs without excluding them, and when the log window is configured queries entries:list newest-first within that window for both allowed and blocked application control events (ISM-1660).",
             passes_when: "The application control log window is set on this test's Settings page, at least one enabled non-_Required sink includes application control logs without excluding them, and both genuine allowed-execution and blocked application control events were ingested within the window.",
             fails_when: "No enabled non-_Required sink includes application control logs, or within the configured window zero application control events or only blocked/audit-block events (missing genuine allowed-execution events) were ingested.",
@@ -629,6 +649,7 @@ pub const CATALOG_CLOUD_LOGGING_APP_CONTROL_EVENTS: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: CLOUD_LOGGING_APP_CONTROL_EVENTS_V1.version,
+            why_it_matters: None,
             checks: "Inspects Cloud Logging sinks for an enabled non-_Required sink whose filter includes application control logs without excluding them, and when configured queries entries:list newest-first within the lookback window for both allowed and blocked application control events (ISM-1660).",
             passes_when: "The lookback window parameter is configured, at least one enabled non-_Required sink includes application control logs without excluding them, and both genuine allowed-execution and blocked application control events were ingested within the window.",
             fails_when: "No enabled non-_Required sink includes application control logs, or within the configured window zero application control events or only blocked/audit-block events (missing genuine allowed-execution events) were ingested.",
@@ -644,6 +665,7 @@ pub const CATALOG_STORAGE_BUCKET_LOCK_IMMUTABILITY: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: STORAGE_BUCKET_LOCK_IMMUTABILITY.version,
+            why_it_matters: None,
             checks: "Checks every backup Cloud Storage bucket listed on this test's Settings page for retentionPolicy.isLocked == true, retentionPeriod meeting the workspace minimum retention setting, and an active effectiveTime (ISM-1708).",
             passes_when: "Backup buckets and minimum backup retention days are set on this test's Settings page, every designated bucket is present in the project, and each has an irreversible locked retention policy meeting the minimum retention in force (or backup buckets is confirmed none for Not Applicable).",
             fails_when: "Any designated backup bucket lacks a retention policy, is unlocked, has zero or below-minimum retention, or has a future effectiveTime.",
@@ -651,6 +673,7 @@ pub const CATALOG_STORAGE_BUCKET_LOCK_IMMUTABILITY: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: STORAGE_BUCKET_LOCK_IMMUTABILITY_V1.version,
+            why_it_matters: None,
             checks: "Checks every operator-designated backup Cloud Storage bucket for retentionPolicy.isLocked == true, non-zero retentionPeriod (meeting optional minimum retention when set), and an active effectiveTime (ISM-1708).",
             passes_when: "Backup buckets are configured, every designated bucket is present in the project, and each has an irreversible locked retention policy in force.",
             fails_when: "Any designated backup bucket lacks a retention policy, is unlocked, has zero or below-minimum retention, or has a future effectiveTime.",
@@ -666,6 +689,7 @@ pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = CatalogRule
     versions: &[
         RuleVersion {
             version: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.version,
+            why_it_matters: None,
             checks: "Evaluates active Cloud Functions v2 runtimes, serving App Engine version runtimes, and GKE cluster control plane and node pool versions against the shipped vendor lifecycle catalog and optional per-workspace support-date overrides on this test's Settings page, recording which source decided each runtime (ISM-1905).",
             passes_when: "Every enabled online service runtime API reads cleanly and every active function, serving App Engine version, and GKE cluster control plane and node pool uses a runtime on or before its end-of-support date as of the run date.",
             fails_when: "Any active Cloud Function, serving App Engine version, or GKE cluster control plane or node pool uses a runtime or version whose end-of-support date is earlier than the run date.",
@@ -673,6 +697,7 @@ pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = CatalogRule
         },
         RuleVersion {
             version: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1.version,
+            why_it_matters: None,
             checks: "Compares active Cloud Functions v2 runtimes, serving App Engine version runtimes, and GKE cluster master versions against the operator-configured supported and unsupported runtime catalogs (ISM-1905).",
             passes_when: "A supported runtime catalog is configured, every enabled online service runtime API reads cleanly, and every active function, serving App Engine version, and GKE cluster uses a supported runtime.",
             fails_when: "Any active Cloud Function, serving App Engine version, or GKE cluster uses a runtime or version listed in the unsupported catalog.",

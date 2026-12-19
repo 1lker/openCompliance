@@ -173,7 +173,7 @@ const NON_PERSONAL: &[&str] = &[
     "uploadedThrough", "url", "validUntil", "value", "vendorId", "vendorIds", "vendorName",
     "verdict", "verificationName", "verificationValue", "verifiedAt", "verifiedByMemberId",
     "version", "vulnerability", "vulnerabilityId", "vulnerabilityTitle", "waitingSince", "website",
-    "windowFrom", "windowUntil", "withdrawnAt", "withdrawnByMemberId", "withdrawnReason",
+    "whyItMatters", "windowFrom", "windowUntil", "withdrawnAt", "withdrawnByMemberId", "withdrawnReason",
     "withheldReason", "workspaceId", "workspaceName",
 ];
 

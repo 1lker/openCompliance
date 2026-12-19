@@ -720,6 +720,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Replace fullaccess Spaces keys with Limited access keys scoped to specific buckets and minimum read or readwrite permissions; keep fullaccess keys only where strictly required for S3 bucket-logging or bucket-policy administration.",
         versions: &[RuleVersion {
             version: SPACES_KEYS_LEAST_PRIVILEGE.version,
+            why_it_matters: None,
             checks: "Lists every Spaces access key via GET /v2/spaces/keys and checks grants[].permission for blanket fullaccess outside approvedFullAccessKeyNames.",
             passes_when: "Every Spaces access key has no grant with permission fullaccess (except keys listed in approvedFullAccessKeyNames), or zero keys exist.",
             fails_when: "At least one Spaces access key outside approvedFullAccessKeyNames holds a fullaccess grant.",
@@ -732,6 +733,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Create a replacement Spaces access key, update dependent services, and delete or regenerate expired keys under Spaces Object Storage -> Access Keys.",
         versions: &[RuleVersion {
             version: SPACES_KEYS_ROTATED.version,
+            why_it_matters: None,
             checks: "Lists every Spaces access key via GET /v2/spaces/keys and compares created_at against maxSpacesKeyAgeDays.",
             passes_when: "Every Spaces access key was created within maxSpacesKeyAgeDays of the run, or zero keys exist.",
             fails_when: "At least one Spaces access key is older than maxSpacesKeyAgeDays.",
@@ -744,6 +746,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Remove deprecated or weak SSH keys from Settings -> Security -> SSH Keys, replace them with Ed25519 (or compliant RSA/ECDSA/FIDO) keys, and rotate authorized_keys on existing Droplets separately.",
         versions: &[RuleVersion {
             version: SSH_KEYS_STRONG_ALGORITHMS.version,
+            why_it_matters: None,
             checks: "Lists team SSH keys via GET /v2/account/keys and parses OpenSSH key algorithms and RSA modulus bit lengths from public_key.",
             passes_when: "Every SSH key uses Ed25519, FIDO security key, ECDSA (P-256/384/521), or RSA with modulus >= minRsaKeyBits, or zero SSH keys are registered.",
             fails_when: "At least one SSH key uses ssh-dss, an unapproved algorithm, or ssh-rsa with modulus length below minRsaKeyBits.",
@@ -756,6 +759,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Delete unapproved or departed-staff SSH keys from Settings -> Security -> SSH Keys, and purge them from authorized_keys on existing Droplets.",
         versions: &[RuleVersion {
             version: SSH_KEYS_APPROVED_INVENTORY.version,
+            why_it_matters: None,
             checks: "Lists team SSH keys via GET /v2/account/keys and compares every key fingerprint against approvedSshKeyFingerprints.",
             passes_when: "Every registered team SSH key fingerprint appears in approvedSshKeyFingerprints.",
             fails_when: "At least one registered team SSH key fingerprint is not in approvedSshKeyFingerprints.",
@@ -769,6 +773,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[
             RuleVersion {
                 version: LOG_EXPORT_CONFIGURED.version,
+                why_it_matters: None,
                 checks: "Inspects optional Insights log-export destinations/policies (gracefully skipping HTTP 403/404 when insights:read is omitted), Monitoring OpenSearch log sinks (verifying retention_days against minLogRetentionDays), and App Platform component log_destinations.",
                 passes_when: "At least one active external log forwarding path is enabled for in-scope regions/workloads, with minLogRetentionDays verified via API on Monitoring OpenSearch sinks (external SIEM retention on Insights and App Platform destinations is not exposed by the API).",
                 fails_when: "Log forwarding is provisioned yet Insights policies/destinations for inScopeRegions are disabled or unhealthy, or a Monitoring OpenSearch sink sets retention_days below minLogRetentionDays.",
@@ -776,6 +781,7 @@ pub const CATALOG: &[CatalogRule] = &[
             },
             RuleVersion {
                 version: "digitalocean-log-export-configured@1",
+                why_it_matters: None,
                 checks: "Inspects Insights log-export destinations/policies, Monitoring OpenSearch log sinks, and App Platform component log_destinations.",
                 passes_when: "At least one active external log forwarding path is enabled for in-scope regions/workloads and meets minLogRetentionDays where applicable.",
                 fails_when: "Log forwarding is provisioned yet Insights policies/destinations for inScopeRegions are disabled or a Monitoring OpenSearch sink sets retention_days below minLogRetentionDays.",
@@ -789,6 +795,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Revoke non-expiring or over-long MicroVM access tokens under MicroVMs -> Settings -> Access Tokens and issue replacement tokens with bounded expiration.",
         versions: &[RuleVersion {
             version: MICROVM_TOKENS_EXPIRE.version,
+            why_it_matters: None,
             checks: "Lists MicroVMs via GET /v2/microvms and live token metadata via GET /v2/microvms/{id}/access_tokens (never returns token values).",
             passes_when: "Every live MicroVM access token sets expires_at with (expires_at - created_at) <= maxMicrovmTokenLifetimeDays, or zero MicroVMs/tokens exist.",
             fails_when: "At least one MicroVM access token omits expires_at or has a lifetime exceeding maxMicrovmTokenLifetimeDays.",
@@ -801,6 +808,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Restrict inbound SSH (22) and RDP (3389) rules on Cloud Firewalls to corporate/VPN CIDRs, bastion Droplets, or tags, and remove 0.0.0.0/0 and ::/0.",
         versions: &[RuleVersion {
             version: FIREWALL_NO_OPEN_ADMIN_PORTS.version,
+            why_it_matters: None,
             checks: "Reads GET /v2/firewalls (only firewall:read needed) and checks inbound TCP allow rules covering port 22, port 3389, or all ports ('0') from 0.0.0.0/0 or ::/0.",
             passes_when: "No in-scope Cloud Firewall permits inbound TCP 22, 3389, or all ports from 0.0.0.0/0 or ::/0.",
             fails_when: "At least one in-scope Cloud Firewall allows inbound TCP 22, 3389, or all ports from 0.0.0.0/0 or ::/0.",
@@ -813,6 +821,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Restrict inbound rules on database and internal service ports to specific VPC peers, Droplets, tags, or narrow CIDRs instead of 0.0.0.0/0 or ::/0.",
         versions: &[RuleVersion {
             version: FIREWALL_NO_OPEN_SENSITIVE_PORTS.version,
+            why_it_matters: None,
             checks: "Reads GET /v2/firewalls and checks inbound allow rules exposing any port in sensitivePorts or all ports ('0') to 0.0.0.0/0 or ::/0.",
             passes_when: "No in-scope Cloud Firewall permits inbound traffic on any configured sensitive port or all ports from 0.0.0.0/0 or ::/0.",
             fails_when: "At least one in-scope Cloud Firewall permits inbound traffic on a configured sensitive port or all ports from 0.0.0.0/0 or ::/0.",
@@ -825,6 +834,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Assign every active public-facing Droplet to an appropriate Cloud Firewall directly or via a resource tag.",
         versions: &[RuleVersion {
             version: DROPLETS_HAVE_FIREWALL.version,
+            why_it_matters: None,
             checks: "Lists standard Droplets (GET /v2/droplets), GPU Droplets (GET /v2/droplets?type=gpus), and Cloud Firewalls (GET /v2/firewalls) to confirm every active public Droplet matches a succeeded firewall.",
             passes_when: "Every non-exempt active Droplet with a public IPv4 or IPv6 interface is matched by at least one Cloud Firewall with status succeeded.",
             fails_when: "At least one non-exempt active public-facing Droplet has no succeeded Cloud Firewall applied.",
@@ -837,6 +847,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Create dedicated non-default VPC networks per environment and migrate production workloads out of each region's default VPC.",
         versions: &[RuleVersion {
             version: VPC_CUSTOM_ISOLATION.version,
+            why_it_matters: None,
             checks: "Lists VPC networks via GET /v2/vpcs and members via GET /v2/vpcs/{vpc_id}/members to verify in-scope workloads do not reside in default: true VPCs.",
             passes_when: "Every in-scope VPC member resides in a custom VPC (default: false) and no in-scope workload sits in a default VPC.",
             fails_when: "At least one in-scope workload resides in a region's default VPC (default: true).",
@@ -849,6 +860,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Configure an HTTPS/HTTP2/HTTP3 forwarding rule with a valid TLS certificate (or TLS passthrough) and enable Redirect HTTP to HTTPS on every external Load Balancer.",
         versions: &[RuleVersion {
             version: LB_HTTPS_AND_REDIRECT.version,
+            why_it_matters: None,
             checks: "Lists Load Balancers via GET /v2/load_balancers and verifies external REGIONAL/GLOBAL Load Balancers serve TLS and enable redirect_http_to_https when HTTP is exposed.",
             passes_when: "Every non-exempt external REGIONAL/GLOBAL Load Balancer serves HTTPS/HTTP2/HTTP3 (with certificate_id or tls_passthrough) and sets redirect_http_to_https: true whenever an HTTP rule exists.",
             fails_when: "An in-scope external Load Balancer listens on HTTP with redirect_http_to_https false, or lacks any HTTPS/TLS listener.",
@@ -861,6 +873,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Set tls_cipher_policy to STRONG on TLS-terminating Load Balancers where legacy client compatibility is not required.",
         versions: &[RuleVersion {
             version: LB_STRONG_TLS_CIPHER_POLICY.version,
+            why_it_matters: None,
             checks: "Lists Load Balancers via GET /v2/load_balancers and checks tls_cipher_policy on every TLS-terminating Load Balancer.",
             passes_when: "Every non-exempt TLS-terminating Load Balancer sets tls_cipher_policy to STRONG.",
             fails_when: "At least one non-exempt TLS-terminating Load Balancer sets tls_cipher_policy to DEFAULT.",
@@ -873,6 +886,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Configure Trusted Sources on every Managed Database cluster allowing only specific Droplets, DOKS clusters, App Platform apps, tags, or narrow CIDRs, and remove 0.0.0.0/0.",
         versions: &[RuleVersion {
             version: DATABASE_TRUSTED_SOURCES_RESTRICTED.version,
+            why_it_matters: None,
             checks: "Lists Managed Databases (GET /v2/databases) and firewall rules (GET /v2/databases/{uuid}/firewall) to verify non-empty Trusted Sources without 0.0.0.0/0.",
             passes_when: "Every Managed Database cluster has at least one Trusted Source rule and no ip_addr rule allowing 0.0.0.0/0.",
             fails_when: "At least one Managed Database cluster has an empty Trusted Sources list or an ip_addr rule allowing 0.0.0.0/0.",
@@ -885,6 +899,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Enable redis_ssl / valkey_ssl in Managed Caching or Valkey configuration to disable plaintext port 25060, and require TLS on every Managed Database cluster.",
         versions: &[RuleVersion {
             version: DATABASE_TLS_ENFORCED.version,
+            why_it_matters: None,
             checks: "Checks connection.ssl (and private_connection.ssl) on GET /v2/databases plus config.redis_ssl / config.valkey_ssl on GET /v2/databases/{uuid}/config.",
             passes_when: "Every Managed Database cluster enforces TLS (connection.ssl: true and private_connection.ssl not false, plus redis_ssl/valkey_ssl: true for Caching/Valkey).",
             fails_when: "Any Managed Database cluster reports connection.ssl: false, private_connection.ssl: false, or redis_ssl/valkey_ssl: false.",
@@ -898,6 +913,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[
             RuleVersion {
                 version: DATABASE_SUPPORTED_VERSION.version,
+                why_it_matters: None,
                 checks: "Compares each cluster's version_end_of_life (falling back to /v2/databases/options when version_end_of_life is absent) against the run time plus optional eolWarningDays, treats End of Availability (EOA) options-list absence as informational when EOL is in the future, and verifies maintenance_window.",
                 passes_when: "Every Managed Database cluster is not past (or within eolWarningDays of) version_end_of_life (even if past EOA for new clusters) and defines a weekly maintenance_window.",
                 fails_when: "At least one Managed Database cluster runs an engine version past version_end_of_life (or within eolWarningDays), is absent from /v2/databases/options when no EOL timestamp exists, or lacks a maintenance window.",
@@ -905,6 +921,7 @@ pub const CATALOG: &[CatalogRule] = &[
             },
             RuleVersion {
                 version: "digitalocean-database-supported-version@1",
+                why_it_matters: None,
                 checks: "Compares each cluster's version_end_of_life (and /v2/databases/options availability) against the run time plus optional eolWarningDays, and verifies maintenance_window.",
                 passes_when: "Every Managed Database cluster is not past (or within eolWarningDays of) version_end_of_life and defines a weekly maintenance_window.",
                 fails_when: "At least one Managed Database cluster runs an engine version past version_end_of_life (or within eolWarningDays) or lacks a maintenance window.",
@@ -919,6 +936,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[
             RuleVersion {
                 version: DATABASE_BACKUPS_PRESENT.version,
+                why_it_matters: None,
                 checks: "Checks GET /v2/databases/{uuid}/backups against maxBackupAgeHours for PostgreSQL, MySQL, MongoDB, and OpenSearch, and checks /config persistence for Valkey and Caching (Redis) without calling /backups on Valkey, Caching, or Kafka.",
                 passes_when: "At least one off-cluster backup-capable cluster (PostgreSQL, MySQL, MongoDB, or OpenSearch) was evaluated with an off-cluster backup within maxBackupAgeHours, every other backup-capable cluster meets maxBackupAgeHours, and every Valkey/Caching cluster has in-cluster RDB crash-recovery persistence enabled (persistence: rdb).",
                 fails_when: "A backup-capable Managed Database cluster has no backups or its newest backup is older than maxBackupAgeHours, or a Valkey/Caching cluster sets persistence off.",
@@ -926,6 +944,7 @@ pub const CATALOG: &[CatalogRule] = &[
             },
             RuleVersion {
                 version: "digitalocean-database-backups-present@1",
+                why_it_matters: None,
                 checks: "Checks GET /v2/databases/{uuid}/backups (and /config persistence for Valkey/Redis) against maxBackupAgeHours.",
                 passes_when: "Every backup-capable Managed Database cluster has a backup created within maxBackupAgeHours.",
                 fails_when: "A backup-capable Managed Database cluster has no backups or its newest backup is older than maxBackupAgeHours (or persistent Valkey/Caching sets persistence off).",
@@ -940,6 +959,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[
             RuleVersion {
                 version: DATABASE_HIGH_AVAILABILITY.version,
+                why_it_matters: None,
                 checks: "Inspects num_nodes, standby_connection, and engine edition on production-scoped Managed Database clusters using engine-specific HA minimums (2+ nodes with standby_connection for pg/advanced_pg/mysql/valkey/redis; 3+ nodes without standby_connection for advanced_mysql/mongodb/kafka/opensearch).",
                 passes_when: "Every in-scope production Managed Database cluster meets its engine's HA minimum (num_nodes >= 2 with standby_connection for pg/advanced_pg/mysql/valkey/redis; num_nodes >= 3 for advanced_mysql/mongodb/kafka/opensearch).",
                 fails_when: "An in-scope production cluster on an HA-capable Advanced Edition (advanced_pg with < 2 nodes or missing standby_connection; advanced_mysql with < 3 nodes) does not meet its HA minimum.",
@@ -947,6 +967,7 @@ pub const CATALOG: &[CatalogRule] = &[
             },
             RuleVersion {
                 version: "digitalocean-database-high-availability@1",
+                why_it_matters: None,
                 checks: "Inspects num_nodes, standby_connection, and engine edition on production-scoped Managed Database clusters.",
                 passes_when: "Every in-scope production Managed Database cluster has num_nodes >= 2 and standby_connection present.",
                 fails_when: "An in-scope production cluster on an HA-capable edition (e.g., advanced_pg or advanced_mysql) has num_nodes < 2.",
@@ -961,6 +982,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[
             RuleVersion {
                 version: DATABASE_LOGSINK_AND_AUDIT_LOGGING.version,
+                why_it_matters: None,
                 checks: "Checks GET /v2/databases/{uuid}/config for pgaudit / enable_security_audit and GET /v2/databases/{uuid}/logsink for at least one configured Logsink (free GA on all Managed Databases) with TLS enabled on every rsyslog sink.",
                 passes_when: "Every PostgreSQL cluster enables pgaudit, every OpenSearch cluster enables enable_security_audit, and every cluster has at least one Logsink with TLS enabled on every rsyslog sink.",
                 fails_when: "A PostgreSQL cluster disables pgaudit, an OpenSearch cluster disables enable_security_audit, a cluster has zero Logsinks configured, or an rsyslog Logsink disables TLS.",
@@ -968,6 +990,7 @@ pub const CATALOG: &[CatalogRule] = &[
             },
             RuleVersion {
                 version: "digitalocean-database-logsink-and-audit-logging@1",
+                why_it_matters: None,
                 checks: "Checks GET /v2/databases/{uuid}/config for pgaudit / enable_security_audit and GET /v2/databases/{uuid}/logsink for TLS-enabled log forwarding.",
                 passes_when: "Every PostgreSQL cluster enables pgaudit, every OpenSearch cluster enables enable_security_audit, and every cluster has at least one Logsink with TLS enabled on every rsyslog sink.",
                 fails_when: "A PostgreSQL cluster disables pgaudit, an OpenSearch cluster disables enable_security_audit, or an rsyslog Logsink disables TLS.",
@@ -982,6 +1005,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[
             RuleVersion {
                 version: DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE.version,
+                why_it_matters: None,
                 checks: "Compares each DOKS cluster's Kubernetes major.minor release from GET /v2/kubernetes/clusters against active supported minor releases in GET /v2/kubernetes/options, plus auto_upgrade and maintenance_policy.",
                 passes_when: "Every DOKS cluster runs a supported Kubernetes major.minor release, has auto_upgrade: true, and defines a maintenance_policy.",
                 fails_when: "Any DOKS cluster runs an unsupported/EOL Kubernetes minor release, has auto_upgrade: false, or lacks a maintenance_policy.",
@@ -989,6 +1013,7 @@ pub const CATALOG: &[CatalogRule] = &[
             },
             RuleVersion {
                 version: "digitalocean-doks-supported-version-and-auto-upgrade@1",
+                why_it_matters: None,
                 checks: "Compares DOKS clusters from GET /v2/kubernetes/clusters against supported slugs in GET /v2/kubernetes/options, auto_upgrade, and maintenance_policy.",
                 passes_when: "Every DOKS cluster runs a supported Kubernetes version slug, has auto_upgrade: true, and defines a maintenance_policy.",
                 fails_when: "Any DOKS cluster runs an unsupported version slug, has auto_upgrade: false, or lacks a maintenance_policy.",
@@ -1002,6 +1027,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Enable Surge Upgrades (free) and High Availability Control Plane ($40/month per cluster) on production DOKS clusters.",
         versions: &[RuleVersion {
             version: DOKS_HA_AND_SURGE_UPGRADE.version,
+            why_it_matters: None,
             checks: "Inspects surge_upgrade ($0) and ha ($40/month paid add-on) on production-scoped DOKS clusters.",
             passes_when: "Every in-scope production DOKS cluster has both ha: true and surge_upgrade: true.",
             fails_when: "An in-scope production DOKS cluster has surge_upgrade: false.",
@@ -1015,6 +1041,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[
             RuleVersion {
                 version: DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL.version,
+                why_it_matters: None,
                 checks: "Checks vpc_uuid (free), control_plane_firewall (free GA), and isolated_workers (requires paid VPC NAT Gateway) on DOKS clusters.",
                 passes_when: "Every DOKS cluster has a non-empty vpc_uuid, control_plane_firewall enabled without 0.0.0.0/0, and isolated_workers: true when requireIsolatedWorkers is true.",
                 fails_when: "Any DOKS cluster lacks a vpc_uuid, disables or omits control_plane_firewall, or enables control_plane_firewall with 0.0.0.0/0 in allowed_addresses.",
@@ -1022,6 +1049,7 @@ pub const CATALOG: &[CatalogRule] = &[
             },
             RuleVersion {
                 version: "digitalocean-doks-network-isolation-and-control-plane-firewall@1",
+                why_it_matters: None,
                 checks: "Checks vpc_uuid (free), control_plane_firewall (invite-only early availability), and isolated_workers (requires paid VPC NAT Gateway) on DOKS clusters.",
                 passes_when: "Every DOKS cluster has a non-empty vpc_uuid, control_plane_firewall enabled without 0.0.0.0/0, and isolated_workers: true when requireIsolatedWorkers is true.",
                 fails_when: "Any DOKS cluster lacks a vpc_uuid or enables control_plane_firewall with 0.0.0.0/0 in allowed_addresses.",
@@ -1036,6 +1064,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[
             RuleVersion {
                 version: DOKS_SSO_ENFORCED.version,
+                why_it_matters: None,
                 checks: "Checks sso.enabled, sso.required, sso.issuer_url, and sso.client_id on every DOKS cluster from GET /v2/kubernetes/clusters (DOKS OIDC SSO is free GA).",
                 passes_when: "Every DOKS cluster has sso.enabled: true, sso.required: true, and non-empty issuer_url and client_id.",
                 fails_when: "Any DOKS cluster omits OIDC SSO, has sso.enabled: false, or enables SSO without sso.required: true and valid issuer_url/client_id.",
@@ -1043,6 +1072,7 @@ pub const CATALOG: &[CatalogRule] = &[
             },
             RuleVersion {
                 version: "digitalocean-doks-sso-enforced@1",
+                why_it_matters: None,
                 checks: "Checks sso.enabled, sso.required, sso.issuer_url, and sso.client_id on every DOKS cluster from GET /v2/kubernetes/clusters.",
                 passes_when: "Every DOKS cluster has sso.enabled: true, sso.required: true, and non-empty issuer_url and client_id.",
                 fails_when: "Any DOKS cluster has sso.enabled: true with sso.required: false (static non-SSO tokens still allowed).",
@@ -1056,6 +1086,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Renew and upload replacement custom TLS certificates before not_after, or migrate domains to auto-renewing Let's Encrypt certificates and resolve errored certificates.",
         versions: &[RuleVersion {
             version: CERTIFICATES_VALID_AND_NOT_EXPIRING.version,
+            why_it_matters: None,
             checks: "Lists TLS certificates via GET /v2/certificates and checks state and not_after against minCertificateValidityDays.",
             passes_when: "Every non-exempt certificate has state verified and not_after later than the run time plus minCertificateValidityDays.",
             fails_when: "Any non-exempt certificate has state error, is expired, or expires within minCertificateValidityDays.",
@@ -1068,6 +1099,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Attach a verified Let's Encrypt or valid custom TLS certificate to every Spaces CDN endpoint with a custom domain and update renewed certificates promptly.",
         versions: &[RuleVersion {
             version: CDN_CUSTOM_DOMAIN_TLS.version,
+            why_it_matters: None,
             checks: "Lists Spaces CDN endpoints (GET /v2/cdn/endpoints) and cross-references certificate_id against GET /v2/certificates.",
             passes_when: "Every CDN endpoint with custom_domain set references a verified certificate expiring beyond minCertificateValidityDays.",
             fails_when: "Any CDN endpoint with custom_domain set lacks certificate_id or references a missing, errored, expired, or soon-expiring certificate.",
@@ -1080,6 +1112,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Ensure App Platform domain certificates remain ACTIVE, set minimum_tls_version to 1.2 or 1.3, and enable enhanced_threat_control_enabled on public apps.",
         versions: &[RuleVersion {
             version: APP_PLATFORM_TLS_AND_THREAT_CONTROL.version,
+            why_it_matters: None,
             checks: "Lists App Platform apps via GET /v2/apps and inspects domains[] (phase, certificate_expires_at, minimum_tls_version) and enhanced_threat_control_enabled.",
             passes_when: "Every App Platform domain is ACTIVE with certificate validity beyond minCertificateValidityDays and minimum_tls_version in 1.2/1.3, plus enhanced_threat_control_enabled when required.",
             fails_when: "Any domain is in phase ERROR, uses TLS below 1.2, has an expired/soon-expiring certificate, or disables enhanced_threat_control_enabled when required.",
@@ -1093,6 +1126,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[
             RuleVersion {
                 version: DROPLET_BACKUPS_ENABLED.version,
+                why_it_matters: None,
                 checks: "Lists standard and GPU Droplets, Droplet backup policies, and Droplet backups filtered to type == 'backup' (excluding manual snapshots) against maxDropletBackupAgeDays.",
                 passes_when: "Every in-scope active Droplet has automated backups enabled and a type == 'backup' entry within maxDropletBackupAgeDays (excluding newly created Droplets within that window).",
                 fails_when: "At least one in-scope active Droplet has automated backups disabled or no type == 'backup' entry within maxDropletBackupAgeDays.",
@@ -1100,6 +1134,7 @@ pub const CATALOG: &[CatalogRule] = &[
             },
             RuleVersion {
                 version: "digitalocean-droplet-backups-enabled@1",
+                why_it_matters: None,
                 checks: "Lists standard and GPU Droplets, Droplet backup policies, and recent Droplet backups against maxDropletBackupAgeDays.",
                 passes_when: "Every in-scope active Droplet has automated backups enabled and a backup within maxDropletBackupAgeDays (excluding newly created Droplets within that window).",
                 fails_when: "At least one in-scope active Droplet has automated backups disabled or no backup within maxDropletBackupAgeDays.",
@@ -1113,6 +1148,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Schedule periodic Block Storage Volume snapshots, as DigitalOcean automated Droplet backups do not include attached Volumes.",
         versions: &[RuleVersion {
             version: VOLUME_SNAPSHOTS_RECENT.version,
+            why_it_matters: None,
             checks: "Lists Volumes via GET /v2/volumes and volume snapshots via GET /v2/snapshots?resource_type=volume against maxVolumeSnapshotAgeDays.",
             passes_when: "Every non-exempt Block Storage Volume has at least one snapshot created within maxVolumeSnapshotAgeDays.",
             fails_when: "At least one non-exempt Block Storage Volume has no snapshots or its newest snapshot is older than maxVolumeSnapshotAgeDays.",
@@ -1126,6 +1162,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[
             RuleVersion {
                 version: MONITORING_ALERT_POLICIES_ACTIVE.version,
+                why_it_matters: None,
                 checks: "Reads GET /v2/monitoring/alerts (and optional GET /v2/insights/alert-rules), active Droplets, and Managed Databases, matching classic alert types (v1/insights/droplet/* for Droplets; v1/dbaas/* for Databases) and Insights metric prefixes (do.droplets.* for Droplets; do.databases.* for Databases) while requiring the Droplet monitoring feature (do-agent) for Droplet coverage.",
                 passes_when: "Every non-exempt active Droplet (with the monitoring feature / do-agent enabled) and Managed Database is covered by at least one enabled resource-appropriate Monitoring or Insights alert policy with a notification target.",
                 fails_when: "Zero enabled alert policies exist while active Droplets/Databases exist, an active Droplet lacks the monitoring feature (do-agent), or an in-scope Droplet/Database lacks enabled resource-appropriate alert coverage.",
@@ -1133,6 +1170,7 @@ pub const CATALOG: &[CatalogRule] = &[
             },
             RuleVersion {
                 version: "digitalocean-monitoring-alert-policies-active@1",
+                why_it_matters: None,
                 checks: "Reads GET /v2/monitoring/alerts (and optional GET /v2/insights/alert-rules), active Droplets, and Managed Databases to confirm alert coverage with active notification targets.",
                 passes_when: "Every non-exempt active Droplet (with monitoring enabled or Insights rule) and Managed Database is covered by at least one enabled alert policy with a notification target.",
                 fails_when: "Zero enabled alert policies exist while active Droplets/Databases exist, or an in-scope Droplet/Database lacks enabled alert coverage.",
@@ -1146,6 +1184,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Change sensitive App Platform environment variables from type GENERAL to encrypted type SECRET and rotate any secret previously stored or logged in plaintext.",
         versions: &[RuleVersion {
             version: APP_PLATFORM_SECRETS_ENCRYPTED.version,
+            why_it_matters: None,
             checks: "Inspects envs[].key and envs[].type metadata on App Platform apps via GET /v2/apps against secretKeyPatterns without ever reading or recording env var values.",
             passes_when: "Every environment variable matching secretKeyPatterns (outside exemptEnvKeys) has type SECRET.",
             fails_when: "At least one environment variable matching secretKeyPatterns has type GENERAL (or omitted).",
@@ -1158,6 +1197,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Rotate stale credentials in both the target system and DigitalOcean Secrets Manager (updating a secret in Secrets Manager does not auto-rotate the target credential).",
         versions: &[RuleVersion {
             version: SECRETS_MANAGER_ROTATION_HYGIENE.version,
+            why_it_matters: None,
             checks: "Lists Secrets Manager metadata via GET /v2/security/secrets (security:read only — never calls GET /v2/security/secrets/{secret} or secret:read) and checks updated_at against maxSecretAgeDays.",
             passes_when: "At least one active secret exists, unavailable_regions is empty, and every non-exempt active secret was updated within maxSecretAgeDays.",
             fails_when: "At least one non-exempt active secret has updated_at older than maxSecretAgeDays.",
@@ -1170,6 +1210,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Enable DigitalOcean CSPM (Free plan is $0 across all regions) and run manual CSPM scans on a recurring operational schedule.",
         versions: &[RuleVersion {
             version: CSPM_RECENT_SCAN_COMPLETED.version,
+            why_it_matters: None,
             checks: "Reads GET /v2/security/scans/latest, /v2/security/scans, and /v2/security/settings to verify a recent completed CSPM scan and optional Basic tier_coverage.",
             passes_when: "Latest scan (or prior completed scan during an in-progress run) has status COMPLETED within maxScanAgeDays, and Basic tier_coverage is present when requireBasicWorkloadCoverage is true.",
             fails_when: "CSPM status is CSPM_NOT_ENABLED, SCAN_NOT_RUN, FAILED, or the latest COMPLETED scan is older than maxScanAgeDays.",
@@ -1183,6 +1224,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[
             RuleVersion {
                 version: CSPM_NO_CRITICAL_HIGH_FINDINGS.version,
+                why_it_matters: None,
                 checks: "Reads active CRITICAL and HIGH findings from GET /v2/security/scans/latest (paginating by page increment when links are omitted) and affected resource URNs via rule_uuid plus /v2/security/settings tier_coverage.",
                 passes_when: "The latest completed CSPM scan is within maxScanAgeDays and reports zero active CRITICAL or HIGH findings older than maxFindingAgeDays.",
                 fails_when: "The latest completed CSPM scan reports one or more active CRITICAL or HIGH findings older than maxFindingAgeDays (or any when maxFindingAgeDays is 0).",
@@ -1190,6 +1232,7 @@ pub const CATALOG: &[CatalogRule] = &[
             },
             RuleVersion {
                 version: "digitalocean-cspm-no-critical-high-findings@1",
+                why_it_matters: None,
                 checks: "Reads CRITICAL and HIGH findings and affected resource URNs from the latest completed CSPM scan plus /v2/security/settings tier_coverage.",
                 passes_when: "The latest completed CSPM scan is within maxScanAgeDays and reports zero unsuppressed CRITICAL or HIGH findings older than maxFindingAgeDays.",
                 fails_when: "The latest completed CSPM scan reports one or more unsuppressed CRITICAL or HIGH findings older than maxFindingAgeDays (or any when maxFindingAgeDays is 0).",

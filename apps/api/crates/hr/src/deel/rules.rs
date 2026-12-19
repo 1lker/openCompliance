@@ -54,6 +54,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Record a valid status, start date, and work email in Deel for each listed person. When evidence is insufficient, use an Organization API token with the Read-only preset (people:read and worker:read), keep Hide personally identifiable information turned off so work emails remain visible, verify the organization has at least one visible person, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
+        why_it_matters: None,
         checks: "Checks that every person in Deel has a recognized status, and every active person has a start date and work email. Lists every person across active, onboarding, offboarding, and inactive statuses from GET /rest/people using offset pagination, confirms no required fields were redacted or truncated, and publishes the people roster for downstream offboarding and account-linking tests.",
         passes_when: "The people listing was read in full with at least one person, every person has a recognized status, and every active person has a start date and work email recorded.",
         fails_when: "The people listing was read in full and at least one person has a missing or unrecognized status, or an active person is missing a start date or work email.",

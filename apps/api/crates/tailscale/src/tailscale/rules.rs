@@ -51,6 +51,7 @@ pub const KEY_EXPIRY_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "For every device the check lists: open Machines in the Tailscale admin console, open the device's menu and choose Enable key expiry, or tag the device if it is a server. When evidence is insufficient, give the OAuth client the devices:core:read scope and run the check again.",
     versions: &[RuleVersion {
         version: KEY_EXPIRY_RULE_VERSION,
+        why_it_matters: None,
         checks: "Requests a short-lived access token for the OAuth client, reads every device from GET /api/v2/tailnet/{tailnet}/devices, and the keyExpiryDisabled, authorized, isExternal and tags values Tailscale reports for each. Never reads keys, the policy file, or any other endpoint.",
         passes_when: "At least one device is in scope, the device listing completed, and every device in scope has key expiry on.",
         fails_when: "Any device in scope has key expiry turned off.",

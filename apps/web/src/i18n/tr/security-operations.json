@@ -338,6 +338,7 @@
     "recordSections": "Kayıt bölümleri",
     "testSections": "Test kaydının bölümleri",
     "sectionCount": "{{label}} · {{number}}",
+    "whyItMatters": "Neden önemli?",
     "passesWhen": "Başarı koşulu",
     "failsWhen": "Başarısızlık koşulu",
     "insufficientWhen": "Kanıtın yetersiz sayıldığı durum",

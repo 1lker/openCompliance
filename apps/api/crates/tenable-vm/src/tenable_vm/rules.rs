@@ -88,6 +88,7 @@ pub const SCANNED_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Ensure every in-scope asset is onboarded to Tenable VM (via network scan, Nessus Agent, or cloud/container connector) and completes a vulnerability scan within your scan freshness window. When evidence is insufficient, grant the API user Basic [16] with Can View on All Assets (or Administrator [64] for FedRAMP GovCloud asset exports) and Can View [16] on Scans, set the Scan freshness window on this test's Settings page, and run the check again.",
     versions: &[RuleVersion {
         version: SCANNED_RULE_VERSION,
+        why_it_matters: None,
         checks: "Checks that every in-scope asset is present in Tenable VM and was scanned within the operator's freshness window. Exports asset inventory via POST /assets/v2/export and reads supplemental scan definitions via GET /scans.",
         passes_when: "Asset export completed cleanly with at least one asset in scope, scan_window_days is set, and every in-scope asset was scanned within scan_window_days.",
         fails_when: "Complete asset export proves at least one in-scope asset is missing from Tenable VM, has never been scanned (no scan timestamp), or was last scanned more than scan_window_days ago.",
@@ -101,6 +102,7 @@ pub const SLA_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Remediate every overdue critical or high Tenable VM finding (or record an approved risk acceptance or false-positive disposition in Open Compliance's vulnerabilities register), and ensure every in-scope asset completes a scan within your scan freshness window. When evidence is insufficient, grant Basic [16] with Can View on All Assets (Administrator [64] on FedRAMP GovCloud for asset exports), set the Scan freshness window and critical/high remediation deadlines on this test's Settings page, and run the check again.",
     versions: &[RuleVersion {
         version: SLA_RULE_VERSION,
+        why_it_matters: None,
         checks: "Checks that every in-scope asset has a recent Tenable VM scan and no open or reopened critical or high vulnerability without an active Open Compliance disposition stays open longer than critical_days or high_days. Exports assets via POST /assets/v2/export and vulnerabilities via POST /vulns/export.",
         passes_when: "Both asset and vulnerability exports completed cleanly, every in-scope asset was scanned within scan_window_days, and zero open critical or high findings without an active Open Compliance disposition exceed critical_days or high_days.",
         fails_when: "At least one open or reopened critical or high finding on an in-scope asset (without an active Open Compliance accepted or false-positive disposition) has been open longer than critical_days or high_days, even when asset export coverage is partial or another asset has a stale scan.",

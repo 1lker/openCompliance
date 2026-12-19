@@ -55,6 +55,7 @@ pub const FILEVAULT_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Enable FileVault disk encryption with recovery key escrow through a Kandji (Iru) FileVault Library Item on every managed Mac and reconcile any device missing from the managed roster or reporting a missing serial number. When evidence is insufficient, grant the API token read-only Device information and FileVault Prism permissions (never FileVault recovery key access), set the Check-in age window in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: FILEVAULT_RULE_VERSION,
+        why_it_matters: None,
         checks: "Reads managed device inventory from GET /api/v1/prism/device_information and FileVault encryption and escrow status from GET /api/v1/prism/filevault. Never calls recovery-key, bypass-code, or recovery-password endpoints.",
         passes_when: "At least one managed Mac is in scope, both Prism listings completed without pagination or permission gaps, every in-scope Mac has a non-empty serial number and a check-in within the operator's window, every in-scope Mac reports FileVault status = true without key_escrowed = false, and no FileVault device is missing from the managed device roster.",
         fails_when: "Any in-scope managed Mac with a recent check-in reports FileVault status = false, reports key_escrowed = false, or has no FileVault status report when the FileVault listing completed, or any FileVault Mac record is absent from a complete device_information roster.",

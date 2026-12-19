@@ -310,6 +310,7 @@ pub(super) const fn version(
 ) -> RuleVersion {
     RuleVersion {
         version: rule.version,
+        why_it_matters: None,
         checks,
         passes_when,
         fails_when,

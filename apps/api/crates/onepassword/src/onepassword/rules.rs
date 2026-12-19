@@ -97,6 +97,7 @@ pub const CATALOG_ENROLMENT: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: RULE_VERSION,
+            why_it_matters: None,
             checks: "Matches active HR people, leavers, and unmatched 1Password accounts against 1Password users and audit metadata. Reads active and suspended users from GET /v1/accounts/{account}/users and 120-day MFA and sign-in event metadata from GET /v3/accounts/{account}/audit-events without reading or storing vault item contents or secrets, joins normalized work emails against the workspace's latest HR people roster, and checks active unmatched 1Password accounts against Approved unmatched accounts.",
             passes_when: "Both the 1Password user listing (non-empty) and 120-day audit events were read in full alongside a complete HR people roster, every active person holds an ACTIVE 1Password account, every leaver past the grace period is SUSPENDED or absent, every ACTIVE 1Password account with no HR roster match is listed in Approved unmatched accounts, no person or unmatched account is undecided, and at least one active person or leaver was judged as enrolled or satisfied.",
             fails_when: "Both 1Password endpoints and the HR roster were read in full and either an active person has no 1Password account or a SUSPENDED one, a leaver still holds an ACTIVE 1Password account after their HR end date plus Leaver grace days, or an ACTIVE 1Password account with no HR roster match is not listed in Approved unmatched accounts (once Approved unmatched accounts is set).",
@@ -104,6 +105,7 @@ pub const CATALOG_ENROLMENT: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: RULE_VERSION_V1,
+            why_it_matters: None,
             checks: "Matches active HR people and leavers against 1Password accounts and audit metadata. Reads active and suspended users from GET /v1/accounts/{account}/users and 120-day MFA and sign-in event metadata from GET /v3/accounts/{account}/audit-events without reading or storing vault item contents or secrets, then matches normalized work emails against the workspace's latest HR people roster.",
             passes_when: "Both the 1Password user listing (non-empty) and 120-day audit events were read in full alongside a complete HR people roster, every active person holds an ACTIVE 1Password account, every leaver past the grace period is SUSPENDED or absent, no person is undecided, and at least one active person or leaver was judged as enrolled or satisfied.",
             fails_when: "Both 1Password endpoints and the HR roster were read in full and either an active person has no 1Password account or a SUSPENDED one, or a leaver still holds an ACTIVE 1Password account after their HR end date plus Leaver grace days.",

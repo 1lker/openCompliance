@@ -64,6 +64,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Require an approving review from someone other than the author before merging, and ask for a new review after pushing more changes. When evidence is insufficient, give the GitHub App read access to pull requests and run the check again.",
         versions: &[RuleVersion {
             version: github::RULE.version,
+            why_it_matters: Some("A final review can catch risky changes added after an earlier approval."),
             checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged.",
             passes_when: "The latest decision of an independent reviewer approves the final pull request head before the merge.",
             fails_when: "The pull request was merged without an independent approval of its final head, or the reviewer later requested changes.",
@@ -77,6 +78,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         versions: &[
             RuleVersion {
                 version: google::ADMIN_RULE.version,
+                why_it_matters: None,
                 checks: "Every active account in the confirmed administrator roster is enrolled in 2-Step Verification and has it enforced. Enrollment and enforcement are recorded as separate parts; suspended and archived administrators are reported separately.",
                 passes_when: "Every administrator Google reports is in the confirmed roster or excluded with a reason, and every active roster account is enrolled and enforced.",
                 fails_when: "An active roster account is not enrolled in 2-Step Verification or does not have it enforced.",
@@ -84,6 +86,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             },
             RuleVersion {
                 version: google::RULE.version,
+                why_it_matters: None,
                 checks: "Every selected super admin account is active, enrolled in 2-Step Verification and has it enforced.",
                 passes_when: "Every selected account is an active super admin with 2-Step Verification enrolled and enforced.",
                 fails_when: "A selected account is suspended, is not a super admin, or does not have 2-Step Verification enrolled and enforced.",
@@ -107,6 +110,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Replace basic roles with predefined or custom roles. When evidence is insufficient, grant the connector's service account Security Reviewer on the project, or on the organization when the connector reads one, and run the tests again.",
         versions: &[RuleVersion {
             version: gcp::BASIC_ROLES.version,
+            why_it_matters: None,
             checks: "Reads the project's allow policy and, when the connector reads an organization, the allow policies of the organization and of each folder above the project. Looks for bindings of roles/owner, roles/editor and roles/viewer, which grant broad access across all services. With a list of projects the inherited policies are not read, and the result says so.",
             passes_when: "No binding in any policy read grants roles/owner, roles/editor or roles/viewer.",
             fails_when: "At least one binding grants a basic role; each principal, role and the resource that grants it is listed.",
@@ -119,6 +123,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Rotate or delete keys older than the limit, and prefer short-lived credentials over keys. When evidence is insufficient, grant the connector's service account Security Reviewer on the project and run the tests again.",
         versions: &[RuleVersion {
             version: gcp::KEYS_ROTATED.version,
+            why_it_matters: None,
             checks: "Compares the validity start of every user-managed service account key with the run time. The key-age limit is an operator parameter; its default is 90 days, the limit Google's finding and the CIS item use.",
             passes_when: "Every user-managed key became valid within the key-age limit, or the project has no such keys.",
             fails_when: "At least one user-managed key is older than the key-age limit; each key and its age are listed.",
@@ -131,6 +136,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Remove the public grants and enforce public access prevention. A bucket served publicly on purpose can be listed in the intentionally public buckets parameter. When evidence is insufficient, grant the connector's service account Security Reviewer on the project and run the tests again.",
         versions: &[RuleVersion {
             version: gcp::BUCKET_NOT_PUBLIC.version,
+            why_it_matters: None,
             checks: "Lists the buckets of the project and reads each bucket's allow policy, ACL and default object ACL for grants to allUsers or allAuthenticatedUsers.",
             passes_when: "No bucket outside the intentionally public list grants access to allUsers or allAuthenticatedUsers.",
             fails_when: "At least one bucket outside the intentionally public list grants public access; each bucket and grant is listed.",
@@ -143,6 +149,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Turn on uniform bucket-level access, or enforce the storage.uniformBucketLevelAccess organization policy. When evidence is insufficient, grant the connector's service account Security Reviewer on the project and run the tests again.",
         versions: &[RuleVersion {
             version: gcp::BUCKET_UNIFORM_ACCESS.version,
+            why_it_matters: None,
             checks: "Reads whether uniform bucket-level access is enabled on every bucket of the project.",
             passes_when: "Every bucket has uniform bucket-level access enabled.",
             fails_when: "At least one bucket uses fine-grained ACLs; each bucket is listed.",
@@ -155,6 +162,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Delete the default network and set the compute.skipDefaultNetworkCreation organization policy. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again.",
         versions: &[RuleVersion {
             version: gcp::NO_DEFAULT_NETWORK.version,
+            why_it_matters: None,
             checks: "Lists the VPC networks of the project and looks for a network named default.",
             passes_when: "The project has no VPC network named default.",
             fails_when: "The project has the default network.",
@@ -167,6 +175,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Narrow the source ranges or remove the rule, and reach instances through Identity-Aware Proxy or a bastion. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again.",
         versions: &[RuleVersion {
             version: gcp::NO_PUBLIC_SSH.version,
+            why_it_matters: None,
             checks: "Reads every enabled ingress firewall rule and looks for an allow entry covering TCP or SCTP port 22 from a public source range (by default 0.0.0.0/0). An entry with no ports covers every port of its protocol, and port ranges are expanded.",
             passes_when: "No enabled ingress rule allows TCP or SCTP port 22 from a public source range.",
             fails_when: "At least one such rule exists; each rule, network, matching port and target is listed.",
@@ -179,6 +188,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Narrow the source ranges or remove the rule. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again.",
         versions: &[RuleVersion {
             version: gcp::NO_PUBLIC_RDP.version,
+            why_it_matters: None,
             checks: "Reads every enabled ingress firewall rule and looks for an allow entry covering TCP or UDP port 3389 from a public source range (by default 0.0.0.0/0). An entry with no ports covers every port of its protocol, and port ranges are expanded.",
             passes_when: "No enabled ingress rule allows TCP or UDP port 3389 from a public source range.",
             fails_when: "At least one such rule exists; each rule, network, matching port and target is listed.",
@@ -191,6 +201,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Replace the 0.0.0.0/0 authorized network with specific addresses or ranges, or use private IP or the Cloud SQL Auth Proxy. When evidence is insufficient, grant the connector's service account Security Reviewer on the project and run the tests again.",
         versions: &[RuleVersion {
             version: gcp::SQL_NOT_OPEN.version,
+            why_it_matters: None,
             checks: "Reads the authorized networks of every Cloud SQL instance in the project and looks for 0.0.0.0/0 or ::/0, which accept connections from any address.",
             passes_when: "No instance has an authorized network of 0.0.0.0/0 or ::/0.",
             fails_when: "At least one instance authorizes 0.0.0.0/0 or ::/0; each instance is listed.",
@@ -203,6 +214,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Set the instance to allow only SSL/TLS connections (SSL mode ENCRYPTED_ONLY or stricter). When evidence is insufficient, grant the connector's service account Security Reviewer on the project and run the tests again.",
         versions: &[RuleVersion {
             version: gcp::SQL_SSL_ENFORCED.version,
+            why_it_matters: None,
             checks: "Reads the SSL mode of every Cloud SQL instance in the project, and the older requireSsl setting when the SSL mode is unspecified.",
             passes_when: "Every instance has SSL mode ENCRYPTED_ONLY or TRUSTED_CLIENT_CERTIFICATE_REQUIRED, or, with the SSL mode unspecified, requires SSL.",
             fails_when: "At least one instance allows unencrypted connections; each instance and its SSL mode are listed.",
@@ -243,6 +255,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Require two-factor authentication for the workspace (Admin, Security settings), or require SSO and enforce MFA at the identity provider. When evidence is insufficient, connect Slack with a workspace owner's or admin's token and run the tests again.",
         versions: &[RuleVersion {
             version: slack::ADMINS_TWO_FACTOR.version,
+            why_it_matters: None,
             checks: "Lists the workspace members with users.list (users:read) and reads the two-factor state of every active owner and admin (not deactivated, not a bot). On the Enterprise organization install it also reads each user's two-factor and SSO state, and the organization's admins and owners, with admin.users.list (admin.users:read).",
             passes_when: "Every active owner and admin has two-factor authentication on, or, on the Enterprise organization install, signs in through SSO where the operator confirmed that the identity provider enforces multi-factor authentication.",
             fails_when: "On the Enterprise organization install, an active owner or admin has neither two-factor authentication nor SSO sign-in. Without that install SSO sign-in cannot be read, so this test cannot fail.",
@@ -255,6 +268,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Require two-factor authentication for all members (Admin, Security settings), or require SSO with an identity provider that enforces MFA. When evidence is insufficient, connect Slack with a workspace owner's or admin's token and run the tests again.",
         versions: &[RuleVersion {
             version: slack::MEMBERS_TWO_FACTOR.version,
+            why_it_matters: None,
             checks: "Lists the workspace members with users.list (users:read) and reads the two-factor state of every active member (not deactivated, not a bot). On the Enterprise organization install it also reads each user's two-factor and SSO state with admin.users.list (admin.users:read).",
             passes_when: "Every active member has two-factor authentication on, or, on the Enterprise organization install, signs in through SSO where the operator confirmed that the identity provider enforces multi-factor authentication.",
             fails_when: "On the Enterprise organization install, an active member has neither two-factor authentication nor SSO sign-in. Without that install SSO sign-in cannot be read, so this test cannot fail.",
@@ -267,6 +281,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Remove owner and admin roles that are not needed. When evidence is insufficient, set the limit on the Slack connection and run the tests again.",
         versions: &[RuleVersion {
             version: slack::OWNER_ADMIN_COUNT.version,
+            why_it_matters: None,
             checks: "Counts the active members with the Slack owner or admin role (users.list, users:read) and, on the Enterprise organization install, the organization's admins and owners (admin.users.list, admin.users:read), and compares the count with the limit the operator set. Slack states no number, so there is no default.",
             passes_when: "The number of active owners and admins is at most the limit.",
             fails_when: "More active owners and admins than the limit.",

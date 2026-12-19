@@ -72,6 +72,7 @@ pub const CATALOG: [CatalogRule; 5] = [
         how_to_fix: "Enroll the listed users in MFA.",
         versions: &[RuleVersion {
             version: RULES[0].version,
+            why_it_matters: None,
             checks: "Active IAM users returned by ListUsers.",
             passes_when: "The read is complete and isMfaActivated is true for every active user.",
             fails_when: "The read shows that a user has MFA turned off.",
@@ -84,6 +85,7 @@ pub const CATALOG: [CatalogRule; 5] = [
         how_to_fix: "Replace old signing keys and remove them after updating their clients.",
         versions: &[RuleVersion {
             version: RULES[1].version,
+            why_it_matters: None,
             checks: "Active signing keys returned by ListApiKeys for IAM users.",
             passes_when: "The read is complete and every key is within the configured maximum age.",
             fails_when: "The read shows that a key is older than the maximum.",
@@ -96,6 +98,7 @@ pub const CATALOG: [CatalogRule; 5] = [
         how_to_fix: "Change the listed buckets to private visibility.",
         versions: &[RuleVersion {
             version: RULES[2].version,
+            why_it_matters: None,
             checks: "Buckets in the root and all active compartments of the selected region.",
             passes_when: "The read is complete and GetBucket reports NoPublicAccess for every bucket.",
             fails_when: "The read shows that a bucket allows ObjectRead or ObjectReadWithoutList.",
@@ -108,6 +111,7 @@ pub const CATALOG: [CatalogRule; 5] = [
         how_to_fix: "Oracle fixes native retention at 365 days. Archive logs separately for longer requirements and review the native retention requirement.",
         versions: &[RuleVersion {
             version: RULES[3].version,
+            why_it_matters: None,
             checks: "Tenancy Audit configuration.",
             passes_when: "The read is complete and retentionPeriodDays meets the configured minimum.",
             fails_when: "The read shows that retention is shorter than the minimum.",
@@ -120,6 +124,7 @@ pub const CATALOG: [CatalogRule; 5] = [
         how_to_fix: "Enable Cloud Guard for the tenancy.",
         versions: &[RuleVersion {
             version: RULES[4].version,
+            why_it_matters: None,
             checks: "Tenancy Cloud Guard configuration.",
             passes_when: "The read is complete and Cloud Guard reports ENABLED.",
             fails_when: "The read shows that Cloud Guard reports DISABLED.",

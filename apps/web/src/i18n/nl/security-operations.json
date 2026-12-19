@@ -338,6 +338,7 @@
     "recordSections": "Recordsecties",
     "testSections": "Testrecordsecties",
     "sectionCount": "{{label}} · {{number}}",
+    "whyItMatters": "Waarom dit belangrijk is",
     "passesWhen": "Slaagt als",
     "failsWhen": "Mislukt als",
     "insufficientWhen": "Onvoldoende bewijs als",

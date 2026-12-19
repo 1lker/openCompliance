@@ -51,6 +51,7 @@ pub const MFA_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "In the Auth0 dashboard open Security > Multi-factor Auth, enable at least one factor such as one-time password or WebAuthn, and set Require Multi-factor Auth to Always. When evidence is insufficient, authorize the machine-to-machine application for the Auth0 Management API with the read:mfa_policies and read:guardian_factors scopes and run the check again.",
     versions: &[RuleVersion {
         version: MFA_RULE_VERSION,
+        why_it_matters: None,
         checks: "Requests a short-lived Management API access token for the machine-to-machine application, then reads GET /api/v2/guardian/policies and GET /api/v2/guardian/factors. Never reads users, enrollments, signing keys, or any other endpoint.",
         passes_when: "Both reads completed, the policy is Always (all-applications), and at least one factor other than email and recovery codes is enabled.",
         fails_when: "The policy is Never or Adaptive (confidence-score), or the policy is Always and no factor other than email and recovery codes is enabled.",

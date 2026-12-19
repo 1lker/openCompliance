@@ -98,6 +98,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
         how_to_fix: "Enable two-factor authentication for each listed administrator and owner.",
         versions: &[RuleVersion {
             version: RULES[0].version,
+            why_it_matters: None,
             checks: "Reads organization membership IDs, levels and is_2fa_enabled.",
             passes_when: "Every administrator and owner has two-factor authentication enabled and an owner is present.",
             fails_when: "An administrator or owner has two-factor authentication disabled.",
@@ -110,6 +111,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
         how_to_fix: "Require two-factor authentication in organization security settings on a plan that supports enforcement.",
         versions: &[RuleVersion {
             version: RULES[1].version,
+            why_it_matters: None,
             checks: "Reads enforce_2fa.",
             passes_when: "The organization requires two-factor authentication.",
             fails_when: "The organization explicitly disables enforcement.",
@@ -122,6 +124,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
         how_to_fix: "Turn off Members can invite in organization settings.",
         versions: &[RuleVersion {
             version: RULES[2].version,
+            why_it_matters: None,
             checks: "Reads members_can_invite.",
             passes_when: "Members cannot invite other people.",
             fails_when: "Members may invite other people.",
@@ -134,6 +137,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
         how_to_fix: "Verify the authentication domain and configure SSO enforcement for it after testing the identity provider.",
         versions: &[RuleVersion {
             version: RULES[3].version,
+            why_it_matters: None,
             checks: "Reads is_verified and sso_enforcement for each domain. Self-hosted enforcement is outside this API.",
             passes_when: "At least one verified domain exists and each names a recognized SSO provider.",
             fails_when: "A verified domain has an empty enforcement setting.",
@@ -146,6 +150,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
         how_to_fix: "Enable Discard client IP data in the project privacy settings.",
         versions: &[RuleVersion {
             version: RULES[4].version,
+            why_it_matters: None,
             checks: "Reads anonymize_ips on the selected project.",
             passes_when: "Discard client IP data is enabled.",
             fails_when: "Discard client IP data is disabled.",
@@ -158,6 +163,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
         how_to_fix: "Turn off session recording in the project replay settings if recordings are unnecessary.",
         versions: &[RuleVersion {
             version: RULES[5].version,
+            why_it_matters: None,
             checks: "Reads session_recording_opt_in. This checks the project switch only, not individual consent or SDK behavior.",
             passes_when: "The project has session recording turned off.",
             fails_when: "The project has session recording turned on.",
@@ -170,6 +176,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
         how_to_fix: "Review the impact on existing data before choosing a finite event retention period for the project or organization.",
         versions: &[RuleVersion {
             version: RULES[6].version,
+            why_it_matters: None,
             checks: "Reads retention_months from events_retention after verifying project ownership. This does not establish deletion.",
             passes_when: "PostHog reports a positive event retention period in months.",
             fails_when: "PostHog explicitly reports no retention period.",
@@ -182,6 +189,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
         how_to_fix: "In project access settings, grant the required individual or role access before changing the default to No access.",
         versions: &[RuleVersion {
             version: RULES[7].version,
+            why_it_matters: None,
             checks: "Reads project_access_level from access_control_defaults. Individual and role overrides are outside this check.",
             passes_when: "The default project access level is No access.",
             fails_when: "The default grants Member or Admin access.",

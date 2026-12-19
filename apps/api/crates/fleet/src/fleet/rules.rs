@@ -52,6 +52,7 @@ pub const ENCRYPTION_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Turn on disk encryption for every computer the check lists: FileVault on Macs, BitLocker on Windows, LUKS on Linux. Fleet can enforce FileVault and BitLocker through its disk encryption setting. When evidence is insufficient, give the API-only user the Observer role, set the Last seen window in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: ENCRYPTION_RULE_VERSION,
+        why_it_matters: None,
         checks: "Reads every host from GET /api/v1/fleet/hosts, page by page, and the disk_encryption_enabled value Fleet reports for each computer. Never calls disk encryption key, recovery lock, or other secret endpoints.",
         passes_when: "At least one computer is in scope, the host listing completed, and every computer in scope was seen within the operator's window and reports disk encryption enabled.",
         fails_when: "Any computer in scope that was seen within the operator's window reports disk encryption disabled.",

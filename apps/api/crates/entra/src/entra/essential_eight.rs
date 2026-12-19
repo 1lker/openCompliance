@@ -140,6 +140,7 @@ pub const CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS: CatalogRule = CatalogRule {
     how_to_fix: "Remove backup-capable directory roles from unapproved accounts, use dedicated backup administrator accounts, and list approved backup administrator object IDs in this test's Settings section.",
     versions: &[RuleVersion {
         version: BACKUP_ROLE_ASSIGNMENT_CONTROLS.version,
+        why_it_matters: None,
         checks: "Reads active role assignments, PIM eligible assignments, role definitions, and members of role-holding groups, then compares every holder of a backup-capable directory role against the approved backup admin principals list.",
         passes_when: "Every role and group listing was read in full, the approved backup admin principals setting is set, and every holder of a backup-capable role is in that allowlist.",
         fails_when: "Any principal outside the approved backup admin principals list holds an active, PIM-eligible, or group-inherited backup-capable directory role.",
@@ -154,6 +155,7 @@ pub const CATALOG_DEVICE_OS_VERSION_INVENTORY: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: DEVICE_OS_VERSION_INVENTORY.version,
+            why_it_matters: None,
             checks: "Lists Microsoft Entra directory devices and evaluates each enabled active device's normalized operatingSystem and operatingSystemVersion against the shipped vendor lifecycle catalog and optional per-workspace OS support-date overrides (support_date_overrides), recording which source decided each device (ISM-1501).",
             passes_when: "The device listing was read in full, the active device sign-in window is set, at least one enabled active device was evaluated, no enabled device has missing, corrupt, or stale telemetry, and every active device's operating system has an end-of-support date on or after the run's UTC date.",
             fails_when: "Any active enabled Entra device reports an operating system whose end-of-support date (from the shipped lifecycle catalog or a workspace override) is earlier than the run's UTC date.",
@@ -161,6 +163,7 @@ pub const CATALOG_DEVICE_OS_VERSION_INVENTORY: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: DEVICE_OS_VERSION_INVENTORY_V1.version,
+            why_it_matters: None,
             checks: "Lists Microsoft Entra directory devices and compares each enabled active device's normalized operatingSystem and operatingSystemVersion against the workspace's configured supported OS releases.",
             passes_when: "The device listing was read in full, both the active device sign-in window and supported OS releases are set, at least one enabled active device was evaluated, no enabled device has missing, corrupt, or stale telemetry, every observed platform has configured supported releases, and every active device matches a configured release.",
             fails_when: "Any active enabled Entra device reports an operating system version outside the configured supported OS releases for its platform.",
@@ -175,6 +178,7 @@ pub const CATALOG_DEVICE_OS_RELEASE_CURRENCY: CatalogRule = CatalogRule {
     how_to_fix: "Upgrade active devices running operating system releases older than the vendor's latest or previous (N or N-1) release, disable retired devices in Entra ID, grant Device.Read.All, set the active device sign-in window in this test's Settings section, and configure OS release-currency overrides if custom release currency rules apply.",
     versions: &[RuleVersion {
         version: DEVICE_OS_RELEASE_CURRENCY.version,
+        why_it_matters: None,
         checks: "Lists Microsoft Entra directory devices and evaluates each enabled active device's normalized operatingSystem and operatingSystemVersion for latest or previous (N or N-1) release currency against the shipped lifecycle catalog and optional per-workspace release-currency overrides (ISM-1407). Judged apart from vendor end-of-support dates (ISM-1501) so vendor-supported releases older than N-1 can pass ISM-1501 while failing ISM-1407, and platforms without fixed EOS dates (macOS, iOS, iPadOS, Android) can still be judged for N / N-1 currency.",
         passes_when: "The device listing was read in full, the active device sign-in window is set, at least one enabled active device was evaluated, no enabled device has missing, corrupt, or stale telemetry, and every active device runs an operating system classified as latest or previous (N or N-1).",
         fails_when: "Any active enabled Entra device reports an operating system classified as older than the vendor's latest or previous (N or N-1) release.",
@@ -188,6 +192,7 @@ pub const CATALOG_M365_BACKUP_POLICIES: CatalogRule = CatalogRule {
     how_to_fix: "Enable Microsoft 365 Backup Storage with active protection policies and sufficient retention for each required workload, set required workloads and minimum retention days in this test's Settings section, and use a registered Backup Controller app with BackupRestore-Control.Read.All and BackupRestore-Configuration.Read.All.",
     versions: &[RuleVersion {
         version: M365_BACKUP_POLICIES.version,
+        why_it_matters: None,
         checks: "Reads GET /v1.0/solutions/backupRestore and GET /v1.0/solutions/backupRestore/protectionPolicies to check service activation, active policy coverage per required workload, and parsed ISO 8601 retention periods.",
         passes_when: "Required workloads and minimum retention days are set, Microsoft 365 Backup service status is enabled, policies were read in full, no unrecognized or transitional policies leave protection unverified, and every required workload has active policy coverage without activeWithErrors meeting the minimum retention days.",
         fails_when: "Required workloads and minimum retention days are set and Microsoft 365 Backup service is disabled, or a required workload has an activeWithErrors policy, lacks an active protection policy, or has retention shorter than the minimum.",
@@ -201,6 +206,7 @@ pub const CATALOG_M365_BACKUP_RESTORE_SESSIONS: CatalogRule = CatalogRule {
     how_to_fix: "Run and verify restore tests for every required Microsoft 365 workload within the restore-testing interval, remediate failed restore artifacts, set required workloads and restore-testing interval in this test's Settings section, and use a registered Backup Controller app with BackupRestore-Control.Read.All and BackupRestore-Restore.Read.All.",
     versions: &[RuleVersion {
         version: M365_BACKUP_RESTORE_SESSIONS.version,
+        why_it_matters: None,
         checks: "Reads GET /v1.0/solutions/backupRestore and GET /v1.0/solutions/backupRestore/restoreSessions to verify completed restore sessions within the configured interval with zero failed artifacts for each required workload.",
         passes_when: "Required workloads and restore-testing interval are set, Microsoft 365 Backup service is enabled, restore sessions were read in full, every required workload's newest restore session within the interval is a verified complete restore (total == completed > 0, failed == 0, inProgress absent or 0), and no unparseable or unrecognized-workload session within the interval leaves compliance unverified.",
         fails_when: "Required workloads and restore-testing interval are set while Microsoft 365 Backup is enabled, and a required workload's newest restore session within the interval failed or no verified successful restore session occurred within the interval.",

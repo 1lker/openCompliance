@@ -338,6 +338,7 @@
     "recordSections": "Sections de la fiche",
     "testSections": "Sections de la fiche de test",
     "sectionCount": "{{label}} · {{number}}",
+    "whyItMatters": "Pourquoi c’est important",
     "passesWhen": "Réussite si",
     "failsWhen": "Échec si",
     "insufficientWhen": "Preuves insuffisantes si",

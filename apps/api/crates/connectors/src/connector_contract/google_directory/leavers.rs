@@ -55,6 +55,7 @@ pub const LEAVERS_SUSPENDED_CATALOG: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: LEAVERS_SUSPENDED.version,
+            why_it_matters: None,
             checks: "Checks that every person who left the organization has no active Google Workspace account past grace days. Reads every tenant user and the latest complete people roster across connected HR connector(s), verifies that the newest complete roster is within the operator's maximum people roster age, and matches each leaver's work email against each account's primary email and aliases without regard to case. An account that can still sign in counts against the person once their end date plus the operator's grace days is before the day of the run; when nobody who left is due yet and there are no conflicting HR records, the result is not applicable.",
             passes_when: "The user list and the people roster were read in full, the roster is within Maximum people roster age, there are no conflicting HR records, and every person who left has no account or a suspended or archived one, or is not due yet, with at least one person judged.",
             fails_when: "The people roster is within Maximum people roster age and a person who left still has an account that can sign in after their end date plus the grace days.",
@@ -62,6 +63,7 @@ pub const LEAVERS_SUSPENDED_CATALOG: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: LEAVERS_SUSPENDED_V1.version,
+            why_it_matters: None,
             checks: "Reads every user of the tenant and the latest people roster an HR connector read, and matches each person the roster records as having left to the account whose primary email or one of whose aliases is their work email, without regard to case. An account that can still sign in counts against the person once their end date plus the operator's grace days is before the day of the run. When nobody who left is due yet, the result is not applicable.",
             passes_when: "The user list and the roster were read in full, and every person who left has no account or a suspended or archived one, or is not due yet, with at least one person judged.",
             fails_when: "A person who left still has an account that can sign in after their end date plus the grace days.",

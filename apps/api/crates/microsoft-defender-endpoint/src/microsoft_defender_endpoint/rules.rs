@@ -80,6 +80,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Onboard the listed computers to Microsoft Defender for Endpoint (for example with an Intune endpoint detection and response policy) and verify that they report. When evidence is insufficient, grant the Entra app registration the WindowsDefenderATP application permission Machine.Read.All with admin consent, authenticate with scope https://api.securitycenter.microsoft.com/.default, connect a complete device roster source, and confirm Excluded device names in this test's Settings section.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
+        why_it_matters: None,
         checks: "Lists every machine of the tenant from GET https://api.security.microsoft.com/api/machines and joins them with the workspace's latest recorded device roster by Microsoft Entra device ID (aadDeviceId) or exact hostname (computerDnsName), checking onboardingStatus and lastSeen.",
         passes_when: "At least one managed computer is in scope, and every in-scope computer (excluding configured exempt device names) matches a unique Defender machine with onboardingStatus Onboarded and lastSeen within the last-seen window.",
         fails_when: "Any in-scope computer has no matching Defender machine (including computers outside the tenant's retention period), matches a machine whose onboardingStatus is CanBeOnboarded or Unsupported, or was last seen longer ago than the last-seen window.",

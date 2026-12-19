@@ -72,6 +72,7 @@ pub const CATALOG_ESSENTIAL_CONTACTS_SECURITY: CatalogRule = CatalogRule {
     how_to_fix: "Add an Essential Contact for Security notifications (or All) on the organization, a folder or the project, and make sure the address is valid: Google marks a contact INVALID when mail to it bounces. When evidence is insufficient, enable the Essential Contacts API (essentialcontacts.googleapis.com) and grant the connector's service account Security Reviewer, then run the tests again.",
     versions: &[RuleVersion {
         version: ESSENTIAL_CONTACTS_SECURITY.version,
+        why_it_matters: None,
         checks: "Reads the contacts Google resolves for the project with Essential Contacts contacts:compute for all notification categories, which includes the contacts set on its folders and organization, and looks for one subscribed to SECURITY or ALL whose validation state is VALID. It shows only where Google sends its security notifications, not how the team escalates them.",
         passes_when: "At least one resolved contact is subscribed to SECURITY or ALL notifications and Google reports its address as VALID.",
         fails_when: "No resolved contact is subscribed to SECURITY or ALL notifications, or every such contact is INVALID or not yet validated; each security contact found is listed with its state.",
@@ -85,6 +86,7 @@ pub const CATALOG_SCC_THREAT_DETECTION_ENABLED: CatalogRule = CatalogRule {
     how_to_fix: "Turn on Event Threat Detection, and Virtual Machine Threat Detection where VMs run, in Security Command Center (Premium or Enterprise tier) for the organization, a folder or the project. When evidence is insufficient, enable the Security Center Management API (securitycentermanagement.googleapis.com) in the project and grant the connector's service account Security Reviewer, then run the tests again.",
     versions: &[RuleVersion {
         version: SCC_THREAT_DETECTION_ENABLED.version,
+        why_it_matters: None,
         checks: "Lists the project's Security Command Center services with the Security Center Management API and reads the effective enablement state of Event Threat Detection and Virtual Machine Threat Detection, and lists Compute Engine VMs to know whether VM Threat Detection is needed. Running VMs are counted as internet-facing (an external IP) or internal.",
         passes_when: "Event Threat Detection is effectively ENABLED, and Virtual Machine Threat Detection is effectively ENABLED or the project runs no Compute Engine VM.",
         fails_when: "Event Threat Detection is not effectively enabled (DISABLED or INGEST_ONLY), or Virtual Machine Threat Detection is not effectively enabled while VMs run.",

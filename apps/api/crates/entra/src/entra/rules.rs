@@ -228,6 +228,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Require MFA for every administrator role with Conditional Access, or turn on security defaults, and have each administrator register a method that makes them MFA capable.",
     versions: &[RuleVersion {
         version: "microsoft-entra-id-admin-mfa@1",
+        why_it_matters: None,
         checks: "Lists every directory role holder, then reads for each selected holder whether the account is enabled, its registration details and whether security defaults or an enabled Conditional Access policy requires MFA for it.",
         passes_when: "Every enabled member account in the confirmed roster that holds a role is MFA capable and MFA is enforced for it, every part was read in full, and no roster difference is open.",
         fails_when: "An enabled selected account that holds a role is not MFA capable, or neither security defaults nor any enabled Conditional Access policy requires MFA for it.",

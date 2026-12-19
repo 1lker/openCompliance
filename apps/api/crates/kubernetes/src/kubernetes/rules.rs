@@ -72,6 +72,7 @@ pub const CATALOG: [CatalogRule; 5] = [
         how_to_fix: "Review each named binding with the cluster administrator. Replace unnecessary grants with scoped roles. Preserve required bootstrap access.",
         versions: &[RuleVersion {
             version: RULES[0].version,
+            why_it_matters: None,
             checks: "ClusterRoleBindings referencing cluster-admin",
             passes_when: "The complete list contains no binding to the cluster-admin ClusterRole.",
             fails_when: "A binding references cluster-admin, including a default binding.",
@@ -84,6 +85,7 @@ pub const CATALOG: [CatalogRule; 5] = [
         how_to_fix: "Define and test a NetworkPolicy for the workloads in each named namespace.",
         versions: &[RuleVersion {
             version: RULES[1].version,
+            why_it_matters: None,
             checks: "NetworkPolicy presence in every namespace, without evaluating traffic or CNI enforcement",
             passes_when: "Both lists are complete and each namespace contains a NetworkPolicy.",
             fails_when: "A namespace has no NetworkPolicy in the complete policy list.",
@@ -96,6 +98,7 @@ pub const CATALOG: [CatalogRule; 5] = [
         how_to_fix: "Remove privileged mode from the workload template and replace the affected pods.",
         versions: &[RuleVersion {
             version: RULES[2].version,
+            why_it_matters: None,
             checks: "Regular, init and ephemeral containers across namespaces",
             passes_when: "The complete list contains pods and none sets securityContext.privileged to true.",
             fails_when: "Any container explicitly requests privileged mode.",
@@ -108,6 +111,7 @@ pub const CATALOG: [CatalogRule; 5] = [
         how_to_fix: "Test workloads in audit mode before setting the enforce label to baseline or restricted.",
         versions: &[RuleVersion {
             version: RULES[3].version,
+            why_it_matters: None,
             checks: "Explicit pod-security.kubernetes.io/enforce labels, independent of admission configuration",
             passes_when: "Every namespace explicitly selects baseline or restricted.",
             fails_when: "A namespace lacks this label or selects another value.",
@@ -120,6 +124,7 @@ pub const CATALOG: [CatalogRule; 5] = [
         how_to_fix: "Ask the control plane administrator to verify the encryption configuration and stored records outside this connector.",
         versions: &[RuleVersion {
             version: RULES[4].version,
+            why_it_matters: None,
             checks: "Storage encryption for Secrets in the listed namespaces",
             passes_when: "Only direct storage evidence could establish encryption. This API cannot return a pass.",
             fails_when: "Only direct storage evidence could establish plaintext storage.",

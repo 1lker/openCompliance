@@ -168,6 +168,7 @@ const ADMIN_MFA_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Confirm the Global MFA Requirement under Settings > Security > Admin Accounts is enabled and have each administrator enrol in MFA (administrators using Sign in with Google rely on Google account MFA). For a single-organisation tenant, upload a screenshot of the JumpCloud Admin Portal Administrators list as manual evidence. When access is denied with HTTP 403, use an API key from an administrator assigned the built-in Read Only role (or a Custom Admin Role with read access to Organization settings, and Multi-Tenant Portal / Administrators for provider tenants; OpenAPI scopes organizations.readonly and providers.readonly) and run the check again.",
     versions: &[RuleVersion {
         version: ADMIN_MFA.version,
+        why_it_matters: None,
         checks: "Reads settings.requireAdminMFA (Global MFA Requirement under Settings > Security > Admin Accounts) from the organisation record and, for provider (MSP) tenants, lists administrators and checks enableMultiFactor on every non-suspended administrator. JumpCloud's admin MFA requirement does not apply when administrators use Sign in with Google, where MFA configured on the Google account applies instead.",
         passes_when: "settings.requireAdminMFA is true and, on a provider (MSP) tenant, the administrator listing was read in full with at least one active administrator and every active administrator has enableMultiFactor true.",
         fails_when: "settings.requireAdminMFA is false, or on a provider tenant any active administrator has enableMultiFactor false.",
@@ -182,6 +183,7 @@ const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: USERS_MFA_CONFIGURED.version,
+            why_it_matters: None,
             checks: "Pages through GET /api/systemusers (limit 100, sort=_id, stop on short page) and checks that every user with activated true and suspended false outside the operator-listed service accounts has mfa.configured true when the mfa object is present (or totp_enabled true when mfa is absent), mfa.exclusion not true, and enable_user_portal_multifactor true, while recording mfaEnrollment details. Conditional Access Policies (Security > Conditional Access Policies) are not read (they require additional authn.readonly and group-read scopes), and mfa.configured counts SMS enrolment (recorded in mfaEnrollment.smsStatus) alongside TOTP, Push, WebAuthn, and JumpCloud Go.",
             passes_when: "The user list was read in full, at least one active non-excluded user was judged, and every active user outside operator-listed service accounts has MFA configured, no MFA exclusion in force, and enable_user_portal_multifactor true.",
             fails_when: "Any active user outside operator-listed service accounts has MFA not configured, an MFA exclusion in force, or enable_user_portal_multifactor false.",
@@ -189,6 +191,7 @@ const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
         },
         RuleVersion {
             version: USERS_MFA_CONFIGURED_V1.version,
+            why_it_matters: None,
             checks: "Pages through GET /api/systemusers (limit 100, stop on short page) and checks that every user with activated true and suspended false outside the operator-listed service accounts has mfa.configured true when the mfa object is present (or totp_enabled true when mfa is absent) and mfa.exclusion not true, while recording mfaEnrollment details.",
             passes_when: "The user list was read in full, at least one active non-excluded user was judged, and every active user outside operator-listed service accounts has MFA configured and no MFA exclusion in force.",
             fails_when: "Any active user outside operator-listed service accounts has MFA not configured or an MFA exclusion in force.",
@@ -203,6 +206,7 @@ const LEAVERS_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Suspend or delete leavers' JumpCloud users as part of offboarding. When evidence is insufficient, connect an HR people source (such as BambooHR, Deel, Gusto, HiBob, Personio, Rippling or Workday) and run it until its roster is read in full, record a work email and end date for every person who left, set Leaver grace days in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: LEAVERS_SUSPENDED.version,
+        why_it_matters: None,
         checks: "Lists every JumpCloud user and reads the latest people roster an HR connector recorded, matching each person marked as having left by work email (case-insensitively). A JumpCloud user with suspended false counts against the person once their end date plus the operator's grace days is before the day of the run.",
         passes_when: "The user list and the people roster were read in full, and every person who left has no JumpCloud user or a suspended one, or is not due yet, with at least one person judged.",
         fails_when: "Any person who left still has a JumpCloud user with suspended false after their end date plus the grace days.",
@@ -216,6 +220,7 @@ const DIRECTORY_INSIGHTS_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Enable Directory Insights on a qualifying JumpCloud package plan (HTTP 402 / out_of_licence indicates Directory Insights is not included on the organisation's plan) and export events to long-term storage (such as S3) if the audit period exceeds 90 days. When access is denied with HTTP 403, use an API key from an administrator assigned the built-in Read Only role (or a Custom Admin Role with Organization read and Insights access; OpenAPI scopes organizations.readonly and directoryinsights.readonly — Command Runner roles cannot query Directory Insights) and run the check again.",
     versions: &[RuleVersion {
         version: DIRECTORY_INSIGHTS_ENABLED.version,
+        why_it_matters: None,
         checks: "Reads settings.features.directoryInsights.enabled and directoryInsightsPremium from the organisation record and probes POST /insights/directory/v1/events/count over the documented 90-day retention window. Directory Insights requires a qualifying JumpCloud package plan (returns HTTP 402 / out_of_licence when not included).",
         passes_when: "settings.features.directoryInsights.enabled is true and the Directory Insights probe succeeds.",
         fails_when: "settings.features.directoryInsights.enabled is false or absent from the organisation record.",
@@ -229,6 +234,7 @@ const DISK_ENCRYPTION_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Enable FileVault on macOS, BitLocker on Windows, or LUKS/dm-crypt full-disk encryption on Linux via JumpCloud MDM policies, escrow recovery keys on macOS and Windows, and reconcile any computer missing from /api/systems or reporting a blank serial number. When evidence is insufficient, grant an administrator API key read-only Systems (systems.readonly) and System Insights (systeminsights.readonly) access without recovery-key access, enable the System Insights add-on if you manage Linux computers or computers without reported encryption status, set Check-in age window (max_days_since_last_checkin) in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: DISK_ENCRYPTION.version,
+        why_it_matters: None,
         checks: "Pages through GET /api/systems (limit 100, sort=_id) and, where licensed, GET /api/v2/systeminsights/disk_encryption and GET /api/v2/systeminsights/bitlocker_info (limit 10000) without ever calling recovery-key endpoints (/fdekey). Evaluates every managed computer regardless of system.active (sleeping laptops stay in scope; staleness uses lastContact against max_days_since_last_checkin). On macOS and Windows, /api/systems fde (active and keyPresent) decides encryption status when System Insights is not licensed or has no rows for that computer; where System Insights is licensed and returns rows, it adds per-volume detail (macOS requires fde.active = true and at least one encrypted osquery volume; Windows checks C: BitLocker rows when present, otherwise all reported volumes, for protection_status = 1 and conversion_status = 1). On Linux, System Insights disk_encryption must report at least one encrypted volume without a contradictory fde.active = false (JumpCloud does not escrow Linux recovery keys).",
         passes_when: "At least one managed computer is in scope, Check-in age window is set, /api/systems completed cleanly (and System Insights completed cleanly when any in-scope computer requires it), every in-scope computer has a non-empty serial number and lastContact within the window, every in-scope computer satisfies its platform encryption checks without an unescrowed recovery key on macOS or Windows, and no System Insights computer is missing from /api/systems.",
         fails_when: "Any in-scope computer with a recent lastContact reports fde.active = false, fde.keyPresent = false on macOS or Windows, unencrypted macOS/Linux volumes with no encrypted volume, Windows BitLocker conversion_status in {0, 3, 5} or protection_status = 0 outside in-progress/paused encryption (conversion_status in {2, 4}), or no encryption telemetry when both /api/systems and the relevant System Insights listing completed cleanly, or any non-excluded System Insights system_id is absent from a complete /api/systems listing.",

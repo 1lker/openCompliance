@@ -197,6 +197,7 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "As a Super Administrator, turn on 2FA Enforcement under Manage Account > Members in the Cloudflare dashboard. When evidence is insufficient, grant the custom Account API Token Account Settings Read and run the checks again.",
         versions: &[RuleVersion {
             version: ACCOUNT_2FA_ENFORCED.version,
+            why_it_matters: None,
             checks: "Reads GET /client/v4/accounts/{account_id} and inspects settings.enforce_twofactor. Notes that Cloudflare 2FA enforcement covers dashboard logins only and accepts Email 2FA alongside WebAuthn and TOTP.",
             passes_when: "The account record was read and settings.enforce_twofactor is true.",
             fails_when: "The account record was read and settings.enforce_twofactor is false.",
@@ -209,6 +210,7 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Require every Cloudflare Super Administrator and Administrator to enrol a hardware security key (WebAuthn) or TOTP authenticator under My Profile > Authentication, and enable account-wide 2FA Enforcement.",
         versions: &[RuleVersion {
             version: ADMINS_2FA.version,
+            why_it_matters: None,
             checks: "Lists every account member and every IAM User Group (with members of admin groups) to resolve effective Super Administrator and Administrator privileges, then checks user.two_factor_authentication_enabled on each active administrator.",
             passes_when: "Members and IAM User Groups were read in full, at least one active administrator was found, and every active administrator has user.two_factor_authentication_enabled == true.",
             fails_when: "Any active Super Administrator or Administrator has user.two_factor_authentication_enabled == false.",
@@ -221,6 +223,7 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Enable account-wide 2FA Enforcement and require every listed member to enrol a WebAuthn security key or TOTP authenticator. Exclude documented exceptions in Excluded member emails on this test's Settings section, or confirm none.",
         versions: &[RuleVersion {
             version: ALL_MEMBERS_2FA.version,
+            why_it_matters: None,
             checks: "Lists every account member and checks user.two_factor_authentication_enabled on every active (status == 'accepted') member outside Excluded member emails. Records the setting and judged inputs for offline replay.",
             passes_when: "Members were read in full, at least one non-excluded active member was judged, and every non-excluded active member has user.two_factor_authentication_enabled == true.",
             fails_when: "Excluded member emails is set (or confirmed none) and at least one non-excluded active member has user.two_factor_authentication_enabled == false.",
@@ -233,6 +236,7 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Review Super Administrators under Manage Account > Members and downgrade accounts that do not need full account privileges; maintain at least two Super Administrators for continuity, and set Super Administrators allowed in this test's Settings section.",
         versions: &[RuleVersion {
             version: SUPER_ADMIN_COUNT.version,
+            why_it_matters: None,
             checks: "Lists every account member and IAM User Group to count active members holding Super Administrator - All Privileges directly or through a group, then compares the count to Super Administrators allowed.",
             passes_when: "Members and IAM User Groups were read in full, Super Administrators allowed is set, and the active Super Administrator count is within the configured inclusive range.",
             fails_when: "Super Administrators allowed is set and the active Super Administrator count is above the maximum (or, on a complete listing, below the minimum).",
@@ -245,6 +249,7 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Remove departed personnel under Manage Account > Members (and rotate Account API Tokens they created). Connect an HR system such as Rippling, record work emails and end dates for leavers, and set Leaver grace days in this test's Settings section.",
         versions: &[RuleVersion {
             version: LEAVERS_REMOVED.version,
+            why_it_matters: None,
             checks: "Reads every Cloudflare account member and the latest complete HR people roster, matching leavers by case-insensitive work email against member.user.email and member.email. Active and pending memberships past end_date + Leaver grace days fail.",
             passes_when: "Members and the HR roster were read in full, at least one leaver was judged, zero leavers are undecided, and every due leaver has no Cloudflare account membership.",
             fails_when: "Any leaver still holds an accepted or pending Cloudflare account membership after end_date + Leaver grace days.",
@@ -257,6 +262,7 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Grant Account Settings Read to the custom Account API Token so Audit Logs v2 can be read. For retention beyond Cloudflare's 18-month API retention, configure Logpush separately and attach manual evidence.",
         versions: &[RuleVersion {
             version: AUDIT_LOGS_ACTIVE.version,
+            why_it_matters: None,
             checks: "Queries Account Audit Logs v2 over a recent window to confirm logging is active and readable, recording sample counts, event timestamps, and actor contexts. When Require audit events within days is set, verifies at least one event occurred within that window.",
             passes_when: "Audit Logs v2 responded HTTP 200 with success == true, and either Require audit events within days is unset or at least one event timestamp falls within that window.",
             fails_when: "Require audit events within days is set and zero audit log events exist within the configured window.",
@@ -269,6 +275,7 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Install a trusted CA or Cloudflare Origin CA certificate on each listed origin and set SSL/TLS encryption mode to Full (strict). List DNS-only zones in Exempt zones on this test's Settings section, or confirm none.",
         versions: &[RuleVersion {
             version: SSL_MODE_FULL_STRICT.version,
+            why_it_matters: None,
             checks: "Lists active zones and reads GET /client/v4/zones/{zone_id}/settings/ssl for each active, unpaused zone outside Exempt zones.",
             passes_when: "Zones and SSL settings were read in full, at least one non-exempt active zone was evaluated, and every such zone has value == 'strict'.",
             fails_when: "Exempt zones is set (or confirmed none) and at least one non-exempt active zone has SSL mode 'off', 'flexible', or 'full'.",
@@ -281,6 +288,7 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Enable Always Use HTTPS under Zone > SSL/TLS > Edge Certificates for each listed zone. List DNS-only zones in Exempt zones on this test's Settings section, or confirm none.",
         versions: &[RuleVersion {
             version: ALWAYS_USE_HTTPS.version,
+            why_it_matters: None,
             checks: "Lists active zones and reads GET /client/v4/zones/{zone_id}/settings/always_use_https for each active, unpaused zone outside Exempt zones.",
             passes_when: "Zones and Always Use HTTPS settings were read in full, at least one non-exempt active zone was evaluated, and every such zone has value == 'on'.",
             fails_when: "Exempt zones is set (or confirmed none) and at least one non-exempt active zone has value == 'off'.",
@@ -293,6 +301,7 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Set Minimum TLS Version to 1.2 or 1.3 under Zone > SSL/TLS > Edge Certificates for each listed zone (Cloudflare defaults new zones to TLS 1.0). List DNS-only zones in Exempt zones on this test's Settings section, or confirm none.",
         versions: &[RuleVersion {
             version: MIN_TLS_VERSION.version,
+            why_it_matters: None,
             checks: "Lists active zones and reads GET /client/v4/zones/{zone_id}/settings/min_tls_version for each active, unpaused zone outside Exempt zones.",
             passes_when: "Zones and Minimum TLS settings were read in full, at least one non-exempt active zone was evaluated, and every such zone uses '1.2' or '1.3'.",
             fails_when: "Exempt zones is set (or confirmed none) and at least one non-exempt active zone allows TLS '1.0' or '1.1'.",
@@ -306,6 +315,7 @@ pub const CATALOG: [CatalogRule; 10] = [
         versions: &[
             RuleVersion {
                 version: WAF_MANAGED_RULES_ENABLED.version,
+                why_it_matters: None,
                 checks: "Lists active zones, checks zone entitlements and plan tier, and reads the Ruleset Engine http_request_firewall_managed entrypoint (falling back to the account-level entrypoint only for Enterprise-plan zones lacking an enforcing full-zone ruleset, verifying that the account rule expression covers the zone) to verify Cloudflare Managed Ruleset or OWASP Core Ruleset is actively enforcing across all zone traffic, including inspecting OWASP scoring rule (6179ae15870a4bb7b2d480d4843b323c) overrides and full-zone expression scope.",
                 passes_when: "Zones, entitlements, and rulesets were read in full, at least one active zone was evaluated, and every active zone is entitled and enforces Cloudflare Managed Ruleset or OWASP Core Ruleset across full zone traffic (with neither ruleset-level nor OWASP scoring-rule monitor-only overrides).",
                 fails_when: "Any active zone confirmed to be on Pro, Business, or Enterprise has no active enforcing paid WAF managed ruleset covering full zone traffic (including rulesets disabled, overridden to 'log'/'skip', with the OWASP scoring rule 6179ae15870a4bb7b2d480d4843b323c disabled or set to 'log'/'skip', or scoped to a subset of zone traffic).",
@@ -313,6 +323,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             },
             RuleVersion {
                 version: WAF_MANAGED_RULES_ENABLED_V1.version,
+                why_it_matters: None,
                 checks: "Lists active zones, checks zone entitlements and plan tier, and reads the Ruleset Engine http_request_firewall_managed entrypoint (falling back to the account-level entrypoint only for Enterprise-plan zones lacking an enforcing zone-level ruleset, verifying that the account rule expression covers the zone) to verify Cloudflare Managed Ruleset or OWASP Core Ruleset is actively enforcing.",
                 passes_when: "Zones, entitlements, and rulesets were read in full, at least one active zone was evaluated, and every active zone is entitled and enforces Cloudflare Managed Ruleset or OWASP Core Ruleset.",
                 fails_when: "Any active zone confirmed to be on Pro, Business, or Enterprise has no enforcing paid WAF managed ruleset deployed (or disables/overrides it to 'log').",

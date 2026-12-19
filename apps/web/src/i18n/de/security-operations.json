@@ -338,6 +338,7 @@
     "recordSections": "Abschnitte des Datensatzes",
     "testSections": "Abschnitte des Testdatensatzes",
     "sectionCount": "{{label}} · {{number}}",
+    "whyItMatters": "Warum das wichtig ist",
     "passesWhen": "Bestanden, wenn",
     "failsWhen": "Fehlgeschlagen, wenn",
     "insufficientWhen": "Unzureichende Nachweise, wenn",
