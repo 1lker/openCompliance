@@ -12,6 +12,7 @@ import { LanguagePicker } from "./LanguagePicker";
 import { useSessionNames } from "../workspace-session/sessionNames";
 import { languageMember, languageQuery, type LanguageScope } from "./language";
 import MyNameDialog from "./MyNameDialog";
+import { PasswordRow } from "./PasswordRow";
 
 /** The member's own name, which they set themselves: a member an operator created on the host starts without one. */
 function NameRow({ access, isManaged }: { access: WorkspaceAccess; isManaged: boolean }) {
@@ -59,6 +60,8 @@ export default function AccountSection({ access }: { access: LanguageScope }) {
       {(data || !isError) && (
         <SettingRows aria-label={t("settings.sections.account")}>
           {member && data && <NameRow access={member} isManaged={data.nameManagedByDirectory} />}
+          {/* A session embedded in another site is not the member's own, and only their own sets a password. */}
+          {member && !member.embeddedOrigin && <PasswordRow access={member} />}
           <SettingRow
             keepValueWhole
             label={t("account.language")}

@@ -15069,6 +15069,12 @@ export interface components {
         };
         /** @description A member's own sign-in methods, for their account page. */
         AccountSignIn: {
+            access: components["schemas"]["Member"];
+            /**
+             * @description Whether this session may replace a password the member no longer knows: it was opened
+             *     by an administrator's link a moment ago.
+             */
+            canReplace: boolean;
             /** @description The email the member signs in with, when they have one. A password needs it. */
             email?: string | null;
             /** @description Whether this server signs members in by password at all. */
@@ -17318,6 +17324,7 @@ export interface components {
         };
         /** @description What an authenticator app needs to start showing this member's codes. Shown once. */
         AuthenticatorSetup: {
+            access: components["schemas"]["Member"];
             /** @description The address as a QR code: rows of `1` (dark) and `0` (light). */
             qr: string[];
             /** @description The secret, for an app that takes it typed (base32). */
@@ -38119,6 +38126,7 @@ export interface components {
         RecordedScopeStatus: "not_configured" | "unverified" | "recorded";
         /** @description The member's one-time recovery codes. Shown once: only their digests are kept. */
         RecoveryCodes: {
+            access: components["schemas"]["Member"];
             codes: string[];
         };
         /**

@@ -2104,7 +2104,9 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         .map(|code| code.as_str().unwrap().to_owned())
         .collect();
     assert_eq!(recovery.len(), 10);
-    assert_eq!(account().await["password"]["recoveryCodesLeft"], 10);
+    let read = account().await;
+    assert_eq!(read["password"]["recoveryCodesLeft"], 10);
+    assert_eq!(read["access"]["memberId"], "pat");
     assert_eq!(
         event_count(&pool, &workspace, "pat", "password_set").await,
         1
@@ -2282,7 +2284,14 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         .bind(age)
         .execute(&pool)
     };
+    let can_replace = || async {
+        call(&app, "GET", "/api/account/sign-in", &relinked, None)
+            .await
+            .1["canReplace"]
+            .clone()
+    };
     age_link("11 minutes").await.unwrap();
+    assert_eq!(can_replace().await, false);
     let (status, body) = start_over().await;
     assert_eq!(
         (status, body),
@@ -2292,6 +2301,7 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         )
     );
     age_link("1 minute").await.unwrap();
+    assert_eq!(can_replace().await, true);
     let (status, setup) = start_over().await;
     assert_eq!(status, StatusCode::OK, "{setup}");
     let (status, _, _) = first_step(changed).await;

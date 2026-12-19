@@ -937,7 +937,8 @@ ol.oc-rows {
   align-items: center;
 }
 
-.oc-setting-row + .oc-setting-row {
+/* Every row after the first, also when a row's own dialog sits between two rows in the list. */
+.oc-setting-row ~ .oc-setting-row {
   border-block-start: var(--border-width) solid var(--color-border);
 }
 
