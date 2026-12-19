@@ -109,7 +109,6 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   vercel: { get label() { return translate("vercelTeam"); }, identifier: false },
   cloudflare: { get label() { return translate("cloudflareAccount"); }, identifier: false },
   netlify: { get label() { return translate("netlifyTeam"); }, identifier: false },
-  heroku: { get label() { return translate("herokuAccount"); }, identifier: false },
   render: { get label() { return translate("renderWorkspace"); }, identifier: false },
   digitalocean: { get label() { return translate("digitaloceanTeam"); }, identifier: false },
   mongodb_atlas: { get label() { return translate("mongodbAtlasOrganization"); }, identifier: false },

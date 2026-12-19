@@ -262,7 +262,6 @@
     "vercel": "Sign in to view the Vercel connection",
     "cloudflare": "Sign in to view the Cloudflare connection",
     "netlify": "Sign in to view the Netlify connection",
-    "heroku": "Sign in to view the Heroku connection",
     "render": "Sign in to view the Render connection",
     "digitalocean": "Sign in to view the DigitalOcean connection",
     "mongodb-atlas": "Sign in to view the MongoDB Atlas connection",

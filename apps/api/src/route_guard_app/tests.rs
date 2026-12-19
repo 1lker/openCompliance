@@ -1443,7 +1443,6 @@ const KNOWN_FILES: [&str; 65] = [
     "crates/google-cloud/src/google_cloud.rs",
     "crates/google-workspace/src/google_workspace.rs",
     "crates/google/src/google_routes.rs",
-    "crates/heroku/src/heroku_connector.rs",
     "crates/hr/src/rippling.rs",
     "crates/identity/src/members.rs",
     "crates/intune/src/intune.rs",

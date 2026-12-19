@@ -2069,8 +2069,6 @@
     "essentialcontactsContactsList": "Essential Contacts kişilerini listele",
     "monitoringAlertPoliciesList": "Cloud Monitoring uyarı politikalarını listele",
     "securitycentermanagementSecurityCenterServicesList": "Security Command Center hizmetlerini listele",
-    "readAccountIdentity": "Hesap kimliğini oku",
-    "readAccountTeamsAndApps": "Hesabı, ekipleri ve uygulamaları oku",
     "readWorkspaceIssuesAndProjects": "Çalışma alanındaki işleri ve projeleri oku",
     "readEmployeeDirectory": "Çalışan dizinini oku",
     "readDeviceInformation": "Cihaz bilgilerini oku",

@@ -23,7 +23,6 @@ fn projection(provider: Provider) -> Option<Projection> {
         Supabase | Vercel | Cloudflare | Netlify => ("target", "members", "membersError"),
         Jumpcloud => ("org_id", "users", "usersError"),
         Render => ("target_id", "members", "membersError"),
-        Heroku => ("target_id", "teamMembers", "teamMembersErrors"),
         MongodbAtlas => ("target_id", "orgUsers", "orgUsersError"),
         Bitbucket => ("bb_workspace", "members", "membersFailure"),
         Onepassword => ("account_id", "users", "usersError"),
@@ -105,9 +104,6 @@ fn project(provider: Provider, spec: &Projection, inputs: &Value) -> Option<Vec<
     } else {
         inputs
     };
-    if provider == Provider::Heroku {
-        return heroku(data);
-    }
     if !data[spec.failure].is_null() {
         return None;
     }
@@ -163,7 +159,6 @@ fn roles(provider: Provider, row: &Value) -> Option<Vec<String>> {
             }
             Some(result)
         }
-        Provider::Heroku if !row["permissions"].is_null() => strings(&row["permissions"]),
         _ => Some(
             ["role", "teamRole", "workspaceRole", "memberRole"]
                 .iter()
@@ -204,35 +199,4 @@ fn identity(provider: Provider, row: &Value) -> Option<ReviewIdentity> {
         .find_map(|key| row[*key].as_bool()),
         ..Default::default()
     })
-}
-
-fn heroku(data: &Value) -> Option<Vec<ReviewIdentity>> {
-    let mut users = BTreeMap::<String, ReviewIdentity>::new();
-    for (key, groups) in [
-        ("enterpriseMembers", "enterpriseAccounts"),
-        ("teamMembers", "teams"),
-    ] {
-        if data[format!("{key}Errors")]
-            .as_object()
-            .is_some_and(|e| !e.is_empty())
-        {
-            return None;
-        }
-        for (group, members) in data[key].as_object()? {
-            let name = data[groups]
-                .as_array()?
-                .iter()
-                .find(|entry| entry["id"] == group.as_str())
-                .and_then(|entry| entry["name"].as_str())
-                .unwrap_or(group);
-            for member in members.as_array()? {
-                let mut row = identity(Provider::Heroku, member)?;
-                let roles = std::mem::take(&mut row.roles);
-                let user = users.entry(row.account.clone()).or_insert(row);
-                user.roles
-                    .extend(roles.into_iter().map(|role| format!("{name}: {role}")));
-            }
-        }
-    }
-    (!users.is_empty()).then(|| users.into_values().collect())
 }

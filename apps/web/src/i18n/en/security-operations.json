@@ -2069,8 +2069,6 @@
     "essentialcontactsContactsList": "Essentialcontacts contacts list",
     "monitoringAlertPoliciesList": "Monitoring alert policies list",
     "securitycentermanagementSecurityCenterServicesList": "Securitycentermanagement security center services list",
-    "readAccountIdentity": "Read account identity",
-    "readAccountTeamsAndApps": "Read account, teams, and apps",
     "readWorkspaceIssuesAndProjects": "Read workspace issues and projects",
     "readEmployeeDirectory": "Read employee directory",
     "readDeviceInformation": "Read device information",

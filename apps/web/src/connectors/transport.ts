@@ -22,7 +22,7 @@ export const INVENTORY_PATH = "/api/connectors/inventory";
 export const INVENTORY_PROVIDERS = [
   "github", "google_workspace", "azure", "aws", "google_cloud", "entra", "okta", "rippling", "jumpcloud",
   "supabase", "vercel", "cloudflare", "netlify",
-  "heroku", "render", "digitalocean", "mongodb_atlas",
+  "render", "digitalocean", "mongodb_atlas",
   "intune", "jamf_pro", "kandji",
   "azure_devops", "bitbucket", "gitlab",
   "crowdstrike_falcon", "microsoft_defender_endpoint", "datadog", "knowbe4", "onepassword", "pagerduty",

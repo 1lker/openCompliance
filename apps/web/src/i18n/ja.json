@@ -262,7 +262,6 @@
     "vercel": "サインインしてVercelの接続を表示",
     "cloudflare": "サインインしてCloudflareの接続を表示",
     "netlify": "サインインしてNetlifyの接続を表示",
-    "heroku": "サインインしてHerokuの接続を表示",
     "render": "サインインしてRenderの接続を表示",
     "digitalocean": "サインインしてDigitalOceanの接続を表示",
     "mongodb-atlas": "サインインしてMongoDB Atlasの接続を表示",

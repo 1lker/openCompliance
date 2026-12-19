@@ -42,13 +42,6 @@
     "scopes": "Fije una caducidad, elija Custom Scopes y marque solo estos ámbitos de lectura. Nunca elija Read Only ni secret:read: pueden leer valores secretos.",
     "connect": "Elija Connect DigitalOcean, pegue el token (dop_v1_…) y guarde. Luego elija Connect DigitalOcean una vez más en esta página."
   },
-  "heroku": {
-    "user": "Use un usuario de Heroku dedicado con inicio de sesión multifactor, no un usuario de inicio de sesión único.",
-    "installCli": "Instale la CLI de Heroku en su equipo.",
-    "getCli": "Obtener la CLI de Heroku",
-    "createToken": "Cree un token de solo lectura y copie el Token que muestra. Nunca añada read-protected, global ni un ámbito de escritura.",
-    "connect": "Elija Connect Heroku, pegue el token y guarde. Luego elija Connect Heroku una vez más en esta página."
-  },
   "render": {
     "createKey": "En el Render Dashboard, abra Account Settings > API Keys > Create API Key y elija su espacio de trabajo.",
     "openApiKeys": "Abrir claves de API",
