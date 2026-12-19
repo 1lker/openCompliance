@@ -1869,7 +1869,10 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
         };
         return leaver_not_judged(
             inputs,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(
+                false,
+                crate::connector_contract::leavers::roster_gap_reason(inputs.hr_roster.is_some()),
+            ),
             observation(
                 inputs,
                 "gap-roster",
@@ -3008,7 +3011,7 @@ fn coverage_reason_priority(reason: CoverageReason) -> u8 {
         CoverageReason::RateLimit => 1,
         CoverageReason::PaginationGap => 2,
         CoverageReason::SourceUnavailable => 3,
-        CoverageReason::UnconfirmedRoster => 4,
+        CoverageReason::UnconfirmedRoster | CoverageReason::NoPeopleRoster => 4,
         CoverageReason::SettingNotSet | CoverageReason::OverlappingSettings => 5,
         CoverageReason::OutOfLicence => 6,
     }

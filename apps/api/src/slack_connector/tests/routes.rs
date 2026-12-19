@@ -918,7 +918,7 @@ async fn the_slack_leaver_check_runs_on_hr_roster_pins_to_leavers_control_and_re
     assert!(!run_body.to_string().contains(TOKEN));
     let (check_id, outcome, record) = latest_leaver_check(&pool, &workspace).await;
     assert_eq!(outcome, "insufficient_evidence");
-    assert_eq!(record["coverage"]["reasons"], json!(["source_unavailable"]));
+    assert_eq!(record["coverage"]["reasons"], json!(["no_people_roster"]));
     let (verified, bytes) = export_and_replay(&app, &workspace, &operator, &check_id).await;
     assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
     assert!(!String::from_utf8_lossy(&bytes).contains(TOKEN));

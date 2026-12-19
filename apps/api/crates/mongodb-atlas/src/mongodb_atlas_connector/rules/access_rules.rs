@@ -686,7 +686,7 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
     }
 
     let Some(roster) = ctx.inputs.hr_roster.as_ref() else {
-        coverage = coverage.and(false, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(false, CoverageReason::NoPeopleRoster);
         facts.push_gap(
             "gap-hr-roster",
             "No HR roster recorded",

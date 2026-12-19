@@ -2369,7 +2369,10 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         };
         return leavers_not_judged(
             inputs,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(
+                false,
+                crate::connector_contract::leavers::roster_gap_reason(inputs.hr_roster.is_some()),
+            ),
             Observation {
                 key: "evidence-gap-roster".to_owned(),
                 label: "Evidence gap".to_owned(),

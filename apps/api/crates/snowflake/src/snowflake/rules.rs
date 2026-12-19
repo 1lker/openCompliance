@@ -1139,7 +1139,10 @@ pub(crate) fn assess_leavers(
         );
     }
     let Some(snap) = inputs.roster.as_ref().filter(|s| s.roster.complete) else {
-        let cov = Coverage::interrupted(false, CoverageReason::SourceUnavailable);
+        let cov = Coverage::interrupted(
+            false,
+            shared_leavers::roster_gap_reason(inputs.roster.is_some()),
+        );
         return (
             LeaversAssessment {
                 outcome: Outcome::InsufficientEvidence,
