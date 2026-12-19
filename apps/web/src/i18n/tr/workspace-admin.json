@@ -934,7 +934,7 @@
     "sentryRule": "Sentry üyelerinde iki adımlı doğrulama",
     "sentrySetup": "Sentry'de yalnızca Member: Read izniyle bir dahili entegrasyon oluşturun. Belirteci yalnızca üyeleri listeler; yazma veya yönetici izni vermeyin.",
     "sentryRefused": "Belirteç member:read kapsamına sahip olana kadar iki adımlı doğrulama testi yetersiz kanıt kaydeder.",
-    "sentryRequired": "Bir yönetici salt okunur bir belirteçle bir Sentry kuruluşu bağlayana kadar üyelerin iki adımlı doğrulama (2FA) doğrulaması çalışamaz.",
+    "sentryRequired": "Bir yönetici salt okunur bir belirteçle bir Sentry kuruluşu bağlayana kadar üye 2FA doğrulaması çalışamaz.",
     "notionRule": "Şirket e-posta alan adlarındaki Notion üyeleri",
     "notionSetup": "Notion'da tek yetkisi e-posta adresleri dahil kullanıcı bilgilerini okumak olan bir dahili entegrasyon oluşturun. Onunla sayfa paylaşmanız gerekmez.",
     "notionRefused": "Entegrasyon e-posta adresleri dahil kullanıcı bilgilerini okuyabilene kadar e-posta alan adı testi yetersiz kanıt kaydeder.",
