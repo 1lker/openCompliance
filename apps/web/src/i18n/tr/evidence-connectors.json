@@ -1305,7 +1305,7 @@
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Hesap API belirteci",
-        "hint": "Salt okunur, Manage account > Account API tokens'tan"
+        "hint": "Salt okunur belirteci şu bölümden alın: Manage account > Settings > Account settings > Access management > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API adresi",
