@@ -525,12 +525,12 @@
     "pages": "Páginas de controles no escopo",
     "pageError": "Não foi possível carregar mais controles no escopo",
     "amount": "{{number}} de {{total}}",
-    "earlier_one": "Nenhum controle aplicável atual vinculado a este item de escopo. Há {{number}} controle aplicável com vínculos de escopo apenas em revisões anteriores.",
-    "earlier_other": "Nenhum controle aplicável atual vinculado a este item de escopo. Há {{number}} controles aplicáveis com vínculos de escopo apenas em revisões anteriores.",
-    "earlier_many": "Nenhum controle aplicável atual vinculado a este item de escopo. Há {{number}} controles aplicáveis com vínculos de escopo apenas em revisões anteriores.",
-    "update": "Atualize as revisões atuais em <controls/>.",
-    "empty": "Ainda não há controles vinculados a este item de escopo.",
-    "link": "Vincule-os em <controls/>."
+    "earlier_one": "Apenas uma revisão anterior de {{number}} controle aplicável está vinculada.",
+    "earlier_other": "Apenas revisões anteriores de {{number}} controles aplicáveis estão vinculadas.",
+    "earlier_many": "Apenas revisões anteriores de {{number}} controles aplicáveis estão vinculadas.",
+    "update": "Atualize os vínculos em <controls/>.",
+    "empty": "Não há controles vinculados.",
+    "link": "Abra <controls/>."
   },
   "setup": {
     "requiresSso": "Requer login único para verificar.",
@@ -616,10 +616,10 @@
     "person": "pessoa",
     "loadError": "Não foi possível carregar as pessoas.",
     "noMembers": "Ainda não há membros com a função {{role}} neste espaço de trabalho. Adicione um em Membros.",
-    "noEligible": "Ainda não há membros elegíveis neste espaço de trabalho. Adicione um em Membros.",
+    "noEligible": "Adicione um membro elegível em Membros.",
     "search": "Buscar por nome",
     "noMatch": "Nenhum resultado para {{role}} com esse nome",
-    "more": "Há mais correspondências. Digite mais letras do nome para refinar a lista."
+    "more": "Digite mais do nome para filtrar os resultados."
   },
   "vulnerabilities": {
     "selectionUnavailable": "Uma das vulnerabilidades selecionadas não está mais disponível. Recarregue e tente novamente.",

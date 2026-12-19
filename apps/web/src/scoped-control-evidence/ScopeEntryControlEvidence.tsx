@@ -9,6 +9,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { ContentStack, EmptyState, Facts, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Rows } from "../ui/layout";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { personName } from "../ui/personName";
@@ -275,11 +276,17 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
               </OriginScope>
             ) : data.counts.earlierScopeOnly > 0 ? (
               <EmptyState variant="first-use" placement="region">
-                {t("scope.earlier", {
-                  count: data.counts.earlierScopeOnly,
-                  number: formatInlineCount(data.counts.earlierScopeOnly),
-                })}
-                {controlsLink && <>{" "}<Trans ns="security-operations" i18nKey="scope.update" components={{ controls: controlsLink }} /></>}
+                <Text as="span" color="secondary">
+                  {controlsLink ? <Trans ns="security-operations" i18nKey="scope.update" components={{ controls: controlsLink }} /> : t("scope.oldLinks")}
+                  <DescriptionTip
+                    inline
+                    title={t("scope.oldLinks")}
+                    description={t("scope.earlier", {
+                      count: data.counts.earlierScopeOnly,
+                      number: formatInlineCount(data.counts.earlierScopeOnly),
+                    })}
+                  />
+                </Text>
               </EmptyState>
             ) : (
               <EmptyState variant="first-use" placement="region">
