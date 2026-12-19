@@ -2945,11 +2945,11 @@ An administrator can connect it from **Connectors** > **Tailscale** > **Connect*
 
 ### Connect Tailscale step by step
 
-The **Connect Tailscale** form asks for **Tailnet name**, **OAuth client ID** and **OAuth client secret**.
+The **Connect Tailscale** form asks for **Tailnet ID**, **OAuth client ID** and **OAuth client secret**.
 
-1. **Tailnet name:** in the Tailscale admin console, open **Settings** > **General** and copy the tailnet name, such as `example.com`.
-2. Go to **Settings** > **Trust credentials** and choose **Credential** > **OAuth**.
-3. Select only **Devices: Core** with **Read**, and generate the credential.
+1. **Tailnet ID:** in the Tailscale admin console, open **Settings** > **General** and copy **Tailnet ID**. Avoid the display name and the older **Legacy ID**.
+2. As an **Owner**, **Admin** or **IT admin**, go to **Settings** > **Trust credentials** and choose **Credential** > **OAuth**.
+3. Select only **Devices: Core** with **Read**, then choose **Generate credential**.
 4. Copy the **Client ID** and **Client secret**. The secret is shown once.
 5. In Open Compliance, open **Connectors** > **Tailscale**, choose **Connect Tailscale**, fill the values and choose **Save and connect**.
 
@@ -2960,7 +2960,7 @@ Connected looks like this: the **Tailscale** row on **Connectors** reads **Conne
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_TAILSCALE_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
-| `OPEN_COMPLIANCE_TAILSCALE_TAILNET` | The tailnet name shown under **Settings** > **General** in the Tailscale admin console, such as `example.com` |
+| `OPEN_COMPLIANCE_TAILSCALE_TAILNET` | The **Tailnet ID** shown under **Settings** > **General** in the Tailscale admin console |
 | `OPEN_COMPLIANCE_TAILSCALE_CLIENT_ID` | The OAuth client ID |
 | `OPEN_COMPLIANCE_TAILSCALE_CLIENT_SECRET_FILE` | Path to the regular file holding the OAuth client secret (<= 64 KiB) |
 

@@ -58,9 +58,9 @@
     "connect": "Choose {{button}}, fill in the values and save."
   },
   "tailscale": {
-    "tailnet": "In the Tailscale admin console, copy the tailnet name from Settings > General, such as example.com.",
+    "tailnet": "In the Tailscale admin console, open Settings > General and copy the Tailnet ID. Use the ID, not the display name or Legacy ID.",
     "openGeneral": "Open Settings > General",
-    "credential": "Under Settings > Trust credentials, choose Credential > OAuth, select only Devices: Core with Read, and generate it. Copy the client ID and secret: the secret is shown once.",
+    "credential": "As an Owner, Admin or IT admin, open Settings > Trust credentials and choose Credential > OAuth. Select only Devices: Core with Read, then choose Generate credential. Copy the client ID and secret. The secret is shown once.",
     "openTrustCredentials": "Open Trust credentials",
     "connect": "Choose {{button}}, fill in the values and save."
   }
