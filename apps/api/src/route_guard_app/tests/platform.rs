@@ -277,7 +277,13 @@ pub(super) async fn exercise(pool: &PgPool) {
     sqlx::query("INSERT INTO email_domains(workspace_id,name,sends_mail,selectors,added_by_member_id)
                  VALUES ($1,'example.org',false,'{}','member'), ($1,'example.net',false,'{}','member')")
         .bind(&id).execute(pool).await.unwrap();
-    // One connected inventory row, one disconnected, and two domains on one own-read provider.
+    let usage_path = format!("{path}/usage");
+    let domains = send(&app, "GET", &usage_path, &key, Value::Null, S::OK).await;
+    assert_eq!(
+        domains["connectedConnectors"], 1,
+        "two domains share one provider"
+    );
+    // Only Rippling adds a second provider. BambooHR is disconnected.
     sqlx::query(
         "INSERT INTO connector_inventory
             (workspace_id,provider,resources,updated_by_member_id,disconnected_by_member_id,disconnected_at)
@@ -288,7 +294,6 @@ pub(super) async fn exercise(pool: &PgPool) {
     .execute(pool)
     .await
     .unwrap();
-    let usage_path = format!("{path}/usage");
     let budget_path = format!("{path}/budget");
     send(
         &app,

@@ -906,12 +906,13 @@ pub(crate) async fn admit(
     } else {
         settings.requests_per_minute
     };
-    let token_budget = Budget {
-        ceiling: limit,
-        remaining: i64::from(limit) - i64::from(counted.requests),
-        reset: counted.retry_after,
-    };
-    *budget = Some(token_budget);
+    if state.access.multi_workspace {
+        *budget = Some(Budget {
+            ceiling: limit,
+            remaining: i64::from(limit) - i64::from(counted.requests),
+            reset: counted.retry_after,
+        });
+    }
     let within_limit = counted.requests <= limit;
     // Only the rotation handler can prove an exact retry from the body.
     // Ordinary guard() still rejects every revoked credential.
@@ -932,7 +933,7 @@ pub(crate) async fn admit(
     if !within_limit {
         return Err(token_rate_limited(counted.retry_after));
     }
-    if state.access.multi_workspace {
+    if let Some(token_budget) = *budget {
         let shared = charge_workspace(
             &mut connection,
             &token.workspace_id,

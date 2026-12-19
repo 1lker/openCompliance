@@ -606,12 +606,18 @@ async fn a_token_over_its_rate_limit_is_refused_with_429_until_its_minute_ends()
     let (_, value) = create(&app, &admin, "Busy").await;
     let (_, other) = create(&app, &admin, "Quiet").await;
     assert_eq!(register(&app, &admin).await.body["requestsPerMinute"], 2);
-    for remaining in ["1", "0"] {
+    let unchanged_headers = |answer: &Answer| {
+        assert!(
+            !answer
+                .headers
+                .keys()
+                .any(|name| name.as_str().starts_with("ratelimit-"))
+        );
+    };
+    for _ in 0..2 {
         let answer = send(&app, Method::GET, STATUS, Credentials::Token(&value), None).await;
         assert_eq!(answer.status, StatusCode::OK);
-        assert_eq!(answer.headers["ratelimit-limit"], "2");
-        assert_eq!(answer.headers["ratelimit-remaining"], remaining);
-        assert!(answer.headers.contains_key("ratelimit-reset"));
+        unchanged_headers(&answer);
     }
     let limited = send(&app, Method::GET, STATUS, Credentials::Token(&value), None).await;
     assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
@@ -619,11 +625,7 @@ async fn a_token_over_its_rate_limit_is_refused_with_429_until_its_minute_ends()
     let unaffected = send(&app, Method::GET, STATUS, Credentials::Token(&other), None).await;
     assert_eq!(unaffected.status, StatusCode::OK, "{}", unaffected.text);
     assert_eq!(limited.error(), "rate_limited");
-    assert_eq!(limited.headers["ratelimit-remaining"], "0");
-    assert_eq!(
-        limited.headers["ratelimit-reset"],
-        limited.headers[header::RETRY_AFTER]
-    );
+    unchanged_headers(&limited);
     let retry_after: i64 = limited.headers[header::RETRY_AFTER]
         .to_str()
         .unwrap()
@@ -677,6 +679,13 @@ async fn a_token_over_its_rate_limit_is_refused_with_429_until_its_minute_ends()
     .await;
     assert_eq!(rejected.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(rejected.error(), "rate_limited");
+    assert_eq!(rejected.text, limited.text);
+    assert_eq!(rejected.headers["ratelimit-limit"], "1");
+    assert_eq!(rejected.headers["ratelimit-remaining"], "0");
+    assert_eq!(
+        rejected.headers["ratelimit-reset"],
+        rejected.headers[header::RETRY_AFTER]
+    );
     assert!(
         sqlx::query_scalar::<_, bool>(
             "SELECT NOT EXISTS(SELECT FROM workspace_request_windows WHERE workspace_id=$1)
@@ -711,6 +720,8 @@ async fn a_token_over_its_rate_limit_is_refused_with_429_until_its_minute_ends()
     };
     assert_eq!(allowed.status, StatusCode::OK);
     assert_eq!(allowed.headers["ratelimit-limit"], "1");
+    assert_eq!(allowed.headers["ratelimit-remaining"], "0");
+    assert!(allowed.headers.contains_key("ratelimit-reset"));
     assert_eq!(denied.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(denied.error(), "rate_limited");
     assert_eq!(
