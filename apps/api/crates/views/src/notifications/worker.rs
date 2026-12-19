@@ -54,7 +54,7 @@ pub async fn run_once_with_seal(
     }
     let _ = distribution::run_once(&state.pool, None).await?;
     while fanout::run_once(&state.pool, config).await? > 0 {}
-    deliver_policy_links(state,config).await?;
+    deliver_policy_links(state, config).await?;
     prepare_digests(state, config).await?;
     prepare_collection_alerts(&state.pool, config).await?;
     while deliver_due_with_seal(&state.pool, config, seal, None).await? > 0 {}
@@ -63,9 +63,9 @@ pub async fn run_once_with_seal(
 
 /// Claim one directory recipient at a time. Only the lease and attempt count survive a
 /// restart. Generate the link after claiming, and release all locks before contacting SMTP.
-async fn deliver_policy_links(state:&AppState,config:&Config)->Result<(),sqlx::Error>{
-    use crate::control_register::policies::{ACKNOWLEDGEMENT_LINK_DAYS,acknowledgement_links};
-    let Some(smtp)=config.smtp.as_ref() else {
+async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
+    use crate::control_register::policies::{ACKNOWLEDGEMENT_LINK_DAYS, acknowledgement_links};
+    let Some(smtp) = config.smtp.as_ref() else {
         // Installing a relay later should not send a backlog of invitations.
         sqlx::query("UPDATE policy_distribution_recipients SET link_mail_due=NULL WHERE link_mail_due<=now()")
             .execute(&state.pool).await?;
@@ -82,19 +82,42 @@ async fn deliver_policy_links(state:&AppState,config:&Config)->Result<(),sqlx::E
              WHERE (r.workspace_id,r.id)=(due.workspace_id,due.id)
              RETURNING r.workspace_id,r.id,r.link_mail_attempts,r.link_mail_due")
            .bind(f64::from(LEASE_SECONDS)).fetch_optional(&state.pool).await?;
-        let Some((workspace,id,attempt,lease))=claimed else {break};
-        let mut tx=state.pool.begin().await?;
-        let issued=acknowledgement_links::issue_in_tx(&mut tx,&workspace,id,&config.public_origin).await;
-        let retry=match issued {
-            Ok((link,Some(to)))=>{
-                tx.commit().await?;
-                let body=format!("Please read and accept the policy using this personal link. It works once and expires in {ACKNOWLEDGEMENT_LINK_DAYS} days.\n\n{link}");
-                transport::send_email(smtp,&to,"Policy acknowledgement requested".to_owned(),body,None,None).await.result.is_err()
-            }
-            Ok((_,None))=>{tx.rollback().await?;false}
-            Err(error)=>{tx.rollback().await?;!error.is_not_found()}
+        let Some((workspace, id, attempt, lease)) = claimed else {
+            break;
         };
-        let delay=(retry && attempt<i32::from(config.max_attempts)).then(||config.retry_after.as_secs_f64()*f64::from(attempt));
+        let mut tx = state.pool.begin().await?;
+        let issued =
+            acknowledgement_links::issue_in_tx(&mut tx, &workspace, id, &config.public_origin)
+                .await;
+        let retry = match issued {
+            Ok((link, Some(to))) => {
+                tx.commit().await?;
+                let body = format!(
+                    "Please read and accept the policy using this personal link. It works once and expires in {ACKNOWLEDGEMENT_LINK_DAYS} days.\n\n{link}"
+                );
+                transport::send_email(
+                    smtp,
+                    &to,
+                    "Policy acknowledgement requested".to_owned(),
+                    body,
+                    None,
+                    None,
+                )
+                .await
+                .result
+                .is_err()
+            }
+            Ok((_, None)) => {
+                tx.rollback().await?;
+                false
+            }
+            Err(error) => {
+                tx.rollback().await?;
+                !error.is_not_found()
+            }
+        };
+        let delay = (retry && attempt < i32::from(config.max_attempts))
+            .then(|| config.retry_after.as_secs_f64() * f64::from(attempt));
         sqlx::query("UPDATE policy_distribution_recipients
             SET link_mail_due=CASE WHEN $4::float8 IS NOT NULL THEN now()+make_interval(secs=>$4) END
             WHERE workspace_id=$1 AND id=$2 AND link_mail_due=$3")

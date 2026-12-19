@@ -16,6 +16,15 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
     let p1_cookie = f.participant("p1").await;
     let p2_cookie = f.participant("p2").await;
 
+    let guest = f
+        .create_directory_person("guest", "Guest Example", None)
+        .await;
+    let leaver = f
+        .create_directory_person("leaver", "Departing Guest", None)
+        .await;
+    let other = f
+        .create_directory_person("other", "Another Guest", None)
+        .await;
     let (status, round) = call(
         &f.app,
         &format!("{POLICIES}/{policy_id}/distribution/rounds"),
@@ -26,6 +35,7 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
             "requestId": "round-a7",
             "trigger": "initial",
             "memberIds": ["p1", "p2"],
+            "personIds":[guest["id"],leaver["id"],other["id"]],
             "dueDays": 14,
         })),
     )
@@ -133,6 +143,107 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
         hidden
     );
 
+    let recipient = find_recipient(&round, |r| r["personId"] == guest["id"])["id"]
+        .as_str()
+        .unwrap();
+    let issue = format!("{MINE}/recipients/{recipient}/link");
+    let actor = json!({"workspaceId":f.workspace,"memberId":"operator"});
+    assert_eq!(
+        call(
+            &f.app,
+            &issue,
+            Some(&f.foreign_operator),
+            Some(json!({"workspaceId":f.foreign_workspace,"memberId":"operator"}))
+        )
+        .await,
+        hidden
+    );
+    assert_eq!(
+        call(&f.app, &issue, Some(&p1_cookie), Some(actor.clone())).await,
+        forbidden
+    );
+    let read = "/api/public/policy-acknowledgements/read";
+    let accept = "/api/public/policy-acknowledgements/accept";
+    let mint = async |id: &str| {
+        let (status, body) = call(
+            &f.app,
+            &format!("{MINE}/recipients/{id}/link"),
+            Some(&f.operator),
+            Some(actor.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (_, token) = body["acknowledgementLink"]
+            .as_str()
+            .unwrap()
+            .split_once('#')
+            .unwrap()
+            .1
+            .split_once('.')
+            .unwrap();
+        json!({"recipientId":id,"token":token})
+    };
+    let proof = mint(recipient).await;
+    let missing = call(
+        &f.app,
+        read,
+        None,
+        Some(json!({"recipientId":recipient,"token":access::random_token().unwrap()})),
+    )
+    .await;
+    assert_eq!(missing, hidden);
+    let (status, public) = call(&f.app, read, None, Some(proof.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        public,
+        json!({"title":"Remote Work Security Policy","content":"Use encrypted company laptops on untrusted networks."})
+    );
+    let mut swapped = proof.clone();
+    swapped["recipientId"] = find_recipient(&round, |r| r["memberId"] == "p1")["id"].clone();
+    assert_eq!(call(&f.app, read, None, Some(swapped)).await, missing);
+    sqlx::query("UPDATE policy_acknowledgement_links SET expires_at=now() WHERE workspace_id=$1")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(call(&f.app, read, None, Some(proof)).await, missing);
+    let proof = mint(recipient).await;
+    let sibling = mint(recipient).await;
+    let payload = json!({"proof":proof,"typedName":"Guest Example"});
+    for expected in [StatusCode::NO_CONTENT, StatusCode::NOT_FOUND] {
+        assert_eq!(
+            send_method(&f.app, Method::POST, accept, None, Some(payload.clone()))
+                .await
+                .status(),
+            expected
+        );
+    }
+    assert_eq!(call(&f.app, read, None, Some(sibling)).await, missing);
+    let receipt:(String,String,String)=sqlx::query_as("SELECT r.typed_name,r.acknowledgement_method,r.acknowledged_revision_digest
+        FROM policy_distribution_recipients r JOIN access_events e ON (e.workspace_id,e.policy_recipient_id)=(r.workspace_id,r.id)
+        WHERE r.workspace_id=$1 AND r.id=$2 AND e.occurred_at=r.acknowledged_at AND e.kind='policy_acknowledged'")
+        .bind(&f.workspace).bind(recipient.parse::<i64>().unwrap()).fetch_one(&f.pool).await.unwrap();
+    assert_eq!(
+        receipt,
+        ("Guest Example".into(), "by_link".into(), v1_digest.clone())
+    );
+    let departed = mint(
+        find_recipient(&round, |r| r["personId"] == leaver["id"])["id"]
+            .as_str()
+            .unwrap(),
+    )
+    .await;
+    let (status,_)=call(&f.app,&format!("{AUDIENCE}/people/{}/leave",leaver["id"].as_str().unwrap()),Some(&f.operator),
+        Some(json!({"workspaceId":f.workspace,"memberId":"operator","requestId":"guest-left","leftOn":f.today_utc().await}))).await;
+    assert!(status.is_success());
+    assert_eq!(call(&f.app, read, None, Some(departed)).await, missing);
+    let stale = mint(
+        find_recipient(&round, |r| r["personId"] == other["id"])["id"]
+            .as_str()
+            .unwrap(),
+    )
+    .await;
+
     // p1 acknowledges v1 cleanly.
     let acked = f.acknowledge_as(&p1_cookie, "p1", &p1_aid, "p1-ack").await;
     assert!(acked["acknowledgedAt"].is_string());
@@ -150,6 +261,7 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
         effective_from: None,
     })
     .await;
+    assert_eq!(call(&f.app, read, None, Some(stale)).await, missing);
 
     assert_eq!(
         call(&f.app, &format!("{MINE}/{p2_aid}"), Some(&p2_cookie), None).await,

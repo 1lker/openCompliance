@@ -311,7 +311,7 @@ pub async fn remind_round(
                     }
                 }
             }
-            (Some(config),None) if config.smtp.is_some() => {
+            (Some(config), None) if config.smtp.is_some() => {
                 let queued=sqlx::query("UPDATE policy_distribution_recipients r
                     SET link_mail_due=statement_timestamp(), link_mail_attempts=0
                     FROM policy_directory_people p
@@ -319,12 +319,20 @@ pub async fn remind_round(
                       AND r.workspace_id=$1 AND r.id=$2 AND p.active AND p.member_id IS NULL
                       AND p.email IS NOT NULL AND r.closed_state IS NULL AND r.acknowledged_at IS NULL")
                     .bind(&member.workspace_id).bind(recipient.id).execute(&mut *tx).await.map_err(errors::database_unavailable)?;
-                if queued.rows_affected()==0 {
-                    suppressed_count+=1;
+                if queued.rows_affected() == 0 {
+                    suppressed_count += 1;
                     continue;
                 }
-                reminded_count+=1;
-                distribution::record_recipient_reminded_in_tx(&mut tx,&member.workspace_id,round.round_id,recipient.id,&member.member_id,"Reminder queued").await?;
+                reminded_count += 1;
+                distribution::record_recipient_reminded_in_tx(
+                    &mut tx,
+                    &member.workspace_id,
+                    round.round_id,
+                    recipient.id,
+                    &member.member_id,
+                    "Reminder queued",
+                )
+                .await?;
             }
             (_, None) | (None, Some(_)) => {
                 // Never insert an email notification_deliveries row with recipient_member_id NULL

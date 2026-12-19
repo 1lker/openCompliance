@@ -1,32 +1,40 @@
 //! A round recipient, unlike a member grant, exists even when the person has no login.
-use axum::{Extension, Json, extract::{Path, Query, State, rejection::JsonRejection}, http::{HeaderMap,StatusCode}};
-use chrono::{DateTime,Utc};
-use open_compliance_core::{ApiError,AppError,AppState,ErrorCode,access,errors,limits,
-    signin_throttle::{PeerAddr,SignInThrottle},validation};
-use serde::{Deserialize,Serialize};
-use sqlx::{FromRow,PgConnection};
+use axum::{
+    Extension, Json,
+    extract::{Path, Query, State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Utc};
+use open_compliance_core::{
+    ApiError, AppError, AppState, ErrorCode, access, errors, limits,
+    signin_throttle::{PeerAddr, SignInThrottle},
+    validation,
+};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{ACKNOWLEDGEMENT_LINK_DAYS,acknowledgements::revision_digest,bind_session};
-use crate::control_register::{ControlQuery,PAGE_SIZE};
+use super::{ACKNOWLEDGEMENT_LINK_DAYS, acknowledgements::revision_digest, bind_session};
+use crate::control_register::{ControlQuery, PAGE_SIZE};
 
-#[derive(Serialize,ToSchema,FromRow)]
-#[serde(rename_all="camelCase")]
+#[derive(Serialize, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
 struct Outstanding {
-    id:String,
-    display_name:String,
-    policy_id:String,
-    title:String,
-    assigned_at:DateTime<Utc>,
-    directory_only:bool,
+    id: String,
+    display_name: String,
+    policy_id: String,
+    title: String,
+    assigned_at: DateTime<Utc>,
+    directory_only: bool,
 }
 
-#[derive(Serialize,ToSchema)]
-#[serde(rename_all="camelCase")]
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct OutstandingPage {
-    assignments:Vec<Outstanding>,
-    #[schema(required=true)]
-    next_before:Option<String>,
+    access: access::Member,
+    assignments: Vec<Outstanding>,
+    #[schema(required = true)]
+    next_before: Option<String>,
 }
 
 #[utoipa::path(get,path="/api/policy-acknowledgements/outstanding",operation_id="outstandingPolicyAcknowledgements",
@@ -34,9 +42,16 @@ pub struct OutstandingPage {
     responses((status=200,description="Outstanding assignments across policies",body=OutstandingPage),
     (status=400,description="Invalid cursor",body=ApiError),(status=401,description="Sign-in required",body=ApiError),
     (status=403,description="Program management required",body=ApiError)))]
-pub async fn outstanding(State(state):State<AppState>,headers:HeaderMap,Query(query):Query<ControlQuery>)->Result<Json<OutstandingPage>,AppError>{
-    let (mut tx,member)=access::guard(&state,&headers).await?;
-    let before=query.before.map(|s|s.parse::<i64>().map_err(|_|errors::invalid())).transpose()?;
+pub async fn outstanding(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<ControlQuery>,
+) -> Result<Json<OutstandingPage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let before = query
+        .before
+        .map(|s| s.parse::<i64>().map_err(|_| errors::invalid()))
+        .transpose()?;
     // Negative cursor values keep pre-round direct grants disjoint from round recipients.
     let mut assignments=sqlx::query_as::<_,Outstanding>(
         "WITH pending AS (
@@ -61,56 +76,93 @@ pub async fn outstanding(State(state):State<AppState>,headers:HeaderMap,Query(qu
          WHERE $2::bigint IS NULL OR p.id<$2 ORDER BY p.id DESC LIMIT $3")
         .bind(&member.workspace_id).bind(before).bind((PAGE_SIZE+1) as i64)
         .fetch_all(&mut *tx).await.map_err(errors::database_unavailable)?;
-    let next_before=(assignments.len()>PAGE_SIZE).then(||assignments[PAGE_SIZE-1].id.clone());
+    let next_before =
+        (assignments.len() > PAGE_SIZE).then(|| assignments[PAGE_SIZE - 1].id.clone());
     assignments.truncate(PAGE_SIZE);
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(OutstandingPage{assignments,next_before}))
+    Ok(Json(OutstandingPage {
+        access: member,
+        assignments,
+        next_before,
+    }))
 }
 
-#[derive(Deserialize,ToSchema)]
-#[serde(rename_all="camelCase",deny_unknown_fields)]
-pub struct IssueAcknowledgementLink { workspace_id:String, member_id:String }
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueAcknowledgementLink {
+    workspace_id: String,
+    member_id: String,
+}
 
-#[derive(Serialize,ToSchema)]
-#[serde(rename_all="camelCase")]
-pub struct IssuedLink { acknowledgement_link:String }
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct IssuedLink {
+    access: access::Member,
+    acknowledgement_link: String,
+}
 
 #[utoipa::path(post,path="/api/policy-acknowledgements/recipients/{id}/link",operation_id="issuePolicyAcknowledgementLink",
     params(("id"=String,Path,description="Round recipient ID")),request_body=IssueAcknowledgementLink,
     responses((status=200,description="One-use acknowledgement address",body=IssuedLink),
     (status=400,description="Invalid request",body=ApiError),(status=401,description="Sign-in required",body=ApiError),
     (status=403,description="Origin or operator refused",body=ApiError),(status=404,description="Recipient unavailable",body=ApiError)))]
-pub async fn issue(State(state):State<AppState>,Path(id):Path<String>,headers:HeaderMap,input:Result<Json<IssueAcknowledgementLink>,JsonRejection>)->Result<Json<IssuedLink>,AppError>{
-    let (mut tx,member)=access::guard(&state,&headers).await?;
-    let Json(input)=input.map_err(|_|errors::invalid())?;
-    bind_session(&member,&input.workspace_id,&input.member_id)?;
-    let (acknowledgement_link,_)=issue_in_tx(&mut tx,&member.workspace_id,validation::positive_id(&id)?,state.access.origin()).await?;
+pub async fn issue(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    input: Result<Json<IssueAcknowledgementLink>, JsonRejection>,
+) -> Result<Json<IssuedLink>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = input.map_err(|_| errors::invalid())?;
+    bind_session(&member, &input.workspace_id, &input.member_id)?;
+    let (acknowledgement_link, _) = issue_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        validation::positive_id(&id)?,
+        state.access.origin(),
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(IssuedLink{acknowledgement_link}))
+    Ok(Json(IssuedLink {
+        access: member,
+        acknowledgement_link,
+    }))
 }
 
 #[derive(FromRow)]
 struct Live {
-    round_id:i64,
-    policy_id:i64,
-    revision:i32,
-    title:String,
-    content:String,
-    email:Option<String>,
+    round_id: i64,
+    policy_id: i64,
+    revision: i32,
+    title: String,
+    content: String,
+    email: Option<String>,
 }
 
 impl Live {
-    fn digest(&self,workspace:&str)->Result<String,AppError>{
-        revision_digest(workspace,self.policy_id,self.revision,&self.title,&self.content)
+    fn digest(&self, workspace: &str) -> Result<String, AppError> {
+        revision_digest(
+            workspace,
+            self.policy_id,
+            self.revision,
+            &self.title,
+            &self.content,
+        )
     }
 }
 
-async fn live(db:&mut PgConnection,workspace:&str,id:i64)->Result<Live,AppError>{
+async fn live(db: &mut PgConnection, workspace: &str, id: i64) -> Result<Live, AppError> {
     // Serialize with publication first, then re-read the active revision and lock the recipient.
-    sqlx::query("SELECT p.id FROM program_policies p JOIN policy_distribution_recipients r
+    sqlx::query(
+        "SELECT p.id FROM program_policies p JOIN policy_distribution_recipients r
           ON (p.workspace_id,p.id)=(r.workspace_id,r.policy_id)
-          WHERE r.workspace_id=$1 AND r.id=$2 FOR SHARE OF p")
-        .bind(workspace).bind(id).execute(&mut *db).await.map_err(errors::database_unavailable)?;
+          WHERE r.workspace_id=$1 AND r.id=$2 FOR SHARE OF p",
+    )
+    .bind(workspace)
+    .bind(id)
+    .execute(&mut *db)
+    .await
+    .map_err(errors::database_unavailable)?;
     sqlx::query_as("SELECT r.round_id,r.policy_id,a.active_revision AS revision,d.title,d.content,p.email
         FROM policy_distribution_recipients r
         JOIN policy_distribution_active_rounds a USING (workspace_id,round_id,policy_id)
@@ -124,51 +176,99 @@ async fn live(db:&mut PgConnection,workspace:&str,id:i64)->Result<Live,AppError>
 }
 
 /// Mint just before copying or sending. A copy must not invalidate mail already in flight.
-pub async fn issue_in_tx(db:&mut PgConnection,workspace:&str,id:i64,origin:&str)->Result<(String,Option<String>),AppError>{
-    let row=live(db,workspace,id).await?;
-    let token=access::random_token().map_err(|_|AppError::internal(ErrorCode::AccessUnavailable))?;
-    let hash=access::digest_token(&token).ok_or_else(errors::invalid)?;
-    sqlx::query("INSERT INTO policy_acknowledgement_links
+pub async fn issue_in_tx(
+    db: &mut PgConnection,
+    workspace: &str,
+    id: i64,
+    origin: &str,
+) -> Result<(String, Option<String>), AppError> {
+    let row = live(db, workspace, id).await?;
+    let token =
+        access::random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    let hash = access::digest_token(&token).ok_or_else(errors::invalid)?;
+    sqlx::query(
+        "INSERT INTO policy_acknowledgement_links
         (workspace_id,recipient_id,revision,revision_digest,token_hash,expires_at)
-        VALUES ($1,$2,$3,$4,$5,clock_timestamp()+make_interval(days=>$6))")
-        .bind(workspace).bind(id).bind(row.revision).bind(row.digest(workspace)?).bind(hash.as_slice())
-        .bind(ACKNOWLEDGEMENT_LINK_DAYS).execute(db).await.map_err(errors::database_unavailable)?;
-    Ok((format!("{origin}/acknowledge#{id}.{token}"),row.email))
+        VALUES ($1,$2,$3,$4,$5,clock_timestamp()+make_interval(days=>$6))",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(row.revision)
+    .bind(row.digest(workspace)?)
+    .bind(hash.as_slice())
+    .bind(ACKNOWLEDGEMENT_LINK_DAYS)
+    .execute(db)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok((format!("{origin}/acknowledge#{id}.{token}"), row.email))
 }
 
-#[derive(Deserialize,ToSchema)]
-#[serde(rename_all="camelCase",deny_unknown_fields)]
-pub struct LinkProof { recipient_id:String, token:String }
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LinkProof {
+    recipient_id: String,
+    token: String,
+}
 
-#[derive(Deserialize,ToSchema)]
-#[serde(rename_all="camelCase",deny_unknown_fields)]
-pub struct LinkAcceptance { proof:LinkProof, typed_name:String }
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LinkAcceptance {
+    proof: LinkProof,
+    typed_name: String,
+}
 
-#[derive(Serialize,ToSchema)]
-pub struct PublicPolicy { title:String,content:String }
+#[derive(Serialize, ToSchema)]
+pub struct PublicPolicy {
+    title: String,
+    content: String,
+}
 
-async fn resolve(db:&mut PgConnection,proof:LinkProof)->Result<(String,i64,Live,String),AppError>{
-    let id=validation::parse_positive_id(&proof.recipient_id).ok_or_else(errors::not_found)?;
-    let hash=access::digest_token(&proof.token).ok_or_else(errors::not_found)?;
-    let workspace:String=sqlx::query_scalar("SELECT workspace_id FROM policy_acknowledgement_links
-        WHERE token_hash=$1 AND recipient_id=$2 AND expires_at>clock_timestamp()")
-        .bind(hash.as_slice()).bind(id).fetch_optional(&mut *db).await.map_err(errors::database_unavailable)?.ok_or_else(errors::not_found)?;
-    let row=live(db,&workspace,id).await?;
-    let digest=row.digest(&workspace)?;
+async fn resolve(
+    db: &mut PgConnection,
+    proof: LinkProof,
+) -> Result<(String, i64, Live, String), AppError> {
+    let id = validation::parse_positive_id(&proof.recipient_id).ok_or_else(errors::not_found)?;
+    let hash = access::digest_token(&proof.token).ok_or_else(errors::not_found)?;
+    let workspace: String = sqlx::query_scalar(
+        "SELECT workspace_id FROM policy_acknowledgement_links
+        WHERE token_hash=$1 AND recipient_id=$2 AND expires_at>clock_timestamp()",
+    )
+    .bind(hash.as_slice())
+    .bind(id)
+    .fetch_optional(&mut *db)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
+    let row = live(db, &workspace, id).await?;
+    let digest = row.digest(&workspace)?;
     // Check again after waiting for locks. Closing, reopening or accepting deletes all sibling links.
-    sqlx::query_scalar::<_,bool>("SELECT true FROM policy_acknowledgement_links
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM policy_acknowledgement_links
         WHERE workspace_id=$1 AND recipient_id=$2 AND token_hash=$3 AND revision=$4
-          AND revision_digest=$5 AND expires_at>clock_timestamp() FOR UPDATE")
-        .bind(&workspace).bind(id).bind(hash.as_slice()).bind(row.revision).bind(&digest)
-        .fetch_optional(db).await.map_err(errors::database_unavailable)?.ok_or_else(errors::not_found)?;
-    Ok((workspace,id,row,digest))
+          AND revision_digest=$5 AND expires_at>clock_timestamp() FOR UPDATE",
+    )
+    .bind(&workspace)
+    .bind(id)
+    .bind(hash.as_slice())
+    .bind(row.revision)
+    .bind(&digest)
+    .fetch_optional(db)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
+    Ok((workspace, id, row, digest))
 }
 
-fn admit(state:&AppState,headers:&HeaderMap,peer:PeerAddr,throttle:Option<Extension<SignInThrottle>>)->Result<(),AppError>{
+fn admit(
+    state: &AppState,
+    headers: &HeaderMap,
+    peer: PeerAddr,
+    throttle: Option<Extension<SignInThrottle>>,
+) -> Result<(), AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(headers)?;
-    if let Some(Extension(throttle))=throttle {
-        throttle.admit_acknowledgement(throttle.source_ip(peer,headers))?;
+    if let Some(Extension(throttle)) = throttle {
+        throttle.admit_acknowledgement(throttle.source_ip(peer, headers))?;
     }
     Ok(())
 }
@@ -177,34 +277,66 @@ fn admit(state:&AppState,headers:&HeaderMap,peer:PeerAddr,throttle:Option<Extens
     request_body=LinkProof,responses((status=200,description="Only the linked policy text",body=PublicPolicy),
     (status=403,description="Origin refused",body=ApiError),(status=404,description="Link unavailable",body=ApiError),
     (status=429,description="Too many requests",body=ApiError)))]
-pub async fn read(State(state):State<AppState>,headers:HeaderMap,peer:PeerAddr,throttle:Option<Extension<SignInThrottle>>,input:Result<Json<LinkProof>,JsonRejection>)->Result<Json<PublicPolicy>,AppError>{
-    admit(&state,&headers,peer,throttle)?;
-    let mut tx=state.pool.begin().await.map_err(errors::database_unavailable)?;
-    let (_,_,row,_)=resolve(&mut tx,input.map_err(|_|errors::not_found())?.0).await?;
+pub async fn read(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    peer: PeerAddr,
+    throttle: Option<Extension<SignInThrottle>>,
+    input: Result<Json<LinkProof>, JsonRejection>,
+) -> Result<Json<PublicPolicy>, AppError> {
+    admit(&state, &headers, peer, throttle)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let (_, _, row, _) = resolve(&mut tx, input.map_err(|_| errors::not_found())?.0).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(PublicPolicy{title:row.title,content:row.content}))
+    Ok(Json(PublicPolicy {
+        title: row.title,
+        content: row.content,
+    }))
 }
 
 #[utoipa::path(post,path="/api/public/policy-acknowledgements/accept",operation_id="acceptPolicyByLink",
     request_body=LinkAcceptance,responses((status=204,description="Acknowledged once"),
     (status=400,description="Invalid name",body=ApiError),(status=403,description="Origin refused",body=ApiError),
     (status=404,description="Link unavailable",body=ApiError),(status=429,description="Too many requests",body=ApiError)))]
-pub async fn accept(State(state):State<AppState>,headers:HeaderMap,peer:PeerAddr,throttle:Option<Extension<SignInThrottle>>,input:Result<Json<LinkAcceptance>,JsonRejection>)->Result<StatusCode,AppError>{
-    admit(&state,&headers,peer,throttle)?;
-    let Json(input)=input.map_err(|_|errors::not_found())?;
-    let mut tx=state.pool.begin().await.map_err(errors::database_unavailable)?;
-    let (workspace,id,row,digest)=resolve(&mut tx,input.proof).await?;
-    let name=validation::person_name(&input.typed_name,limits::TITLE_MAX).ok_or_else(errors::invalid)?;
+pub async fn accept(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    peer: PeerAddr,
+    throttle: Option<Extension<SignInThrottle>>,
+    input: Result<Json<LinkAcceptance>, JsonRejection>,
+) -> Result<StatusCode, AppError> {
+    admit(&state, &headers, peer, throttle)?;
+    let Json(input) = input.map_err(|_| errors::not_found())?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let (workspace, id, row, digest) = resolve(&mut tx, input.proof).await?;
+    let name = validation::person_name(&input.typed_name, limits::TITLE_MAX)
+        .ok_or_else(errors::invalid)?;
     let at:DateTime<Utc>=sqlx::query_scalar("UPDATE policy_distribution_recipients SET
         acknowledged_at=clock_timestamp(),acknowledged_revision_digest=$3,acknowledgement_method='by_link',typed_name=$4
         WHERE workspace_id=$1 AND id=$2 AND acknowledged_at IS NULL AND closed_state IS NULL RETURNING acknowledged_at")
         .bind(&workspace).bind(id).bind(&digest).bind(&name)
         .fetch_optional(&mut *tx).await.map_err(errors::database_unavailable)?.ok_or_else(errors::not_found)?;
-    sqlx::query("INSERT INTO policy_distribution_events
+    sqlx::query(
+        "INSERT INTO policy_distribution_events
         (workspace_id,round_id,recipient_id,kind,detail,recorded_at)
-        VALUES ($1,$2,$3,'recipient_acknowledged',$4,$5)")
-        .bind(&workspace).bind(row.round_id).bind(id).bind(format!("Acknowledged by link: {name}")).bind(at)
-        .execute(&mut *tx).await.map_err(errors::database_unavailable)?;
+        VALUES ($1,$2,$3,'recipient_acknowledged',$4,$5)",
+    )
+    .bind(&workspace)
+    .bind(row.round_id)
+    .bind(id)
+    .bind(format!("Acknowledged by link: {name}"))
+    .bind(at)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     sqlx::query("INSERT INTO access_events (workspace_id,member_id,kind,policy_id,policy_revision,policy_recipient_id,occurred_at)
         VALUES ($1,'system','policy_acknowledged',$2,$3,$4,$5)")
         .bind(&workspace).bind(row.policy_id).bind(row.revision).bind(id).bind(at)
