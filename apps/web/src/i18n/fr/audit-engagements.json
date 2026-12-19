@@ -1741,5 +1741,6 @@
     "stopSharing": "Arrêter le partage",
     "stopTitle": "Arrêter de partager les responsabilités avec l’équipe d’audit ?",
     "stopHint": "L’équipe d’audit ne verra plus qui porte chaque responsabilité. Vous pouvez les partager de nouveau tant que la mission est ouverte."
-  }
+  },
+  "dispositionScope": "Votre avis sur cet élément en tant que preuve. L’opinion d’audit n’est pas enregistrée ici."
 }

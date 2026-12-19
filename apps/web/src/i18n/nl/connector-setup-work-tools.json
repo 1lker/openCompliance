@@ -3,6 +3,7 @@
     "atlassianTokens": "Atlassian-API-tokens openen",
     "azureDevOps": "Azure DevOps openen",
     "gitlabTokens": "Persoonlijke toegangstokens op GitLab.com openen",
+    "linearOAuth": "OAuth-app maken in Linear",
     "linearApi": "API-instellingen van Linear openen",
     "notionIntegrations": "Notion-integraties openen",
     "slackApps": "Slack-apps openen"
@@ -61,8 +62,45 @@
     "admin": "U hebt de rol Admin in Zendesk nodig: alleen het token van een beheerder toont de tweestapsstatus van andere leden.",
     "subdomain": "Subdomein: het eerste deel van uw Zendesk-adres, example voor https://example.zendesk.com.",
     "turnOn": "Zet onder Admin Center > Apps and integrations > APIs > Zendesk API Token access aan.",
+    "guide": "Zendesk-OAuth-handleiding",
     "token": "Kies Add API token en kopieer het (één keer getoond).",
-    "connect": "Kies „Verbinding maken met Zendesk”, vul het subdomein, uw beheerders-e-mailadres en het token in, en sla op."
+    "connect": "Kies „Verbinding maken met Zendesk”, vul het subdomein, je beheerders-e-mailadres en het token in, en sla op.",
+    "legacy": "Heb je al een API-token? Gebruik dat dan met het e-mailadres van de beheerder. Zendesk blokkeerde nieuwe tokens op 27 oktober 2026. Actieve tokens werken vanaf 30 april 2027 niet meer en kunnen na 30 dagen inactiviteit eerder verlopen."
+  },
+  "posthog": {
+    "role": "Gebruik een account van een organisatiebeheerder of -eigenaar met toegang tot het gekozen project en de privacyinstellingen ervan. Standaardtoegang tot het project instellen en SSO afdwingen op een geverifieerd clouddomein vereisen Boost, Scale of Enterprise. Controleer of je abonnement ook het afdwingen van tweestapsverificatie ondersteunt.",
+    "create": "Open in PostHog de accountinstellingen, kies Personal API keys, kies Create a personal API Key en voer een label in.",
+    "permissions": "Beperk de toegang tot de organisatie die eigenaar is van het project. Kies alleen organization:read, organization_member:read, project:read en access_control:read. Kopieer de sleutel meteen.",
+    "ids": "Kopieer de organisatie-UUID uit de organisatie-instellingen en de numerieke project-ID uit de projectinstellingen.",
+    "connect": "Kies PostHog koppelen. Laat het adres leeg voor US Cloud, gebruik https://eu.posthog.com voor EU Cloud of voer de openbare HTTPS-origin van je eigen server in. Voer beide ID’s en de sleutel in en sla op."
+  },
+  "anthropic": {
+    "role": "Log in als beheerder van een Claude Console-organisatie. Individuele accounts kunnen geen Admin API-sleutels maken.",
+    "create": "Kies op platform.claude.com/keys/admin-keys Create admin key. Geef hem een naam, kies een vervaldatum en kies Add. Kopieer de sleutel nu. Hij wordt maar één keer getoond.",
+    "permissions": "Er zijn geen scopes om te kiezen. Een Admin API-sleutel van Claude Console kan wijzigingen in de hele organisatie aanbrengen. Deze connector verstuurt alleen GET-verzoeken.",
+    "organization": "Kopieer de organisatie-ID uit Settings > Organization in dezelfde Console-organisatie.",
+    "connect": "Kies Anthropic koppelen en voer de organisatie-ID en de sleutel in. Stel onder Tests in dagen de maximale sleutelleeftijd, de respijtperiode na vertrek en de maximale leeftijd van de personeelslijst in."
+  },
+  "openai": {
+    "role": "Log in als eigenaar van de organisatie op het API Platform. Een sleutel van een ChatGPT-werkruimte kan hier niet worden gebruikt.",
+    "create": "Open in de organisatie-instellingen Admin keys en kies Create new admin key.",
+    "permissions": "Zet Organization Administration op Read. Laat alle andere machtigingen uit, ook Audit Logs. Maak de sleutel en kopieer hem.",
+    "slug": "Open General en kopieer de organisatie-ID die begint met org- van dezelfde organisatie.",
+    "connect": "Kies OpenAI koppelen, voer de organisatie-ID en de beheersleutel in en sla op. Stel in de testinstellingen de respijtdagen na vertrek, de maximale sleutelleeftijd en het maximale aantal eigenaars in."
+  },
+  "clerk": {
+    "role": "Kies in het Clerk Dashboard de applicatie en de omgeving. Gebruik de rol Owner of, bij Business, Admin. Deze controle omvat alleen org:admin-gebruikers in Clerk Organizations.",
+    "create": "Open Configure → API keys. Voeg een geheime sleutel toe voor Open Compliance en kopieer hem zodra hij verschijnt.",
+    "permissions": "Clerk heeft geen alleen-lezen instantiesleutel. De geheime sleutel staat ook schrijven toe. Open Compliance verstuurt alleen GET-verzoeken.",
+    "instance": "Kopieer de instantie-ID die begint met ins_ uit het veld id van GET /v1/instance op je server.",
+    "connect": "Kies Clerk koppelen, voer de instantie-ID en de geheime sleutel in, sla op en voer de test uit."
+  },
+  "kubernetes": {
+    "role": "Vraag een clusterbeheerder om een apart ServiceAccount te maken in een namespace die jij beheert.",
+    "create": "Gebruik een ClusterRoleBinding om de ingebouwde ClusterRole view in alle namespaces toe te kennen. De connector vraagt namespaces, pods en NetworkPolicies op.",
+    "permissions": "Koppel voor cluster-admin-bindingen één extra ClusterRole die alleen list toestaat op clusterrolebindings in rbac.authorization.k8s.io. Toegang tot Secrets is niet nodig.",
+    "slug": "Neem uit de vertrouwde clustervermelding in de kubeconfig het HTTPS-serveradres en het PEM-CA-certificaat. Decodeer certificate-authority-data uit base64 als het is ingesloten.",
+    "connect": "Voer voor het account kubectl -n NAMESPACE create token NAME uit. Kies Kubernetes koppelen en voer de server, CA en het token in. Vervang het token voordat het verloopt."
   },
   "sentry": {
     "role": "U hebt de rol Manager of Owner in de Sentry-organisatie nodig om een interne integratie te maken.",
@@ -81,6 +119,7 @@
   "datadog": {
     "admin": "Meld u aan bij Datadog als beheerder: alleen zij kunnen serviceaccounts en rollen maken.",
     "plan": "De logcontroles vragen Log Management. Zonder lezen ze onvoldoende bewijs; Cloud SIEM is optioneel.",
+    "role": "Ken onder Organization Settings > Roles > New Role alleen logs_read_config, logs_read_archives, security_monitoring_rules_read en monitors_read toe. Voeg deze rol toe aan alle beperkte archieven die je moet controleren.",
     "serviceAccount": "Maak onder Organization Settings > Service Accounts open-compliance-read-only, met een eigen rol die alleen logs_read_config, logs_read_archives, security_monitoring_rules_read en monitors_read heeft.",
     "appKey": "Open bij dat serviceaccount Application Keys > New Key, beperk de sleutel tot die vier rechten en kopieer hem. Een onbeperkte sleutel met de Datadog Read Only Role kan ruwe logs lezen.",
     "apiKey": "Kies onder Organization Settings > API Keys New Key en kopieer hem.",
@@ -89,7 +128,9 @@
   "linear": {
     "create": "Open in Linear Settings > Account > Security & access (de instellingen van uw eigen account, onderaan de instellingenlijst; niet Administration van de werkruimte) en kies onder Personal API keys New API key. Noem hem Open Compliance. Kunt u er geen maken, dan staat een Linear-beheerder dat toe onder Settings > Administration > API > Member API keys.",
     "scope": "Geef alleen de machtiging Read, geen volledige toegang, en beperk hem desgewenst tot de teams waarvan de tests de issues lezen. Maak de sleutel en kopieer hem. Hij leest namens u en werkt niet meer als uw Linear-account wordt verwijderd.",
-    "connect": "Kies „Verbinding maken met Linear”. De organisatie is het deel na linear.app/ in uw Linear-adres. Plak de sleutel bij API-sleutel, laat de OAuth-velden leeg en sla op."
+    "oauth": "Wil je een OAuth-app gebruiken, vraag dan een workspacebeheerder om Settings > Administration > API te openen, een OAuth-app te maken en Client credentials in te schakelen. Open Compliance vraagt alleen de leesscope aan.",
+    "connect": "Kies „Verbinding maken met Linear”. De organisatie is het deel na linear.app/ in je Linear-adres. Plak de sleutel bij API-sleutel, laat de OAuth-velden leeg en sla op.",
+    "teams": "Bij OAuth heeft de app eerst toegang tot openbare teams. Geef nadat het eerste token is uitgegeven op de detailpagina van de app toegang tot de benodigde privéteams."
   },
   "confluence": {
     "site": "Site: het eerste deel van uw Confluence-adres, example voor https://example.atlassian.net.",

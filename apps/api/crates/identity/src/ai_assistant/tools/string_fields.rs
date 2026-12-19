@@ -182,7 +182,7 @@ const NON_PERSONAL: &[&str] = &[
 #[rustfmt::skip]
 const PERSONAL: &[&str] = &[
     "account", "affectedPeople", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
-    "codeExpiresAt", "contactDetails", "contactEmail", "createdByDisplayName", "department",
+    "codeExpiresAt", "contactDetails", "contactEmail", "contentName", "createdByDisplayName", "department",
     "displayName", "dpoContact", "email", "entraAdministrator", "failing", "fullName", "googleAdministrator", "healthReason",
     "identifyingNotes", "invitedByDisplayName", "lastSignedInAt", "login", "managerName",
     "ndaAcceptedName", "ndaExempt", "ndaExemptMatch", "oktaAdministrator", "organisation", "owedTo",

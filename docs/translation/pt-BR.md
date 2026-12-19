@@ -96,6 +96,7 @@ em conformidade, certificada ou pronta para uma auditoria.
 | finding | constatação |
 | nonconformity | não conformidade |
 | corrective action | ação corretiva |
+| data protection impact assessment | avaliação de impacto à proteção de dados (o documento da LGPD é o relatório de impacto à proteção de dados pessoais, RIPD) |
 | exception | exceção |
 | incident | incidente |
 | asset | ativo |

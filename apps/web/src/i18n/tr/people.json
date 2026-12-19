@@ -2,7 +2,7 @@
   "deviceList": {
     "everyDevice": "Tüm cihazlar",
     "needsAttention": "İlgilenilmesi gerekiyor",
-    "meetsChecks": "Kontrolleri karşılıyor",
+    "meetsChecks": "Doğrulamaları karşılıyor",
     "nothingReported": "Bildirim yok",
     "noPerson": "Kişi atanmamış",
     "macOS": "macOS",
@@ -17,7 +17,7 @@
     "unnamedDevice": "Adsız cihaz",
     "notEncrypted": "Şifrelenmemiş",
     "seen": "Son görülme",
-    "lastFullRead": "{{sources}} kaynaklarındaki cihazlar son tam okuma sırasındaki hâliyle gösterilir ve kontrolleri karşılamış sayılmaz.",
+    "lastFullRead": "{{sources}} kaynaklarındaki cihazlar son tam okuma sırasındaki hâliyle gösterilir ve doğrulamaları karşılamış sayılmaz.",
     "hiddenDevices": "{{sources}} kaynaklarındaki cihazlar tam okuma yapılana kadar listelenmez.",
     "shown": "{{total}} cihazdan {{shown}} tanesi",
     "total_one": "{{value}} cihaz",
@@ -37,7 +37,7 @@
     "devices": "Cihazlar",
     "devicePages": "Cihaz sayfaları",
     "encrypted": "Şifrelenmiş",
-    "notDecided": "{{source}} disk şifreleme kontrolü sonuç vermedi",
+    "notDecided": "{{source}} disk şifreleme doğrulaması sonuç vermedi",
     "loadingDevice": "Cihaz yükleniyor",
     "deviceMissing": "Bu cihaz listenin bu sayfasında yer almıyor.",
     "searchForItOrClearTheFilters": "Cihazı arayın veya filtreleri temizleyin.",
@@ -49,7 +49,7 @@
     "serialNumber": "Seri numarası",
     "serialNumberLabel": "seri numarası",
     "lastSeen": "Son görülme",
-    "excludedDevice": "{{source}} son eşitlemede tüm cihazları okuyamadığı için bu cihaz kontrolleri karşılamış sayılmaz."
+    "excludedDevice": "{{source}} son eşitlemede tüm cihazları okuyamadığı için bu cihaz doğrulamaları karşılamış sayılmaz."
   },
   "leaverList": {
     "anyTime": "Tüm zamanlar",
@@ -60,7 +60,7 @@
     "everyState": "Tüm durumlar",
     "incomplete": "Eksik",
     "notRemovedYet": "Henüz kaldırılmadı",
-    "overdue": "Süresi geçti",
+    "overdue": "Gecikmiş",
     "late": "Geç",
     "removedLate": "Geç kaldırıldı",
     "onTime": "Zamanında",
@@ -245,7 +245,7 @@
     "connectedCount": "Bağlı sistemler ({{value}})",
     "noConnectedSystems": "Ayrılanları kontrol eden hiçbir entegrasyon henüz çalışmadı. Google Workspace, Slack, JumpCloud veya başka bir kimlik sistemini ve bir İK sistemini bağlayın. Her çalıştırma, erişimlerin kaldırıldığını otomatik olarak kanıtlar.",
     "connectedSystems": "Bağlı sistemler",
-    "lastLeaverCheck": "Ayrılanlar için son kontrol",
+    "lastLeaverCheck": "Ayrılanlar için son doğrulama",
     "manualCount": "Elle izlenenler ({{value}})",
     "addSystem": "Sistem ekle",
     "addChecklistItem": "Kontrol listesi maddesi ekle",
@@ -352,7 +352,7 @@
     "activeAndLeft": "Etkin ve ayrılmış kişiler",
     "everyone": "Herkes",
     "somethingOverdue": "Süresi geçen görevi olanlar",
-    "overdue": "Süresi geçti",
+    "overdue": "Gecikmiş",
     "inProgress": "Devam ediyor",
     "complete": "Tamamlandı",
     "nothingAssigned": "Atama yok",
@@ -414,7 +414,7 @@
     "trainingToolRecords": "Eğitim aracı kayıtları",
     "connectorTraining": {
       "completed": "Tamamlandı",
-      "past_due": "Süresi geçti",
+      "past_due": "Gecikmiş",
       "incomplete": "Tamamlanmadı",
       "cancelled": "İptal edildi",
       "unknown": "Bilinmiyor"
@@ -538,6 +538,14 @@
     "everyoneInTheGroupNowAndLater": "Grubun mevcut ve gelecekteki tüm üyeleri."
   },
   "trainingList": {
+    "assigned": "Atanan eğitimler",
+    "search": "Eğitimlerde ara",
+    "noSearchMatch": "Aramanızla eşleşen eğitim yok.",
+    "assignedGroup": "Atama yapılan grup",
+    "noGroupMatch": "Bu gruba atanmış eğitim yok.",
+    "unmatched": "Eşleşmeyen eğitim hesapları",
+    "unmatchedHint": "Bu hesaplar iş e-postası veya alternatif e-posta adresiyle tek bir aktif kişiyle eşleştirilemedi. Kayıtlar salt okunurdur.",
+    "noEnrolment": "Eğitim kaydı yok",
     "everyone": "Herkes",
     "peopleCount_one": "{{value}} kişi",
     "peopleCount_other": "{{value}} kişi",
@@ -680,10 +688,10 @@
     "exportedFrom": "Dışa aktarıldığı kaynak",
     "sourceName": "Kaynak adı",
     "completeExport": "Tam dışa aktarım",
-    "partialHint": "Kısmi dışa aktarım için işareti kaldırın. Bu durumda kontroller yetersiz kanıt gösterir."
+    "partialHint": "Kısmi dışa aktarım için işareti kaldırın. Bu durumda doğrulamalar yetersiz kanıt gösterir."
   },
   "peopleJoins": {
-    "openCheck": "Kontrolü aç",
+    "openCheck": "Doğrulamayı aç",
     "test": "Test",
     "result": "Sonuç",
     "checked": "Kontrol edildi",
@@ -692,10 +700,10 @@
     "reportingAPI": "Raporlama API’si",
     "asOf": "Veri tarihi",
     "sourcePeople": "{{source}}, {{people}}",
-    "runConflict": "Aynı anda kontrollerde başka bir değişiklik kaydedildi. Kontrolleri tekrar çalıştırın.",
-    "theChecksCouldNotRunTryAgain": "Kontroller çalıştırılamadı. Tekrar deneyin.",
+    "runConflict": "Aynı anda doğrulamalarda başka bir değişiklik kaydedildi. Doğrulamaları tekrar çalıştırın.",
+    "theChecksCouldNotRunTryAgain": "Doğrulamalar çalıştırılamadı. Tekrar deneyin.",
     "peopleJoinsCouldNotBeLoaded": "Kişi eşleştirmeleri yüklenemedi",
-    "checksRun": "Kontroller çalıştırıldı",
+    "checksRun": "Doğrulamalar çalıştırıldı",
     "runAgain": "Tekrar çalıştır",
     "runNow": "Şimdi çalıştır",
     "peopleJoinsActions": "Kişi eşleştirme işlemleri",
@@ -708,7 +716,7 @@
     "screeningFileImported": "Tarama dosyası içe aktarıldı",
     "trainingFileImported": "Eğitim dosyası içe aktarıldı",
     "tests": "Testler",
-    "incompleteInputs": "Bazı girdiler eksik veya kısmi olduğu için bir kontrol yetersiz kanıt gösteriyor. Nedenini görmek için kontrolü açın.",
+    "incompleteInputs": "Bazı girdiler eksik veya kısmi olduğu için bir doğrulama yetersiz kanıt gösteriyor. Nedenini görmek için doğrulamayı açın.",
     "screeningRecords": "Tarama kayıtları",
     "importScreeningFile": "Tarama dosyasını içe aktar",
     "noScreeningFileImportedYet": "Henüz tarama dosyası içe aktarılmadı.",
@@ -719,7 +727,7 @@
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
-    "backgroundCheck": "Her yeni çalışanın geçmiş kontrolü işe başlamadan önce tamamlandı",
+    "backgroundCheck": "Her yeni çalışanın geçmiş araştırması işe başlamadan önce tamamlandı",
     "trainingOnHire": "İşe başlayan herkes güvenlik farkındalığı eğitimini işe uyum süresi içinde tamamladı",
     "annualTraining": "Gerekli kıdemi dolduran tüm etkin kişiler periyodik güvenlik farkındalığı eğitimini tamamladı",
     "screeningCSV": "Tarama CSV dosyası",
@@ -923,7 +931,7 @@
     "training": {
       "complete": "Tamamlandı",
       "due": "Tamamlanması gerekiyor",
-      "overdue": "Süresi geçti",
+      "overdue": "Gecikmiş",
       "excluded": "Kapsam dışı"
     },
     "screening": {
@@ -936,13 +944,13 @@
       "on_time": "Zamanında kaldırıldı",
       "late": "Geç kaldırıldı",
       "open": "Açık",
-      "overdue": "Süresi geçti"
+      "overdue": "Gecikmiş"
     },
     "offboarding_checklist": {
       "on_time": "Zamanında",
       "late": "Geç",
       "open": "Açık",
-      "overdue": "Süresi geçti"
+      "overdue": "Gecikmiş"
     },
     "people_joins_roster": {
       "partial_export": "Kısmi dışa aktarım",

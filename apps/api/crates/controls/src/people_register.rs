@@ -33,7 +33,7 @@ use crate::{
     validation,
 };
 
-const PAGE_SIZE: i64 = 50;
+pub(crate) const PAGE_SIZE: i64 = 50;
 
 /// Where a person of the directory came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
@@ -178,6 +178,132 @@ pub struct PersonTrainingRecords {
     pub shared_email: bool,
 }
 
+/// An account with no unique active directory match. An account may have no enrollments.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UnmatchedTraining {
+    email: String,
+    source: String,
+    records: Vec<ConnectorTraining>,
+}
+
+struct TrainingMatches {
+    collections: Vec<TrainingCollection>,
+    by_person: std::collections::HashMap<i64, Vec<ConnectorTraining>>,
+    unmatched: Vec<UnmatchedTraining>,
+}
+
+pub(crate) async fn unmatched_training(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+) -> Result<Vec<UnmatchedTraining>, AppError> {
+    Ok(training_matches(connection, workspace).await?.unmatched)
+}
+
+// Use the same decision for the person panel and the unmatched list. Never credit two
+// accounts sharing an address, or one account whose aliases point at different people.
+async fn training_matches(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+) -> Result<TrainingMatches, AppError> {
+    use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+    let snapshots = training_roster::latest_for_people(connection, workspace)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let mut result = TrainingMatches {
+        collections: Vec::new(),
+        by_person: HashMap::new(),
+        unmatched: Vec::new(),
+    };
+    if snapshots.is_empty() {
+        return Ok(result);
+    }
+    ensure_workspace_members_present_in_tx(connection, workspace).await?;
+    let people = sqlx::query_as::<_, (i64, String)>(
+        "SELECT id, lower(btrim(email)) FROM policy_directory_people
+         WHERE workspace_id = $1 AND active AND email IS NOT NULL",
+    )
+    .bind(workspace)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mut directory = HashMap::new();
+    for (id, email) in people {
+        directory.entry(email).or_insert_with(Vec::new).push(id);
+    }
+    for (provider, snapshot) in snapshots {
+        let source = provider_display_name(provider);
+        result.collections.push(TrainingCollection {
+            source: source.to_owned(),
+            collected_at: snapshot.as_of,
+            complete: snapshot.complete,
+        });
+        let mut accounts = BTreeMap::<String, Vec<ConnectorTraining>>::new();
+        let mut owners = HashMap::<String, Vec<&str>>::new();
+        for addresses in &snapshot.users {
+            if let Some(primary) = addresses.first() {
+                accounts.entry(primary.clone()).or_default();
+                for address in addresses {
+                    owners.entry(address.clone()).or_default().push(primary);
+                }
+            }
+        }
+        for record in snapshot.records {
+            let email = record.work_email.trim().to_ascii_lowercase();
+            let key = match owners.get(&email).map(Vec::as_slice) {
+                Some([primary]) => (*primary).to_owned(),
+                _ => email,
+            };
+            accounts.entry(key).or_default().push(ConnectorTraining {
+                source: source.to_owned(),
+                content_name: record.content_name,
+                status: record.status,
+                completed_on: record.completed_on,
+            });
+        }
+        let mut candidates = HashMap::<&str, BTreeSet<i64>>::new();
+        let mut ambiguous = BTreeSet::new();
+        for (address, users) in &owners {
+            for &user in users {
+                if users.len() > 1 {
+                    ambiguous.insert(address.as_str());
+                    ambiguous.insert(user);
+                }
+                if let Some(ids) = directory.get(address) {
+                    candidates.entry(user).or_default().extend(ids);
+                }
+            }
+        }
+        for (email, records) in accounts {
+            let ids = if owners.contains_key(&email) {
+                candidates.remove(email.as_str()).unwrap_or_default()
+            } else {
+                // Older snapshots and email-only enrollments have no account address set.
+                directory
+                    .get(&email)
+                    .into_iter()
+                    .flatten()
+                    .copied()
+                    .collect()
+            };
+            if let Some(&id) = ids.first()
+                && ids.len() == 1
+                && !ambiguous.contains(email.as_str())
+            {
+                result.by_person.entry(id).or_default().extend(records);
+            } else {
+                result.unmatched.push(UnmatchedTraining {
+                    email,
+                    source: source.to_owned(),
+                    records,
+                });
+            }
+        }
+    }
+    Ok(result)
+}
+
 /// The most training tool records one person's panel lists.
 const MAX_PERSON_TRAINING_RECORDS: usize = 200;
 
@@ -202,10 +328,8 @@ pub async fn training_records(
 ) -> Result<Json<PersonTrainingRecords>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = validation::positive_id(&id)?;
-    // The person's lower-case work email, and whether another active person has the same one.
-    let (email, shared_email) = sqlx::query_as::<_, (Option<String>, bool)>(
-        "SELECT lower(person.email),
-                EXISTS (SELECT 1 FROM policy_directory_people other
+    let shared_email = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM policy_directory_people other
                         WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
                           AND other.active AND lower(other.email) = lower(person.email))
          FROM policy_directory_people person
@@ -217,36 +341,9 @@ pub async fn training_records(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(errors::not_found)?;
-    let snapshots = training_roster::latest(&mut tx, &member.workspace_id)
-        .await
-        .map_err(errors::database_unavailable)?;
+    let mut matches = training_matches(&mut tx, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-
-    let mut collections = Vec::with_capacity(snapshots.len());
-    let mut records = Vec::new();
-    for (provider, snapshot) in snapshots {
-        let source = provider_display_name(provider);
-        collections.push(TrainingCollection {
-            source: source.to_owned(),
-            collected_at: snapshot.as_of,
-            complete: snapshot.complete,
-        });
-        let Some(email) = email.as_deref().filter(|_| !shared_email) else {
-            continue;
-        };
-        records.extend(
-            snapshot
-                .records
-                .into_iter()
-                .filter(|record| record.work_email.to_lowercase() == email)
-                .map(|record| ConnectorTraining {
-                    source: source.to_owned(),
-                    content_name: record.content_name,
-                    status: record.status,
-                    completed_on: record.completed_on,
-                }),
-        );
-    }
+    let mut records = matches.by_person.remove(&id).unwrap_or_default();
     records.sort_by(|a, b| {
         attention(a.status)
             .cmp(&attention(b.status))
@@ -257,7 +354,7 @@ pub async fn training_records(
     Ok(Json(PersonTrainingRecords {
         access: member,
         records,
-        collections,
+        collections: matches.collections,
         shared_email,
     }))
 }

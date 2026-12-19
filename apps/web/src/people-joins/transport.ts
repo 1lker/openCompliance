@@ -257,11 +257,3 @@ export function importRefusal(failure: unknown): PeopleJoinsImportRefusal | unde
   };
 }
 
-/** One supporting line naming which local HR roster and import sources People joins currently reads. */
-export function peopleJoinsSummary(status: PeopleJoinsStatus): string | undefined {
-  const parts: string[] = [];
-  if (status.hrRosterSources) parts.push(`${status.hrRosterSources.sourceLabel} roster`);
-  if (status.latestScreeningImport) parts.push("screening import");
-  if (status.latestTrainingImport || status.apiTrainingSnapshots.length > 0) parts.push("training records");
-  return parts.length > 0 ? parts.join(" · ") : undefined;
-}

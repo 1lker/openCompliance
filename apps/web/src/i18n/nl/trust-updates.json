@@ -1,4 +1,5 @@
 {
+  "searchUpdates": "Geladen updates zoeken",
   "uploads": "Beveiligingsvragenlijsten",
   "uploadsHint": "Laat bezoekers CSV- of XLSX-bestanden sturen. Het team ontvangt elke vragenlijst in de inbox.",
   "uploadsAdmin": "Alleen beheerders van de werkruimte kunnen wijzigen wie vragenlijsten mag sturen.",

@@ -187,12 +187,20 @@ async fn plan_limit_403_fails_branch_tests_and_keeps_connection_healthy() {
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
 async fn code_scanning_not_enabled_403_is_insufficient_and_keeps_connection_healthy() {
-    for body in [
-        code_scanning_disabled_body(
-            "https://docs.github.com/rest/code-scanning/code-scanning#get-a-code-scanning-default-setup-configuration",
+    for (body, coverage, reasons) in [
+        (
+            code_scanning_disabled_body(
+                "https://docs.github.com/rest/code-scanning/code-scanning#get-a-code-scanning-default-setup-configuration",
+            ),
+            "complete",
+            json!([]),
         ),
-        advanced_security_required_body(
-            "https://docs.github.com/rest/code-scanning/code-scanning#list-code-scanning-analyses-for-a-repository",
+        (
+            advanced_security_required_body(
+                "https://docs.github.com/rest/code-scanning/code-scanning#list-code-scanning-analyses-for-a-repository",
+            ),
+            "unknown",
+            json!(["out_of_licence"]),
         ),
     ] {
         let source = Synthetic::new(&EVERY);
@@ -222,8 +230,8 @@ async fn code_scanning_not_enabled_403_is_insufficient_and_keeps_connection_heal
             enabled["outcome"], "insufficient_evidence",
             "{body}: {enabled}"
         );
-        assert_eq!(enabled["coverage"], "complete", "{body}: {enabled}");
-        assert_eq!(enabled["coverageReasons"], json!([]), "{body}: {enabled}");
+        assert_eq!(enabled["coverage"], coverage, "{body}: {enabled}");
+        assert_eq!(enabled["coverageReasons"], reasons, "{body}: {enabled}");
         let observations = observations_of(&test, enabled["checkId"].as_str().unwrap()).await;
         for key in ["code-scanning-default-setup", "code-scanning-analyses"] {
             let detail = observation_detail(&observations, key);

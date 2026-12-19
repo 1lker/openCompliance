@@ -795,5 +795,6 @@
     "removeTitle": "Remove {{name}} sign-in?",
     "removeEffect": "Its button leaves the sign-in page, and everyone who signed in through a provider is signed out. Members can still sign in with a link, a password or a passkey.",
     "removeFailed": "Could not remove the connection. Try again."
-  }
+  },
+  "setupHeading": "Set up Open Compliance"
 }

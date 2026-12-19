@@ -1466,7 +1466,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
     ["/api/program/applicability-statements", { statements: [], nextBefore: null }],
     ["/api/program/policies", { policies: [], nextBefore: null }],
     ["/api/program/profile", { profile: null }],
-    ["/api/program/trainings", { trainings: [], fileLimits: null }],
+    ["/api/program/trainings", { trainings: [], fileLimits: null, unmatched: [], pageSize: 50 }],
     ["/api/workspace/brand", { website: null, logo: null }],
     ["/api/program/policies/required", { required: [], notAdopted: [], nextAfter: null }],
     ["/api/program/policies/templates", { sourceNote: "", licenceNote: "", templates: [] }],

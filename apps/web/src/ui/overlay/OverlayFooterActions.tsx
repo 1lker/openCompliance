@@ -7,6 +7,7 @@ import { useIsNarrow } from "../breakpoints";
 import { Actions } from "../layout/Actions";
 import { OriginScope } from "../layout/OriginScope";
 import { NavigationRoot } from "../layout/TextHelpers";
+import { translate as commonText } from "../../i18n/common";
 
 type ActionInspection = {
   variant?: unknown;
@@ -190,7 +191,7 @@ function outlinedFooterButtons(node: ReactNode): ReactNode {
 
 const FOOTER_MORE_KEY = "oc-footer-more";
 /** Without `moreLabel`; a peek names its footer menu after its record (`Other actions for <title>`). */
-const FOOTER_MORE_LABEL = "Other actions";
+const footerMoreLabel = (): string => commonText("dialog.otherActions");
 
 export type OverlayFooterActionsProps =
   | {
@@ -292,7 +293,7 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
         )),
         fold ? (
           <Fragment key={FOOTER_MORE_KEY}>
-            <MoreMenu label={("moreLabel" in props && props.moreLabel) || FOOTER_MORE_LABEL} alignment="end" placement="above" items={fold.folded} />
+            <MoreMenu label={("moreLabel" in props && props.moreLabel) || footerMoreLabel()} alignment="end" placement="above" items={fold.folded} />
           </Fragment>
         ) : null,
       ] : structuredPrimaryFirst ? [

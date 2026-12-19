@@ -1,0 +1,481 @@
+{
+  "status": {
+    "unknown": "利用不可",
+    "notSet": "未設定",
+    "unknownMember": "不明なメンバー",
+    "formerMember": "元メンバー",
+    "inProgress": "進行中"
+  },
+  "person": {
+    "noOwner": "責任者なし",
+    "left": "ワークスペースから退出済み",
+    "formerOperator": "オペレーターではなくなりました",
+    "unnamed": "名前未設定",
+    "you": "自分"
+  },
+  "record": {
+    "properties": "プロパティ",
+    "technicalDetails": "技術的な詳細",
+    "sections": "記録のセクション"
+  },
+  "timeline": {
+    "showFull": "版全体を表示",
+    "changedFields": "変更された項目",
+    "was": "変更前",
+    "now": "変更後",
+    "changedTo": "次に変更"
+  },
+  "dialog": {
+    "back": "戻る",
+    "otherActions": "その他の操作",
+    "backTo": "{{label}}に戻る",
+    "otherActionsFor": "{{title}}のその他の操作"
+  },
+  "splitView": {
+    "resize": "{{label}}のサイズを変更"
+  },
+  "copy": {
+    "label": "{{label}}をコピー",
+    "announced": "{{label}}をコピーしました",
+    "done": "コピーしました",
+    "failed": "コピーできませんでした。値を選択してコピーしてください。"
+  },
+  "link": {
+    "opensInNewTab": "{{label}}（新しいタブで開きます）",
+    "backPattern": "戻る$"
+  },
+  "dateTime": {
+    "enterDate": "{{label}}の日付をUTCで入力してください。",
+    "invalidDate": "{{label}}に有効なUTCの日付を入力してください。",
+    "invalidTime": "{{label}}の時刻を24時間形式のUTC（HH:MM）で入力してください。",
+    "dateLabel": "{{label}}の日付（UTC）",
+    "timeLabel": "{{label}}の時刻（UTC）",
+    "timePlaceholder": "HH:MM"
+  },
+  "files": {
+    "count_one": "{{value}}ファイル",
+    "count_other": "{{value}}ファイル"
+  },
+  "overview": {
+    "noChecks": "チェックはまだありません",
+    "noChecksHint": "記録されたチェック結果がここに表示されます。"
+  },
+  "lifecycle": {
+    "record": {
+      "in_review": "レビュー中",
+      "in_force": "発効中",
+      "revoked": "失効済み",
+      "withdrawn": "撤回済み"
+    },
+    "engagement": {
+      "draft": "下書き",
+      "access_scheduled": "公開済み",
+      "released": "公開済み",
+      "in_review": "レビュー中",
+      "completed": "完了",
+      "access_ended": "アクセス終了",
+      "reviewer_removed": "レビュー担当者の割り当て解除済み"
+    },
+    "vendor": {
+      "proposed": "提案中",
+      "approved": "承認済み",
+      "in_use": "利用中",
+      "ended": "終了済み"
+    },
+    "finding": {
+      "awaiting_report": "元の報告書待ち",
+      "finding_confirmed": "指摘事項を確認済み",
+      "still_open": "未解決",
+      "inconclusive": "結論に至らず",
+      "resolved": "解決済み"
+    },
+    "register_approval": {
+      "not_approved": "未承認",
+      "approved": "承認済み",
+      "changed": "承認後に変更あり"
+    },
+    "follow_up": {
+      "open": "未完了",
+      "responded": "回答済み",
+      "resolved": "解決済み",
+      "superseded": "旧版"
+    },
+    "stored_file": {
+      "reference_only": "参照のみ（保存ファイルなし）"
+    },
+    "trust_center_document": {
+      "published": "公開中",
+      "withdrawn": "公開取り下げ済み"
+    },
+    "trust_center_domain": {
+      "unverified": "未確認",
+      "verified": "検証済み",
+      "certificate_pending": "証明書を取得中",
+      "not_reachable": "到達できません",
+      "certificate_refused": "証明書が拒否されました",
+      "live": "公開中"
+    },
+    "trust_center_access": {
+      "pending": "判断待ち",
+      "approved": "アクセス可能",
+      "expired": "期限切れ",
+      "declined": "不承認",
+      "revoked": "取消済み"
+    },
+    "access_review": {
+      "in_review": "レビュー中",
+      "overdue": "期限超過",
+      "completed": "最終承認済み"
+    },
+    "access_review_account": {
+      "to_decide": "未判定",
+      "kept": "維持",
+      "removal_open": "解除待ち",
+      "removed": "削除済み"
+    },
+    "asset": {
+      "active": "有効",
+      "not_seen": "未確認",
+      "removed": "削除済み",
+      "retired": "廃止済み"
+    },
+    "repository": {
+      "selected": "選択済み",
+      "out_of_scope": "適用範囲外",
+      "undecided": "未判定"
+    },
+    "repository_change": {
+      "undecided": "未判定",
+      "no_scope_entry": "適用範囲の登録が必要",
+      "scope_entry_retired": "適用範囲の登録は廃止済み",
+      "no_longer_accessible": "アクセス不可",
+      "renamed": "名前を変更済み",
+      "transferred": "移管済み",
+      "archived": "アーカイブ済み"
+    },
+    "pin": {
+      "pinned": "固定済み"
+    },
+    "engagement_at_export": {
+      "open": "エクスポート時は進行中",
+      "completed": "エクスポート時は完了",
+      "revoked": "エクスポート時は失効済み"
+    },
+    "two_step_enrollment": {
+      "enrolled": "登録済み",
+      "not_enrolled": "未登録"
+    },
+    "two_step_enforcement": {
+      "enforced": "必須",
+      "not_enforced": "必須化なし"
+    },
+    "okta_enrollment": {
+      "enrolled": "登録済み",
+      "not_enrolled": "未登録",
+      "undetermined": "未判定"
+    },
+    "okta_enforcement": {
+      "enforced": "2要素が必須",
+      "not_enforced": "1要素で可",
+      "undetermined": "未判定"
+    },
+    "okta_standing": {
+      "deactivated": "無効化済み",
+      "suspended": "停止中",
+      "excluded": "除外済み",
+      "outside_roster": "名簿にありません",
+      "unread": "未取得"
+    },
+    "entra_roster": {
+      "not_evaluated": "未評価",
+      "outside_roster": "名簿外",
+      "holds_no_role": "ロールなし",
+      "checked": "チェック済み",
+      "exclusion_expired": "除外の期限切れ",
+      "excluded": "除外済み"
+    },
+    "google_roster_difference": {
+      "roles_changed": "除外後にロールが変更",
+      "excluded_earlier": "以前に除外"
+    },
+    "people_joins_roster": {
+      "partial_export": "部分エクスポート",
+      "records_conflict": "記録が競合しています"
+    },
+    "rippling_device": {
+      "encrypted": "暗号化済み",
+      "not_encrypted": "未暗号化",
+      "encryption_unknown": "暗号化の状態なし",
+      "sync_stale": "同期が古すぎます",
+      "management_unknown": "管理状態の報告なし",
+      "lifecycle_unknown": "ライフサイクルの報告なし",
+      "platform_unknown": "不明なプラットフォーム",
+      "not_decided": "未判定",
+      "out_of_scope": "適用範囲外"
+    },
+    "intune_disk_encryption": {
+      "encrypted": "暗号化済み",
+      "not_encrypted": "未暗号化",
+      "encryption_unknown": "暗号化の状態なし",
+      "sync_stale": "同期が古すぎます",
+      "owner_type_unknown": "所有区分の報告なし",
+      "platform_unknown": "不明なプラットフォーム",
+      "not_decided": "未判定",
+      "out_of_scope": "適用範囲外"
+    },
+    "intune_antimalware": {
+      "compliant": "準拠",
+      "non_compliant": "非準拠",
+      "not_assigned": "ポリシー未割り当て",
+      "status_stale": "状態が古すぎます",
+      "status_undecided": "状態未確定",
+      "owner_type_unknown": "所有区分の報告なし",
+      "platform_unknown": "不明なプラットフォーム",
+      "not_decided": "未判定",
+      "out_of_scope": "適用範囲外"
+    },
+    "intune_defender": {
+      "protected": "保護済み",
+      "protection_off": "保護オフ",
+      "protection_state_missing": "Defenderの状態なし",
+      "protection_fields_unknown": "保護項目が不明",
+      "report_stale": "レポートが古すぎます",
+      "owner_type_unknown": "所有区分の報告なし",
+      "platform_unknown": "不明なプラットフォーム",
+      "not_decided": "未判定",
+      "out_of_scope": "適用範囲外"
+    },
+    "jamf_pro_filevault": {
+      "encrypted": "暗号化済み",
+      "not_encrypted": "未暗号化",
+      "undecided_state": "FileVault未確定",
+      "state_unknown": "FileVaultの状態なし",
+      "inventory_stale": "インベントリが古すぎます",
+      "management_unknown": "管理状態の報告なし",
+      "not_decided": "未判定",
+      "out_of_scope": "適用範囲外"
+    },
+    "jamf_pro_antimalware": {
+      "installed": "インストール済み",
+      "missing": "未インストール",
+      "applications_unknown": "アプリの報告なし",
+      "inventory_stale": "インベントリが古すぎます",
+      "management_unknown": "管理状態の報告なし",
+      "not_decided": "未判定",
+      "out_of_scope": "適用範囲外"
+    },
+    "kandji_filevault": {
+      "encrypted": "暗号化済み",
+      "not_encrypted": "未暗号化",
+      "key_not_escrowed": "キー未預託",
+      "missing_encryption_report": "FileVaultのレポートなし",
+      "missing_from_roster": "名簿にありません",
+      "missing_serial": "シリアル番号なし",
+      "checkin_stale": "チェックインが古すぎます",
+      "state_unknown": "FileVaultの状態不明",
+      "platform_unknown": "不明なプラットフォーム",
+      "management_unknown": "管理状態の報告なし",
+      "not_decided": "未判定",
+      "out_of_scope": "適用範囲外"
+    },
+    "jumpcloud_disk_encryption": {
+      "encrypted": "暗号化済み",
+      "not_encrypted": "未暗号化",
+      "key_not_escrowed": "キー未預託",
+      "missing_encryption_report": "暗号化のレポートなし",
+      "missing_from_roster": "名簿にありません",
+      "missing_serial": "シリアル番号なし",
+      "checkin_stale": "チェックインが古すぎます",
+      "undecided_state": "暗号化未確定",
+      "platform_unknown": "不明なプラットフォーム",
+      "not_decided": "未判定",
+      "out_of_scope": "適用範囲外"
+    },
+    "crowdstrike_falcon_computer": {
+      "covered": "対象内",
+      "stale": "センサー情報が古くなっています",
+      "unmatched": "Falconホストなし",
+      "ambiguous": "一致が不明確",
+      "last_seen_unknown": "最終確認日時が不明",
+      "no_match_key": "照合キーなし",
+      "platform_unknown": "不明なプラットフォーム",
+      "excluded": "除外済み",
+      "out_of_scope": "適用範囲外",
+      "not_decided": "未判定"
+    },
+    "microsoft_defender_endpoint_computer": {
+      "onboarded": "オンボード済み",
+      "not_onboarded": "未オンボード",
+      "stale": "レポートが古すぎます",
+      "unmatched": "Defenderにありません",
+      "onboarding_unknown": "オンボード状態未確定",
+      "last_seen_unknown": "最終確認日時が不明",
+      "ambiguous": "一致が不明確",
+      "no_match_key": "照合キーなし",
+      "platform_unknown": "不明なプラットフォーム",
+      "excluded": "除外済み",
+      "out_of_scope": "適用範囲外"
+    },
+    "datadog_index": {
+      "meets_retention": "保存期間を満たす",
+      "short_retention": "保存期間が短い",
+      "no_retention": "保存期間なし",
+      "unset_threshold": "しきい値未設定"
+    },
+    "datadog_archive": {
+      "working": "正常",
+      "working_auth_legacy": "正常（旧認証方式）",
+      "failing": "失敗",
+      "unknown": "不明"
+    },
+    "knowbe4_person": {
+      "completed": "完了",
+      "within_onboarding_grace": "入社後の猶予期間内",
+      "overdue": "期限超過",
+      "not_enrolled": "未登録",
+      "incomplete": "不完全",
+      "no_work_email": "勤務先メールアドレスなし",
+      "ambiguous": "一致が不明確",
+      "completion_date_unknown": "完了日不明",
+      "unknown_status": "状態不明",
+      "not_decided": "未判定",
+      "excluded": "除外済み"
+    },
+    "onepassword_person": {
+      "active_enrolled": "登録済み",
+      "leaver_suspended": "停止中",
+      "leaver_no_account": "アカウントなし",
+      "leaver_within_grace": "猶予期間内",
+      "not_started": "未開始",
+      "active_no_vault_account": "保管庫アカウントなし",
+      "active_vault_suspended": "保管庫停止中",
+      "leaver_active_after_grace": "猶予期間後も有効",
+      "leaver_grace_not_set": "猶予期間未設定",
+      "leaver_no_end_date": "終了日なし",
+      "no_work_email": "勤務先メールアドレスなし",
+      "ambiguous": "一致が不明確",
+      "vault_state_unknown": "保管庫の状態不明",
+      "roster_status_unknown": "名簿上の状態不明"
+    },
+    "onepassword_mfa_standing": {
+      "no_disable_event": "無効化イベントなし",
+      "reenrolled": "再登録済み",
+      "mfa_disabled": "MFA無効",
+      "timestamp_ambiguous": "タイムスタンプなし",
+      "vault_state_unknown": "保管庫の状態不明",
+      "inactive_suspended": "停止中",
+      "sso_enforced": "SSO必須",
+      "sso_setting_not_set": "SSO設定未設定"
+    },
+    "onepassword_unmatched_standing": {
+      "approved": "承認済み",
+      "unapproved_active": "未承認のまま有効",
+      "approval_not_set": "承認未設定",
+      "suspended": "停止中",
+      "vault_state_unknown": "保管庫の状態不明",
+      "recorded_only": "記録のみ"
+    },
+    "pagerduty_service": {
+      "covered": "対象内",
+      "missing_escalation_policy": "エスカレーションポリシーなし",
+      "no_schedule": "オンコールの予定なし",
+      "no_active_oncall": "対応可能な担当者なし"
+    },
+    "pagerduty_timing": {
+      "recorded": "時刻を記録済み",
+      "open_acknowledged": "確認済み",
+      "open_unacknowledged": "トリガー済み",
+      "missing_lifecycle_timestamps": "タイムスタンプなし",
+      "not_evaluated": "未評価"
+    },
+    "pagerduty_review": {
+      "completed": "レビュー完了",
+      "missing_review": "レビューなし",
+      "review_incomplete": "レビュー未完了",
+      "follow_ups_incomplete": "フォローアップ未完了",
+      "not_major": "レビュー不要",
+      "not_resolved": "未解決のインシデント",
+      "plan_gated": "このプランではレビュー対象外",
+      "not_evaluated": "レビュー未評価"
+    },
+    "pagerduty_scope": {
+      "granted": "付与済み",
+      "missing": "不足",
+      "plan_gated": "このプランの対象外",
+      "unchecked": "未チェック"
+    },
+    "ticketing_approval": {
+      "approved": "承認済み",
+      "retrospectively_approved": "事後承認済み",
+      "self_approved": "自己承認",
+      "unapproved": "未承認",
+      "approved_after_implementation": "実施後に承認",
+      "approved_after_grant": "付与後に承認",
+      "emergency_approval_pending": "事後承認待ち",
+      "approval_record_unavailable": "承認記録を取得できません",
+      "unreadable_history": "履歴を読み取れません",
+      "unreadable_approval": "承認を読み取れません",
+      "missing_requester": "申請者不明",
+      "approver_identity_missing": "承認者の身元が不明",
+      "setting_not_set": "設定未設定"
+    },
+    "snyk_repository": {
+      "monitored_recent": "監視中",
+      "never_scanned": "未スキャン",
+      "stale_scan": "スキャン結果が古くなっています",
+      "not_decided": "未判定"
+    },
+    "snyk_finding": {
+      "overdue": "期限超過",
+      "within_deadline": "期限内",
+      "deadline_unset": "期限未設定",
+      "accepted": "受理済み",
+      "false_positive": "誤検知",
+      "ignored": "Snykで無視"
+    },
+    "hr_person": {
+      "active": "有効",
+      "not_started": "未開始",
+      "leaver": "退職",
+      "other": "その他の状態"
+    },
+    "directory_person": {
+      "active": "有効",
+      "left": "退職",
+      "excluded": "除外済み"
+    },
+    "offboarding_checklist": {
+      "on_time": "期限内",
+      "late": "期限超過",
+      "open": "未完了",
+      "overdue": "期限超過"
+    },
+    "offboarding": {
+      "on_time": "期限内に解除",
+      "late": "期限後に解除",
+      "open": "未完了",
+      "overdue": "期限超過"
+    },
+    "training": {
+      "complete": "完了",
+      "due": "受講待ち",
+      "overdue": "期限超過",
+      "excluded": "除外済み"
+    },
+    "screening": {
+      "completed": "審査済み",
+      "pending": "審査待ち",
+      "unknown": "審査状況不明",
+      "not_recorded": "未記録"
+    },
+    "trust_center_subprocessors": {
+      "shown": "表示",
+      "hidden": "非表示"
+    },
+    "public_signal": {
+      "met": "充足",
+      "not_met": "未充足",
+      "unknown": "不明"
+    }
+  }
+}

@@ -694,6 +694,7 @@ async fn failure_boundaries_unparseable_upload_empty_training_disconnected_hr_an
             as_of: Utc::now(),
             complete: false,
             records: Vec::new(),
+            users: Vec::new(),
         },
     )
     .await

@@ -1,4 +1,9 @@
 {
+  "searchDocuments": "Cerca documenti",
+  "searchRequests": "Cerca richieste di accesso",
+  "searchVendors": "Cerca sub-responsabili del trattamento",
+  "searchFaqs": "Cerca domande e risposte",
+  "searchFrameworks": "Cerca framework",
   "embed": {
     "title": "Incorpora i documenti pubblicati",
     "hint": "Copiare lo snippet nel proprio sito web per elencare titoli e riepiloghi pubblici.",

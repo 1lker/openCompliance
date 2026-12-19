@@ -305,6 +305,28 @@
     "couldNotArchiveTheSystemTryAgain": "System konnte nicht archiviert werden. Versuchen Sie es erneut."
   },
   "orgChart": {
+    "view": "Ansicht des Organigramms",
+    "tree": "Baum",
+    "groups": "Gruppierte Liste",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "fit": "An Bildschirm anpassen",
+    "expand": "Alle ausklappen",
+    "collapse": "Alle einklappen",
+    "unassigned": "Nicht zugewiesen",
+    "actions": "Aktionen für {{name}}",
+    "show": "Team von {{name}} anzeigen",
+    "hide": "Team von {{name}} ausblenden",
+    "count_one": "{{value}} Person",
+    "count_other": "{{value}} Personen",
+    "next": "Nächster Treffer",
+    "match": "{{index}} von {{total}}",
+    "executive": "Geschäftsführung",
+    "manager": "Führungskraft",
+    "teamMember": "Teammitglied",
+    "contact": "Verzeichniskontakt",
+    "start": "Legen Sie im Menü einer Person eine vorgesetzte Person fest, um den Baum zu beginnen.",
+    "zoom": "{{value}} %",
     "filterOrganisationChart": "Organigramm filtern",
     "onPage_one": "{{value}} Person auf dieser Seite",
     "onPage_other": "{{value}} Personen auf dieser Seite",
@@ -433,6 +455,32 @@
     "textHint": "Personen lesen die Lektion direkt in „Meine Aufgaben“.",
     "complete": "Lesen Sie die Lektion und denken Sie über das Beispiel nach, bevor Sie die Schulung als abgeschlossen markieren."
   },
+  "trainingLessons": {
+    "phishing": {
+      "title": "Phishing und Social Engineering",
+      "body": "Eine Kollegin schreibt Ihnen von einer neuen Nummer. Sie braucht die Gehaltsdatei vor einem Meeting und bittet Sie, einen Link zu verwenden, den sie geschickt hat. Name und Foto sehen richtig aus. Was würden Sie prüfen?\n\nHalten Sie inne, bevor Sie den Link öffnen. Ein bekannter Name, eine überzeugende Stimme oder Details über Ihr Team lassen sich kopieren. Zeitdruck und die Bitte, den üblichen Ablauf zu umgehen, sind Gründe, langsamer zu werden.\n\nRufen Sie die Kollegin über das Firmenverzeichnis an oder beginnen Sie eine neue Unterhaltung im Arbeits-Chat. Fragen Sie, was sie braucht und warum. Auch wenn die Anfrage echt ist, teilen Sie die Datei nur über einen genehmigten Dienst mit berechtigten Empfängern.\n\nWeiß die Kollegin nichts von der Anfrage, melden Sie die Nachricht über Ihren Sicherheitskanal. Haben Sie bereits Daten eingegeben, sagen Sie dem Team, was Sie wann geteilt haben."
+    },
+    "passwords": {
+      "title": "Passwörter und mehrstufige Anmeldung",
+      "body": "Ihr Telefon bittet Sie in der Mittagspause, eine Anmeldung zu bestätigen. Sie haben sich nicht angemeldet. Sollten Sie bestätigen, damit die wiederholten Hinweise aufhören?\n\nLehnen Sie die Anfrage ab. Melden Sie die unerwarteten Anfragen Ihrem Sicherheitsteam und folgen Sie dessen Prozess zur Kontowiederherstellung. Öffnen Sie den Dienst über ein vertrauenswürdiges Lesezeichen. Geben Sie einem Anrufer niemals einen Einmalcode und bestätigen Sie keine Anfrage für ihn.\n\nVerwenden Sie für jedes Konto ein anderes, langes Passwort. Lassen Sie es von einem genehmigten Passwortmanager erzeugen und speichern. Wer ein Passwort wiederverwendet, riskiert, dass ein Datenleck bei einem Dienst ein anderes Konto gefährdet.\n\nRichten Sie, wo möglich, einen Passkey oder Sicherheitsschlüssel ein. Halten Sie Wiederherstellungscodes geheim und getrennt von dem Gerät, das Sie eventuell ersetzen müssen."
+    },
+    "devices": {
+      "title": "Gerätesicherheit und Remote-Arbeit",
+      "body": "Sie nehmen gleich aus einem Gemeinschaftsbüro an einem Kundengespräch teil. Sehen Sie sich zuerst um. Wer könnte Ihren Bildschirm lesen oder das Gespräch hören?\n\nFühren Sie vertrauliche Gespräche in einem separaten Raum. Verwenden Sie Kopfhörer, prüfen Sie den Kamerahintergrund und teilen Sie nur das Fenster, das Sie brauchen. Schließen Sie andere Dateien und blenden Sie Benachrichtigungen aus, bevor Sie teilen.\n\nArbeiten Sie auf einem verwalteten Gerät. Installieren Sie Updates, wenn das System dazu auffordert, und nutzen Sie die Verbindung, die Ihre Organisation für den Fernzugriff vorschreibt. Meiden Sie unbekannte Netzwerke und unerwartete Aufforderungen zur Softwareinstallation.\n\nSperren Sie den Bildschirm, wann immer Sie sich entfernen. Nehmen Sie das Gerät mit. Wenn Sie es verlieren, melden Sie den Verlust sofort mit dem zuletzt bekannten Ort und der Uhrzeit, auch wenn der Bildschirm gesperrt war."
+    },
+    "data": {
+      "title": "Daten klassifizieren und teilen",
+      "body": "Ein Partner bittet um die Anzahl der Supportanfragen. Ihre Tabelle enthält auch Namen, E-Mail-Adressen und private Notizen. Was darf Ihren Arbeitsbereich verlassen?\n\nPrüfen Sie die Klassifizierung und die Regeln zum Teilen der Quelldaten. Fehlt die Kennzeichnung oder ist sie unklar, fragen Sie die verantwortliche Person, bevor Sie etwas senden.\n\nErstellen Sie eine neue Zusammenfassung, die nur die freigegebenen Summen enthält. Ausgeblendete Spalten, Kommentare und frühere Versionen können in einer geteilten Arbeitsmappe Informationen preisgeben. Prüfen Sie, dass kleine Gruppen keine einzelne Person erkennbar machen.\n\nBestätigen Sie den Empfänger und seinen Bedarf an Zugriff. Nutzen Sie genehmigten Speicher, beschränken Sie den Zugriff auf benannte Empfänger und legen Sie bei Bedarf ein Ablaufdatum fest. Prüfen Sie nach dem Teilen die Berechtigungen und entziehen Sie den Zugriff, wenn die Arbeit endet."
+    },
+    "incident": {
+      "title": "Einen Sicherheitsvorfall melden",
+      "body": "Sie haben einen vertraulichen Anhang an die falsche Adresse geschickt. Der Empfänger hat nicht geantwortet. Sollten Sie abwarten, ob er ihn geöffnet hat?\n\nMelden Sie den Fehler jetzt über den Vorfallkanal Ihrer Organisation. Könnte der übliche Kanal kompromittiert sein, nutzen Sie die vorgesehene Alternative. Eine frühe Meldung gibt dem Response-Team Zeit, die Auswirkungen zu begrenzen.\n\nGeben Sie Uhrzeit, betroffenes Konto, Empfänger und Art der Informationen an. Trennen Sie, was Sie gesehen haben, von dem, was Sie vermuten. Verweisen Sie auf die ursprüngliche Nachricht, ohne vertrauliches Material an eine größere Gruppe weiterzuleiten.\n\nFolgen Sie dem Reaktionsverfahren, um den Zugriff nach Möglichkeit einzuschränken. Bewahren Sie die ursprüngliche Nachricht und alle Warnungen auf. Sagen Sie dem Team, was Sie bereits getan haben, und bleiben Sie für Rückfragen erreichbar."
+    },
+    "use": {
+      "title": "Zulässige Nutzung von Arbeitswerkzeugen",
+      "body": "Ein kostenloser Onlinedienst bietet an, Besprechungsnotizen zusammenzufassen. Die Notizen enthalten einen unveröffentlichten Produktplan. Ist es sicher, sie von einem Arbeitslaptop aus in den Dienst einzufügen?\n\nPrüfen Sie, ob das Werkzeug für diese Art von Informationen genehmigt ist. Ein Arbeitsgerät kontrolliert nicht, was ein externer Dienst speichert oder teilt. Ist die Genehmigung unklar, behalten Sie die Notizen im Arbeitsbereich und fragen Sie die verantwortliche Person des Werkzeugs nach einer genehmigten Alternative.\n\nVerwenden Sie Ihr eigenes Arbeitskonto. Prüfen Sie Berechtigungsanfragen sorgfältig. Ein Werkzeug, das ein Dokument braucht, sollte ohne klaren Grund und Genehmigung keinen Zugriff auf Ihr gesamtes Laufwerk erhalten.\n\nHalten Sie Arbeitsdateien aus privaten E-Mail-Konten und Speichern heraus. Wird ein Werkzeug nicht mehr gebraucht, folgen Sie dem Entfernungsprozess und entziehen Sie seinen Zugriff."
+    }
+  },
   "trainingDrawer": {
     "addressPlaceholder": "https://",
     "thisFileIsEmpty": "Diese Datei ist leer.",
@@ -490,6 +538,14 @@
     "everyoneInTheGroupNowAndLater": "Alle aktuellen und künftigen Gruppenmitglieder."
   },
   "trainingList": {
+    "assigned": "Zugewiesene Schulungen",
+    "search": "Schulungen durchsuchen",
+    "noSearchMatch": "Keine Schulungen entsprechen Ihrer Suche.",
+    "assignedGroup": "Zugewiesene Gruppe",
+    "noGroupMatch": "Dieser Gruppe sind keine Schulungen zugewiesen.",
+    "unmatched": "Nicht zugeordnete Schulungskonten",
+    "unmatchedHint": "Diese Konten konnten über die geschäftliche E-Mail-Adresse oder einen Alias keiner einzelnen aktiven Person zugeordnet werden. Die Datensätze sind schreibgeschützt.",
+    "noEnrolment": "Keine Anmeldungen",
     "everyone": "Alle",
     "peopleCount_one": "{{value}} Person",
     "peopleCount_other": "{{value}} Personen",
@@ -778,6 +834,10 @@
     "upTo1000": "201–1.000"
   },
   "recordComments": {
+    "total_one": "{{value}} Kommentar",
+    "total_other": "{{value}} Kommentare",
+    "withOpen_one": "{{total}} · {{value}} offene Diskussion",
+    "withOpen_other": "{{total}} · {{value}} offene Diskussionen",
     "files_one": "{{value}} Datei",
     "files_other": "{{value}} Dateien",
     "wrongType": "Ihr Kommentar wurde hinzugefügt. {{files}} konnte wegen eines unzulässigen Dateityps nicht angehängt werden.",

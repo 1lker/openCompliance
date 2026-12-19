@@ -1,4 +1,5 @@
 {
+  "threadProperty": "Comentários",
   "seals": {
     "pages": "Páginas de solicitações de assinatura",
     "blocked": "Permita pop-ups para este site e abra o PDF novamente.",
@@ -52,6 +53,8 @@
     "planned": "Planejado",
     "in_development": "Em desenvolvimento",
     "in_use": "Em uso",
+    "chooseType": "Selecione um tipo de obrigação",
+    "chooseRole": "Selecione uma função",
     "obligationKind": "Tipo de obrigação",
     "legal": "Legal",
     "regulatory": "Regulatória",
@@ -1372,6 +1375,8 @@
     "matrixCell_one": "{{name}}: probabilidade {{likelihood}}, impacto {{impact}}, nível de risco {{band}}, {{value}} risco",
     "matrixCell_many": "{{name}}: probabilidade {{likelihood}}, impacto {{impact}}, nível de risco {{band}}, {{value}} riscos",
     "matrixCell_other": "{{name}}: probabilidade {{likelihood}}, impacto {{impact}}, nível de risco {{band}}, {{value}} riscos",
+    "matrixUnassessed": "Não avaliado",
+    "matrixFilter": "Risco {{name}}, probabilidade {{likelihood}}, impacto {{impact}}",
     "matrixLabel": "Matriz de riscos de {{name}}, probabilidade por impacto",
     "matrixHint": "As linhas indicam a probabilidade e as colunas, o impacto, de 1 a 5.",
     "unassessedButton": "Sem avaliação: {{value}}",
@@ -1383,6 +1388,7 @@
     "matrices": "Matrizes de riscos",
     "matrixColours": "Cores da matriz de riscos",
     "levelRisk": "risco {{level}}",
+    "actionsFor": "Mais ações para {{title}}",
     "moreActions": "Mais ações do risco",
     "risk": "Risco",
     "riskRevision": "Risco · Revisão {{revision}}",
@@ -1478,6 +1484,7 @@
     "nothingWaiting": "Nenhum risco aguarda sua ação",
     "noAssigned": "Nenhum risco atribuído a você",
     "ownerWithStatus": "{{name}} ({{status}})",
+    "addWithRating": "Adicionar risco com classificação {{rating}}",
     "riskWithInputs": "Risco {{rating}} ({{inputs}})",
     "activityWithoutStrategy": "{{treatment}}, estratégia não definida",
     "noTreatment": "Tratamento não definido",
@@ -2071,7 +2078,17 @@
     "countWithdrawn_other": "Retiradas: {{value}}",
     "countUndecidable_one": "Sem possibilidade de decisão: {{value}}",
     "countUndecidable_many": "Sem possibilidade de decisão: {{value}}",
-    "countUndecidable_other": "Sem possibilidade de decisão: {{value}}"
+    "countUndecidable_other": "Sem possibilidade de decisão: {{value}}",
+    "covers": "Cobre",
+    "coversChosen": "Somente os recursos que eu escolher",
+    "coversChosenHint": "Qualquer outro recurso que falhe continua reprovando o teste. Um recurso escolhido fica aceito para cada constatação sobre ele.",
+    "coversWhole": "O teste inteiro",
+    "coversWholeHint": "Também aceita recursos que falharem depois.",
+    "acceptedResources": "Recursos a aceitar",
+    "chooseResources": "Escolha pelo menos um recurso ou aceite o teste inteiro.",
+    "accepts": "Aceita",
+    "stillFailing": "Ainda falhando",
+    "partlyAccepted": "Aceito em parte por uma exceção"
   },
   "status": {
     "ended": "Encerrada",

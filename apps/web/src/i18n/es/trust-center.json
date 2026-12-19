@@ -1,4 +1,9 @@
 {
+  "searchDocuments": "Buscar documentos",
+  "searchRequests": "Buscar solicitudes de acceso",
+  "searchVendors": "Buscar subencargados del tratamiento",
+  "searchFaqs": "Buscar preguntas y respuestas",
+  "searchFrameworks": "Buscar marcos",
   "embed": {
     "title": "Insertar documentos publicados",
     "hint": "Copie el fragmento en su sitio web para mostrar los títulos y resúmenes públicos.",

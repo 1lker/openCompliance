@@ -1,3 +1,11 @@
+import { Text } from "@astryxdesign/core/Text";
+import { Icon } from "@astryxdesign/core/Icon";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
+import { TITLE_MAX } from "../shared/limits";
+import { useIsNarrow } from "../ui/breakpoints";
+import { UnmatchedAccounts } from "./UnmatchedAccounts";
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { Button } from "@astryxdesign/core/Button";
@@ -5,7 +13,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
-import { ContentStack, EmptyState, InlineFacts, PageFailure, RegisterTable, RowSummary } from "../ui/layout";
+import { ContentStack, EmptyState, FilterBar, FilterSelector, InlineFacts, InlineRow, NarrowFilters, PageFailure, RegisterTable, RowSection, RowSections, RowSummary, useRowColumns } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -32,12 +40,31 @@ export function progressText(training: Training): string {
   return translate("trainingList.progress", { done: inlineCount(training.counts.complete), total: inlineCount(counted) });
 }
 
+const materialIcons = { video: "oc:inUse", link: "externalLink", file: "oc:policies", text: "oc:frameworks" } as const;
+
+function trainingStatus({ counts }: Training) {
+  if (counts.overdue > 0) return "overdue";
+  if (counts.complete > 0 && counts.complete === counts.assigned - counts.excluded) return "complete";
+  return null;
+}
+
 function TrainingState({ training }: { training: Training }) {
   const { t } = useTranslation("people");
-  const { overdue, complete, assigned, excluded } = training.counts;
-  if (overdue > 0) return <StatusMark form="attention" label={t("trainingList.overdueCount", { value: inlineCount(overdue) })} />;
-  if (assigned - excluded > 0 && complete === assigned - excluded) return <StatusMark form="done" label={t("trainingList.allComplete")} />;
-  return null;
+  const progress = useRowColumns() ? progressText(training) : undefined;
+  switch (trainingStatus(training)) {
+    case "overdue":
+      return <StatusMark form="attention" label={t("trainingList.overdueCount", { value: inlineCount(training.counts.overdue) })} detail={progress} />;
+    case "complete":
+      return <StatusMark form="done" label={t("trainingList.allComplete")} detail={progress} />;
+    default:
+      return progress ? <Text type="supporting" color="secondary" hasTabularNumbers>{progress}</Text> : null;
+  }
+}
+
+function TrainingProgress({ training }: { training: Training }) {
+  const { assigned, excluded, complete } = training.counts;
+  const total = assigned - excluded;
+  return total > 0 ? <ProgressBar label={training.title} isLabelHidden value={complete} max={total} /> : null;
 }
 
 /**
@@ -57,12 +84,34 @@ export default function TrainingList({
   onCreate: () => void;
   onScopeError: (failure: unknown) => void;
 }) {
-  const { t } = useTranslation("people");
+  const { t, i18n } = useTranslation("people");
   const query = useQuery(trainingsQuery(access));
-  const trainings = query.data?.trainings ?? [];
+  const narrow = useIsNarrow();
+  const all = query.data?.trainings ?? [];
+  const groups = new Map(all.flatMap((training) => training.audience.groups.map(({ id, name }) => [id, name] as const)));
+  if (route.group && !groups.has(route.group)) groups.set(route.group, t("peopleList.group"));
+  const search = useDebouncedSearch(route.q, (q) => onNavigate({ q, peek: null }), { maxLength: TITLE_MAX });
+  const term = route.q.trim().toLocaleLowerCase(i18n.language);
+  const trainings = all.filter((training) =>
+    (!route.group || training.audience.groups.some(({ id }) => id === route.group))
+    && training.title.toLocaleLowerCase(i18n.language).includes(term));
+  const filter = (
+    <FilterSelector
+      label={t("trainingList.assignedGroup")}
+      isLabelHidden
+      options={[
+        { value: "any", label: t("peopleList.anyGroup") },
+        ...Array.from(groups, ([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label)),
+      ]}
+      value={route.group ?? "any"}
+      defaultValue="any"
+      onChange={(value) => onNavigate({ group: value === "any" ? null : value, peek: null, page: 1 })}
+    />
+  );
   const peekIndex = route.peek ? trainings.findIndex((training) => training.id === route.peek) : -1;
   const open = (id: string | null) => onNavigate({ peek: id }, { replace: route.peek !== null, settled: true });
 
+  const hasStatus = trainings.some(trainingStatus);
   const columns: TableColumn<Training>[] = [{
     key: "training",
     header: t("trainingList.training"),
@@ -70,24 +119,28 @@ export default function TrainingList({
     renderCell: (training) => (
       <RowSummary
         title={(
-          <Link
-            href={peopleHref({ tab: "trainings", peek: training.id })}
-            aria-current={route.peek === training.id ? "true" : undefined}
-            onClick={(event) => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              open(training.id);
-            }}
-          >
-            <bdi>{training.title}</bdi>
-          </Link>
+          <InlineRow wrap="nowrap">
+            <Icon icon={materialIcons[training.materialKind]} size="sm" color="secondary" />
+            <Link
+              href={peopleHref({ ...route, peek: training.id })}
+              aria-current={route.peek === training.id ? "true" : undefined}
+              onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                open(training.id);
+              }}
+            >
+              <bdi>{training.title}</bdi>
+            </Link>
+          </InlineRow>
         )}
+        statusSize={hasStatus ? "long" : undefined}
         status={<TrainingState training={training} />}
         columns={[
+          { key: "audience", size: "date", content: audienceText(training) },
           { key: "material", size: "short", content: materialLabels[training.materialKind] },
           { key: "renewal", size: "short", content: renewalText(training.renewalMonths) },
-          { key: "audience", size: "text", content: audienceText(training) },
-          { key: "progress", size: "text", content: progressText(training) },
+          { key: "progress", size: "person", content: <TrainingProgress training={training} /> },
         ]}
         meta={<InlineFacts items={[materialLabels[training.materialKind], renewalText(training.renewalMonths), audienceText(training)]} />}
         date={progressText(training)}
@@ -97,24 +150,46 @@ export default function TrainingList({
 
   return (
     <ContentStack>
-      {query.isPending ? (
-        <RegionSkeleton label={t("trainingList.loadingTrainings")} rows={5} />
-      ) : query.isError && !query.data ? (
-        <PageFailure kind="load" title={t("trainingList.couldNotLoadTrainings")} isRetrying={query.isRefetching}
-          onRetry={() => void query.refetch()} />
-      ) : trainings.length === 0 ? (
-        <EmptyState variant="first-use" action={<Button label={t("trainingList.newTraining")} variant="secondary" onClick={onCreate} />}>
-          {t("trainingList.emptyTrainings")}
-        </EmptyState>
-      ) : (
-        <>
-          {query.isError && (
-            <PageFailure kind="refresh" title={t("trainingList.couldNotRefreshTrainings")} loadedAt={query.dataUpdatedAt || undefined}
-              isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
-          )}
-          <RegisterTable kind="records" aria-label={t("trainingList.trainings")} data={trainings} idKey="id" columns={columns} isOneColumnList />
-        </>
+      {(all.length > 0 || route.q || route.group) && (
+        <FilterBar label={t("trainingList.trainings")}>
+          <TextInput type="search" label={t("trainingList.search")} placeholder={t("trainingList.search")}
+            startIcon="search" isLabelHidden enterKeyHint="search" value={search.draft}
+            onChange={search.onChange} onKeyDown={search.onKeyDown} />
+          {groups.size > 0 && (narrow ? <NarrowFilters activeCount={route.group ? 1 : 0}>{filter}</NarrowFilters> : filter)}
+        </FilterBar>
       )}
+      <RowSections>
+        {query.isPending ? (
+          <RegionSkeleton label={t("trainingList.loadingTrainings")} rows={5} />
+        ) : query.isError && !query.data ? (
+          <PageFailure kind="load" title={t("trainingList.couldNotLoadTrainings")} isRetrying={query.isRefetching}
+            onRetry={() => void query.refetch()} />
+        ) : trainings.length === 0 && (route.group || term) ? (
+          <EmptyState variant="no-results" action={<Button label={t("peopleList.clearFilters")} variant="secondary"
+            onClick={() => onNavigate({ q: "", group: null, peek: null, page: 1 })} />}>
+            {term ? t("trainingList.noSearchMatch") : t("trainingList.noGroupMatch")}
+          </EmptyState>
+        ) : trainings.length === 0 ? (
+          <EmptyState variant="first-use" action={<Button label={t("trainingList.newTraining")} variant="secondary" onClick={onCreate} />}>
+            {t("trainingList.emptyTrainings")}
+          </EmptyState>
+        ) : (
+          <>
+            {query.isError && (
+              <PageFailure kind="refresh" title={t("trainingList.couldNotRefreshTrainings")} loadedAt={query.dataUpdatedAt || undefined}
+                isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
+            )}
+            <RowSection label={t("trainingList.assigned")} count={trainings.length}>
+              <RegisterTable kind="records" aria-label={t("trainingList.trainings")} data={trainings} idKey="id" columns={columns} isOneColumnList />
+            </RowSection>
+          </>
+        )}
+
+        {query.data && query.data.unmatched.length > 0 && (
+          <UnmatchedAccounts unmatched={query.data.unmatched} pageSize={query.data.pageSize}
+            page={route.page} onChange={(page) => onNavigate({ page })} />
+        )}
+      </RowSections>
 
       <OverlayPresence value={route.peek}>
         {(trainingId) => (

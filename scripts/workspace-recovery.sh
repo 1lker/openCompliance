@@ -86,7 +86,7 @@ format_v1=open-compliance-postgres-v1
 format_v2=open-compliance-postgres-evidence-v2
 format_v3=open-compliance-postgres-v3
 
-# Authoritative manifest of every secret environment variable read by `apps/api` and its SDK
+# Authoritative manifest of every secret environment variable read by the API server and its SDK
 # credential chains, derived directly from code (verified by `apps/api/tests/cli/recovery_script_fixes.rs`).
 # Names only; secret values are never written to backup manifests or printed.
 # BEGIN_SECRET_ENV_MANIFEST
@@ -101,6 +101,7 @@ DATABASE_URL
 DATABASE_URL_FILE
 DRATA_API_TOKEN
 GOOGLE_APPLICATION_CREDENTIALS
+OPEN_COMPLIANCE_ANTHROPIC_ADMIN_KEY_FILE
 OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE
 OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID
 OPEN_COMPLIANCE_AWS_EXTERNAL_ID
@@ -186,6 +187,7 @@ OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE
 OPEN_COMPLIANCE_VERCEL_TOKEN_FILE
 OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE
 OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE
+OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE
 '
 # END_SECRET_ENV_MANIFEST
 

@@ -1,4 +1,9 @@
 {
+  "exerciseProperty": "演習の種類",
+  "endProperty": "違反または承認",
+  "openAtExport": "エクスポート時は進行中",
+  "completedAtExport": "エクスポート時は完了",
+  "revokedAtExport": "エクスポート時は失効済み",
   "kib": "{{value}} KiB",
   "mib": "{{value}} MiB",
   "changesAndViewedEvents": "変更と閲覧イベント",

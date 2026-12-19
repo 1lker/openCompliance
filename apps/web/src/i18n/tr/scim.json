@@ -32,7 +32,7 @@
     },
     "approver": {
       "label": "Onaylayan",
-      "description": "Politikaları, tedarikçileri, kontrol istisnalarını ve risk kabullerini onaylar."
+      "description": "Politikaları, tedarikçileri, doğrulama istisnalarını ve risk kabullerini onaylar."
     }
   },
   "groupAccess": "Grup erişimi",

@@ -1,4 +1,9 @@
 {
+  "exerciseProperty": "Übungsart",
+  "endProperty": "Verletzung oder Genehmigung",
+  "openAtExport": "Beim Export offen",
+  "completedAtExport": "Beim Export abgeschlossen",
+  "revokedAtExport": "Beim Export widerrufen",
   "kib": "{{value}} KiB",
   "mib": "{{value}} MiB",
   "changesAndViewedEvents": "Änderungen und Aufrufe",

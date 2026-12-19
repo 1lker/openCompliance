@@ -1741,5 +1741,6 @@
     "stopSharing": "Interrompi condivisione",
     "stopTitle": "Interrompere la condivisione delle responsabilità con il team di audit?",
     "stopHint": "Il team di audit non vedrà più chi ha ciascuna responsabilità. È possibile condividerle di nuovo finché l’incarico è aperto."
-  }
+  },
+  "dispositionScope": "Valutazione di questo record come evidenza. Il giudizio di audit non viene registrato qui."
 }

@@ -45127,7 +45127,10 @@ export interface components {
         TrainingList: {
             access: components["schemas"]["Member"];
             fileLimits: components["schemas"]["DocumentLimits"] | null;
+            /** Format: int64 */
+            pageSize: number;
             trainings: components["schemas"]["Training"][];
+            unmatched: components["schemas"]["UnmatchedTraining"][];
         };
         /** @description A training material file stored in private document storage. */
         TrainingMaterialFile: {
@@ -45538,6 +45541,12 @@ export interface components {
             referenceCode: string;
             /** @description The pack requirement whose identifier matches the citation, if any. */
             requirementIdentifier: string | null;
+        };
+        /** @description An account with no unique active directory match. An account may have no enrollments. */
+        UnmatchedTraining: {
+            email: string;
+            records: components["schemas"]["ConnectorTraining"][];
+            source: string;
         };
         /** @description The kind of email an unsubscribe link turns off. */
         Unsubscribe: {

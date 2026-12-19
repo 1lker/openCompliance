@@ -62,7 +62,7 @@ import {
   NarrowFilters,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { NO_OWNER_LABEL, PersonFact } from "../ui/Person";
+import { noOwnerLabel, PersonFact } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -131,7 +131,7 @@ function requestMetaTitle(request: RegisterRequest, commentCounts: CommentCounts
   const threads = commentFact(commentCounts);
   return [
     request.controlTitle,
-    request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL,
+    request.assigneeActive ? personName(request.assignee) : noOwnerLabel(),
     ...groupRequirements(request.requirements),
     ...(threads ? [threads] : []),
   ].join(", ");
@@ -271,7 +271,7 @@ function Filters({
         }))}
         onChange={(values) => onFilter("state", values)} />
       <MultiSelector label={t("evidence.owner")} isLabelHidden placeholder={t("evidence.allOwners")} hasClear value={filters.owner}
-        options={[{ value: NO_OWNER, label: NO_OWNER_LABEL },
+        options={[{ value: NO_OWNER, label: noOwnerLabel() },
           ...page.owners.map((owner) => ({ value: owner.id, label: personName(owner) }))
             .sort((left, right) => left.label.localeCompare(right.label))]}
         onChange={(values) => onFilter("owner", values)} />

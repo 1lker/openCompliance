@@ -1691,5 +1691,6 @@
     "stopSharing": "Teilen beenden",
     "stopTitle": "Verantwortlichkeiten nicht mehr mit dem Auditteam teilen?",
     "stopHint": "Das Auditteam sieht dann nicht mehr, wer welche Verantwortlichkeit trägt. Solange der Auftrag offen ist, können Sie sie erneut teilen."
-  }
+  },
+  "dispositionScope": "Ihre Einschätzung dieses Datensatzes als Nachweis. Das Prüfungsurteil wird hier nicht erfasst."
 }
