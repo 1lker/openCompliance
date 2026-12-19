@@ -1393,7 +1393,7 @@
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
-        "hint": "Der erste Teil Ihrer atlassian.net-Adresse, zum Beispiel example"
+        "hint": "Der erste Teil Ihrer Confluence-Adresse, etwa example für example.atlassian.net. Eine eingefügte Adresse geht auch."
       },
       "CONFLUENCE_EMAIL": {
         "label": "Konto-E-Mail",
@@ -1947,7 +1947,10 @@
       "coverageHint": "Der Erfassungsstatus beschreibt die Quellenabdeckung. Prüfergebnisse werden separat ausgewertet.",
       "useCheckpoint": "Erfassungsstand als Start verwenden"
     },
-    "whichTestsCount": "Welche Tests zählen"
+    "whichTestsCount": "Welche Tests zählen",
+    "editConnection": "Verbindung bearbeiten",
+    "connectionSaved": "Gespeichert. {{name}} liest das Konto erneut.",
+    "saveConnection": "Verbindung speichern"
   },
   "providers": {
     "aws": {
@@ -4460,7 +4463,9 @@
       "theRunStoppedBeforeEveryTicketChangelogAnd": "Der Lauf endete, bevor alle Tickets, Änderungsprotokolle und Genehmigungsdatensätze gelesen werden konnten. Die Nachweise reichten daher nicht aus. Starten Sie den Lauf später erneut.",
       "ticket": "Ticket",
       "updateJiraCloudChangeAndAccessRequestTest": "Testeinstellungen für Änderungen und Zugriffsanfragen in Jira Cloud aktualisieren",
-      "workflowTransition": "Workflow-Übergang"
+      "workflowTransition": "Workflow-Übergang",
+      "jiraCloudSiteDidNotAnswer": "Jira Cloud hat nicht geantwortet",
+      "jiraCloudSiteDidNotAnswerDescription": "Die Verbindungsprüfung konnte von dieser Site nichts lesen. Wenn Jira mit \"Product has been deactivated\" öffnet, reaktivieren Sie es unter Atlassian Administration > Apps und führen Sie die Prüfung erneut aus."
     },
     "jumpcloud": {
       "activeUsersHaveMFAConfigured": "Aktive Benutzer haben MFA eingerichtet",
@@ -4764,6 +4769,8 @@
       "creator": "Erstellt von {{v0}}",
       "creator2": "Erstellt von",
       "creatorMissing": "Ersteller fehlt",
+      "assignee": "Zugewiesen an",
+      "assigneeNamed": "Zugewiesen an {{v0}}",
       "disconnectLinear": "Verbindung zu Linear trennen?",
       "everyLinearPlanIncludingFree": "Alle Tarife von Linear einschließlich Free",
       "grantTheOAuthAppAccessToEachConfigured": "Gewähren Sie der OAuth-App in den App-Einstellungen von Linear Zugriff auf alle konfigurierten privaten Teams.",
@@ -6117,6 +6124,7 @@
     "rowWritesOnly": "Schreibt nur Verantwortliche und Abschluss"
   },
   "setupSteps": {
+    "intro": "Verbinden Sie {{name}}, um Nachweise zu sammeln und Tests auszuführen.",
     "title": "So verbinden Sie",
     "openSetupGuide": "Einrichtungsanleitung öffnen"
   }

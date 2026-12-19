@@ -1,4 +1,4 @@
-import { connectorCount, connectorText } from "../connectors/connectorText";
+import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -161,13 +161,5 @@ export default function EntraNotice({
     const { title, description } = someNotObserved(reads);
     return <Banner status="warning" title={title} description={description} />;
   }
-  const differences = result?.evidence?.differences.length ?? 0;
-  if (differences === 0) return null;
-  return (
-    <Banner
-      status="warning"
-      title={t("providers.entra.administratorsDifferFromTheRosterCount", { count: differences, amount: connectorCount(differences) })}
-      description={t("providers.entra.coverageStaysPartialUntilEachDifferenceIsDecided")}
-    />
-  );
+  return null;
 }

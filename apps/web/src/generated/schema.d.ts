@@ -19519,7 +19519,7 @@ export interface components {
             /** Format: int32 */
             inScope: number;
             members: components["schemas"]["ClerkMemberResult"][];
-            /** @description Always empty: the rule has no required parameter. */
+            /** @description `staff_organizations` until the operator sets it. */
             missingParameters: string[];
             outcome: components["schemas"]["ClerkOutcome"];
             /** Format: int32 */
@@ -19572,7 +19572,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        ClerkOutcome: "passed" | "failed" | "insufficient_evidence";
+        ClerkOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         ClerkPermission: {
             /**
              * @description Whether the latest run was allowed under the permission; null before the first run, or when
@@ -30875,6 +30875,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
+            healthReason: components["schemas"]["ConnectorCoverageReason"] | null;
             latestRun: components["schemas"]["LinearRun"] | null;
             /**
              * Format: date-time
@@ -30994,6 +30995,7 @@ export interface components {
             /** Format: date-time */
             approvalAt: string | null;
             approver: components["schemas"]["LinearActor"] | null;
+            assignee?: components["schemas"]["LinearActor"] | null;
             currentState: string;
             /** @description Configured emergency label matched on this issue, if any. */
             emergencyLabelMatched: string | null;

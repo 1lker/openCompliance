@@ -9,6 +9,7 @@ import { testRecordHref } from "../test-catalog/route";
 import { formatNumber } from "../i18n";
 import { Facts, InlineRow, MachineText, Region, StatTile, TileGrid } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { useRunNotice } from "./runNotice";
 
 export function daysText(days: number | null | undefined): string {
   if (days === null || days === undefined) return translate("connections.notSet");
@@ -93,6 +94,7 @@ export function RunRegion({ provider, title, ruleId, parameters, hasRun, disconn
   children?: ReactNode;
 }) {
   const { t } = useTranslation("workspace-admin");
+  const { running } = useRunNotice();
   const label = providerDisplay[provider].label;
   const setParameters = unsetNamed ? parameters.filter((item) => !item.isUnset) : parameters;
   return (
@@ -105,7 +107,7 @@ export function RunRegion({ provider, title, ruleId, parameters, hasRun, disconn
         </>
       )}
     >
-      {hasRun ? children : (
+      {hasRun ? children : running ? null : (
         <Quiet>
           {disconnected
             ? t("connections.reconnectRun", { label })

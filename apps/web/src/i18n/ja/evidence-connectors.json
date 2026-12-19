@@ -1393,7 +1393,7 @@
       },
       "CONFLUENCE_SITE": {
         "label": "サイト",
-        "hint": "atlassian.net アドレスの先頭部分（例: example）"
+        "hint": "Confluence のアドレスの先頭部分です。example.atlassian.net なら example。アドレスを貼り付けても構いません。"
       },
       "CONFLUENCE_EMAIL": {
         "label": "アカウントのメール",
@@ -1947,7 +1947,10 @@
       "coverageHint": "収集状況は取得元の網羅範囲を示します。チェック結果は別に評価されます。",
       "useCheckpoint": "チェックポイントを開始日時に使用"
     },
-    "whichTestsCount": "カウントするテスト"
+    "whichTestsCount": "カウントするテスト",
+    "editConnection": "接続を編集",
+    "connectionSaved": "保存しました。{{name}} がアカウントを再度読み取ります。",
+    "saveConnection": "接続を保存"
   },
   "providers": {
     "aws": {
@@ -4460,7 +4463,9 @@
       "theRunStoppedBeforeEveryTicketChangelogAnd": "すべてのチケット、変更履歴、承認記録を読み取る前に実行が停止し、証拠不足が記録されました。しばらくしてから再実行してください。",
       "ticket": "チケット",
       "updateJiraCloudChangeAndAccessRequestTest": "Jira Cloudの変更とアクセス申請のテスト設定を更新してください",
-      "workflowTransition": "ワークフローの遷移"
+      "workflowTransition": "ワークフローの遷移",
+      "jiraCloudSiteDidNotAnswer": "Jira Cloud が応答しませんでした",
+      "jiraCloudSiteDidNotAnswerDescription": "接続チェックでこのサイトから何も読み取れませんでした。Jira が「Product has been deactivated」と表示される場合は、Atlassian Administration > Apps で再有効化してから、もう一度実行してください。"
     },
     "jumpcloud": {
       "activeUsersHaveMFAConfigured": "有効なユーザーにMFAが設定されている",
@@ -4764,6 +4769,8 @@
       "creator": "作成者{{v0}}",
       "creator2": "作成者",
       "creatorMissing": "作成者不明",
+      "assignee": "担当者",
+      "assigneeNamed": "担当者{{v0}}",
       "disconnectLinear": "Linearとの接続を解除しますか？",
       "everyLinearPlanIncludingFree": "Freeを含むLinearの全プラン",
       "grantTheOAuthAppAccessToEachConfigured": "Linearのアプリ設定ページで、設定済みの各非公開チームへのアクセスをOAuthアプリに許可してください。",
@@ -6117,6 +6124,7 @@
     "rowWritesOnly": "担当者と完了のみ書き込み"
   },
   "setupSteps": {
+    "intro": "{{name}} に接続すると、証跡の収集とテストの実行ができます。",
     "title": "接続方法",
     "openSetupGuide": "設定ガイドを開く"
   }
