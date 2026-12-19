@@ -143,7 +143,7 @@ export default function RiskRegisterTable({
   const rowColumns = (risk: Risk): RowColumn[] => {
     const facts = riskFacts(risk, Boolean(facets?.grouped));
     return [
-      { key: "rating", size: "text", content: facts.rating },
+      { key: "rating", size: "rating", content: facts.rating },
       { key: "treatment", size: "short", content: facts.treatment },
       { key: "owner", size: "text", content: facts.owner },
       // A place for comments only while a row of the list has one, so no register carries an empty column.

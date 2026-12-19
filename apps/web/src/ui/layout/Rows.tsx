@@ -298,7 +298,7 @@ export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean
  */
 export type RowColumn = {
   key: string;
-  size: "short" | "person" | "reference" | "text" | "date" | "time" | "long-time";
+  size: "short" | "person" | "reference" | "rating" | "text" | "date" | "time" | "long-time";
   /** The fact, worded so it reads without a header (`Review 17 Jan 2027`, a person, reference codes). Blank leaves the place empty. */
   content?: ReactNode;
 };
