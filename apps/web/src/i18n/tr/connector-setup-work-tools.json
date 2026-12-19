@@ -109,9 +109,9 @@
   },
   "pagerduty": {
     "role": "API anahtarı oluşturmak için PagerDuty'de Admin veya Account Owner rolüne sahip olmanız gerekir.",
-    "plan": "Denetim kaydı kontrolü Business veya Enterprise planı, olay sonrası incelemeler Professional ve üstünü ister. Diğer planlarda bu kontroller yetersiz kanıt okur.",
-    "create": "PagerDuty'de Integrations > API Access Keys > Create New API Key'i açın.",
-    "key": "Read-only API Key'i işaretleyin, adını Open Compliance koyun ve anahtarı kopyalayın (bir kez gösterilir). Bunun yerine kapsamlı bir OAuth uygulaması için kılavuzu izleyin.",
+    "plan": "Denetim kayıtları için Business, Enterprise for Incident Management veya eski Digital Operations planı gerekir. Olay sonrası incelemeler Professional, Business ve Enterprise for Incident Management ile PD Reliability Platform planlarında sunulur. Planınıza dahil olmayan özelliklerin kontrollerinde “Yetersiz kanıt” görünür.",
+    "create": "PagerDuty’de Integrations > Developer Tools > API Access Keys yolunu izleyip Create New API Key seçeneğini seçin.",
+    "key": "Description alanına Open Compliance yazın, Read-only API Key kutusunu işaretleyip Create Key düğmesine tıklayın. Pencereyi kapatmadan önce anahtarı kopyalayın. Bunun yerine Scoped OAuth uygulaması kullanacaksanız kılavuzu izleyin.",
     "connect": "“PagerDuty bağlantısını kur”u seçin. Bölge us'tir; PagerDuty adresiniz .eu.pagerduty.com ile bitiyorsa eu. Anahtarı yapıştırıp kaydedin."
   },
   "datadog": {
