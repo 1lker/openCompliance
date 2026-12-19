@@ -53,7 +53,7 @@ const FOCUSABLE_SELECTOR = [
 /** A length expression keeps Astryx's header and scrollable content aligned to the same CSS token. */
 const CENTERED_COLUMN = "calc(var(--oc-page-column))";
 
-/** Page kinds select a frame. An area and its siblings always share the register frame. */
+/** Frame limits include the insets on both sides of the content. */
 const FRAME_BY_TYPE = {
   form: "form",
   settings: "standard",
@@ -361,7 +361,7 @@ export function Page(props: PageProps | StandaloneProps) {
  * - Page header pinning: >=40rem wide and >=40rem tall pinned | <40rem wide or <40rem tall scrolls with content (`useIsAutoHeightViewport` in `Page`, `SplitView`, `SelectionToolbarSlot`, `SelectionToolbarFrame`)
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
- * - The header and body start on the same edge of the wide frame. A shorter column ends sooner.
+ * - Centre the header, tabs and content as one column in the space remaining beside the rail and any peek.
  * - Record header pinning: pins breadcrumb, title, actions and tabs; the record summary and the content scroll
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
  * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
@@ -573,7 +573,9 @@ function WorkspacePage({
   // Keep the connector title and content aligned before and after setup adds Properties.
   const isConnector = type === "connection" && mark?.kind === "connector";
   const useRecordColumns = Boolean(asideFacts) || isConnector;
-  const frame = resolvedAreaTabs || useRecordColumns ? "wide" : FRAME_BY_TYPE[effectiveType];
+  // Settings keep their own measure under area tabs so actions and fields share both edges.
+  const wideArea = resolvedAreaTabs && effectiveType !== "settings";
+  const frame = wideArea || useRecordColumns ? "wide" : FRAME_BY_TYPE[effectiveType];
   const recordSummary = showHeader && isRecord && pendingHeader !== undefined && pending?.summary ? (
     <div className="oc-record-summary">{pending.summary}</div>
   ) : showHeader && isRecord && summary ? (
@@ -603,7 +605,7 @@ function WorkspacePage({
       className={headerClassName}
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
-      <VStack ref={headerRef} gap={4} className="oc-page-column">
+      <VStack ref={headerRef} gap={4}>
         {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           isRecord={isRecord}
           compactActions={compactOnPhone}
@@ -637,7 +639,7 @@ function WorkspacePage({
     </TrailTargetProvider>
   ) : undefined;
 
-  const bodyClassName = isAutoHeight ? "oc-page-column oc-page-body-narrow" : "oc-page-column";
+  const bodyClassName = isAutoHeight ? "oc-page-body-narrow" : undefined;
   const hasCompactHeaderHandoff = showHeader && hasTools;
   const contentClassName = hasCompactHeaderHandoff
     ? "oc-page-content-compact-top"
@@ -689,8 +691,7 @@ function WorkspacePage({
   const layout = (
     <Layout
       height={isAutoHeight ? "auto" : "fill"}
-      // Headerless whole-page states stay centred (§4.5). Otherwise the two stacks share the wide frame's start.
-      contentWidth={hideHeader && frame === "form" ? CENTERED_COLUMN : "calc(var(--oc-page-wide))"}
+      contentWidth={CENTERED_COLUMN}
       // The page type names the frame's section style (`page.css`): a connection page's regions are cards, as a record's.
       className={[
         "oc-page-layout",

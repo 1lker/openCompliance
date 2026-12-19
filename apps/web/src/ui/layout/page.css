@@ -24,13 +24,7 @@
   --oc-page-column: var(--oc-page-wide);
 }
 
-/* Astryx places both stacks inside the same centred frame, with padding={6} on each side. */
-.oc-page-column {
-  max-inline-size: calc(var(--oc-page-column) - 2 * var(--spacing-6));
-  min-inline-size: 0;
-}
-
-/* Keep the area header and tabs wide while the controls stay close to their labels. */
+/* Settings fields share the centred header's limit, including under area tabs. */
 .oc-page-layout-area.oc-page-type-settings .oc-page-regions {
   max-inline-size: calc(var(--oc-page-standard) - 2 * var(--spacing-6));
 }

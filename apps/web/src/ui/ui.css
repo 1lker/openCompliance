@@ -123,7 +123,7 @@ body {
 
 /* The reading measure belongs to long register prose. Record summaries and facts use the full column. */
 .oc-prose-measure,
-.oc-page-type-register .oc-page-column p.oc-written-text,
+.oc-page-type-register .oc-page-regions p.oc-written-text,
 .oc-page-type-register .oc-detail-pane .oc-written-text {
   max-inline-size: 42rem;
   min-inline-size: 0;
