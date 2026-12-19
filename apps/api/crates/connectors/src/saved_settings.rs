@@ -137,6 +137,65 @@ pub async fn credential<T>(
     parse(file.as_str())
 }
 
+// A provider's normal authentication code may read the file more than once
+// (for example ARM and Graph). Override exactly that file only in the verification
+// future. Parallel runs never see the proposal, even if this request is cancelled.
+struct Proposal {
+    path: PathBuf,
+    value: open_compliance_core::secret_wipe::WipedString,
+    used: std::cell::Cell<bool>,
+}
+
+tokio::task_local! { static PROPOSAL: Proposal; }
+
+pub async fn verify_file(
+    name: &str,
+    value: &str,
+    check: impl std::future::Future<Output = bool>,
+) -> bool {
+    let Some(active) = ACTIVE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+    else {
+        return false;
+    };
+    let proposed = Proposal {
+        path: active.directory.join(name),
+        value: open_compliance_core::secret_wipe::WipedString::new(value.to_owned()),
+        used: std::cell::Cell::new(false),
+    };
+    PROPOSAL
+        .scope(proposed, async {
+            check.await && PROPOSAL.with(|candidate| candidate.used.get())
+        })
+        .await
+}
+
+/// Shared authentication clients take just a file path. A scoped probe may read
+/// only its proposed file. A normal run resolves the app-owned setting by name.
+pub async fn auth_file(path: &Path) -> Option<String> {
+    if let Ok(value) = PROPOSAL.try_with(|candidate| {
+        (candidate.path == path).then(|| {
+            candidate.used.set(true);
+            candidate.value.as_str().to_owned()
+        })
+    }) {
+        return value;
+    }
+    let name = path.file_name()?.to_str()?;
+    if let Some(connection) = CONNECTIONS
+        .iter()
+        .find(|c| c.field(name).is_some_and(|f| f.secret))
+    {
+        return credential(connection.provider, name, path, |value| {
+            Some(value.to_owned())
+        })
+        .await;
+    }
+    tokio::fs::read_to_string(path).await.ok()
+}
+
 /// When the server last loaded its connectors with the saved settings.
 static LOADED_AT: RwLock<Option<chrono::DateTime<chrono::Utc>>> = RwLock::new(None);
 

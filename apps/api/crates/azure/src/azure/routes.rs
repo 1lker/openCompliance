@@ -182,6 +182,14 @@ pub fn configured_for(
         .filter(|config| config.workspace == workspace)
 }
 
+impl Config {
+    /// Use the same read-only target checks as Verify without persisting a health observation.
+    pub async fn verify_credential(&self) -> bool {
+        matches!(read_azure(self,None).await, Ok((CredentialState::Accepted,_,checks))
+        if !checks.is_empty() && verified_health(&checks).state==HealthState::Verified)
+    }
+}
+
 async fn disconnected(
     connection: &mut sqlx::PgConnection,
     workspace: &str,
