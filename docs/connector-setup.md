@@ -1021,10 +1021,10 @@ The Okta connector collects administrator multi-factor evidence for the administ
 The **Connect Okta** form asks for **Org address**, **Service app client ID**, **Private key** and, when the app has more than one key, **Key ID**. You need an Okta super administrator. This takes about ten minutes.
 
 1. **Org address:** your Okta address without the `-admin` part, such as `https://example.okta.com`.
-2. In the Okta Admin Console, go to **Applications** > **Applications** > **Create App Integration**, choose **API Services** and name it `Open Compliance`.
-3. On **General**, copy the **Client ID**. Under **Client Credentials** choose **Edit**, set **Client authentication** to **Public key / Private key**, choose **Add key** > **Generate new key**, and choose **PEM**. Copy the private key now: Okta shows it once. Clear **Require Demonstrating Proof of Possession (DPoP) header in token requests**. Choose **Save**.
+2. In the Okta Admin Console, go to **Applications and Resources** > **Applications** > **Create App Integration**. Unless you use the Integrator Free Plan, choose **Classic experience**. Choose **API Services** > **Next**, name the app (for example, `Open Compliance`) and choose **Save**.
+3. On **General**, copy the **Client ID**. Under **Client Credentials** choose **Edit**, set **Client authentication** to **Public key/Private key**, keep **Save keys in Okta**, choose **Add key** > **Generate new key**, and choose **PEM**. Copy the private key now: Okta shows it once. Choose **Done**, then **Save** and confirm with **Save**. If selected, clear **Require Demonstrating Proof of Possession (DPoP) header in token requests**. Choose **Save**.
 4. On **Okta API Scopes**, choose **Grant** for `okta.users.read`, `okta.roles.read`, `okta.groups.read` and `okta.policies.read`. Add `okta.logStreams.read` for the log streaming check.
-5. On **Admin roles**, choose **Edit assignments** and add **Read-only Administrator**. Also add a custom admin role with the permission **View roles, resources, and admin assignments** ([Create the API service app](#create-the-api-service-app), step 4, says why).
+5. On **Admin Roles**, choose **Edit assignments** and add **Read-only Administrator**. Also add a custom admin role with the permission **View roles, resources, and admin assignments** ([Create the API service app](#create-the-api-service-app), step 4, says why). Choose **Save Changes**.
 6. In Open Compliance, open **Connectors** > **Okta**, choose **Connect Okta**, fill the values and paste the whole PEM key, from `-----BEGIN` to `END … KEY-----`, or choose **Choose file** under **Private key** and pick the saved key file. Choose **Save and connect**.
 7. On the **Okta** page choose **Run now**, then confirm or exclude each administrator under the roster, and run again.
 
@@ -1032,10 +1032,10 @@ Connected looks like this: the page reads **Connected** with the last run. A sco
 
 ### Create the API service app
 
-A super administrator does these steps once. Okta allows only a super administrator to grant API scopes to an app and to change its keys.
+A super administrator does these steps once. Okta allows only a super administrator to grant API scopes to an app and to rotate its keys after grants are in place.
 
-1. In the Okta Admin Console, go to **Applications** > **Create App Integration** and choose **API Services**. Name it, for example, `Open Compliance`.
-2. On the app's **General** tab, set **Client authentication** to **Public key / Private key** and add a key. Either let Okta generate the key pair and download the private key in PEM format, or create your own RSA or P-256 key pair and paste the public key. Note the key's **KID**. If **Require Demonstrating Proof of Possession (DPoP) header in token requests** is selected, clear it: the connector does not send DPoP proofs.
+1. In the Okta Admin Console, go to **Applications and Resources** > **Applications** > **Create App Integration**. Unless you use the Integrator Free Plan, choose **Classic experience**. Choose **API Services** > **Next**, name the app (for example, `Open Compliance`) and choose **Save**.
+2. On the app's **General** tab, set **Client authentication** to **Public key/Private key** and add a key. Either let Okta generate the key pair and copy the private key in PEM format, or create your own RSA or P-256 key pair and paste the public key. Note the key's **KID**. If **Require Demonstrating Proof of Possession (DPoP) header in token requests** is selected, clear it: the connector does not send DPoP proofs.
 3. On the **Okta API Scopes** tab, grant the four read-only administrator scopes below (and optionally `okta.logStreams.read` for the Log Streaming check) and nothing broader:
 
    | Scope | What it lets the check read |
@@ -1046,7 +1046,7 @@ A super administrator does these steps once. Okta allows only a super administra
    | `okta.policies.read` | The Okta Admin Console authentication policy and its rules (`/api/v1/policies?type=ACCESS_POLICY`, `/api/v1/policies/{id}/app`, `/api/v1/policies/{id}/rules`). |
    | `okta.logStreams.read` | Optional: lists configured Okta Log Streams (`GET /api/v1/logStreams`) for `okta.log-streaming-enabled` (AWS EventBridge or Splunk Cloud). Non-secret destination metadata only; Splunk HEC tokens are never read, stored, or logged. Omitting this scope degrades only `okta.log-streaming-enabled` without affecting `okta.admin-mfa`. |
 
-4. On the **Admin roles** tab, assign the app the **Read-only Administrator** role. Okta's role comparison does not list viewing administrators for that role, so also assign a custom admin role with the permission **View roles, resources, and admin assignments** (`okta.iam.read`). A service app is limited to the admin roles assigned to it, whatever its scopes allow.
+4. On the **Admin Roles** tab, choose **Edit assignments** and assign the app the **Read-only Administrator** role. Okta's role comparison does not list viewing administrators for that role, so also assign a custom admin role with the permission **View roles, resources, and admin assignments** (`okta.iam.read`). Choose **Save Changes**. A service app is limited to the admin roles assigned to it, whatever its scopes allow.
 
 A run asks Okta for a token with all four administrator scopes. When the app lacks one, Okta refuses the whole request, so the connector asks for each scope on its own, reads every part the granted scopes allow, and names each missing scope on the Okta screen and in the run's receipt. A run that misses an administrator scope never passes `okta.admin-mfa`. The optional `okta.logStreams.read` scope is requested in a separate token call so omitting it affects only `okta.log-streaming-enabled` and leaves `okta.admin-mfa` and connection health unaffected.
 
