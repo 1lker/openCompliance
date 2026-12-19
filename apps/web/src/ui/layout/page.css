@@ -1774,13 +1774,18 @@ button.oc-list-row-trigger {
   }
 
   /* Keep the hint legible beside Filters and Sort without changing the touch input's text size. */
-  .oc-filter-bar[data-narrow-row="true"] div:has(> input[type="search"]) {
+  .oc-filter-bar[data-narrow-row="true"] div:has(> input:is([type="search"], [enterkeyhint="search"])) {
     column-gap: var(--spacing-1);
     padding-inline: var(--spacing-1);
   }
 
-  .oc-filter-bar[data-narrow-row="true"] input[type="search"]::placeholder {
+  .oc-filter-bar[data-narrow-row="true"] input:is([type="search"], [enterkeyhint="search"])::placeholder {
     font-size: var(--text-body-size);
+  }
+
+  /* WebKit reserves the clear button's space even before there is a value to clear. */
+  .oc-filter-bar[data-narrow-row="true"] input[type="search"]:placeholder-shown::-webkit-search-cancel-button {
+    display: none;
   }
 
   /* Leave room for the result count beside Filters on phone rows that fold all facets. */
