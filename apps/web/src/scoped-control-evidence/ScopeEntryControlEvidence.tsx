@@ -276,7 +276,7 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
               </OriginScope>
             ) : data.counts.earlierScopeOnly > 0 ? (
               <EmptyState variant="first-use" placement="region">
-                <span>
+                <Text as="span" color="secondary">
                   {controlsLink ? <Trans ns="security-operations" i18nKey="scope.update" components={{ controls: controlsLink }} /> : t("scope.oldLinks")}
                   <DescriptionTip
                     inline
@@ -286,7 +286,7 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
                       number: formatInlineCount(data.counts.earlierScopeOnly),
                     })}
                   />
-                </span>
+                </Text>
               </EmptyState>
             ) : (
               <EmptyState variant="first-use" placement="region">
