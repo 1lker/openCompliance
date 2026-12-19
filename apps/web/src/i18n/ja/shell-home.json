@@ -941,7 +941,7 @@
     "reviews_scheduled": "適用する管理策なし",
     "policies_in_force": "方針を集計するには管理策を紐付けてください。",
     "evidence_collected": "証跡を集計するには管理策を紐付けてください。",
-    "policies_acknowledged": "方針の確認はまだ依頼されていません。",
+    "policies_acknowledged": "方針の確認依頼はありません。",
     "connectors_working": "設定済みコネクタなし",
     "vendors_tiered": "登録ベンダーなし",
     "risks_assessed": "リスクの記録なし",

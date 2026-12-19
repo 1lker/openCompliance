@@ -312,7 +312,7 @@
   "evidence1Chosen": "Nachweis {{value}} ausgewählt",
   "chooseEvidence1": "Nachweis {{value}} auswählen",
   "noEvidenceForThisRevisionOnThisPage": "Hier gibt es keine passenden Nachweise.",
-  "noEvidenceIsRecordedOnThisControlYet": "Laden Sie die erste Datei hoch oder verlinken Sie sie.",
+  "noEvidenceIsRecordedOnThisControlYet": "Für diese Maßnahme fehlen noch Nachweise.",
   "existingEvidence": "vorhandener Nachweis",
   "chooseTheEvidenceToSubmit": "Wählen Sie den Nachweis aus.",
   "enterATitleOfUpTo1Characters": "Geben Sie einen Titel mit maximal {{value}} Zeichen ein.",

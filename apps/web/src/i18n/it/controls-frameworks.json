@@ -324,7 +324,7 @@
   "evidence1Chosen": "Evidenza {{value}} selezionata",
   "chooseEvidence1": "Scegli evidenza {{value}}",
   "noEvidenceForThisRevisionOnThisPage": "Questa pagina non contiene evidenze pertinenti.",
-  "noEvidenceIsRecordedOnThisControlYet": "Carica il primo file o aggiungi un link.",
+  "noEvidenceIsRecordedOnThisControlYet": "Questo controllo non ha ancora evidenze.",
   "existingEvidence": "evidenze esistenti",
   "chooseTheEvidenceToSubmit": "Scegli la prova da inviare.",
   "enterATitleOfUpTo1Characters": "Inserire un titolo di massimo {{value}} caratteri.",

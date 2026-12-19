@@ -312,7 +312,7 @@
   "evidence1Chosen": "{{value}} numaralı kanıt seçildi",
   "chooseEvidence1": "{{value}} numaralı kanıtı seç",
   "noEvidenceForThisRevisionOnThisPage": "Bu sayfada eşleşen kanıt yok.",
-  "noEvidenceIsRecordedOnThisControlYet": "İlk dosyayı veya bağlantıyı ekleyin.",
+  "noEvidenceIsRecordedOnThisControlYet": "Bu kontrole henüz kanıt eklenmedi.",
   "existingEvidence": "mevcut kanıt",
   "chooseTheEvidenceToSubmit": "Sunmak istediğiniz kanıtı seçin.",
   "enterATitleOfUpTo1Characters": "En fazla {{value}} karakterlik bir başlık girin.",

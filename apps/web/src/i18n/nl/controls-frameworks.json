@@ -312,7 +312,7 @@
   "evidence1Chosen": "Bewijs {{value}} gekozen",
   "chooseEvidence1": "Bewijs {{value}} kiezen",
   "noEvidenceForThisRevisionOnThisPage": "Deze pagina bevat geen passend bewijs.",
-  "noEvidenceIsRecordedOnThisControlYet": "Upload het eerste bestand of voeg een link toe.",
+  "noEvidenceIsRecordedOnThisControlYet": "Deze maatregel heeft nog geen bewijs.",
   "existingEvidence": "bestaand bewijs",
   "chooseTheEvidenceToSubmit": "Selecteer het bewijs voor indiening.",
   "enterATitleOfUpTo1Characters": "Voer een titel van maximaal {{value}} tekens in.",

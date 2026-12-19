@@ -977,7 +977,7 @@
     "reviews_scheduled": "Nessun controllo applicabile",
     "policies_in_force": "Associa i controlli per contare le policy.",
     "evidence_collected": "Associa i controlli per contare le evidenze.",
-    "policies_acknowledged": "Non è stata richiesta alcuna conferma.",
+    "policies_acknowledged": "Non sono state richieste conferme.",
     "connectors_working": "Nessun connettore configurato",
     "vendors_tiered": "Nessun fornitore in elenco",
     "risks_assessed": "Nessun rischio registrato",

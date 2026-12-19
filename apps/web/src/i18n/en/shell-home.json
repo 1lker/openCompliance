@@ -941,7 +941,7 @@
     "reviews_scheduled": "No applicable control yet",
     "policies_in_force": "Map controls to count policies.",
     "evidence_collected": "Map controls to count evidence.",
-    "policies_acknowledged": "No one has been asked to acknowledge a policy.",
+    "policies_acknowledged": "No one has been asked to confirm a policy.",
     "connectors_working": "No connector set up yet",
     "vendors_tiered": "No vendor listed yet",
     "risks_assessed": "No risk recorded yet",

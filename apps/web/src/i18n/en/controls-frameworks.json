@@ -312,7 +312,7 @@
   "evidence1Chosen": "Evidence {{value}} chosen",
   "chooseEvidence1": "Choose evidence {{value}}",
   "noEvidenceForThisRevisionOnThisPage": "This page has no matching evidence.",
-  "noEvidenceIsRecordedOnThisControlYet": "Upload or link your first file.",
+  "noEvidenceIsRecordedOnThisControlYet": "This control has no evidence yet.",
   "existingEvidence": "existing evidence",
   "chooseTheEvidenceToSubmit": "Choose evidence to submit.",
   "enterATitleOfUpTo1Characters": "Enter a title of up to {{value}} characters.",

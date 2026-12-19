@@ -312,7 +312,7 @@
   "evidence1Chosen": "証拠「{{value}}」を選択済み",
   "chooseEvidence1": "証拠「{{value}}」を選択",
   "noEvidenceForThisRevisionOnThisPage": "このページに該当する証跡はありません。",
-  "noEvidenceIsRecordedOnThisControlYet": "最初のファイルかリンクを追加してください。",
+  "noEvidenceIsRecordedOnThisControlYet": "この管理策にはまだ証跡がありません。",
   "existingEvidence": "既存の証拠",
   "chooseTheEvidenceToSubmit": "提出する証跡を選んでください。",
   "enterATitleOfUpTo1Characters": "タイトルを{{value}}文字以内で入力してください。",

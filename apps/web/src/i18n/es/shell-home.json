@@ -977,7 +977,7 @@
     "reviews_scheduled": "Aún no hay controles aplicables",
     "policies_in_force": "Vincule controles para contar las políticas.",
     "evidence_collected": "Vincule controles para contar las evidencias.",
-    "policies_acknowledged": "Aún no se ha solicitado ninguna confirmación.",
+    "policies_acknowledged": "No se ha pedido confirmar la lectura.",
     "connectors_working": "Aún no hay conectores configurados",
     "vendors_tiered": "Aún no hay proveedores en la lista",
     "risks_assessed": "Aún no hay riesgos registrados",

@@ -324,7 +324,7 @@
   "evidence1Chosen": "Preuve {{value}} sélectionnée",
   "chooseEvidence1": "Choisir la preuve {{value}}",
   "noEvidenceForThisRevisionOnThisPage": "Cette page ne contient aucune preuve correspondante.",
-  "noEvidenceIsRecordedOnThisControlYet": "Ajoutez un premier fichier ou lien.",
+  "noEvidenceIsRecordedOnThisControlYet": "Cette mesure n’a pas encore de preuve.",
   "existingEvidence": "preuve existante",
   "chooseTheEvidenceToSubmit": "Sélectionnez la preuve à envoyer.",
   "enterATitleOfUpTo1Characters": "Saisissez un titre de {{value}} caractères maximum.",

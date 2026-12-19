@@ -324,7 +324,7 @@
   "evidence1Chosen": "Evidência {{value}} selecionada",
   "chooseEvidence1": "Escolher evidência {{value}}",
   "noEvidenceForThisRevisionOnThisPage": "Esta página não contém evidências correspondentes.",
-  "noEvidenceIsRecordedOnThisControlYet": "Envie o primeiro arquivo ou adicione um link.",
+  "noEvidenceIsRecordedOnThisControlYet": "Este controle ainda não tem evidências.",
   "existingEvidence": "evidência existente",
   "chooseTheEvidenceToSubmit": "Selecione a evidência a enviar.",
   "enterATitleOfUpTo1Characters": "Informe um título com até {{value}} caracteres.",
