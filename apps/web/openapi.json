@@ -169614,7 +169614,8 @@
           "outcome",
           "failure",
           "checkId",
-          "assessment"
+          "assessment",
+          "directoryPeople"
         ],
         "properties": {
           "assessment": {
@@ -169622,6 +169623,13 @@
           },
           "checkId": {
             "type": "string"
+          },
+          "directoryPeople": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Workspace directory names for roster differences, keyed by the Personio person ID."
           },
           "failure": {
             "oneOf": [
