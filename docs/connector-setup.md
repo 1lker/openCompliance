@@ -1679,7 +1679,9 @@ The Azure connector reads the subscriptions you list with a read-only identity a
 
 ### Connect Azure step by step
 
-The **Connect Azure** form asks for **Tenant ID**, **Subscriptions**, **Client ID**, and a **Client secret** (or a **Client certificate**). You need an account that may create app registrations and assign roles on the subscriptions (Owner or User Access Administrator). A Global Administrator or Privileged Role Administrator grants the Microsoft Graph consent.
+The **Connect Azure** form asks for **Tenant ID**, **Subscriptions**, **Client ID**, and a **Client secret** (or a **Client certificate**). Use subscriptions in the same tenant. You need permission to register apps (for example, Application Developer) and assign roles on each subscription (Role Based Access Control Administrator, Owner or User Access Administrator). The CLI consent command requires a Global Administrator. If consent fails, a Privileged Role Administrator can grant it in the Microsoft Entra admin center under **App registrations** > the app > **API permissions** > **Grant admin consent**.
+
+If a VM references a data collection rule outside the subscriptions covered by Reader, grant the app `Microsoft.Insights/dataCollectionRules/read` on that rule so the server log checks can read it.
 
 **1. Run the setup script**
 
@@ -1695,7 +1697,7 @@ The **Connect Azure** form asks for **Tenant ID**, **Subscriptions**, **Client I
    It creates the app registration `open-compliance-read-only`, gives it **Reader** on each subscription, adds the read-only Microsoft Graph permission `User.Read.All` with admin consent, and writes a new client secret to `open-compliance-azure-client-secret`. It prints the tenant ID and client ID.
 4. Show the secret: `cat open-compliance-azure-client-secret`. Delete the file once it is saved in Open Compliance.
 
-By hand in the portal: **Microsoft Entra ID** > **App registrations** > **New registration** (single tenant). Copy **Application (client) ID** and **Directory (tenant) ID** from **Overview**. In **API permissions** add **Microsoft Graph** > **Application permissions** > `User.Read.All` and choose **Grant admin consent**. In **Certificates & secrets** create a client secret and copy its **Value**. Then in each subscription, open **Access control (IAM)** > **Add role assignment** > **Reader**, and assign it to the app.
+By hand in the portal: **Microsoft Entra ID** > **App registrations** > **New registration** (single tenant). Copy **Application (client) ID** and **Directory (tenant) ID** from **Overview**. Under **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**, select `User.Read.All`, choose **Add permissions** and grant admin consent. Under **Certificates & secrets** > **Client secrets** > **New client secret**, create a secret and copy its **Value**. In each subscription, open **Access control (IAM)** > **Add** > **Add role assignment**, select **Reader** and assign it to the app.
 
 **2. Connect it in Open Compliance**
 
@@ -1979,7 +1981,7 @@ The JumpCloud connector reads one JumpCloud organisation through an administrato
 
 The **Connect JumpCloud** form asks for **Administrator API key** and, for an organisation in the EU or India, **Region** (`eu` or `in`).
 
-1. In the JumpCloud Admin Portal, go to **Settings** > **Administrators** > **+ Admin** and add a dedicated administrator with the **Read Only** role and **Enable API access** on ([Required read-only scopes](#required-read-only-scopes)).
+1. As an **Administrator with Billing**, open the JumpCloud Admin Portal, go to **Settings** > **Administrators** > **+ Admin** > **As New** and add a dedicated administrator with the **Read Only** role and **Enable API access** on ([Required read-only scopes](#required-read-only-scopes)).
 2. Sign in to the Admin Portal as that administrator. Open the account name at the bottom left > **My API Key** > **Generate New API Key**. The key starts with `jca_` and expires after 90 days by default. Note its expiry date.
 3. In Open Compliance, open **Connectors** > **JumpCloud**, choose **Connect JumpCloud**, paste the key, set **Region** to `eu` or `in` if your organisation is in the EU or India, and choose **Save and connect**.
 4. On the **JumpCloud** page, choose **Connect JumpCloud** once more. The server checks the key and seals it. A multi-tenant (MSP) administrator also picks the organisation there.
@@ -1990,7 +1992,7 @@ Connected looks like this: the **JumpCloud** row on **Connectors** reads **Conne
 
 Create a dedicated read-only administrator account in the JumpCloud Admin Portal and generate its API key (`x-api-key`):
 
-1. Sign in as an **Administrator with Billing**, open **Settings > Administrators > + Admin**, assign the built-in **`Read Only`** role (or a narrower Custom Admin Role created under **Settings > Administrators > Custom Roles** covering only the read permissions below — **not** a Command Runner role, which receives HTTP `403` from Directory Insights, and **never** grant recovery-key retrieval permissions such as `GET /api/v2/systems/{system_id}/fdekey`), and check **Enable API access** (API access is disabled by default for new administrators).
+1. Sign in as an **Administrator with Billing**, open **Settings > Administrators > + Admin > As New**, assign the built-in **`Read Only`** role (or a narrower Custom Admin Role created under **Settings > Administrators > Custom Roles** covering only the read permissions below — **not** a Command Runner role, which receives HTTP `403` from Directory Insights, and **never** grant recovery-key retrieval permissions such as `GET /api/v2/systems/{system_id}/fdekey`), and check **Enable API access** (API access is disabled by default for new administrators).
 2. Sign in to the JumpCloud Admin Portal as that dedicated administrator and open **bottom-left account name > My API Key > Generate New API Key** (keys use the `jca_` prefix).
 3. Plan API key rotation: newly generated JumpCloud API keys default to a **90-day expiration** (configurable to 30, 60, or 90 days, Custom up to 365 days, or No Expiration; JumpCloud sends daily warning emails before expiry).
 
@@ -2314,8 +2316,8 @@ The Netlify connector reads one Netlify team (`account_slug`) over the public Ne
 The **Connect Netlify** form asks for **Team slug** and **Personal access token**. Netlify has no read-only token: the token can do whatever its owner can. Open Compliance only reads.
 
 1. **Team slug:** open your team in Netlify. The slug is the part after `/teams/` in the address, also shown under **Team settings** > **General**.
-2. Sign in as a dedicated account with the **Owner** role on the team (a **Developer** works too, with fewer checks).
-3. Open **User settings** > **Applications** > **Personal access tokens** > **New access token**. If the team uses SAML SSO, tick **Allow access to my SAML-based Netlify team**. Set an expiry and copy the token (`nfp_…`).
+2. Sign in as a dedicated account with the **Owner** role on the team (a **Developer** works too, with fewer checks). Team audit logs require Pro or Enterprise. If the team requires SSO, sign in through SSO first.
+3. Open **User settings** > **Applications** > **Personal access tokens** > **New access token** and enter a name. If the team uses SAML SSO, tick **Allow access to my SAML-based Netlify team**. Set **Expiration**, select **Generate token** and copy the token (`nfp_…`) before leaving the page.
 4. In Open Compliance, open **Connectors** > **Netlify**, choose **Connect Netlify**, fill both values and choose **Save and connect**.
 
 Connected looks like this: the **Netlify** row on **Connectors** reads **Connected** and the checks show results.
@@ -2324,7 +2326,7 @@ Connected looks like this: the **Netlify** row on **Connectors** reads **Connect
 
 1. Sign in to Netlify as a dedicated compliance or service account holding the **Team Owner** role on the target team (or a **Developer** assigned to all sites if you accept graceful degradation on Owner-only checks; see the role table below).
 2. If the team enforces **SAML SSO** (`Only SSO allowed`), sign in through SAML SSO first and check **Allow access to my SAML-based Netlify team** when creating the token. Netlify restricts each SSO-granted token to **one SSO-enforced team**—configure one token per `account_slug`. Note that resetting the user's Netlify password or toggling/deleting Organization SSO invalidates previously created tokens.
-3. Open **User settings > Applications > Personal access tokens > New access token**, give it a clear description (for example `open-compliance-evidence-reader`), set an explicit **Expiration** date, and copy the `nfp_...` token once.
+3. Open **User settings > Applications > Personal access tokens > New access token**, give it a clear description (for example `open-compliance-evidence-reader`), set an explicit **Expiration** date, select **Generate token**, and copy the `nfp_...` token once.
 4. Save only the raw token value to a server-only file readable by the Open Compliance process (for example `/secure/open-compliance/netlify-token`, mode `0400`). Find the team's `account_slug` under **Team settings > General > Team details > Team information** (or in the dashboard URL).
 
 [Netlify API guide](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/) · [Netlify roles and permissions](https://docs.netlify.com/manage/accounts-and-billing/team-management/roles-and-permissions/) · [Team SAML SSO](https://docs.netlify.com/manage/security/secure-netlify-access/configure-team-saml-sso/)
@@ -2481,9 +2483,9 @@ treat the workspace API key as carrying webhook-secret read authority.
 
 The **Connect Render** form asks for **API key**, and optionally **Organization ID** with an **Audit log API key** (Scale and Enterprise plans).
 
-1. In the Render Dashboard, open **Account Settings** > **API Keys** > **Create API Key**.
+1. In the Render Dashboard, open **Account Settings** > **API Keys** > **Create API key** and name the key.
 2. Choose fine-grained permissions for your workspace. Choose **Clear all** first. Never choose the **Read only** preset: it can read secrets. Then grant only the rows in [1. Create a fine-grained workspace-scoped API key](#1-create-a-fine-grained-workspace-scoped-api-key).
-3. Copy the key.
+3. Select **Generate API key** and copy the key. Render shows the full value only once.
 4. Optional, on Scale or Enterprise: create an organization audit log key as in [2. Optional: Organization Audit log API key (Scale / Enterprise)](#2-optional-organization-audit-log-api-key-scale--enterprise), and copy your organization ID.
 5. In Open Compliance, open **Connectors** > **Render**, choose **Connect Render**, fill the values and choose **Save and connect**.
 6. On the **Render** page, choose **Connect Render** once more and pick the workspace. Then run the tests.
@@ -2549,7 +2551,8 @@ Leave all secret-, credential-, and data-exposing `Read` rows unset:
 
 For `render-org-audit-logs-active`, an **Org Owner** on a Scale or Enterprise organization can
 create a dedicated read-only **Audit log API key** under
-**Organization Settings → Audit Logs → Audit Log API Keys → Create API key**, place it in an
+**Settings → Audit Logs → Audit Log API Keys → Create API key** after selecting the organization
+from the workspace menu. Copy the key while it is visible, place it in an
 operator-managed regular file on the server, and configure both `OPEN_COMPLIANCE_RENDER_ORG_ID`
 and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` below. Render does not expose an organization
 discovery endpoint, so `OPEN_COMPLIANCE_RENDER_ORG_ID` must be provided explicitly.
@@ -2632,9 +2635,9 @@ The DigitalOcean connector runs **32 automated, strictly read-only** security po
 The **Connect DigitalOcean** form asks for one value: **Read-only token**.
 
 1. In the DigitalOcean Control Panel, switch to the team you want to read.
-2. Go to **API** > **Tokens** > **Generate New Token**, set an expiry, and choose **Custom Scopes**.
+2. Open **Account** > **API**. On **Tokens**, under **Personal access tokens**, select **Generate New Token**. Enter a name, set an expiry and choose **Custom Scopes**. Your team role limits the available scopes.
 3. Start with `account:read` and `firewall:read`, and add only the `…:read` scopes in [2. Custom Read-Only Token Scopes & Mandatory Companion Scopes](#2-custom-read-only-token-scopes--mandatory-companion-scopes). Never choose **Read Only** (`api:read`) or `secret:read`: they can read secret values.
-4. Copy the token (`dop_v1_…`). Scopes cannot be changed later.
+4. Select **Generate Token** and copy the token (`dop_v1_…`) while it is visible. Scopes cannot be changed later.
 5. In Open Compliance, open **Connectors** > **DigitalOcean**, choose **Connect DigitalOcean**, paste the token and choose **Save and connect**.
 6. On the **DigitalOcean** page, choose **Connect DigitalOcean** once more. Then run the checks.
 
@@ -2668,7 +2671,7 @@ Token scopes cannot be edited after creation, and narrowing the creator's team r
 | `ssh_key:read` | None | Reads team SSH public keys and fingerprints (`digitalocean-ssh-keys-strong-algorithms`, `digitalocean-ssh-keys-approved-inventory`; 10 GET req/60s limit). |
 | `tag:read` | None | Reads resource tags across Droplets, Firewalls, Databases, DOKS, Volumes, and Snapshots. |
 | `project:read` | None | Reads project IDs for production database scope matching (`digitalocean-database-high-availability`). |
-| `actions:read`, `regions:read`, `sizes:read` | `sizes:read` requires `regions:read` | Mandatory companion scopes required by DigitalOcean whenever granting resource `:read` scopes below. |
+| `actions:read`, `regions:read`, `sizes:read` | None for `sizes:read` itself | Mandatory companion scopes required by DigitalOcean whenever granting resource `:read` scopes below. |
 | `spaces_key:read` | `spaces:read`, `regions:read`, `sizes:read`, `actions:read` | Reads Spaces key metadata and bucket grants (`digitalocean-spaces-keys-least-privilege`, `digitalocean-spaces-keys-rotated`). Never returns secret keys. |
 | `droplet:read` | `regions:read`, `sizes:read`, `actions:read`, `image:read`, `snapshot:read` | Reads standard & GPU Droplets, backup policies, backups, and firewall attachments (`digitalocean-droplets-have-firewall`, `digitalocean-droplet-backups-enabled`, `digitalocean-monitoring-alert-policies-active`). |
 | `block_storage:read` | `droplet:read`, `regions:read`, `sizes:read`, `actions:read`, `image:read`, `snapshot:read` | Reads Block Storage Volumes (`digitalocean-volume-snapshots-recent`). |
@@ -2868,10 +2871,10 @@ The Jamf Pro connector reads one Jamf Pro 11.30.0+ server's managed Mac inventor
 The **Connect Jamf Pro** form asks for **Server address**, **API client ID** and **API client secret**. Jamf Pro 11.30 or later is needed.
 
 1. **Server address:** the address you open Jamf Pro at, such as `https://example.jamfcloud.com`.
-2. In Jamf Pro, go to **Settings** > **System** > **API roles and clients**.
+2. In Jamf Pro, go to **Settings** > **System** > **API Roles and Clients**.
 3. On **API Roles**, choose **New**, name it `Open Compliance read-only`, add only the privilege **Read Computers**, and save.
-4. On **API Clients**, choose **New**, name it `Open Compliance`, pick that role, turn on **Enable API client**, and save.
-5. Choose **Generate client secret**. Copy the **Client ID** and **Client Secret** (shown once).
+4. On **API Clients**, choose **New**, name it `Open Compliance`, select that role, set **Access Token Lifetime** in seconds and choose **Save**. Choose **Edit** > **Enable API Client** > **Save**.
+5. Choose **Generate Client Secret** > **Create Secret**. Copy the **Client ID** and the **Client Secret** (shown only once).
 6. In Open Compliance, open **Connectors** > **Jamf Pro**, choose **Connect Jamf Pro**, fill the values and choose **Save and connect**.
 
 Connected looks like this: the **Jamf Pro** row on **Connectors** reads **Connected** and the two checks show results.
@@ -2909,9 +2912,9 @@ The Kandji (Iru Endpoint Management) connector reads managed device inventory (`
 The **Connect Kandji (Iru)** form asks for **API address** and **API token**.
 
 1. Sign in to Kandji (Iru) as a dedicated service admin: deleting an admin deletes their tokens.
-2. Go to **Settings** > **Access**. Copy **Your organization's API URL**, such as `https://example.api.kandji.io`.
-3. Under **API Token**, choose **Add Token**, name it `Open Compliance`, and copy the token (shown once).
-4. Choose **Manage API Permissions** and grant only the read-only **Device information** and **FileVault** permissions. Never grant recovery key, bypass code or write permissions.
+2. Go to **Settings** > **Access**. Under **API Token**, choose **Add API Token** for the first token or **Add Token** for another.
+3. Name it `Open Compliance`, enter a description and choose **Create**. Choose **Copy Token** while the token is visible (shown once).
+4. Choose **Next**, then **Configure** in **Manage API Permissions**. Grant only the Prism read permissions for **Device information** and **FileVault**. Never grant recovery key, bypass code or write permissions. Choose **Save**. Copy **Your organization's API URL**, such as `https://example.api.kandji.io`. It appears after you create the first token.
 5. In Open Compliance, open **Connectors** > **Kandji (Iru)**, choose **Connect Kandji (Iru)**, fill both values and choose **Save and connect**.
 
 Connected looks like this: the **Kandji (Iru)** row on **Connectors** reads **Connected** and its checks show results. If the reads answer `404`, ask Kandji support to turn on API access.
@@ -2937,7 +2940,7 @@ An administrator can connect it from **Connectors** > **Fleet** > **Connect** in
 The **Connect Fleet** form asks for **Server address**, an optional **Team ID**, and **API token**.
 
 1. **Server address:** the address you open Fleet at, such as `https://fleet.example.com`.
-2. Create an API-only user with the **Observer** role. With `fleetctl`:
+2. As an admin, create an **API-only** user with the **Observer** role. For global access only, use `fleetctl`:
 
    ```sh
    fleetctl user create --name "Open Compliance" --email open-compliance@example.com \
@@ -2945,7 +2948,7 @@ The **Connect Fleet** form asks for **Server address**, an optional **Team ID**,
    ```
 
    It prints the user's API token. In the Fleet UI you can also add the user under **Settings** > **Users**.
-3. **Team ID** (optional): to read one team only, give the user **Observer** on that team instead, and copy the team's number from the address of its page (`team_id=…`). Leave it empty to read every host.
+3. **Team ID** (optional): for one fleet (a team in Fleet 4), use Fleet Premium and assign **Observer** only on that fleet instead of using the global command. For Fleet 4, enter the numeric team ID. For Fleet 5, leave this field empty and scope access through the user’s role. The connector sends `team_id` when filled, while Fleet 5 documents `fleet_id`. Without a filter, the connector reads all hosts visible to the user.
 4. In Open Compliance, open **Connectors** > **Fleet**, choose **Connect Fleet**, fill the values and choose **Save and connect**.
 
 Connected looks like this: the **Fleet** row on **Connectors** reads **Connected** and the disk encryption check shows results.

@@ -13,8 +13,9 @@ import {
   resolveRunOverlappingSettings,
   resolveRunUnsetSettings,
 } from "../connectors/runCoverage";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -387,6 +388,7 @@ export default function LinearConnection({ access }: {
           : { kind: "error" }
       : { kind: "loading" };
 
+  const credentials = useCredentialChange(access, "linear", Boolean(query.data?.configured && !query.data.disconnected));
   const configured = load.kind === "ready" && load.connection.configured;
   const testsQuery = useQuery(linearTestsQuery(access, configured));
   const catalogState: CatalogLoadState = testsQuery.data
@@ -591,7 +593,7 @@ export default function LinearConnection({ access }: {
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -655,6 +657,7 @@ export default function LinearConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="linear" access={access} onReplacementClose={credentials.close} />}
       {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog

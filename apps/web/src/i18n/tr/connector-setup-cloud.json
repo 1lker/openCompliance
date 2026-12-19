@@ -22,7 +22,7 @@
     "role": "Bunun yerine başka bir hesaptaki bir rol üzerinden okumak için rolü kurulum kılavuzundaki gibi oluşturun."
   },
   "azure": {
-    "access": "Aboneliklerde Owner (veya User Access Administrator) rolü gerekir. Microsoft Graph onayı için Genel Yönetici veya Ayrıcalıklı Rol Yöneticisi gerekir.",
+    "access": "Tek bir kiracı kullanın. Uygulama kaydetme ve her abonelikte rol atama yetkiniz olmalıdır. Rol atamak için örneğin Role Based Access Control Administrator rolü yeterlidir. Graph için yönetici onayını Global Administrator komut satırından, Privileged Role Administrator ise Microsoft Entra yönetim merkezinden verebilir.",
     "openCloudShell": "Azure Cloud Shell'i açın ve Bash'i seçin.",
     "openCloudShellLink": "Cloud Shell'i aç",
     "runCommands": "İkinci satırdaki SUBSCRIPTION_ID'yi değiştirin (birden çoksa virgülle; az account list -o table gösterir), sonra hepsini yapıştırın. Her abonelikte Reader rolü ve salt okunur Graph izni User.Read.All ile open-compliance-read-only uygulama kaydını oluşturur, kiracı ve istemci kimliğini yazdırır, yeni istemci sırrını open-compliance-azure-client-secret dosyasına yazar.",
@@ -37,10 +37,10 @@
     "connect": "“Cloudflare bağlantısını kur” düğmesini seçin, hesap kimliğini ve belirteci girip kaydedin."
   },
   "digitalocean": {
-    "createToken": "DigitalOcean'da okunacak ekibe geçin, sonra API > Tokens > Generate New Token'ı açın.",
+    "createToken": "DigitalOcean’da ilgili ekibe geçip Account > API yolunu izleyin. Tokens sekmesinde Personal access tokens bölümünden Generate New Token düğmesine basın.",
     "openTokens": "API belirteçlerini aç",
-    "scopes": "Bir bitiş tarihi koyun, Custom Scopes'u seçin ve yalnızca bu okuma kapsamlarını işaretleyin. Read Only'yi veya secret:read'i asla seçmeyin: gizli değerleri okuyabilirler.",
-    "connect": "Connect DigitalOcean'ı seçin, belirteci (dop_v1_…) yapıştırıp kaydedin. Sonra bu sayfada Connect DigitalOcean'ı bir kez daha seçin."
+    "scopes": "Belirtece bir ad verip geçerlilik süresini belirleyin. Custom Scopes seçeneğini seçin. Kullanabileceğiniz izinleri ekipteki rolünüz belirler. Yalnızca aşağıdaki okuma izinlerini seçin. Listede yoksa insights:read veya microvm:read izinlerini atlayın. Gizli değerleri açığa çıkarabilecek Read Only ve secret:read seçeneklerini kullanmayın.",
+    "connect": "Generate Token düğmesine basın ve belirteci (dop_v1_…) ekrandan ayrılmadan kopyalayın. DigitalOcean’a bağlan düğmesine basıp belirteci yapıştırın ve kaydedin. Ardından bu sayfada aynı düğmeye tekrar basın."
   },
   "heroku": {
     "user": "Çok faktörlü girişi açık, çoklu oturum açma (SSO) kullanıcısı olmayan ayrı bir Heroku kullanıcısı kullanın.",
@@ -50,11 +50,11 @@
     "connect": "Connect Heroku'yu seçin, belirteci yapıştırıp kaydedin. Sonra bu sayfada Connect Heroku'yu bir kez daha seçin."
   },
   "render": {
-    "createKey": "Render Dashboard'da Account Settings > API Keys > Create API Key'i açın ve çalışma alanınızı seçin.",
+    "createKey": "Render Dashboard’da Account Settings > API Keys > Create API key yolunu izleyin. Anahtara bir ad verin ve çalışma alanınızı seçin.",
     "openApiKeys": "API anahtarlarını aç",
     "permissions": "Clear all'u seçin, sonra yalnızca bu satırlara Read verin. Read only hazır ayarını asla seçmeyin: sırları okuyabilir.",
-    "plan": "Audit logs satırı Pro, Scale veya Enterprise bir çalışma alanında Admin ister. Hobby'de bu satırı vermeyin.",
-    "auditLog": "İsteğe bağlı, Scale veya Enterprise'da: bir Org Owner, Organization Settings > Audit Logs > Audit Log API Keys altında bir denetim günlüğü anahtarı oluşturur.",
+    "plan": "Audit logs satırını yalnızca Pro, Scale veya Enterprise planında Admin rolünüz varsa seçin. Hobby planında bu satırı atlayın. Generate API key düğmesine basıp anahtarı hemen kopyalayın. Render anahtarın tamamını yalnızca bir kez gösterir.",
+    "auditLog": "Scale ve Enterprise planlarında isteğe bağlı olarak Org Owner rolündeki bir kullanıcı çalışma alanı menüsünden kuruluşu seçip Settings > Audit Logs > Audit Log API Keys > Create API key yolunu izleyebilir. Bu ayrı anahtarı hemen kopyalayın.",
     "connect": "Connect Render'ı seçin, API anahtarını (denetim günlüğü anahtarı oluşturduysanız onunla birlikte kuruluş kimliğini de) yapıştırıp kaydedin. Sonra bu sayfada Connect Render'ı bir kez daha seçip çalışma alanını seçin."
   },
   "vercel": {
@@ -66,10 +66,10 @@
   },
   "netlify": {
     "teamSlug": "Ekip kısa adını kopyalayın: ekibinizin Netlify adresinde /teams/ sonrasındaki kısım.",
-    "access": "Ekipte Owner rolü olan ayrı bir Netlify hesabı kullanın (Developer daha az kontrol alır).",
-    "createToken": "O hesapla girip bitiş tarihli bir kişisel erişim belirteci oluşturun. Netlify'da salt okunur belirteç yoktur; Open Compliance yalnızca okur.",
+    "access": "Tüm kontroller için Team Owner rolüne sahip ayrı bir hesap kullanın. Developer rolünün erişimi sınırlıdır. Ekip denetim günlükleri için Pro veya Enterprise planı gerekir. Ekip SSO gerektiriyorsa önce SSO ile oturum açın.",
+    "createToken": "Applications > Personal access tokens bölümünde New access token seçeneğini seçip bir ad girin. Belirteç sizinle aynı yetkilere sahiptir. Open Compliance yalnızca okuma yapar.",
     "openTokens": "Erişim belirteçlerini aç",
-    "saml": "Ekip SAML çoklu oturum açma kullanıyorsa belirteç formunda Allow access to my SAML-based Netlify team'i de işaretleyin. Belirteci (nfp_…) kopyalayın.",
+    "saml": "SAML kullanan ekipler için Allow access to my SAML-based Netlify team kutusunu işaretleyin. Expiration alanında son kullanma tarihini belirleyin, Generate token düğmesine basın ve sayfadan ayrılmadan belirteci (nfp_…) kopyalayın.",
     "connect": "Connect Netlify'ı seçin, ekip kısa adını ve belirteci girip kaydedin."
   },
   "supabase": {

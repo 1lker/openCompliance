@@ -1351,7 +1351,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Ekip kimliği",
-        "hint": "Ekip sayfasının adresinde team_id='den sonraki sayı. Boşsa tüm ana makineler kontrol edilir"
+        "hint": "Fleet 4 ekip numarası. Fleet 5’te boş bırakın ve kullanıcının erişimini ilgili filoyla sınırlayın."
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API belirteci",
@@ -1547,7 +1547,7 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "API istemci kimliği",
-        "hint": "Jamf Pro'da Settings > API roles and clients sayfasından"
+        "hint": "Jamf Pro’da Settings > System > API Roles and Clients > API Clients yolunu izleyin"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API istemci gizli anahtarı",
@@ -1575,7 +1575,7 @@
       },
       "JUMPCLOUD_REGION": {
         "label": "Bölge",
-        "hint": "us (varsayılan) veya eu"
+        "hint": "us (varsayılan), eu veya in"
       },
       "KANDJI_URL": {
         "label": "API adresi",
