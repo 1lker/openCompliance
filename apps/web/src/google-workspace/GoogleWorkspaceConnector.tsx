@@ -55,9 +55,6 @@ function currentTarget(
 
 function rosterSummary(roster: GoogleWorkspaceStatus["roster"]): string {
   const checked = roster.entries.filter((entry) => entry.state === "expected").length;
-  if (roster.differences.length > 0) {
-    return connectorText("providers.googleWorkspace.openDifferences", { count: roster.differences.length, amount: connectorCount(roster.differences.length) });
-  }
   if (checked === 0) return connectorText("providers.googleWorkspace.noneConfirmed");
   return connectorText("providers.common.accountsCount", { count: checked, amount: connectorCount(checked) });
 }

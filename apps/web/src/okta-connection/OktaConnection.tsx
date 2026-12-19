@@ -1,3 +1,4 @@
+import { DifferenceGroups } from "../connectors/DifferenceGroups";
 import { scheduledHeader } from "../connector-screen/ScheduledHeader";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
@@ -197,10 +198,7 @@ function StandingText({ account }: { account: Account }) {
     case "suspended":
       return <LifecycleText kind="okta_standing" state={account.standing} detail={t("providers.okta.listedNotCounted")} />;
     case "excluded":
-      return (
-        <LifecycleText kind="okta_standing" state="excluded"
-          detail={account.exclusion ? <>{t("providers.okta.until")} <DateText value={account.exclusion.expiresOn} />: {account.exclusion.reason}</> : undefined} />
-      );
+      return <LifecycleText kind="okta_standing" state="excluded" />;
     case "outside_roster":
       return <LifecycleText kind="okta_standing" state="outside_roster" detail={t("providers.okta.addItToTheRosterOrExcludeIt")} />;
     case "unread":
@@ -334,7 +332,11 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
     <TightStack>
       <Text weight="semibold"><BreakAtSeparators value={accountName(account)} /></Text>
       <SupportingLine facts={[roleNames(account) || (holdsNoRole.has(account.userId) && t("providers.okta.noAdminRole")), pendingDecision(account, entries.get(account.userId))]} />
-      <StandingText account={account} />
+      {account.standing === "excluded" && account.exclusion && (
+        <Text type="supporting" color="secondary">
+          {t("providers.okta.until")} <DateText value={account.exclusion.expiresOn} />: {account.exclusion.reason}
+        </Text>
+      )}
     </TightStack>
   );
   const menu = (account: Account) => (
@@ -368,28 +370,43 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
     { key: "outcome", header: t("providers.common.result"), renderCell: (account) => <ResultCell account={account} /> },
     { key: "actions", header: <VisuallyHidden>{t("providers.okta.actions")}</VisuallyHidden>, width: pixel(72), renderCell: menu },
   ];
-  return (
+  const evaluated = accounts.filter((account) => account.standing === "evaluated");
+  const listed = accounts.filter((account) => account.standing !== "evaluated");
+  const table = (rows: readonly Account[], fields: TableColumn<Account>[]) => (
     <RegisterTable
       kind="log"
       aria-label={t("providers.okta.oktaAdministrators")}
-      data={accounts}
+      data={rows}
       idKey="userId"
-      columns={columns}
+      columns={fields}
       narrowColumns={narrowColumns}
     />
+  );
+  return (
+    <>
+      {listed.length > 0 && (
+        <DifferenceGroups
+          rows={listed}
+          groupKey={(account) => account.standing}
+          label={(account) => <StandingText account={account} />}
+        >
+          {(group) => table(group, columns.filter(({ key }) => key === "userId" || key === "actions"))}
+        </DifferenceGroups>
+      )}
+      {evaluated.length > 0 && table(evaluated, columns)}
+    </>
   );
 }
 
 /**
  * The one notice the page shows, the most pressing first: a refresh that failed and left the
  * last result on screen, a disconnected connection, a run that read nothing, a scope Okta did
- * not grant, then administrators who differ from the roster.
+ * not grant.
  */
-function PageNotice({ connection, failure, missing, differences, refreshFailure }: {
+function PageNotice({ connection, failure, missing, refreshFailure }: {
   connection: Connection;
   failure: { title: string; description: string } | null;
   missing: readonly string[];
-  differences: number;
   /** When the result on screen was loaded, and the way to read it again. */
   refreshFailure: { loadedAt: string; retry: () => void } | null;
 }) {
@@ -415,13 +432,6 @@ function PageNotice({ connection, failure, missing, differences, refreshFailure 
     return (
       <Banner status="warning" role="status" title={t("providers.okta.oktaDidNotGrant", { v0: missing.join(", ") })}
         description={t("providers.okta.thePartsOfTheCheckThatNeedIt")} />
-    );
-  }
-  if (differences > 0) {
-    return (
-      <Banner status="warning" role="status"
-        title={t("providers.okta.administratorFromTheRoster", { count: differences, amount: connectorCount(differences) })}
-        description={t("providers.okta.aRunNeverPassesWhileADifferenceIs")} />
     );
   }
   return null;
@@ -631,7 +641,7 @@ export default function OktaConnection({ access }: {
   const differences = assessment?.differences.length ?? 0;
 
   const notice = (
-    <PageNotice connection={connection} failure={failure} missing={missing} differences={differences}
+    <PageNotice connection={connection} failure={failure} missing={missing}
       refreshFailure={query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null} />
   );
 
@@ -731,11 +741,13 @@ export default function OktaConnection({ access }: {
 
       {assessment && (
         <Region title={t("providers.common.administrators")}
+          meta={differences > 0 ? t("providers.okta.administratorFromTheRoster", { count: differences, amount: connectorCount(differences) }) : undefined}
           description={t("providers.okta.enrollmentAndEnforcementAreDecidedSeparatelyForEvery")}>
           <Facts placement="page">
             <MetadataListItem label={t("providers.okta.enrollment")}>{partText(assessment.enrollment, connectorText("providers.okta.scopeEnrolled"))}</MetadataListItem>
             <MetadataListItem label={t("providers.okta.enforcement")}>{partText(assessment.enforcement, connectorText("providers.okta.scopeEnforced"))}</MetadataListItem>
           </Facts>
+          {differences > 0 && <Text as="p" color="secondary">{t("providers.okta.aRunNeverPassesWhileADifferenceIs")}</Text>}
           {assessment.accounts.length > 0 && (
             <AccountsTable accounts={assessment.accounts} differences={assessment.differences} roster={connection.roster} busy={deciding}
               onDecide={(account, change) => decide(account, change)} />
