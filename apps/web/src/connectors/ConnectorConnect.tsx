@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { connectorText } from "./connectorText";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Code } from "@astryxdesign/core/Code";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, TightStack } from "../ui/layout";
+import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
@@ -345,21 +345,23 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
         )}
         <FormSection title={t("providers.common.credentials")} description={t("connectors.keysAreEncryptedOnTheServerAnd")}>
         {zendeskSetup && (
-          <SegmentedControl
-            label={t("connectors.zendeskMethod")}
-            value={method}
-            isDisabled={save.isPending || Boolean(pinned)}
-            onChange={(value) => {
-              if (value !== "oauth" && value !== "token") return;
-              setZendeskMethod(value);
-              setSubmitted(false);
-              setError("");
-              setDraft((before) => ({ OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN: before.OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN ?? "" }));
-            }}
-          >
-            <SegmentedControlItem value="oauth" label={t("connectors.zendeskOAuth")} />
-            <SegmentedControlItem value="token" label={t("connectors.apiToken")} />
-          </SegmentedControl>
+          <InlineRow role="group" aria-label={t("connectors.zendeskMethod")}>
+            {["oauth", "token"].map((value) => (
+              <ToggleButton
+                key={value}
+                label={value === "oauth" ? t("connectors.zendeskOAuth") : t("connectors.apiToken")}
+                isPressed={method === value}
+                isDisabled={save.isPending || Boolean(pinned)}
+                onPressedChange={(pressed) => {
+                  if (!pressed) return;
+                  setZendeskMethod(value);
+                  setSubmitted(false);
+                  setError("");
+                  setDraft((before) => ({ OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN: before.OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN ?? "" }));
+                }}
+              />
+            ))}
+          </InlineRow>
         )}
         {current.fields.map((field) => {
           const name = field.key.slice("OPEN_COMPLIANCE_".length);
