@@ -8,6 +8,7 @@ import { useId, useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
@@ -144,6 +145,7 @@ function PageNotice({
 export default function DigitalOceanConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "digitalocean");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const state = useDigitalOceanConnection(access);
@@ -222,7 +224,7 @@ export default function DigitalOceanConnection({ access }: {
         isDisabled={busy}
         onClick={() => state.openConnect(disconnected ? "reconnect" : "connect")}
       />
-      <PageHeaderMenu label={t("providers.digitalocean.digitaloceanConnectionActions")} items={connectionHeaderLinks} />
+      <PageHeaderMenu label={t("providers.digitalocean.digitaloceanConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
     </>
   ) : (
     <>
@@ -267,6 +269,7 @@ export default function DigitalOceanConnection({ access }: {
             isDisabled: state.disconnecting,
             onClick: state.openDisconnect,
           },
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -329,6 +332,7 @@ export default function DigitalOceanConnection({ access }: {
 
   const overlays = (
     <>
+      {removal.dialog}
       {credentials.isOpen && <ConnectorConnect provider="digitalocean" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={state.connectMode}>
         {(activeMode) => (

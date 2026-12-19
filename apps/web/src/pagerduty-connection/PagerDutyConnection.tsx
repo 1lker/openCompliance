@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -258,6 +259,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
 
 /** The PagerDuty account this workspace reads: its four checks, service on-call coverage, incidents, audit trail, and read-only scopes. */
 export default function PagerDutyConnection({ access }: { access: WorkspaceAccess }) {
+  const removal = useConnectionRemoval(access, "pagerduty");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -470,6 +472,7 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
                 setConfirmingDisconnect(true);
               },
             }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -509,6 +512,7 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
 
   const overlays = (
     <>
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

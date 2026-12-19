@@ -20,8 +20,8 @@ use crate::{
     access::{self, Member},
     azure_devops, bitbucket,
     connector_contract::{Provider, schedule},
-    digitalocean_connector, errors, gitlab, heroku_connector, jumpcloud_connector,
-    mongodb_atlas_connector, render_connector,
+    connector_inventory, device_roster, digitalocean_connector, errors, gitlab, heroku_connector,
+    jumpcloud_connector, mongodb_atlas_connector, render_connector,
     test_catalog_routes::{JumpcloudConfig, PlatformConfigs},
 };
 
@@ -202,6 +202,82 @@ pub async fn read(
     Ok(Json(settings))
 }
 
+/// Clearing the settings alone would leave a second, usable credential in the
+/// connection row. Use the same cleanup as Disconnect in the settings transaction.
+/// Only a complete removal may do this, never an optional field edit.
+async fn remove_sealed(
+    tx: &mut sqlx::PgConnection,
+    member: &Member,
+    connection: &'static saved_settings::Connection,
+    changes: &[(String, Change)],
+) -> Result<(), AppError> {
+    let provider = connection.provider;
+    let workspace = &member.workspace_id;
+    let actor = &member.member_id;
+    if provider == Provider::Jumpcloud {
+        device_roster::lock(tx, workspace, provider)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
+    let inventory = sqlx::query_scalar::<_, bool>(
+        "SELECT disconnected_at IS NULL FROM connector_inventory
+         WHERE workspace_id=$1 AND provider=$2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let connected = inventory.unwrap_or(false);
+    match provider {
+        Provider::Digitalocean => {
+            digitalocean_connector::disconnect_from_inventory(tx, workspace, actor).await
+        }
+        Provider::Heroku => heroku_connector::disconnect_from_inventory(tx, workspace, actor).await,
+        Provider::Render => render_connector::disconnect_from_inventory(tx, workspace, actor).await,
+        Provider::MongodbAtlas => {
+            mongodb_atlas_connector::disconnect_from_inventory(tx, workspace, actor).await
+        }
+        Provider::Jumpcloud => {
+            jumpcloud_connector::routes::finish_disconnect(tx, workspace, actor, connected)
+                .await
+                .map(|_| ())
+        }
+        Provider::Bitbucket => {
+            bitbucket::routes::finish_disconnect(tx, workspace, actor, connected)
+                .await
+                .map(|_| ())
+        }
+        Provider::AzureDevops => {
+            azure_devops::routes::finish_disconnect(tx, workspace, actor, connected)
+                .await
+                .map(|_| ())
+        }
+        Provider::Gitlab => gitlab::routes::finish_disconnect(tx, workspace, actor, connected)
+            .await
+            .map(|_| ()),
+        _ => return Err(errors::invalid()),
+    }
+    .map_err(errors::database_unavailable)?;
+    let fields = saved_settings::current(&mut *tx, connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let saved: std::collections::BTreeSet<_> = fields
+        .iter()
+        .filter(|field| field.source == Source::App)
+        .map(|field| field.field.key)
+        .collect();
+    if saved.len() != changes.len()
+        || saved != changes.iter().map(|(key, _)| key.as_str()).collect()
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+    }
+    // The secret is gone. A future setup must be able to establish a fresh connection.
+    connector_inventory::store::set_connected(tx, workspace, provider, true, actor)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
 mod live_credentials;
 
 /// First setup has no active row. A replacement must verify against that row and
@@ -375,15 +451,32 @@ pub async fn save(
                 }
             }
         })?;
-    let replacement = prepare_replacement(
-        &state.pool,
-        &member.workspace_id,
-        connection.provider,
-        &changes,
-        &platforms,
-        &jumpcloud,
-    )
-    .await?;
+    let removing = !payload.replace
+        && !sets_a_value
+        && matches!(
+            connection.provider,
+            Provider::Digitalocean
+                | Provider::Heroku
+                | Provider::Render
+                | Provider::MongodbAtlas
+                | Provider::Jumpcloud
+                | Provider::Bitbucket
+                | Provider::AzureDevops
+                | Provider::Gitlab
+        );
+    let replacement = if removing {
+        None
+    } else {
+        prepare_replacement(
+            &state.pool,
+            &member.workspace_id,
+            connection.provider,
+            &changes,
+            &platforms,
+            &jumpcloud,
+        )
+        .await?
+    };
     let live = live_credentials::verify(
         &state.pool,
         &member.workspace_id,
@@ -402,6 +495,9 @@ pub async fn save(
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    if removing {
+        remove_sealed(&mut tx, &member, connection, &changes).await?;
+    }
     if let Some(fence) = &live {
         fence
             .check(&mut tx, &member.workspace_id, connection.provider)

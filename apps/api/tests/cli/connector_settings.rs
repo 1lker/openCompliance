@@ -538,6 +538,31 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                         StatusCode::OK
                     );
                 }
+                // Remove connection must clear the active copy as well as the form values.
+                let mut clear = json!({"changes":[{"key":format!("OPEN_COMPLIANCE_{}_TOKEN_FILE", provider.to_uppercase()),"value":null}]});
+                if provider == "render" {
+                    assert_eq!(
+                        request("settings", clear.clone()).await.unwrap().status(),
+                        StatusCode::CONFLICT
+                    );
+                    assert!(!state().await[0].is_null());
+                    let fields = clear["changes"].as_array_mut().unwrap();
+                    fields.push(json!({"key":"OPEN_COMPLIANCE_RENDER_ORG_ID","value":null}));
+                    fields.push(
+                        json!({"key":"OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE","value":null}),
+                    );
+                }
+                assert_eq!(
+                    request("settings", clear).await.unwrap().status(),
+                    StatusCode::OK
+                );
+                let removed = state().await;
+                assert!(removed[0].is_null());
+                assert!(
+                    removed[3].as_array().is_some_and(|fields| fields
+                        .iter()
+                        .all(|row| row["sealed_value"].is_null()))
+                );
             }
 
             use open_compliance_gitlab::gitlab::{
