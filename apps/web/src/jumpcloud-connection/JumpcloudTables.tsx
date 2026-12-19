@@ -1,4 +1,6 @@
 import { connectorText } from "../connectors/connectorText";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -7,7 +9,7 @@ import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { InlineFacts, InlineRow, MachineText, RegisterTable, TightStack } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   DISK_ENCRYPTION_RULE_ID,
@@ -96,18 +98,15 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
   const resultCell = (row: JumpcloudTestRow) => {
     const outcome = (row.check?.outcome ?? row.summary?.outcome ?? "not_run") as CheckResult;
     if (!row.summary) return <CheckResultBadge result={outcome} />;
-    return (
-      <TightStack>
-        <CheckResultBadge result={outcome} />
-        <CoverageText
-          coverage={COVERAGE_KINDS[row.summary.coverage]}
-          detail={row.summary.coverageReasons.length > 0
-            ? reasonText(row.summary.coverageReasons, row.unsetSettings)
-            : undefined}
-        />
-      </TightStack>
-    );
+    return <TestResultCell result={outcome} coverage={COVERAGE_KINDS[row.summary.coverage]} />;
   };
+
+  // Why the result is short of decided, under the test's title (one chip in the result column).
+  const reasonLine = (row: JumpcloudTestRow) => (
+    row.summary && row.summary.coverageReasons.length > 0
+      ? <Text type="supporting" color="secondary">{reasonText(row.summary.coverageReasons, row.unsetSettings)}</Text>
+      : null
+  );
 
   const checkedTime = (row: JumpcloudTestRow) => (
     row.finishedAt
@@ -119,10 +118,7 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
 
   const checkedCell = (row: JumpcloudTestRow) => (
     row.check && row.finishedAt ? (
-      <TightStack>
-        <DateText value={row.finishedAt} withTime />
-        <ActionLink isFlush href={evidenceHref(row.check.checkId)} label={t("providers.common.openCheck")} />
-      </TightStack>
+      <TextLink href={evidenceHref(row.check.checkId)}><DateText value={row.finishedAt} withTime /><VisuallyHidden>{` · ${t("providers.common.openCheck")}`}</VisuallyHidden></TextLink>
     ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
 
@@ -137,6 +133,7 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
         <TightStack>
           <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {description && <Text type="supporting" color="secondary">{description}</Text>}
+          {reasonLine(row)}
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
@@ -158,6 +155,7 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
           <TightStack>
             <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
             {description && <Text type="supporting" color="secondary">{description}</Text>}
+            {reasonLine(row)}
           </TightStack>
         );
       },
