@@ -50,26 +50,17 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
-/** A record page with a Properties panel: content column plus the 300 px panel. */
-const RECORD_WITH_PROPERTIES_WIDTH = 1200;
-/**
- * Every page under a row of area tabs (Connectors, Privacy, Audits, a framework's sections): the tabs lead to sibling
- * pages of different types, and the title, the tab row and the content must not move when the tab changes. The column
- * is the widest a sibling takes, a register's.
- */
-const AREA_WIDTH = 1200;
-
-const CONTENT_WIDTH_BY_TYPE: Record<PageType, number> = {
-  register: 1200,
-  overview: 960,
-  dashboard: 1200,
-  // A list beside a reading pane needs a register's room; Evidence's Checks sits beside its register tabs.
-  split: 1200,
-  record: 960,
-  connection: 960,
-  settings: 960,
-  form: 640,
-};
+/** Page kinds select a frame. An area and its siblings always share the register frame. */
+const FRAME_BY_TYPE = {
+  form: "form",
+  settings: "standard",
+  record: "standard",
+  overview: "wide",
+  register: "wide",
+  dashboard: "wide",
+  connection: "wide",
+  split: "wide",
+} as const satisfies Record<PageType, "form" | "standard" | "wide">;
 
 /** Record tabs are control height (`sm`) at a fine pointer from 640 px; touch and narrow keep the Astryx default. */
 const TAB_CONTROL_SIZE_MEDIA_QUERY = "(pointer: fine) and (width >= 40rem)";
@@ -323,6 +314,42 @@ export type PageProps = Partial<PageHeaderProps> & {
   children?: ReactNode;
 };
 
+/** Standalone pages have their own landmarks and navigation, but use the same three frames. */
+type StandaloneProps =
+  | { type: "entry"; id?: string; banner?: ReactNode; children: ReactNode }
+  | { type: "setup"; children: ReactNode }
+  | { type: "portal"; children: ReactNode };
+
+export function Page(props: PageProps | StandaloneProps) {
+  let page: ReactNode;
+  switch (props.type) {
+    case "entry":
+      page = (
+        <Layout
+          height="fill"
+          className="oc-page-width-form"
+          contentWidth="calc(var(--oc-page-column))"
+          header={props.banner}
+          content={(
+            <LayoutContent role="main" padding={6} id={props.id} tabIndex={props.id ? -1 : undefined}>
+              <VStack gap={6} className="oc-sign-in-content">{props.children}</VStack>
+            </LayoutContent>
+          )}
+        />
+      );
+      break;
+    case "setup":
+      page = <main className="oc-ob-form oc-page-width-form">{props.children}</main>;
+      break;
+    case "portal":
+      page = <div className="oc-portal oc-page-width-standard">{props.children}</div>;
+      break;
+    default:
+      return <WorkspacePage {...props} />;
+  }
+  return <InsidePageContext.Provider value={true}>{page}</InsidePageContext.Provider>;
+}
+
 /**
  * The one page frame for every screen in Open Compliance (LAYOUT-SPEC §1, §2, §3 and §6).
  *
@@ -331,18 +358,13 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Page header pinning: >=40rem wide and >=40rem tall pinned | <40rem wide or <40rem tall scrolls with content (`useIsAutoHeightViewport` in `Page`, `SplitView`, `SelectionToolbarSlot`, `SelectionToolbarFrame`)
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
- * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
- *   a register, a split, a connector and any record with a Properties panel in a 1200 px one (a register's rows
- *   put their facts in columns from a 1040 px box), and short forms in a centred 640 px
- *   column (`contentWidth={640}`). Below that width it fills naturally. Every page under a row of area tabs takes the
- *   1200 px column, so the title, the tabs and the content stay put from tab to tab; a settings page there keeps its
- *   sections at the 960 px reading width, from the same start edge.
+ * - The header and body start on the same edge of the wide frame. A shorter column ends sooner.
  * - Record header pinning: pins breadcrumb, title, actions and tabs; the record summary and the content scroll
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
  * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
  * - Peek and FormDrawer: >=640 400 / wide | <640 full width (`experimental.isFullWidthOnMobile`)
  */
-export function Page({
+function WorkspacePage({
   type,
   title,
   mark,
@@ -548,10 +570,7 @@ export function Page({
   // Keep the connector title and content aligned before and after setup adds Properties.
   const isConnector = type === "connection" && mark?.kind === "connector";
   const useRecordColumns = Boolean(asideFacts) || isConnector;
-  const typeWidth = useRecordColumns ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
-  // One width for every tab of an area, whatever the type of the page a tab leads to.
-  const isAreaColumn = Boolean(resolvedAreaTabs) && effectiveType !== "form" && typeWidth < AREA_WIDTH;
-  const contentWidth = isAreaColumn ? AREA_WIDTH : typeWidth;
+  const frame = resolvedAreaTabs || useRecordColumns ? "wide" : FRAME_BY_TYPE[effectiveType];
   const recordSummary = showHeader && isRecord && pendingHeader !== undefined && pending?.summary ? (
     <div className="oc-record-summary">{pending.summary}</div>
   ) : showHeader && isRecord && summary ? (
@@ -581,7 +600,7 @@ export function Page({
       className={headerClassName}
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
-      <VStack ref={headerRef} gap={4}>
+      <VStack ref={headerRef} gap={4} className="oc-page-column">
         {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           isRecord={isRecord}
           compactActions={compactOnPhone}
@@ -615,7 +634,7 @@ export function Page({
     </TrailTargetProvider>
   ) : undefined;
 
-  const bodyClassName = isAutoHeight ? "oc-page-body-narrow" : undefined;
+  const bodyClassName = isAutoHeight ? "oc-page-column oc-page-body-narrow" : "oc-page-column";
   const hasCompactHeaderHandoff = showHeader && hasTools;
   const contentClassName = hasCompactHeaderHandoff
     ? "oc-page-content-compact-top"
@@ -667,13 +686,13 @@ export function Page({
   const layout = (
     <Layout
       height={isAutoHeight ? "auto" : "fill"}
-      contentWidth={contentWidth}
+      // Astryx centres this outer frame and keeps the scrollbar on the panel edge. The stacks share its start.
+      contentWidth="calc(var(--oc-page-wide))"
       // The page type names the frame's section style (`page.css`): a connection page's regions are cards, as a record's.
       className={[
         "oc-page-layout",
         `oc-page-type-${effectiveType}`,
-        contentWidth === 640 ? "oc-page-layout-narrow" : undefined,
-        isAreaColumn ? "oc-page-layout-area" : undefined,
+        `oc-page-width-${frame}`,
         effectiveType === "dashboard" ? "oc-page-layout-dashboard" : undefined,
         isDetailPage && showHeader ? "oc-detail-page" : undefined,
       ].filter(Boolean).join(" ")}

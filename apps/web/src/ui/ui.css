@@ -121,8 +121,11 @@ body {
   block-size: auto !important;
 }
 
-/* Capped reading measure for prose inside full-width register tables (DESIGN.md §3.1: 42rem). */
-.oc-prose-measure {
+/* Keep long text readable without narrowing the list, facts or actions around it (DESIGN.md §3.1). */
+.oc-prose-measure,
+.oc-page-column .oc-record-summary,
+.oc-page-column p.oc-written-text,
+.oc-detail-pane .oc-written-text {
   max-inline-size: 42rem;
   min-inline-size: 0;
 }
@@ -2019,9 +2022,9 @@ a:has(.oc-break-at-separators) {
   line-height: var(--text-heading-2-leading);
 }
 
-.oc-mark[data-size="lg"]:has(h1) {
-  font-size: var(--text-heading-1-size);
-  line-height: var(--text-heading-1-leading);
+.oc-header-heading .oc-mark[data-size="lg"] {
+  font-size: inherit;
+  line-height: inherit;
 }
 
 /*

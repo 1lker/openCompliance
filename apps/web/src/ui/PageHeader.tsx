@@ -126,6 +126,7 @@ export function PageHeader({
   const narrow = useIsNarrow();
   const { t } = useTranslation("controls-frameworks");
   const hasList = useHasKeyboardList();
+  const markedTitle = mark ? <Mark {...mark} size="lg" inline>{title}</Mark> : title;
   const heading = titleSize === "section" ? (
     <Text
       as="h1"
@@ -136,7 +137,7 @@ export function PageHeader({
       tabIndex={headingRef ? -1 : undefined}
       className="oc-header-heading oc-header-heading-section"
     >
-      {title}
+      {markedTitle}
     </Text>
   ) : (
     <Heading
@@ -147,7 +148,7 @@ export function PageHeader({
       tabIndex={headingRef ? -1 : undefined}
       className="oc-header-heading"
     >
-      {title}
+      {markedTitle}
     </Heading>
   );
   const titleLine = titleSize === "section" ? SECTION_FIRST_LINE : FIRST_LINE;
@@ -165,7 +166,6 @@ export function PageHeader({
       {heading}
     </Tooltip>
   );
-  const markedTitle = mark ? <Mark {...mark} size="lg">{titleWithHint}</Mark> : titleWithHint;
 
   const nodes: ActionNode[] = [];
   collectActionNodes(primaryAction, "primary", "p", nodes);
@@ -186,7 +186,7 @@ export function PageHeader({
 
   const titleRow = (
     <HStack gap={2} vAlign="center" wrap="wrap" className="oc-header-title-row">
-      {markedTitle}
+      {titleWithHint}
       {status}
       {arranged.statusSelect}
     </HStack>
