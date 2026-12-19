@@ -935,6 +935,76 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                         .await;
                 assert!(run.failure.is_none());
             }
+            use open_compliance_snyk::snyk::{self, test_support as st};
+            let api = st::FakeSnyk::start().await;
+            api.scanned_and_clean();
+            let key = "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE";
+            let config = snyk::Config::with_origin_for_test(
+                "acme",
+                snyk::Region::Us01,
+                Some(st::ORG_NORTHWIND_ID),
+                api.origin.clone(),
+                runtime.join(key),
+            );
+            let router = router.layer(axum::Extension(config.clone()));
+            let next = access::random_token().unwrap();
+            for (replace, accepted) in [(false, true), (true, false), (true, true)] {
+                if replace && accepted {
+                    api.set_expected_token(&next);
+                }
+                let value = if replace {
+                    next.as_str()
+                } else {
+                    st::API_TOKEN
+                };
+                let mut changes = vec![json!({"key":key,"value":value})];
+                if !replace {
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_SNYK_REGION","value":"SNYK-US-01"}));
+                    changes.push(
+                        json!({"key":"OPEN_COMPLIANCE_SNYK_ORG_ID","value":st::ORG_NORTHWIND_ID}),
+                    );
+                }
+                let response = router
+                    .clone()
+                    .oneshot(
+                        Request::put("/api/connectors/snyk/settings")
+                            .header(header::ORIGIN, ORIGIN)
+                            .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .body(Body::from(
+                                json!({"replace":replace,"changes":changes}).to_string(),
+                            ))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    response.status(),
+                    if accepted {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::CONFLICT
+                    }
+                );
+                let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+                let body = std::str::from_utf8(&bytes).unwrap();
+                assert!(!body.contains(&next) && !body.contains(st::API_TOKEN));
+                let run = snyk::observe(
+                    &config,
+                    vec![],
+                    snyk::SnykParameters::default(),
+                    snyk::deadline(),
+                )
+                .await;
+                assert!(
+                    run.failure.is_none()
+                        && run
+                            .inputs
+                            .orgs
+                            .iter()
+                            .any(|org| org.id == st::ORG_NORTHWIND_ID)
+                );
+            }
             open_compliance_core::config::install_saved_settings(
                 Default::default(),
                 Default::default(),

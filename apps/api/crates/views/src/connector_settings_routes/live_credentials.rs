@@ -50,7 +50,7 @@ impl Fence {
 pub(super) async fn verify(
     pool: &sqlx::PgPool,
     workspace: &str,
-    connection: &Connection,
+    connection: &'static Connection,
     changes: &[(String, Change)],
     configs: &PlatformConfigs,
 ) -> Result<Option<Fence>, AppError> {
@@ -87,6 +87,11 @@ pub(super) async fn verify(
         Provider::Intune => configs.intune.is_some(),
         Provider::MicrosoftDefenderEndpoint => configs.microsoft_defender_endpoint.is_some(),
         Provider::Clerk => configs.clerk.is_some(),
+        Provider::Posthog => configs.posthog.is_some(),
+        Provider::Aws => configs.aws.is_some(),
+        Provider::Oci => configs.oci.is_some(),
+        Provider::Snyk => configs.snyk.is_some(),
+        Provider::Kubernetes => configs.kubernetes.is_some(),
         _ => false,
     };
     if !configured {
@@ -129,12 +134,50 @@ pub(super) async fn verify(
         }
         return Ok(Some(fence));
     }
+    if matches!(provider, Provider::Aws | Provider::Oci) {
+        let proposed = open_compliance_connectors::saved_settings::Candidate(changes);
+        // The public companion may already have changed in another save whose
+        // reload has not finished. Resolve an omitted ID from the fenced settings.
+        let id_key = if provider == Provider::Aws {
+            "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID"
+        } else {
+            "OPEN_COMPLIANCE_OCI_FINGERPRINT"
+        };
+        let saved_id = open_compliance_connectors::saved_settings::current(pool, connection)
+            .await
+            .map_err(errors::database_unavailable)?
+            .into_iter()
+            .find(|field| field.field.key == id_key)
+            .and_then(|field| field.value);
+        let id = proposed
+            .get(id_key)
+            .or(saved_id.as_deref())
+            .ok_or_else(changed)?;
+        let valid = match provider {
+            Provider::Aws => {
+                let config = &configs.aws.as_ref().ok_or_else(changed)?.0;
+                config.workspace() == workspace
+                    && Box::pin(config.accepts_replacement(&proposed, id)).await
+            }
+            Provider::Oci => {
+                let config = &configs.oci.as_ref().ok_or_else(changed)?.0;
+                config.workspace() == workspace
+                    && Box::pin(config.accepts_replacement(&proposed, id)).await
+            }
+            _ => false,
+        };
+        if !valid {
+            return Err(errors::conflict(ErrorCode::SecretReferenceUnverified));
+        }
+        return Ok(Some(fence));
+    }
     let [(key, Change::Set(value))] = changes else {
         return Err(errors::invalid());
     };
     // Keep the active authentication method. Do not silently switch between
     // an OAuth application and a personal token or add a second credential.
-    if !connection.field(key).is_some_and(|field| field.secret)
+    if key == "OPEN_COMPLIANCE_KUBERNETES_CA_FILE"
+        || !connection.field(key).is_some_and(|field| field.secret)
         || !fence.settings.iter().any(|(name, _)| name == key)
     {
         return Err(errors::invalid());
@@ -184,6 +227,9 @@ pub(super) async fn verify(
             ))
         }
 
+        Provider::Posthog => verify!(posthog),
+        Provider::Snyk => verify!(snyk),
+        Provider::Kubernetes => verify!(kubernetes),
         Provider::Cloudflare => verify!(cloudflare),
         Provider::Vercel => verify!(vercel),
         Provider::Supabase => verify!(supabase),
