@@ -10,6 +10,7 @@ import { DateField } from "../ui/DateField";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { ContentStack } from "../ui/layout";
 import { localTodayIso, validatePolicyDecisionDates } from "./dates";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import { normalizePolicyReason, type PolicyReview, type PolicyRevision } from "./transport";
@@ -122,7 +123,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
           <PlaceholderRefusal placeholders={refusal} subject="revision" isOpen={false}
             description={t("policies.unresolvedDraftHint")} />
         )}
-        <FormSection title={t("policies.decision")}>
+        <ContentStack>
         <RadioList label={t("policies.decision")} value={decision ?? ""} isDisabled={busy}
           status={errors.decision ? { type: "error", message: errors.decision } : undefined}
           onChange={(value) => {
@@ -150,7 +151,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
             ? t("policies.signatureRequestsHint")
             : t("policies.theLastApproverSetsTheEffectiveDate")}</Text>
         )}
-        </FormSection>
+        </ContentStack>
         {decision === "approved" && !deferPublication && (
           <FormSection title={t("schedule")}>
             <FieldPair>

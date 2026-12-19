@@ -240,6 +240,9 @@ pub enum CoverageReason {
     SettingNotSet,
     /// Two or more test settings overlap, so the verdict cannot be decided.
     OverlappingSettings,
+    /// No HR connector has read a people roster for the workspace yet, so a leaver test has
+    /// nothing to judge against. The connector itself read its source.
+    NoPeopleRoster,
 }
 
 impl CoverageReason {
@@ -253,6 +256,7 @@ impl CoverageReason {
             Self::UnconfirmedRoster => "unconfirmed_roster",
             Self::SettingNotSet => "setting_not_set",
             Self::OverlappingSettings => "overlapping_settings",
+            Self::NoPeopleRoster => "no_people_roster",
         }
     }
 
@@ -261,7 +265,10 @@ impl CoverageReason {
     pub fn is_connection_gap(self) -> bool {
         !matches!(
             self,
-            Self::UnconfirmedRoster | Self::SettingNotSet | Self::OverlappingSettings
+            Self::UnconfirmedRoster
+                | Self::SettingNotSet
+                | Self::OverlappingSettings
+                | Self::NoPeopleRoster
         )
     }
 

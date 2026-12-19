@@ -40,7 +40,6 @@
     "end": "This ends the request for everyone. No sealed PDF will be created. The requester can start a new request.",
     "back": "Go back",
     "actionFailed": "Could not update the request. Refresh and check its status.",
-    "emptyPolicy": "No signature requests for this policy yet.",
     "empty": "No requests yet. Upload an agreement here or request signatures from a published policy."
   },
   "registers": {
@@ -422,12 +421,10 @@
     "submittedForReviewBy": "Submitted for review by",
     "drafted": "Drafted",
     "submitted": "Submitted",
-    "change": "Change",
     "replaces": "Replaces",
     "approvalRecord": "Approval record",
     "approvalNotKept": "Not kept: this revision took effect before approvals recorded independence and effective dates.",
     "signOff": "Sign-off",
-    "reasons": "Reasons",
     "selectEffectiveDate": "Choose a date on or after this version's effective date.",
     "invalidRosterDate": "Choose a valid date on or after this version's effective date.",
     "rosterDateFailed": "Could not load the acknowledgement roster for this date.",

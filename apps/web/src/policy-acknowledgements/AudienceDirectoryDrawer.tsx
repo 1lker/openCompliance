@@ -87,8 +87,14 @@ export default function AudienceDirectoryDrawer({
   onClose,
   onChanged,
   onScopeError,
+  addPersonOnly = false,
 }: {
   access: WorkspaceAccess;
+  /**
+   * Open straight on the Add person form, without the directory behind it: the People page's own "Add person". The
+   * whole drawer closes with that form.
+   */
+  addPersonOnly?: boolean;
   /** The policy the directory is opened from; left out on the People page, where exclusions are workspace-wide. */
   policyId?: string;
   policyTitle?: string;
@@ -574,6 +580,22 @@ export default function AudienceDirectoryDrawer({
     setDialogErrorKey("");
   }
 
+  // "Add person" from the People page: the form opens on its own and closing it closes the directory too.
+  const addPersonShownRef = useRef(false);
+  useEffect(() => {
+    if (!addPersonOnly) return;
+    if (!isOpen) {
+      addPersonShownRef.current = false;
+      return;
+    }
+    if (dialog === null && !addPersonShownRef.current) {
+      addPersonShownRef.current = true;
+      openNewPerson();
+    } else if (dialog === null && addPersonShownRef.current) {
+      onClose();
+    }
+  }, [addPersonOnly, isOpen, dialog, onClose, openNewPerson]);
+
   function openNewGroup() {
     subOpenerRef.current = newGroupBtnRef.current;
     dialogRequestRef.current = undefined;
@@ -593,7 +615,9 @@ export default function AudienceDirectoryDrawer({
   }
 
   function openNewPerson() {
-    const initialJoined = todayUtcIso();
+    // No join date by default: someone added for an existing team did not join today, and a wrong date is worse
+    // than none.
+    const initialJoined = undefined;
     subOpenerRef.current = addPersonBtnRef.current;
     dialogRequestRef.current = undefined;
     initialPersonJoinedOnRef.current = initialJoined;
@@ -902,7 +926,7 @@ export default function AudienceDirectoryDrawer({
       <InfoDrawer
         title={policyTitle ? t("ack.directoryAndExclusions") : t("ack.directoryTitle")}
         subtitle={policyTitle || undefined}
-        isOpen={isOpen && dialog === null}
+        isOpen={isOpen && dialog === null && !addPersonOnly}
         onClose={onClose}
         isBusy={actionBusy}
         wholeTimes

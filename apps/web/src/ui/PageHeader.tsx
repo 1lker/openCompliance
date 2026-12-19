@@ -116,10 +116,12 @@ export function PageHeader({
   titleSize = "page",
   areaRefs,
   isRecord = false,
+  compactActions = false,
 }: PageHeaderProps & {
   /** The element screens fill through `PageHeaderActions`. */
   areaRefs?: HeaderAreaRefs;
   isRecord?: boolean;
+  compactActions?: boolean;
 }) {
   const narrow = useIsNarrow();
   const { t } = useTranslation("controls-frameworks");
@@ -170,7 +172,10 @@ export function PageHeader({
   collectActionNodes(secondaryActions, "secondary", "s", nodes);
   collectActionNodes(actions, "actions", "a", nodes);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
-  const arranged = arrangeActions(nodes, narrow, title, menuTrigger, isRecord);
+  const compact = narrow && compactActions;
+  const stack = narrow && !compact;
+  const arranged = arrangeActions(nodes, stack, title, menuTrigger, isRecord);
+  const menu = compact && arranged.menu ? cloneElement(arranged.menu, { variant: "ghost" }) : arranged.menu;
   // A narrow title line's touch targets hang over the line as everywhere (`ui.css`); the box grows only with a taller
   // control, a label that wraps onto more lines or large text, so it never spills over what follows.
   const firstLine = arranged.titlePrimary
@@ -191,20 +196,21 @@ export function PageHeader({
       gap={narrow ? 2 : 4}
       justify="between"
       vAlign="start"
-      wrap={arranged.titlePrimary ? "wrap" : "nowrap"}
+      wrap={compact || arranged.titlePrimary ? "wrap" : "nowrap"}
       className="oc-page-header-row"
+      data-compact-actions={compact || undefined}
       data-title-primary={arranged.titlePrimary ? "true" : undefined}
     >
       <StackItem size="fill" className="oc-header-title-slot">{titleRow}</StackItem>
       {hasActions && (
         <HStack vAlign="center" className="oc-header-actions" style={firstLine}>
           <Actions align="end">
-            {narrow ? null : arranged.lead}
-            {narrow ? null : arranged.secondaries}
+            {stack ? null : arranged.lead}
+            {stack ? null : arranged.secondaries}
             {isRecord && <CopyRecordLink />}
-            {arranged.menu}
+            {menu}
             {slot}
-            {narrow ? arranged.titlePrimary : arranged.primary}
+            {stack ? arranged.titlePrimary : arranged.primary}
           </Actions>
         </HStack>
       )}
@@ -212,7 +218,7 @@ export function PageHeader({
   );
   const titleBlock = <div className="oc-header-title">{actionsBesideTitle}</div>;
 
-  const row = narrow ? (
+  const row = stack ? (
     <VStack gap={2} className="oc-page-header-row">
       {titleBlock}
       {(arranged.lead.length > 0 || arranged.secondaries.length > 0 || arranged.primary.length > 0) && (
