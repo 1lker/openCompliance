@@ -35,6 +35,7 @@ export const INVENTORY_PROVIDERS = [
   "oci",
   "anthropic",
   "openai",
+  "clerk",
   "sentry",
   "notion",
   "confluence",

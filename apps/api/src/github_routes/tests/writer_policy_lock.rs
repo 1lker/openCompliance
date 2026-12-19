@@ -65,8 +65,22 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 250] {
+fn writers() -> [Writer; 252] {
     [
+        Writer {
+            name: "run Clerk MFA check",
+            method: Method::POST,
+            path: "/api/connectors/clerk/runs",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
+            event: Some("clerk_collected"),
+        },
+        Writer {
+            name: "schedule Clerk MFA check",
+            method: Method::POST,
+            path: "/api/connectors/clerk/schedule",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"enabled":true,"intervalHours":24}),
+            event: Some("clerk_schedule_configured"),
+        },
         Writer {
             name: "workspace/frame-origins",
             method: Method::PUT,
