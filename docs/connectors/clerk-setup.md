@@ -8,7 +8,8 @@
 2. Under **Configure** > **API keys**, add a secret key for Open Compliance. [Copy it when shown](https://clerk.com/changelog/2026-10-19-secret-keys-visible-only-on-creation) and store it securely. There are no read scopes to select.
 3. On a trusted server, call [GET /v1/instance](https://clerk.com/docs/reference/backend/instance/get) using the key as a bearer credential. Copy the returned `id` starting with `ins_`. Keep the key out of command history and logs.
 4. With shared OIDC sign-in enabled, open **Connectors** > **Clerk** > **Connect Clerk** as an administrator. Enter the instance ID and secret key, then choose **Save and connect**. Alternatively, configure the server settings below.
-5. Choose **Run now** and open **Clerk organization administrator MFA**. Check the result and coverage separately from connection health. Enable a schedule if you want repeat runs.
+5. Open the test's **Settings** and set **Staff organizations**: the IDs (`org_…`) of the Clerk organizations whose administrators are your own staff, such as an internal admin organization. Clerk Dashboard > **Organizations** lists them. If this Clerk instance signs in only your customers, choose **Confirm none**: the test then reads Not applicable, because your customers' organization administrators are not your staff. Until you choose, the test records insufficient evidence.
+6. Choose **Run now** and open **Clerk organization administrator MFA**. Check the result and coverage separately from connection health. Enable a schedule if you want repeat runs.
 
 ## Clerk settings
 
@@ -20,6 +21,6 @@
 
 With Docker Compose, include `deploy/compose/clerk.yaml` to mount the file at `/run/secrets/clerk_secret_key`. The server reads it on each run.
 
-The check (`clerk.admin-mfa@1`) pages through [organization memberships](https://clerk.com/docs/reference/backend/organization/get-instance-organization-membership-list) and reads [each distinct administrator](https://clerk.com/docs/reference/backend/user/get-user) once. A reported `two_factor_enabled: false` fails the check. A pass requires complete evidence and MFA enabled for every administrator. Missing users, missing MFA status, an empty administrator list or interrupted reads cannot produce a pass. Receipts retain administrator IDs, display names when available and MFA status for offline replay.
+The check (`clerk.admin-mfa@2`) pages through the memberships of each staff organization (`GET /v1/organizations/{id}/memberships`) and reads each distinct administrator once, in batches of 100 (`GET /v1/users`). The first version (`clerk.admin-mfa@1`) read every organization of the instance, which counts customers' administrators on an instance that signs in customers. A reported `two_factor_enabled: false` fails the check. A pass requires complete evidence and MFA enabled for every administrator. Missing users, missing MFA status, an empty administrator list or interrupted reads cannot produce a pass. Receipts retain administrator IDs, display names when available and MFA status for offline replay.
 
 This measures enrollment for the [built-in organization administrator role](https://clerk.com/docs/guides/organizations/control-access/role-sets). It excludes custom roles and Clerk Dashboard staff. The [Backend API](https://clerk.com/docs/reference/backend-api/2026-08-20) instance read does not expose instance-wide MFA enforcement, password policy or maximum session lifetime. Review those settings separately in Clerk Dashboard.

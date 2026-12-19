@@ -208,7 +208,7 @@
   "scopeReturn": {
     "action": "Volver a incluir en el alcance",
     "day": "Primer día de reincorporación al alcance (UTC)",
-    "dateHint": "Seleccione el {{date}} o una fecha posterior. Los períodos anteriores se conservan.",
+    "dateHint": "Elija el {{date}} o una fecha posterior para iniciar un nuevo período.",
     "dateError": "Seleccione una fecha a partir del {{date}}.",
     "reason": "Motivo",
     "reasonHint": "Explique por qué se vuelve a incluir esta entrada en el alcance.",
@@ -268,7 +268,6 @@
     "vercel": "Inicie sesión para ver la conexión con Vercel",
     "cloudflare": "Inicie sesión para ver la conexión con Cloudflare",
     "netlify": "Inicie sesión para ver la conexión con Netlify",
-    "heroku": "Inicie sesión para ver la conexión con Heroku",
     "render": "Inicie sesión para ver la conexión con Render",
     "digitalocean": "Inicie sesión para ver la conexión con DigitalOcean",
     "mongodb-atlas": "Inicie sesión para ver la conexión con MongoDB Atlas",

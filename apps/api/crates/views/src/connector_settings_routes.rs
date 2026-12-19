@@ -20,7 +20,7 @@ use crate::{
     access::{self, Member},
     azure_devops, bitbucket,
     connector_contract::{Provider, schedule},
-    connector_inventory, device_roster, digitalocean_connector, errors, gitlab, heroku_connector,
+    connector_inventory, device_roster, digitalocean_connector, errors, gitlab,
     jumpcloud_connector, mongodb_atlas_connector, render_connector,
     test_catalog_routes::{JumpcloudConfig, PlatformConfigs},
 };
@@ -248,7 +248,6 @@ async fn remove_sealed(
         Provider::Digitalocean => {
             digitalocean_connector::disconnect_from_inventory(tx, workspace, actor).await
         }
-        Provider::Heroku => heroku_connector::disconnect_from_inventory(tx, workspace, actor).await,
         Provider::Render => render_connector::disconnect_from_inventory(tx, workspace, actor).await,
         Provider::MongodbAtlas => {
             mongodb_atlas_connector::disconnect_from_inventory(tx, workspace, actor).await
@@ -359,7 +358,6 @@ async fn prepare_replacement(
             .await;
         }
         Provider::Digitalocean => "digitalocean",
-        Provider::Heroku => "heroku",
         _ => return Ok(None),
     };
     let query =
@@ -383,11 +381,6 @@ async fn prepare_replacement(
                 digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
                     .ok_or_else(unavailable)?;
             digitalocean_connector::routes::replacement(&config, &target, value).await
-        }
-        Provider::Heroku => {
-            let config = heroku_connector::routes::configured_for(&platforms.heroku, workspace)
-                .ok_or_else(unavailable)?;
-            heroku_connector::routes::replacement(&config, &target, value).await
         }
         _ => return Err(unavailable()),
     }
@@ -471,7 +464,6 @@ pub async fn save(
         && matches!(
             connection.provider,
             Provider::Digitalocean
-                | Provider::Heroku
                 | Provider::Render
                 | Provider::MongodbAtlas
                 | Provider::Jumpcloud
@@ -567,8 +559,13 @@ pub async fn save(
             .confirm_identity(&mut tx, &member.workspace_id, connection.provider)
             .await?;
     }
+    // A connected connector whose account fields changed reads the new account as a first run.
+    let retargeted = live.is_some()
+        && changes
+            .iter()
+            .any(|(key, _)| connection.field(key).is_some_and(|field| !field.secret));
     // The connector reads as soon as the server has loaded it again with these settings.
-    if sets_a_value && initial {
+    if sets_a_value && (initial || retargeted) {
         schedule::read_after_save(
             &mut tx,
             connection.provider,

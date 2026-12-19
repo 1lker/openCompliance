@@ -54,7 +54,6 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   vercel: "vercel",
   cloudflare: "cloudflare",
   netlify: "netlify",
-  heroku: "heroku",
   render: "render",
   digitalocean: "digitalocean",
   "mongodb-atlas": "mongodb_atlas",

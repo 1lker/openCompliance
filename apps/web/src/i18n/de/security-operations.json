@@ -422,10 +422,11 @@
     "paginationGap": "Nicht alle Seiten konnten gelesen werden",
     "rateLimit": "Der Anbieter hat die Anfragen begrenzt",
     "sourceUnavailable": "Die Quelle war nicht verfügbar",
-    "licence": "Nicht von der Anbieterlizenz abgedeckt",
+    "licence": "Erfordert beim Anbieter einen kostenpflichtigen Tarif oder ein Add-on",
     "unconfirmedRoster": "Über eine Abweichung in der Liste wurde noch nicht entschieden",
     "missingSetting": "Testeinstellung fehlt",
     "overlappingSettings": "Testeinstellungen überschneiden sich",
+    "noPeopleRoster": "Keine Personalliste aus einem HR-System",
     "connect": "{{provider}} verbinden",
     "version": "Version {{version}}",
     "onRequest": "Auf Anfrage",
@@ -516,11 +517,11 @@
     "pages": "Seiten der Maßnahmen im Geltungsbereich",
     "pageError": "Weitere Maßnahmen im Geltungsbereich konnten nicht geladen werden",
     "amount": "{{number}} von {{total}}",
-    "earlier_one": "Keine aktuellen anwendbaren Maßnahmen sind mit diesem Eintrag im Geltungsbereich verknüpft. Nur frühere Versionen sind verknüpft ({{number}} anwendbare Maßnahme).",
-    "earlier_other": "Keine aktuellen anwendbaren Maßnahmen sind mit diesem Eintrag im Geltungsbereich verknüpft. Bei {{number}} anwendbaren Maßnahmen sind nur frühere Versionen verknüpft.",
-    "update": "Aktualisieren Sie die aktuellen Versionen unter <controls/>.",
-    "empty": "Mit diesem Eintrag im Geltungsbereich sind noch keine Maßnahmen verknüpft.",
-    "link": "Verknüpfen Sie sie unter <controls/>."
+    "earlier_one": "Bei {{number}} anwendbaren Maßnahme ist nur eine frühere Version verknüpft.",
+    "earlier_other": "Nur frühere Versionen von {{number}} anwendbaren Maßnahmen sind verknüpft.",
+    "update": "Aktualisieren Sie die Verknüpfungen unter <controls/>.",
+    "empty": "Es sind keine Maßnahmen verknüpft.",
+    "link": "Öffnen Sie <controls/>."
   },
   "setup": {
     "requiresSso": "Für die Prüfung ist eine Einmalanmeldung erforderlich.",
@@ -604,10 +605,10 @@
     "person": "Person",
     "loadError": "Personen konnten nicht geladen werden.",
     "noMembers": "In diesem Arbeitsbereich hat noch kein Mitglied die Rolle „{{role}}“. Fügen Sie unter „Mitglieder“ eines hinzu.",
-    "noEligible": "In diesem Arbeitsbereich gibt es noch keine geeigneten Mitglieder. Fügen Sie unter „Mitglieder“ eines hinzu.",
+    "noEligible": "Fügen Sie unter „Mitglieder“ ein geeignetes Mitglied hinzu.",
     "search": "Nach Namen suchen",
     "noMatch": "Kein Treffer für diesen Namen in der Rolle „{{role}}“",
-    "more": "Weitere Personen gefunden. Geben Sie mehr Buchstaben des Namens ein, um die Liste einzugrenzen."
+    "more": "Geben Sie mehr vom Namen ein, um die Suche einzugrenzen."
   },
   "vulnerabilities": {
     "selectionUnavailable": "Eine ausgewählte Schwachstelle ist nicht mehr verfügbar. Laden Sie die Seite neu und versuchen Sie es erneut.",
@@ -2069,8 +2070,6 @@
     "essentialcontactsContactsList": "Kontakte in Essential Contacts auflisten",
     "monitoringAlertPoliciesList": "Benachrichtigungsrichtlinien in Monitoring auflisten",
     "securitycentermanagementSecurityCenterServicesList": "Security Center-Dienste in Security Center Management auflisten",
-    "readAccountIdentity": "Kontoidentität lesen",
-    "readAccountTeamsAndApps": "Konto, Teams und Apps lesen",
     "readWorkspaceIssuesAndProjects": "Issues und Projekte des Arbeitsbereichs lesen",
     "readEmployeeDirectory": "Mitarbeiterverzeichnis lesen",
     "readDeviceInformation": "Geräteinformationen lesen",

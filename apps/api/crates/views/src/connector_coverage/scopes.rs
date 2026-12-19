@@ -26,10 +26,10 @@ use crate::{
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
-    google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
-    linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    onepassword, pagerduty_connector, personio, qualys_vmdr, render_connector, rippling,
-    sentinelone, snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
+    google_routes, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
+    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
+    pagerduty_connector, personio, qualys_vmdr, render_connector, rippling, sentinelone, snowflake,
+    snyk, sophos_central, supabase, tailscale, tenable_vm,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
@@ -160,7 +160,6 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Vercel => ScopeKind::Team,
         Provider::Cloudflare => ScopeKind::Account,
         Provider::Netlify => ScopeKind::Team,
-        Provider::Heroku => ScopeKind::Account,
         Provider::Render => ScopeKind::Workspace,
         Provider::Digitalocean => ScopeKind::Team,
         Provider::MongodbAtlas => ScopeKind::Organization,
@@ -986,36 +985,6 @@ impl Configured {
             );
             listed.push((Provider::Slack, Listed::Only(BTreeSet::from([team_id]))));
         }
-        let heroku_scopes =
-            if heroku_connector::routes::configured_for(&platforms.heroku, workspace).is_some()
-                && connector_inventory::collection_state(
-                    connection,
-                    workspace,
-                    Provider::Heroku,
-                    true,
-                )
-                .await?
-                    == CollectionState::Connected
-            {
-                connected_target(connection, "heroku_connections", workspace)
-                    .await?
-                    .into_iter()
-                    .map(|(target_id, target_name)| {
-                        names.insert(
-                            (
-                                Provider::Heroku.as_str(),
-                                ScopeKind::Account,
-                                target_id.clone(),
-                            ),
-                            target_name,
-                        );
-                        target_id
-                    })
-                    .collect()
-            } else {
-                BTreeSet::new()
-            };
-        listed.push((Provider::Heroku, Listed::Only(heroku_scopes)));
         let render_scopes =
             if render_connector::routes::configured_for(&platforms.render, workspace).is_some()
                 && connector_inventory::collection_state(
@@ -1471,7 +1440,7 @@ async fn slack_team(
         .await
 }
 
-/// The target ID and display name of a workspace-connected platform connector (`heroku`, `render`,
+/// The target ID and display name of a workspace-connected platform connector (`render`,
 /// `digitalocean`, or `mongodb_atlas`), or `None` when not connected.
 async fn connected_target(
     connection: &mut PgConnection,
@@ -1479,9 +1448,6 @@ async fn connected_target(
     workspace: &str,
 ) -> Result<Option<(String, String)>, sqlx::Error> {
     let sql = match table {
-        "heroku_connections" => {
-            "SELECT target_id, target_name FROM heroku_connections WHERE workspace_id = $1"
-        }
         "render_connections" => {
             "SELECT target_id, target_name FROM render_connections WHERE workspace_id = $1"
         }

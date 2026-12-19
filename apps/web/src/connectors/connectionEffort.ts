@@ -34,7 +34,6 @@ export const connectionEffort: Record<ConnectorProvider, string> = {
   get gitlab() { return connectorText("connectors.accessToken"); },
   get google_cloud() { return connectorText("connectors.serviceAccountKey"); },
   get google_workspace() { return connectorText("connectors.oauthClientSecret"); },
-  get heroku() { return connectorText("connectors.readOnlyOAuthToken"); },
   get jamf_pro() { return connectorText("connectors.apiClientSecret"); },
   get jira() { return connectorText("connectors.apiToken"); },
   get jumpcloud() { return connectorText("connectors.administratorAPIKey"); },
