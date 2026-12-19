@@ -31,6 +31,7 @@ import {
   ContentStack,
   FilterBar,
   InlineFacts,
+  InlineRow,
   ItemLines,
   PageFailure,
   Rows,
@@ -941,7 +942,7 @@ export default function AudienceDirectoryDrawer({
 
               {!(groupsLoading && !groupsHasLoaded) && !groupsError && (
                 <>
-                  <Actions stretchBelow="narrow">
+                  <InlineRow wrap="nowrap">
                     <Button
                       ref={newGroupBtnRef}
                       label={t("ack.newGroup")}
@@ -950,7 +951,7 @@ export default function AudienceDirectoryDrawer({
                       onClick={openNewGroup}
                     />
                     <DescriptionTip title={t("ack.audienceGroups")} description={t("ack.createGroupHint")} />
-                  </Actions>
+                  </InlineRow>
                   {groups.length === 0 ? (
                     <EmptyState
                       isCompact
@@ -1229,7 +1230,7 @@ export default function AudienceDirectoryDrawer({
 
               {!(exclusionsLoading && !exclusionsHasLoaded) && !exclusionsError && (
                 <>
-                  <Actions stretchBelow="narrow">
+                  <InlineRow wrap="nowrap">
                     <Button
                       ref={recordExclusionBtnRef}
                       label={t("ack.recordExclusion")}
@@ -1238,7 +1239,7 @@ export default function AudienceDirectoryDrawer({
                       onClick={openNewExclusion}
                     />
                     <DescriptionTip title={t("ack.exclusions")} description={t("ack.exclusionsHint")} />
-                  </Actions>
+                  </InlineRow>
                   {exclusions.length === 0 ? (
                     <EmptyState
                       isCompact
