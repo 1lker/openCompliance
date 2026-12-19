@@ -26,6 +26,7 @@ export async function readEvidence(
     try {
       page = await loadCheckPage(
         {
+          groupByResult: true,
           cursor: route.cursor,
           search: route.q.trim() || undefined,
           results: route.result ? [route.result] : undefined,
@@ -84,6 +85,7 @@ export async function readEvidence(
     page,
     evidence: {
       checks: page.checks,
+      resultCounts: page.resultCounts,
       nextCursor: page.nextCursor,
       pageKey: pageKey(route),
       openedId,
