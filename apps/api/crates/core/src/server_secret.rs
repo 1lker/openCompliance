@@ -68,8 +68,7 @@ pub enum Purpose {
 
 impl Purpose {
     /// Every AEAD sealing purpose.
-    #[cfg(test)]
-    const ALL: [Self; 17] = [
+    pub const ALL: [Self; 17] = [
         Self::DocumentSealKey,
         Self::HandoffSigningKey,
         Self::GoogleRefreshToken,
@@ -316,15 +315,24 @@ pub(crate) fn configure_with(lookup: Lookup<'_>) -> io::Result<Option<Encryption
     if lookup(SETTING).is_none() {
         return Ok(None);
     }
-    let secret = secret_file_wiped(lookup, SETTING)?;
+    read_file(lookup, SETTING).map(Some)
+}
+
+/// Read a separately staged replacement without opening either file for writing.
+pub fn replacement() -> io::Result<EncryptionSecret> {
+    read_file(&setting, "OPEN_COMPLIANCE_NEW_ENCRYPTION_SECRET_FILE")
+}
+
+fn read_file(lookup: Lookup<'_>, name: &str) -> io::Result<EncryptionSecret> {
+    let secret = secret_file_wiped(lookup, name)?;
     // HKDF-SHA256 needs input keying material at least as long as its output to give a full-strength key.
     if secret.len() < SHA256_OUTPUT_LEN {
         return Err(invalid_setting(
-            SETTING,
+            name,
             &format!("must name a file holding at least {SHA256_OUTPUT_LEN} bytes"),
         ));
     }
-    Ok(Some(EncryptionSecret::from_bytes(secret.as_bytes())))
+    Ok(EncryptionSecret::from_bytes(secret.as_bytes()))
 }
 
 /// A one-use Ed25519 seal. The retained workspace certificate anchors the public key.

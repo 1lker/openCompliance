@@ -1,3 +1,4 @@
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -6,7 +7,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
@@ -23,7 +24,6 @@ import {
   EmptyState,
   Facts,
   MachineText,
-  Page,
   PageFailure,
   PageHeaderMenu,
   Region,
@@ -32,21 +32,14 @@ import {
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import {
   BitbucketEmergencySettingsSection,
   BitbucketRetrospectiveApprovalsSection,
   RetrospectiveApprovalDrawer,
 } from "./BitbucketEmergencySection";
-import {
-  BitbucketManualEvidenceSection,
-  ManualEvidenceDrawer,
-} from "./BitbucketManualEvidenceSection";
-import {
-  BitbucketRepositoriesSection,
-  RepositoryDecisionDrawer,
-} from "./BitbucketRepositoriesSection";
+import { BitbucketManualEvidenceSection, ManualEvidenceDrawer } from "./BitbucketManualEvidenceSection";
+import { BitbucketRepositoriesSection, RepositoryDecisionDrawer } from "./BitbucketRepositoriesSection";
 import { BitbucketTestsSection } from "./BitbucketTestsSection";
 import { ConnectWorkspaceDrawer } from "./ConnectWorkspaceDrawer";
 import {
@@ -66,9 +59,6 @@ import {
   type BitbucketRetrospectiveApprovalRequest,
 } from "./transport";
 import { useBitbucketConnection } from "./useBitbucketConnection";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-
-const BITBUCKET_MARK = { kind: "connector", id: "bitbucket" } as const;
 
 function PageNotice({
   view,
@@ -125,7 +115,6 @@ function PageNotice({
 export default function BitbucketConnection({ access }: { access: WorkspaceAccess }) {
   const removal = useConnectionRemoval(access, "bitbucket");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const toast = useActionToast();
   const narrow = useIsNarrow();
 
@@ -312,28 +301,27 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
 
   if (load.kind === "unavailable") {
     return (
-      <Page type="connection" mark={BITBUCKET_MARK} actions={null}>
+      <ConnectorScreen provider="bitbucket" actions={null}>
         <Banner
           status="warning"
           role="status"
           title={<Heading level={2}>{t("providers.bitbucket.bitbucketCloudIsNotAvailable")}</Heading>}
           description={t("providers.bitbucket.theBitbucketCloudConnectorIsUnavailableInPublic")}
         />
-      </Page>
+      </ConnectorScreen>
     );
   }
 
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={BITBUCKET_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.bitbucket.couldNotLoadTheBitbucketCloudConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultCouldNot2")}
-          onRetry={refreshAll}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="bitbucket"
+        failure={{
+          title: t("providers.bitbucket.couldNotLoadTheBitbucketCloudConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultCouldNot2"),
+          onRetry: refreshAll,
+        }}
+      />
     );
   }
 
@@ -341,14 +329,10 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
 
   if (!view.configured) {
     return (
-      <Page type="connection" mark={BITBUCKET_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="bitbucket"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.bitbucket.bitbucketCloudChecksCannotRunUntilAnAdministrator")}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="bitbucket"
+        setup={{ access, consequence: t("providers.bitbucket.bitbucketCloudChecksCannotRunUntilAnAdministrator") }}
+      />
     );
   }
 
@@ -528,10 +512,9 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
   );
 
   return (
-    <Page
-      type="connection"
-      mark={BITBUCKET_MARK}
-      status={<ConnectorHealthText state={effectiveHealth(view)} />}
+    <ConnectorScreen
+      provider="bitbucket"
+      health={effectiveHealth(view)}
       actions={headerActions}
       notice={<PageNotice view={view} refreshFailure={refreshFailure} />}
       facts={facts}
@@ -635,6 +618,6 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           })}
         </Rows>
       </Region>
-    </Page>
+    </ConnectorScreen>
   );
 }
