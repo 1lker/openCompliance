@@ -455,6 +455,7 @@ pub mod applicability_statements;
 pub mod audit_request_lists;
 pub mod document_pins;
 pub mod evidence_items;
+pub mod required_documents;
 pub mod evidence_links;
 pub mod evidence_requests;
 pub mod evidence_schedule;
