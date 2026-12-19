@@ -3,8 +3,8 @@
     "admin": "Erişim düzeyi ve kullanıcı oluşturmak için BambooHR'da tam yönetici (full admin) olmanız gerekir.",
     "user": "Her çalışanın durumunu, iş e-postasını, işe giriş ve çıkış tarihlerini, departmanını, unvanını ve yöneticisini görebilen özel bir View-only erişim düzeyiyle ayrı bir kullanıcı oluşturun.",
     "fieldsLink": "Görmesi gereken alanlar",
-    "key": "O kullanıcıyla oturum açıkken sağ üstteki hesap menüsü > API Keys > Add New Key'i açın. Adını Open Compliance koyun ve anahtarı kopyalayın (bir kez gösterilir).",
-    "connect": "BambooHR bağlantısını kur'u seçin, şirket alt alan adınızı (.bamboohr.com'dan önceki kısım) girin, anahtarı yapıştırın ve Kaydet ve bağlan'ı seçin."
+    "key": "Bu kullanıcıyla oturum açın. Sol altta adınıza tıklayın ve API Keys > Add New Key yolunu izleyin. Anahtara Open Compliance adını verin ve yalnızca bir kez gösterilen anahtarı kopyalayın.",
+    "connect": "BambooHR bağlantısını kur düğmesine basın ve şirketinizin alt alan adını (.bamboohr.com öncesindeki kısmı) girin. API anahtarını veya employee kapsamına sahip mevcut OAuth erişim belirtecini yapıştırın. Diğer alanı boş bırakıp Kaydet ve bağlan düğmesine basın."
   },
   "deel": {
     "prereq": "Kuruluşunuzun Customer Due Diligence kontrolü tamamlanmış olmalı ve developer_center.manage izniniz olmalı.",
