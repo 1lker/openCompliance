@@ -34,7 +34,6 @@
   "connector-screen/parts.tsx connections.reconnectRun": 1,
   "connector-screen/parts.tsx connections.startRun": 1,
   "connectors/ExampleConnectorSummary.tsx connectors.noRunYet": 2,
-  "controls/ControlEvidenceSubmission.tsx noEvidenceIsRecordedOnThisControlYet": 1,
   "controls/LinkPolicyDrawer.tsx noPoliciesYet": 1,
   "crowdstrike-falcon-connection/CrowdStrikeFalconComputersRegion.tsx providers.crowdstrikeFalcon.noDeviceRosterIsRecordedForThisWorkspace": 1,
   "crowdstrike-falcon-connection/CrowdStrikeFalconComputersRegion.tsx providers.crowdstrikeFalcon.noRunYetChooseRunNowToRead": 1,
