@@ -2079,6 +2079,14 @@ a:has(.oc-break-at-separators) {
   inline-size: auto;
 }
 
+/* The image keeps its themed display rules. Only the visible file paints a placeholder. */
+.oc-mark .oc-mark-slot .oc-mark-image[data-pending] {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: var(--radius-inner);
+  background: var(--color-background-gray);
+}
+
 .oc-mark-slot .oc-mark-image {
   max-inline-size: 100%;
   object-fit: contain;
@@ -3164,6 +3172,37 @@ th[aria-sort] .oc-register-sort > button {
     block-size: var(--spacing-11);
     transform: translateY(-50%);
   }
+}
+
+/* In stacked vendor rows the review anchors its sort header. Leave room for the other facts on phones. */
+.oc-list-row-meta-line:has(.oc-list-row-date [data-oc-fact="review"]) {
+  flex-wrap: nowrap;
+  align-items: start;
+}
+
+.oc-list-row-meta-line:has([data-oc-fact="review"]) .oc-list-row-meta > .oc-facts-line {
+  display: flex;
+}
+
+.oc-list-row-meta-line:has([data-oc-fact="review"]) .oc-list-row-meta > .oc-facts-line > .oc-fact {
+  position: relative;
+  margin-inline-start: calc(-1 * var(--oc-fact-slot));
+  padding-inline-start: var(--oc-fact-slot);
+  white-space: normal;
+}
+
+.oc-list-row-meta-line:has([data-oc-fact="review"]) .oc-list-row-meta > .oc-facts-line > .oc-fact::before {
+  position: absolute;
+  inline-size: var(--oc-fact-slot);
+}
+
+.oc-list-row-meta-line:has(> .oc-list-row-meta) > .oc-list-row-date:has([data-oc-fact="review"]) {
+  flex-basis: min(48%, 12rem);
+  white-space: normal;
+}
+
+.oc-list-row-date [data-oc-fact="review"] {
+  display: block;
 }
 
 /* In stacked rows the translated next-review label needs more room than the name. */

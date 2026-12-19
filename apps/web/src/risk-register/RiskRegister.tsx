@@ -671,6 +671,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   // Each tab carries its list's count under the search and filters, so the row's own count is for screen readers. An
   // older server sends no counts, and the row shows what the page holds.
   const listCounts = records.page?.counts;
+  const hasHistory = isFiltered || allRisks.length > 0 || Boolean(listCounts?.open || listCounts?.closed);
   const riskCount = matches && !morePages ? matches.length : (listCounts?.[list] ?? items.length);
   const countText = records.page ? t("risks.count", { count: riskCount, value: formatInlineCount(riskCount) }) : undefined;
 
@@ -976,7 +977,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     >
       {canManage && hasLoadedOnce && (
         <PageHeaderActions>
-          <Button label={t("translation:riskHistory.past")} variant="secondary" onClick={() => setChoosingDate(true)} />
+          {hasHistory && <Button label={t("translation:riskHistory.past")} variant="secondary" onClick={() => setChoosingDate(true)} />}
           <PageHeaderMenu
             label={t("risks.registerActions")}
             items={[{ label: t("risks.addCommon"), onClick: () => setStarterOpen(true) }]}

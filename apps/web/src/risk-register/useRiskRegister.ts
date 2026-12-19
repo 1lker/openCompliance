@@ -13,8 +13,8 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { refuseUnlessDeferred, stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import type { PersonRecord } from "../ui/Person";
-import { invalidateIso27001Readiness, riskRegisterKeys } from "./queries";
 import { riskRecordHref } from "./route";
+import { invalidateIso27001Readiness, riskRegisterKeys } from "./queries";
 import {
   createRisk,
   listRisks,
@@ -244,6 +244,10 @@ export function useRiskRegister(
           }),
         };
       });
+      // The local splice cannot supply the server's Open and Closed totals.
+      if (item.closure ? listed : !listed) {
+        void queryClient.invalidateQueries({ queryKey, exact: true });
+      }
     },
   }), [fetchNextPage, isDefaultList, listBusy, loadedAt, outOfScope, page, pageFailed, query, queryClient, queryKey, readByHand,
     rejectScope, shownIndex, status, withdrawRead, withdrawScope]);
@@ -387,14 +391,14 @@ export function useRiskRegister(
       requests.current.delete(key);
       const isCreate = !initial;
       const message = isCreate ? t("risks.saved") : t("risks.reassessmentSaved");
-      const href = isCreate ? riskRecordHref(result.risk.id) : undefined;
       setForm(undefined);
       if (result.status === 200) {
+        const href = isCreate ? riskRecordHref(result.risk.id) : undefined;
         await confirmReceipt({ risk: result.risk, confirmation: message, href, state: "loading" }, signal);
       } else {
         remember(result.risk);
         onSavedRef.current?.(result.risk.id, isCreate);
-        toast.done(message, href ? { href } : undefined);
+        toast.done(message);
       }
     }, (failure) => {
       if (failure instanceof ApiError && failure.code === "request_id_reused") {

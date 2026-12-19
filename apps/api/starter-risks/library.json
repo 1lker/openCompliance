@@ -1,12 +1,16 @@
 {
   "formatVersion": 1,
-  "version": 1,
+  "version": 2,
   "name": "Open Compliance starter risks",
-  "note": "Written by the Open Compliance project in its own words. Suggested likelihood and impact are starting points for the team to change; each adopted risk stays a draft until the team reassesses it.",
+  "note": "Written by the Open Compliance project in its own words. Suggested likelihood and impact are starting points for the team to change.",
   "categories": [
     {
       "id": "access",
       "name": "Access"
+    },
+    {
+      "id": "ai-agents",
+      "name": "AI and agents"
     },
     {
       "id": "change",
@@ -1024,6 +1028,91 @@
         "risk-assessment",
         "risk-management-policy",
         "program-scope-and-context"
+      ]
+    },
+    {
+      "id": "agent-exceeds-approval",
+      "category": "ai-agents",
+      "title": "An agent exceeds customer approval",
+      "riskStatement": "A customer approves a single change, but an agent uses broader permissions to edit other records in the account.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Bind each approval to the account, action and records it covers. Ask again if any of them change."
+      },
+      "controls": [
+        "access-control-rules",
+        "access-requests",
+        "access-review"
+      ]
+    },
+    {
+      "id": "customer-content-prompt-injection",
+      "category": "ai-agents",
+      "title": "Customer content redirects an agent through prompt injection",
+      "riskStatement": "An agent mistakes instructions hidden in an uploaded document for a user request and sends private information to an unintended recipient.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Keep document content separate from instructions. Check recipients against the approved task before sending data."
+      },
+      "controls": [
+        "secure-development",
+        "security-testing",
+        "access-control-rules"
+      ]
+    },
+    {
+      "id": "model-provider-data-reuse",
+      "category": "ai-agents",
+      "title": "A model provider retains customer data or uses it for training",
+      "riskStatement": "A provider stores prompts beyond the agreed period or uses customer files to train a model without permission.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Verify retention and training settings against the contract. Exclude unnecessary customer data from model requests."
+      },
+      "controls": [
+        "supplier-security",
+        "processing-arrangements",
+        "deletion-and-disposal"
+      ]
+    },
+    {
+      "id": "incorrect-model-output",
+      "category": "ai-agents",
+      "title": "Incorrect AI answers reach customers",
+      "riskStatement": "An automated reply invents a refund deadline. A customer relies on the answer and misses the actual deadline.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Check factual claims against current records. Send replies with unverifiable claims to a person for review."
+      },
+      "controls": [
+        "security-testing",
+        "change-approval",
+        "secure-development"
+      ]
+    },
+    {
+      "id": "customer-oauth-token-leak",
+      "category": "ai-agents",
+      "title": "Customer OAuth tokens leak",
+      "riskStatement": "A tool call leaves a customer’s OAuth token in a diagnostic log where someone else could use it to access the account.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Keep tokens in a secrets store and out of model inputs and logs. Revoke exposed tokens promptly."
+      },
+      "controls": [
+        "secrets-management",
+        "oauth-and-shadow-saas-governance",
+        "secure-development"
       ]
     }
   ]

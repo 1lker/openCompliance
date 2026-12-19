@@ -18,8 +18,8 @@ export function QuestionGroup({ children }: { children: ReactNode }) {
 }
 
 /** A single checkbox group in reading order, reflowing with the available form width. */
-export function ChoiceGrid({ children }: { children: ReactNode }) {
-  return <div className="oc-choice-grid">{children}</div>;
+export function ChoiceGrid({ children, singleColumn }: { children: ReactNode; singleColumn?: boolean }) {
+  return <div className="oc-choice-grid" data-single-column={singleColumn || undefined}>{children}</div>;
 }
 
 /** A selector that switches the current view, rather than editing an answer. */
