@@ -22,7 +22,7 @@
     "role": "Bunun yerine başka bir hesaptaki bir rol üzerinden okumak için rolü kurulum kılavuzundaki gibi oluşturun."
   },
   "azure": {
-    "access": "Aboneliklerde Owner (veya User Access Administrator) rolü gerekir. Microsoft Graph onayı için Genel Yönetici veya Ayrıcalıklı Rol Yöneticisi gerekir.",
+    "access": "Tek bir kiracı kullanın. Uygulama kaydetme ve her abonelikte rol atama yetkiniz olmalıdır. Rol atamak için örneğin Role Based Access Control Administrator rolü yeterlidir. Graph için yönetici onayını Global Administrator komut satırından, Privileged Role Administrator ise Microsoft Entra yönetim merkezinden verebilir.",
     "openCloudShell": "Azure Cloud Shell'i açın ve Bash'i seçin.",
     "openCloudShellLink": "Cloud Shell'i aç",
     "runCommands": "İkinci satırdaki SUBSCRIPTION_ID'yi değiştirin (birden çoksa virgülle; az account list -o table gösterir), sonra hepsini yapıştırın. Her abonelikte Reader rolü ve salt okunur Graph izni User.Read.All ile open-compliance-read-only uygulama kaydını oluşturur, kiracı ve istemci kimliğini yazdırır, yeni istemci sırrını open-compliance-azure-client-secret dosyasına yazar.",
