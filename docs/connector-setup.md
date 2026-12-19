@@ -3326,9 +3326,9 @@ The GitLab connector reads GitLab.com, GitLab Self-Managed, and GitLab Dedicated
 
 The **Connect GitLab** form asks for one value: **Access token**, with the `read_api` scope only. Open Compliance refuses a token with any other scope.
 
-1. On GitLab Premium or Ultimate, open the group (or project) to read, then **Settings** > **Access tokens** > **Add new token**. You need the **Owner** role of the group (or **Maintainer** of the project). On GitLab.com Free, group and project tokens are not offered: use a dedicated user's **Preferences** > **Access tokens** instead, and the approval rule checks then read insufficient evidence.
+1. For a group (**Owner**) or project (**Maintainer** or **Owner**), choose **Settings** > **Access tokens** > **Add new token**. GitLab.com requires Premium or Ultimate. A trial allows one project token and no group tokens. Self-Managed and Dedicated support both on any license. On GitLab.com Free, sign in as a dedicated user and choose your avatar > **Edit profile** > **Access** > **Personal access tokens** > **Generate token** > **Legacy token**. Project approval rules and settings require Premium or Ultimate.
 2. Name it `Open Compliance`, set an expiry, choose the **Maintainer** role for a group or project token, and tick only `read_api`. Reading protected branches needs **Maintainer**: with **Reporter** or **Developer**, the production branch approval rule check reads insufficient evidence.
-3. Choose **Create** and copy the token (shown once).
+3. Choose **Create group access token**, **Create project access token** or **Generate token** for a personal token. Copy the token now. It is shown only once.
 4. In Open Compliance, open **Connectors** > **GitLab**, choose **Connect GitLab**, paste the token and choose **Save and connect**.
 5. On the **GitLab** page, choose **Connect GitLab** once more and enter your GitLab address if it is not `https://gitlab.com`. Then decide which projects are in scope.
 
@@ -3336,7 +3336,7 @@ Connected looks like this: the **GitLab** row on **Connectors** reads **Connecte
 
 ### Deployment settings, authentication, and scopes
 
-Create a **project access token** or **group access token** scoped to the in-scope projects with **only** the `read_api` scope ([GitLab access token scopes](https://docs.gitlab.com/security/tokens/access_token_scopes/)) and store it in an operator-managed regular file on the server (raw tokens are never accepted in browser or JSON `connect` request bodies):
+For server-side setup, use a **project access token**, **group access token** or [dedicated user’s legacy personal access token](https://docs.gitlab.com/user/profile/personal_access_tokens/) with access to the selected projects and **only** the `read_api` scope ([GitLab access token scopes](https://docs.gitlab.com/security/tokens/access_token_scopes/)) and store it in an operator-managed regular file on the server (the JSON `connect` request uses the configured credential):
 
 | Setting | Purpose |
 | --- | --- |

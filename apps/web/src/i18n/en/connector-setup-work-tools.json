@@ -16,9 +16,9 @@
     "connect": "GitHub returns you here. A single installation connects automatically. If prompted, choose I installed it, connect. For multiple installations, choose Connect GitHub and enter the installation ID for this workspace."
   },
   "gitlab": {
-    "plan": "On GitLab.com, group and project access tokens need Premium or Ultimate. On GitLab.com Free, use a dedicated user's personal access token instead: the approval rule checks then read insufficient evidence.",
-    "openTokens": "Open the group (or project) to read, then Settings > Access tokens > Add new token. You need the Owner role of the group (Maintainer of a project).",
-    "create": "Name it Open Compliance, set an expiry, choose the Maintainer role (with Reporter the protected branch check reads insufficient evidence) and tick only read_api: a token with any other scope is refused. Copy the token.",
+    "plan": "GitLab.com group and project tokens require Premium or Ultimate. Trials allow one project token and no group tokens. On GitLab.com Free, use a dedicated user’s avatar > Edit profile > Access > Personal access tokens > Generate token > Legacy token. Free lacks project approval rules and settings.",
+    "openTokens": "On Self-Managed and Dedicated, all licenses support group and project tokens. For either token, open the group (Owner) or project (Maintainer or Owner) and choose Settings > Access tokens > Add new token.",
+    "create": "Name the token Open Compliance and set an expiry. For group or project tokens, choose Maintainer (Reporter gives insufficient evidence for protected branches). Select only read_api. Other scopes are refused. Choose Create group access token, Create project access token or Generate token and copy the token now.",
     "connect": "Choose Connect GitLab, paste the token and save.",
     "address": "Choose Connect GitLab once more, enter your GitLab address if it is not https://gitlab.com, and decide which projects are in scope."
   },
