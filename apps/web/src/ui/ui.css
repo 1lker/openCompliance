@@ -2624,10 +2624,15 @@ a:has(.oc-break-at-separators) {
   padding-block: var(--spacing-0-5);
 }
 
+/* Shared width for a breakdown meter and the desktop setup progress bar. */
+:root {
+  --oc-meter-width: 14rem;
+}
+
 /* BreakdownTile: the parts of the tile's share, under a hairline; side by side from 40rem, stacked on a phone. */
 .oc-breakdown-parts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--oc-meter-width)), 1fr));
   gap: var(--spacing-4) var(--spacing-8);
   margin-block-start: var(--spacing-2);
   padding-block-start: var(--spacing-4);
