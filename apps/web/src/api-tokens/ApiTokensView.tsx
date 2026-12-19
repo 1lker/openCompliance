@@ -126,14 +126,14 @@ function neverUsed(token: ApiTokenRow) {
 
 /**
  * The state with the dates that go with it, on one line where the expiry and last use have no column of their own:
- * when an active token expires, or when it stopped, then its last use.
+ * when an active token expires, or when it stopped, then its last use. Supporting size, as the row's other facts.
  */
 function TokenState({ token }: { token: ApiTokenRow }) {
   const lastUse = token.lastUsedAt ? <>{translate("lastUsed")} <DateText value={token.lastUsedAt} withTime /></> : neverUsed(token);
   if (token.state === "active") {
-    return <LifecycleText kind="api_token" state="active" detail={<>{translate("expires")} <DateText value={token.expiresAt} /> · {lastUse}</>} />;
+    return <LifecycleText kind="api_token" state="active" size="supporting" detail={<>{translate("expires")} <DateText value={token.expiresAt} /> · {lastUse}</>} />;
   }
-  return <LifecycleText kind="api_token" state={token.state} date={token.revokedAt ?? token.expiresAt} detail={lastUse} />;
+  return <LifecycleText kind="api_token" state={token.state} date={token.revokedAt ?? token.expiresAt} detail={lastUse} size="supporting" />;
 }
 
 /** Matches a loaded token against a case-insensitive local search query. */
@@ -164,10 +164,16 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
   menu?: ReactNode;
 }) {
   const isSelf = token.createdBy.id === selfId;
+  // A revoked or expired token reads quiet: its name in secondary ink, every fact still shown.
+  const title = <WrittenText color={token.state === "active" ? undefined : "secondary"}><bdi>{token.name}</bdi></WrittenText>;
   const lines = (
     <ItemLines>
-      {/* A revoked or expired token reads quiet: its name in secondary ink, every fact still shown. */}
-      <WrittenText color={token.state === "active" ? undefined : "secondary"}><bdi>{token.name}</bdi></WrittenText>
+      {menu ? (
+        <InlineRow vAlign="center" wrap="nowrap" fill="start" justify="between">
+          {title}
+          {menu}
+        </InlineRow>
+      ) : title}
       <InlineFacts
         items={[
           token.serviceAccountId && translate("serviceAccount"),
@@ -198,13 +204,7 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
       )}
     </ItemLines>
   );
-  if (!menu) return lines;
-  return (
-    <InlineRow vAlign="start" wrap="nowrap" fill="start" justify="between">
-      {lines}
-      {menu}
-    </InlineRow>
-  );
+  return lines;
 }
 
 /** The names two or more tokens share: their menus add the start of the value, so each menu has its own name. */
