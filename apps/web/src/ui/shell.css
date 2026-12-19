@@ -408,9 +408,15 @@ a.oc-inset-crumb-root > svg {
     display: none;
   }
 
+  .signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) a.oc-inset-crumb-root {
+    justify-content: center;
+    margin-inline: calc(-1 * var(--spacing-1));
+  }
+
   .signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) a.oc-inset-crumb-root > svg {
     display: block;
-    padding: var(--spacing-1);
+    inline-size: var(--spacing-4);
+    block-size: var(--spacing-4);
   }
 
   .oc-inset-trail {
