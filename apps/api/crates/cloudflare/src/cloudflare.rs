@@ -81,6 +81,17 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    /// Probe only the configured target. This read does not record a run or health event.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = Token::new(value) else {
+            return false;
+        };
+        self.cloudflare
+            .account(self.target(), &token, deadline())
+            .await
+            .is_ok_and(|account| account.id == self.target())
+    }
+
     /// Every Cloudflare setting name, as startup and setup checks inspect them.
     pub const SETTINGS: [&'static str; 3] = SETTINGS;
 
@@ -250,7 +261,7 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads the Cloudflare account for one run with no database: reads the token file, then every
+/// Reads the Cloudflare account for one run without holding a transaction: reads the token, then every
 /// read-only endpoint in scope, judged with `settings` and `roster` as they stood at run start.
 pub async fn observe(
     config: &Config,
@@ -309,10 +320,13 @@ pub async fn observe_latest<'a>(
         account_waf_error: None,
     };
 
-    let token = tokio::fs::read_to_string(&config.token_file)
-        .await
-        .ok()
-        .and_then(|value| Token::new(&value));
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Cloudflare,
+        TOKEN_FILE,
+        &config.token_file,
+        Token::new,
+    )
+    .await;
 
     let failure = match token {
         None => {
