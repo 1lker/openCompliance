@@ -235,7 +235,7 @@ export function RowSection({ label, count, meta, add, help, defaultIsOpen = true
       chevronPosition="start"
       trigger={(
         // One row, so a label drawn as a status badge keeps its count beside it.
-        <HStack as="span" gap={2} vAlign="center">
+        <HStack as="span" gap={2} vAlign="center" wrap={meta ? "wrap" : undefined}>
           <Text weight="medium">{label}</Text>
           {count === undefined ? null : (
             <>
@@ -298,7 +298,7 @@ export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean
  */
 export type RowColumn = {
   key: string;
-  size: "short" | "person" | "reference" | "rating" | "text" | "date" | "time" | "long-time";
+  size: "short" | "person" | "reference" | "rating" | "text" | "date" | "time" | "long-time" | "reason" | "content";
   /** The fact, worded so it reads without a header (`Review 17 Jan 2027`, a person, reference codes). Blank leaves the place empty. */
   content?: ReactNode;
 };

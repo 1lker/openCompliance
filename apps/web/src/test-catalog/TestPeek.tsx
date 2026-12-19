@@ -200,7 +200,7 @@ export default function TestPeek({
           ) : (
             <MetadataListItem label={t("tests.latestResult")}>
               <TightStack>
-                <EntryState entry={entry} settingsHref={settingsHref} reviewer={reviewer} />
+                <EntryState access={access} entry={entry} settingsHref={settingsHref} reviewer={reviewer} />
                 <LatestFinding access={access} entry={entry} />
               </TightStack>
             </MetadataListItem>

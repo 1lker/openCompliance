@@ -426,6 +426,7 @@
     "unconfirmedRoster": "Há uma divergência na lista de pessoal aguardando decisão",
     "missingSetting": "Falta definir uma configuração de teste",
     "overlappingSettings": "Configurações de teste sobrepostas",
+    "connectHr": "Conectar um sistema de RH",
     "noPeopleRoster": "Sem lista de pessoas de um sistema de RH",
     "connect": "Conectar {{provider}}",
     "version": "Versão {{version}}",

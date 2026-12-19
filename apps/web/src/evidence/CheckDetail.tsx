@@ -51,7 +51,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { viewForPath } from "../routes/paths";
-import { reasonText } from "../test-catalog/display";
+import { reasonText, rosterAction } from "../test-catalog/display";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { CheckSourceFacts } from "./CheckSourceFacts";
 import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
@@ -453,6 +453,8 @@ export function CheckDetail({
     : undefined;
   const sourceSetup = check.source ? providerDisplay[check.source.provider].setup : null;
   const sourceView = sourceSetup?.href ? viewForPath(sourceSetup.href) : undefined;
+  const roster = sourceGap && check.source?.coverageReasons.includes("no_people_roster")
+    ? rosterAction(access ?? undefined) : undefined;
   const fixesSource = Boolean(
     sourceGap && access && access.role === "operator" && sourceView && !lacksViewCapability(access, sourceView)
     && check.source?.coverageReasons.some((reason) =>
@@ -535,7 +537,12 @@ export function CheckDetail({
             description={sourceGap || (finding && finding.observations.length > 0 && !restatesTest(check))
               ? check.description
               : undefined}
-            action={fixesSource && sourceSetup?.href ? <ActionLink href={sourceSetup.href} label={sourceSetup.label} /> : undefined}
+            action={roster || (fixesSource && sourceSetup?.href) ? (
+              <>
+                {roster && <ActionLink {...roster} />}
+                {fixesSource && sourceSetup?.href && <ActionLink href={sourceSetup.href} label={sourceSetup.label} />}
+              </>
+            ) : undefined}
             announcement="none"
           />
         )}
