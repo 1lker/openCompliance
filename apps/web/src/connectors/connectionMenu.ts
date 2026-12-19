@@ -16,6 +16,7 @@ export const connectionHeaderLinks: MoreMenuProps["items"] = [
 ];
 
 const verifiedProviders = new Set<ConnectorProvider>([
+  "anthropic", "openai", "onepassword", "kandji", "personio", "tailscale", "sentinelone", "fleet",
   "digitalocean", "heroku", "jumpcloud", "render", "mongodb_atlas", "azure_devops", "bitbucket", "gitlab",
   "cloudflare", "vercel", "supabase", "netlify", "auth0", "sentry", "zendesk", "confluence",
 ]);
