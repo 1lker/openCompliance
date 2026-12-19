@@ -1,17 +1,15 @@
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { grantLabel, grantPurpose } from "./grants";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { ConnectorTestsTable, type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { useRowFindings } from "../evidence/FailingFinding";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
@@ -21,10 +19,9 @@ import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected, type ConnectorProvider } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { evidenceHref } from "../overview-workflow/workflowState";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { reasonText, testHref } from "../test-catalog/display";
+import { reasonText } from "../test-catalog/display";
 import { readCatalog, type CoverageReason, type TestCatalogEntry, type TestScopeState } from "../test-catalog/transport";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -32,26 +29,19 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
-  InlineFacts,
-  InlineRow,
   MachineText,
   Page,
   type PageProps,
   PageFailure,
   PageHeaderMenu,
   Region,
-  RegisterTable,
   Rows,
   TightStack,
 } from "../ui/layout";
-import { ActionLink } from "../ui/layout/ActionLink";
-import { TextLink } from "../ui/layout/TextLink";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
-import { coverageBesideResult, CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ConnectorScreenNotice, { hasPressingNotice, missingSettingsNamedFor, sourceGapNamed, type DataFailure } from "./ConnectorScreenNotice";
@@ -69,19 +59,6 @@ import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 type ScheduleChange = { intervalHours: number; enabled: boolean };
 type CatalogLoadState = "loading" | "error" | "ready";
-
-type TestRow = {
-  ruleId: string;
-  title: string;
-  summary: string | null;
-  status: "ready" | "loading" | "unavailable";
-  result: CheckResult | null;
-  coverage: Coverage | null;
-  coverageReasons: CoverageReason[];
-  unsetSettings?: readonly string[];
-  checkedAt: string | null;
-  checkId: string | null;
-};
 
 const COVERAGE_KINDS: Record<"complete" | "partial" | "unknown", Coverage> = {
   complete: "covered",
@@ -108,12 +85,12 @@ function buildTestRows<C extends BaseConnection>(
   connection: C,
   entries: readonly TestCatalogEntry[] | undefined,
   catalogState: CatalogLoadState,
-): TestRow[] {
+): ConnectorTestRow[] {
   const byId = new Map((entries ?? []).map((entry) => [entry.ruleId, entry]));
   const run = connection.latestRun as NonNullable<C["latestRun"]> | null;
   const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
-  const toRow = (ruleId: string, title: string): TestRow => {
+  const toRow = (ruleId: string, title: string): ConnectorTestRow => {
     const entry = byId.get(ruleId);
     const scope = latestScope(entry, definition.targetId(connection), definition.exactTarget ?? false);
     const fromRun = run && !run.failure ? definition.runResult(run, ruleId) : null;
@@ -163,7 +140,7 @@ function buildTestRows<C extends BaseConnection>(
   };
 
   const seen = new Set<string>();
-  const rows: TestRow[] = [];
+  const rows: ConnectorTestRow[] = [];
   for (const known of definition.tests) {
     seen.add(known.ruleId);
     const title = byId.get(known.ruleId)?.title;
@@ -189,111 +166,10 @@ const SOURCE_GAP_REASONS: ReadonlySet<CoverageReason> = new Set<CoverageReason>(
  * Why a row's run could not read everything, as one muted line under its title. A setting that is not set, or a source
  * gap, is left out when the page's notice already names it (say it once).
  */
-function rowReason(row: TestRow, settingsNamed: boolean, sourceNamed: boolean): string | null {
-  const reasons = row.coverageReasons.filter((reason) => !(settingsNamed && reason === "setting_not_set")
+function rowReason(row: ConnectorTestRow, settingsNamed: boolean, sourceNamed: boolean): string | null {
+  const reasons = (row.coverageReasons ?? []).filter((reason) => !(settingsNamed && reason === "setting_not_set")
     && !(sourceNamed && SOURCE_GAP_REASONS.has(reason)));
   return reasons.length > 0 ? reasonText(reasons, row.unsetSettings) : null;
-}
-
-function TestsTable({ label, rows, settingsNamedFor, sourceNamed, findingAccess }: {
-  findingAccess?: WorkspaceAccess;
-  label: string;
-  rows: readonly TestRow[];
-  /** The tests whose unset settings the page's notice names. */
-  settingsNamedFor: ReadonlySet<string>;
-  /** The page's notice explains why the source could not be read. */
-  sourceNamed: boolean;
-}) {
-  const { t } = useTranslation("workspace-admin");
-  const resultCell = (row: TestRow) => {
-    if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">{t("connections.unavailable")}</Text>;
-    return (
-      <InlineRow>
-        <CheckResultBadge result={row.result} />
-        {coverageBesideResult(row.result, row.coverage) && <CoverageText coverage={row.coverage} />}
-      </InlineRow>
-    );
-  };
-
-  // A run in progress is said once, beside the Tests heading.
-  const checkedTime = (row: TestRow) => (
-    row.status === "ready" && row.checkedAt ? <DateText value={row.checkedAt} withTime /> : null
-  );
-
-  // The date opens the check it recorded, so the row stays one line (Linear: the row is the way in).
-  const checkedCell = (row: TestRow) => {
-    if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable") return <Text color="secondary">{t("connections.unavailable")}</Text>;
-    if (row.checkedAt && row.checkId) {
-      return (
-        <TextLink href={evidenceHref(row.checkId)}>
-          <DateText value={row.checkedAt} withTime />
-          <VisuallyHidden>{` · ${t("connections.openCheck")}`}</VisuallyHidden>
-        </TextLink>
-      );
-    }
-    return checkedTime(row) ?? <Text color="secondary">{t("connections.notRun")}</Text>;
-  };
-
-  const subline = (row: TestRow) => {
-    const reason = row.status === "ready" ? rowReason(row, settingsNamedFor.has(row.ruleId), sourceNamed) : null;
-    return [row.summary, reason].filter((item): item is string => Boolean(item));
-  };
-
-  const finding = useRowFindings(findingAccess, rows.map((row) =>
-    row.result === "failed" || row.result === "insufficient_evidence" ? row.checkId : null));
-
-  const narrowColumns: TableColumn<TestRow>[] = [{
-    key: "test",
-    header: t("connections.test"),
-    width: proportional(1),
-    renderCell: (row) => {
-      const time = checkedTime(row);
-      return (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {finding(row.checkId)}
-          {(subline(row).length > 0 || time) && <InlineFacts items={[...subline(row), time]} />}
-          <InlineRow>
-            {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("connections.openCheck")} />}
-          </InlineRow>
-        </TightStack>
-      );
-    },
-  }];
-
-  const columns: TableColumn<TestRow>[] = [
-    {
-      key: "test",
-      header: t("connections.test"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => {
-        const facts = subline(row);
-        return (
-          <TightStack>
-            <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-            {finding(row.checkId)}
-            {facts.length > 0 && <InlineFacts items={facts} />}
-          </TightStack>
-        );
-      },
-    },
-    { key: "result", header: t("connections.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("connections.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
-  ];
-
-  return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("connections.testList", { label })}
-      data={rows}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
-    />
-  );
 }
 
 const GRANT_SEPARATORS = /(?<=[:,])/;
@@ -788,7 +664,12 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
         title={t("connections.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : definition.testsMeta?.(testRows.length)}
       >
-        <TestsTable findingAccess={definition.tokenChecks ? access : undefined} label={label} rows={testRows} settingsNamedFor={settingsNamedFor} sourceNamed={sourceNamed} />
+        <ConnectorTestsTable
+          label={t("connections.testList", { label })}
+          rows={testRows}
+          running={false}
+          reasonOf={(row) => rowReason(row, settingsNamedFor.has(row.ruleId), sourceNamed)}
+        />
       </Region>
       {Details && (
         <RunNoticeContext.Provider value={{ running, sourceNamed }}>

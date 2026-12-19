@@ -1,3 +1,4 @@
+import { CHECKED_COLUMN_WIDTH, ConnectorTestsTable } from "./ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "./connectorText";
 import { Link } from "@astryxdesign/core/Link";
@@ -5,7 +6,6 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useRowFindings } from "../evidence/FailingFinding";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { reasonText, testEntryResult, testHref } from "../test-catalog/display";
@@ -66,7 +66,12 @@ function resourceFacts(provider: ConnectorProvider, resources: readonly string[]
 /** Worst result first: what failed, what could not be read in full, what has not run, then what passed. */
 const RESULT_ORDER: readonly CheckResult[] = ["failed", "insufficient_evidence", "not_run", "not_applicable", "passed"];
 
-type TestRow = { findingId?: string | null; ruleId: string; title: string; result: CheckResult; checkedAt: string | null };
+/** Examples use the same check links as their connected tables. */
+const CLOUD_TEST_TABLES: readonly ConnectorProvider[] = [
+  "aws", "azure", "google_cloud", "render", "digitalocean", "mongodb_atlas",
+];
+
+type TestRow = { ruleId: string; title: string; result: CheckResult; checkedAt: string | null };
 
 /**
  * A test's title without the connector's own name in front of it: on CrowdStrike Falcon's page "CrowdStrike Falcon
@@ -80,14 +85,9 @@ export function titleWithoutProvider(title: string, provider: string) {
 }
 
 /** The connector's tests as one compact table (DESIGN.md 4.3): the test, its latest result, how long ago it was checked. */
-function TestsTable({ rows, label, access }: { access: WorkspaceAccess; rows: readonly TestRow[]; label: string }) {
+function TestsTable({ rows, label }: { rows: readonly TestRow[]; label: string }) {
   const { t } = useTranslation("evidence-connectors");
-  const finding = useRowFindings(access, rows.map((row) => row.findingId));
-  const title = (row: TestRow) => {
-    const link = <Link href={testHref(row.ruleId)} color="inherit">{row.title}</Link>;
-    const line = finding(row.findingId);
-    return line ? <TightStack>{link}{line}</TightStack> : link;
-  };
+  const title = (row: TestRow) => <Link href={testHref(row.ruleId)} color="inherit">{row.title}</Link>;
   const checked = (row: TestRow) => (
     <Text type="supporting" color="secondary">
       {row.checkedAt ? <RelativeTime value={row.checkedAt} isCompact /> : t("connectors.noRunYet")}
@@ -101,7 +101,7 @@ function TestsTable({ rows, label, access }: { access: WorkspaceAccess; rows: re
       width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: (row) => <CheckResultBadge result={row.result} size="supporting" />,
     },
-    { key: "checked", header: t("providers.common.checked"), width: pixel(104), align: "end", renderCell: checked },
+    { key: "checked", header: t("providers.common.checked"), width: pixel(CHECKED_COLUMN_WIDTH), align: "end", renderCell: checked },
   ];
   const narrowColumns: TableColumn<TestRow>[] = [
     {
@@ -182,18 +182,22 @@ export function ExampleConnectorSummary({ provider, access }: {
   const display = providerDisplay[provider];
   const entries = testsOf(catalog.data.entries, provider);
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
-  const rows: TestRow[] = entries
-    .map((entry): TestRow => {
+  const sharedTable = CLOUD_TEST_TABLES.includes(provider);
+  const rows = entries
+    .map((entry) => {
       const result = testEntryResult(entry) ?? "not_run";
-      const findingId = provider === "aws" && (result === "failed" || result === "insufficient_evidence")
-        ? entry.scopes.find((scope) => scope.result === result && scope.checkId)?.checkId
-        : null;
+      // A newer pass in another scope must not link a failure to the wrong check.
+      const scope = sharedTable
+        ? entry.scopes.filter((item) => item.result === result).sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))[0]
+        : undefined;
       return {
         ruleId: entry.ruleId,
         title: titleWithoutProvider(entry.title, display.label),
         result,
-        findingId,
-        checkedAt: latestCheckedAt([entry]),
+        checkedAt: scope?.checkedAt ?? latestCheckedAt([entry]),
+        checkId: scope?.checkId ?? null,
+        coverageReasons: scope?.coverageReasons,
+        coverage: scope?.coverage === "partial" ? "partial" as const : null,
       };
     })
     // Catalog order within each result: `sort` is stable.
@@ -241,7 +245,11 @@ export function ExampleConnectorSummary({ provider, access }: {
               ] as const).map(([result, variant]) => ({ label: CHECK_RESULT_FORMS[result].label, count: count(result), variant }))
                 .filter((segment) => segment.count > 0)}
             />
-            <TestsTable access={access} rows={rows} label={t("connectors.providerTests", { provider: display.label })} />
+            {sharedTable ? (
+              <ConnectorTestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} running={false} />
+            ) : (
+              <TestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} />
+            )}
           </ContentStack>
         )}
       </Region>

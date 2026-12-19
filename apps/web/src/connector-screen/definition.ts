@@ -50,7 +50,6 @@ export type RunFailureText = { title: string; description: ReactNode };
  * account and access read, and the regions that show what its latest run found.
  */
 export type ConnectorScreenDefinition<C extends BaseConnection> = {
-  tokenChecks?: boolean;
   provider: ConnectorProvider;
   view: WorkspaceView;
   /** The connector's API path, `/api/connectors/fleet`. */

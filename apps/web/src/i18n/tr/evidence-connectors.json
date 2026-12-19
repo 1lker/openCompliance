@@ -1,6 +1,7 @@
 {
   "evidence": {
     "finding": {
+      "row": "{{total}} kayıttan {{failing}} tanesi · {{items}}",
       "bucket": "Kontrolü geçemeyen S3 kovaları ({{total}} kovadan {{failing}} tanesi): {{items}}.",
       "unreadBuckets": "Kanıtı eksik S3 kovaları ({{total}} kovadan {{failing}} tanesi): {{items}}.",
       "resource": "{{total}} kaynaktan {{failing}} tanesi kontrolü geçemedi: {{items}}.",

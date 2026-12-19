@@ -1,6 +1,7 @@
 {
   "evidence": {
     "finding": {
+      "row": "{{failing}} van {{total}} · {{items}}",
       "bucket": "S3-buckets waarvoor de controle is mislukt ({{failing}} van {{total}}): {{items}}.",
       "unreadBuckets": "S3-buckets met onvolledig bewijs ({{failing}} van {{total}}): {{items}}.",
       "resource": "De controle is mislukt voor {{failing}} van {{total}} bronnen: {{items}}.",

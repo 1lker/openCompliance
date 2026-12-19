@@ -5,6 +5,11 @@ import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
 import type { ConnectorProvider } from "./transport";
 
+/** Connector views whose checks record structured findings. */
+export const ITEM_FINDING_VIEWS: ReadonlySet<WorkspaceView> = new Set([
+  "aws", "vercel", "netlify", "supabase", "cloudflare",
+]);
+
 export type ConnectorCategory = "cloud" | "identity" | "code" | "devices" | "people" | "security";
 
 export const CONNECTOR_CATEGORY_ORDER: readonly ConnectorCategory[] = [

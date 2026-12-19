@@ -1,6 +1,7 @@
 {
   "evidence": {
     "finding": {
+      "row": "{{failing}} von {{total}} · {{items}}",
       "bucket": "S3-Buckets mit fehlgeschlagener Prüfung ({{failing}} von {{total}}): {{items}}.",
       "unreadBuckets": "S3-Buckets mit unvollständigen Nachweisen ({{failing}} von {{total}}): {{items}}.",
       "resource": "Bei {{failing}} von {{total}} Ressourcen ist die Prüfung fehlgeschlagen: {{items}}.",

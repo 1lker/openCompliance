@@ -1,6 +1,7 @@
 {
   "evidence": {
     "finding": {
+      "row": "{{failing}} su {{total}} · {{items}}",
       "bucket": "Bucket S3 che non hanno superato la verifica ({{failing}} su {{total}}): {{items}}.",
       "unreadBuckets": "Bucket S3 con evidenze incomplete ({{failing}} su {{total}}): {{items}}.",
       "resource": "Verifica non superata per {{failing}} risorse su {{total}}: {{items}}.",

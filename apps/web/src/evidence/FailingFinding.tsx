@@ -1,9 +1,11 @@
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery } from "@tanstack/react-query";
-import { loadCheckPage, type Check, type CheckSummary, type WorkspaceAccess } from "../api";
+import type { ReactNode } from "react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { loadCheckPage, type Check, type WorkspaceAccess } from "../api";
 import { sessionScopeKey, sameMemberScope } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
-import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
+import { evidenceText } from "./messages";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { formatCount } from "../ui/format";
 import { TextLink } from "../ui/layout/TextLink";
@@ -16,58 +18,76 @@ export function readsChecks(access: WorkspaceAccess): boolean {
   return access.role === "operator" && !lacksViewCapability(access, "evidence");
 }
 
-/** Use the population the connector counted, even if the observations were shortened for export. */
-export function FindingSentence({ check }: { check: Pick<Check, "id" | "status" | "finding"> }) {
-  const { t, i18n } = useTranslation("evidence-connectors");
-  if (!check.finding) return null;
-  const { unit, failing, total, itemLabels } = check.finding;
+type Finding = NonNullable<Check["finding"]>;
+
+/** Same full wording for the banner, peek, record and row tooltip. */
+export function findingText(finding: Finding, status: Check["status"]) {
+  const { unit, failing, total, itemLabels } = finding;
   const remaining = failing - itemLabels.length;
-  const incomplete = check.status === "insufficient_evidence";
+  const incomplete = status === "insufficient_evidence";
   const key = unit === "resource" && total == null ? "resourceUnknownTotal"
     : incomplete && unit === "region" ? "unreadRegions"
     : incomplete && unit === "bucket" ? "unreadBuckets"
     : unit;
-  const sentence = t(`evidence.finding.${key}`, {
+  const values = {
     count: failing,
     failing: formatCount(failing),
     total: total == null ? undefined : formatCount(total),
     items: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(itemLabels),
-  });
-  return (
-    <>
-      {sentence}
-      {remaining > 0 && <> <TextLink href={evidenceHref(check.id)}>
-        {t("evidence.finding.more", { amount: formatCount(remaining) })}
-      </TextLink></>}
-    </>
-  );
-}
-
-/** One scoped request for the table. Failed reads never reuse a previous member’s evidence. */
-export function useRowFindings(access: WorkspaceAccess | undefined, ids: readonly (string | null | undefined)[]) {
-  const findingIds = [...new Set(ids.filter((id): id is string => Boolean(id)))].sort();
-  const enabled = !!access && readsChecks(access) && findingIds.length > 0;
-  const query = useQuery({
-    queryKey: ["connector-findings", access && sessionScopeKey(access), findingIds],
-    enabled,
-    // Keep the scoped read in flight across the table's narrow/wide remount.
-    queryFn: async () => {
-      const page = await loadCheckPage({ findingIds }, withRequestTimeout());
-      if (!access || !page.access || !sameMemberScope(page.access, access)) throw new CheckScopeError();
-      return new Map(page.checks.map((check) => [check.id, check]));
-    },
-    staleTime: STALE_TIME.standard,
-    retry: false,
-    meta: { shellBackground: true },
-  });
-  return (id: string | null | undefined) => {
-    const check: CheckSummary | undefined = enabled && query.isSuccess && id ? query.data.get(id) : undefined;
-    return check?.finding ? <Text color="secondary"><FindingSentence check={check} /></Text> : null;
   };
+  const sentence = evidenceText(`evidence.finding.${key}`, values);
+  const compact = total == null ? sentence : evidenceText("evidence.finding.row", values);
+  const more = remaining > 0 ? evidenceText("evidence.finding.more", { amount: formatCount(remaining) }) : null;
+  return { sentence, compact, more };
 }
 
-/** Only the opened test reads a detail. Preserve the legacy explanation for other providers. */
-export function FailingFinding({ access, checkId }: { access: WorkspaceAccess; checkId: string }) {
+export function FindingSentence({ check }: { check: Check }) {
+  if (!check.finding) return null;
+  const { sentence, more } = findingText(check.finding, check.status);
+  return <>{sentence}{more && <> <TextLink href={evidenceHref(check.id)}>{more}</TextLink></>}</>;
+}
+
+/** Maximum IDs accepted per check-summaries request (checks::MAX_PAGE_SIZE). */
+const FINDING_BATCH_SIZE = 100;
+
+/** One query per page of IDs, above both table layouts. Each page must match the current session. */
+export function useRowFindings(access: WorkspaceAccess | undefined, ids: readonly (string | null | undefined)[]) {
+  const batches: string[][] = [];
+  if (access && readsChecks(access)) {
+    const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))].sort();
+    for (let start = 0; start < unique.length; start += FINDING_BATCH_SIZE) {
+      batches.push(unique.slice(start, start + FINDING_BATCH_SIZE));
+    }
+  }
+  const pages = useQueries({
+    queries: batches.map((findingIds) => ({
+      queryKey: ["connector-findings", access && sessionScopeKey(access), findingIds],
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const page = await loadCheckPage({ findingIds }, withRequestTimeout(signal));
+        if (!access || !page.access || !sameMemberScope(page.access, access)) throw new CheckScopeError();
+        return page.checks;
+      },
+      staleTime: STALE_TIME.standard,
+      retry: false,
+      meta: { shellBackground: true },
+    })),
+  });
+  const findings = new Map<string, ReturnType<typeof findingText>>();
+  for (const page of pages) {
+    if (!page.isSuccess) continue;
+    for (const check of page.data) {
+      if (check.finding) findings.set(check.id, findingText(check.finding, check.status));
+    }
+  }
+  return findings;
+}
+
+/** A single opened test can also explain a legacy result using its observations. */
+export function FailingFinding({ access, checkId, fallback = null }: {
+  access: WorkspaceAccess;
+  checkId: string;
+  fallback?: ReactNode;
+}) {
   const readable = readsChecks(access);
   const check = useQuery({
     ...checkDetailQuery(access, checkId),
@@ -75,15 +95,9 @@ export function FailingFinding({ access, checkId }: { access: WorkspaceAccess; c
     staleTime: STALE_TIME.standard,
     meta: { shellBackground: true },
   });
-  if (!readable || !check.isSuccess) return null;
+  if (readable && check.isPending) return null;
+  if (!readable || !check.isSuccess) return <>{fallback}</>;
   if (check.data.finding) return <Text color="secondary"><FindingSentence check={check.data} /></Text>;
-  if (itemFindingsOnly(check.data)) return null;
   const finding = check.data.status === "failed" ? failingFinding(check.data) : undefined;
-  return finding ? <Text color="secondary" maxLines={2}>{finding.text}</Text> : null;
-}
-
-export function itemFindingsOnly(check: Check): boolean {
-  const provider = check.source?.provider;
-  return provider === "aws" || provider === "vercel" || provider === "netlify"
-    || provider === "supabase" || provider === "cloudflare";
+  return finding ? <Text color="secondary" maxLines={2}>{finding.text}</Text> : <>{fallback}</>;
 }

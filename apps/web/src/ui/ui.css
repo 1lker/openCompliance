@@ -3244,3 +3244,55 @@ th[aria-sort] .oc-register-sort > button {
 .oc-register-table thead th[data-oc-sort-fact="review"] {
   width: 55%;
 }
+
+/* A connector test has one line of metadata. Only the title and the fact may shrink. */
+.oc-test-stacked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--spacing-0-5);
+}
+
+.oc-test-line {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  white-space: nowrap;
+  min-inline-size: 0;
+}
+
+.oc-test-heading,
+.oc-test-heading > a,
+.oc-test-heading > a > span,
+.oc-test-fact {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oc-test-heading > a {
+  display: flex;
+  inline-size: fit-content;
+}
+
+.oc-test-fact,
+.oc-test-time {
+  color: var(--color-text-gray);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+}
+
+.oc-test-heading + .oc-test-fact::before {
+  content: "·";
+  margin-inline-end: var(--spacing-2);
+}
+
+.oc-test-time {
+  margin-inline-start: auto;
+  flex: none;
+}
+
+.oc-test-line > :not(.oc-test-heading, .oc-test-fact) {
+  flex-shrink: 0;
+}
