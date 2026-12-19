@@ -2263,8 +2263,8 @@ The Netlify connector reads one Netlify team (`account_slug`) over the public Ne
 The **Connect Netlify** form asks for **Team slug** and **Personal access token**. Netlify has no read-only token: the token can do whatever its owner can. Open Compliance only reads.
 
 1. **Team slug:** open your team in Netlify. The slug is the part after `/teams/` in the address, also shown under **Team settings** > **General**.
-2. Sign in as a dedicated account with the **Owner** role on the team (a **Developer** works too, with fewer checks).
-3. Open **User settings** > **Applications** > **Personal access tokens** > **New access token**. If the team uses SAML SSO, tick **Allow access to my SAML-based Netlify team**. Set an expiry and copy the token (`nfp_…`).
+2. Sign in as a dedicated account with the **Owner** role on the team (a **Developer** works too, with fewer checks). Team audit logs require Pro or Enterprise. If the team requires SSO, sign in through SSO first.
+3. Open **User settings** > **Applications** > **Personal access tokens** > **New access token** and enter a name. If the team uses SAML SSO, tick **Allow access to my SAML-based Netlify team**. Set **Expiration**, select **Generate token** and copy the token (`nfp_…`) before leaving the page.
 4. In Open Compliance, open **Connectors** > **Netlify**, choose **Connect Netlify**, fill both values and choose **Save and connect**.
 
 Connected looks like this: the **Netlify** row on **Connectors** reads **Connected** and the checks show results.
@@ -2273,7 +2273,7 @@ Connected looks like this: the **Netlify** row on **Connectors** reads **Connect
 
 1. Sign in to Netlify as a dedicated compliance or service account holding the **Team Owner** role on the target team (or a **Developer** assigned to all sites if you accept graceful degradation on Owner-only checks; see the role table below).
 2. If the team enforces **SAML SSO** (`Only SSO allowed`), sign in through SAML SSO first and check **Allow access to my SAML-based Netlify team** when creating the token. Netlify restricts each SSO-granted token to **one SSO-enforced team**—configure one token per `account_slug`. Note that resetting the user's Netlify password or toggling/deleting Organization SSO invalidates previously created tokens.
-3. Open **User settings > Applications > Personal access tokens > New access token**, give it a clear description (for example `open-compliance-evidence-reader`), set an explicit **Expiration** date, and copy the `nfp_...` token once.
+3. Open **User settings > Applications > Personal access tokens > New access token**, give it a clear description (for example `open-compliance-evidence-reader`), set an explicit **Expiration** date, select **Generate token**, and copy the `nfp_...` token once.
 4. Save only the raw token value to a server-only file readable by the Open Compliance process (for example `/secure/open-compliance/netlify-token`, mode `0400`). Find the team's `account_slug` under **Team settings > General > Team details > Team information** (or in the dashboard URL).
 
 [Netlify API guide](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/) · [Netlify roles and permissions](https://docs.netlify.com/manage/accounts-and-billing/team-management/roles-and-permissions/) · [Team SAML SSO](https://docs.netlify.com/manage/security/secure-netlify-access/configure-team-saml-sso/)
@@ -2430,9 +2430,9 @@ treat the workspace API key as carrying webhook-secret read authority.
 
 The **Connect Render** form asks for **API key**, and optionally **Organization ID** with an **Audit log API key** (Scale and Enterprise plans).
 
-1. In the Render Dashboard, open **Account Settings** > **API Keys** > **Create API Key**.
+1. In the Render Dashboard, open **Account Settings** > **API Keys** > **Create API key** and name the key.
 2. Choose fine-grained permissions for your workspace. Choose **Clear all** first. Never choose the **Read only** preset: it can read secrets. Then grant only the rows in [1. Create a fine-grained workspace-scoped API key](#1-create-a-fine-grained-workspace-scoped-api-key).
-3. Copy the key.
+3. Select **Generate API key** and copy the key. Render shows the full value only once.
 4. Optional, on Scale or Enterprise: create an organization audit log key as in [2. Optional: Organization Audit log API key (Scale / Enterprise)](#2-optional-organization-audit-log-api-key-scale--enterprise), and copy your organization ID.
 5. In Open Compliance, open **Connectors** > **Render**, choose **Connect Render**, fill the values and choose **Save and connect**.
 6. On the **Render** page, choose **Connect Render** once more and pick the workspace. Then run the tests.
@@ -2498,7 +2498,8 @@ Leave all secret-, credential-, and data-exposing `Read` rows unset:
 
 For `render-org-audit-logs-active`, an **Org Owner** on a Scale or Enterprise organization can
 create a dedicated read-only **Audit log API key** under
-**Organization Settings → Audit Logs → Audit Log API Keys → Create API key**, place it in an
+**Settings → Audit Logs → Audit Log API Keys → Create API key** after selecting the organization
+from the workspace menu. Copy the key while it is visible, place it in an
 operator-managed regular file on the server, and configure both `OPEN_COMPLIANCE_RENDER_ORG_ID`
 and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` below. Render does not expose an organization
 discovery endpoint, so `OPEN_COMPLIANCE_RENDER_ORG_ID` must be provided explicitly.
@@ -2817,10 +2818,10 @@ The Jamf Pro connector reads one Jamf Pro 11.30.0+ server's managed Mac inventor
 The **Connect Jamf Pro** form asks for **Server address**, **API client ID** and **API client secret**. Jamf Pro 11.30 or later is needed.
 
 1. **Server address:** the address you open Jamf Pro at, such as `https://example.jamfcloud.com`.
-2. In Jamf Pro, go to **Settings** > **System** > **API roles and clients**.
+2. In Jamf Pro, go to **Settings** > **System** > **API Roles and Clients**.
 3. On **API Roles**, choose **New**, name it `Open Compliance read-only`, add only the privilege **Read Computers**, and save.
-4. On **API Clients**, choose **New**, name it `Open Compliance`, pick that role, turn on **Enable API client**, and save.
-5. Choose **Generate client secret**. Copy the **Client ID** and **Client Secret** (shown once).
+4. On **API Clients**, choose **New**, name it `Open Compliance`, select that role, set **Access Token Lifetime** in seconds and choose **Save**. Choose **Edit** > **Enable API Client** > **Save**.
+5. Choose **Generate Client Secret** > **Create Secret**. Copy the **Client ID** and the **Client Secret** (shown only once).
 6. In Open Compliance, open **Connectors** > **Jamf Pro**, choose **Connect Jamf Pro**, fill the values and choose **Save and connect**.
 
 Connected looks like this: the **Jamf Pro** row on **Connectors** reads **Connected** and the two checks show results.
