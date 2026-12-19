@@ -248,6 +248,7 @@ async fn a_token_file_install_runs_every_test_and_disconnect_revokes_the_token()
         .await
         .map_err(|error| error.status())
         .unwrap();
+    assert!(!schedule::run_once(&pool, &config).await.unwrap());
     let run = ran.0.latest_run.as_ref().unwrap();
     let outcomes: Vec<(&str, &str)> = run
         .checks

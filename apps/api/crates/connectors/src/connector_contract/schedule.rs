@@ -140,3 +140,34 @@ pub async fn read_after_save(
         .await
         .map(|_| ())
 }
+
+/// A manual collection also satisfies a read that is already due (including the
+/// first read after setup). Advance it in the lease claim, so a competing poll
+/// cannot claim it after release. Leave future and disabled schedules alone.
+pub async fn claim_manual(
+    connection: &mut sqlx::PgConnection,
+    provider: Provider,
+    workspace: &str,
+) -> Result<Option<i64>, sqlx::Error> {
+    let Some(Table::Due(table)) = table(provider) else {
+        return Err(sqlx::Error::Protocol(
+            "expected a fenced connector schedule".into(),
+        ));
+    };
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO {table} AS s (workspace_id, lease_until, claim_fence)
+         VALUES ($1, statement_timestamp() + make_interval(secs => $2), 1)
+         ON CONFLICT (workspace_id) DO UPDATE SET
+             claim_fence = s.claim_fence + 1,
+             lease_until = EXCLUDED.lease_until,
+             next_due_at = CASE WHEN s.enabled AND s.next_due_at <= statement_timestamp()
+                 THEN statement_timestamp() + make_interval(hours => s.interval_hours)
+                 ELSE s.next_due_at END
+         WHERE s.lease_until IS NULL OR s.lease_until <= statement_timestamp()
+         RETURNING claim_fence"
+    )))
+    .bind(workspace)
+    .bind(f64::from(LEASE_SECONDS))
+    .fetch_optional(connection)
+    .await
+}

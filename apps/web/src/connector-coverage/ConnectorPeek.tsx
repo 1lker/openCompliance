@@ -19,7 +19,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { countedTest } from "./counting";
-import { CONNECTOR_STATES, notCountedReason, RequirementCodes, setupGuide, UnreadScopes } from "./display";
+import { CONNECTOR_STATES, connectionStatus, notCountedReason, RequirementCodes, setupGuide, UnreadScopes } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 
@@ -176,7 +176,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
   const { t } = useTranslation("evidence-connectors");
   const { t: shell } = useTranslation("shell-home");
   const { label, resources, setup } = providerDisplay[connector.provider];
-  const { health, detail } = CONNECTOR_STATES[connector.state];
+  const { health, detail } = connectionStatus(connector);
   // Program management reads coverage too; only workspace administration opens a connector's
   // screen and Workspace settings, so only it is offered them.
   const administers = !lacksViewCapability(access, "connectors");

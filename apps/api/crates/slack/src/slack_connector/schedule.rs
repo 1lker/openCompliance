@@ -63,13 +63,9 @@ pub(crate) async fn run_tests(
     pool: &PgPool,
     config: &Config,
     trigger: Trigger<'_>,
+    stored: store::Stored,
 ) -> Result<Vec<TestResult>, RunError> {
     let workspace = config.workspace();
-    let stored = {
-        let mut connection = pool.acquire().await?;
-        store::connection(&mut connection, workspace, false).await?
-    }
-    .ok_or(RunError::NotConnected)?;
     let started_at = Utc::now();
     let token = config
         .seal
@@ -249,11 +245,14 @@ pub async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> 
         return Ok(false);
     }
     let claimed = store::claim_due(&mut tx, config.workspace()).await?;
-    tx.commit().await?;
     let Some(lease) = claimed else {
         return Ok(false);
     };
-    let result = run_tests(pool, config, Trigger::Scheduled).await;
+    let stored = store::connection(&mut tx, config.workspace(), false)
+        .await?
+        .ok_or(RunError::NotConnected)?;
+    tx.commit().await?;
+    let result = run_tests(pool, config, Trigger::Scheduled, stored).await;
     let mut connection = pool.acquire().await?;
     store::release(&mut connection, config.workspace(), lease).await?;
     result.map(|_| true)

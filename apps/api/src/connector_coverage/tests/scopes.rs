@@ -1043,6 +1043,7 @@ async fn jira_and_linear_preserve_partial_reasons_unread_scopes_and_last_complet
     let (status, view) = get(&deployment, ENDPOINT, &operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
 
+    assert_eq!(connector(&view, "jira")["health"], "configured");
     assert_eq!(connector(&view, "jira")["state"], "healthy");
     let jira_test = test_of(&view, "jira", jira_rule.id);
     assert_eq!(jira_test["covers"], false);
