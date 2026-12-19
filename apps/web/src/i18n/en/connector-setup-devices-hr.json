@@ -7,10 +7,10 @@
     "connect": "Choose Connect BambooHR and enter your company subdomain (the part before .bamboohr.com). Paste either the API key or an existing OAuth access token with the employee scope. Leave the other field blank and choose Save and connect."
   },
   "deel": {
-    "prereq": "Your organization's Customer Due Diligence check must be complete, and you need the developer_center.manage permission.",
-    "token": "In Deel, open Developer Center > Access tokens > Generate new token and choose an Organization token.",
-    "preset": "Choose the Read-only preset. Turn on Hide compensation data and leave Hide personally identifiable information off: the roster needs work emails.",
-    "connect": "Copy the token, choose Connect Deel, paste it and choose Save and connect. The token expires after 90 days unless you chose otherwise."
+    "prereq": "Deel requires a completed Customer Due Diligence check for your organization. Sign in as an Org Admin or IT Developer Admin with developer_center.manage.",
+    "token": "Open All Settings (gear icon) > Services > Developer > Tokens. Choose Create token (Generate new token in the earlier interface). Enter a Token name and select Organization token.",
+    "preset": "Under Access, choose Read-only. In Limits and privacy, turn on Hide compensation data and leave Hide personally identifiable information off so work emails stay visible. Check Expires (90 days by default in the new interface).",
+    "connect": "Review the settings and choose Create token. Copy the token before choosing Done. Deel shows it only once. Choose Connect Deel, paste the token and choose Save and connect."
   },
   "personio": {
     "admin": "You need Personio Core Pro and edit rights for Marketplace Integration and API.",

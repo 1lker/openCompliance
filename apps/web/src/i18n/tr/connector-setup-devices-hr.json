@@ -7,10 +7,10 @@
     "connect": "BambooHR bağlantısını kur düğmesine basın ve şirketinizin alt alan adını (.bamboohr.com öncesindeki kısmı) girin. API anahtarını veya employee kapsamına sahip mevcut OAuth erişim belirtecini yapıştırın. Diğer alanı boş bırakıp Kaydet ve bağlan düğmesine basın."
   },
   "deel": {
-    "prereq": "Kuruluşunuzun Customer Due Diligence kontrolü tamamlanmış olmalı ve developer_center.manage izniniz olmalı.",
-    "token": "Deel'de Developer Center > Access tokens > Generate new token'ı açın ve Organization token seçin.",
-    "preset": "Read-only hazır ayarını seçin. Hide compensation data'yı açın, Hide personally identifiable information'ı kapalı bırakın: liste iş e-postalarına ihtiyaç duyar.",
-    "connect": "Token'ı kopyalayın, Deel bağlantısını kur'u seçin, yapıştırın ve Kaydet ve bağlan'ı seçin. Başka bir süre seçmediyseniz token 90 gün sonra sona erer."
+    "prereq": "Kuruluşunuzun Customer Due Diligence kontrolü tamamlanmış olmalıdır. developer_center.manage iznine sahip bir Org Admin veya IT Developer Admin olarak oturum açın.",
+    "token": "Dişli simgesinden All Settings > Services > Developer > Tokens yolunu izleyin. Create token düğmesine (eski arayüzde Generate new token) basın. Token name alanına bir ad girin ve Organization token seçeneğini seçin.",
+    "preset": "Access bölümünde Read-only seçeneğini seçin. Limits and privacy bölümünde Hide compensation data seçeneğini açın. İş e-postalarının görünmesi için Hide personally identifiable information seçeneğini kapalı tutun. Expires alanındaki süreyi kontrol edin. Yeni arayüzde varsayılan süre 90 gündür.",
+    "connect": "Ayarları gözden geçirip Create token düğmesine basın. Deel belirteci yalnızca bir kez gösterir. Done düğmesine basmadan önce belirteci kopyalayın. Deel bağlantısını kur düğmesine basın, belirteci yapıştırın ve Kaydet ve bağlan seçeneğini seçin."
   },
   "personio": {
     "admin": "Personio Core Pro planı ve Marketplace Integration and API için düzenleme yetkisi gerekir.",
