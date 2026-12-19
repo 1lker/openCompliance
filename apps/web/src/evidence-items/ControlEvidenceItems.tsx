@@ -95,16 +95,25 @@ type Task =
   | { kind: "add" | "library" }
   | { kind: "edit" | "not_applicable" | "applicable" | "link" | "link_check" | "retire" | "history"; item: EvidenceItem };
 
-/** The check behind an item's state: the newest linked check, else today's connector test result it reads. */
+type DatedResult = { checkedAt: string; result: NonNullable<EvidenceItem["testResult"]>["result"] };
+
+/** The newer of two checks by run time; either may be absent. */
+function newerCheck(left: DatedResult | null | undefined, right: DatedResult | null | undefined): DatedResult | null {
+  if (!left) return right ?? null;
+  if (!right) return left;
+  return right.checkedAt > left.checkedAt ? right : left;
+}
+
+/** The check behind an item's state: the newer of its newest linked check and today's connector test result. */
 function shownCheck(item: EvidenceItem) {
-  return item.latestCheck ?? item.testResult ?? null;
+  return newerCheck(item.latestCheck, item.testResult);
 }
 
 function newestEvidenceOn(item: EvidenceItem): string | null {
   const docDate = item.latestDocument?.evidenceOn ?? null;
   // An insufficient connector test result is never evidence for the item, so it gives no date.
   const test = item.testResult?.result === "insufficient_evidence" ? null : item.testResult;
-  const check = item.latestCheck ?? test ?? null;
+  const check = newerCheck(item.latestCheck, test);
   const checkDate = check ? check.checkedAt.slice(0, 10) : null;
   if (docDate && checkDate) return docDate >= checkDate ? docDate : checkDate;
   return docDate ?? checkDate;

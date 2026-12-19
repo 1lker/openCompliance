@@ -195,6 +195,13 @@ pub(crate) fn health_join(
                     SELECT 1 FROM control_evidence_links pinned
                     WHERE (pinned.workspace_id, pinned.control_id, pinned.control_revision, pinned.check_id)
                         = ({workspace}, {control}, {revision}, own.check_id)
+                      AND pinned.result <> 'not_applicable'
+                      AND NOT EXISTS (
+                          SELECT 1 FROM review_evidence_receipts r_t
+                          WHERE (r_t.workspace_id, r_t.check_id, r_t.evidence_revision_digest)
+                              = (pinned.workspace_id, pinned.check_id, pinned.evidence_revision_digest)
+                            AND r_t.tombstoned_at IS NOT NULL
+                      )
                 )
             ) own_tests
             CROSS JOIN LATERAL (

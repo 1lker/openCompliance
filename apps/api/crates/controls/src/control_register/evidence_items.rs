@@ -508,7 +508,8 @@ fn item_test_results_sql(item_alias: &str, definition_expr: &str) -> String {
 /// control's current revision `control_revision_expr`, excluding `not_applicable` and tombstoned
 /// checks. Read for today (`before` is `None`), an automated item is also covered by the
 /// connector tests it reads ([`item_test_results_sql`]) whose result is complete: a pass or a
-/// failure, never an insufficient result. A past day reads the linked records alone.
+/// failure, never an insufficient result. A past day (a non-NULL `before`) reads the linked
+/// records alone.
 ///
 /// Every reader of evidence-item coverage (control page, framework readiness, ISO 27001 SoA live
 /// readiness, ISO 27001 ISMS traceability, and My work setup) calls this helper so coverage rules
@@ -532,19 +533,17 @@ pub fn latest_covering_evidence_on_sql(
         "l",
         before,
     );
-    let own_tests = if before.is_none() {
-        format!(
-            ",
-            CASE WHEN {definition_expr}->>'type' = 'automated' THEN (
+    // Today's read: `before` is absent, or a cut-off that is NULL when no past day is asked for.
+    let today = before.map_or_else(|| "TRUE".to_owned(), |cutoff| format!("{cutoff} IS NULL"));
+    let own_tests = format!(
+        ",
+            CASE WHEN {today} AND {definition_expr}->>'type' = 'automated' THEN (
                 SELECT max((own.checked_at AT TIME ZONE 'UTC')::date)
                 FROM ({}) own
                 WHERE own.result IN ('passed', 'failed')
             ) END",
-            item_test_results_sql(item_alias, definition_expr)
-        )
-    } else {
-        String::new()
-    };
+        item_test_results_sql(item_alias, definition_expr)
+    );
     format!(
         "GREATEST(
             (SELECT max(pin.evidence_on)
