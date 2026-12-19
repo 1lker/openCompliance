@@ -119,19 +119,20 @@ function toneOf(props: StatusMarkProps): BadgeTone {
  */
 function badgeIconOf(props: StatusMarkProps): ReactNode {
   if (props.form === "badge") {
+    const size = props.appearance === "plain" ? "sm" : "xsm";
     switch (props.tone) {
       case "success":
-        return <Icon icon="check" size="xsm" color="success" />;
+        return <Icon icon="check" size={size} color="success" />;
       case "info":
         return <StatusDot variant="accent" label="In progress" aria-hidden />;
       case "warning":
-        return <Icon icon="warning" size="xsm" />;
+        return <Icon icon="warning" size={size} />;
       case "error":
-        return <Icon icon="error" size="xsm" />;
+        return <Icon icon="error" size={size} />;
       case "neutral":
-        return <Icon icon="oc:notRun" size="xsm" color="secondary" />;
+        return <Icon icon="oc:notRun" size={size} color="secondary" />;
       case "gap":
-        return <Icon icon="oc:evidenceGap" size="xsm" />;
+        return <Icon icon="oc:evidenceGap" size={size} />;
     }
   }
   switch (props.form) {
@@ -164,7 +165,7 @@ function markOf(props: StatusMarkProps) {
     case "failure":
       return <Icon icon={GLYPHS[props.form].icon} size="sm" color={GLYPHS[props.form].color} />;
     case "badge":
-      return null;
+      return props.appearance === "plain" ? badgeIconOf(props) : null;
   }
 }
 
@@ -191,8 +192,8 @@ function splitDateFragmentLabel(label: ReactNode): { badgeLabel: string; dateNod
 }
 
 function canRenderAsBadge(props: StatusMarkProps): boolean {
-  if (props.form === "badge") return !isPlainNonStateLabel(props.label);
   if (props.appearance === "plain") return false;
+  if (props.form === "badge") return !isPlainNonStateLabel(props.label);
   if (isPlainNonStateLabel(props.label)) return false;
   if (typeof props.label === "string") return props.label.length <= MAX_BADGE_LABEL_LENGTH;
   if (typeof props.label === "number") return true;
