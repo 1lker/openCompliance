@@ -14897,11 +14897,20 @@
             "schema": {
               "$ref": "#/components/schemas/RecordKind"
             }
+          },
+          {
+            "name": "includeResolved",
+            "in": "query",
+            "description": "Include records with only resolved threads",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "The records of the kind with threads that are not resolved, among those the member may read, with how many each has",
+            "description": "Comment totals and open thread counts for readable records",
             "content": {
               "application/json": {
                 "schema": {
@@ -164746,9 +164755,10 @@
       },
       "OpenThreadCount": {
         "type": "object",
-        "description": "How many threads on one record are not resolved.",
+        "description": "Visible comments including replies, and threads still open, on one record.",
         "required": [
           "recordId",
+          "total",
           "openThreads"
         ],
         "properties": {
@@ -164758,12 +164768,16 @@
           },
           "recordId": {
             "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
       "OpenThreadCounts": {
         "type": "object",
-        "description": "The records of one kind that have threads that are not resolved, among those the signed-in\nmember may read.",
+        "description": "Comment counts for records the signed-in member may read.",
         "required": [
           "access",
           "recordKind",
@@ -164781,7 +164795,7 @@
             "items": {
               "$ref": "#/components/schemas/OpenThreadCount"
             },
-            "description": "Every record of the kind with at least one open thread that the member may read, by ID; a\nrecord that is not listed has none."
+            "description": "Records with open threads, plus resolved-only discussions when includeResolved is true."
           }
         }
       },
