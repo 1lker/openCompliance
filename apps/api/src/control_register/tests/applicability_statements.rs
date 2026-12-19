@@ -335,6 +335,12 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
     let mut combined = json!({"workspaceId":workspace,"memberId":"operator","requestId":"combined",
         "title":"Current scope","entries":[{"controlId":control_id,"controlRevision":4}],
         "applicabilityChanges":[change]});
+    let mut stale = combined.clone();
+    stale["applicabilityChanges"][0]["expectedRevision"] = json!(3);
+    assert_eq!(
+        call(&app, STATEMENTS, Some(&operator), Some(stale)).await,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
     let (status, saved) = call(&app, STATEMENTS, Some(&operator), Some(combined.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{saved}");
     let (status, replay) = call(&app, STATEMENTS, Some(&operator), Some(combined.clone())).await;

@@ -26,6 +26,8 @@ use crate::{
 
 pub mod export;
 
+/// Separate statement-authored revisions from client request IDs, which cannot contain a colon.
+const STATEMENT_REVISION_REQUEST_PREFIX: &str = "statement:";
 pub const RATIONALE_MAX: usize = 1000;
 pub const MAX_STATEMENT_RECEIPT_LINKS: i64 = 1000;
 pub(crate) const MAX_CITATIONS_PER_ENTRY: i64 = 30;
@@ -362,7 +364,7 @@ pub async fn create(
             .binary_search_by_key(&id, |entry| entry.control_id)
             .map_err(|_| invalid())?;
         if entries[index].control_revision != change.expected_revision {
-            return Err(invalid());
+            return Err(conflict(ErrorCode::RevisionChanged));
         }
         change.applicability_rationale = change
             .applicability_rationale
@@ -436,7 +438,7 @@ pub async fn create(
                     head,
                     change.expected_revision,
                     &definition,
-                    &format!("statement:{id}"),
+                    &format!("{STATEMENT_REVISION_REQUEST_PREFIX}{id}"),
                 )
                 .await?;
                 entry.control_revision += 1;
@@ -572,7 +574,7 @@ pub async fn create(
         )
         .bind(&member.workspace_id)
         .bind(positive_id(&statement.id)?)
-        .bind(format!("statement:{}", statement.id))
+        .bind(format!("{STATEMENT_REVISION_REQUEST_PREFIX}{}", statement.id))
         .fetch_all(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
