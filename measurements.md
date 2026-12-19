@@ -4,9 +4,17 @@ The 272 cases below cover all 143 router patterns at 1440, 1920 and 360 CSS px. 
 
 Each cell gives **content width (left margin, right margin)** in CSS pixels, first on main and then on the branch. Margins start at the edges of the available panel. In the workspace this excludes the navigation rail. For a split it spans the inner edges of the two panes. In Settings it uses the active pane. A right margin behind an open peek includes reserved space for the peek. The form panel on sign-in and the questions panel in setup exclude their companion illustration. Fractional edges are rounded to the closest pixel.
 
-Frame limits include 24 px on each side. The old public portal added gutters outside its 960 px limit. The previous setup flow capped the questions at 36rem. The new Settings dialog uses the wide frame for the navigation and standard pane together. The overlay sizes and the editor’s paper size are separate from page widths. Titles include their marks. A toolbar with tabs starts at the tabs. Standalone empty-state messages remain centred inside their frames.
+The workspace uses 24 px on each side. At 360 px the public portal and first-run setup keep their 16 px insets. The old public portal added gutters outside its 960 px limit. The previous setup flow capped the questions at 36rem. The Settings dialog keeps its 1120 px limit around the navigation and the standard pane. The overlay sizes and the editor’s paper size are separate from page widths. Titles include their marks. A toolbar with tabs starts at the tabs. Standalone empty-state messages remain centred inside their frames.
 
-Captured in Chromium with the approval example. The initial baseline was `c14d263`. The connector group was recaptured on `56f961f` after a change to disconnected connector headers. No other screens changed between the two baselines. The branch build is `02a757d`. Identifiers that vary between previews are shown as `{id}`. A participant and reviewer used their own example sign-ins. Synthetic additions supplied records absent from the seed. Browser-only responses supplied the signup form, an example grant, the populated import report, unsubscribe confirmation and setup completion. The real public portal and invalid-link state are listed separately.
+Captured in Chromium with the approval example. Both the `56f961f` main build and the `59aad52` branch build used the same example records and browser clock. Identifiers that vary between previews are shown as `{id}`. A participant and reviewer used their own example sign-ins. Synthetic additions supplied records absent from the seed. Browser-only responses supplied the signup form, an example grant, the populated import report, unsubscribe confirmation and setup completion. The real public portal and invalid-link state are listed separately.
+
+## Visibility review
+
+Each requested address was compared at all three widths using paired screenshots and rendered DOM text. The review covered titles, names, dates, state markers, table headers and cells, actions, open groups, sections, counts and identifiers. It included the original viewport and checked for clipping in the rendered content further down the page.
+
+On desktop, the audit scope entry, control mapping guidance, test framework mapping and privacy request safeguards stay at their original heights on screen. On phones the setup tool choices and public footer keep their original positions. The Settings navigation keeps its original click area. My work has room for more resource metadata on desktop.
+
+Free storage, the preview port in the SCIM address and the live activity count could differ between captures. We checked the value and label positions separately in those cases. No content visible on main was lost.
 
 ## Workspace, registers and records (120)
 
@@ -224,30 +232,30 @@ Captured in Chromium with the approval example. The initial baseline was `c14d26
 
 | Requested address and destination | Kind | Frame before → after | 1440 before → after | 1920 before → after | 360 before → after |
 |---|---|---|---|---|---|
-| `/settings` → `/settings/workspace` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/workspace` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/workspace?section=server-health` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/workspace?section=audits` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/members` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/scim` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/program-scope` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/responsibilities` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/notifications` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/evidence-retention` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/evidence-retention?tab=preview` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/evidence-retention?tab=holds` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/evidence-retention?tab=tombstones` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/api-tokens` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/ai-assistants` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings?section=account` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings` → `/settings/workspace` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/workspace` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/workspace?section=server-health` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/workspace?section=audits` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/members` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/scim` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/program-scope` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/responsibilities` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/notifications` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/evidence-retention` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/evidence-retention?tab=preview` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/evidence-retention?tab=holds` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/evidence-retention?tab=tombstones` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/api-tokens` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/ai-assistants` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings?section=account` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
 | `/settings/company` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
 | `/settings/import` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
 | `/settings/import?new=1` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
 | `/settings/import?import=1` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
 | `/settings/activity` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
 | `/settings/activity?peek=256` | settings + panel | 960 → 960 | 726 (24, 424) → 726 (24, 424) | 912 (171, 571) → 912 (51, 691) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/members?peek=member%3Aexample-operator` | settings + panel | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/program-scope?entry=5` | settings + panel | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/members?peek=member%3Aexample-operator` | settings + panel | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/program-scope?entry=5` | settings + panel | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
 | `/trust-center` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/trust-center?section=documents` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/trust-center?section=documents&document={id}` | register + panel | 1200 → 1200 | 646 (24, 504) → 646 (24, 504) | 1126 (24, 504) → 1126 (24, 504) | 312 (24, 24) → 312 (24, 24) |
@@ -259,20 +267,20 @@ Captured in Chromium with the approval example. The initial baseline was `c14d26
 | `/controls` · visitor | entry | 640 → 640 | 592 (121, 122) → 592 (121, 122) | 592 (261, 261) → 592 (261, 261) | 312 (24, 24) → 312 (24, 24) |
 | `/signup` · visitor | entry | 640 → 640 | 592 (121, 122) → 592 (121, 122) | 592 (261, 261) → 592 (261, 261) | 312 (24, 24) → 312 (24, 24) |
 | `/unsubscribe` · visitor | entry | 640 → 640 | 592 (121, 122) → 592 (121, 122) | 592 (261, 261) → 592 (261, 261) | 312 (24, 24) → 312 (24, 24) |
-| `/trust/approval-example` · visitor | portal | 960 + gutters → 960 | 960 (240, 240) → 912 (264, 264) | 960 (480, 480) → 912 (504, 504) | 328 (16, 16) → 312 (24, 24) |
-| `/trust/approval-example/access/{example}` · visitor | portal | 960 + gutters → 960 | 960 (240, 240) → 912 (264, 264) | 960 (480, 480) → 912 (504, 504) | 328 (16, 16) → 312 (24, 24) |
-| `/trust/approval-example/access/invalid` · visitor | portal | 960 + gutters → 960 | 960 (240, 240) → 912 (264, 264) | 960 (480, 480) → 912 (504, 504) | 328 (16, 16) → 312 (24, 24) |
+| `/trust/approval-example` · visitor | portal | 960 + gutters → 960 | 960 (240, 240) → 912 (264, 264) | 960 (480, 480) → 912 (504, 504) | 328 (16, 16) → 328 (16, 16) |
+| `/trust/approval-example/access/{example}` · visitor | portal | 960 + gutters → 960 | 960 (240, 240) → 912 (264, 264) | 960 (480, 480) → 912 (504, 504) | 328 (16, 16) → 328 (16, 16) |
+| `/trust/approval-example/access/invalid` · visitor | portal | 960 + gutters → 960 | 960 (240, 240) → 912 (264, 264) | 960 (480, 480) → 912 (504, 504) | 328 (16, 16) → 328 (16, 16) |
 | `/missing-page` | form | 640 → 640 | 592 (291, 291) → 592 (291, 291) | 592 (531, 531) → 592 (531, 531) | 312 (24, 24) → 312 (24, 24) |
 | `/risks` → `/risk-register` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/policy` → `/policies` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/vendor` → `/vendors` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
-| `/setup-check` → `/settings/workspace?section=server-health` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/account` → `/settings?section=account` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/members` → `/settings/members` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/tokens` → `/settings/api-tokens` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/notifications` → `/settings/notifications` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/program-scope` → `/settings/program-scope` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/evidence-retention` → `/settings/evidence-retention` | settings | 960 in 1120 dialog → 960 | 812 (24, 24) → 892 (24, 24) | 812 (24, 24) → 892 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/setup-check` → `/settings/workspace?section=server-health` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/account` → `/settings?section=account` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/members` → `/settings/members` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/tokens` → `/settings/api-tokens` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/notifications` → `/settings/notifications` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/program-scope` → `/settings/program-scope` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
+| `/evidence-retention` → `/settings/evidence-retention` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
 | `/activity` → `/settings/activity` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
 | `/migrations` → `/settings/import` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
 | `/connector-coverage` → `/connectors/coverage` | overview | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
@@ -293,9 +301,9 @@ Captured in Chromium with the approval example. The initial baseline was `c14d26
 
 | Requested address and destination | Kind | Frame before → after | 1440 before → after | 1920 before → after | 360 before → after |
 |---|---|---|---|---|---|
-| `/?setup=1` · website | setup | 36rem → 640 | 545 (72, 72) → 592 (48, 49) | 576 (80, 262) → 592 (163, 163) | 328 (16, 16) → 312 (24, 24) |
-| `/?setup=1` · company | setup | 36rem → 640 | 545 (72, 72) → 592 (48, 49) | 576 (80, 262) → 592 (163, 163) | 328 (16, 16) → 312 (24, 24) |
-| `/?setup=1` · frameworks | setup | 36rem → 640 | 545 (72, 72) → 592 (48, 49) | 576 (80, 262) → 592 (163, 163) | 328 (16, 16) → 312 (24, 24) |
-| `/?setup=1` · tools | setup | 36rem → 640 | 545 (72, 72) → 592 (48, 49) | 576 (80, 262) → 592 (163, 163) | 328 (16, 16) → 312 (24, 24) |
-| `/?setup=1` · team | setup | 36rem → 640 | 545 (72, 72) → 592 (48, 49) | 576 (80, 262) → 592 (163, 163) | 328 (16, 16) → 312 (24, 24) |
-| `/?setup=1` · complete | setup | 36rem → 640 | 545 (72, 72) → 592 (48, 49) | 576 (80, 262) → 592 (163, 163) | 328 (16, 16) → 312 (24, 24) |
+| `/?setup=1` · website | setup | 36rem → 640 | 545 (72, 72) → 592 (48, 49) | 576 (80, 262) → 592 (163, 163) | 328 (16, 16) → 328 (16, 16) |
+| `/?setup=1` · company | setup | 36rem → 640 | 545 (72, 72) → 592 (48, 49) | 576 (80, 262) → 592 (163, 163) | 328 (16, 16) → 328 (16, 16) |
+| `/?setup=1` · frameworks | setup | 36rem → 640 | 545 (72, 72) → 592 (48, 49) | 576 (80, 262) → 592 (163, 163) | 328 (16, 16) → 328 (16, 16) |
+| `/?setup=1` · tools | setup | 36rem → 640 | 545 (72, 72) → 592 (48, 49) | 576 (80, 262) → 592 (163, 163) | 328 (16, 16) → 328 (16, 16) |
+| `/?setup=1` · team | setup | 36rem → 640 | 545 (72, 72) → 592 (48, 49) | 576 (80, 262) → 592 (163, 163) | 328 (16, 16) → 328 (16, 16) |
+| `/?setup=1` · complete | setup | 36rem → 640 | 545 (72, 72) → 592 (48, 49) | 576 (80, 262) → 592 (163, 163) | 328 (16, 16) → 328 (16, 16) |
