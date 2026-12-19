@@ -115,7 +115,7 @@ impl Config {
             })?;
         let origin = Url::parse("https://api.clerk.com/v1/").map_err(io::Error::other)?;
         let target = read(INSTANCE_ID)
-            .filter(|id| client::valid_id(id, "ins_"))
+            .filter(|id| client::valid_clerk_id(id, "ins_"))
             .ok_or_else(|| invalid_setting(INSTANCE_ID, "must be a Clerk instance ID"))?;
         let token_file = read(SECRET_KEY_FILE)
             .map(|file| file.trim().to_owned())

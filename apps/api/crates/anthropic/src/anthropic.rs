@@ -132,7 +132,7 @@ impl Config {
             })?;
         let origin = Url::parse("https://api.anthropic.com").map_err(io::Error::other)?;
         let organization = read(ORGANIZATION)
-            .filter(|id| client::valid_id(id))
+            .filter(|id| client::valid_anthropic_id(id))
             .ok_or_else(|| {
                 invalid_setting(ORGANIZATION, "must be the Claude Console organization ID")
             })?;

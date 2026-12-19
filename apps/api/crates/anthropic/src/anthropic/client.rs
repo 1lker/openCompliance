@@ -193,7 +193,7 @@ impl Anthropic {
             for item in page.data {
                 let id = item["id"]
                     .as_str()
-                    .filter(|id| valid_id(id))
+                    .filter(|id| valid_anthropic_id(id))
                     .ok_or(SourceError::InvalidResponse)?;
                 if !seen.insert(id.to_owned()) {
                     return Err(SourceError::PaginationGap);
@@ -254,12 +254,18 @@ impl Anthropic {
     }
 }
 
-pub(super) fn valid_id(id: &str) -> bool {
-    (1..=128).contains(&id.len())
-        && !id.contains("sk-ant-")
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+pub(super) fn valid_anthropic_id(id: &str) -> bool {
+    if id.len() > 128 || id.contains("sk-ant-") {
+        return false;
+    }
+    // Anthropic also accepts mixed case and IDs longer than the workspace limit.
+    if id.len() <= open_compliance_core::limits::ID_MAX
+        && !id.bytes().any(|b| b.is_ascii_uppercase())
+    {
+        return crate::valid_id(id);
+    }
+    id.bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
 }
 
 #[derive(Deserialize)]
@@ -299,7 +305,7 @@ impl Account {
                 .is_some_and(|(l, r)| !l.is_empty() && !r.is_empty() && !r.contains('@'))
             && !self.email.contains(char::is_whitespace)
             && !self.email.contains("sk-ant-")
-            && valid_id(&self.role)
+            && valid_anthropic_id(&self.role)
     }
 }
 impl crate::connector_contract::leavers::Account for Account {
@@ -342,12 +348,12 @@ impl Key {
             self.status.as_str(),
             "active" | "inactive" | "archived" | "expired"
         ) && self.created_by.as_ref().is_none_or(|c| {
-            valid_id(&c.id) && matches!(c.r#type.as_str(), "user" | "service_account")
+            valid_anthropic_id(&c.id) && matches!(c.r#type.as_str(), "user" | "service_account")
         }) && match &self.principal {
             None => true,
-            Some(Principal::UserActor { user_id }) => valid_id(user_id),
+            Some(Principal::UserActor { user_id }) => valid_anthropic_id(user_id),
             Some(Principal::ServiceAccountActor { service_account_id }) => {
-                valid_id(service_account_id)
+                valid_anthropic_id(service_account_id)
             }
         }
     }

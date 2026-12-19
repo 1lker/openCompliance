@@ -279,13 +279,13 @@ impl Evidence {
         match result {
             Ok(rows) => rows,
             Err(e) => {
-                self.gaps.push(coverage_reason(*e));
+                self.record_gap(*e);
                 &[]
             }
         }
     }
-    fn invalid(&mut self) {
-        self.gaps.push(CoverageReason::SourceUnavailable);
+    fn record_gap(&mut self, error: SourceError) {
+        self.gaps.push(coverage_reason(error));
     }
     fn leavers(
         &mut self,
@@ -297,13 +297,13 @@ impl Evidence {
         let mut accounts = Vec::new();
         let users = self.read(&data.users);
         if users.is_empty() {
-            self.invalid();
+            self.record_gap(SourceError::InvalidResponse);
         }
         for u in users.iter().filter(|u| !u.is_service_account) {
             if let Some(email) = u.email.as_deref().filter(|e| valid_email(e)) {
                 accounts.push(Account { id: &u.id, email });
             } else {
-                self.invalid();
+                self.record_gap(SourceError::InvalidResponse);
             }
         }
         for i in self.read(&data.invites) {
@@ -318,7 +318,7 @@ impl Evidence {
                         email: &i.email,
                     })
                 }
-                _ => self.invalid(),
+                _ => self.record_gap(SourceError::InvalidResponse),
             }
         }
         let Some(recorded) = roster.filter(|r| r.roster.complete && r.roster.as_of <= at) else {
@@ -391,7 +391,7 @@ impl Evidence {
                     .last_used
                     .is_some_and(|t| t != 0 && (t < key.created || t > at.timestamp()))
             {
-                self.invalid();
+                self.record_gap(SourceError::InvalidResponse);
                 continue;
             }
             let one = Keys {
@@ -430,12 +430,12 @@ impl Evidence {
                         .unwrap_or(&user.id),
                 )),
                 Some("reader") => {}
-                _ => self.invalid(),
+                _ => self.record_gap(SourceError::InvalidResponse),
             }
         }
         let count = owners.len() as u32;
         if count == 0 {
-            self.invalid();
+            self.record_gap(SourceError::InvalidResponse);
         }
         self.facts
             .push(("Organization owners".into(), format!("{count} owners.")));
