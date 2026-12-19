@@ -740,6 +740,8 @@
     "ociSigningKey": "API signing key",
     "openAnthropic": "Open Anthropic",
     "anthropicResources": "Members, invitations, workspaces and API keys",
+    "openClerk": "Open Clerk",
+    "clerkResources": "Organization administrators and MFA",
     "openSentry": "Open Sentry",
     "openNotion": "Open Notion",
     "openConfluence": "Open Confluence",
@@ -766,6 +768,7 @@
     "openai": "OpenAI",
     "openaiResources": "Users, invitations and project API keys",
     "openOpenai": "Open OpenAI",
+    "clerk": "Clerk",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1445,6 +1448,14 @@
       "OPENAI_ADMIN_KEY_FILE": {
         "label": "Admin key",
         "hint": "An API Platform organization admin key with read access only"
+      },
+      "CLERK_INSTANCE_ID": {
+        "label": "Instance ID",
+        "hint": "The ID starting with ins_ returned by GET /v1/instance."
+      },
+      "CLERK_SECRET_KEY_FILE": {
+        "label": "Secret key",
+        "hint": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests."
       },
       "SENTRY_URL": {
         "label": "Sentry address",

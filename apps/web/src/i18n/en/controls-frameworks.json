@@ -1730,6 +1730,7 @@
   "ociTenancy": "OCI tenancy",
   "anthropicOrganization": "Anthropic organization",
   "openaiOrganization": "OpenAI organization",
+  "clerkInstance": "Clerk instance",
   "sentryOrganization": "Sentry organization",
   "notionWorkspace": "Notion workspace",
   "confluenceSite": "Confluence site",

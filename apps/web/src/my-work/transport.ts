@@ -211,6 +211,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   oci: "connectors",
   anthropic: "connectors",
   openai: "connectors",
+  clerk: "connectors",
   sentry: "connectors",
   posthog: "connectors",
   notion: "connectors",

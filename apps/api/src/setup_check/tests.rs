@@ -330,6 +330,47 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
     let mut headers = HeaderMap::new();
     headers.insert(header::COOKIE, cookie.parse().unwrap());
 
+    let clerk = crate::clerk::Config::from_settings(&state.access, true, |key| match key {
+        "OPEN_COMPLIANCE_CLERK_WORKSPACE" => Some(other_workspace.clone()),
+        "OPEN_COMPLIANCE_CLERK_INSTANCE_ID" => Some("ins_Other".into()),
+        "OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE" => Some("unused".into()),
+        _ => None,
+    })
+    .unwrap()
+    .unwrap();
+    let foreign = app.clone().layer(axum::Extension(clerk));
+    for (method, suffix, expected) in [
+        (Method::GET, "", StatusCode::OK),
+        (Method::POST, "/runs", StatusCode::NOT_FOUND),
+        (Method::POST, "/schedule", StatusCode::NOT_FOUND),
+    ] {
+        let mut payload = json!({"workspaceId":workspace,"memberId":"owner"});
+        if suffix == "/schedule" {
+            payload["intervalHours"] = json!(24);
+            payload["enabled"] = json!(true);
+        }
+        let mut responses = Vec::new();
+        for router in [&app, &foreign] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method.clone())
+                        .uri(format!("/api/connectors/clerk{suffix}"))
+                        .header(header::COOKIE, &cookie)
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(payload.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected);
+            responses.push(to_bytes(response.into_body(), 65536).await.unwrap());
+        }
+        assert_eq!(responses[0], responses[1]);
+    }
+
     let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api = Url::parse(&format!("http://{}/", closed.local_addr().unwrap())).unwrap();
     drop(closed);
@@ -414,6 +455,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
@@ -687,6 +729,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
@@ -747,6 +790,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
@@ -1102,6 +1146,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
@@ -1162,6 +1207,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
@@ -1369,6 +1415,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
@@ -1432,6 +1479,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
@@ -1601,6 +1649,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
@@ -1661,6 +1710,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
@@ -1828,6 +1878,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
@@ -1888,6 +1939,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
@@ -2051,6 +2103,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
@@ -2111,6 +2164,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
@@ -2289,6 +2343,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
@@ -2349,6 +2404,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         posthog: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
@@ -2505,6 +2561,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
@@ -2694,6 +2751,7 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
             oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
@@ -2862,6 +2920,7 @@ async fn sophos_central_setup_check_probes_scope_to_workspace_and_never_leak_sec
             oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
@@ -3073,6 +3132,7 @@ async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_ne
             oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
+            clerk: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             posthog: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,

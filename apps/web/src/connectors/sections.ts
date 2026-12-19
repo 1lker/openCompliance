@@ -61,6 +61,7 @@ export const PROVIDER_VIEW = {
   oci: "oci",
   anthropic: "anthropic",
   openai: "openai",
+  clerk: "clerk",
   sentry: "sentry",
   posthog: "posthog",
   notion: "notion",

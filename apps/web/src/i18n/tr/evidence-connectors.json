@@ -740,6 +740,8 @@
     "ociSigningKey": "API imzalama anahtarı",
     "openAnthropic": "Anthropic sayfasını aç",
     "anthropicResources": "Üyeler, davetler, çalışma alanları ve API anahtarları",
+    "openClerk": "Clerk sayfasını aç",
+    "clerkResources": "Kuruluş yöneticileri ve çok faktörlü kimlik doğrulama",
     "openSentry": "Sentry sayfasını aç",
     "openNotion": "Notion sayfasını aç",
     "openConfluence": "Confluence sayfasını aç",
@@ -766,6 +768,7 @@
     "openai": "OpenAI",
     "openaiResources": "Kullanıcılar, davetler ve proje API anahtarları",
     "openOpenai": "OpenAI bağlantısını aç",
+    "clerk": "Clerk",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1445,6 +1448,14 @@
       "OPENAI_ADMIN_KEY_FILE": {
         "label": "Yönetici anahtarı",
         "hint": "Yalnızca okuma izni olan API Platform kuruluş anahtarı"
+      },
+      "CLERK_INSTANCE_ID": {
+        "label": "Örnek kimliği",
+        "hint": "GET /v1/instance yanıtında ins_ ile başlayan kimlik."
+      },
+      "CLERK_SECRET_KEY_FILE": {
+        "label": "Gizli anahtar",
+        "hint": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir."
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",

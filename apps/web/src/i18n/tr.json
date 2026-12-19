@@ -208,6 +208,7 @@
     "oci": "OCI bağlantısını görmek için giriş yapın",
     "anthropic": "Anthropic bağlantısını görmek için giriş yapın",
     "openai": "OpenAI bağlantısını görmek için giriş yapın",
+    "clerk": "Clerk bağlantısını görmek için giriş yapın",
     "sentry": "Sentry bağlantısını görmek için giriş yapın",
     "posthog": "PostHog bağlantısını görmek için giriş yapın",
     "notion": "Notion bağlantısını görmek için giriş yapın",

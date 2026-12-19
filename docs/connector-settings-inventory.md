@@ -56,6 +56,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | PostHog | `URL`, `ORGANIZATION`, `PROJECT`, `AUTH_TOKEN_FILE` | `OPEN_COMPLIANCE_POSTHOG_WORKSPACE` | No | Keep the HTTPS origin, organization UUID and numeric project ID with the personal key. |
 | Oracle Cloud Infrastructure | `TENANCY`, `USER`, `REGION`, `FINGERPRINT`, `PRIVATE_KEY_FILE` | `OPEN_COMPLIANCE_OCI_WORKSPACE` | No | Dedicated IAM user with an API signing key. |
 | OpenAI | `ORGANIZATION`, `ADMIN_KEY_FILE` | `OPEN_COMPLIANCE_OPENAI_WORKSPACE` | No | Keep the organization ID with its admin key. |
+| Clerk | `INSTANCE_ID`, `SECRET_KEY_FILE` | `OPEN_COMPLIANCE_CLERK_WORKSPACE` | No | Verify the instance ID before collecting administrator MFA. The secret key also permits writes. |
 | Sentry | `URL`, `ORGANIZATION`, `AUTH_TOKEN_FILE` | `OPEN_COMPLIANCE_SENTRY_WORKSPACE` | No | Keep the Sentry address and organization slug with the token. |
 | Slack | `TEAM_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `TOKEN_FILE`. Sealed in DB — user token | `OPEN_COMPLIANCE_SLACK_WORKSPACE` | No | Bind OAuth state and team verification to the initiating workspace. |
 | Snowflake | `ACCOUNT`, `USER`, `ROLE`, `WAREHOUSE`, `PRIVATE_KEY_FILE` | `OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE` | No | Bind key, user, role and warehouse to the selected account. |
