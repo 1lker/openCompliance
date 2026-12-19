@@ -21,8 +21,8 @@
     "connect": "{{button}} düğmesini seçin. Kiracı ve istemci kimliklerini girin. İstemci gizli değerini veya RSA özel anahtarını da içeren PEM biçimindeki sertifikayı kullanın. Kaydedip denetimi çalıştırın. Her yöneticiyi onaylayın veya kapsam dışında bırakın."
   },
   "intune": {
-    "register": "App registrations altında yalnızca bu kuruluş için New registration'ı seçin. Overview'dan Uygulama (istemci) kimliğini ve Dizin (kiracı) kimliğini kopyalayın.",
-    "permissions": "API permissions altında bu iki Microsoft Graph uygulama iznini ekleyin.",
+    "register": "Etkin Intune lisansı olan bir kiracı ve uygulama kaydetme yetkisine sahip bir hesap kullanın. Entra ID > App registrations > New registration yolunu izleyin. Uygulamaya ad verin, kiracınız için Single tenant only seçeneğini belirleyip Register'a tıklayın. Overview sayfasından Application (client) ID ve Directory (tenant) ID değerlerini kopyalayın.",
+    "permissions": "API permissions > Add a permission > Microsoft Graph > Application permissions yolunu izleyin. Aşağıdaki iki izni de seçip Add permissions'a tıklayın.",
     "connect": "{{button}} düğmesini seçin, değerleri girip kaydedin."
   },
   "defender": {
