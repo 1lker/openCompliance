@@ -1,4 +1,3 @@
-import { sortHeader } from "../ui/layout/RegisterSort";
 import { SortMenu } from "../ui/SortMenu";
 import { visibleProperties } from "../ui/listDisplay";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
@@ -135,7 +134,7 @@ function LastCompleteRunFact({ entry }: { entry: TestCatalogEntry }) {
 /** Without a result filter the list is grouped by result, worst first, in the Status filter's order: a test whose
  * source is not connected and that has no result to show goes last, under Disabled. Each test is in one group, and the
  * groups that need action start open. */
-const OPEN_SECTIONS: readonly TestStatusFilter[] = ["failed", "insufficient_evidence"];
+const OPEN_SECTIONS: readonly TestStatusFilter[] = ["failed", "insufficient_evidence", "not_run"];
 
 /** The last group: connected tests the workspace does not count, because no active framework needs them. */
 const NOT_NEEDED = "not_needed";
@@ -500,14 +499,9 @@ function CatalogList({
     // place of how it runs, so a phone's cut line keeps it.
     // Inside a result group the header already names the result, so its rows do not say it again.
     const shown = visibleProperties(filters);
-    const sortHeaders = {
-      title: sortHeader(filters.sort, changeSort, t("tests.test"), "title", "title_desc"),
-      // The logo before each title names the provider, so the provider is not a column of its own; Display options
-      // still sort by it.
-      facts: [],
-    };
     const columnsFor = (inResultGroup: boolean, rows: readonly TestCatalogEntry[]): TableColumn<TestCatalogEntry>[] => {
       const hasDisabledRows = !reviewer && rows.some((entry) => entry.state === "disabled");
+      const hasOwners = shown("owner") && rows.some((entry) => entry.owner);
       const hasReasons = rows.some((entry) => undecidedReason(entry, reviewer) !== undefined);
       return [{
       key: "title",
@@ -533,6 +527,8 @@ function CatalogList({
                   <Link
                     href={catalogHref(filters, entry.ruleId)}
                     color="inherit"
+                    maxLines={1}
+                    tooltip={entry.title}
                     aria-current={isCurrent ? "true" : undefined}
                     onClick={(event) => {
                       if (!isPlainLinkClick(event)) return;
@@ -547,15 +543,15 @@ function CatalogList({
               </Mark>
             )}
             status={inResultGroup ? undefined : <NarrowEntryState entry={entry} reviewer={reviewer} />}
-            statusSize="long"
+            statusSize={inResultGroup ? "none" : "long"}
             columns={[
               // The source's place holds why a disabled test waits, so only a table with disabled tests keeps it.
               ...(hasDisabledRows ? [{ key: "source", size: "text" as const, content: source }] : []),
-              { key: "owner", size: "person", content: owner },
-              { key: "supports", size: "reference", content: supports },
+              ...(hasOwners ? [{ key: "owner", size: "person" as const, content: owner }] : []),
+              ...(shown("supports") ? [{ key: "supports", size: "reference" as const, content: supports }] : []),
               // Why a test waits gets a place only in a table where some test waits, so no table keeps an empty column.
               ...(hasReasons ? [{ key: "cadence", size: "time" as const, content: reason ? <Text type="supporting" color="primary">{reason}</Text> : undefined }] : []),
-              { key: "run", size: "person", content: run },
+              ...(shown("run") ? [{ key: "run", size: "person" as const, content: run }] : []),
             ]}
             meta={<InlineFacts items={reason
               ? [source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports]
@@ -675,7 +671,6 @@ function CatalogList({
                 data={sectionRows({ section, rows })}
                 idKey="ruleId"
                 columns={columnsFor(section !== NOT_NEEDED && !(reviewer && section === "disabled"), sectionRows({ section, rows }))}
-                sortHeaders={section === sections.find((s) => openGroups.some((group) => group.section === s.section))?.section ? sortHeaders : undefined}
                 isOneColumnList
               />
               {section !== NOT_NEEDED && rows.length > CATALOG_PAGE_SIZE ? (
@@ -706,7 +701,6 @@ function CatalogList({
           data={pageRows}
           idKey="ruleId"
           columns={columnsFor(false, pageRows)}
-          sortHeaders={sortHeaders}
           isOneColumnList
           emptyState={emptyTable}
           pagination={showPagination ? (
@@ -748,7 +742,6 @@ function CatalogList({
     showPagination,
     t,
     updateFilters,
-    changeSort,
   ]);
 
   if (catalog.status === "unavailable") {
@@ -908,8 +901,15 @@ function CatalogList({
     />
   );
 
+  // Beside a peek, keep the count and display menu with the tabs so the filters get the full list width.
+  const splitToolbar = !narrow && peekRuleId !== null && activeTab === "built-in" && entries.length > 0;
   const builtInFilterBar = searchable ? (
-    <FilterBar committedSearch={filters.q} label={t("tests.filterTests")} count={shownCount(entries.length > 0 ? countText : undefined)} endContent={displayOptions}>
+    <FilterBar
+      committedSearch={filters.q}
+      label={t("tests.filterTests")}
+      count={shownCount(!splitToolbar && entries.length > 0 ? countText : undefined)}
+      endContent={splitToolbar ? undefined : displayOptions}
+    >
       <TextInput
         label={t("tests.searchTests")}
         isLabelHidden
@@ -978,7 +978,12 @@ function CatalogList({
       tabs={hasTabs ? [listTab("built-in"), listTab("custom")] : []}
       currentId={activeTab}
       onSelect={selectCatalogTab}
-      end={(hasTabs ? activeTab === "custom" : entries.length === 0) ? customFilterBar : builtInFilterBar}
+      end={splitToolbar ? (
+        <Actions align="end" isFlush>
+          <Text type="supporting" color="secondary" role="status" hasTabularNumbers>{countText}</Text>
+          {displayOptions}
+        </Actions>
+      ) : (hasTabs ? activeTab === "custom" : entries.length === 0) ? customFilterBar : builtInFilterBar}
     />
   );
 
@@ -1063,6 +1068,7 @@ function CatalogList({
       type="register"
       primaryAction={primaryAction}
       tabs={tabs}
+      toolbar={splitToolbar ? builtInFilterBar : undefined}
       notice={notice}
       overlays={overlays}
     >
