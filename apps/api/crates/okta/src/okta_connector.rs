@@ -88,6 +88,15 @@ fn org_origin(value: &str) -> Option<Url> {
 }
 
 impl Config {
+    /// Check the submitted credential with the configured client and target only.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let token = PrivateKey::new(value.to_owned());
+        self.okta
+            .token(&token, &self.client_id, self.key_id.as_deref())
+            .await
+            .is_ok_and(|access| !access.granted.is_empty())
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -333,10 +342,13 @@ pub async fn observe_with_settings(
         policy: None,
         policy_error: None,
     };
-    let key = tokio::fs::read_to_string(&config.key_file)
-        .await
-        .ok()
-        .map(PrivateKey::new);
+    let key = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Okta,
+        PRIVATE_KEY_FILE,
+        &config.key_file,
+        |pem| Some(PrivateKey::new(pem.to_owned())),
+    )
+    .await;
     let token = match key.as_ref() {
         None => Err(TokenFailure::Key),
         Some(key) => {

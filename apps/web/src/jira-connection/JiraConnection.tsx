@@ -12,8 +12,9 @@ import {
   resolveRunOverlappingSettings,
   resolveRunUnsetSettings,
 } from "../connectors/runCoverage";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -369,6 +370,7 @@ export default function JiraConnection({ access }: {
           : { kind: "error" }
       : { kind: "loading" };
 
+  const credentials = useCredentialChange(access, "jira", Boolean(query.data?.configured && !query.data.disconnected));
   const configured = load.kind === "ready" && load.connection.configured;
   const testsQuery = useQuery(jiraTestsQuery(access, configured));
   const catalogState: CatalogLoadState = testsQuery.data
@@ -575,7 +577,7 @@ export default function JiraConnection({ access }: {
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -642,6 +644,7 @@ export default function JiraConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="jira" access={access} onReplacementClose={credentials.close} />}
       {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
