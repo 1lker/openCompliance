@@ -150198,7 +150198,8 @@
         "type": "object",
         "required": [
           "access",
-          "acknowledgementLink"
+          "acknowledgementLink",
+          "expiresInDays"
         ],
         "properties": {
           "access": {
@@ -150206,6 +150207,10 @@
           },
           "acknowledgementLink": {
             "type": "string"
+          },
+          "expiresInDays": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

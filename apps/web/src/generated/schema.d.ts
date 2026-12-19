@@ -29845,6 +29845,8 @@ export interface components {
         IssuedLink: {
             access: components["schemas"]["Member"];
             acknowledgementLink: string;
+            /** Format: int32 */
+            expiresInDays: number;
         };
         JamfProAntimalwareAssessment: {
             computers: components["schemas"]["JamfProAntimalwareComputerResult"][];
