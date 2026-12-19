@@ -1,35 +1,20 @@
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
+import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
-import { useCredentialChange } from "../connectors/connectionMenu";
-import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { setConnected } from "../connectors/transport";
-import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { intervalText } from "../connectors/ScheduleDialog";
+import { ApiError } from "../shared/apiError";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { useActionToast } from "../ui/feedback";
-import {
-  ContentStack,
-  Facts,
-  Page,
-  PageFailure,
-  PageHeaderMenu,
-  Region,
-} from "../ui/layout";
-import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { ContentStack, Facts, Region } from "../ui/layout";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -51,10 +36,6 @@ import {
   type CrowdstrikeFalconConnection as Connection,
   type CrowdstrikeFalconRun,
 } from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { PageUnavailable } from "../routes/ViewUnavailable";
-
-const CROWDSTRIKE_FALCON_MARK = { kind: "connector", id: "crowdstrike_falcon" } as const;
 
 type Load =
   | { kind: "loading" }
@@ -62,7 +43,6 @@ type Load =
   | { kind: "error" }
   | { kind: "ready"; connection: Connection };
 
-type ScheduleChange = { intervalHours: number; enabled: boolean };
 type CatalogLoadState = "loading" | "error" | "ready";
 
 const SHIPPED_TESTS = [
@@ -247,14 +227,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
 export default function CrowdStrikeFalconConnection({ access }: {
   access: WorkspaceAccess;
 }) {
-  const removal = useConnectionRemoval(access, "crowdstrike_falcon");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
-  const toast = useActionToast();
-  const [editingSchedule, setEditingSchedule] = useState(false);
-  const [scheduleError, setScheduleError] = useState("");
-  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
-  const [disconnectError, setDisconnectError] = useState("");
 
   const queryClient = useQueryClient();
   const query = useQuery(crowdStrikeFalconConnectionQuery(access));
@@ -268,7 +241,6 @@ export default function CrowdStrikeFalconConnection({ access }: {
           : { kind: "error" }
       : { kind: "loading" };
 
-  const credentials = useCredentialChange(access, "crowdstrike_falcon", Boolean(query.data?.configured && !query.data.disconnected));
   const configured = load.kind === "ready" && load.connection.configured;
   const testsQuery = useQuery(crowdStrikeFalconTestsQuery(access, configured));
   const catalogState: CatalogLoadState = testsQuery.data
@@ -300,94 +272,33 @@ export default function CrowdStrikeFalconConnection({ access }: {
     void queryClient.invalidateQueries({ queryKey: crowdStrikeFalconConnectionKeys.tests(access), exact: true });
   }, [access, queryClient]);
 
-  const { mutate: startRun, isPending: starting } = useMutation({
-    mutationFn: () => runCrowdStrikeFalconCheck(access),
-    onSuccess: (next) => writeConnection(next),
+  const { headerActions, overlays } = useScheduledActions({
+    provider: "crowdstrike_falcon",
+    access,
+    connection: query.data,
+    run: runCrowdStrikeFalconCheck,
+    schedule: scheduleCrowdStrikeFalconCheck,
+    writeConnection,
+    refresh,
+    scheduleErrorMessage,
+    text: {
+      started: t("providers.crowdstrikeFalcon.crowdstrikeFalconRunStarted"),
+      busy: t("providers.crowdstrikeFalcon.aCrowdStrikeFalconRunIsAlreadyInProgress"),
+      disconnected: t("providers.crowdstrikeFalcon.crowdstrikeFalconIsDisconnected"),
+      paused: t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2"),
+      conflict: t("providers.crowdstrikeFalcon.theCrowdStrikeFalconRunCouldNotStartRight"),
+      missing: t("providers.crowdstrikeFalcon.crowdstrikeFalconIsNotConfiguredForThisWorkspace"),
+      failed: t("providers.crowdstrikeFalcon.theCrowdStrikeFalconRunCouldNotStart"),
+      disconnectFailed: t("providers.crowdstrikeFalcon.crowdstrikeFalconCouldNotBeDisconnectedTryAgain"),
+      connected: t("providers.crowdstrikeFalcon.crowdstrikeFalconIsConnectedAgain"),
+      reconnectFailed: t("providers.crowdstrikeFalcon.crowdstrikeFalconCouldNotBeReconnectedTryAgain"),
+      menu: t("providers.crowdstrikeFalcon.crowdstrikeFalconConnectionActions"),
+      subtitle: t("providers.crowdstrikeFalcon.scheduledRunsReadCrowdStrikeFalconAtThisInterval"),
+      confirm: t("providers.crowdstrikeFalcon.disconnectCrowdStrikeFalcon"),
+      hint: t("providers.common.noNewRunStartsIncludingScheduledRunsEvery2"),
+      runAgain: t("providers.common.runAgain"),
+    },
   });
-
-  const { mutate: saveSchedule, isPending: savingSchedule } = useMutation({
-    mutationFn: ({ intervalHours, enabled }: ScheduleChange) =>
-      scheduleCrowdStrikeFalconCheck(access, intervalHours, enabled),
-    onSuccess: (next) => writeConnection(next),
-  });
-
-  const { mutate: mutateConnection, isPending: togglingConnection } = useMutation({
-    mutationFn: (connected: boolean) => setConnected(access, "crowdstrike_falcon", connected),
-    onSuccess: () => refresh(),
-  });
-
-  const runNow = useCallback(() => {
-    toast.clearFailures();
-    startRun(undefined, {
-      onSuccess: () => toast.done(t("providers.crowdstrikeFalcon.crowdstrikeFalconRunStarted")),
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        if (error instanceof ApiError && error.status === 409) {
-          const message = error.code === "crowdstrike_falcon_run_in_progress"
-            ? t("providers.crowdstrikeFalcon.aCrowdStrikeFalconRunIsAlreadyInProgress")
-            : error.code === "connector_disconnected"
-              ? t("providers.crowdstrikeFalcon.crowdstrikeFalconIsDisconnected")
-              : error.code === "collection_paused"
-                ? t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2")
-                : t("providers.crowdstrikeFalcon.theCrowdStrikeFalconRunCouldNotStartRight");
-          toast.failed(message);
-          refresh();
-        } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed(t("providers.crowdstrikeFalcon.crowdstrikeFalconIsNotConfiguredForThisWorkspace"));
-          refresh();
-        } else {
-          toast.failed(t("providers.crowdstrikeFalcon.theCrowdStrikeFalconRunCouldNotStart"), { retry: runNow });
-        }
-      },
-    });
-  }, [startRun, refresh, toast]);
-
-  const openSchedule = useCallback(() => {
-    toast.clearFailures();
-    setScheduleError("");
-    setEditingSchedule(true);
-  }, [toast]);
-
-  const changeSchedule = useCallback((change: ScheduleChange, fromDialog: boolean) => {
-    setScheduleError("");
-    saveSchedule(change, {
-      onSuccess: () => {
-        setEditingSchedule(false);
-        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
-      },
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        const message = scheduleErrorMessage(error, change.enabled);
-        if (fromDialog) setScheduleError(message);
-        else toast.failed(message);
-        refresh();
-      },
-    });
-  }, [saveSchedule, toast, refresh]);
-
-  const confirmDisconnect = useCallback(() => {
-    setDisconnectError("");
-    mutateConnection(false, {
-      onSuccess: () => {
-        setConfirmingDisconnect(false);
-        toast.done(t("providers.crowdstrikeFalcon.crowdstrikeFalconIsDisconnected"));
-      },
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        setDisconnectError(t("providers.crowdstrikeFalcon.crowdstrikeFalconCouldNotBeDisconnectedTryAgain"));
-      },
-    });
-  }, [mutateConnection, toast]);
-
-  const reconnect = useCallback(() => {
-    mutateConnection(true, {
-      onSuccess: () => toast.done(t("providers.crowdstrikeFalcon.crowdstrikeFalconIsConnectedAgain")),
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        toast.failed(t("providers.crowdstrikeFalcon.crowdstrikeFalconCouldNotBeReconnectedTryAgain"));
-      },
-    });
-  }, [mutateConnection, toast]);
 
   const testRows = useMemo(
     () => (load.kind === "ready" && load.connection.configured
@@ -400,99 +311,44 @@ export default function CrowdStrikeFalconConnection({ access }: {
 
   if (load.kind === "unavailable") {
     return (
-      <Page type="connection" mark={CROWDSTRIKE_FALCON_MARK} actions={null}>
-        <PageUnavailable reason="role" />
-      </Page>
+      <ConnectorScreen provider="crowdstrike_falcon" denied />
     );
   }
 
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={CROWDSTRIKE_FALCON_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.crowdstrikeFalcon.couldNotLoadTheCrowdStrikeFalconConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot2")}
-          onRetry={() => void query.refetch()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="crowdstrike_falcon"
+        failure={{
+          title: t("providers.crowdstrikeFalcon.couldNotLoadTheCrowdStrikeFalconConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultsCouldNot2"),
+          onRetry: () => void query.refetch(),
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={CROWDSTRIKE_FALCON_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="crowdstrike_falcon"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.crowdstrikeFalcon.crowdstrikeFalconChecksCannotRunUntilAnAdministrator")}
-          permissions={(
+      <ConnectorScreen
+        provider="crowdstrike_falcon"
+        setup={{
+          access,
+          consequence: t("providers.crowdstrikeFalcon.crowdstrikeFalconChecksCannotRunUntilAnAdministrator"),
+          permissions: (
             <CrowdStrikeFalconAccessRegion
               scopes={connection.scopes}
               configured={false}
               description={t("providers.crowdstrikeFalcon.readOnlyScopesForTheFalconAPIClient")}
             />
-          )}
-        />
-      </Page>
+          ),
+        }}
+      />
     );
   }
 
   const { running, disconnected, schedule } = connection;
-  const scheduleOn = schedule?.enabled ?? false;
-  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
-
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={savingSchedule || disconnected}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={starting || running}
-        isDisabled={starting || running || disconnected}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.crowdstrikeFalcon.crowdstrikeFalconConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: savingSchedule,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: togglingConnection,
-              onClick: () => {
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = testsQuery.isRefetchError;
@@ -533,41 +389,10 @@ export default function CrowdStrikeFalconConnection({ access }: {
     </ContentStack>
   );
 
-  const overlays = (
-    <>
-      {credentials.isOpen && <ConnectorConnect provider="crowdstrike_falcon" access={access} onReplacementClose={credentials.close} />}
-      {removal.dialog}
-      <OverlayPresence value={editingSchedule}>
-        <ScheduleDialog
-          enabled={scheduleOn}
-          intervalHours={intervalHours}
-          busy={savingSchedule}
-          error={scheduleError}
-          subtitle={t("providers.crowdstrikeFalcon.scheduledRunsReadCrowdStrikeFalconAtThisInterval")}
-          onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
-          onClose={() => setEditingSchedule(false)}
-        />
-      </OverlayPresence>
-
-      <OverlayPresence value={confirmingDisconnect}>
-        <ConfirmDialog
-          onClose={() => setConfirmingDisconnect(false)}
-          title={t("providers.crowdstrikeFalcon.disconnectCrowdStrikeFalcon")}
-          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery2")}
-          actionLabel={t("providers.common.disconnect")}
-          isBusy={togglingConnection}
-          error={disconnectError || undefined}
-          onConfirm={confirmDisconnect}
-        />
-      </OverlayPresence>
-    </>
-  );
-
   return (
-    <Page
-      type="connection"
-      mark={CROWDSTRIKE_FALCON_MARK}
-      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="crowdstrike_falcon"
+      health={disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={<CrowdStrikeFalconNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
@@ -587,6 +412,6 @@ export default function CrowdStrikeFalconConnection({ access }: {
         configured
         description={t("providers.crowdstrikeFalcon.readOnlyScopesGrantedToTheFalconAPI")}
       />
-    </Page>
+    </ConnectorScreen>
   );
 }
