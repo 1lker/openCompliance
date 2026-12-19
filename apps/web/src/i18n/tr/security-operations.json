@@ -523,7 +523,7 @@
     "link": "Kontrolleri <controls/> sayfasından bağlayın."
   },
   "setup": {
-    "requiresSso": "Doğrulama için tek oturum açma gerekir.",
+    "requiresSso": "Kontrol etmek için tek oturum açma gerekir.",
     "exampleSignIn": "Giriş için örnek kişi listesi kullanılıyor (önizleme)",
     "requireSso": "Paylaşılan çalışma alanlarında tek oturum açma gerekir.",
     "sharedWorkspaces": "Paylaşılan çalışma alanları",
