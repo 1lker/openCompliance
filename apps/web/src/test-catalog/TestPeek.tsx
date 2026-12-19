@@ -1,8 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { providerDisplay } from "../connectors/providerDisplay";
+import { connectorSettingsQueryOptions } from "../connectors/connectorSettings";
+import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { InlineFacts, PageFailure, RequirementCode } from "../ui/layout";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -58,6 +60,13 @@ export default function TestPeek({
   );
   const detail = useFrameworkResource<TestRuleDetail>(read, onAccessChange);
   const loaded = detail.data?.value.entry.ruleId === entry.ruleId ? detail.data.value : undefined;
+  // Disabled also covers providers that have never been connected. Only an explicit switch-off gets a chip.
+  const settings = useQuery({
+    ...connectorSettingsQueryOptions(access, entry.provider),
+    enabled: entry.state === "disabled" && access.workspaceId !== "demo" && canOpenProviderSetup(access, entry.provider),
+    select: (value) => value.turnedOff,
+    meta: { shellBackground: true },
+  });
   if (detail.status === "unavailable") {
     return (
       <PeekPanel
@@ -105,7 +114,7 @@ export default function TestPeek({
       title={test.title}
       mark={{ kind: "connector", id: test.provider }}
       subtitle={t("tests.providerVersion", { provider: providerDisplay[test.provider].label, version: versionLabel(test.version) })}
-      status={!reviewer && test.state === "disabled" ? <StatusMark form="badge" tone="neutral" label={t("tests.peekOff")} /> : undefined}
+      status={!reviewer && test.state === "disabled" && settings.data ? <StatusMark form="badge" tone="neutral" label={t("tests.peekOff")} /> : undefined}
       size="wide"
       isOpen
       onClose={onClose}
@@ -128,14 +137,13 @@ export default function TestPeek({
       <PeekProperties rows={[
         ...(!reviewer ? [{
           label: t("common.owner"),
-          action: !owner && canChange,
           value: (
             <OwnerField
               key={test.ruleId}
               access={access}
               owner={owner}
               canChange={canChange}
-              emptyLabel={canChange ? t("tests.peekSetOwner") : undefined}
+              emptyAction={t("tests.peekSetOwner")}
               onSave={async (memberId) => {
                 await changeTestOwner(access, test.ruleId, memberId);
                 reload();

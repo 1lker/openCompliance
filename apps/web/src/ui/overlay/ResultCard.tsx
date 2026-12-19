@@ -8,7 +8,7 @@ import { CHECK_RESULT_FORMS, type CheckResult } from "../status/CheckResultBadge
 import { TextLink } from "../layout/TextLink";
 import "./result-card.css";
 
-export function ResultCard({ result, ran, sentence, items, remaining, href, limitation, actions, tip }: {
+export function ResultCard({ result, ran, sentence, items, remaining, href, limitation, actions }: {
   result: CheckResult;
   ran?: string;
   sentence?: string;
@@ -17,7 +17,6 @@ export function ResultCard({ result, ran, sentence, items, remaining, href, limi
   href?: string;
   limitation?: ReactNode;
   actions?: ReactNode;
-  tip?: string;
 }) {
   const { t } = useTranslation("security-operations");
   const icon = result === "failed" ? "close" : result === "passed" ? "check"
@@ -27,7 +26,6 @@ export function ResultCard({ result, ran, sentence, items, remaining, href, limi
       <div className="oc-result-heading">
         <span className="oc-result-icon" aria-hidden="true">{icon ? <Icon icon={icon} size="sm" color="inherit" /> : "−"}</span>
         <span className="oc-result-word">{CHECK_RESULT_FORMS[result].label}</span>
-        {tip && <DescriptionTip title={t("tests.reads")} description={tip} />}
         {ran && (
           <span className="oc-result-time">
             <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={ran} relative /> }} />
@@ -58,13 +56,13 @@ export function PeekBand({ title, children, tip }: { title: string; children: Re
   );
 }
 
-export function PeekProperties({ rows }: { rows: { label: string; value: ReactNode; action?: boolean }[] }) {
+export function PeekProperties({ rows }: { rows: { label: string; value: ReactNode }[] }) {
   const { t } = useTranslation("shell-home");
   return (
     <PeekBand title={t("shell.properties")}>
       <dl className="oc-test-properties">
-        {rows.map(({ label, value, action }) => (
-          <div key={label}><dt>{label}</dt><dd data-action={action || undefined}>{value}</dd></div>
+        {rows.map(({ label, value }) => (
+          <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
         ))}
       </dl>
     </PeekBand>

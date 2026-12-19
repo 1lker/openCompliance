@@ -39,11 +39,9 @@ function recordedFinding(run: Check, entry?: TestCatalogEntry) {
 export function additionalObservations(check: Check, entry?: TestCatalogEntry) {
   const finding = check.status === "failed" && !("finding" in check && check.finding)
     ? recordedFinding(check, entry) : undefined;
-  return check.observations.filter(({ detail, label }) => {
-    const text = partOf(detail).text;
-    if (finding?.observations.includes(label) && finding.text.includes(text.trim())) return false;
-    return true;
-  });
+  const shown = finding && firstSentence(finding.text);
+  return check.observations.filter(({ detail, label }) =>
+    !finding?.observations.includes(label) || !shown?.includes(partOf(detail).text.trim()));
 }
 
 /** Only use the scoped check's counts. The observation list may have been shortened. */
@@ -88,7 +86,8 @@ export function ResultPeek({ access, entry, check, settingsHref, openHref, onRel
   const display = provider && providerDisplay[provider];
   const setup = provider && canOpenProviderSetup(access, provider) ? display?.setup.href : null;
   const mayRun = !!provider && !!setup && access.workspaceId !== "demo" && entry?.state !== "disabled"
-    && entry?.connectorHealth !== "revoked" && entry?.connectorHealth !== "not_configured";
+    && entry?.connectorHealth !== "revoked" && entry?.connectorHealth !== "not_configured"
+    && check?.source?.health !== "revoked" && check?.source?.health !== "not_configured";
   const toast = useActionToast();
   const start = useMutation({
     mutationFn: async () => {
@@ -101,23 +100,24 @@ export function ResultPeek({ access, entry, check, settingsHref, openHref, onRel
     onError: () => toast.failed(connector("providers.common.theRunCouldNotStartTryAgain")),
   });
 
-  const reasons = run?.source?.coverageReasons ?? primary?.coverageReasons ?? [];
+  const reasons = run?.source?.coverageReasons.length ? run.source.coverageReasons : primary?.coverageReasons ?? [];
   const missingPermission = reasons.includes("missing_permission");
   const missingSetting = reasons.some((reason) => reason === "setting_not_set" || reason === "overlapping_settings");
   const ruleId = entry?.ruleId ?? check?.source?.ruleId;
   const fixSettings = missingSetting && changesSettings(access) && ruleId
     ? settingsHref ?? testRecordHref(ruleId, "settings") : undefined;
   const fix = gap && (fixSettings || (missingPermission && setup));
-  const limited = (failed || gap) && reasons.some((reason) =>
+  const limited = reasons.some((reason) =>
     reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster");
   const limitation = limited && display ? (
     <>
-      {t(missingPermission ? "tests.peekPermission" : "tests.peekLimited", { provider: display.label })}
-      {setup && !fix && <>{" · "}<TextLink href={setup}>{t("tests.peekFix")}</TextLink></>}
+      {missingPermission ? t("tests.peekPermission", { provider: display.label }) : reasonText(reasons)}
+      {setup && !fix && <>{" · "}<TextLink href={setup}>{t("tests.peekFix")}</TextLink></>}
     </>
   ) : undefined;
   const finding = structuredFinding(run);
   const counts = finding && {
+    count: finding.failing,
     amount: formatCount(finding.failing),
     total: finding.total == null ? "" : formatCount(finding.total),
   };
@@ -142,7 +142,7 @@ export function ResultPeek({ access, entry, check, settingsHref, openHref, onRel
   const propose = failed && mayRead && checkId && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
   const items = (failed || gap) && finding ? finding.itemLabels.slice(0, PEEK_FINDING_ITEMS) : [];
   // Change approval needs a repository and a collection window chosen on the GitHub page.
-  const needsWindow = provider === "github" && ruleId === "github.change-approval";
+  const needsWindow = provider === "github" && (!ruleId || ruleId === "github.change-approval");
   return (
     <ResultCard
       result={result}
@@ -155,7 +155,7 @@ export function ResultPeek({ access, entry, check, settingsHref, openHref, onRel
       actions={(
         <>
           {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}
-          {href && <Button variant={failed || !fix ? "primary" : "secondary"} href={href} label={t("tests.openCheck")} />}
+          {href && <Button variant={fix ? "secondary" : "primary"} href={href} label={t("tests.openCheck")} />}
           {propose && <Button variant="secondary" href={proposalHref(checkId)} label={t("tests.proposeException")} />}
           {mayRun && result !== "not_applicable" && (
             <Button
