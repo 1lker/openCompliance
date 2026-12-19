@@ -351,6 +351,10 @@ pub struct CheckSummary {
     repository: String,
     checked_at: DateTime<Utc>,
     status: CheckStatus,
+    /// Only requested connector rows in an operator's evidence scope include labels.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    finding: Option<crate::connector_contract::CheckFinding>,
     /// Connector provider of the check's source; absent for checks recorded before the contract.
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -608,6 +612,7 @@ fn current_check() -> &'static str {
 /// Server-side filters applied to [`summaries`].
 #[derive(Default)]
 pub struct CheckSummaryFilters<'a> {
+    pub finding_ids: Option<&'a [String]>,
     pub group_by_result: bool,
     pub search: Option<&'a str>,
     pub results: Option<&'a [CheckStatus]>,
@@ -645,12 +650,25 @@ pub async fn summaries(
     } else {
         "0".to_owned()
     };
+    let finding = if filters.finding_ids.is_some() && member.is_some_and(Member::is_operator) {
+        // Existing records can name the failed resources without a population count.
+        "CASE WHEN checks.status IN ('failed', 'insufficient_evidence') THEN
+             COALESCE(record.record->'finding',
+                 CASE WHEN checks.status = 'failed' AND jsonb_array_length(record.record->'failingResources') > 0
+                      THEN jsonb_build_object('unit', 'resource',
+                          'failing', jsonb_array_length(record.record->'failingResources'),
+                          'itemLabels', jsonb_path_query_array(record.record, '$.failingResources[*].name'))
+                 END)
+         END"
+    } else {
+        "NULL::jsonb"
+    };
     let after = match &cursor {
         None => String::new(),
         Some(c) => {
-            let later = "(checked_at < $9 OR (checked_at = $9 AND id > $10))";
+            let later = "(checked_at < $10 OR (checked_at = $10 AND id > $11))";
             if c.status.is_some() {
-                let previous = rank("$11::check_status");
+                let previous = rank("$12::check_status");
                 format!("WHERE band > {previous} OR (band = {previous} AND {later})")
             } else {
                 format!("WHERE {later}")
@@ -666,11 +684,12 @@ pub async fn summaries(
     let sql = format!(
         "WITH {latest_runs}, filtered AS (
          SELECT checks.workspace_id, checks.id, checks.title, checks.repository, checks.checked_at,
-                checks.status, checks.retention_due_at, record.provider, {band} AS band
+                checks.status, checks.retention_due_at, record.provider, {band} AS band, {finding} AS finding
          FROM checks
          LEFT JOIN connector_check_records record
            ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
          WHERE {check_scope}
+           AND ($9::text[] IS NULL OR checks.id = ANY($9))
            AND ($4::text IS NULL
                 OR strpos(lower(checks.title), lower($4)) > 0
                 OR strpos(lower(checks.repository), lower($4)) > 0
@@ -701,7 +720,7 @@ pub async fn summaries(
          SELECT coalesce(jsonb_agg(jsonb_build_object(
                     'id', checks.id, 'title', checks.title, 'repository', checks.repository,
                     'checkedAt', checks.checked_at, 'status', checks.status,
-                    'provider', checks.provider, 'selfReported', {self_reported},
+                    'provider', checks.provider, 'finding', checks.finding, 'selfReported', {self_reported},
                     'retentionDueAt', checks.retention_due_at
                 ) ORDER BY band, checked_at DESC, id), '[]'::jsonb), {counts}
          FROM page checks",
@@ -723,7 +742,8 @@ pub async fn summaries(
         .bind(filters.results.map(<[CheckStatus]>::to_vec))
         .bind(provider_names)
         .bind(filters.repository)
-        .bind(filters.current);
+        .bind(filters.current)
+        .bind(filters.finding_ids);
     if let Some(cursor) = cursor {
         query = query.bind(cursor.checked_at).bind(cursor.id);
         if let Some(status) = cursor.status {

@@ -508,6 +508,96 @@ pub struct Collection {
     pub coverage: Coverage,
 }
 
+/// The population the connector actually judged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum FindingUnit {
+    Resource,
+    Region,
+    Bucket,
+    ConsoleUser,
+    Administrator,
+    Policy,
+}
+
+/// A sample of evidence, independent of the exhaustive list used for exceptions.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CheckFinding {
+    unit: FindingUnit,
+    failing: usize,
+    /// Absent when a connector names failures without counting the population.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total: Option<usize>,
+    item_labels: Vec<String>,
+}
+
+impl std::fmt::Debug for CheckFinding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CheckFinding")
+            .field("unit", &self.unit)
+            .field("failing", &self.failing)
+            .field("total", &self.total)
+            .finish_non_exhaustive()
+    }
+}
+
+impl CheckFinding {
+    /// Count before sampling. Only display names already approved for evidence belong here.
+    pub fn new(unit: FindingUnit, total: usize, labels: &[String]) -> Self {
+        Self {
+            unit,
+            failing: labels.len(),
+            total: Some(total),
+            item_labels: labels
+                .iter()
+                .take(open_compliance_core::limits::PAGE_SIZE)
+                .cloned()
+                .collect(),
+        }
+    }
+
+    pub fn unit(&self) -> FindingUnit {
+        self.unit
+    }
+
+    fn valid_for(&self, outcome: Outcome) -> bool {
+        matches!(outcome, Outcome::Failed | Outcome::InsufficientEvidence)
+            && self.failing > 0
+            && self
+                .total
+                .map_or(self.unit == FindingUnit::Resource, |total| {
+                    self.failing <= total
+                })
+            && self.item_labels.len() == self.failing.min(open_compliance_core::limits::PAGE_SIZE)
+            && self
+                .item_labels
+                .iter()
+                .all(|label| !label.trim().is_empty() && !label.chars().any(char::is_control))
+    }
+
+    /// One item per source ID, even when several requirements failed on the same resource.
+    /// The number of failures is not a denominator. Count before bounding the label sample.
+    pub fn resources<'a>(items: impl IntoIterator<Item = &'a FailingResource>) -> Option<Self> {
+        let mut resources = std::collections::BTreeMap::new();
+        for item in items {
+            if item.valid() && !item.name.chars().any(char::is_control) {
+                resources.insert(&item.id, &item.name);
+            }
+        }
+        (!resources.is_empty()).then(|| Self {
+            unit: FindingUnit::Resource,
+            failing: resources.len(),
+            total: None,
+            item_labels: resources
+                .into_values()
+                .take(open_compliance_core::limits::PAGE_SIZE)
+                .cloned()
+                .collect(),
+        })
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckResult {
@@ -536,6 +626,8 @@ pub struct CheckResult {
     /// any of its failures names no resource, or when more than [`FAILING_RESOURCES_MAX`] failed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     failing_resources: Vec<FailingResource>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    finding: Option<CheckFinding>,
     #[serde(skip)]
     description: String,
 }
@@ -560,6 +652,7 @@ impl CheckResult {
                 .without_overlapping_settings();
         }
         Self {
+            finding: None,
             outcome,
             collection,
             observations,
@@ -570,6 +663,13 @@ impl CheckResult {
             failing_resources: Vec::new(),
             description,
         }
+    }
+
+    pub fn with_finding(mut self, finding: CheckFinding) -> Self {
+        if finding.valid_for(self.outcome) {
+            self.finding = Some(finding);
+        }
+        self
     }
 
     /// The same result naming the resources it failed on. `resources` must hold every failure of
@@ -694,6 +794,7 @@ impl CheckResult {
             .coverage
             .and(observed_any, CoverageReason::SettingNotSet);
         self.outcome = settle(&self.collection.coverage, Outcome::InsufficientEvidence);
+        self.finding = None;
         self.with_observations(observations)
     }
 
