@@ -382,10 +382,15 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
     let batch = get(&app, list, Some(&operator)).await.1;
     assert_eq!(batch["checks"].as_array().unwrap().len(), 1);
     assert_eq!(batch["checks"][0]["finding"], finding);
+    assert_eq!(
+        batch["checks"][0]["explanation"]["observations"][0]["detail"],
+        "Only in evidence"
+    );
     for cookie in [&ungranted, &foreign] {
         let (status, response) = get(&app, list, Some(cookie)).await;
         assert_eq!(status, StatusCode::OK);
         assert!(!response.to_string().contains("alex"));
+        assert!(!response.to_string().contains("Only in evidence"));
     }
 
     seed_demo(&pool).await.unwrap();
