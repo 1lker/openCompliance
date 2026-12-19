@@ -1,3 +1,5 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -5,7 +7,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
@@ -22,7 +24,6 @@ import {
   EmptyState,
   Facts,
   MachineText,
-  Page,
   PageFailure,
   PageHeaderMenu,
   Region,
@@ -32,7 +33,6 @@ import {
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import {
@@ -57,9 +57,7 @@ import {
   type MongodbAtlasConnection as Connection,
   type MongodbAtlasConnectRequest,
 } from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
-const MONGODB_ATLAS_MARK = { kind: "connector", id: "mongodb_atlas" } as const;
 const scheduleSubtitleText = () => connectorText("providers.common.scheduledRunsReadTheOrganizationAtThisInterval");
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
@@ -129,7 +127,6 @@ function PageNotice({
 export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAccess }) {
   const removal = useConnectionRemoval(access, "mongodb_atlas");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const toast = useActionToast();
   const [connectMode, setConnectMode] = useState<ConnectDrawerMode | null>(null);
   const [connectAttempt, setConnectAttempt] = useState(0);
@@ -286,29 +283,24 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
   if (load.kind === "loading") return <WorkspacePending view="mongodb-atlas" />;
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={MONGODB_ATLAS_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.mongodbAtlas.couldNotLoadTheMongoDBAtlasConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
-          onRetry={() => refresh()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="mongodb_atlas"
+        failure={{
+          title: t("providers.mongodbAtlas.couldNotLoadTheMongoDBAtlasConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultsCouldNot"),
+          onRetry: () => refresh(),
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={MONGODB_ATLAS_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="mongodb_atlas"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.mongodbAtlas.mongodbAtlasTestsCannotRunUntilAnAdministrator")}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="mongodb_atlas"
+        setup={{ access, consequence: t("providers.mongodbAtlas.mongodbAtlasTestsCannotRunUntilAnAdministrator") }}
+      />
     );
   }
 
@@ -330,53 +322,38 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
       />
       <PageHeaderMenu label={t("providers.mongodbAtlas.mongodbAtlasConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
     </>
-  ) : (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={anyBusy}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={starting || running}
-        isDisabled={starting || running || anyBusy}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.mongodbAtlas.mongodbAtlasConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: anyBusy, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: anyBusy,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          { label: t("providers.common.editConnection"), isDisabled: anyBusy, onClick: () => openConnect("update") },
-          ...credentials.items,
-          { type: "divider" as const },
-          {
-            label: t("providers.common.disconnect"),
-            variant: "destructive" as const,
-            isDisabled: anyBusy,
-            onClick: () => {
-              toast.clearFailures();
-              setDisconnectError("");
-              setConfirmingDisconnect(true);
-            },
-          },
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
+  ) : scheduledHeader({
+    label: t("providers.mongodbAtlas.mongodbAtlasConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: starting || running,
+      disabled: starting || running || anyBusy,
+      start: runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: anyBusy,
+      disableDisabled: anyBusy,
+      edit: openSchedule,
+      disable: () => changeSchedule({ intervalHours, enabled: false }, false),
+    },
+    items: [
+      { label: t("providers.common.editConnection"), isDisabled: anyBusy, onClick: () => openConnect("update") },
+      ...credentials.items,
+      { type: "divider" as const },
+      {
+        label: t("providers.common.disconnect"),
+        variant: "destructive" as const,
+        isDisabled: anyBusy,
+        onClick: () => {
+          toast.clearFailures();
+          setDisconnectError("");
+          setConfirmingDisconnect(true);
+        },
+      },
+      ...removal.items(disconnected),
+    ],
+  });
 
   const connectionFacts: FactItem[] = active ? [
     { label: t("providers.common.organization"), value: active.orgName || <MachineText>{active.orgId}</MachineText> },
@@ -512,10 +489,9 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
   const testCount = buildTestRows(latestRun).length;
 
   return (
-    <Page
-      type="connection"
-      mark={MONGODB_ATLAS_MARK}
-      status={<ConnectorHealthText state={active ? connection.health : "not_configured"} />}
+    <ConnectorScreen
+      provider="mongodb_atlas"
+      health={active ? connection.health : "not_configured"}
       actions={headerActions}
       notice={notice}
       facts={facts}
@@ -568,6 +544,6 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           </Rows>
         )}
       </Region>
-    </Page>
+    </ConnectorScreen>
   );
 }
