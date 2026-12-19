@@ -79281,7 +79281,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
+            "description": "Invalid fields or sheets, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
             "content": {
               "application/json": {
                 "schema": {
@@ -79342,6 +79342,87 @@
           },
           "500": {
             "description": "Security questionnaire could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/security-questionnaires/preview": {
+      "post": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "previewSecurityQuestionnaire",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewSecurityQuestionnaire"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every sheet of the file, where its questions were found and how many there are; nothing is stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnairePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, or a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than an import may be (import_too_large)",
             "content": {
               "application/json": {
                 "schema": {
@@ -120937,6 +121018,16 @@
           "requester": {
             "type": "string",
             "description": "The customer or prospect who sent it."
+          },
+          "sheets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/QuestionnaireSheetChoice"
+            },
+            "description": "The sheets to read and where their questions are, as a preview found them or the person\nchanged them. Absent reads every sheet with a question header (or, when none has one,\nevery plain list of questions)."
           },
           "title": {
             "type": "string"
@@ -174221,6 +174312,28 @@
           }
         }
       },
+      "PreviewSecurityQuestionnaire": {
+        "type": "object",
+        "description": "Reads a questionnaire file and shows its sheets before anything is stored.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The file, base64-encoded: an Excel workbook (.xlsx) or CSV text."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "PreviewVulnerabilityImport": {
         "type": "object",
         "required": [
@@ -178695,6 +178808,35 @@
           }
         }
       },
+      "QuestionnaireColumnPreview": {
+        "type": "object",
+        "description": "A column of a sheet: its header and the first value below it.",
+        "required": [
+          "column",
+          "header",
+          "sample"
+        ],
+        "properties": {
+          "column": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The column, from 0.",
+            "minimum": 0
+          },
+          "header": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "QuestionnaireDraftAnswer": {
         "oneOf": [
           {
@@ -178708,6 +178850,126 @@
           }
         ],
         "description": "One saved answer in a vendor review questionnaire draft: a string for scalar questions or a\nlist of option IDs for multi-choice questions."
+      },
+      "QuestionnaireSheetChoice": {
+        "type": "object",
+        "description": "A sheet to read and where its questions are.",
+        "required": [
+          "name",
+          "questionColumn"
+        ],
+        "properties": {
+          "headerRow": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The header row's number (from 1); the rows below it are read. Absent reads every row.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "The sheet's name as the preview gave it; empty for CSV text."
+          },
+          "questionColumn": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The question column, from 0.",
+            "minimum": 0
+          },
+          "sectionColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The section column, from 0.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuestionnaireSheetPreview": {
+        "type": "object",
+        "description": "One sheet of a questionnaire file, as an upload would read it.",
+        "required": [
+          "name",
+          "headerRow",
+          "questionColumn",
+          "sectionColumn",
+          "columns",
+          "questionCount",
+          "problem",
+          "readByDefault"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionnaireColumnPreview"
+            }
+          },
+          "headerRow": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The header row's number (from 1), found or suggested. Null reads every row.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "The sheet's name; empty for CSV text."
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireSheetProblem",
+                "description": "Why the sheet reads no questions."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "questionColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The question column, when one was found.",
+            "minimum": 0
+          },
+          "questionCount": {
+            "type": "integer",
+            "description": "How many questions the found columns read.",
+            "minimum": 0
+          },
+          "readByDefault": {
+            "type": "boolean",
+            "description": "Whether an upload with no sheets chosen reads this sheet."
+          },
+          "sectionColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "QuestionnaireSheetProblem": {
+        "type": "string",
+        "description": "Why a sheet gives no questions.",
+        "enum": [
+          "unreadable",
+          "no_questions",
+          "text_too_long"
+        ]
       },
       "RateHipaaThreat": {
         "type": "object",
@@ -190819,6 +191081,21 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SecurityQuestionnaire"
+            }
+          }
+        }
+      },
+      "SecurityQuestionnairePreview": {
+        "type": "object",
+        "description": "The sheets of a questionnaire file.",
+        "required": [
+          "sheets"
+        ],
+        "properties": {
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionnaireSheetPreview"
             }
           }
         }
