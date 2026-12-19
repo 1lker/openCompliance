@@ -342,7 +342,13 @@ export function RecordPicker({
     />
   ));
   return (
-    <VStack as="section" gap={3} aria-label={translate("chooseRecords", { noun })} data-compact-picker={compactFilters || undefined}>
+    <VStack
+      as="section"
+      gap={3}
+      aria-label={translate("chooseRecords", { noun })}
+      data-compact-picker={compactFilters || undefined}
+      data-has-query={compactFilters && draft.length > 0 ? "true" : undefined}
+    >
       {compactFilters ? (
         <FilterBar label={label} committedSearch={liveSearch ? "" : undefined}>{searchField}{facets}</FilterBar>
       ) : (

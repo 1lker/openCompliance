@@ -3257,8 +3257,9 @@ th[aria-sort] .oc-register-sort > button {
   }
 }
 
-[data-compact-picker] .oc-filter-bar {
-  --oc-filter-search-basis: 10rem;
+/* A live query needs room for its text and clear button. Use the standard search width. */
+[data-compact-picker][data-has-query] .oc-filter-bar {
+  --oc-filter-search-basis: calc(var(--spacing-12) * 4 + var(--spacing-8));
 }
 
 [data-compact-picker] .oc-empty-state[data-placement="page"] {
