@@ -16,7 +16,9 @@ import { useDocumentTitle } from "./ui/documentTitle";
 import { SignInFrame } from "./ui/layout";
 import { RegionSkeleton } from "./ui/states/PageSkeleton";
 import type { ProtectedView } from "./workspace-session/types";
-import { signInReturnReason, takeCodeFromLocation, takeSetupCodeFromLocation } from "./workspace-session/signInLink";
+import {
+  signInReturnReason, takeCodeFromLocation, takeResetCodeFromLocation, takeSetupCodeFromLocation,
+} from "./workspace-session/signInLink";
 import { oidcReturnTo } from "./workspace-session/useSignInLanding";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 
@@ -58,6 +60,7 @@ export default function WorkspaceSignIn({
   const [administrator, setAdministrator] = useState<FirstAdministrator | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [linkCode] = useState(takeCodeFromLocation);
+  const [resetCode] = useState(takeResetCodeFromLocation);
   // Someone who opened a sign-in link signs in; only the setup screen needs no code of its own.
   const settingUp = setupNeeded === true && !administrator && (setupCode !== undefined || linkCode === undefined);
   const heading = settingUp ? SETUP_HEADING : t(`headings.${notFound ? "overview" : view}`);
@@ -110,7 +113,7 @@ export default function WorkspaceSignIn({
       {/* The public example accepts no sign-in link or code: its roles are the way in. */}
       {!publicExample && (
         <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested, unknownHref)}
-          invitationCode={invitationCode} />
+          invitationCode={invitationCode} resetCode={resetCode} />
       )}
     </SignInFrame>
   );

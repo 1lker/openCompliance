@@ -566,6 +566,8 @@
     "recovery_code_used": "Kurtarma koduyla giriş yapıldı",
     "passkey_added": "Geçiş anahtarı eklendi",
     "passkey_removed": "Geçiş anahtarı kaldırıldı",
+    "password_reset_requested": "Şifre sıfırlama bağlantısı istendi",
+    "password_reset": "Şifre e-postayla sıfırlandı",
     "workspace_logo_changed": "Çalışma alanının logosu değiştirildi",
     "member_name_changed": "Üye kendi adını değiştirdi",
     "workspace_name_changed": "Çalışma alanının adı değiştirildi",
