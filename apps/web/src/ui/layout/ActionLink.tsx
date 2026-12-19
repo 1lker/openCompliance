@@ -17,6 +17,7 @@ export type ActionLinkProps = {
    */
   isFlush?: boolean;
   isIconOnly?: boolean;
+  isRowAction?: boolean;
 } & (
   | {
     /** Where the action goes: a route in the app, or an outside page with `isExternal`. */
@@ -68,7 +69,7 @@ export function ActionLink(props: ActionLinkProps) {
   return (
     <span className={isFlush ? "oc-action-link oc-action-fixed oc-action-flush" : "oc-action-link oc-action-fixed"} data-oc-direction={direction}>
       <Button
-        variant="ghost"
+        variant={props.isRowAction ? "secondary" : "ghost"}
         href={href}
         label={isIconOnly ? name ?? label : label}
         aria-label={name}

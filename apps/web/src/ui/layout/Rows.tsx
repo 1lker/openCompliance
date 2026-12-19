@@ -414,7 +414,7 @@ export function RowSummary({
             ))}
           </div>
           {statusSize !== "none" && <span className="oc-list-row-status" id={statusId}>{status}</span>}
-          {action && <span className="oc-list-row-action"><CompactActions>{action}</CompactActions></span>}
+          {action && <span className="oc-list-row-action"><CompactActions row>{action}</CompactActions></span>}
           {menu ? (
             <div className="oc-list-row-menu">
               <RowHoverActions>{menu}</RowHoverActions>
@@ -432,7 +432,7 @@ export function RowSummary({
       <div className="oc-list-row-head">
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}
-        {action && <span className="oc-list-row-action"><CompactActions>{action}</CompactActions></span>}
+        {action && <span className="oc-list-row-action"><CompactActions row>{action}</CompactActions></span>}
         {menu ? (
           <div className="oc-list-row-menu">
             <RowHoverActions>{menu}</RowHoverActions>

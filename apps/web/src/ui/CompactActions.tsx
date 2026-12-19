@@ -7,12 +7,12 @@ import { ActionLink, type ActionLinkProps } from "./layout/ActionLink";
 import { Actions } from "./layout/Actions";
 import { InlineRow } from "./layout/InlineFacts";
 
-function compact(node: ReactNode): ReactNode {
+function compact(node: ReactNode, row: boolean): ReactNode {
   if (isValidElement<{ children?: ReactNode }>(node) && (node.type === Fragment || node.type === Actions || node.type === InlineRow)) {
-    return cloneElement(node, {}, Children.map(node.props.children, compact));
+    return cloneElement(node, {}, Children.map(node.props.children, child => compact(child, row)));
   }
   if (isValidElement<ActionLinkProps>(node) && node.type === ActionLink) {
-    return cloneElement(node, { isIconOnly: true });
+    return cloneElement(node, { isIconOnly: true, isRowAction: row });
   }
   if (isValidElement<LinkProps>(node) && node.type === Link && typeof node.props.children === "string") {
     const name = node.props["aria-label"] ?? node.props.children;
@@ -29,6 +29,7 @@ function compact(node: ReactNode): ReactNode {
       : props["data-create-action"] === "true" ? "oc:add" : "oc:goTo";
     return cloneElement(node, {
       label: name,
+      variant: row && props.variant === "ghost" ? "secondary" : props.variant,
       isIconOnly: true,
       icon: props.icon ?? <Icon icon={icon} />,
       tooltip: props.tooltip ?? name,
@@ -38,7 +39,7 @@ function compact(node: ReactNode): ReactNode {
 }
 
 /** Only compact known controls. An action slot may also hold a status, selector or menu. */
-export function CompactActions({ children }: { children: ReactNode }) {
+export function CompactActions({ children, row = false }: { children: ReactNode; row?: boolean }) {
   const narrow = useIsNarrow();
-  return narrow ? Children.map(children, compact) : children;
+  return narrow ? Children.map(children, child => compact(child, row)) : children;
 }

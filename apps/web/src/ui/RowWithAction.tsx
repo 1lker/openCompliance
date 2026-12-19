@@ -15,7 +15,7 @@ export function RowWithAction({ summary, action }: { summary: ReactNode; action?
         <div className="oc-row-with-action-summary">{summary}</div>
         {action && (
           <div className="oc-row-with-action-end">
-            <Actions align="end"><CompactActions>{action}</CompactActions></Actions>
+            <Actions align="end"><CompactActions row>{action}</CompactActions></Actions>
           </div>
         )}
       </div>
