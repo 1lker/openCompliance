@@ -4,9 +4,9 @@ The 272 cases below cover all 143 router patterns at 1440, 1920 and 360 CSS px. 
 
 Each cell gives **content width (left margin, right margin)** in CSS pixels, first on main and then on the branch. Margins start at the edges of the available panel. In the workspace this excludes the navigation rail. For a split it spans the inner edges of the two panes. In Settings it uses the active pane. A right margin behind an open peek includes reserved space for the peek. The form panel on sign-in and the questions panel in setup exclude their companion illustration. Fractional edges are rounded to the closest pixel.
 
-The workspace uses 24 px on each side. At 360 px the public portal and first-run setup keep their 16 px insets. The old public portal added gutters outside its 960 px limit. The previous setup flow capped the questions at 36rem. Settings under area tabs keep the 1200 px header frame and a 960 px frame for their fields. The Settings dialog keeps its 1120 px limit around the navigation and a pane capped at 960 px. The overlay sizes and the editor’s paper size are separate from page widths. Titles include their marks. A toolbar with tabs starts at the tabs. Standalone empty-state messages remain centred inside their frames.
+The workspace uses 24 px on each side. At 360 px the public portal and first-run setup keep their 16 px insets. The old public portal added gutters outside its 960 px limit. The previous setup flow capped the questions at 36rem. Settings use a centred 960 px frame for the header, tabs, actions and fields together. All page frames split the remaining space evenly on both sides. The Settings dialog keeps its 1120 px limit around the navigation and a pane capped at 960 px. The overlay sizes and the editor’s paper size are separate from page widths. Titles include their marks. A toolbar with tabs starts at the tabs. Standalone empty-state messages remain centred inside their frames.
 
-Captured in Chromium with the approval example. Both the `56f961f` main build and the `71f6a44` branch build used the same example records and browser clock. Identifiers that vary between previews are shown as `{id}`. A participant and reviewer used their own example sign-ins. Synthetic additions supplied records absent from the seed. Browser-only responses supplied the signup form, an example grant, the populated import report, unsubscribe confirmation and setup completion. The real public portal and invalid-link state are listed separately.
+Captured in Chromium with the approval example. Both the `56f961f` main build and the `57022d2` branch build used the same example records and browser clock. Identifiers that vary between previews are shown as `{id}`. A participant and reviewer used their own example sign-ins. Synthetic additions supplied records absent from the seed. Browser-only responses supplied the signup form, an example grant, the populated import report, unsubscribe confirmation and setup completion. The real public portal and invalid-link state are listed separately.
 
 ## Visibility review
 
@@ -45,7 +45,7 @@ Free storage, the preview port in the SCIM address and the live activity count c
 | `/frameworks` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/iso-27001` → `/frameworks?pack=shipped%2Fiso-iec-27001%2F2022` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/frameworks/hipaa/risk-assessment` → `/frameworks?pack=shipped%2Fhipaa-security-rule%2F45cfr164c-2020&tab=risk-assessment` | record | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
-| `/privacy/cookies` | settings | 1200 / 960 body → 1200 / 960 body | 912 (24, 238) → 912 (24, 238) | 912 (251, 491) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
+| `/privacy/cookies` | settings | 1200 / 960 body → 960 | 912 (24, 238) → 912 (131, 131) | 912 (251, 491) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/dpias` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/transfer-assessments` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/processing-activities` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
@@ -62,12 +62,12 @@ Free storage, the preview port in the SCIM address and the live activity count c
 | `/audits/findings?peek={id}` | register + panel | 1200 → 1200 | 646 (24, 504) → 646 (24, 504) | 1126 (24, 504) → 1126 (24, 504) | 312 (24, 24) → 312 (24, 24) |
 | `/audits/findings?finding={id}` | record | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/audits/internal?peek=audit%3A2` | register + panel | 1200 → 1200 | 646 (24, 504) → 646 (24, 504) | 1126 (24, 504) → 1126 (24, 504) | 312 (24, 24) → 312 (24, 24) |
-| `/audits/internal?audit=2` | record | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
+| `/audits/internal?audit=2` | record | 960 → 960 | 912 (131, 131) → 912 (131, 131) | 912 (371, 371) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
 | `/audits/internal?section=reviews` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/audits/internal?section=reviews&peek=review%3A2` | register + panel | 1200 → 1200 | 646 (24, 504) → 646 (24, 504) | 1126 (24, 504) → 1126 (24, 504) | 312 (24, 24) → 312 (24, 24) |
-| `/audits/internal?review=2` | record | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
+| `/audits/internal?review=2` | record | 960 → 960 | 912 (131, 131) → 912 (131, 131) | 912 (371, 371) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
 | `/corrective-actions?peek=nonconformity%3A1` | register + panel | 1200 → 1200 | 646 (24, 504) → 646 (24, 504) | 1126 (24, 504) → 1126 (24, 504) | 312 (24, 24) → 312 (24, 24) |
-| `/corrective-actions?nonconformity=1` | record | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
+| `/corrective-actions?nonconformity=1` | record | 960 → 960 | 912 (131, 131) → 912 (131, 131) | 912 (371, 371) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
 | `/audits/questionnaires?status=library` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/controls?peek=control%3A16` | register + panel | 1200 → 1200 | 646 (24, 504) → 646 (24, 504) | 1126 (24, 504) → 1126 (24, 504) | 312 (24, 24) → 312 (24, 24) |
 | `/controls/16` | record | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
@@ -125,15 +125,15 @@ Free storage, the preview port in the SCIM address and the live activity count c
 | `/frameworks/hipaa/risk-assessment/1` | record | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/frameworks/hipaa/risk-assessment/1?tab=threats` | record | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/frameworks/hipaa/risk-assessment/1?peek=safeguard%3A164.308%28a%29%281%29%28i%29` | record + panel | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
-| `/privacy/cookies?tab=records` | settings | 1200 / 960 body → 1200 / 960 body | 912 (24, 238) → 912 (24, 238) | 912 (251, 491) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
-| `/privacy/cookies?tab=scan` | settings | 1200 / 960 body → 1200 / 960 body | 912 (24, 238) → 912 (24, 238) | 912 (251, 491) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
+| `/privacy/cookies?tab=records` | settings | 1200 / 960 body → 960 | 912 (24, 238) → 912 (131, 131) | 912 (251, 491) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
+| `/privacy/cookies?tab=scan` | settings | 1200 / 960 body → 960 | 912 (24, 238) → 912 (131, 131) | 912 (251, 491) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/requests?peek=dsr%3A4` | register + panel | 1200 → 1200 | 646 (24, 504) → 646 (24, 504) | 1126 (24, 504) → 1126 (24, 504) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/requests?request=4` | record | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/processing-activities?peek=processing-activity%3A3` | register + panel | 1200 → 1200 | 646 (24, 504) → 646 (24, 504) | 1126 (24, 504) → 1126 (24, 504) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/processing-activities/3` | record | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
-| `/privacy/dpias?record=1` | record | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
+| `/privacy/dpias?record=1` | record | 960 → 960 | 912 (131, 131) → 912 (131, 131) | 912 (371, 371) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/dpias?peek=1` | register + panel | 1200 → 1200 | 646 (24, 504) → 646 (24, 504) | 1126 (24, 504) → 1126 (24, 504) | 312 (24, 24) → 312 (24, 24) |
-| `/privacy/transfer-assessments?record=1` | record | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
+| `/privacy/transfer-assessments?record=1` | record | 960 → 960 | 912 (131, 131) → 912 (131, 131) | 912 (371, 371) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/transfer-assessments?peek=1` | register + panel | 1200 → 1200 | 646 (24, 504) → 646 (24, 504) | 1126 (24, 504) → 1126 (24, 504) | 312 (24, 24) → 312 (24, 24) |
 | `/evidence` · reviewer | split | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/audits/engagements?engagement={id}&section=evidence` · reviewer | record | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
@@ -250,12 +250,12 @@ Free storage, the preview port in the SCIM address and the live activity count c
 | `/settings/api-tokens` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
 | `/settings/ai-assistants` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
 | `/settings?section=account` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/company` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/import` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/import?new=1` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/import?import=1` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/activity` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
-| `/settings/activity?peek=256` | settings + panel | 960 → 960 | 726 (24, 424) → 726 (24, 424) | 912 (171, 571) → 912 (51, 691) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/company` | settings | 960 → 960 | 912 (131, 131) → 912 (131, 131) | 912 (371, 371) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/import` | settings | 960 → 960 | 912 (131, 131) → 912 (131, 131) | 912 (371, 371) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/import?new=1` | settings | 960 → 960 | 912 (131, 131) → 912 (131, 131) | 912 (371, 371) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/import?import=1` | settings | 960 → 960 | 912 (131, 131) → 912 (131, 131) | 912 (371, 371) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/activity` | settings | 960 → 960 | 912 (131, 131) → 912 (131, 131) | 912 (371, 371) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
+| `/settings/activity?peek=256` | settings + panel | 960 → 960 | 726 (24, 424) → 726 (24, 424) | 912 (171, 571) → 912 (171, 571) | 312 (24, 24) → 312 (24, 24) |
 | `/settings/members?peek=member%3Aexample-operator` | settings + panel | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
 | `/settings/program-scope?entry=5` | settings + panel | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
 | `/trust-center` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
@@ -283,8 +283,8 @@ Free storage, the preview port in the SCIM address and the live activity count c
 | `/notifications` → `/settings/notifications` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
 | `/program-scope` → `/settings/program-scope` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
 | `/evidence-retention` → `/settings/evidence-retention` | settings | 960 in 1120 dialog → 960 in 1120 dialog | 812 (24, 24) → 812 (24, 24) | 812 (24, 24) → 812 (24, 24) | 312 (24, 24) → 312 (24, 24) |
-| `/activity` → `/settings/activity` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
-| `/migrations` → `/settings/import` | settings | 960 → 960 | 912 (131, 131) → 912 (24, 238) | 912 (371, 371) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
+| `/activity` → `/settings/activity` | settings | 960 → 960 | 912 (131, 131) → 912 (131, 131) | 912 (371, 371) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
+| `/migrations` → `/settings/import` | settings | 960 → 960 | 912 (131, 131) → 912 (131, 131) | 912 (371, 371) → 912 (371, 371) | 312 (24, 24) → 312 (24, 24) |
 | `/connector-coverage` → `/connectors/coverage` | overview | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/prowler-scans` → `/connectors/prowler-scans` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/prowler-scans/2` → `/connectors/prowler-scans/2` | record | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |

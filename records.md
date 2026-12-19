@@ -1,6 +1,6 @@
 # Record and entry screens
 
-Captured at `71f6a44e3abfd9411210ccc9dd509f37f133ead7` against `56f961f39a726a76768b80fc84a6c298fb269491`. Each link opens the viewport pair with main on the left and the PR on the right. The builds shared the approval example and the same clock.
+Captured at `57022d209ff95ba2ba0c80a96588af8bc6af8c7b` against `56f961f39a726a76768b80fc84a6c298fb269491`. Each link opens the viewport pair with main on the left and the PR on the right. The builds shared the approval example and the same clock.
 
 ## Sign-in and entry screens (5)
 

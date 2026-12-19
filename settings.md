@@ -1,6 +1,6 @@
 # Settings and dialog spacing
 
-Compared main `56f961f` and `71f6a44e3abfd9411210ccc9dd509f37f133ead7` with the same approval example data.
+Main `56f961f39a726a76768b80fc84a6c298fb269491` and PR `57022d209ff95ba2ba0c80a96588af8bc6af8c7b` used the same approval example data.
 
 All 37 Settings cases retained their content widths and label-to-control distances at 1440, 1920 and 360 px. Cookie consent kept a 912 px content area at both desktop sizes. The Settings dialog kept its 860 px pane and 812 px content area. Both pages have 312 px of content on a phone.
 
@@ -8,19 +8,25 @@ The comparison covered 272 route and screen states at each width, including 59 s
 
 We measured from the last text line of each label with a DOM Range to the visible switch track, field, selector or action button. Where controls stack, we measured vertically. We compared 909 label and control pairs across the three viewports, including content reached by scrolling. We also compared adjacent values and actions. No measured gap increased.
 
-## Other dialogs and drawers
+## Centering in the available space
 
-The source review covered every call site of the four shared dialog components. The 246 calls include four examples in the component gallery. All use the same dialog layout and width as on main. The Settings dialog has its own pane limit, tested separately above. States that require different permissions, external setup or data changes were checked through their shared layouts when they could not be opened in the example workspace.
+Measured in CSS pixels from the left edge of the viewport. The frame includes the header, tabs and body. A peek that reserves space reduces the available panel by its own width. The dialog pane starts after the 260 px navigation list on desktop. The entire 1120 px dialog stays centered in the viewport.
 
-The following action checks supplement the route captures. Each view was opened on both builds at all three widths. No measured gap grew. The counts describe states and can include several uses of one shared component.
+| Route | Viewport | Main header | Main body | Branch header and body | Action right edge | Branch margins |
+|---|---:|---:|---:|---:|---|---:|
+| `/privacy/cookies` | 1440 | 281–1407 | 281–1193 | 388–1300 | Publish banner at 1300 | 131 / 131 |
+| `/privacy/cookies` | 1920 | 508–1660 | 508–1420 | 628–1540 | Publish banner at 1540 | 371 / 371 |
+| `/privacy/cookies` | 360 | 24–336 | 24–336 | 24–336 | Publish banner at 336 | 24 / 24 |
+| `/settings/members` | 1440 | 444–1256 | 444–1256 | 444–1256 | Add member at 1256 | 24 / 24 |
+| `/settings/members` | 1920 | 684–1496 | 684–1496 | 684–1496 | Add member at 1496 | 24 / 24 |
+| `/settings/members` | 360 | 24–336 | 24–336 | 24–336 | Add member at 336 | 24 / 24 |
+| `/settings/activity?peek=256` | 1440 | 281–1007 | 281–1007 | 281–1007 | Export at 1007 | 24 / 24 |
+| `/settings/activity?peek=256` | 1920 | 428–1340 | 428–1340 | 428–1340 | Export at 1340 | 171 / 171 |
+| `/settings/activity?peek=256` | 360 | 24–336 | 24–336 | 24–336 | Export at 336 | 24 / 24 |
 
-| Area | Views opened | Measurement |
-| --- | --- | --- |
-| Workspace registers and records | 47 dialogs, 16 confirmations and 77 drawers | 420 paired views and 1,973 label-to-control measurements |
-| Connectors, tests and vulnerabilities | 420 dialog states and 20 drawers, including 353 settings editors across 177 rules | 1,320 paired views plus 27 popover comparisons |
-| Settings, account and display options | 35 additional views | See the per-view table below |
+Cookie consent’s three field wrappers and category group share both edges of the body. The title starts at its left edge. The Publish banner button ends at its right edge. The grouped setting label and switch move together.
 
-## Examples in CSS pixels
+### Examples in CSS pixels
 
 Each cell shows main → branch. A downward arrow marks a control below its label.
 
@@ -38,7 +44,7 @@ Each cell shows main → branch. A downward arrow marks a control below its labe
 | Controls display options | Grouping | 78 → 78 | 78 → 78 | 78 → 78 |
 | Controls display options | Ordering | 117 → 117 | 117 → 117 | 117 → 117 |
 
-## All Settings cases
+### All Settings cases
 
 Widths are the measured content boxes on both builds, shown at 1440 / 1920 / 360 px. The control column counts measured setting, form and selector pairs at those same widths. Zero indicates no paired control in that category. Tables, headers and standalone actions were checked separately. Aliases and open peeks are listed individually.
 
@@ -82,7 +88,7 @@ Widths are the measured content boxes on both builds, shown at 1440 / 1920 / 360
 | `/migrations` | 912 / 912 / 312 | 0 / 0 / 0 | — |
 | `/settings/import?import=2` | 1126 / 1152 / 312 | 0 / 0 / 0 | — |
 
-## Additional views opened on both builds
+### Additional views opened on both builds
 
 The same pair counts are shown for each open view. The settings pane behind an open form is counted only in the route table above.
 
@@ -123,3 +129,10 @@ The same pair counts are shown for each open view. The settings pane behind an o
 | Changes display options | 2 / 2 / 2 | 0 px |
 | Tests display options | 2 / 2 / 2 | 0 px |
 | Vulnerabilities display options | 2 / 2 / 2 | 0 px |
+
+
+## Other dialogs and drawers
+
+All four shared modal components and their 246 invocation sites, including four component gallery examples, were checked in source. Some actions require other permissions, external setup or data changes. Where the approval example could not open a state, the comparison used its shared wrapper and layout dependencies.
+
+Before the final centering adjustment, additional action checks covered 47 dialogs, 16 confirmations and 77 drawers in the workspace, plus 420 dialog states and 20 drawers in connectors and tests. These included 353 setting editors across 177 test rules. No measured gap increased. The centering adjustment left all those dialog components and their spacing rules unchanged. The final build was checked again across all route panels and the opened views above, including additional spot checks on workspace action dialogs.
