@@ -20449,6 +20449,17 @@ export interface components {
         ConnectorSwitch: {
             on: boolean;
         };
+        /**
+         * @description Today's result of one of the control's own connector tests that an automated item reads,
+         *     as the Tests page reads the test: its worst result across the latest run on each target.
+         */
+        ConnectorTestResult: {
+            checkId: string;
+            checkTitle: string;
+            /** Format: date-time */
+            checkedAt: string;
+            result: components["schemas"]["CheckStatus"];
+        };
         /** @description One connector that has recorded test results or a choice of its own. */
         ConnectorTestSelection: {
             /** @description The connector's own choice; absent when it follows the workspace's. */
@@ -20687,24 +20698,24 @@ export interface components {
             evidenceDate: string | null;
             /**
              * Format: int64
-             * @description Distinct non-tombstoned checks pinned to the current revision whose worst outcome is failed.
+             * @description Distinct non-tombstoned checks pinned to the current revision, and own connector tests not
+             *     pinned, whose worst outcome is failed.
              */
             failedChecks: number;
             /**
              * Format: int64
-             * @description Distinct non-tombstoned checks pinned to the current revision whose worst outcome is
-             *     insufficient evidence.
+             * @description Distinct pinned checks and own connector tests whose worst outcome is insufficient evidence.
              */
             insufficientChecks: number;
             /**
              * Format: date-time
-             * @description Timestamp of that newest pinned check.
+             * @description Timestamp of that newest check.
              */
             latestCheckAt: string | null;
             latestCheckResult: components["schemas"]["CheckStatus"] | null;
             /**
              * Format: date-time
-             * @description Timestamp of the newest pinned failing check on the current revision, if any.
+             * @description Timestamp of the newest failing pinned check or own test run, if any.
              */
             latestFailedCheckAt?: string | null;
             /**
@@ -20730,7 +20741,7 @@ export interface components {
             openRemediationDueOn: string | null;
             /**
              * Format: int64
-             * @description Distinct non-tombstoned checks pinned to the current revision that passed and are reported.
+             * @description Distinct pinned checks that passed and are reported, and own connector tests that pass.
              */
             passedChecks: number;
             /** @description True when the control names an automated rule whose source connector is not connected. */
@@ -25309,7 +25320,7 @@ export interface components {
         EvidenceItem: components["schemas"]["EvidenceItemDefinition"] & {
             /**
              * Format: int64
-             * @description Check revisions covering the item.
+             * @description Check revisions covering the item, and today's connector test results it reads.
              */
             checkCount: number;
             /**
@@ -25324,20 +25335,22 @@ export interface components {
             dueOn: string | null;
             /**
              * Format: int64
-             * @description Distinct covering checks whose pinned outcome is failed.
+             * @description Distinct covering checks whose pinned outcome is failed, and connector tests the item reads
+             *     that fail today.
              */
             failedCheckCount?: number;
             id: string;
             /**
              * Format: int64
-             * @description Distinct covering checks whose pinned outcome is insufficient evidence or unreported custom rule.
+             * @description Distinct covering checks whose pinned outcome is insufficient evidence or unreported custom
+             *     rule, and connector tests the item reads whose result today is insufficient evidence.
              */
             insufficientCheckCount?: number;
             latestCheck: components["schemas"]["LinkedEvidenceCheck"] | null;
             latestDocument: components["schemas"]["LinkedEvidenceDocument"] | null;
             /**
              * Format: date-time
-             * @description Timestamp of the newest covering check whose pinned outcome is failed, if any.
+             * @description Timestamp of the newest of those failing checks or test runs, if any.
              */
             latestFailedCheckAt?: string | null;
             /** @description The shipped item it was attached from; absent for items the team added. */
@@ -25354,6 +25367,7 @@ export interface components {
             revision: number;
             state: components["schemas"]["EvidenceItemState"];
             status: components["schemas"]["EvidenceItemStatus"];
+            testResult?: components["schemas"]["ConnectorTestResult"] | null;
         };
         /**
          * @description How often an item's evidence is collected.

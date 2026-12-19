@@ -95,9 +95,26 @@ type Task =
   | { kind: "add" | "library" }
   | { kind: "edit" | "not_applicable" | "applicable" | "link" | "link_check" | "retire" | "history"; item: EvidenceItem };
 
+type DatedResult = { checkedAt: string; result: NonNullable<EvidenceItem["testResult"]>["result"] };
+
+/** The newer of two checks by run time; either may be absent. */
+function newerCheck(left: DatedResult | null | undefined, right: DatedResult | null | undefined): DatedResult | null {
+  if (!left) return right ?? null;
+  if (!right) return left;
+  return right.checkedAt > left.checkedAt ? right : left;
+}
+
+/** The check behind an item's state: the newer of its newest linked check and today's connector test result. */
+function shownCheck(item: EvidenceItem) {
+  return newerCheck(item.latestCheck, item.testResult);
+}
+
 function newestEvidenceOn(item: EvidenceItem): string | null {
   const docDate = item.latestDocument?.evidenceOn ?? null;
-  const checkDate = item.latestCheck ? item.latestCheck.checkedAt.slice(0, 10) : null;
+  // An insufficient connector test result is never evidence for the item, so it gives no date.
+  const test = item.testResult?.result === "insufficient_evidence" ? null : item.testResult;
+  const check = newerCheck(item.latestCheck, test);
+  const checkDate = check ? check.checkedAt.slice(0, 10) : null;
   if (docDate && checkDate) return docDate >= checkDate ? docDate : checkDate;
   return docDate ?? checkDate;
 }
@@ -111,15 +128,16 @@ function offerText(changes: EvidenceItemLibraryChange[]) {
 
 function ItemHealthState({ item }: { item: EvidenceItem }) {
   const { t } = useTranslation("controls-frameworks");
-  if (item.status === "active" && item.latestCheck) {
-    const checkDate = item.latestCheck.checkedAt.slice(0, 10);
+  const check = shownCheck(item);
+  if (item.status === "active" && check) {
+    const checkDate = check.checkedAt.slice(0, 10);
     const docDate = item.latestDocument?.evidenceOn ?? null;
     const checkIsLatest = !docDate || checkDate >= docDate;
     const failedCount = item.failedCheckCount ?? 0;
     const insufficientCount = item.insufficientCheckCount ?? 0;
-    if (failedCount > 0 || (checkIsLatest && item.latestCheck.result === "failed")) {
+    if (failedCount > 0 || (checkIsLatest && check.result === "failed")) {
       const failedAt = item.latestFailedCheckAt
-        ?? (item.latestCheck.result === "failed" ? item.latestCheck.checkedAt : null);
+        ?? (check.result === "failed" ? check.checkedAt : null);
       const detail = failedCount > 1
         ? t("recordChecks", { value: failedCount })
         : failedAt
@@ -127,9 +145,9 @@ function ItemHealthState({ item }: { item: EvidenceItem }) {
           : undefined;
       return <StatusMark form="failure" label={t("checkFailed")} detail={detail} />;
     }
-    if (insufficientCount > 0 || (checkIsLatest && item.latestCheck.result === "insufficient_evidence")) {
-      const insufficientAt = item.latestCheck.result === "insufficient_evidence"
-        ? item.latestCheck.checkedAt
+    if (insufficientCount > 0 || (checkIsLatest && check.result === "insufficient_evidence")) {
+      const insufficientAt = check.result === "insufficient_evidence"
+        ? check.checkedAt
         : null;
       const detail = insufficientCount > 1
         ? t("recordChecks", { value: insufficientCount })
@@ -176,8 +194,11 @@ function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLi
       <DateText value={item.revisedAt} />,
     ];
   }
+  // Today's connector test result is named when no check is linked; a count says the rest.
+  const testTitle = !item.latestCheck && item.testResult ? item.testResult.checkTitle : null;
   return [
-    item.checkCount > 0 && translate("checkCount", { count: item.checkCount, value: formatCount(item.checkCount) }),
+    item.checkCount > (testTitle ? 1 : 0) && translate("checkCount", { count: item.checkCount, value: formatCount(item.checkCount) }),
+    testTitle && <Text as="span" type="inherit" color="inherit" dir="auto">{testTitle}</Text>,
     // A document named like its item is said once: the row's title names it, the meta line gives its version.
     item.latestDocument && (
       sameName(item.latestDocument.title, item.name)
