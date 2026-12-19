@@ -1,4 +1,6 @@
 {
+  "searchReviews": "このページのレビューを検索",
+  "searchReviewsPlaceholder": "レビューを検索",
   "decisionRequired": "このアクセス権の扱いを選択してください。",
   "changeRequired": "アクセス権の変更内容を入力してください。",
   "reasonRequired": "アクセス権を取り消す理由を入力してください。",

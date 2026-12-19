@@ -1,4 +1,6 @@
 {
+  "searchReviews": "Cerca revisioni in questa pagina",
+  "searchReviewsPlaceholder": "Cerca riesami",
   "decisionRequired": "Scegliere come procedere per questo accesso.",
   "changeRequired": "Descrivere la modifica dell’accesso.",
   "reasonRequired": "Indicare il motivo della revoca dell’accesso.",

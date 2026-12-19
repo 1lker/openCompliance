@@ -580,6 +580,8 @@
     "apiKeyApplicationKey": "API-sleutel, toepassingssleutel",
     "organizationAPIToken": "API-token voor organisatie",
     "readOnlyToken": "Token met alleen leesrechten",
+    "zendeskMethod": "Aanmeldmethode",
+    "zendeskOAuth": "OAuth",
     "apiToken": "API-token",
     "privateKey": "Privésleutel",
     "accessToken": "Toegangstoken",
@@ -600,6 +602,11 @@
     "accessKeySecretKey": "Toegangssleutel, geheime sleutel",
     "teamAccessToken": "Toegangstoken voor team",
     "noCredentialsRequired": "Geen toegangsgegevens nodig",
+    "changeCredentials": "Credentials wijzigen",
+    "saveCredentials": "Credentials opslaan",
+    "credentialsChanged": "Credentials gewijzigd.",
+    "replacementUnverified": "We konden deze credentials niet verifiëren voor het gekoppelde account. De huidige credentials blijven in gebruik.",
+    "connectionChanged": "De verbinding is gewijzigd. Vernieuw de pagina en probeer het opnieuw.",
     "openWorkspaceSettings": "Werkruimte-instellingen openen",
     "accessRefusedOrRevoked": "Toegang geweigerd of ingetrokken",
     "aPermissionIsMissing": "Er ontbreekt een machtiging",
@@ -725,6 +732,21 @@
     "openTenableVM": "Tenable VM openen",
     "openQualysVMDR": "Qualys VMDR openen",
     "openFleet": "Fleet openen",
+    "openSentinelone": "SentinelOne openen",
+    "openTailscale": "Tailscale openen",
+    "openAuth0": "Auth0 openen",
+    "openPersonio": "Personio openen",
+    "openOci": "OCI openen",
+    "oci": "Oracle Cloud Infrastructure",
+    "ociResources": "IAM, API-sleutels, opslag, Audit en Cloud Guard",
+    "ociSigningKey": "API-ondertekeningssleutel",
+    "openAnthropic": "Anthropic openen",
+    "anthropicResources": "Leden, uitnodigingen, workspaces en API-sleutels",
+    "openClerk": "Clerk openen",
+    "clerkResources": "Organisatiebeheerders en MFA",
+    "openKubernetes": "Kubernetes openen",
+    "kubernetes": "Kubernetes",
+    "kubernetesResources": "Clustertoegang, namespaces en pods",
     "openSentry": "Sentry openen",
     "openNotion": "Notion openen",
     "openConfluence": "Confluence openen",
@@ -740,11 +762,25 @@
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "Hosts en gedetecteerde kwetsbaarheden",
     "fleet": "Fleet",
+    "sentinelone": "SentinelOne",
+    "tailscale": "Tailscale",
+    "auth0": "Auth0",
+    "personio": "Personio",
+    "posthog": "PostHog",
+    "openPosthog": "PostHog openen",
+    "posthogResources": "Organisatie- en projectinstellingen",
+    "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "openaiResources": "Gebruikers, uitnodigingen en project-API-sleutels",
+    "openOpenai": "OpenAI openen",
+    "clerk": "Clerk",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
     "zendesk": "Zendesk",
     "hostsAndDiskEncryption": "Hosts en schijfversleuteling",
+    "managementConsole": "Management Console",
+    "tailnet": "Tailnet",
     "membersAndTwoFactor": "Leden en tweestapsverificatie",
     "membersAndEmailDomains": "Leden en e-maildomeinen",
     "spacesAndAnonymousAccess": "Spaces en anonieme toegang",
@@ -813,6 +849,7 @@
     "removeTheSavedValueOf": "Opgeslagen waarde van {{name}} verwijderen",
     "keepTheSavedValueOf": "Opgeslagen waarde van {{name}} behouden",
     "savedLeaveEmptyToKeepItOr": "Opgeslagen. Laat het veld leeg om de huidige waarde te behouden of voer een nieuwe waarde in om deze te vervangen.",
+    "settingsRefused": "Instellingen geweigerd",
     "settingsSavedTheServerIsConnectingIt": "Instellingen voor {{name}} opgeslagen. De server maakt verbinding.",
     "settingsCouldNotBeSaved": "Kan de instellingen voor {{name}} niet opslaan.",
     "turnedOn": "{{name}} ingeschakeld.",
@@ -849,6 +886,7 @@
     "disconnectJumpCloud": "{{base}} Je kunt later opnieuw verbinding maken. Open Compliance wist ook de versleutelde JumpCloud-API-sleutel, de opgeslagen verbinding en de planning. Koppel JumpCloud daarna opnieuw op de pagina JumpCloud.",
     "disconnectAndDelete": "{{base}} Opgeslagen toegangsgegevens worden gewist. Maak op de pagina {{name}} opnieuw verbinding om weer gegevens te verzamelen.",
     "disconnectLater": "{{base}} Je kunt later opnieuw verbinding maken.",
+    "exampleReadOnly": "{{name}} gebruikt een voorbeeldaccount. Alleen een echt account kun je uitzetten of loskoppelen.",
     "couldNotBeTurnedOff": "Kan {{name}} niet uitschakelen.",
     "jumpCloudReconnected": "Opnieuw verbonden met JumpCloud. Koppel JumpCloud opnieuw op de pagina JumpCloud om de API-sleutel te versleutelen en de uitvoeringen te hervatten.",
     "isConnectedAgain": "{{name}} is weer verbonden.",
@@ -1101,6 +1139,7 @@
     "fixedDueDate": "De uiterste datum is vastgelegd bij het registreren van {{item}}.",
     "utcTodayOrLaterFixedOnceThe": "Vandaag of later (UTC). Staat vast zodra je de taak vastlegt.",
     "changeOwner": "Eigenaar wijzigen",
+    "severityLabel": "Ernst",
     "severity": {
       "critical": "Kritiek",
       "high": "Hoog",
@@ -1323,6 +1362,18 @@
         "label": "API-token",
         "hint": "Van een gebruiker met alleen API-toegang en de rol Observer"
       },
+      "SENTINELONE_URL": {
+        "label": "Consoleadres",
+        "hint": "Bijvoorbeeld https://usea1-example.sentinelone.net"
+      },
+      "SENTINELONE_API_TOKEN_FILE": {
+        "label": "API-token",
+        "hint": "Van een servicegebruiker met de rol Viewer"
+      },
+      "TAILSCALE_TAILNET": {
+        "label": "Tailnet-ID",
+        "hint": "Kopieer de Tailnet-ID uit Settings > General in Tailscale"
+      },
       "SENTRY_URL": {
         "label": "Sentry-adres",
         "hint": "Laat leeg voor sentry.io; een zelf gehoste Sentry zoals https://sentry.example.com"
@@ -1358,6 +1409,14 @@
       "ZENDESK_SUBDOMAIN": {
         "label": "Subdomein",
         "hint": "Het eerste deel van uw zendesk.com-adres, zoals example"
+      },
+      "ZENDESK_CLIENT_ID": {
+        "label": "OAuth-client-ID",
+        "hint": "ID van de vertrouwelijke OAuth-client"
+      },
+      "ZENDESK_CLIENT_SECRET_FILE": {
+        "label": "OAuth-clientgeheim",
+        "hint": "Wordt één keer getoond wanneer je de client opslaat"
       },
       "ZENDESK_EMAIL": {
         "label": "E-mailadres van de beheerder",
@@ -1404,7 +1463,8 @@
         "hint": "Google Auth Platform > Clients: een client van het type Web application met het omleidingsadres hierboven"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
-        "label": "OAuth-clientgeheim"
+        "label": "OAuth-clientgeheim",
+        "hint": "Wordt samen met de client-ID getoond wanneer de OAuth-client wordt aangemaakt"
       },
       "HEROKU_TOKEN_FILE": {
         "label": "OAuth-token met alleen leesrechten",
@@ -1695,15 +1755,103 @@
         "hint": "Via Account Settings > Tokens in Vercel, beperkt tot dat team"
       },
       "AUTH0_DOMAIN": {
+        "label": "Tenantdomein",
         "hint": "Domain op het tabblad Settings van de app, zoals example.eu.auth0.com. Geen aangepast domein"
       },
       "AUTH0_CLIENT_ID": {
+        "label": "Client-ID",
         "hint": "Op hetzelfde tabblad Settings van de Machine to Machine-app"
       },
+      "AUTH0_CLIENT_SECRET_FILE": {
+        "label": "Clientgeheim",
+        "hint": "Gemachtigd voor read:mfa_policies en read:guardian_factors"
+      },
+      "PERSONIO_CLIENT_ID": {
+        "label": "Client-ID",
+        "hint": "Uit de eigen integratie onder Marketplace > Connected Integrations"
+      },
+      "PERSONIO_CLIENT_SECRET_FILE": {
+        "label": "Clientgeheim",
+        "hint": "API-geheim van de eigen integratie met leestoegang tot Employees"
+      },
+      "POSTHOG_URL": {
+        "label": "PostHog-adres",
+        "hint": "Laat leeg voor US Cloud. Gebruik https://eu.posthog.com voor EU Cloud of je openbare HTTPS-origin. Voer de sleutel opnieuw in als je het adres wijzigt."
+      },
+      "POSTHOG_ORGANIZATION": {
+        "label": "Organisatie-UUID",
+        "hint": "De organisatie die eigenaar is van het project"
+      },
+      "POSTHOG_PROJECT": {
+        "label": "Project-ID",
+        "hint": "Numerieke ID uit de projectinstellingen"
+      },
+      "POSTHOG_AUTH_TOKEN_FILE": {
+        "label": "Persoonlijke API-sleutel",
+        "hint": "Alleen leestoegang tot organisatie, organisatieleden, project en toegangsbeheer"
+      },
+      "OCI_TENANCY": {
+        "label": "Tenancy-OCID",
+        "hint": "Uit het configuratievoorbeeld van de API-sleutel"
+      },
+      "OCI_USER": {
+        "label": "Gebruikers-OCID",
+        "hint": "De aparte alleen-lezen gebruiker"
+      },
+      "OCI_REGION": {
+        "label": "Regio",
+        "hint": "Commerciële regio-ID, bijvoorbeeld eu-frankfurt-1"
+      },
+      "OCI_FINGERPRINT": {
+        "label": "Vingerafdruk",
+        "hint": "De vingerafdruk van de API-ondertekeningssleutel"
+      },
+      "OCI_PRIVATE_KEY_FILE": {
+        "label": "Privésleutel",
+        "hint": "Onversleutelde persoonlijke RSA-sleutel in PEM-formaat"
+      },
+      "ANTHROPIC_ORGANIZATION": {
+        "label": "Organisatie-ID",
+        "hint": "Uit Claude Console onder Settings > Organization"
+      },
+      "ANTHROPIC_ADMIN_KEY_FILE": {
+        "label": "Admin API-sleutel",
+        "hint": "Een Admin API-sleutel van Claude Console kan wijzigingen in de hele organisatie aanbrengen. Deze connector verstuurt alleen GET-verzoeken."
+      },
+      "OPENAI_ORGANIZATION": {
+        "label": "Organisatie-ID",
+        "hint": "De ID die begint met org- in General settings"
+      },
+      "OPENAI_ADMIN_KEY_FILE": {
+        "label": "Beheersleutel",
+        "hint": "Een organisatiebeheersleutel van API Platform met alleen leestoegang"
+      },
+      "CLERK_INSTANCE_ID": {
+        "label": "Instantie-ID",
+        "hint": "De ID die begint met ins_ en door GET /v1/instance wordt teruggegeven."
+      },
+      "CLERK_SECRET_KEY_FILE": {
+        "label": "Geheime sleutel",
+        "hint": "Clerk heeft geen alleen-lezen instantiesleutel. De geheime sleutel staat ook schrijven toe. Open Compliance verstuurt alleen GET-verzoeken."
+      },
+      "KUBERNETES_URL": {
+        "label": "API-server",
+        "hint": "HTTPS-adres met DNS-naam en optionele poort"
+      },
+      "KUBERNETES_CA_FILE": {
+        "label": "Cluster-CA",
+        "hint": "PEM-certificaat voor de API-server"
+      },
+      "KUBERNETES_AUTH_TOKEN_FILE": {
+        "label": "ServiceAccount-token",
+        "hint": "Gekoppeld aan de ClusterRole view en de extra list-regel voor bindingen"
+      },
       "TAILSCALE_CLIENT_ID": {
+        "label": "OAuth-client-ID",
         "hint": "Uit Settings > Trust credentials > Credential > OAuth"
       },
       "TAILSCALE_CLIENT_SECRET_FILE": {
+        "label": "OAuth-clientgeheim",
         "hint": "Eén keer getoond; geef alleen Devices: Core met Read"
       }
     },
@@ -3156,6 +3304,7 @@
       "verificationStoppedBeforeRecordingChangesReconnectDigitalOceanTo": "De verificatie is gestopt voordat er wijzigingen zijn vastgelegd. Verbind DigitalOcean opnieuw om van account te wisselen."
     },
     "emailDomains": {
+      "exampleRun": "Voorbeelduitvoering op synthetische gegevens.",
       "actionsForOn": "Acties voor {{v0}} op {{v1}}",
       "addADomainFirst": "Voeg eerst een domein toe.",
       "addADomainToCheckItsPublicDNS": "Voeg een domein toe om de openbare DNS-records te controleren. Je hebt geen toegangsgegevens nodig.",
@@ -4042,6 +4191,9 @@
       "value2StepVerification": "Verificatie in 2 stappen",
       "value2StepVerificationEnforced": "Verificatie in 2 stappen verplicht",
       "wasAlreadyAnAdministratorWhenThisInstallFirst": "Was al beheerder toen deze installatie de rollen voor het eerst uitlas, maar staat niet op de beheerderslijst.",
+      "runDetails": "Details van de uitvoering",
+      "allPermissionsGranted_one": "{{amount}} machtiging verleend",
+      "allPermissionsGranted_other": "Alle {{amount}} machtigingen verleend",
       "signInAndRun": "Aanmelden bij Google en uitvoeren"
     },
     "heroku": {
@@ -5981,6 +6133,10 @@
       "peopleRecordedAsHavingLeftInHRAre": "Personen die bij HR als uit dienst zijn geregistreerd, zijn uit de Supabase-organisatie verwijderd",
       "pointInTimeRecoveryPITRIsActiveAnd": "Point-in-Time Recovery (PITR) is actief en werkt naar behoren voor ingerichte projecten",
       "postgresSSLTLSEnforcementIsEnabledAndApplied": "Het afdwingen van SSL/TLS voor Postgres is ingeschakeld en wordt toegepast",
+      "authLeakedPasswords": "Bescherming tegen gelekte wachtwoorden is ingeschakeld",
+      "authPasswordLength": "De minimale wachtwoordlengte is minstens acht tekens",
+      "authEmailConfirmation": "Automatische e-mailbevestiging is uitgeschakeld",
+      "authRefreshRotation": "Rotatie van vernieuwingstokens is ingeschakeld",
       "projectSupabaseAuthEnablesMFAEnrollmentAndVerification": "Supabase Auth staat voor het project registratie en verificatie van MFA toe",
       "rowLevelSecurityAndDataAPIExposureChecks": "Controles op Row Level Security en blootstelling via de Data API hebben geen bevindingen met niveau ERROR",
       "scheduledRunsAreStoppedAndEarlierResultsStay11": "Geplande uitvoeringen zijn gestopt. Eerdere resultaten blijven behouden. Maak opnieuw verbinding met Supabase via",

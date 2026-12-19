@@ -1,4 +1,6 @@
 {
+  "searchReviews": "Rechercher des revues sur cette page",
+  "searchReviewsPlaceholder": "Rechercher des revues",
   "decisionRequired": "Choisissez la suite à donner à cet accès.",
   "changeRequired": "Décrivez la modification de l’accès.",
   "reasonRequired": "Indiquez le motif de la révocation.",

@@ -1,4 +1,5 @@
 {
+  "threadProperty": "Offene Diskussionen",
   "seals": {
     "pages": "Seiten der Unterschriftsanfragen",
     "blocked": "Erlauben Sie Pop-ups für diese Website und öffnen Sie das PDF dann erneut.",
@@ -52,6 +53,8 @@
     "planned": "Geplant",
     "in_development": "In Entwicklung",
     "in_use": "In Verwendung",
+    "chooseType": "Pflichtart auswählen",
+    "chooseRole": "Rolle auswählen",
     "obligationKind": "Art der Verpflichtung",
     "legal": "Gesetzlich",
     "regulatory": "Regulatorisch",
@@ -1311,6 +1314,8 @@
     "residual": "Restrisiko",
     "matrixCell_one": "{{name}}: Eintrittswahrscheinlichkeit {{likelihood}}, Auswirkung {{impact}}, Risikostufe {{band}}, {{value}} Risiko",
     "matrixCell_other": "{{name}}: Eintrittswahrscheinlichkeit {{likelihood}}, Auswirkung {{impact}}, Risikostufe {{band}}, {{value}} Risiken",
+    "matrixUnassessed": "Nicht bewertet",
+    "matrixFilter": "Risiko {{name}}, Wahrscheinlichkeit {{likelihood}}, Auswirkung {{impact}}",
     "matrixLabel": "Risikomatrix ({{name}}), Eintrittswahrscheinlichkeit nach Auswirkung",
     "matrixHint": "Zeilen zeigen die Eintrittswahrscheinlichkeit, Spalten die Auswirkung, jeweils von 1 bis 5.",
     "unassessedButton": "Nicht bewertet: {{value}}",
@@ -1322,6 +1327,7 @@
     "matrices": "Risikomatrizen",
     "matrixColours": "Farben der Risikomatrix",
     "levelRisk": "Risiko: {{level}}",
+    "actionsFor": "Weitere Aktionen für {{title}}",
     "moreActions": "Weitere Risikoaktionen",
     "risk": "Risiko",
     "riskRevision": "Risiko · Version {{revision}}",
@@ -1414,6 +1420,7 @@
     "nothingWaiting": "Keine Risiken zur Bearbeitung",
     "noAssigned": "Ihnen sind keine Risiken zugewiesen",
     "ownerWithStatus": "{{name}} ({{status}})",
+    "addWithRating": "Risiko mit Bewertung {{rating}} hinzufügen",
     "riskWithInputs": "Risikostufe {{rating}} ({{inputs}})",
     "activityWithoutStrategy": "{{treatment}}, Strategie nicht festgelegt",
     "noTreatment": "Behandlung nicht festgelegt",
@@ -1985,7 +1992,17 @@
     "countWithdrawn_one": "{{value}} zurückgezogen",
     "countWithdrawn_other": "{{value}} zurückgezogen",
     "countUndecidable_one": "{{value}} nicht mehr entscheidbar",
-    "countUndecidable_other": "{{value}} nicht mehr entscheidbar"
+    "countUndecidable_other": "{{value}} nicht mehr entscheidbar",
+    "covers": "Deckt ab",
+    "coversChosen": "Nur die von mir gewählten Ressourcen",
+    "coversChosenHint": "Jede andere fehlschlagende Ressource lässt den Test weiterhin fehlschlagen. Eine gewählte Ressource bleibt für jede Feststellung zu ihr akzeptiert.",
+    "coversWhole": "Den gesamten Test",
+    "coversWholeHint": "Akzeptiert auch Ressourcen, die später fehlschlagen.",
+    "acceptedResources": "Zu akzeptierende Ressourcen",
+    "chooseResources": "Wählen Sie mindestens eine Ressource oder akzeptieren Sie den gesamten Test.",
+    "accepts": "Akzeptiert",
+    "stillFailing": "Weiterhin fehlgeschlagen",
+    "partlyAccepted": "Teilweise durch eine Ausnahme akzeptiert"
   },
   "status": {
     "ended": "Beendet",

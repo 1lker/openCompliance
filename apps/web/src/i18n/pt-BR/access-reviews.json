@@ -1,4 +1,6 @@
 {
+  "searchReviews": "Pesquisar análises nesta página",
+  "searchReviewsPlaceholder": "Buscar análises",
   "decisionRequired": "Escolha o que fazer com este acesso.",
   "changeRequired": "Descreva a alteração de acesso.",
   "reasonRequired": "Informe por que o acesso será revogado.",

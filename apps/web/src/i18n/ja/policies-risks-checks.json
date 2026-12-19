@@ -1,4 +1,5 @@
 {
+  "threadProperty": "未解決のスレッド",
   "seals": {
     "pages": "署名依頼のページ",
     "blocked": "このサイトのポップアップを許可してから、PDF をもう一度開いてください。",
@@ -52,6 +53,8 @@
     "planned": "計画中",
     "in_development": "開発中",
     "in_use": "利用中",
+    "chooseType": "義務の種類を選択",
+    "chooseRole": "役割を選択",
     "obligationKind": "義務の種類",
     "legal": "法令",
     "regulatory": "規制",
@@ -1311,6 +1314,8 @@
     "residual": "残留リスク",
     "matrixCell_one": "{{name}}：発生可能性{{likelihood}}、影響{{impact}}、{{band}}リスク、リスク{{value}}件",
     "matrixCell_other": "{{name}}：発生可能性{{likelihood}}、影響{{impact}}、{{band}}リスク、リスク{{value}}件",
+    "matrixUnassessed": "未評価",
+    "matrixFilter": "リスク {{name}}、発生可能性 {{likelihood}}、影響度 {{impact}}",
     "matrixLabel": "{{name}}のリスクマトリックス、発生可能性と影響",
     "matrixHint": "行は発生可能性、列は影響を1～5で示します。",
     "unassessedButton": "未評価{{value}}件",
@@ -1322,6 +1327,7 @@
     "matrices": "リスクマトリックス",
     "matrixColours": "リスクマトリックスの色",
     "levelRisk": "{{level}}リスク",
+    "actionsFor": "{{title}}のその他の操作",
     "moreActions": "リスクのその他の操作",
     "risk": "リスク",
     "riskRevision": "リスク · 第{{revision}}版",
@@ -1414,6 +1420,7 @@
     "nothingWaiting": "あなたの対応待ちのリスクはありません",
     "noAssigned": "あなたに割り当てられたリスクはありません",
     "ownerWithStatus": "{{name}}（{{status}}）",
+    "addWithRating": "評価 {{rating}} のリスクを追加",
     "riskWithInputs": "{{rating}}リスク（{{inputs}}）",
     "activityWithoutStrategy": "{{treatment}}、戦略未設定",
     "noTreatment": "対応未設定",
@@ -1985,7 +1992,17 @@
     "countWithdrawn_one": "撤回済み{{value}}件",
     "countWithdrawn_other": "撤回済み{{value}}件",
     "countUndecidable_one": "すでに判断できない項目{{value}}件",
-    "countUndecidable_other": "すでに判断できない項目{{value}}件"
+    "countUndecidable_other": "すでに判断できない項目{{value}}件",
+    "covers": "網羅範囲",
+    "coversChosen": "選択したリソースのみ",
+    "coversChosenHint": "ほかのリソースが不合格の場合は、引き続きテストも不合格になります。選択したリソースは、そのリソースのすべての指摘事項について受け入れられたままです。",
+    "coversWhole": "テスト全体",
+    "coversWholeHint": "後で不合格になるリソースも受け入れます。",
+    "acceptedResources": "受け入れるリソース",
+    "chooseResources": "リソースを1つ以上選択するか、テスト全体を受け入れてください。",
+    "accepts": "受け入れ対象",
+    "stillFailing": "引き続き不合格",
+    "partlyAccepted": "例外により一部受け入れ済み"
   },
   "status": {
     "ended": "終了済み",

@@ -1,4 +1,6 @@
 {
+  "threadProperty": "Offene Diskussionen",
+  "signalProperty": "Öffentliche Signale",
   "records": {
     "agreements": {
       "title": "Verträge",
@@ -137,6 +139,11 @@
   "tier": "Stufe",
   "dataShared": "Weitergegebene Daten",
   "processingRole": "Rolle bei der Verarbeitung",
+  "processingRoleHint": {
+    "none": "Keine personenbezogenen Daten, z. B. Büromaterial",
+    "processor": "Daten von Mitarbeitenden oder Interessenten für Ihre eigene Nutzung",
+    "subprocessor": "Kundendaten zum Betrieb Ihres Dienstes"
+  },
   "country": "Land",
   "legalEntity": "Rechtsträger",
   "website": "Website",

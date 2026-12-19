@@ -311,6 +311,29 @@
     "withinDays_many": "Dans les {{value}} jours suivant la date de fin"
   },
   "orgChart": {
+    "view": "Vue de l’organigramme",
+    "tree": "Arborescence",
+    "groups": "Liste groupée",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "fit": "Ajuster à l’écran",
+    "expand": "Tout développer",
+    "collapse": "Tout réduire",
+    "unassigned": "Non attribuée",
+    "actions": "Actions pour {{name}}",
+    "show": "Afficher l’équipe de {{name}}",
+    "hide": "Masquer l’équipe de {{name}}",
+    "count_one": "{{value}} personne",
+    "count_other": "{{value}} personnes",
+    "next": "Résultat suivant",
+    "match": "{{index}} sur {{total}}",
+    "executive": "Direction générale",
+    "manager": "Supérieur hiérarchique",
+    "teamMember": "Membre de l’équipe",
+    "contact": "Contact de l’annuaire",
+    "start": "Définissez un responsable depuis le menu d’une personne pour commencer l’arborescence.",
+    "zoom": "{{value}} %",
+    "count_many": "{{value}} personnes",
     "filterOrganisationChart": "Filtrer l’organigramme",
     "onPage_one": "{{value}} personne sur cette page",
     "onPage_other": "{{value}} personnes sur cette page",
@@ -445,6 +468,32 @@
     "text": "Texte",
     "textHint": "Les personnes lisent la leçon directement dans « Mon travail ».",
     "complete": "Lisez la leçon et réfléchissez à l’exemple avant de marquer la formation comme terminée."
+  },
+  "trainingLessons": {
+    "phishing": {
+      "title": "Hameçonnage et ingénierie sociale",
+      "body": "Un collègue vous écrit depuis un nouveau numéro. Il a besoin du fichier de paie avant une réunion et vous demande d’utiliser un lien qu’il a envoyé. Son nom et sa photo semblent corrects. Que vérifieriez-vous ?\n\nFaites une pause avant d’ouvrir le lien. Un nom familier, une voix convaincante ou des détails sur votre équipe peuvent tous être copiés. L’urgence et la demande de contourner la procédure habituelle sont des raisons de ralentir.\n\nAppelez le collègue via l’annuaire de l’entreprise ou ouvrez une nouvelle conversation dans votre messagerie professionnelle. Demandez-lui ce dont il a besoin et pourquoi. Même si la demande est authentique, ne partagez le fichier que par un service approuvé, avec des destinataires autorisés.\n\nSi le collègue n’est pas au courant de la demande, signalez le message via votre canal de sécurité. Si vous avez déjà saisi des informations, dites à l’équipe ce que vous avez partagé et quand."
+    },
+    "passwords": {
+      "title": "Mots de passe et connexion multifacteur",
+      "body": "Votre téléphone vous demande d’approuver une connexion pendant votre déjeuner. Vous n’avez pas essayé de vous connecter. Faut-il approuver pour faire cesser les alertes répétées ?\n\nRefusez la demande. Signalez ces invites inattendues à votre équipe de sécurité et suivez sa procédure de récupération de compte. Ouvrez le service depuis un favori de confiance. Ne donnez jamais un code à usage unique à un interlocuteur et n’approuvez jamais une invite à sa place.\n\nUtilisez un mot de passe long et différent pour chaque compte. Laissez un gestionnaire de mots de passe approuvé le générer et le stocker. Réutiliser un mot de passe permet à une fuite dans un service de mettre un autre compte en danger.\n\nConfigurez une clé d’accès ou une clé de sécurité lorsque c’est possible. Gardez vos codes de récupération confidentiels et séparés de l’appareil que vous pourriez devoir remplacer."
+    },
+    "devices": {
+      "title": "Sécurité des appareils et travail à distance",
+      "body": "Vous allez rejoindre un appel client depuis un espace de travail partagé. Regardez d’abord autour de vous. Qui pourrait lire votre écran ou entendre la discussion ?\n\nDéplacez les conversations sensibles dans une salle fermée. Utilisez un casque, vérifiez l’arrière-plan de la caméra et ne partagez que la fenêtre nécessaire. Fermez les fichiers sans rapport et masquez les notifications avant de partager.\n\nTravaillez sur un appareil géré. Installez les mises à jour lorsque le système le demande et utilisez la connexion exigée par votre organisation pour l’accès à distance. Évitez les réseaux inconnus et les invites d’installation de logiciels inattendues.\n\nVerrouillez l’écran chaque fois que vous vous éloignez. Emportez l’appareil avec vous. Si vous l’égarez, signalez immédiatement la perte avec le dernier lieu et l’heure connus, même si l’écran était verrouillé."
+    },
+    "data": {
+      "title": "Classer et partager les données",
+      "body": "Un partenaire demande le nombre de demandes d’assistance. Votre tableur contient aussi des noms, des adresses e-mail et des notes privées. Qu’est-ce qui peut quitter votre espace de travail ?\n\nVérifiez la classification et les règles de partage des données sources. Si le libellé manque ou n’est pas clair, demandez au responsable des données avant d’envoyer quoi que ce soit.\n\nCréez un nouveau récapitulatif ne contenant que les totaux approuvés. Les colonnes masquées, les commentaires et les versions antérieures peuvent exposer des informations dans un classeur partagé. Vérifiez que de petits groupes ne permettent pas d’identifier une personne.\n\nConfirmez le destinataire et son besoin d’accès. Utilisez un stockage approuvé, limitez l’accès aux destinataires nommés et définissez une date d’expiration si nécessaire. Vérifiez les autorisations après le partage et retirez l’accès à la fin du travail."
+    },
+    "incident": {
+      "title": "Signaler un incident de sécurité",
+      "body": "Vous avez envoyé une pièce jointe confidentielle à la mauvaise adresse. Le destinataire n’a pas répondu. Faut-il attendre de savoir s’il l’a ouverte ?\n\nSignalez l’erreur maintenant via le canal d’incident fourni par votre organisation. Si le canal habituel risque d’être compromis, utilisez l’alternative prévue. Un signalement précoce donne à l’équipe de réponse le temps de limiter l’impact.\n\nIndiquez l’heure, le compte concerné, le destinataire et le type d’informations en cause. Distinguez ce que vous avez vu de ce que vous soupçonnez. Donnez une référence au message d’origine sans transférer d’éléments sensibles à un groupe plus large.\n\nSuivez la procédure de réponse pour restreindre l’accès si possible. Conservez le message d’origine et les éventuelles alertes. Dites à l’équipe ce que vous avez déjà fait et restez disponible pour les questions de suivi."
+    },
+    "use": {
+      "title": "Usage acceptable des outils de travail",
+      "body": "Un service en ligne gratuit propose de résumer des notes de réunion. Les notes contiennent un plan produit non publié. Est-il sûr de les coller dans ce service depuis un ordinateur professionnel ?\n\nVérifiez si l’outil est approuvé pour ce type d’informations. Utiliser un appareil professionnel ne contrôle pas ce qu’un service externe stocke ou partage. Si l’approbation n’est pas claire, gardez les notes dans l’espace de travail et demandez au responsable de l’outil une solution approuvée.\n\nUtilisez votre propre compte professionnel. Examinez attentivement les demandes d’autorisation. Un outil qui a besoin d’un document ne devrait pas accéder à tout votre espace de stockage sans raison claire ni approbation.\n\nGardez les fichiers professionnels hors de votre messagerie et de votre stockage personnels. Lorsqu’un outil n’est plus nécessaire, suivez la procédure de suppression et révoquez son accès."
+    }
   },
   "trainingDrawer": {
     "addressPlaceholder": "https://",

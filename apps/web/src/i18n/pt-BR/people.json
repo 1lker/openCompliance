@@ -311,6 +311,29 @@
     "couldNotArchiveTheSystemTryAgain": "Não foi possível arquivar o sistema. Tente novamente."
   },
   "orgChart": {
+    "view": "Visualização do organograma",
+    "tree": "Árvore",
+    "groups": "Lista agrupada",
+    "zoomIn": "Ampliar",
+    "zoomOut": "Reduzir",
+    "fit": "Ajustar à tela",
+    "expand": "Expandir tudo",
+    "collapse": "Recolher tudo",
+    "unassigned": "Sem atribuição",
+    "actions": "Ações de {{name}}",
+    "show": "Mostrar a equipe de {{name}}",
+    "hide": "Ocultar a equipe de {{name}}",
+    "count_one": "{{value}} pessoa",
+    "count_other": "{{value}} pessoas",
+    "next": "Próxima correspondência",
+    "match": "{{index}} de {{total}}",
+    "executive": "Diretoria executiva",
+    "manager": "Gerente",
+    "teamMember": "Membro da equipe",
+    "contact": "Contato do diretório",
+    "start": "Defina um gestor no menu de uma pessoa para começar a árvore.",
+    "zoom": "{{value}}%",
+    "count_many": "{{value}} pessoas",
     "filterOrganisationChart": "Filtrar organograma",
     "onPage_one": "{{value}} pessoa nesta página",
     "onPage_other": "{{value}} pessoas nesta página",
@@ -445,6 +468,32 @@
     "text": "Texto",
     "textHint": "As pessoas leem a lição diretamente em Meu trabalho.",
     "complete": "Leia a lição e reflita sobre o exemplo antes de marcar o treinamento como concluído."
+  },
+  "trainingLessons": {
+    "phishing": {
+      "title": "Phishing e engenharia social",
+      "body": "Um colega manda mensagem de um número novo. Ele precisa da planilha da folha de pagamento antes de uma reunião e pede que você use um link que enviou. O nome e a foto parecem corretos. O que você verificaria?\n\nPare antes de abrir o link. Um nome conhecido, uma voz convincente ou detalhes sobre sua equipe podem ser copiados. Urgência e o pedido para pular o processo de sempre são motivos para ir com calma.\n\nLigue para o colega usando o diretório da empresa ou comece uma conversa nova no chat de trabalho. Pergunte o que ele precisa e por quê. Mesmo que o pedido seja legítimo, compartilhe o arquivo apenas por um serviço aprovado e com destinatários autorizados.\n\nSe o colega não souber do pedido, relate a mensagem pelo seu canal de segurança. Se você já digitou dados, conte à equipe o que compartilhou e quando."
+    },
+    "passwords": {
+      "title": "Senhas e acesso multifator",
+      "body": "Seu celular pede para aprovar um acesso enquanto você almoça. Você não tentou entrar em nada. Deve aprovar para parar os alertas repetidos?\n\nNegue a solicitação. Relate os pedidos inesperados à equipe de segurança e siga o processo de recuperação de conta dela. Abra o serviço por um favorito confiável. Nunca passe um código de uso único para quem ligar nem aprove um pedido em nome de outra pessoa.\n\nUse uma senha longa e diferente para cada conta. Deixe um gerenciador de senhas aprovado gerá-la e guardá-la. Reutilizar uma senha permite que um vazamento em um serviço coloque outra conta em risco.\n\nConfigure uma chave de acesso ou chave de segurança quando disponível. Mantenha os códigos de recuperação em sigilo e separados do dispositivo que você talvez precise substituir."
+    },
+    "devices": {
+      "title": "Segurança de dispositivos e trabalho remoto",
+      "body": "Você vai entrar numa chamada com um cliente a partir de um espaço compartilhado. Olhe ao redor primeiro. Quem poderia ler sua tela ou ouvir a conversa?\n\nLeve conversas sigilosas para uma sala reservada. Use fones de ouvido, confira o fundo da câmera e compartilhe só a janela necessária. Feche arquivos sem relação e oculte as notificações antes de compartilhar.\n\nTrabalhe em um dispositivo gerenciado. Instale as atualizações quando o sistema pedir e use a conexão que sua organização exige para acesso remoto. Evite redes desconhecidas e pedidos inesperados de instalação de software.\n\nBloqueie a tela sempre que se afastar. Leve o dispositivo com você. Se perdê-lo, relate a perda imediatamente com o último local e horário conhecidos, mesmo que a tela estivesse bloqueada."
+    },
+    "data": {
+      "title": "Classificar e compartilhar dados",
+      "body": "Um parceiro pede a quantidade de solicitações de suporte. Sua planilha também tem nomes, e-mails e anotações privadas. O que deve sair do seu espaço de trabalho?\n\nConfira a classificação e as regras de compartilhamento dos dados de origem. Se o rótulo estiver ausente ou pouco claro, pergunte ao responsável pelos dados antes de enviar qualquer coisa.\n\nCrie um resumo novo só com os totais aprovados. Colunas ocultas, comentários e versões anteriores podem expor informações em uma planilha compartilhada. Verifique se grupos pequenos não revelam uma pessoa.\n\nConfirme o destinatário e a necessidade de acesso dele. Use um armazenamento aprovado, restrinja o acesso a destinatários nomeados e defina uma expiração quando fizer sentido. Revise as permissões depois de compartilhar e remova o acesso quando o trabalho terminar."
+    },
+    "incident": {
+      "title": "Relatar um incidente de segurança",
+      "body": "Você enviou um anexo confidencial para o endereço errado. O destinatário não respondeu. Deve esperar para saber se ele abriu?\n\nRelate o erro agora pelo canal de incidentes que sua organização oferece. Se o canal de sempre puder estar comprometido, use a alternativa definida. Um aviso cedo dá à equipe de resposta tempo para limitar o impacto.\n\nInforme o horário, a conta afetada, o destinatário e o tipo de informação envolvida. Separe o que você viu do que você suspeita. Faça referência à mensagem original sem encaminhar material sigiloso para um grupo maior.\n\nSiga o procedimento de resposta para restringir o acesso, se possível. Preserve a mensagem original e quaisquer alertas. Conte à equipe o que você já fez e fique disponível para o acompanhamento."
+    },
+    "use": {
+      "title": "Uso aceitável das ferramentas de trabalho",
+      "body": "Um serviço on-line gratuito oferece resumir anotações de reuniões. As anotações incluem um plano de produto ainda não lançado. É seguro colá-las no serviço a partir de um notebook de trabalho?\n\nVerifique se a ferramenta é aprovada para esse tipo de informação. Usar um dispositivo de trabalho não controla o que um serviço externo armazena ou compartilha. Se a aprovação não estiver clara, mantenha as anotações no espaço de trabalho e peça ao responsável pela ferramenta uma opção aprovada.\n\nUse sua própria conta de trabalho. Revise com cuidado os pedidos de permissão. Uma ferramenta que precisa de um documento não deve ter acesso ao seu drive inteiro sem um motivo claro e sem aprovação.\n\nMantenha arquivos de trabalho fora de e-mails e armazenamentos pessoais. Quando uma ferramenta não for mais necessária, siga o processo de remoção e revogue o acesso dela."
+    }
   },
   "trainingDrawer": {
     "addressPlaceholder": "https://",

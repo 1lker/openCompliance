@@ -1,4 +1,5 @@
 {
+  "threadProperty": "Open discussies",
   "seals": {
     "pages": "Pagina's met handtekeningverzoeken",
     "blocked": "Sta pop-ups toe voor deze site en open het pdf-bestand opnieuw.",
@@ -52,6 +53,8 @@
     "planned": "Gepland",
     "in_development": "In ontwikkeling",
     "in_use": "In gebruik",
+    "chooseType": "Kies een soort verplichting",
+    "chooseRole": "Kies een rol",
     "obligationKind": "Type verplichting",
     "legal": "Wettelijk",
     "regulatory": "Regelgevend",
@@ -1311,6 +1314,8 @@
     "residual": "Restrisico",
     "matrixCell_one": "{{name}}: waarschijnlijkheid {{likelihood}}, impact {{impact}}, risico {{band}}, {{value}} risico",
     "matrixCell_other": "{{name}}: waarschijnlijkheid {{likelihood}}, impact {{impact}}, risico {{band}}, {{value}} risico’s",
+    "matrixUnassessed": "Niet beoordeeld",
+    "matrixFilter": "Risico {{name}}, waarschijnlijkheid {{likelihood}}, impact {{impact}}",
     "matrixLabel": "Risicomatrix voor {{name}}, waarschijnlijkheid per impact",
     "matrixHint": "Rijen tonen waarschijnlijkheid, kolommen impact, van 1 tot 5.",
     "unassessedButton": "Onbeoordeeld {{value}}",
@@ -1322,6 +1327,7 @@
     "matrices": "Risicomatrices",
     "matrixColours": "Kleuren van risicomatrix",
     "levelRisk": "Risico: {{level}}",
+    "actionsFor": "Meer acties voor {{title}}",
     "moreActions": "Meer risicoacties",
     "risk": "Risico",
     "riskRevision": "Risico · Versie {{revision}}",
@@ -1414,6 +1420,7 @@
     "nothingWaiting": "Er wachten geen risico’s op je",
     "noAssigned": "Geen risico’s aan je toegewezen",
     "ownerWithStatus": "{{name}} ({{status}})",
+    "addWithRating": "Risico met beoordeling {{rating}} toevoegen",
     "riskWithInputs": "Risico: {{rating}} ({{inputs}})",
     "activityWithoutStrategy": "{{treatment}}, strategie niet ingesteld",
     "noTreatment": "Behandeling niet ingesteld",
@@ -1985,7 +1992,17 @@
     "countWithdrawn_one": "{{value}} teruggetrokken",
     "countWithdrawn_other": "{{value}} teruggetrokken",
     "countUndecidable_one": "Over {{value}} kan niet meer worden beslist",
-    "countUndecidable_other": "Over {{value}} kan niet meer worden beslist"
+    "countUndecidable_other": "Over {{value}} kan niet meer worden beslist",
+    "covers": "Dekt",
+    "coversChosen": "Alleen de resources die ik kies",
+    "coversChosenHint": "Elke andere resource die faalt, laat de test nog steeds falen. Een gekozen resource blijft geaccepteerd voor elke bevinding erop.",
+    "coversWhole": "De hele test",
+    "coversWholeHint": "Accepteert ook resources die later falen.",
+    "acceptedResources": "Te accepteren resources",
+    "chooseResources": "Kies minstens één resource of accepteer de hele test.",
+    "accepts": "Accepteert",
+    "stillFailing": "Faalt nog steeds",
+    "partlyAccepted": "Deels geaccepteerd door een uitzondering"
   },
   "status": {
     "ended": "Beëindigd",

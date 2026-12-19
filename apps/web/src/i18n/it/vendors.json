@@ -1,4 +1,6 @@
 {
+  "threadProperty": "Discussioni aperte",
+  "signalProperty": "Segnali pubblici",
   "records": {
     "agreements": {
       "title": "Accordi",
@@ -137,6 +139,11 @@
   "tier": "Livello",
   "dataShared": "Dati condivisi",
   "processingRole": "Ruolo nel trattamento",
+  "processingRoleHint": {
+    "none": "Nessun dato personale, ad es. forniture per ufficio",
+    "processor": "Dati di personale o lead per uso proprio",
+    "subprocessor": "Dati dei clienti per erogare il servizio"
+  },
   "country": "Paese",
   "legalEntity": "Persona giuridica",
   "website": "Sito web",

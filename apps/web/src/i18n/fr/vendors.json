@@ -1,4 +1,6 @@
 {
+  "threadProperty": "Fils ouverts",
+  "signalProperty": "Signaux publics",
   "records": {
     "agreements": {
       "title": "Accords",
@@ -137,6 +139,11 @@
   "tier": "Niveau",
   "dataShared": "Données partagées",
   "processingRole": "Rôle dans le traitement",
+  "processingRoleHint": {
+    "none": "Aucune donnée personnelle, par ex. fournitures de bureau",
+    "processor": "Données du personnel ou de prospects pour votre propre usage",
+    "subprocessor": "Données clients pour faire fonctionner votre service"
+  },
   "country": "Pays",
   "legalEntity": "Entité juridique",
   "website": "Site web",

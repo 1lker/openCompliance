@@ -1,4 +1,6 @@
 {
+  "searchReviews": "Überprüfungen auf dieser Seite durchsuchen",
+  "searchReviewsPlaceholder": "Bewertungen suchen",
   "decisionRequired": "Entscheiden Sie über diesen Zugriff.",
   "changeRequired": "Beschreiben Sie die Zugriffsänderung.",
   "reasonRequired": "Begründen Sie den Entzug des Zugriffs.",

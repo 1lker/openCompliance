@@ -1,4 +1,6 @@
 {
+  "threadProperty": "Hilos abiertos",
+  "signalProperty": "Señales públicas",
   "records": {
     "agreements": {
       "title": "Acuerdos",
@@ -137,6 +139,11 @@
   "tier": "Nivel",
   "dataShared": "Datos compartidos",
   "processingRole": "Rol en el tratamiento",
+  "processingRoleHint": {
+    "none": "Sin datos personales, p. ej. material de oficina",
+    "processor": "Datos de personal o de clientes potenciales para su propio uso",
+    "subprocessor": "Datos de clientes para prestar su servicio"
+  },
   "country": "País",
   "legalEntity": "Entidad jurídica",
   "website": "Sitio web",

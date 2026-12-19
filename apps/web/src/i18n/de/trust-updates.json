@@ -1,4 +1,5 @@
 {
+  "searchUpdates": "Geladene Updates durchsuchen",
   "uploads": "Sicherheitsfragebögen",
   "uploadsHint": "Erlauben Sie Besuchern, CSV- oder XLSX-Dateien zu senden. Das Team erhält jeden Fragebogen im Posteingang.",
   "uploadsAdmin": "Nur Administratoren des Arbeitsbereichs können ändern, wer Fragebögen senden darf.",
