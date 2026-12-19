@@ -758,7 +758,9 @@
     "openAnthropic": "Anthropicを開く",
     "anthropicResources": "メンバー、招待、ワークスペース、APIキー",
     "openClerk": "Clerkを開く",
+    "openDoppler": "Doppler を開く",
     "clerkResources": "組織の管理者とMFA",
+    "dopplerResources": "ワークプレイス",
     "openKubernetes": "Kubernetesを開く",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "クラスターへのアクセス、名前空間、Pod",
@@ -789,6 +791,7 @@
     "openaiResources": "ユーザー、招待、プロジェクトAPIキー",
     "openOpenai": "OpenAIを開く",
     "clerk": "Clerk",
+    "doppler": "Doppler",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1843,6 +1846,18 @@
       "CLERK_SECRET_KEY_FILE": {
         "label": "シークレットキー",
         "hint": "Clerkには読み取り専用のインスタンスキーがありません。シークレットキーでは書き込みも可能です。Open ComplianceはGETリクエストのみを送信します。"
+      },
+      "DOPPLER_WORKPLACE_ID": {
+        "label": "ワークプレイス ID",
+        "hint": "Doppler のアドレスの dashboard.doppler.com/workplace/ の後ろの部分です。"
+      },
+      "DOPPLER_AUDIT_TOKEN_FILE": {
+        "label": "Audit トークン",
+        "hint": "dp.audit. で始まります。読み取り専用で、シークレットを見ることも何かを変更することもできません。"
+      },
+      "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
+        "label": "サービスアカウントトークン",
+        "hint": "dp.sa. で始まります。トークンのテスト専用です。ロールには View Service Accounts と View Service Account API Tokens だけが必要です。"
       },
       "KUBERNETES_URL": {
         "label": "APIサーバー",
