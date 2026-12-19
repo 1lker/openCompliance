@@ -1,29 +1,28 @@
-import { Text } from "@astryxdesign/core/Text";
-import { useQuery } from "@tanstack/react-query";
+import { Button } from "@astryxdesign/core/Button";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { Check, WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
+import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import { checkDetailQuery, failingFinding, partOf } from "../evidence/checkFinding";
-import { FailingFinding, readsChecks } from "../evidence/FailingFinding";
+import { readsChecks } from "../evidence/FailingFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { isRecord } from "../shared/decoders";
 import { STALE_TIME } from "../shared/queryTiming";
-import { DescriptionTip } from "../ui/DescriptionTip";
-import { Actions, TightStack } from "../ui/layout";
-import { ActionLink } from "../ui/layout/ActionLink";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
-import { CheckResultLine } from "../ui/status/CheckResultLine";
-import { LifecycleText } from "../ui/status/LifecycleText";
-import { WrittenText } from "../ui/WrittenText";
+import { useActionToast } from "../ui/feedback";
+import { formatCount } from "../ui/format";
+import { TextLink } from "../ui/layout/TextLink";
+import { ResultCard } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
-import { firstSentence, reasonText, ScopeResult, scopeReason, testEntryResult } from "./display";
+import { PEEK_FINDING_ITEMS } from "./constants";
+import { firstSentence, reasonText, scopeReason, testEntryResult } from "./display";
+import { testRecordHref } from "./route";
+import { runFromPeek } from "./runFromPeek";
+import { changesSettings } from "./TestSettings";
 import type { TestCatalogEntry } from "./transport";
 
 function normalized(text: string) {
   return text.trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-function sameText(a: string, b: string) {
-  return normalized(a) === normalized(b);
 }
 
 /** A summary may include a preamble before quoting the entire rule. Neither is a finding. */
@@ -38,109 +37,136 @@ function recordedFinding(run: Check, entry?: TestCatalogEntry) {
 
 /** Keep extra evidence in the peek, leaving repeated observations in the full record. */
 export function additionalObservations(check: Check, entry?: TestCatalogEntry) {
-  const passes = entry?.current.passesWhen;
   const finding = check.status === "failed" && !("finding" in check && check.finding)
     ? recordedFinding(check, entry) : undefined;
   return check.observations.filter(({ detail, label }) => {
     const text = partOf(detail).text;
     if (finding?.observations.includes(label) && finding.text.includes(text.trim())) return false;
-    return !passes || !sameText(passes, text);
+    return true;
   });
 }
 
-/** A run can explain its outcome. The catalog can only describe the rule. */
-export function ResultPeek({ access, entry, check, observations, settingsHref }: {
+/** Only use the scoped check's counts. The observation list may have been shortened. */
+function structuredFinding(run?: Check) {
+  if (!run || !("finding" in run) || !isRecord(run.finding)) return;
+  const { failing, total, itemLabels, unit } = run.finding;
+  if (typeof failing !== "number" || !Number.isSafeInteger(failing) || failing < 0
+    || (total != null && (typeof total !== "number" || !Number.isSafeInteger(total) || total < failing))
+    || !Array.isArray(itemLabels) || itemLabels.length > failing
+    || !itemLabels.every((item): item is string => typeof item === "string")) return;
+  return { failing, total, itemLabels, unit };
+}
+
+export function ResultPeek({ access, entry, check, settingsHref, openHref, onReload }: {
   access: WorkspaceAccess;
   entry?: TestCatalogEntry;
   check?: Check;
-  observations?: Check["observations"];
   settingsHref?: string;
+  openHref?: string;
+  onReload?: () => void;
 }) {
   const { t } = useTranslation("security-operations");
-  const reviewer = access.role === "reviewer";
-  const result = check?.status ?? (entry && testEntryResult(entry, reviewer));
-  const scopes = check || !result ? [] : entry?.scopes ?? [];
-  const primary = scopes.find((scope) => scope.result === result && scope.checkId)
-    ?? scopes.find((scope) => scope.result === result);
-  const needsReason = result === "failed" || result === "insufficient_evidence";
+  const { t: connector } = useTranslation("evidence-connectors");
+  const result = check?.status ?? (entry && testEntryResult(entry, access.role === "reviewer")) ?? "not_run";
+  const scopes = entry?.scopes ?? [];
+  const primary = check ? scopes.find((scope) => scope.checkId === check.id)
+    : scopes.find((scope) => scope.result === result && scope.checkId)
+      ?? scopes.find((scope) => scope.result === result);
+  const failed = result === "failed";
+  const gap = result === "insufficient_evidence";
   const checkId = check?.id ?? primary?.checkId;
   const mayRead = readsChecks(access);
   const latest = useQuery({
     ...checkDetailQuery(access, checkId ?? ""),
-    enabled: !check && mayRead && needsReason && Boolean(checkId),
+    enabled: !check && mayRead && (failed || gap || result === "passed") && Boolean(checkId),
     staleTime: STALE_TIME.standard,
     meta: { shellBackground: true },
   });
-  const run = check ?? (mayRead && !latest.isError && latest.data?.id === checkId && latest.data?.status === result
+  const run = check ?? (mayRead && latest.isSuccess && latest.data.id === checkId && latest.data.status === result
     ? latest.data : undefined);
-  const source = run?.source;
-  const gap = result === "insufficient_evidence" && source?.coverageReasons.length
-    ? reasonText(source.coverageReasons, source.unsetSettings, source.overlappingSettings)
-    : !check && primary ? scopeReason(primary, entry?.ruleId) : undefined;
-  const finding = run && needsReason ? recordedFinding(run, entry) : undefined;
-  const reason = result === "failed" ? finding?.text || gap : gap || finding?.text;
-  const current = entry?.current;
-  const why = current && "whyItMatters" in current && typeof current.whyItMatters === "string"
-    ? current.whyItMatters.trim() : undefined;
-  const scope = entry?.resourceScope.trim() || current?.checks.trim();
-  // Keep the actual observation, including its source, time and any details following the scope.
-  const repeatsScope = scope && observations?.some(({ detail }) =>
-    normalized(partOf(detail).text).includes(normalized(scope)));
-  const reads = repeatsScope ? undefined : scope;
-  const passes = current?.passesWhen.trim();
-  const checks = current?.checks.trim();
-  const detail = checks && firstSentence(checks);
-  const showDetail = detail && ![reads, passes, entry?.title].some((text) => text && sameText(detail, text));
-  // The Evidence drawer already has its own full-record link, preserving the list filters.
-  const open = !check && mayRead && checkId;
-  const propose = result === "failed" && mayRead && checkId && access.workspaceId !== "demo"
-    && reachesSection(access, "proposeException");
-  const settings = settingsHref && scopes.some((scope) =>
-    scope.coverageReasons.some((item) => item === "setting_not_set" || item === "overlapping_settings"));
+  const provider = entry?.provider ?? check?.source?.provider;
+  const display = provider && providerDisplay[provider];
+  const setup = provider && canOpenProviderSetup(access, provider) ? display?.setup.href : null;
+  const mayRun = !!provider && !!setup && access.workspaceId !== "demo" && entry?.state !== "disabled"
+    && entry?.connectorHealth !== "revoked" && entry?.connectorHealth !== "not_configured";
+  const toast = useActionToast();
+  const start = useMutation({
+    mutationFn: async () => {
+      if (mayRun) await runFromPeek(access, provider);
+    },
+    onSuccess: () => {
+      toast.done(connector("providers.common.runStarted"));
+      onReload?.();
+    },
+    onError: () => toast.failed(connector("providers.common.theRunCouldNotStartTryAgain")),
+  });
+
+  const reasons = run?.source?.coverageReasons ?? primary?.coverageReasons ?? [];
+  const missingPermission = reasons.includes("missing_permission");
+  const missingSetting = reasons.some((reason) => reason === "setting_not_set" || reason === "overlapping_settings");
+  const ruleId = entry?.ruleId ?? check?.source?.ruleId;
+  const fixSettings = missingSetting && changesSettings(access) && ruleId
+    ? settingsHref ?? testRecordHref(ruleId, "settings") : undefined;
+  const fix = gap && (fixSettings || (missingPermission && setup));
+  const limited = (failed || gap) && reasons.some((reason) =>
+    reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster");
+  const limitation = limited && display ? (
+    <>
+      {t(missingPermission ? "tests.peekPermission" : "tests.peekLimited", { provider: display.label })}
+      {setup && !fix && <>{" · "}<TextLink href={setup}>{t("tests.peekFix")}</TextLink></>}
+    </>
+  ) : undefined;
+  const finding = structuredFinding(run);
+  const counts = finding && {
+    amount: formatCount(finding.failing),
+    total: finding.total == null ? "" : formatCount(finding.total),
+  };
+  let sentence: string | undefined;
+  if (finding && counts && (failed || gap)) {
+    if (finding.total == null) sentence = t(gap ? "tests.peekUnread" : "tests.peekAffected", counts);
+    else if (gap) sentence = t("tests.peekGapCount", counts);
+    else if (finding.unit === "administrator") sentence = t("tests.peekAdminMfa", counts);
+    else if (finding.unit === "consoleUser") sentence = t("tests.peekUserMfa", counts);
+    else sentence = t("tests.peekFailedCount", counts);
+  } else if (result === "passed" && finding?.total && finding.failing === 0) {
+    sentence = t("tests.peekPassedCount", { total: formatCount(finding.total) });
+  } else if (run && (failed || gap)) {
+    const text = recordedFinding(run, entry)?.text;
+    if (text) sentence = firstSentence(text);
+  }
+  if (gap && !sentence && !limited) {
+    sentence = primary ? scopeReason(primary, ruleId ?? undefined)
+      : reasonText(reasons, run?.source?.unsetSettings, run?.source?.overlappingSettings);
+  }
+  const href = check ? openHref : mayRead && checkId ? evidenceHref(checkId) : undefined;
+  const propose = failed && mayRead && checkId && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
+  const items = (failed || gap) && finding ? finding.itemLabels.slice(0, PEEK_FINDING_ITEMS) : [];
+  // Change approval needs a repository and a collection window chosen on the GitHub page.
+  const needsWindow = provider === "github" && ruleId === "github.change-approval";
   return (
-    <PeekBlock isFramed>
-      {result && (
-        <CheckResultLine result={result}>
-          {run && needsReason && "finding" in run && run.finding && mayRead
-            ? <FailingFinding access={access} checkId={run.id} fallback={reason} />
-            : reason}
-        </CheckResultLine>
+    <ResultCard
+      result={result}
+      ran={result === "not_run" ? undefined : check?.checkedAt ?? primary?.checkedAt}
+      sentence={sentence}
+      items={items}
+      remaining={finding ? finding.failing - items.length : 0}
+      href={href}
+      limitation={limitation}
+      actions={(
+        <>
+          {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}
+          {href && <Button variant={failed || !fix ? "primary" : "secondary"} href={href} label={t("tests.openCheck")} />}
+          {propose && <Button variant="secondary" href={proposalHref(checkId)} label={t("tests.proposeException")} />}
+          {mayRun && result !== "not_applicable" && (
+            <Button
+              variant={result === "not_run" ? "primary" : "secondary"}
+              label={connector(result === "not_run" ? "providers.common.runNow" : "providers.common.runAgain")}
+              isLoading={start.isPending}
+              {...(needsWindow ? { href: setup } : { onClick: () => start.mutate() })}
+            />
+          )}
+        </>
       )}
-      {primary && !primary.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
-      {primary && (scopes.length > 1 || entry?.provider === "github") && (
-        <Text color="secondary">{primary.targetName}</Text>
-      )}
-      {scopes.map((scope) => scope !== primary && (
-        <ScopeResult key={scope.targetId} scope={scope} showTarget ruleId={entry?.ruleId} />
-      ))}
-      {why && (
-        <TightStack>
-          <Text type="label" weight="semibold">{t("tests.whyItMatters")}</Text>
-          <WrittenText>{why}</WrittenText>
-        </TightStack>
-      )}
-      {reads && (
-        <TightStack>
-          <Text type="label" weight="semibold">
-            {t("tests.reads")}
-            {showDetail && <DescriptionTip inline title={t("tests.whatItChecks")} description={detail} />}
-          </Text>
-          <WrittenText>{reads}</WrittenText>
-        </TightStack>
-      )}
-      {passes && !sameText(passes, reads ?? "") && (
-        <TightStack>
-          <Text type="label" weight="semibold">{t("tests.passesWhen")}</Text>
-          <WrittenText>{passes}</WrittenText>
-        </TightStack>
-      )}
-      {(open || propose || settings) && (
-        <Actions isFlush>
-          {open && <ActionLink href={evidenceHref(open)} label={t("tests.openCheck")} />}
-          {propose && <ActionLink href={proposalHref(checkId)} label={t("tests.proposeException")} />}
-          {settings && <ActionLink href={settingsHref} label={t("tests.openSettings")} />}
-        </Actions>
-      )}
-    </PeekBlock>
+    />
   );
 }

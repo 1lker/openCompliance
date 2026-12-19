@@ -1008,6 +1008,7 @@ function CatalogList({
       <OverlayPresence value={activePeek}>
         {(active) => (
           <TestPeek
+            onReload={() => void catalog.load()}
             access={access}
             entry={active.entry}
             filters={filters}

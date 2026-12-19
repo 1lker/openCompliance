@@ -1,0 +1,72 @@
+import { Icon } from "@astryxdesign/core/Icon";
+import type { ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { DateText } from "../DateText";
+import { DescriptionTip } from "../DescriptionTip";
+import { formatCount } from "../format";
+import { CHECK_RESULT_FORMS, type CheckResult } from "../status/CheckResultBadge";
+import { TextLink } from "../layout/TextLink";
+import "./result-card.css";
+
+export function ResultCard({ result, ran, sentence, items, remaining, href, limitation, actions, tip }: {
+  result: CheckResult;
+  ran?: string;
+  sentence?: string;
+  items?: string[];
+  remaining: number;
+  href?: string;
+  limitation?: ReactNode;
+  actions?: ReactNode;
+  tip?: string;
+}) {
+  const { t } = useTranslation("security-operations");
+  const icon = result === "failed" ? "close" : result === "passed" ? "check"
+    : result === "insufficient_evidence" ? "oc:evidenceGap" : null;
+  return (
+    <section className="oc-result-card" data-result={result} aria-label={t("tests.latestResult")}>
+      <div className="oc-result-heading">
+        <span className="oc-result-icon" aria-hidden="true">{icon ? <Icon icon={icon} size="sm" color="inherit" /> : "−"}</span>
+        <span className="oc-result-word">{CHECK_RESULT_FORMS[result].label}</span>
+        {tip && <DescriptionTip title={t("tests.reads")} description={tip} />}
+        {ran && (
+          <span className="oc-result-time">
+            <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={ran} relative /> }} />
+          </span>
+        )}
+      </div>
+      {sentence && <p className="oc-result-sentence">{sentence}</p>}
+      {limitation && <div className="oc-result-limit">{limitation}</div>}
+      {items && items.length > 0 && (
+        <div className="oc-result-items">
+          <ul>
+            {items.map((label, index) => <li key={index}><bdi>{label}</bdi></li>)}
+          </ul>
+          {remaining > 0 && href && <TextLink href={href}>{t("tests.peekMore", { amount: formatCount(remaining) })}</TextLink>}
+        </div>
+      )}
+      <div className="oc-result-actions">{actions}</div>
+    </section>
+  );
+}
+
+export function PeekBand({ title, children, tip }: { title: string; children: ReactNode; tip?: string }) {
+  return (
+    <section className="oc-peek-band">
+      <h3>{title}{tip && <DescriptionTip title={title} description={tip} />}</h3>
+      <div>{children}</div>
+    </section>
+  );
+}
+
+export function PeekProperties({ rows }: { rows: { label: string; value: ReactNode; action?: boolean }[] }) {
+  const { t } = useTranslation("shell-home");
+  return (
+    <PeekBand title={t("shell.properties")}>
+      <dl className="oc-test-properties">
+        {rows.map(({ label, value, action }) => (
+          <div key={label}><dt>{label}</dt><dd data-action={action || undefined}>{value}</dd></div>
+        ))}
+      </dl>
+    </PeekBand>
+  );
+}
