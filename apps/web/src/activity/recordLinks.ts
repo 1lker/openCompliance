@@ -1,6 +1,6 @@
 import { translate } from "../i18n/activity-tokens";
 import { recordCommentsHref } from "../comments/links";
-import type { RecordKind } from "../comments/transport";
+import type { RecordKind } from "./transport";
 import { policyRecordHref } from "../policies/policyRoute";
 import { viewPaths, vulnerabilityRecordHref, workspaceHref } from "../routes/paths";
 import { activityRecordTypeSingular, type ActivityRecordType } from "./filters";

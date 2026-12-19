@@ -5,7 +5,7 @@ import { riskRecordHref } from "../risk-register/route";
 import { testRecordHref } from "../test-catalog/route";
 import { vendorHref } from "../vendors/route";
 import { views } from "../workspace-nav";
-import type { RecordKind } from "./transport";
+import type { RecordKind } from "../activity/transport";
 
 /**
  * Where a record's comments are read: its Comments tab, or for an evidence request the request under its control.
@@ -22,7 +22,8 @@ export function recordCommentsHref(kind: RecordKind, recordId: string, controlId
     case "vendor":
       return vendorHref(recordId, null, "comments");
     case "test":
-      return testRecordHref(recordId, "comments");
+      // A test has no comments tab: an older comment on one opens the test.
+      return testRecordHref(recordId);
     case "evidence_request":
       return controlId ? evidenceRequestHref(controlId, recordId) : views["my-work"].href;
   }

@@ -15292,6 +15292,11 @@ export interface components {
             recordedAt: string;
             recordedByMemberId: string;
         };
+        /**
+         * @description Activity also retains comments made before tests stopped taking comments.
+         * @enum {string}
+         */
+        ActivityCommentKind: "control" | "policy" | "risk" | "evidence_request" | "vendor" | "test";
         ActivityDisclosureAcknowledgement: {
             /** @description The evidence document's classification at the time it was published. */
             classification: components["schemas"]["Classification"];
@@ -15539,7 +15544,7 @@ export interface components {
             controlId: string | null;
             /** @description The record's ID: the rule ID of a test. */
             recordId: string;
-            recordKind: components["schemas"]["RecordKind"];
+            recordKind: components["schemas"]["ActivityCommentKind"];
             /** @description The record's current title; null when the record no longer exists. */
             recordTitle: string | null;
         };
@@ -32694,7 +32699,7 @@ export interface components {
              *     discussion. The signed-in member is left out.
              */
             mentionMemberIds?: string[];
-            /** @description The record's ID: the rule ID of a test. */
+            /** @description The record's ID. */
             recordId: string;
             recordKind: components["schemas"]["RecordKind"];
             /**
@@ -38144,7 +38149,7 @@ export interface components {
          * @description The kinds of record that carry comments.
          * @enum {string}
          */
-        RecordKind: "control" | "policy" | "risk" | "evidence_request" | "vendor" | "test";
+        RecordKind: "control" | "policy" | "risk" | "evidence_request" | "vendor";
         RecordManualEvidence: components["schemas"]["EvidenceDates"] & {
             /** @description Optional submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:. */
             documentDigest?: string | null;
@@ -58551,7 +58556,7 @@ export interface operations {
             query: {
                 /** @description Kind of the record */
                 recordKind: components["schemas"]["RecordKind"];
-                /** @description ID of the record: the rule ID of a test */
+                /** @description ID of the record */
                 recordId: string;
                 /** @description Use nextBefore from the preceding page */
                 before?: string;

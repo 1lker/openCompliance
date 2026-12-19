@@ -36,7 +36,7 @@ import {
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
-type RecordKind = components["schemas"]["RecordKind"];
+export type RecordKind = components["schemas"]["ActivityCommentKind"];
 type PersonRef = components["schemas"]["PersonRef"];
 export type ActivityRecord = components["schemas"]["ActivityRecord"];
 export type ActivityRecordState = components["schemas"]["ActivityRecordState"];

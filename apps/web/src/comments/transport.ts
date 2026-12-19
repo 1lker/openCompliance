@@ -22,7 +22,8 @@ export const COMMENT_MAX = 4000;
 export const MENTIONS_MAX = 10;
 
 const commentsPath = "/api/comments";
-const recordKinds: readonly RecordKind[] = ["control", "policy", "risk", "evidence_request", "vendor", "test"];
+/** The kinds that take comments; tests no longer do. */
+const recordKinds: readonly RecordKind[] = ["control", "policy", "risk", "evidence_request", "vendor"];
 
 /** The response does not describe the signed-in member's view of the record. */
 export class CommentsScopeError extends Error {
@@ -38,13 +39,6 @@ function isText(value: unknown): value is string {
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]*$/.test(value);
-}
-
-/** A test is named by its rule ID, every other record by its number. */
-function isRecordId(kind: RecordKind, value: unknown): value is string {
-  return kind === "test"
-    ? typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value)
-    : isId(value);
 }
 
 function isPerson(value: unknown): value is CommentPerson {
@@ -194,7 +188,7 @@ export async function loadCommentCounts(
   if (!sameMemberScope(decodeWorkspaceAccess(payload.access), access)) throw new CommentsScopeError();
   const counts = new Map<string, CommentCounts>();
   for (const entry of payload.records) {
-    if (!isRecord(entry) || !isRecordId(kind, entry.recordId) || !isNonNegativeSafeInteger(entry.total)
+    if (!isRecord(entry) || !isId(entry.recordId) || !isNonNegativeSafeInteger(entry.total)
       || !isNonNegativeSafeInteger(entry.openThreads) || entry.openThreads > entry.total) {
       throw new CommentsScopeError();
     }

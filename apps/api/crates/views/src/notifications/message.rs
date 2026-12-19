@@ -113,6 +113,15 @@ pub enum Message {
     Test,
 }
 
+/// Old mentions store the former Comments tab in their destination.
+pub(super) fn notification_path(path: &str) -> &str {
+    if path.starts_with("/tests?rule=") {
+        path.strip_suffix("&tab=comments").unwrap_or(path)
+    } else {
+        path
+    }
+}
+
 impl Message {
     /// The digest of a member's due work and the updates they chose to get in it, or nothing
     /// when there is neither.
@@ -210,7 +219,9 @@ impl Message {
                 assignment_id: None,
                 ..
             } => "/assigned-policies".to_owned(),
-            Self::Mention { link_path, .. } | Self::Update { link_path, .. } => link_path.clone(),
+            Self::Mention { link_path, .. } | Self::Update { link_path, .. } => {
+                notification_path(link_path).to_owned()
+            }
             Self::Record { link, .. } => link.clone(),
             Self::Test => "/settings/notifications".to_owned(),
         }
