@@ -3625,18 +3625,18 @@ The KnowBe4 connector reads one KnowBe4 KSAT console over HTTPS using the read-o
 
 ### Connect KnowBe4 step by step
 
-The **Connect KnowBe4** form asks for **Reporting API address** and **Reporting API key**. The Reporting API needs a Platinum, Diamond, SAT Foundation or SAT Advanced subscription.
+The **Connect KnowBe4** form asks for **Reporting API address** and **Reporting API key**. The Reporting API needs a Platinum, Diamond, SAT Foundations or SAT Advanced subscription.
 
 1. **Reporting API address:** by your KnowBe4 region: `https://us.api.knowbe4.com`, `https://eu.api.knowbe4.com`, `https://ca.api.knowbe4.com`, `https://uk.api.knowbe4.com` or `https://de.api.knowbe4.com`.
-2. In the KnowBe4 console, go to **Account Settings** > **Account Integrations** > **API** > **Reporting API**. Turn on Reporting API access and copy the token. Never use the User Event API key.
+2. In KSAT, select your email address in the upper right, then **Account Settings** > **Account Integrations** > **API**. Turn on **Enable Report API Access**. Open **Reporting API** and select **+ Create New API Token**. Enter a name, enable **Status** and select **Create Token**. [Click the token to copy it](https://support.knowbe4.com/hc/en-us/articles/115016090908-Reporting-API-Overview) before closing the window. You cannot view the full token again. Never use the User Event API key.
 3. In Open Compliance, open **Connectors** > **KnowBe4**, choose **Connect KnowBe4**, fill both values and choose **Save and connect**.
 
 The training check also needs a people roster from an HR connector. Connected looks like this: the **KnowBe4** row on **Connectors** reads **Connected** and the training check shows a result.
 
 ### Subscription requirement and Reporting API token
 
-1. Confirm your KnowBe4 KSAT subscription is on **Platinum**, **Diamond**, **SAT Foundation**, or **SAT Advanced**. The KnowBe4 Reporting API is only included on those plans; lower plans refuse Reporting API requests with HTTP `403`, which records `insufficient_evidence` (`out_of_licence`).
-2. In the KnowBe4 KSAT console, go to **Account Settings** > **Account Integrations** > **API** > **Reporting API**, enable Reporting API access, and copy the **Reporting API** Bearer token.
+1. Confirm your KnowBe4 KSAT subscription is on **Platinum**, **Diamond**, **SAT Foundations**, or **SAT Advanced**. The KnowBe4 Reporting API is only included on those plans; lower plans refuse Reporting API requests with HTTP `403`, which records `insufficient_evidence` (`out_of_licence`).
+2. Follow [step 2 above](#connect-knowbe4-step-by-step) to create and copy the **Reporting API** bearer token.
 3. **Never use a User Event API key.** KnowBe4 issues a separate write-capable User Event API key (`POST /v1/events`); Open Compliance only authenticates with the read-only Reporting API Bearer token and issues strictly `GET` requests:
 
    | Endpoint | What it lets the connector read |
