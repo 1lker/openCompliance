@@ -3629,19 +3629,19 @@ The 1Password connector lists active and suspended 1Password users and 120-day M
 
 ### Connect 1Password step by step
 
-The **Connect 1Password** form asks for **API address**, **Account ID**, **Client ID** and **Client secret**. 1Password Business or Enterprise is needed.
+The **Connect 1Password** form asks for **API address**, **Account ID**, **Client ID** and **Client secret**. You need permission to manage integrations in 1Password Business or Enterprise, for example as an owner, administrator or Security group member.
 
 1. **API address:** by your 1Password region: `https://api.1password.com` (US), `https://api.1password.ca`, `https://api.1password.eu` or `https://api.ent.1password.com`.
 2. **Account ID:** in the 1Password admin console, the 26 uppercase letters and digits shown for your account.
-3. In the admin console, go to **Integrations** > **Directory** > **OAuth Application**. Choose the grant type **Client credentials** and give it only **View users** and **View audit events** (the scopes `users.view` and `audit-events.view` in [Create the OAuth 2.0 API client](#create-the-oauth-20-api-client)).
-4. Copy the **Client ID** and **Client secret**. The secret is shown once.
+3. Open **Integrations**. If you already have integrations, select **Directory**. Choose **OAuth Application** > **Client credentials** > **Next**. Name the application and select only **View users** and **View audit events** (the scopes `users.view` and `audit-events.view` in [Create the OAuth 2.0 API client](#create-the-oauth-20-api-client)).
+4. Choose **Next**. Copy the **Client ID** and **Client secret**. The secret is shown once.
 5. In Open Compliance, open **Connectors** > **1Password**, choose **Connect 1Password**, fill the values and choose **Save and connect**.
 
-Accounts that use SCIM provisioning cannot list users through this API; those checks then read insufficient evidence. Connected looks like this: the **1Password** row on **Connectors** reads **Connected** and the checks show results.
+Accounts that use automated provisioning cannot list users through this API; those checks then read insufficient evidence. Connected looks like this: the **1Password** row on **Connectors** reads **Connected** and the checks show results.
 
 ### Create the OAuth 2.0 API client
 
-1. In your 1Password Business or Enterprise admin console, go to **Integrations** > **Directory** > **OAuth Application** and create a dedicated client-credentials app for Open Compliance and note your 26-character uppercase alphanumeric **Account ID** (for example `WX52YXL2MVEPBK43P3R4XMWKXI`), **Client ID**, and **Client Secret**.
+1. Under **Integrations**, select **Directory** if you already have integrations. Choose **OAuth Application** > **Client credentials** > **Next** and name the application Open Compliance. After selecting the scopes below, choose **Next** and note your 26-character uppercase alphanumeric **Account ID** (for example `WX52YXL2MVEPBK43P3R4XMWKXI`), **Client ID**, and **Client Secret**.
 2. Grant only the following two read-only scopes:
 
    | Scope | UI label | What it lets the connector read |

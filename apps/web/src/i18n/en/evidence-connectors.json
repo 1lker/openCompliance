@@ -1223,7 +1223,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "Integrations > Directory > OAuth Application, grant type Client credentials"
+        "hint": "Under Integrations, open Directory if shown, then OAuth Application > Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Client secret",
