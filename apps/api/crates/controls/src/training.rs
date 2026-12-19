@@ -10,8 +10,8 @@
 //! Where each person stands (complete, due, overdue, excluded) is derived in one place, the
 //! `training_person_status` view, which the People register and My work read too.
 //!
-//! Material can also be a file a program manager uploads: subject to the same type and size
-//! limits as evidence documents. It is stored in private document storage, and
+//! Material can also be a file a program manager uploads: a PDF, slides, a Word document, an
+//! image or a short MP4 video. It is stored in private document storage like evidence files, and
 //! each assigned person downloads it from their own work list.
 //!
 //! A completion a program manager records can name one evidence document as its proof. Every
@@ -78,7 +78,7 @@ pub enum TrainingMaterialKind {
     Link,
     /// A video the team hosts.
     Video,
-    /// A file uploaded under the workspace document policy.
+    /// A file uploaded here: a PDF, slides, a Word document, an image or a short MP4 video.
     File,
     /// The description contains the full lesson.
     Text,
@@ -188,6 +188,7 @@ pub struct TrainingList {
     pub access: Member,
     pub trainings: Vec<Training>,
     pub unmatched: Vec<crate::people_register::UnmatchedTraining>,
+    pub page_size: i64,
     /// What a material file may be; null when private document storage is not set up, so only
     /// links and video addresses can be used.
     #[schema(required = true)]
@@ -1144,9 +1145,11 @@ pub async fn list(
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(TrainingList {
         unmatched,
+        page_size: crate::people_register::PAGE_SIZE,
         access: member,
         trainings,
-        file_limits: evidence_documents::offered(&state, limits),
+        file_limits: evidence_documents::offered(&state, limits)
+            .map(|limits| limits.for_training()),
     }))
 }
 
@@ -1792,7 +1795,7 @@ fn replay_material(
         ("requestId" = String, Query, description = "Idempotency key for this upload"),
         ("fileName" = String, Query, description = "Original file name")
     ),
-    request_body(content = Vec<u8>, description = "The same file types and size limit as evidence documents. The file name extension and contents must match the Content-Type. The server computes the SHA-256.", content_type = "application/octet-stream"),
+    request_body(content = Vec<u8>, description = "The material's bytes: a PDF, PowerPoint slides (.pptx), a Word document (.docx), an MP4 video, or a PNG or JPEG image, up to the document size limit. The file name extension and contents must match the Content-Type. The server computes the SHA-256.", content_type = "application/octet-stream"),
     responses(
         (status = 200, description = "Original upload for the exact request", body = TrainingMaterialFile),
         (status = 201, description = "File stored; name it as materialFileId when creating or editing a training", body = TrainingMaterialFile),
@@ -1821,7 +1824,7 @@ pub async fn upload_material(
     tx.commit().await.map_err(errors::database_unavailable)?;
     let input = input.ok_or_else(errors::invalid)?;
     let store = evidence_documents::storage(&state)?;
-    let limits = evidence_documents::configured(limits);
+    let limits = evidence_documents::configured(limits).for_training();
     let received =
         evidence_documents::receive(&limits, &headers, &input.file_name, None, body).await?;
     let (mut tx, member) = material_upload_scope(&state, &headers, Some(&input)).await?;
