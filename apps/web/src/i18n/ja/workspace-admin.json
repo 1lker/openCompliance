@@ -1196,6 +1196,7 @@
     "useDomain": "{{domain}} を使用",
     "domainSet": "許可するメールドメインを {{domain}} に設定しました。もう一度実行してメンバーを確認してください。",
     "domainSetFailed": "許可するメールドメインを設定できませんでした",
+    "setMissingTests_one": "設定されるまで、このテストは証拠不十分として記録されます。テストのページで設定してください:",
     "setMissingTests_other": "設定されるまで、これら {{count}} 件のテストは証拠不十分として記録されます。各テストのページで設定してください:",
     "clerkStaffOrganizations": "スタッフの組織"
   },
