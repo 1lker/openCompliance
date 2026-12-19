@@ -12,7 +12,13 @@ pub mod rules;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
-use std::{collections::BTreeSet, fmt, io, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt, io,
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::{Deserialize, Serialize};
@@ -25,7 +31,7 @@ use self::{
         AuthSession, CLIENT_ID, CLIENT_SECRET_FILE, ClientSecret, ORGANIZATION, TOKEN_FILE,
         TokenFailure, WORKSPACE, valid_client_id,
     },
-    client::{API_ORIGIN, AccessibleTeams, ApiToken, LinearClient, TeamsError},
+    client::{API_ORIGIN, AccessibleTeams, ApiToken, FirstPage, LinearClient, TeamsError},
     rules::{
         AccessJudgedInputs, AccessParameters, AttachmentsFetch, HistoryFetch, Inputs, JudgedInputs,
         ObservedTicket, Outcome, Parameters, Receipt, SourceError,
@@ -453,6 +459,9 @@ struct IssueFilter<'a> {
     standard_lookback_days: u32,
     collection_days: u32,
     emergency_label: Option<&'a str>,
+    /// Implemented (change) or access-granted states: an issue that never reaches one is not
+    /// judged, so its pull request attachments are not read further.
+    target_states: &'a [String],
     fetch_attachments: bool,
 }
 
@@ -523,7 +532,9 @@ async fn collect_issues_with_auth(
 
     let team_set: BTreeSet<String> = filter.team_keys.iter().cloned().collect();
     let label_set: BTreeSet<String> = filter.ticket_labels.iter().cloned().collect();
+    let target_set: BTreeSet<String> = filter.target_states.iter().cloned().collect();
 
+    let mut kept = Vec::new();
     for listed in listing.items {
         let team_norm = listed.team_key.trim().to_ascii_lowercase();
         if !team_set.contains(&team_norm) {
@@ -547,40 +558,84 @@ async fn collect_issues_with_auth(
         {
             continue;
         }
+        kept.push(listed);
+    }
 
-        if *sink.auth_revoked {
-            sink.inputs.tickets.push(ObservedTicket {
-                issue_id: listed.issue_id,
-                identifier: listed.identifier,
-                team_key: listed.team_key,
-                labels: listed.labels,
-                title: listed.title,
-                current_state: listed.current_state,
-                created_at: listed.created_at,
-                completed_at: listed.completed_at,
-                requester: listed.requester,
-                history: HistoryFetch::Error {
-                    error: SourceError::Authentication,
-                },
-                attachments: AttachmentsFetch::NotRequested,
-            });
-            continue;
-        }
+    // The listing carries each issue's first history page; only issues with more history ask
+    // again, many at a time.
+    let pending: Vec<(String, String)> = kept
+        .iter()
+        .filter_map(|listed| match &listed.history {
+            Ok(FirstPage {
+                next_cursor: Some(cursor),
+                ..
+            }) => Some((listed.issue_id.clone(), cursor.clone())),
+            _ => None,
+        })
+        .collect();
+    let mut remaining = if pending.is_empty() || *sink.auth_revoked {
+        BTreeMap::new()
+    } else {
+        ctx.config
+            .client
+            .remaining_histories(auth, pending, ctx.deadline)
+            .await
+    };
 
-        let (history, attachments) = if filter.fetch_attachments {
-            let details = ctx
-                .config
-                .client
-                .issue_details(auth, &listed.issue_id, ctx.deadline)
-                .await;
-            (details.history, details.attachments)
+    for listed in kept {
+        let history = if *sink.auth_revoked {
+            HistoryFetch::Error {
+                error: SourceError::Authentication,
+            }
         } else {
-            let history = ctx
-                .config
-                .client
-                .issue_history(auth, &listed.issue_id, ctx.deadline)
-                .await;
-            (history, AttachmentsFetch::NotRequested)
+            match listed.history {
+                Err(error) => HistoryFetch::Error { error },
+                Ok(first) => {
+                    let mut transitions = first.items;
+                    let rest = match first.next_cursor {
+                        Some(_) => remaining
+                            .remove(&listed.issue_id)
+                            .unwrap_or(Err(SourceError::PaginationGap)),
+                        None => Ok(Vec::new()),
+                    };
+                    match rest {
+                        Ok(more) => {
+                            transitions.extend(more);
+                            transitions.sort_by(|a, b| {
+                                (a.created_at, &a.from_state, &a.to_state).cmp(&(
+                                    b.created_at,
+                                    &b.from_state,
+                                    &b.to_state,
+                                ))
+                            });
+                            HistoryFetch::Ok { transitions }
+                        }
+                        Err(error) => HistoryFetch::Error { error },
+                    }
+                }
+            }
+        };
+
+        // Pull request links matter only on an issue that is judged: one that reached a target
+        // state, or whose history could not be read.
+        let judged = match &history {
+            HistoryFetch::Ok { transitions } => {
+                rules::reaches_target(transitions, &listed.current_state, &target_set)
+            }
+            HistoryFetch::Error { .. } => true,
+        };
+        let attachments = if !filter.fetch_attachments || !judged || *sink.auth_revoked {
+            AttachmentsFetch::NotRequested
+        } else {
+            match listed.attachments {
+                Err(error) => AttachmentsFetch::Error { error },
+                Ok(first) => {
+                    ctx.config
+                        .client
+                        .remaining_attachments(auth, &listed.issue_id, first, ctx.deadline)
+                        .await
+                }
+            }
         };
 
         for err in [
@@ -614,6 +669,7 @@ async fn collect_issues_with_auth(
             created_at: listed.created_at,
             completed_at: listed.completed_at,
             requester: listed.requester,
+            assignee: listed.assignee,
             history,
             attachments,
         });
@@ -703,6 +759,7 @@ async fn collect_all_with_auth(
                 standard_lookback_days,
                 collection_days,
                 emergency_label,
+                target_states: params.implemented_states.as_deref().unwrap_or(&[]),
                 fetch_attachments: true,
             },
             IssueCollectSink {
@@ -732,6 +789,7 @@ async fn collect_all_with_auth(
                     standard_lookback_days: collection_days,
                     collection_days,
                     emergency_label: None,
+                    target_states: params.granted_states.as_deref().unwrap_or(&[]),
                     fetch_attachments: false,
                 },
                 IssueCollectSink {

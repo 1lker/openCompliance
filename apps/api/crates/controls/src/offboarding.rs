@@ -464,11 +464,7 @@ fn leaver_rules() -> Vec<String> {
                 .any(|parameter| parameter.key == LEAVER_SETTING)
         })
         .map(|rule| rule.rule_id)
-        .chain([
-            "heroku-leavers-removed",
-            "mongodb-atlas-leavers-removed",
-            "render-leavers-removed",
-        ])
+        .chain(["mongodb-atlas-leavers-removed", "render-leavers-removed"])
         .collect();
     rules.into_iter().map(str::to_owned).collect()
 }

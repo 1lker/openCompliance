@@ -426,6 +426,7 @@
     "unconfirmedRoster": "名簿の差異が未判定です",
     "missingSetting": "テストの設定漏れ",
     "overlappingSettings": "テスト設定の重複",
+    "noPeopleRoster": "人事システムの従業員名簿がありません",
     "connect": "{{provider}}を接続",
     "version": "バージョン{{version}}",
     "onRequest": "リクエスト時",
@@ -516,11 +517,11 @@
     "pages": "適用範囲内の管理策のページ",
     "pageError": "適用範囲内の他の管理策を読み込めませんでした",
     "amount": "全{{total}}件中{{number}}件",
-    "earlier_one": "この適用範囲の項目に現行の適用可能な管理策はリンクされていません。適用可能な管理策{{number}}件は旧版にのみリンクがあります。",
-    "earlier_other": "この適用範囲の項目に現行の適用可能な管理策はリンクされていません。適用可能な管理策{{number}}件は旧版にのみリンクがあります。",
-    "update": "<controls/>で現行版を更新してください。",
-    "empty": "この適用範囲の項目にリンクされた管理策はまだありません。",
-    "link": "<controls/>でリンクしてください。"
+    "earlier_one": "対象の管理策{{number}}件は旧版のみが関連付けられています。",
+    "earlier_other": "対象の管理策{{number}}件は旧版のみが関連付けられています。",
+    "update": "<controls/>で関連付けを更新してください。",
+    "empty": "関連付けられた管理策はありません。",
+    "link": "<controls/>を開いてください。"
   },
   "setup": {
     "requiresSso": "確認にはシングルサインオンが必要です。",
@@ -604,10 +605,10 @@
     "person": "人物",
     "loadError": "人員を読み込めませんでした。",
     "noMembers": "ワークスペースに{{role}}のメンバーがいません。「メンバー」で追加してください。",
-    "noEligible": "ワークスペースに該当するメンバーがいません。「メンバー」で追加してください。",
+    "noEligible": "「メンバー」で条件を満たすメンバーを追加してください。",
     "search": "名前で検索",
     "noMatch": "この名前に一致する{{role}}はいません",
-    "more": "他にも候補があります。名前をさらに入力して絞り込んでください。"
+    "more": "名前をさらに入力して絞り込んでください。"
   },
   "vulnerabilities": {
     "selectionUnavailable": "選択した脆弱性の一部が利用できなくなりました。再読み込みしてお試しください。",
@@ -2069,8 +2070,6 @@
     "essentialcontactsContactsList": "Essential Contacts の連絡先を一覧表示",
     "monitoringAlertPoliciesList": "Monitoring のアラートポリシーを一覧表示",
     "securitycentermanagementSecurityCenterServicesList": "Security Center Management の Security Center サービスを一覧表示",
-    "readAccountIdentity": "アカウントの識別情報を読み取る",
-    "readAccountTeamsAndApps": "アカウント、チーム、アプリを読み取る",
     "readWorkspaceIssuesAndProjects": "ワークスペースの課題とプロジェクトを読み取る",
     "readEmployeeDirectory": "従業員ディレクトリを読み取る",
     "readDeviceInformation": "デバイス情報を読み取る",

@@ -426,6 +426,7 @@
     "unconfirmedRoster": "Queda por resolver una discrepancia en la lista de personal",
     "missingSetting": "Falta un ajuste de la prueba",
     "overlappingSettings": "Los ajustes de la prueba se solapan",
+    "noPeopleRoster": "Sin lista de personal de un sistema de RR. HH.",
     "connect": "Conectar {{provider}}",
     "version": "Versión {{version}}",
     "onRequest": "Previa solicitud",
@@ -525,12 +526,12 @@
     "pages": "Páginas de controles dentro del alcance",
     "pageError": "No se pudieron cargar más controles dentro del alcance",
     "amount": "{{number}} de {{total}}",
-    "earlier_one": "No hay controles aplicables actuales vinculados a esta entrada del alcance. {{number}} control aplicable solo tiene vínculos al alcance en revisiones anteriores.",
-    "earlier_many": "No hay controles aplicables actuales vinculados a esta entrada del alcance. {{number}} controles aplicables solo tienen vínculos al alcance en revisiones anteriores.",
-    "earlier_other": "No hay controles aplicables actuales vinculados a esta entrada del alcance. {{number}} controles aplicables solo tienen vínculos al alcance en revisiones anteriores.",
-    "update": "Actualice sus revisiones actuales en <controls/>.",
-    "empty": "Aún no hay controles vinculados a esta entrada del alcance.",
-    "link": "Vincúlelos en <controls/>."
+    "earlier_one": "Solo está vinculada una revisión anterior de {{number}} control aplicable.",
+    "earlier_many": "Solo están vinculadas revisiones anteriores de {{number}} controles aplicables.",
+    "earlier_other": "Solo están vinculadas revisiones anteriores de {{number}} controles aplicables.",
+    "update": "Actualice los vínculos en <controls/>.",
+    "empty": "No hay controles vinculados.",
+    "link": "Abra <controls/>."
   },
   "setup": {
     "requiresSso": "Se requiere inicio de sesión único para la comprobación.",
@@ -616,10 +617,10 @@
     "person": "persona",
     "loadError": "No se pudo cargar la lista de personas.",
     "noMembers": "Aún no hay miembros con el rol {{role}} en este espacio de trabajo. Añada uno en Miembros.",
-    "noEligible": "Aún no hay miembros que cumplan los requisitos en este espacio de trabajo. Añada uno en Miembros.",
+    "noEligible": "Añada un miembro apto en Miembros.",
     "search": "Buscar por nombre",
     "noMatch": "Ningún miembro con el rol {{role}} coincide con este nombre",
-    "more": "Hay más coincidencias. Escriba más letras del nombre para acotar la lista."
+    "more": "Escriba más del nombre para acotar la búsqueda."
   },
   "vulnerabilities": {
     "selectionUnavailable": "Una de las vulnerabilidades seleccionadas ya no está disponible. Vuelva a cargar la página e inténtelo de nuevo.",
@@ -2120,8 +2121,6 @@
     "essentialcontactsContactsList": "Listar contactos de Essential Contacts",
     "monitoringAlertPoliciesList": "Listar políticas de alertas de Monitoring",
     "securitycentermanagementSecurityCenterServicesList": "Listar servicios de Security Center en Security Center Management",
-    "readAccountIdentity": "Leer identidad de la cuenta",
-    "readAccountTeamsAndApps": "Leer cuenta, equipos y aplicaciones",
     "readWorkspaceIssuesAndProjects": "Leer incidencias y proyectos del espacio de trabajo",
     "readEmployeeDirectory": "Leer directorio de empleados",
     "readDeviceInformation": "Leer información de dispositivos",

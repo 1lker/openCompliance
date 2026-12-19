@@ -30,7 +30,6 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("vercel", "Vercel"),
     ("cloudflare", "Cloudflare"),
     ("netlify", "Netlify"),
-    ("heroku", "Heroku"),
     ("render", "Render"),
     ("digitalocean", "DigitalOcean"),
     ("mongodb_atlas", "MongoDB Atlas"),

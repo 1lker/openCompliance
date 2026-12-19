@@ -89,7 +89,7 @@ A user may have put confidential data inside them.
 ### V1 table inventory
 
 The [field inventory](../../apps/api/crates/audit/src/workspace_export/v1.rs)
-groups columns by treatment at migration 0569. The table below groups
+groups columns by treatment at migration 0573. The table below groups
 tables with the same rule. Installation-level tables stay on the target.
 Every export rule excludes rows belonging to any other workspace.
 Follow both cookie joins to reach `cookie_sites.workspace_id`.
@@ -127,7 +127,7 @@ Center decisions as history without reinstating access or publication.
 | Never · operational | `ai_assistant_write_receipts`, `api_token_record_writes`, `audit_phase_heads`, `azure_devops_pr_checkpoints`, `bitbucket_pr_checkpoints`, `change_record_api_submissions`, `check_result_heads`, `collection_alerts` |
 | Never · operational | `connector_account_identities`, `control_evidence_request_batches`, `framework_editor_requests`, `github_collection_checkpoints`, `gitlab_collection_checkpoints`, `incident_mutation_requests`, `live_connector_heads`, `migration_upload_sessions` |
 | Never · operational | `my_work_batches`, `notification_deliveries`, `notification_digest_items`, `notification_digests`, `notification_events`, `policy_distribution_requests`, `program_owner_batches`, `remediation_task_requests` |
-| Never · operational | `review_mutation_requests`, `task_sync_receipts`, `trust_center_intake_limits`, `trust_center_mail`, `workspace_daily_usage`, `workspace_member_requests`, `workspace_request_windows` |
+| Never · operational | `review_mutation_requests`, `task_sync_receipts`, `trust_center_intake_limits`, `trust_center_mail`, `workspace_daily_usage`, `workspace_export_jobs`, `workspace_member_requests`, `workspace_request_windows` |
 | Export · id | `workspaces` |
 | Export · cookie_sites via site_key | `cookie_notices` |
 | Export · cookie_notices via site_key and version | `cookie_decisions`, `cookie_observations` |
@@ -157,7 +157,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `github_repositories`, `github_repository_names`, `github_scheduled_check_run_checks`, `github_scheduled_check_runs`, `github_scope_observations`, `gitlab_collection_windows`, `gitlab_connections`, `gitlab_observed_mrs` |
 | Export · workspace_id | `gitlab_open_emergency_mrs`, `gitlab_project_identities`, `gitlab_projects`, `gitlab_retrospective_approvals`, `gitlab_runs`, `google_admin_accounts`, `google_admin_discoveries`, `google_admin_roster` |
 | Export · workspace_id | `google_cloud_runs`, `google_cloud_schedules`, `google_directory_runs`, `google_roster_decisions`, `google_roster_state`, `google_workspace_schedules`, `governance_revisions`, `handoff_signing_keys` |
-| Export · workspace_id | `heroku_check_schedules`, `heroku_connections`, `heroku_runs`, `hipaa_sra_assessments`, `hipaa_sra_safeguard_answers`, `hipaa_sra_threat_ratings`, `hipaa_sra_versions`, `hr_rosters` |
+| Export · workspace_id | `hipaa_sra_assessments`, `hipaa_sra_safeguard_answers`, `hipaa_sra_threat_ratings`, `hipaa_sra_versions`, `hr_rosters` |
 | Export · workspace_id | `in_app_notifications`, `incident_breach_assessments`, `incident_controls`, `incident_documents`, `incident_exercises`, `incident_follow_ups`, `incident_risks`, `incident_scope_entries` |
 | Export · workspace_id | `incident_timeline_entries`, `incident_workspace_settings`, `incidents`, `internal_audit_findings`, `internal_audit_revision_controls`, `internal_audit_revision_scope_entries`, `internal_audit_revisions`, `internal_audits` |
 | Export · workspace_id | `intune_check_schedules`, `intune_runs`, `isms_objectives`, `isms_register_approvals`, `isms_register_revisions`, `isms_register_suggestion_dismissals`, `iso27001_soa_entries`, `iso27001_soa_versions` |
@@ -177,7 +177,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `program_policy_submissions`, `program_profiles`, `program_responsibility_changes`, `program_risk_acceptance_decisions`, `program_risk_acceptances`, `program_risk_assessment_snapshots`, `program_risk_lifecycle_events`, `program_risk_owner_acceptances` |
 | Export · workspace_id | `program_risk_revision_scope_entries`, `program_risk_revisions`, `program_risk_scope_entries`, `program_risk_treatment_items`, `program_risks`, `program_scope_entries`, `program_scope_entry_revisions`, `program_scope_first_day_corrections` |
 | Export · workspace_id | `program_scope_periods`, `prowler_framework_tag_suggestions`, `prowler_import_settings`, `prowler_scan_findings`, `prowler_scan_imports`, `prowler_scan_scope_assessments`, `qualys_vmdr_check_schedules`, `qualys_vmdr_runs` |
-| Export · workspace_id | `questionnaire_answers`, `record_comment_files`, `record_comment_mentions`, `record_comments`, `remediation_task_history`, `remediation_tasks`, `render_check_schedules`, `render_connections` |
+| Export · workspace_id | `questionnaire_answers`, `record_comment_files`, `record_comment_mentions`, `record_comments`, `remediation_task_history`, `remediation_tasks`, `removed_connector_check_records`, `render_check_schedules`, `render_connections` |
 | Export · workspace_id | `render_runs`, `restore_drills`, `review_dispositions`, `review_evidence_receipts`, `review_follow_up_responses`, `review_follow_ups`, `rippling_check_schedules`, `rippling_runs` |
 | Export · workspace_id | `risk_assessment_methods`, `risk_treatment_controls`, `scim_events`, `scim_groups`, `scim_mapping_history`, `scim_memberships`, `scim_users`, `security_questionnaire_questions` |
 | Export · workspace_id | `security_questionnaires`, `sentinelone_check_schedules`, `sentinelone_runs`, `sentry_check_schedules`, `sentry_runs`, `service_accounts`, `signing_confirmations`, `signing_outcomes` |

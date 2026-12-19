@@ -9,7 +9,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { hasCompleteCollection, resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { intervalText } from "../connectors/ScheduleDialog";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError } from "../shared/apiError";
@@ -34,7 +34,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import LinearAccessRegion from "./LinearAccessRegion";
 import LinearNotice, { ACCESS_PARAMETER_LABELS, linearSettingsNamed, PARAMETER_LABELS, type DataFailure } from "./LinearNotice";
-import LinearTicketsRegion, { approvalSummary, LinearAccessRequestsRegion } from "./LinearTicketsRegion";
+import LinearTicketsRegion, { LinearAccessRequestsRegion } from "./LinearTicketsRegion";
 import { linearConnectionKeys, linearConnectionQuery, linearTestsQuery } from "./queries";
 import {
   LINEAR_ACCESS_RULE_ID,
@@ -69,7 +69,6 @@ const SHIPPED_TESTS = [
 type LinearTestRow = {
   ruleId: string;
   title: string;
-  summary: string | null;
   status: "ready" | "loading" | "unavailable";
   result: CheckResult | null;
   coverage: Coverage | null;
@@ -130,13 +129,6 @@ function buildTestRows(
             parameterLabels: ACCESS_PARAMETER_LABELS,
           }
           : null;
-    const summary = runCheck
-      && run
-      && run.failure === null
-      && hasCompleteCollection(runCheck.assessment)
-      && runCheck.assessment.sampledTickets > 0
-      ? approvalSummary(runCheck.assessment)
-      : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
     if (run && runCheck && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
@@ -146,7 +138,6 @@ function buildTestRows(
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
-        summary,
         status: "ready",
         result: runCheck.assessment.outcome,
         coverage: COVERAGE_KINDS[runCheck.assessment.coverage],
@@ -174,7 +165,6 @@ function buildTestRows(
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
-        summary: null,
         status: "ready",
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
@@ -190,7 +180,6 @@ function buildTestRows(
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
-        summary: null,
         status: catalogState === "loading" ? "loading" : "unavailable",
         result: null,
         coverage: null,
@@ -203,7 +192,6 @@ function buildTestRows(
     return {
       ruleId,
       title: entry?.title ?? fallbackTitle,
-      summary: null,
       status: "ready",
       result: "not_run",
       coverage: null,
@@ -279,7 +267,7 @@ function LinearTestsTable({ rows, running, settingsNamed }: {
     return checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
   };
 
-  const subline = (row: LinearTestRow) => [row.summary, rowReason(row, settingsNamed.has(row.ruleId))]
+  const subline = (row: LinearTestRow) => [rowReason(row, settingsNamed.has(row.ruleId))]
     .filter((item): item is string => Boolean(item));
 
   const narrowColumns: TableColumn<LinearTestRow>[] = [{
@@ -515,6 +503,7 @@ export default function LinearConnection({ access }: {
     <ConnectorScreen
       provider="linear"
       health={disconnected ? "not_configured" : connection.health}
+      healthReason={!disconnected && connection.healthReason ? reasonText([connection.healthReason]) : undefined}
       actions={headerActions}
       notice={<LinearNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}

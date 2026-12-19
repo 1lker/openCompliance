@@ -1,6 +1,6 @@
 //! OpenAPI paths for access reviews, audit engagements, vendors, incidents, governance, privacy, and retention.
 
-use open_compliance_audit::cookies;
+use open_compliance_audit::{cookies, workspace_export_jobs};
 
 use crate::{
     access_reviews, audit_engagement, data_subject_requests, evidence_retention, gdpr_profile,
@@ -11,6 +11,10 @@ use crate::{
 define_openapi! {
     pub(super) struct AuditApi("audit");
     paths(
+        workspace_export_jobs::start,
+        workspace_export_jobs::status,
+        workspace_export_jobs::platform_start,
+        workspace_export_jobs::platform_status,
         audit_engagement::list,
         audit_engagement::create,
         audit_engagement::period::preview,

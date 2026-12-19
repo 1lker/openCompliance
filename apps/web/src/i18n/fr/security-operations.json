@@ -426,6 +426,7 @@
     "unconfirmedRoster": "Un écart entre les listes reste à examiner",
     "missingSetting": "Un paramètre de test n’est pas défini",
     "overlappingSettings": "Recoupement des paramètres de test",
+    "noPeopleRoster": "Aucune liste du personnel d’un système RH",
     "connect": "Connecter {{provider}}",
     "version": "Version {{version}}",
     "onRequest": "Sur demande",
@@ -525,12 +526,12 @@
     "pages": "Pages des mesures du périmètre",
     "pageError": "Impossible de charger davantage de mesures du périmètre",
     "amount": "{{number}} sur {{total}}",
-    "earlier_one": "Aucune mesure applicable n’est liée à cette entrée de périmètre. Pour {{number}} mesure applicable, le lien n’existe que dans les révisions précédentes.",
-    "earlier_other": "Aucune mesure de sécurité applicable n’est liée à cette entrée de périmètre. {{number}} mesures de sécurité applicables ont des liens de périmètre sur des révisions antérieures seulement.",
-    "earlier_many": "Aucune mesure de sécurité applicable n’est liée à cette entrée de périmètre. {{number}} mesures de sécurité applicables ont des liens de périmètre sur des révisions antérieures seulement.",
-    "update": "Mettez à jour leurs révisions actuelles dans <controls/>.",
-    "empty": "Aucune mesure de sécurité n’est encore liée à ce périmètre.",
-    "link": "Liez-les dans <controls/>."
+    "earlier_one": "Seule une ancienne révision de {{number}} mesure applicable est liée.",
+    "earlier_other": "Seules d’anciennes révisions de {{number}} mesures applicables sont liées.",
+    "earlier_many": "Seules d’anciennes révisions de {{number}} mesures applicables sont liées.",
+    "update": "Modifiez les liens dans <controls/>.",
+    "empty": "Aucune mesure n’est liée.",
+    "link": "Ouvrez <controls/>."
   },
   "setup": {
     "requiresSso": "La vérification nécessite l’authentification unique.",
@@ -616,10 +617,10 @@
     "person": "personne",
     "loadError": "Impossible de charger la liste des personnes.",
     "noMembers": "Aucun membre avec le rôle {{role}} dans cet espace de travail. Ajoutez-en un dans Membres.",
-    "noEligible": "Aucun membre admissible dans cet espace de travail. Ajoutez-en un dans Membres.",
+    "noEligible": "Ajoutez un membre éligible dans Membres.",
     "search": "Rechercher par nom",
     "noMatch": "Aucun membre avec le rôle {{role}} ne correspond à ce nom",
-    "more": "D’autres personnes correspondent. Précisez le nom pour affiner la liste."
+    "more": "Précisez le nom pour filtrer les résultats."
   },
   "vulnerabilities": {
     "selectionUnavailable": "L’une des vulnérabilités sélectionnées n’est plus disponible. Rechargez et réessayez.",
@@ -2120,8 +2121,6 @@
     "essentialcontactsContactsList": "Essential Contacts : lister les contacts",
     "monitoringAlertPoliciesList": "Monitoring : lister les politiques d’alerte",
     "securitycentermanagementSecurityCenterServicesList": "Security Center Management : lister les services Security Center",
-    "readAccountIdentity": "Lire l’identité du compte",
-    "readAccountTeamsAndApps": "Lire le compte, les équipes et les applications",
     "readWorkspaceIssuesAndProjects": "Lire les tickets et projets de l’espace de travail",
     "readEmployeeDirectory": "Lire l’annuaire du personnel",
     "readDeviceInformation": "Lire les informations sur les appareils",

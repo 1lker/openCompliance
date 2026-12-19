@@ -69,7 +69,6 @@ export type WorkspaceView =
   | "vercel"
   | "cloudflare"
   | "netlify"
-  | "heroku"
   | "render"
   | "digitalocean"
   | "mongodb-atlas"

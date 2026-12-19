@@ -202,7 +202,7 @@
   "scopeReturn": {
     "action": "Bring back into scope",
     "day": "First day back in scope (UTC)",
-    "dateHint": "Choose {{date}} or later. Earlier periods stay on record.",
+    "dateHint": "Choose {{date}} or later to start a new period.",
     "dateError": "Choose a day on or after {{date}}.",
     "reason": "Reason",
     "reasonHint": "Explain why this entry is back in scope.",
@@ -262,7 +262,6 @@
     "vercel": "Sign in to view the Vercel connection",
     "cloudflare": "Sign in to view the Cloudflare connection",
     "netlify": "Sign in to view the Netlify connection",
-    "heroku": "Sign in to view the Heroku connection",
     "render": "Sign in to view the Render connection",
     "digitalocean": "Sign in to view the DigitalOcean connection",
     "mongodb-atlas": "Sign in to view the MongoDB Atlas connection",

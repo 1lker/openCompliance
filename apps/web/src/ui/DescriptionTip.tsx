@@ -1,3 +1,4 @@
+import "./ui.css";
 import { InfoTip } from "@astryxdesign/core/InfoTip";
 import { isValidElement, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,9 +16,15 @@ export function isTipDescription(description: ReactNode): description is string 
  * The (i) after a title that shows its help on hover, focus or a tap, instead of a grey sentence under the title
  * (ilker, Dec 2026: no explanatory line under section and field titles). Named "About {title}".
  */
-export function DescriptionTip({ title, description }: { title: string; description: string | number }) {
+export function DescriptionTip({ title, description, inline = false }: {
+  title: string;
+  description: string | number;
+  /** Attach to the preceding text without changing its line height. */
+  inline?: boolean;
+}) {
   const { t } = useTranslation("shell-home");
-  return <InfoTip content={description} label={t("descriptionTip.about", { title })} size="sm" />;
+  const tip = <InfoTip content={description} label={t("descriptionTip.about", { title })} size="sm" />;
+  return inline ? <>{"\u00a0"}<span className="oc-inline-description-tip">{tip}</span></> : tip;
 }
 
 /** A description that is not plain help, drawn as before; plain help returns nothing here (it is the title's tip). */

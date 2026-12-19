@@ -451,6 +451,7 @@
     "offboardingSettings": "Paramètres des départs",
     "systemsDeadline": "Systèmes et échéance",
     "groupsExclusions": "Groupes et exclusions",
+    "addPerson": "Ajouter une personne",
     "exportCSV": "Exporter en CSV",
     "peopleViews": "Vues de l’annuaire"
   },

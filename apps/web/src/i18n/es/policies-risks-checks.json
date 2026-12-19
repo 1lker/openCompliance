@@ -40,7 +40,6 @@
     "end": "Esto finaliza la solicitud para todos. No se creará ningún PDF sellado. El solicitante puede iniciar una nueva solicitud.",
     "back": "Volver",
     "actionFailed": "No se pudo actualizar la solicitud. Actualice la página y compruebe su estado.",
-    "emptyPolicy": "Aún no hay solicitudes de firma para esta política.",
     "empty": "Aún no hay solicitudes. Suba un acuerdo aquí o solicite firmas desde una política publicada."
   },
   "registers": {
@@ -422,12 +421,10 @@
     "submittedForReviewBy": "Enviada a revisión por",
     "drafted": "Redactada",
     "submitted": "Enviada",
-    "change": "Cambio",
     "replaces": "Sustituye a",
     "approvalRecord": "Registro de aprobación",
     "approvalNotKept": "No se conserva. Esta revisión entró en vigor antes de que las aprobaciones registraran la independencia y las fechas de entrada en vigor.",
     "signOff": "Visto bueno",
-    "reasons": "Motivos",
     "selectEffectiveDate": "Elija una fecha igual o posterior a la entrada en vigor de esta versión.",
     "invalidRosterDate": "Elija una fecha válida igual o posterior a la entrada en vigor de esta versión.",
     "rosterDateFailed": "No se pudo cargar la lista de acuses de recibo para esta fecha.",

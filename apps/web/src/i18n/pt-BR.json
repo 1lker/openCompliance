@@ -208,7 +208,7 @@
   "scopeReturn": {
     "action": "Reincluir no escopo",
     "day": "Primeiro dia de volta ao escopo (UTC)",
-    "dateHint": "Escolha {{date}} ou uma data posterior. Os períodos anteriores permanecem registrados.",
+    "dateHint": "Escolha {{date}} ou uma data posterior para iniciar um novo período.",
     "dateError": "Escolha {{date}} ou uma data posterior.",
     "reason": "Motivo",
     "reasonHint": "Explique por que este item voltou ao escopo.",
@@ -268,7 +268,6 @@
     "vercel": "Entre para ver a conexão com a Vercel",
     "cloudflare": "Entre para ver a conexão com a Cloudflare",
     "netlify": "Entre para ver a conexão com a Netlify",
-    "heroku": "Entre para ver a conexão com o Heroku",
     "render": "Entre para ver a conexão com o Render",
     "digitalocean": "Entre para ver a conexão com a DigitalOcean",
     "mongodb-atlas": "Entre para ver a conexão com o MongoDB Atlas",
