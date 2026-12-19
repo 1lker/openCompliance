@@ -11,7 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { ConnectorConnect, SetupActionsContext } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { ConnectionSetOnServerError, removeConnection } from "../connectors/connectorSettings";
@@ -396,19 +396,24 @@ function ConnectionContent({ provider, health, healthReason, status, denied, fai
   const id = useId();
   const headingId = page.headingId ?? id;
   const mark = useMemo(() => ({ kind: "connector", id: provider }) as const, [provider]);
+  const [setupActions, setSetupActions] = useState<ReactNode>(null);
   if (denied || failure || setup) {
     return (
       <Page
         type="connection"
         mark={mark}
         title={page.title}
-        actions={null}
+        actions={setupActions}
         headingId={setup ? headingId : page.headingId}
         notice={page.notice}
       >
         {denied && <PageUnavailable reason={denied === "scope" ? "scope" : "role"} />}
         {failure && <PageFailure kind="load" headingLevel={2} {...failure} />}
-        {setup && <ConnectorNotSetUp {...setup} provider={provider} labelledBy={headingId} />}
+        {setup && (
+          <SetupActionsContext.Provider value={setSetupActions}>
+            <ConnectorNotSetUp {...setup} provider={provider} labelledBy={headingId} />
+          </SetupActionsContext.Provider>
+        )}
         {page.children}
       </Page>
     );
@@ -416,10 +421,13 @@ function ConnectionContent({ provider, health, healthReason, status, denied, fai
   return (
     <Page
       {...page}
+      actions={setupActions ? <>{setupActions}{page.actions}</> : page.actions}
       type="connection"
       mark={mark}
       status={health === undefined ? status : <ConnectorHealthText state={health} reason={healthReason} />}
-    />
+    >
+      <SetupActionsContext.Provider value={setSetupActions}>{page.children}</SetupActionsContext.Provider>
+    </Page>
   );
 }
 

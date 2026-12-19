@@ -793,6 +793,23 @@
   --oc-row-inset: 0px;
 }
 
+/* The marker starts on the heading edge. A guide's touch padding supplies the end of its row. */
+ol.oc-instructions {
+  max-inline-size: 40rem;
+}
+
+ol.oc-instructions > li > span:first-child {
+  justify-content: flex-start;
+}
+
+ol.oc-instructions > li:has(.oc-action-link) {
+  padding-block-end: 0;
+}
+
+ol.oc-instructions .astryx-stack {
+  gap: var(--spacing-2);
+}
+
 /*
  * The list lets the row fill reach past its edges, and a link that starts on the list's edge keep its whole focus ring
  * (Astryx's List clips the inline axis, which cut the ring's start side on every connector's Tests list).

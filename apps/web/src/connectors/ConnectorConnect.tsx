@@ -8,11 +8,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { PageHeaderMenu } from "../ui/PageHeader";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
@@ -32,6 +33,9 @@ import { retargetableProviders } from "./connectionMenu";
 import { providerDisplay } from "./providerDisplay";
 import { connectorRedirectPath, serverSetupQueryOptions } from "./serverSetup";
 import type { ConnectorProvider } from "./transport";
+
+/** Let the connection header arrange setup actions alongside any provider-specific action. */
+export const SetupActionsContext = createContext<((actions: ReactNode) => void) | undefined>(undefined);
 
 type Draft = Record<string, string>;
 
@@ -238,6 +242,32 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
     onError: (failure, on) => toast.failed(failureMessage(failure, on ? t("connectors.turnOnFailed", { name: label }) : t("connectors.couldNotBeTurnedOff", { name: label }))),
   });
 
+  const setActions = useContext(SetupActionsContext);
+  const { mutate: switchOn, isPending: switching } = turn;
+  const fields = settings.status === "success" ? settings.data.fields : undefined;
+  const turnedOff = settings.data?.turnedOff;
+  useLayoutEffect(() => {
+    if (!setActions || replacing || !fields || turnedOff) return;
+    function open() {
+      setZendeskMethod("oauth");
+      setDraft(draftOf(fields ?? []));
+      setRemoved(new Set());
+      setSubmitted(false);
+      setError("");
+      setIsOpen(true);
+    }
+    setActions(
+      <>
+        <PageHeaderMenu
+          label={t("workspace-admin:connections.actions", { label })}
+          items={[{ label: t("connectors.turnOff"), isDisabled: switching, onClick: () => switchOn(false) }]}
+        />
+        <Button data-connector-connect="true" label={t("connectors.connect", { name: label })} variant="primary" onClick={open} isDisabled={switching} />
+      </>,
+    );
+    return () => setActions(null);
+  }, [fields, label, replacing, setActions, switchOn, switching, t, turnedOff]);
+
   if (settings.status !== "success") return null;
   // Keep target identifiers and authentication modes fixed during replacement.
   const zendeskSetup = provider === "zendesk" && !replacing;
@@ -260,15 +290,6 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
       || field.key.includes("_CLIENT_") === (method === "oauth"))
       .map((field) => ({ ...field, optional: false, alternative: false })),
   } : settings.data;
-
-  function open() {
-    setZendeskMethod("oauth");
-    setDraft(draftOf(settings.data?.fields ?? []));
-    setRemoved(new Set());
-    setSubmitted(false);
-    setError("");
-    setIsOpen(true);
-  }
 
   function submit() {
     setSubmitted(true);
@@ -425,13 +446,9 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   if (replacing) return drawer;
 
   return (
-    <ContentStack>
+    <>
       {problems}
-      <Actions>
-        <Button label={t("connectors.connect", { name: label })} variant="primary" onClick={open} />
-        <Button label={t("connectors.turnOff")} variant="secondary" isLoading={turn.isPending} onClick={() => turn.mutate(false)} />
-      </Actions>
       {drawer}
-    </ContentStack>
+    </>
   );
 }

@@ -6238,7 +6238,7 @@
     "rowWritesOnly": "Écrit seulement le responsable et l'achèvement"
   },
   "setupSteps": {
-    "intro": "Connectez {{name}} pour recueillir des preuves et exécuter des tests.",
+    "askOperator": "Demandez à un opérateur d’établir la connexion.",
     "title": "Comment se connecter",
     "openSetupGuide": "Ouvrir le guide de configuration"
   }

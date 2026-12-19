@@ -1,10 +1,9 @@
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { setupGuide } from "../connector-coverage/display";
+import { ConnectionSkeletonBody } from "../ui/states/PageSkeleton";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { ContentStack, FoldedRows } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { ConnectorConnect } from "./ConnectorConnect";
 import { ConnectorSetupSteps } from "./ConnectorSetupSteps";
@@ -31,29 +30,22 @@ export function ConnectorNotSetUp({
   const { isExampleWorkspace, settled } = useExampleIdentity(access);
   // The example workspace's server answers every connector as connected to a synthetic account: show that
   // connection and its tests, not the steps that turn the connector on.
-  if (!settled) return null;
+  if (!settled) return <ConnectionSkeletonBody />;
   if (isExampleWorkspace && access) return <ExampleConnectorSummary provider={provider} access={access} />;
   const isOperator = access !== undefined && access.workspaceId !== "demo" && !isRoleRestricted(access, "setup-check");
   return (
     <>
-      {isOperator ? (
-        <ContentStack role="group" aria-label={providerDisplay[provider].label}>
-          <ConnectorSetupSteps provider={provider} consequence={consequence} />
-          <ConnectorConnect provider={provider} access={access} />
-          <FoldedRows label={t("connectors.setItUpOnTheServerInstead")}>
-            <ConnectorTurnOnSteps provider={provider} access={access} />
-          </FoldedRows>
-        </ContentStack>
-      ) : (
-        <NotSetUp
-          capability={providerDisplay[provider].label}
-          labelledBy={labelledBy}
-          access={access}
-          consequence={consequence}
-          setupGuide={setupGuide(provider)}
-          guideAdvice={t("connectors.adminConnect")}
-        />
-      )}
+      <ContentStack role="group" aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : providerDisplay[provider].label}>
+        <ConnectorSetupSteps provider={provider} consequence={consequence} isReadOnly={!isOperator} />
+        {isOperator && (
+          <>
+            <ConnectorConnect provider={provider} access={access} />
+            <FoldedRows label={t("connectors.setItUpOnTheServerInstead")}>
+              <ConnectorTurnOnSteps provider={provider} access={access} />
+            </FoldedRows>
+          </>
+        )}
+      </ContentStack>
       {permissions && (
         <FoldedRows label={t("connectors.permissionsItNeeds")}>
           <ContentStack>{permissions}</ContentStack>

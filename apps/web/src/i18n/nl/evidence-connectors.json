@@ -6124,7 +6124,7 @@
     "rowWritesOnly": "Schrijft alleen eigenaar en afronding"
   },
   "setupSteps": {
-    "intro": "Koppel {{name}} om bewijsmateriaal te verzamelen en tests uit te voeren.",
+    "askOperator": "Vraag een operator om de verbinding tot stand te brengen.",
     "title": "Zo koppel je",
     "openSetupGuide": "Installatiehandleiding openen"
   }
