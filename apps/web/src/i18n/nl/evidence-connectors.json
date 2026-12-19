@@ -4095,6 +4095,10 @@
       "laterCollectionsCheckThisAdministratorAgainTheDecision": "Bij volgende verzamelingen wordt deze beheerder opnieuw gecontroleerd. De beslissing blijft bewaard en komt in het activiteitenlogboek.",
       "laterCollectionsCheckThisAdministratorS2Step": "Bij volgende verzamelingen wordt verificatie in 2 stappen voor deze beheerder gecontroleerd.",
       "moreGoogleWorkspaceActions": "Meer acties voor Google Workspace",
+      "newAdmin": "Nieuwe beheerder",
+      "rolesChanged": "Rollen gewijzigd",
+      "returnedAdmin": "Opnieuw beheerder",
+      "foundAtUpgrade": "Bij upgrade gevonden",
       "newAdministratorNotYetInRoster": "Nieuwe beheerder, nog niet op de lijst",
       "newCollections": "Nieuwe verzamelingen",
       "newGoogleWorkspaceCollectionsCannotStartUntilThe": "Nieuwe verzamelingen uit Google Workspace kunnen pas starten als Google Workspace op de server is ingesteld voor deze werkruimte. Eerdere verzamelingen blijven leesbaar en exporteerbaar.",
@@ -5147,6 +5151,8 @@
       "theNetlifyTeamRolePermissionsEachReadNeeds": "De machtigingen van de Netlify-teamrol die voor elke leesactie nodig zijn en of die bij de laatste uitvoering waren toegekend."
     },
     "okta": {
+      "evaluated": "Beoordeeld",
+      "requiredBy": "{{rule}} vereist twee factoren",
       "aRunNeverPassesWhileADifferenceIs": "Een uitvoering slaagt pas als alle verschillen zijn opgelost. Voeg elke afwijkende beheerder toe aan de lijst, sluit deze uit of haal deze van de lijst. Besluiten gelden vanaf de volgende uitvoering.",
       "accessCertificationsAdministrator": "Beheerder van toegangscertificeringen",
       "accessRequestsAdministrator": "Beheerder van toegangsverzoeken",

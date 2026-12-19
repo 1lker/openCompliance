@@ -639,6 +639,7 @@
     "status": "Status",
     "startDate": "Start date",
     "endDate": "End date",
+    "complete": "Complete",
     "missingFields": "Missing fields",
     "providerRoster": "{{provider}} people roster",
     "role": "Role",

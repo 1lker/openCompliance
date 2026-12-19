@@ -3,7 +3,8 @@ import { translate } from "../i18n/workspaceAdmin";
 import { useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import type { components } from "../generated/schema";
-import { MachineText, RegisterTable, TightStack } from "../ui/layout";
+import { Identifier } from "../ui/Identifier";
+import { InlineRow, MachineText, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { ConnectorScreenDefinition } from "./definition";
 import { NamedCell, Quiet, RunFigures, RunRegion } from "./parts";
@@ -23,11 +24,16 @@ const ORDER: Record<Person["standing"], number> = { missing_email: 0, status_unk
 function PeopleTable({ people }: { people: readonly Person[] }) {
   const { t } = useTranslation("workspace-admin");
   const standing = (person: Person) => <LifecycleText kind="personio_roster" state={person.standing} />;
-  const status = (person: Person) => (person.status ? <MachineText>{person.status}</MachineText> : <Quiet>{t("connections.notReported")}</Quiet>);
+  const status = (person: Person) => person.standing === "missing_email"
+    ? <LifecycleText kind="hr_person" state="active" />
+    : <Quiet>{person.status?.trim() || t("connections.notReported")}</Quiet>;
+  const identity = (person: Person) => person.email?.trim()
+    ? <NamedCell name={person.email} id={person.personId} />
+    : <InlineRow>{t("connections.personioPerson")} <Identifier value={person.personId} label={t("connections.personioPerson")} /></InlineRow>;
   const columns: TableColumn<Person>[] = [
     {
       key: "personId", header: t("connections.personioPerson"), width: proportional(1.6, { minWidth: 0 }),
-      renderCell: (person) => <NamedCell name={personName(person)} id={person.personId} />,
+      renderCell: identity,
     },
     { key: "status", header: t("connections.personioStatus"), width: proportional(0.9, { minWidth: 0 }), renderCell: status },
   ];
@@ -35,15 +41,15 @@ function PeopleTable({ people }: { people: readonly Person[] }) {
     key: "personId", header: t("connections.personioPerson"), width: proportional(1),
     renderCell: (person) => (
       <TightStack>
-        <NamedCell name={personName(person)} id={person.personId} />
+        {identity(person)}
         {status(person)}
       </TightStack>
     ),
   }];
   return (
-    <DifferenceGroups rows={people} groupKey={(person) => person.standing} label={standing}>
-      {(group) => (
-        <RegisterTable kind="log" aria-label={t("connections.personioPeople")} data={group} idKey="personId" columns={columns} narrowColumns={narrowColumns} />
+    <DifferenceGroups name={t("connections.personioPeople")} rows={people} groupKey={(person) => person.standing} label={standing}>
+      {(group, labelledBy) => (
+        <RegisterTable kind="log" aria-labelledby={labelledBy} data={group} idKey="personId" columns={columns} narrowColumns={narrowColumns} />
       )}
     </DifferenceGroups>
   );
@@ -74,7 +80,6 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
             label={t("connections.personioLatest")}
             figures={[
               { label: t("connections.personioComplete"), value: assessment.complete, of: assessment.inScope, bar: true, always: true },
-              { label: t("connections.personioMissingEmail"), value: assessment.missingEmail },
               { label: t("connections.personioUndecided"), value: assessment.undecided },
               { label: t("connections.personioInactive"), value: assessment.inactive },
             ]}

@@ -639,6 +639,7 @@
     "status": "Status",
     "startDate": "Startdatum",
     "endDate": "Austrittsdatum",
+    "complete": "Vollständig",
     "missingFields": "Fehlende Felder",
     "providerRoster": "Personalliste von {{provider}}",
     "role": "Rolle",

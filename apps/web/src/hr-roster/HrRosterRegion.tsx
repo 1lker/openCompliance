@@ -96,7 +96,7 @@ function RosterPeopleTable({
   );
 
   const statusCell = (person: HrPersonResult) => (
-    <PeopleStatus kind="hr_person" state={person.status} />
+    (person.status === "leaver" || person.status === "not_started") && <PeopleStatus kind="hr_person" state={person.status} />
   );
 
   const startDateCell = (person: HrPersonResult) => (
@@ -137,15 +137,15 @@ function RosterPeopleTable({
   ];
 
   return (
-    <DifferenceGroups
-      rows={people}
+    <DifferenceGroups name={t("hrRosterRegion.providerRoster", { provider: providerName })}
+      rows={[...people].sort((a, b) => Number(!a.missingFields.length) - Number(!b.missingFields.length))}
       groupKey={(person) => missingSummary(person) ?? ""}
-      label={(person) => missingSummary(person) ?? <>{t("hrRosterRegion.missingFields")} · {t("hrRosterRegion.none")}</>}
+      label={(person) => missingSummary(person) ?? t("hrRosterRegion.complete")}
     >
-      {(group) => (
+      {(group, labelledBy) => (
         <RegisterTable
           kind="log"
-          aria-label={t("hrRosterRegion.providerRoster", { provider: providerName })}
+          aria-labelledby={labelledBy}
           data={group}
           idKey="id"
           columns={columns}
@@ -417,7 +417,6 @@ export default function HrRosterRegion({
               {fourthSummary && (
                 <MetadataListItem label={fourthSummary.label}>{fourthSummary.value}</MetadataListItem>
               )}
-              <MetadataListItem label={t("hrRosterRegion.missingFields")}>{formatCount(completeAssessment.peopleWithMissingFields)}</MetadataListItem>
             </Facts>
             {completeAssessment.people.length > 0 && (
               <RosterPeopleTable providerName={providerName} people={completeAssessment.people} />

@@ -655,6 +655,7 @@
     "status": "Statut",
     "startDate": "Date de début",
     "endDate": "Date de fin",
+    "complete": "Complets",
     "missingFields": "Champs manquants",
     "providerRoster": "Liste du personnel de {{provider}}",
     "role": "Rôle",

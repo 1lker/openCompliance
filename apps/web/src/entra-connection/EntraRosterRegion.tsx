@@ -394,26 +394,23 @@ function DifferencesRegion({
   ];
 
   return (
-    <Region level={3} title={t("providers.common.differences")} meta={t("providers.common.open", { v0: differences.length })}
-      description={t("providers.entra.coverageStaysPartialUntilEachDifferenceIsDecided")}>
-      <DifferenceGroups
-        rows={differences}
-        groupKey={(row) => row.nonMemberKind ?? row.kind}
-        label={differenceLabel}
-      >
-        {(group) => (
-          <RegisterTable
-            kind="log"
-            aria-label={t("providers.entra.rosterDifferences")}
-            data={group}
-            idKey="id"
-            verticalAlign="top"
-            columns={columns}
-            narrowColumns={narrowColumns}
-          />
-        )}
-      </DifferenceGroups>
-    </Region>
+    <DifferenceGroups name={t("providers.entra.rosterDifferences")}
+      rows={differences}
+      groupKey={(row) => row.nonMemberKind ?? row.kind}
+      label={differenceLabel}
+    >
+      {(group, labelledBy) => (
+        <RegisterTable isOneColumnList
+          kind="log"
+          aria-labelledby={labelledBy}
+          data={group}
+          idKey="id"
+          verticalAlign="top"
+          columns={columns}
+          narrowColumns={narrowColumns}
+        />
+      )}
+    </DifferenceGroups>
   );
 }
 
@@ -876,6 +873,7 @@ export function useEntraRosterPanel(
     <Region
       level={2}
       title={t("providers.common.administratorRoster")}
+      description={differenceRows.length ? t("providers.entra.coverageStaysPartialUntilEachDifferenceIsDecided") : undefined}
       meta={rosterSummaryMeta(roster, today, nonMemberIds)}
       actions={candidates.length > 0 ? (
         <Button

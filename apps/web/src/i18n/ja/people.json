@@ -639,6 +639,7 @@
     "status": "ステータス",
     "startDate": "開始日",
     "endDate": "退職日",
+    "complete": "入力済み",
     "missingFields": "未入力の項目",
     "providerRoster": "{{provider}}の人員名簿",
     "role": "ロール",

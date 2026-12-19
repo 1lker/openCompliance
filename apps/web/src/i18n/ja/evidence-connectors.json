@@ -4095,6 +4095,10 @@
       "laterCollectionsCheckThisAdministratorAgainTheDecision": "次回以降の収集でこの管理者を再チェックします。判断は保持され、アクティビティログに記録されます。",
       "laterCollectionsCheckThisAdministratorS2Step": "次回以降の収集でこの管理者の2段階認証プロセスをチェックします。",
       "moreGoogleWorkspaceActions": "Google Workspaceのその他の操作",
+      "newAdmin": "新規管理者",
+      "rolesChanged": "ロール変更",
+      "returnedAdmin": "管理者に復帰",
+      "foundAtUpgrade": "アップグレード時に検出",
       "newAdministratorNotYetInRoster": "名簿未登録の新しい管理者",
       "newCollections": "新規収集",
       "newGoogleWorkspaceCollectionsCannotStartUntilThe": "新たに収集を開始するには、このワークスペース用にサーバーでGoogle Workspaceを設定する必要があります。過去の収集記録は引き続き閲覧、エクスポートできます。",
@@ -5147,6 +5151,8 @@
       "theNetlifyTeamRolePermissionsEachReadNeeds": "各読み取りに必要なNetlifyチームのロール権限と、前回の実行で各権限が許可されたかどうかを示します。"
     },
     "okta": {
+      "evaluated": "評価済み",
+      "requiredBy": "{{rule}} で 2 要素が必須",
       "aRunNeverPassesWhileADifferenceIs": "未解決の相違がある限り、実行結果は合格になりません。各アカウントを名簿に追加するか、除外するか、名簿から外してください。判断は次回の実行から反映されます。",
       "accessCertificationsAdministrator": "アクセス認定管理者",
       "accessRequestsAdministrator": "アクセス申請管理者",

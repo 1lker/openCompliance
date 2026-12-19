@@ -4172,6 +4172,10 @@
       "laterCollectionsCheckThisAdministratorAgainTheDecision": "As próximas coletas verificarão este administrador novamente. A decisão ficará no registro de atividades.",
       "laterCollectionsCheckThisAdministratorS2Step": "As próximas coletas verificarão se este administrador usa a verificação em duas etapas.",
       "moreGoogleWorkspaceActions": "Mais ações do Google Workspace",
+      "newAdmin": "Novo administrador",
+      "rolesChanged": "Funções alteradas",
+      "returnedAdmin": "Voltou a ser administrador",
+      "foundAtUpgrade": "Detectado na atualização",
       "newAdministratorNotYetInRoster": "Novo administrador ainda fora da lista",
       "newCollections": "Novas coletas",
       "newGoogleWorkspaceCollectionsCannotStartUntilThe": "As novas coletas do Google Workspace só poderão começar quando o servidor tiver as configurações do Google Workspace para este espaço de trabalho. Você ainda poderá consultar e exportar as coletas anteriores.",
@@ -5236,6 +5240,8 @@
       "theNetlifyTeamRolePermissionsEachReadNeeds": "Permissões da função na equipe do Netlify exigidas em cada leitura e indicação de autorização na última execução para cada uma."
     },
     "okta": {
+      "evaluated": "Avaliados",
+      "requiredBy": "{{rule}} exige dois fatores",
       "aRunNeverPassesWhileADifferenceIs": "Uma execução nunca passa enquanto houver divergências em aberto. Adicione cada conta à lista, exclua-a do escopo ou remova-a. As decisões valem a partir da próxima execução.",
       "accessCertificationsAdministrator": "Administrador de certificações de acesso",
       "accessRequestsAdministrator": "Administrador de solicitações de acesso",

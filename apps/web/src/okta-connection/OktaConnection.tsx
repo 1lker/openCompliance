@@ -12,7 +12,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useCallback, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
@@ -25,11 +25,14 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { Icon } from "@astryxdesign/core/Icon";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
+  InlineFacts,
   InlineRow,
   MachineText,
   PageFailure,
@@ -42,7 +45,7 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { lifecycleEntry, LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import { oktaConnectionKeys, oktaRunRefetchInterval } from "./queries";
@@ -171,38 +174,36 @@ function enrollmentDetail(account: Account): string {
   return factors.length > 0 ? factors.join(", ") : connectorText("providers.okta.passwordOnly");
 }
 
-function EnrollmentCell({ account }: { account: Account }) {
-  if (!account.enrollment) return <NotEvaluated />;
-  return <LifecycleText kind="okta_enrollment" state={account.enrollment} detail={enrollmentDetail(account)} />;
-}
-
-function EnforcementCell({ account }: { account: Account }) {
+function EvaluationFacts({ account }: { account: Account }) {
   const { t } = useTranslation("evidence-connectors");
-  if (!account.enforcement) return <NotEvaluated />;
-  const rule = account.appliedRuleName ? t("providers.okta.rule", { v0: account.appliedRuleName }) : undefined;
+  const { enrollment, enforcement, appliedRuleName } = account;
+  const rule = appliedRuleName ? t("providers.okta.rule", { v0: appliedRuleName }) : null;
+  const requirement = enforcement === "enforced" && appliedRuleName
+    ? t("providers.okta.requiredBy", { rule: appliedRuleName })
+    : enforcement && [
+      lifecycleEntry("okta_enforcement", enforcement).label,
+      rule ?? (enforcement === "undetermined" ? t("providers.okta.noAdminConsoleRuleDecidesIt") : null),
+    ].filter(Boolean).join(" · ");
+  const warning = <Icon icon="warning" color="warning" size="sm" />;
   return (
-    <LifecycleText kind="okta_enforcement" state={account.enforcement}
-      detail={account.enforcement === "undetermined" ? rule ?? t("providers.okta.noAdminConsoleRuleDecidesIt") : rule} />
+    <InlineFacts items={[
+      enrollment ? (
+        <>{enrollment !== "enrolled" && <>{warning} {lifecycleEntry("okta_enrollment", enrollment).label} · </>}{enrollmentDetail(account)}</>
+      ) : <NotEvaluated />,
+      enforcement ? <>{enforcement !== "enforced" && warning} {requirement}</> : <NotEvaluated />,
+    ]} />
   );
 }
 
-function ResultCell({ account }: { account: Account }) {
-  return account.outcome ? <CheckResultBadge result={account.outcome} /> : <NotEvaluated />;
-}
-
-/** Why an account is listed without being evaluated. */
-function StandingText({ account }: { account: Account }) {
-  const { t } = useTranslation("evidence-connectors");
-  switch (account.standing) {
+function standingHelp(standing: Account["standing"]) {
+  switch (standing) {
     case "deactivated":
     case "suspended":
-      return <LifecycleText kind="okta_standing" state={account.standing} detail={t("providers.okta.listedNotCounted")} />;
-    case "excluded":
-      return <LifecycleText kind="okta_standing" state="excluded" />;
+      return connectorText("providers.okta.listedNotCounted");
     case "outside_roster":
-      return <LifecycleText kind="okta_standing" state="outside_roster" detail={t("providers.okta.addItToTheRosterOrExcludeIt")} />;
+      return connectorText("providers.okta.addItToTheRosterOrExcludeIt");
     case "unread":
-      return <LifecycleText kind="okta_standing" state="unread" detail={t("providers.okta.oktaReturnedNoAccount")} />;
+      return connectorText("providers.okta.oktaReturnedNoAccount");
     default:
       return null;
   }
@@ -221,17 +222,6 @@ function pendingDecision(account: Account, entry: OktaRosterEntry | undefined): 
     ? entry?.decision === "excluded" && entry.expiresOn === account.exclusion?.expiresOn
     : account.standing === "outside_roster" ? !entry : entry?.decision === "expected";
   return unchanged ? null : decisionText(entry);
-}
-
-/** One supporting line of facts, separated by dots; nothing when there is no fact. */
-function SupportingLine({ facts }: { facts: readonly ReactNode[] }) {
-  const shown = facts.filter(Boolean);
-  if (shown.length === 0) return null;
-  return (
-    <Text type="supporting" color="secondary">
-      {shown.map((fact, index) => <Fragment key={index}>{index > 0 && " · "}{fact}</Fragment>)}
-    </Text>
-  );
 }
 
 function decisionItems(entry: OktaRosterEntry | undefined, decide: (change: OktaRosterChange) => void) {
@@ -330,10 +320,21 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
   const entries = new Map(roster.map((entry) => [entry.userId, entry]));
   // Only a run that listed the roles can say an account holds none.
   const holdsNoRole = new Set(differences.filter((difference) => difference.kind === "removed").map((difference) => difference.userId));
-  const name = (account: Account) => (
+  const menu = (account: Account) => (
+    <MoreMenu label={t("providers.okta.rosterActionsFor", { v0: accountName(account) })} alignment="end" isDisabled={busy}
+      items={decisionItems(entries.get(account.userId), (change) => onDecide(account, change))} />
+  );
+  const name = (account: Account, narrow = false) => (
     <TightStack>
-      <Text weight="semibold"><BreakAtSeparators value={accountName(account)} /></Text>
-      <SupportingLine facts={[roleNames(account) || (holdsNoRole.has(account.userId) && t("providers.okta.noAdminRole")), pendingDecision(account, entries.get(account.userId))]} />
+      <InlineRow justify="between" wrap="nowrap">
+        <Text weight="medium"><BreakAtSeparators value={accountName(account)} /></Text>
+        <InlineRow wrap="nowrap">
+          {account.standing === "evaluated" && (account.outcome ? <CheckResultBadge result={account.outcome} /> : <NotEvaluated />)}
+          {narrow && menu(account)}
+        </InlineRow>
+      </InlineRow>
+      <InlineFacts items={[roleNames(account) || (holdsNoRole.has(account.userId) && t("providers.okta.noAdminRole")), pendingDecision(account, entries.get(account.userId))]} />
+      {account.standing === "evaluated" && <EvaluationFacts account={account} />}
       {account.standing === "excluded" && account.exclusion && (
         <Text type="supporting" color="secondary">
           {t("providers.okta.until")} <DateText value={account.exclusion.expiresOn} />: {account.exclusion.reason}
@@ -341,62 +342,33 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
       )}
     </TightStack>
   );
-  const menu = (account: Account) => (
-    <MoreMenu label={t("providers.okta.rosterActionsFor", { v0: accountName(account) })} alignment="end" isDisabled={busy}
-      items={decisionItems(entries.get(account.userId), (change) => onDecide(account, change))} />
-  );
-  const narrowColumns: TableColumn<Account>[] = [{
-    key: "userId",
-    header: t("providers.common.administrator"),
-    width: proportional(1),
-    renderCell: (account) => (
-      <TightStack>
-        <InlineRow justify="between" vAlign="start">
-          {name(account)}
-          {menu(account)}
-        </InlineRow>
-        {account.standing === "evaluated" && (
-          <>
-            <EnrollmentCell account={account} />
-            <EnforcementCell account={account} />
-            <ResultCell account={account} />
-          </>
-        )}
-      </TightStack>
-    ),
-  }];
+  const identity: TableColumn<Account> = {
+    key: "userId", header: t("providers.common.administrator"), width: proportional(1, { minWidth: 0 }),
+    renderCell: (account) => name(account),
+  };
   const columns: TableColumn<Account>[] = [
-    { key: "userId", header: t("providers.common.administrator"), width: proportional(1.6), renderCell: name },
-    { key: "enrollment", header: t("providers.okta.enrollment"), renderCell: (account) => <EnrollmentCell account={account} /> },
-    { key: "enforcement", header: t("providers.okta.enforcement"), renderCell: (account) => <EnforcementCell account={account} /> },
-    { key: "outcome", header: t("providers.common.result"), renderCell: (account) => <ResultCell account={account} /> },
-    { key: "actions", header: <VisuallyHidden>{t("providers.okta.actions")}</VisuallyHidden>, width: pixel(72), renderCell: menu },
+    identity,
+    { key: "actions", header: <VisuallyHidden>{t("providers.okta.actions")}</VisuallyHidden>, width: pixel(72), align: "end", renderCell: menu },
   ];
-  const evaluated = accounts.filter((account) => account.standing === "evaluated");
-  const listed = accounts.filter((account) => account.standing !== "evaluated");
-  const table = (rows: readonly Account[], fields: TableColumn<Account>[]) => (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.okta.oktaAdministrators")}
-      data={rows}
-      idKey="userId"
-      columns={fields}
-      narrowColumns={narrowColumns}
-    />
-  );
+  const narrowColumns: TableColumn<Account>[] = [{ ...identity, renderCell: (account) => name(account, true) }];
   return (
-    <>
-      {listed.length > 0 && (
-        <DifferenceGroups
-          rows={listed}
-          groupKey={(account) => account.standing}
-          label={(account) => <StandingText account={account} />}
-        >
-          {(group) => table(group, columns.filter(({ key }) => key === "userId" || key === "actions"))}
-        </DifferenceGroups>
+    <DifferenceGroups
+      name={t("providers.okta.oktaAdministrators")}
+      rows={[...accounts].sort((a, b) => Number(a.standing === "evaluated") - Number(b.standing === "evaluated"))}
+      groupKey={(account) => account.standing}
+      label={({ standing }) => standing === "evaluated" ? t("providers.okta.evaluated") : <LifecycleText kind="okta_standing" state={standing} />}
+      help={({ standing }) => {
+        const description = standingHelp(standing);
+        return description && standing !== "evaluated"
+          ? <DescriptionTip title={lifecycleEntry("okta_standing", standing).label} description={description} />
+          : null;
+      }}
+    >
+      {(group, labelledBy) => (
+        <RegisterTable kind="log" isOneColumnList aria-labelledby={labelledBy} data={group} idKey="userId"
+          verticalAlign="top" columns={columns} narrowColumns={narrowColumns} />
       )}
-      {evaluated.length > 0 && table(evaluated, columns)}
-    </>
+    </DifferenceGroups>
   );
 }
 
@@ -744,10 +716,8 @@ export default function OktaConnection({ access }: {
       {assessment && (
         <Region title={t("providers.common.administrators")}
           meta={differences > 0 ? t("providers.okta.administratorFromTheRoster", { count: differences, amount: connectorCount(differences) }) : undefined}
-          description={[
-            t("providers.okta.enrollmentAndEnforcementAreDecidedSeparatelyForEvery"),
-            differences > 0 ? t("providers.okta.aRunNeverPassesWhileADifferenceIs") : null,
-          ].filter(Boolean).join(" ")}>
+          description={t("providers.okta.enrollmentAndEnforcementAreDecidedSeparatelyForEvery")}>
+          {differences > 0 && <Text>{t("providers.okta.aRunNeverPassesWhileADifferenceIs")}</Text>}
           <Facts placement="page">
             <MetadataListItem label={t("providers.okta.enrollment")}>{partText(assessment.enrollment, connectorText("providers.okta.scopeEnrolled"))}</MetadataListItem>
             <MetadataListItem label={t("providers.okta.enforcement")}>{partText(assessment.enforcement, connectorText("providers.okta.scopeEnforced"))}</MetadataListItem>
