@@ -8,8 +8,6 @@ import { ApiError, type CheckStatus, type NextAuditMilestone, type Overview, typ
 import { dayBefore } from "../audit-engagements/assurance";
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import { listAuditEngagements } from "../audit-engagements/transport";
-import { evidenceCounts } from "../framework-packs/evidenceProgress";
-import { translate } from "../i18n/controlsFrameworks";
 import { entryName, entryPack, entryReadiness, frameworkEntries, isEntryActive, type FrameworkEntry } from "../framework-packs/frameworkFamilies";
 import { packHref } from "../framework-packs/pack-display";
 import { packsQuery, readinessQuery } from "../framework-packs/queries";
@@ -22,7 +20,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { RelativeTime } from "../ui/DateText";
 import { SegmentedBar } from "../ui/SegmentedBar";
 import {
-  EmptyState, HomeCard, HomeNote, MeterLine, MeterList, StackedBar, StatLines, TightStack,
+  EmptyState, HomeCard, HomeNote, MeterLine, MeterList, StackedBar, StatLines,
   type HomeSwatch,
 } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
@@ -135,8 +133,7 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
   const count = figure && hasPercent
     ? t("home.met", { count: figure.applicable, value: formatCount(figure.applicable), met: formatCount(figure.met) })
     : words;
-  // Shared controls can count in several categories. Keep each report's counts together.
-  const categories = entry.kind === "family" && entry.active.length > 1 ? entry.active : [{ pack, label: undefined }];
+  const controls = pack.evidenceProgress?.familyControls ?? pack.evidenceProgress?.controls;
   return (
     <MeterLine
       name={isRoleRestricted(access, "frameworks") ? name : (
@@ -164,21 +161,17 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
           />
         )
         : undefined}
-      detail={gap ? t("home.gap", { countText: count, gap }) : count}
-    >
-      {categories.map((category) => {
-        const progress = category.pack?.evidenceProgress;
-        if (!progress) return null;
-        const title = translate("evidenceCollected");
-        const heading = category.label ? `${category.label} · ${title}` : title;
-        return (
-          <TightStack key={category.label ?? entry.key}>
-            <Text type="supporting" weight="medium">{heading}</Text>
-            <StatLines label={heading} items={evidenceCounts(progress)} />
-          </TightStack>
-        );
-      })}
-    </MeterLine>
+      detail={(
+        <>
+          {gap ? t("home.gap", { countText: count, gap }) : count}
+          {controls && (
+            <><br />{t("home.currentEvidence", {
+              count: controls.total, met: formatCount(controls.met), total: formatCount(controls.total),
+            })}</>
+          )}
+        </>
+      )}
+    />
   );
 }
 

@@ -1227,7 +1227,6 @@
   "showTodaySReadiness": "Afficher la préparation du jour",
   "couldNotLoadReadiness": "Impossible de charger l’état de préparation.",
   "loadingReadiness": "Chargement de l’état de préparation",
-  "evidenceCollected": "Preuves recueillies",
   "requiredDocumentsCollected": "Documents obligatoires recueillis",
   "pinnedTestsPassing": "Tests épinglés réussis",
   "controlsWithCurrentEvidence": "Mesures avec preuves à jour",

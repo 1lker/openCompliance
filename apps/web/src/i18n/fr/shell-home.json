@@ -459,6 +459,8 @@
     "need_other": "{{value}} exigences nécessitent {{reason}}",
     "met_one": "{{met}} sur {{value}} exigence satisfaite",
     "met_other": "{{met}} sur {{value}} exigences satisfaites",
+    "currentEvidence_one": "Mesures avec preuves à jour {{met}} sur {{total}}",
+    "currentEvidence_other": "Mesures avec preuves à jour {{met}} sur {{total}}",
     "readinessGap": "{{label}} · {{words}}. {{gap}}",
     "readinessLabel": "{{label}} · {{words}}",
     "gap": "{{countText}} · {{gap}}",

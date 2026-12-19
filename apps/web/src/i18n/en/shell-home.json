@@ -456,6 +456,8 @@
     "need_other": "{{value}} requirements need {{reason}}",
     "met_one": "{{met}} of {{value}} requirement met",
     "met_other": "{{met}} of {{value}} requirements met",
+    "currentEvidence_one": "{{met}} of {{total}} control has current evidence",
+    "currentEvidence_other": "{{met}} of {{total}} controls have current evidence",
     "readinessGap": "{{label}} · {{words}}. {{gap}}",
     "readinessLabel": "{{label}} · {{words}}",
     "gap": "{{countText}} · {{gap}}",

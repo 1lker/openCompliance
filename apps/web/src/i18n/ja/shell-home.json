@@ -456,6 +456,8 @@
     "need_other": "要求事項{{value}}件に{{reason}}が必要です",
     "met_one": "達成した要求事項 {{met}} / {{value}} 件",
     "met_other": "達成した要求事項 {{met}} / {{value}} 件",
+    "currentEvidence_one": "有効な証拠がある管理策 {{met}}／{{total}} 件",
+    "currentEvidence_other": "有効な証拠がある管理策 {{met}}／{{total}} 件",
     "readinessGap": "{{label}} · {{words}}。{{gap}}",
     "readinessLabel": "{{label}} · {{words}}",
     "gap": "{{countText}} · {{gap}}",

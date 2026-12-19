@@ -1221,7 +1221,6 @@
   "showTodaySReadiness": "Show today's readiness",
   "couldNotLoadReadiness": "Could not load readiness.",
   "loadingReadiness": "Loading readiness",
-  "evidenceCollected": "Evidence collected",
   "requiredDocumentsCollected": "Required documents collected",
   "pinnedTestsPassing": "Pinned tests passing",
   "controlsWithCurrentEvidence": "Controls with current evidence",

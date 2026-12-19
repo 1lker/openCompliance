@@ -456,6 +456,8 @@
     "need_other": "Voor {{value}} eisen ontbreekt: {{reason}}",
     "met_one": "Aan {{met}} van {{value}} eis voldaan",
     "met_other": "Aan {{met}} van {{value}} eisen voldaan",
+    "currentEvidence_one": "Maatregelen met actueel bewijs {{met}} van {{total}}",
+    "currentEvidence_other": "Maatregelen met actueel bewijs {{met}} van {{total}}",
     "readinessGap": "{{label}} · {{words}}. {{gap}}",
     "readinessLabel": "{{label}} · {{words}}",
     "gap": "{{countText}} · {{gap}}",

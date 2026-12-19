@@ -1221,7 +1221,6 @@
   "showTodaySReadiness": "本日の準備状況を表示",
   "couldNotLoadReadiness": "準備状況を読み込めませんでした。",
   "loadingReadiness": "準備状況を読み込み中",
-  "evidenceCollected": "収集済みの証拠",
   "requiredDocumentsCollected": "収集済みの必須文書",
   "pinnedTestsPassing": "合格した固定テスト",
   "controlsWithCurrentEvidence": "有効な証拠がある管理策",

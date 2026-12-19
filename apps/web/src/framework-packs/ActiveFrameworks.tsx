@@ -5,7 +5,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { workspaceHref } from "../routes/paths";
-import { ActionLink, EmptyState, Facts, TightStack, ReadinessRows, type ReadinessPart, type ReadinessRow } from "../ui/layout";
+import { ActionLink, EmptyState, Facts, ReadinessRows, type ReadinessPart, type ReadinessRow } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import {
   entryMappedCount, entryName, entryPack, entryReadiness, entryRequirementCount,
@@ -13,7 +13,8 @@ import {
 } from "./frameworkFamilies";
 import { formatPackEdition, OriginLabel, packHref } from "./pack-display";
 import type { components } from "../generated/schema";
-import { evidenceCounts } from "./evidenceProgress";
+import { formatCount } from "../ui/format";
+import { evidenceParts } from "./evidenceProgress";
 import { readinessWords } from "./Readiness";
 import { packKey, type PackSummary } from "./transport";
 
@@ -115,12 +116,10 @@ function figureText(figure?: ReadinessFigure | null) {
 function evidence(pack?: PackSummary) {
   if (!pack?.evidenceProgress) return undefined;
   return (
-    <TightStack>
-      <Text type="supporting" weight="medium">{translate("evidenceCollected")}</Text>
-      <Facts placement="page" items={evidenceCounts(pack.evidenceProgress).map(({ label, count }) => ({
-        label, value: <Text hasTabularNumbers>{count}</Text>,
-      }))} />
-    </TightStack>
+    <Facts placement="page" items={evidenceParts(pack.evidenceProgress).map(({ label, data }) => ({
+      label,
+      value: <Text hasTabularNumbers>{translate("partOfTotal", { value: formatCount(data.met), second: formatCount(data.total) })}</Text>,
+    }))} />
   );
 }
 

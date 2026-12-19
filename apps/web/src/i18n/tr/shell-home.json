@@ -456,6 +456,8 @@
     "need_other": "{{value}} gereksinim için {{reason}} gerekiyor",
     "met_one": "Karşılanan gereksinim sayısı: {{met}}/{{value}}",
     "met_other": "Karşılanan gereksinim sayısı: {{met}}/{{value}}",
+    "currentEvidence_one": "Güncel kanıtı olan kontroller {{met}}/{{total}}",
+    "currentEvidence_other": "Güncel kanıtı olan kontroller {{met}}/{{total}}",
     "readinessGap": "{{label}} · {{words}}. {{gap}}",
     "readinessLabel": "{{label}} · {{words}}",
     "gap": "{{countText}} · {{gap}}",

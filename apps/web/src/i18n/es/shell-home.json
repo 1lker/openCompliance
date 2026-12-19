@@ -463,6 +463,8 @@
     "met_one": "{{met}} de {{value}} requisito satisfecho",
     "met_many": "{{met}} de {{value}} requisitos satisfechos",
     "met_other": "{{met}} de {{value}} requisitos satisfechos",
+    "currentEvidence_one": "Controles con evidencia vigente {{met}} de {{total}}",
+    "currentEvidence_other": "Controles con evidencia vigente {{met}} de {{total}}",
     "readinessGap": "{{label}} · {{words}}. {{gap}}",
     "readinessLabel": "{{label}} · {{words}}",
     "gap": "{{countText}} · {{gap}}",

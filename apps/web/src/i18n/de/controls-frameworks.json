@@ -1221,7 +1221,6 @@
   "showTodaySReadiness": "Heutigen Vorbereitungsstand anzeigen",
   "couldNotLoadReadiness": "Vorbereitungsstand konnte nicht geladen werden.",
   "loadingReadiness": "Vorbereitungsstand wird geladen",
-  "evidenceCollected": "Gesammelte Nachweise",
   "requiredDocumentsCollected": "Erfasste Pflichtdokumente",
   "pinnedTestsPassing": "Bestandene angeheftete Tests",
   "controlsWithCurrentEvidence": "Maßnahmen mit aktuellen Nachweisen",

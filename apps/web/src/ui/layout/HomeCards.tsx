@@ -111,7 +111,7 @@ export type HomeSwatch = "failed" | "insufficient" | "passed" | "neutral";
 export type HomeStat = {
   key: string;
   label: ReactNode;
-  count: number | string;
+  count: number;
   /** The list behind the count; left out for a member who cannot open it. */
   href?: string;
   /** The link's whole name for a screen reader ("Failed: 271 of 1329 checks"). */
@@ -131,7 +131,7 @@ export function StatLines({ items, label }: { items: readonly HomeStat[]; label:
           <span className="oc-home-stat-line">
             {item.swatch && <span className="oc-home-swatch" data-swatch={item.swatch} aria-hidden />}
             <span className="oc-home-stat-label">{item.label}</span>
-            <span className="oc-home-stat-count">{typeof item.count === "number" ? formatCount(item.count) : item.count}</span>
+            <span className="oc-home-stat-count">{formatCount(item.count)}</span>
           </span>
         );
         return (
@@ -245,7 +245,7 @@ export function PhaseTrack({ steps, current, label, states, note }: {
 }
 
 /** A framework's (or another share's) line: its name and the figure at the end, a bar, then the count it stands for. */
-export function MeterLine({ name, figure, bar, detail, children }: { children?: ReactNode; name: ReactNode; figure?: ReactNode; bar: ReactNode; detail?: ReactNode }) {
+export function MeterLine({ name, figure, bar, detail }: { name: ReactNode; figure?: ReactNode; bar: ReactNode; detail?: ReactNode }) {
   return (
     <div className="oc-home-meter">
       <span className="oc-home-meter-head">
@@ -254,7 +254,6 @@ export function MeterLine({ name, figure, bar, detail, children }: { children?: 
       </span>
       {bar}
       {detail && <Text type="supporting" color="secondary" hasTabularNumbers>{detail}</Text>}
-      {children}
     </div>
   );
 }

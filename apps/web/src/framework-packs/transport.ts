@@ -51,6 +51,7 @@ function isEvidenceCount(value: unknown) {
 
 function isEvidenceProgress(value: unknown) {
   return isRecord(value) && isEvidenceCount(value.controls) && isEvidenceCount(value.policies)
+    && (value.familyControls == null || isEvidenceCount(value.familyControls))
     && isEvidenceCount(value.evidenceDocuments) && isEvidenceCount(value.checks);
 }
 
