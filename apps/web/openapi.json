@@ -153647,6 +153647,7 @@
           "authMode",
           "credentialSource",
           "health",
+          "healthReason",
           "disconnected",
           "schedule",
           "nextRunAt",
@@ -153692,6 +153693,17 @@
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason",
+                "description": "Why the latest run left the connection degraded or refused, when it recorded a reason."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "latestRun": {
             "oneOf": [
@@ -154084,6 +154096,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/LinearActor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assignee": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinearActor",
+                "description": "Who the issue is assigned to, when Linear named one."
               },
               {
                 "type": "null"
