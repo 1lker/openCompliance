@@ -460,10 +460,13 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::POST, "/api/connectors/kubernetes/runs"),
         (Method::POST, "/api/connectors/kubernetes/schedule"),
         (Method::GET, "/api/connectors/sentry"),
+        (Method::GET, "/api/connectors/posthog"),
         (Method::POST, "/api/connectors/oci/runs"),
         (Method::POST, "/api/connectors/sentry/runs"),
+        (Method::POST, "/api/connectors/posthog/runs"),
         (Method::POST, "/api/connectors/oci/schedule"),
         (Method::POST, "/api/connectors/sentry/schedule"),
+        (Method::POST, "/api/connectors/posthog/schedule"),
         (Method::GET, "/api/connectors/notion"),
         (Method::POST, "/api/connectors/notion/runs"),
         (Method::POST, "/api/connectors/notion/schedule"),
@@ -1068,6 +1071,7 @@ const OPENAI: &str = "/api/connectors/openai";
 const CLERK: &str = "/api/connectors/clerk";
 const KUBERNETES: &str = "/api/connectors/kubernetes";
 const SENTRY: &str = "/api/connectors/sentry";
+const POSTHOG: &str = "/api/connectors/posthog";
 const NOTION: &str = "/api/connectors/notion";
 const CONFLUENCE: &str = "/api/connectors/confluence";
 const ZENDESK: &str = "/api/connectors/zendesk";
@@ -1118,7 +1122,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 225] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 228] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1317,6 +1321,10 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 225] = [
     (Preset::ComplianceManager, "GET", SENTRY, Pinned::Refused),
     (Preset::Contributor, "GET", OCI, Pinned::Refused),
     (Preset::Contributor, "GET", SENTRY, Pinned::Refused),
+    // And PostHog.
+    (Preset::Administrator, "GET", POSTHOG, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", POSTHOG, Pinned::Refused),
+    (Preset::Contributor, "GET", POSTHOG, Pinned::Refused),
     // And Notion.
     (Preset::Administrator, "GET", NOTION, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", NOTION, Pinned::Refused),

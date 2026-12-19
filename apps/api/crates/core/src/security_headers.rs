@@ -112,6 +112,7 @@ impl FrameOrigins {
                     | "clerk"
                     | "kubernetes"
                     | "sentry"
+                    | "posthog"
                     | "notion"
                     | "confluence"
                     | "zendesk"

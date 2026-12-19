@@ -1,0 +1,501 @@
+//! Versioned PostHog rules. Receipts retain only typed signals and resource identifiers.
+use crate::connector_contract::{
+    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
+    FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+    catalog::{CatalogRule, RuleVersion},
+    portable::{Judge, Judged},
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+const COUNT: usize = 8;
+pub const RULES: [RuleIdentity; COUNT] = [
+    RuleIdentity {
+        id: "posthog.privileged-two-factor",
+        version: "posthog.privileged-two-factor@1",
+        provider: Provider::Posthog,
+        permissions: &["organization_member:read", "organization:read"],
+        check_prefix: "posthog-privileged-two-factor",
+        record_addressed: true,
+        title: "PostHog privileged accounts use two-factor authentication",
+        statement: "Every administrator and owner has two-factor authentication enabled and an owner is present.",
+    },
+    RuleIdentity {
+        id: "posthog.require-two-factor",
+        version: "posthog.require-two-factor@1",
+        provider: Provider::Posthog,
+        permissions: &["organization:read"],
+        check_prefix: "posthog-require-two-factor",
+        record_addressed: true,
+        title: "PostHog organization requires two-factor authentication",
+        statement: "The organization requires two-factor authentication.",
+    },
+    RuleIdentity {
+        id: "posthog.restrict-invitations",
+        version: "posthog.restrict-invitations@1",
+        provider: Provider::Posthog,
+        permissions: &["organization:read"],
+        check_prefix: "posthog-restrict-invitations",
+        record_addressed: true,
+        title: "PostHog invitations are restricted to administrators and owners",
+        statement: "Members cannot invite other people.",
+    },
+    RuleIdentity {
+        id: "posthog.domain-sso",
+        version: "posthog.domain-sso@1",
+        provider: Provider::Posthog,
+        permissions: &["organization:read"],
+        check_prefix: "posthog-domain-sso",
+        record_addressed: true,
+        title: "PostHog verified domains have an SSO enforcement setting",
+        statement: "At least one verified domain exists and each names a recognized SSO provider.",
+    },
+    RuleIdentity {
+        id: "posthog.discard-ips",
+        version: "posthog.discard-ips@1",
+        provider: Provider::Posthog,
+        permissions: &["project:read"],
+        check_prefix: "posthog-discard-ips",
+        record_addressed: true,
+        title: "PostHog project discards client IP addresses",
+        statement: "Discard client IP data is enabled.",
+    },
+    RuleIdentity {
+        id: "posthog.recording-disabled",
+        version: "posthog.recording-disabled@1",
+        provider: Provider::Posthog,
+        permissions: &["project:read"],
+        check_prefix: "posthog-recording-disabled",
+        record_addressed: true,
+        title: "PostHog session recording is disabled",
+        statement: "The project has session recording turned off.",
+    },
+    RuleIdentity {
+        id: "posthog.event-retention",
+        version: "posthog.event-retention@1",
+        provider: Provider::Posthog,
+        permissions: &["project:read"],
+        check_prefix: "posthog-event-retention",
+        record_addressed: true,
+        title: "PostHog project has a finite event query window",
+        statement: "PostHog reports a positive event retention period in months.",
+    },
+    RuleIdentity {
+        id: "posthog.default-access",
+        version: "posthog.default-access@1",
+        provider: Provider::Posthog,
+        permissions: &["access_control:read", "project:read"],
+        check_prefix: "posthog-default-access",
+        record_addressed: true,
+        title: "PostHog default project access is restricted",
+        statement: "The default project access level is No access.",
+    },
+];
+pub const CATALOG: [CatalogRule; COUNT] = [
+    CatalogRule {
+        rule: RULES[0],
+        resource_scope: "Owners and administrators in one organization",
+        how_to_fix: "Enable two-factor authentication for each listed administrator and owner.",
+        versions: &[RuleVersion {
+            version: RULES[0].version,
+            checks: "Reads organization membership IDs, levels and is_2fa_enabled.",
+            passes_when: "Every administrator and owner has two-factor authentication enabled and an owner is present.",
+            fails_when: "An administrator or owner has two-factor authentication disabled.",
+            insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+        }],
+    },
+    CatalogRule {
+        rule: RULES[1],
+        resource_scope: "One organization",
+        how_to_fix: "Require two-factor authentication in organization security settings on a plan that supports enforcement.",
+        versions: &[RuleVersion {
+            version: RULES[1].version,
+            checks: "Reads enforce_2fa.",
+            passes_when: "The organization requires two-factor authentication.",
+            fails_when: "The organization explicitly disables enforcement.",
+            insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+        }],
+    },
+    CatalogRule {
+        rule: RULES[2],
+        resource_scope: "One organization",
+        how_to_fix: "Turn off Members can invite in organization settings.",
+        versions: &[RuleVersion {
+            version: RULES[2].version,
+            checks: "Reads members_can_invite.",
+            passes_when: "Members cannot invite other people.",
+            fails_when: "Members may invite other people.",
+            insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+        }],
+    },
+    CatalogRule {
+        rule: RULES[3],
+        resource_scope: "Verified authentication domains of one PostHog Cloud organization",
+        how_to_fix: "Verify the authentication domain and configure SSO enforcement for it after testing the identity provider.",
+        versions: &[RuleVersion {
+            version: RULES[3].version,
+            checks: "Reads is_verified and sso_enforcement for each domain. Self-hosted enforcement is outside this API.",
+            passes_when: "At least one verified domain exists and each names a recognized SSO provider.",
+            fails_when: "A verified domain has an empty enforcement setting.",
+            insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+        }],
+    },
+    CatalogRule {
+        rule: RULES[4],
+        resource_scope: "One project",
+        how_to_fix: "Enable Discard client IP data in the project privacy settings.",
+        versions: &[RuleVersion {
+            version: RULES[4].version,
+            checks: "Reads anonymize_ips on the selected project.",
+            passes_when: "Discard client IP data is enabled.",
+            fails_when: "Discard client IP data is disabled.",
+            insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+        }],
+    },
+    CatalogRule {
+        rule: RULES[5],
+        resource_scope: "One project",
+        how_to_fix: "Turn off session recording in the project replay settings if recordings are unnecessary.",
+        versions: &[RuleVersion {
+            version: RULES[5].version,
+            checks: "Reads session_recording_opt_in. This checks the project switch only, not individual consent or SDK behavior.",
+            passes_when: "The project has session recording turned off.",
+            fails_when: "The project has session recording turned on.",
+            insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+        }],
+    },
+    CatalogRule {
+        rule: RULES[6],
+        resource_scope: "One project",
+        how_to_fix: "Review the impact on existing data before choosing a finite event retention period for the project or organization.",
+        versions: &[RuleVersion {
+            version: RULES[6].version,
+            checks: "Reads retention_months from events_retention after verifying project ownership. This does not establish deletion.",
+            passes_when: "PostHog reports a positive event retention period in months.",
+            fails_when: "PostHog explicitly reports no retention period.",
+            insufficient_when: "The project could not be verified, the read failed or the response omitted the field or returned an unknown value.",
+        }],
+    },
+    CatalogRule {
+        rule: RULES[7],
+        resource_scope: "Default project permissions for ordinary organization members",
+        how_to_fix: "In project access settings, grant the required individual or role access before changing the default to No access.",
+        versions: &[RuleVersion {
+            version: RULES[7].version,
+            checks: "Reads project_access_level from access_control_defaults. Individual and role overrides are outside this check.",
+            passes_when: "The default project access level is No access.",
+            fails_when: "The default grants Member or Admin access.",
+            insufficient_when: "The project could not be verified, the read failed or the response omitted the field or returned an unknown value.",
+        }],
+    },
+];
+pub const JUDGES: [Judge; COUNT] = [
+    Judge {
+        rule_id: RULES[0].id,
+        rule_version: RULES[0].version,
+        judge: judge::<0>,
+    },
+    Judge {
+        rule_id: RULES[1].id,
+        rule_version: RULES[1].version,
+        judge: judge::<1>,
+    },
+    Judge {
+        rule_id: RULES[2].id,
+        rule_version: RULES[2].version,
+        judge: judge::<2>,
+    },
+    Judge {
+        rule_id: RULES[3].id,
+        rule_version: RULES[3].version,
+        judge: judge::<3>,
+    },
+    Judge {
+        rule_id: RULES[4].id,
+        rule_version: RULES[4].version,
+        judge: judge::<4>,
+    },
+    Judge {
+        rule_id: RULES[5].id,
+        rule_version: RULES[5].version,
+        judge: judge::<5>,
+    },
+    Judge {
+        rule_id: RULES[6].id,
+        rule_version: RULES[6].version,
+        judge: judge::<6>,
+    },
+    Judge {
+        rule_id: RULES[7].id,
+        rule_version: RULES[7].version,
+        judge: judge::<7>,
+    },
+];
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = PosthogSourceError)]
+pub enum SourceError {
+    Unsupported,
+    UnverifiedScope,
+    /// The local auth token file on the server could not be read, is not a regular file, exceeds
+    /// the bounded size limit, or holds no usable token. PostHog was not contacted.
+    SecretUnreadable,
+    /// PostHog rejected the auth token (HTTP 401). Distinct from a missing scope.
+    Authentication,
+    /// PostHog returned HTTP 403 because the key or caller lacks permission.
+    PermissionDenied,
+    /// PostHog returned HTTP 404: no organization has the configured ID, or the token cannot
+    /// see it.
+    NotFound,
+    /// PostHog returned HTTP 429.
+    RateLimited,
+    /// A later page failed or pagination stalled without new members.
+    PaginationGap,
+    /// PostHog was unreachable, timed out, returned HTTP 5xx, or attempted a redirect.
+    Unavailable,
+    /// PostHog returned malformed JSON, an unexpected field type, or a resource without `id`.
+    InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
+}
+
+pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
+    match error {
+        SourceError::Unsupported => CoverageReason::OutOfLicence,
+        SourceError::PermissionDenied => CoverageReason::MissingPermission,
+        SourceError::RateLimited => CoverageReason::RateLimit,
+        SourceError::PaginationGap => CoverageReason::PaginationGap,
+        SourceError::UnverifiedScope
+        | SourceError::SecretUnreadable
+        | SourceError::Authentication
+        | SourceError::NotFound
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = PosthogOutcome)]
+pub enum Outcome {
+    Passed,
+    Failed,
+    InsufficientEvidence,
+}
+
+impl Outcome {
+    pub fn contract(self) -> ContractOutcome {
+        match self {
+            Self::Passed => ContractOutcome::Passed,
+            Self::Failed => ContractOutcome::Failed,
+            Self::InsufficientEvidence => ContractOutcome::InsufficientEvidence,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        self.contract().as_str()
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fact {
+    pub id: String,
+    pub label: String,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Source {
+    pub facts: Vec<Fact>,
+    pub error: Option<SourceError>,
+}
+
+impl Source {
+    pub fn gap(error: SourceError) -> Self {
+        Self {
+            facts: vec![],
+            error: Some(error),
+        }
+    }
+    pub fn single(id: &str, label: &str, value: Option<bool>) -> Self {
+        match value {
+            Some(enabled) => Self {
+                facts: vec![Fact {
+                    id: id.into(),
+                    label: label.into(),
+                    enabled,
+                }],
+                error: None,
+            },
+            None => Self::gap(SourceError::InvalidResponse),
+        }
+    }
+    fn coverage(&self) -> Coverage {
+        if let Some(error) = self.error {
+            Coverage::interrupted(!self.facts.is_empty(), coverage_reason(error))
+        } else {
+            Coverage::complete()
+        }
+    }
+    fn failed(&self, i: usize) -> impl Iterator<Item = &Fact> {
+        self.facts
+            .iter()
+            .filter(move |f| f.enabled == matches!(i, 2 | 5))
+    }
+    fn summary(&self, i: usize) -> Summary {
+        Summary {
+            version: RULES[i].version.into(),
+            total: self.facts.len(),
+            failed: self.failed(i).count(),
+            gap: self.error.is_some(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Summary {
+    version: String,
+    total: usize,
+    failed: usize,
+    gap: bool,
+}
+impl Summary {
+    fn outcome(&self) -> Outcome {
+        if self.failed > 0 {
+            Outcome::Failed
+        } else if self.total == 0 || self.gap {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::Passed
+        }
+    }
+}
+fn judge<const I: usize>(input: &Judged<'_>) -> Option<ContractOutcome> {
+    let s: Summary = serde_json::from_value(input.judged.clone()).ok()?;
+    (input.settings.conforms(&[]) && s.version == RULES[I].version && s.failed <= s.total)
+        .then(|| s.outcome().contract())
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Receipt {
+    pub target: String,
+    pub observed_at: DateTime<Utc>,
+    pub versions: [String; COUNT],
+    pub sources: [Source; COUNT],
+}
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = PosthogAssessment)]
+pub struct Assessment {
+    pub rule_id: &'static str,
+    pub check_id: String,
+    pub outcome: Outcome,
+    pub coverage: CoverageState,
+    pub coverage_reasons: Vec<CoverageReason>,
+}
+impl Receipt {
+    pub fn replay(&self) -> Option<[Outcome; COUNT]> {
+        (self.versions == RULES.map(|r| r.version))
+            .then(|| std::array::from_fn(|i| self.sources[i].summary(i).outcome()))
+    }
+    pub fn assessments(&self, ids: Vec<String>) -> Vec<Assessment> {
+        let Some(outcomes) = self.replay() else {
+            return vec![];
+        };
+        ids.into_iter()
+            .zip(self.sources.iter())
+            .enumerate()
+            .map(|(i, (check_id, s))| {
+                let coverage = s.coverage();
+                Assessment {
+                    rule_id: RULES[i].id,
+                    check_id,
+                    outcome: outcomes[i],
+                    coverage: coverage.state(),
+                    coverage_reasons: coverage.reasons().to_vec(),
+                }
+            })
+            .collect()
+    }
+    pub fn overall_outcome(&self) -> Outcome {
+        match self.replay() {
+            Some(values) if values.contains(&Outcome::Failed) => Outcome::Failed,
+            Some(values) if values.iter().all(|v| *v == Outcome::Passed) => Outcome::Passed,
+            _ => Outcome::InsufficientEvidence,
+        }
+    }
+    pub fn permission(&self, name: &str) -> Option<bool> {
+        let mut granted = None;
+        for (rule, s) in RULES.iter().zip(&self.sources) {
+            if rule.permissions.first() == Some(&name) {
+                match s.error {
+                    Some(SourceError::PermissionDenied) => return Some(false),
+                    None => granted = Some(true),
+                    _ => (),
+                }
+            }
+        }
+        granted
+    }
+    pub fn check(&self, i: usize, started_at: DateTime<Utc>) -> CheckResult {
+        let source = &self.sources[i];
+        let rule = RULES[i];
+        let summary = source.summary(i);
+        let failed = source
+            .failed(i)
+            .map(|f| FailingResource::new(&f.id, &f.label))
+            .collect();
+        let observation = Observation {
+            key: "resources".into(),
+            label: rule.title.into(),
+            detail: format!(
+                "{} resources evaluated, {} failed. {}",
+                summary.total,
+                summary.failed,
+                match source.error {
+                    Some(SourceError::PermissionDenied) => "Access denied.",
+                    Some(SourceError::PaginationGap) => "Listing incomplete.",
+                    Some(SourceError::RateLimited) => "Rate limited.",
+                    Some(SourceError::InvalidResponse) => "Required data missing or invalid.",
+                    Some(SourceError::UnverifiedScope) =>
+                        "Check account permissions and project ownership.",
+                    Some(SourceError::Unsupported) =>
+                        "Self-hosted domain enforcement is outside the API.",
+                    Some(_) => "Source unavailable.",
+                    None if summary.total == 0 => "No applicable resources.",
+                    None => "",
+                }
+            ),
+            source: CATALOG[i].versions[0].checks.into(),
+            observed_at: self.observed_at,
+        };
+        CheckResult::new(
+            Collection {
+                rule,
+                target: Target {
+                    id: self.target.clone(),
+                    name: format!("PostHog {}", self.target),
+                },
+                run: CollectionRun {
+                    requested_scope: vec![rule.id.into()],
+                    window_from: None,
+                    as_of: self.observed_at,
+                    collector_version: "posthog-collector@1",
+                    started_at,
+                    finished_at: self.observed_at,
+                },
+                coverage: source.coverage(),
+            },
+            summary.outcome().contract(),
+            vec![observation],
+            rule.statement.to_owned(),
+        )
+        .with_judged(serde_json::to_value(summary).unwrap_or_default())
+        .with_failing_resources(Some(failed))
+    }
+}

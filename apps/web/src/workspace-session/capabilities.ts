@@ -72,6 +72,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   clerk: { route: "GET /api/connectors/clerk", requires: "workspace_administration:workspace" },
   kubernetes: { route: "GET /api/connectors/kubernetes", requires: "workspace_administration:workspace" },
   sentry: { route: "GET /api/connectors/sentry", requires: "workspace_administration:workspace" },
+  posthog: { route: "GET /api/connectors/posthog", requires: "workspace_administration:workspace" },
   notion: { route: "GET /api/connectors/notion", requires: "workspace_administration:workspace" },
   confluence: { route: "GET /api/connectors/confluence", requires: "workspace_administration:workspace" },
   zendesk: { route: "GET /api/connectors/zendesk", requires: "workspace_administration:workspace" },

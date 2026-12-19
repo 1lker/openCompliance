@@ -38,6 +38,7 @@ export const INVENTORY_PROVIDERS = [
   "clerk",
   "kubernetes",
   "sentry",
+  "posthog",
   "notion",
   "confluence",
   "zendesk",

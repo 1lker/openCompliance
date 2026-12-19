@@ -66,6 +66,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "clerk_",
   "kubernetes_",
   "sentry_",
+  "posthog_",
   "notion_",
   "confluence_",
   "zendesk_",

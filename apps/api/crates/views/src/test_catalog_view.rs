@@ -172,6 +172,9 @@ pub struct Sources {
     /// The interval of the Sentry schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub sentry_interval_hours: Option<i32>,
+    /// The interval of the PostHog schedule, when the connector is configured and connected and an
+    /// operator turned the schedule on.
+    pub posthog_interval_hours: Option<i32>,
     /// The interval of the Notion schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub notion_interval_hours: Option<i32>,
@@ -267,6 +270,7 @@ impl Sources {
             &mut self.clerk_interval_hours,
             &mut self.kubernetes_interval_hours,
             &mut self.sentry_interval_hours,
+            &mut self.posthog_interval_hours,
             &mut self.notion_interval_hours,
             &mut self.confluence_interval_hours,
             &mut self.zendesk_interval_hours,
@@ -813,6 +817,7 @@ fn entry(
         Provider::Clerk => sources.clerk_interval_hours,
         Provider::Kubernetes => sources.kubernetes_interval_hours,
         Provider::Sentry => sources.sentry_interval_hours,
+        Provider::Posthog => sources.posthog_interval_hours,
         Provider::Notion => sources.notion_interval_hours,
         Provider::Confluence => sources.confluence_interval_hours,
         Provider::Zendesk => sources.zendesk_interval_hours,

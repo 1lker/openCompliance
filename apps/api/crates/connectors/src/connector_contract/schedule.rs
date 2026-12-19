@@ -65,6 +65,7 @@ fn table(provider: Provider) -> Option<Table> {
         P::Clerk => Due("clerk_check_schedules"),
         P::Kubernetes => Due("kubernetes_check_schedules"),
         P::Sentry => Due("sentry_check_schedules"),
+        P::Posthog => Due("posthog_check_schedules"),
         P::Snowflake => Due("snowflake_check_schedules"),
         P::Snyk => Due("snyk_check_schedules"),
         P::SophosCentral => Due("sophos_central_check_schedules"),

@@ -100,6 +100,7 @@ export type WorkspaceView =
   | "clerk"
   | "kubernetes"
   | "sentry"
+  | "posthog"
   | "notion"
   | "confluence"
   | "zendesk"

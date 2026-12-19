@@ -706,6 +706,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("clerk_schedule_configured", "Clerk schedule updated"),
     ("kubernetes_collected", "Kubernetes check run"),
     ("sentry_collected", "Sentry check run"),
+    ("posthog_collected", "PostHog check run"),
     ("oci_schedule_configured", "OCI schedule updated"),
     (
         "anthropic_schedule_configured",
@@ -717,6 +718,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Kubernetes schedule updated",
     ),
     ("sentry_schedule_configured", "Sentry schedule updated"),
+    ("posthog_schedule_configured", "PostHog schedule updated"),
     ("notion_collected", "Notion check run"),
     ("notion_schedule_configured", "Notion schedule updated"),
     ("confluence_collected", "Confluence check run"),

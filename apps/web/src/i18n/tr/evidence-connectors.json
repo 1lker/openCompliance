@@ -764,6 +764,9 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "posthog": "PostHog",
+    "openPosthog": "PostHog’u aç",
+    "posthogResources": "Kuruluş ve proje ayarları",
     "anthropic": "Anthropic",
     "openai": "OpenAI",
     "openaiResources": "Kullanıcılar, davetler ve proje API anahtarları",
@@ -1396,6 +1399,22 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
         "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
+      },
+      "POSTHOG_URL": {
+        "label": "PostHog adresi",
+        "hint": "ABD bulutu için boş bırakın. AB bulutu için https://eu.posthog.com, kendi sunucunuz için herkese açık HTTPS adresini girin. Adresi değiştirirseniz anahtarı yeniden girin."
+      },
+      "POSTHOG_ORGANIZATION": {
+        "label": "Kuruluş UUID’si",
+        "hint": "Projenin bağlı olduğu kuruluşun kimliği"
+      },
+      "POSTHOG_PROJECT": {
+        "label": "Proje kimliği",
+        "hint": "Proje ayarlarındaki sayısal kimlik"
+      },
+      "POSTHOG_AUTH_TOKEN_FILE": {
+        "label": "Kişisel API anahtarı",
+        "hint": "Yalnızca kuruluş, kuruluş üyeleri, proje ve erişim denetimi için okuma izni"
       },
       "OCI_TENANCY": {
         "label": "Kiracılık OCID’si",

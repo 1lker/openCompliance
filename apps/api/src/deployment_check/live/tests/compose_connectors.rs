@@ -538,6 +538,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/posthog.yaml",
+            &[(
+                "OPEN_COMPLIANCE_POSTHOG_AUTH_TOKEN_FILE",
+                "posthog_auth_token",
+                "/run/secrets/posthog_auth_token",
+            )],
+        ),
+        (
             "deploy/compose/notion.yaml",
             &[(
                 "OPEN_COMPLIANCE_NOTION_TOKEN_FILE",

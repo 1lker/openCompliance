@@ -132,6 +132,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   clerk: "connectors",
   kubernetes: "connectors",
   sentry: "connectors",
+  posthog: "connectors",
   notion: "connectors",
   confluence: "connectors",
   zendesk: "connectors",
