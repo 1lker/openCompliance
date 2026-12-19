@@ -22,7 +22,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, Rows, TextLink } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -84,20 +84,17 @@ function proof(item: OffboardingItem, linksDocuments: boolean): ReactNode[] {
         )),
       ] : [translate("leaverPeek.confirmed")];
     case "recorded":
-      return item.removedOn ? [
-        <Fragment key="ended">
-          {item.serviceAccountEnd === "revoked" ? translate("leaverPeek.revoked")
-            : item.serviceAccountEnd === "expired" ? translate("leaverPeek.tokenExpired") : translate("leaverPeek.handedOver")}
-          {" "}<DateText value={item.removedOn} />
-        </Fragment>,
-      ] : [];
+      if (item.kind !== "service_account") return [];
+      return [item.serviceAccountEnd === "revoked" ? translate("leaverPeek.revoked")
+        : item.serviceAccountEnd === "expired" ? translate("leaverPeek.tokenExpired")
+          : translate("leaverPeek.handedTo", { person: personFact(item.owner) })];
     case "still_active":
       return [item.lastActiveAt
         ? <Fragment key="active">{translate("leaverPeek.stillActiveAt")} <DateText value={item.lastActiveAt} withTime /></Fragment>
         : translate("leaverPeek.stillActive")];
     default:
       if (item.kind === "checklist") return [translate("leaverPeek.awaitingCompletion")];
-      if (item.kind === "service_account") return [translate("leaverPeek.notHandedOverOrRevoked")];
+      if (item.kind === "service_account") return [translate("leaverPeek.responsible", { person: personFact(item.owner) })];
       return [item.kind === "connector"
         ? translate("leaverPeek.unverifiedRemoval")
         : item.kind === "shared_account" ? translate("leaverPeek.credentialsNotConfirmedRotated") : translate("leaverPeek.removalNotConfirmed")];
@@ -118,9 +115,9 @@ const KIND_LABEL: Record<OffboardingItem["kind"], string> = {
  * the member who confirmed the removal, their reference and the proof documents they attached. A system nothing
  * proves yet can be confirmed by hand, with a file as proof that is stored as an evidence document; a wrong
  * confirmation is withdrawn. A service account the leaver created or answers for ends on its own when it is revoked,
- * expires or is handed to another member, so it has no confirmation: its row says who answers for it and, for a member
- * who may change it, links to Settings > API tokens. `readOnly` is the record as an audit sample shows it: nothing to
- * confirm or withdraw.
+ * expires or is handed to another member, so it has no confirmation: its row says who answers for it or how it ended,
+ * and its menu leads a member who may change it to Settings > API tokens. `readOnly` is the record as an audit sample
+ * shows it: nothing to confirm or withdraw.
  */
 export default function LeaverPeek({
   access,
@@ -322,14 +319,18 @@ export default function LeaverPeek({
                             setOpened({ kind: "confirm", item });
                           },
                         }]
-                        : [];
+                        : item.kind === "service_account" && !removed && tokensHref
+                          ? [{ label: t("leaverPeek.handOverOrRevoke"), href: tokensHref }]
+                          : [];
+                    // Only a service account's kind stands by its name: the others' names already say what they are.
+                    const scope = item.kind === "service_account" ? KIND_LABEL.service_account : item.targetName;
                     return (
                       <ListRow
                         key={item.key}
                         title={(
                           <>
                             <bdi>{item.name}</bdi>
-                            {item.targetName && <Text as="span" color="secondary" weight="normal">{" · "}<bdi>{item.targetName}</bdi></Text>}
+                            {scope && <Text as="span" color="secondary" weight="normal">{" · "}<bdi>{scope}</bdi></Text>}
                           </>
                         )}
                         status={<OffboardingStatus entry={item} />}
@@ -337,9 +338,9 @@ export default function LeaverPeek({
                           ? [t("leaverPeek.ownedBy", { person: personFact(item.owner) }), <Fragment key="due">{t("leaverPeek.due")} <DateText value={item.deadlineOn} /></Fragment>,
                             item.ownerEligible ? null : t("leaverPeek.ownerNoLongerEligible"), item.evidenceRequired ? t("leaverPeek.evidenceRequired") : t("leaverPeek.evidenceOptional"), ...proof(item, !readOnly)]
                           : item.kind === "service_account"
-                            ? [KIND_LABEL.service_account, ...proof(item, !readOnly), t("leaverPeek.responsible", { person: personFact(item.owner) }),
-                              removed || !tokensHref ? null : <TextLink key="tokens" href={tokensHref}>{t("leaverPeek.handOverOrRevoke")}</TextLink>]
+                            ? proof(item, !readOnly)
                             : [KIND_LABEL[item.kind], ...proof(item, !readOnly)]} />}
+                        date={item.kind === "service_account" && item.removedOn ? <DateText value={item.removedOn} /> : undefined}
                         menu={actions.length > 0
                           ? <MoreMenu alignment="end" label={t("leaverPeek.actions", { name: itemName(item) })} items={actions} />
                           : undefined}
