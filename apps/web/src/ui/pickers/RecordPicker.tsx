@@ -142,6 +142,7 @@ const LOADING_ROWS = ["first", "second", "third"] as const;
 export function RecordPicker({
   label,
   columns,
+  selectAllLabel,
   compactFilters = false,
   resultKind = "status",
   records,
@@ -175,6 +176,8 @@ export function RecordPicker({
   resultKind?: "status" | "prose";
   /** Keep labeled search and facet controls together in the drawer. */
   compactFilters?: boolean;
+  /** A drawer with a persistent selection count can use a plain select-all label. */
+  selectAllLabel?: string;
   records: readonly PickerRecord[];
   selectedKeys: ReadonlySet<string>;
   /** Rows whose choice is still being confirmed by the server. */
@@ -378,7 +381,7 @@ export function RecordPicker({
           {(limit === undefined || limit > 1) && totalSelectable > 0 && (
             <CheckboxInput
               className="oc-picker-checkbox"
-              label={translate("selectShown", { value: formatCount(totalSelectable) })}
+              label={selectAllLabel ?? translate("selectShown", { value: formatCount(totalSelectable) })}
               value={allShown ? true : shownSelected > 0 ? "indeterminate" : false}
               isDisabled={isDisabled || (shownSelected === 0 && !canAddAll)}
               disabledMessage={shownSelected === 0 && !canAddAll && addable.length > 0 && limit !== undefined

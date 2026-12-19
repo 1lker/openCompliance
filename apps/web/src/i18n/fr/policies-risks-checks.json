@@ -321,6 +321,7 @@
     "actionsUntilLoaded": "Les actions « Utiliser un modèle » et « Nouvelle politique » seront disponibles après le chargement du registre.",
     "createUntilLoaded": "La création d’une politique sera possible après le chargement du registre.",
     "templateUntilLoaded": "La création à partir d’un modèle sera possible après le chargement du registre.",
+    "draftedApprovedScheduled": "Rédaction, approbation et planification",
     "startFromTemplate": "Utiliser un modèle",
     "morePolicyActions": "Autres actions sur les politiques",
     "importPoliciesMenu": "Importer des politiques…",
