@@ -1,0 +1,27 @@
+{
+  "agent-exceeds-approval": {
+    "title": "Yapay zekâ ajanı müşterinin verdiği yetkiyi aşıyor",
+    "riskStatement": "Müşteri tek bir değişikliğe onay verdiği hâlde ajan geniş erişim yetkilerini kullanarak hesaptaki başka kayıtları da değiştirebilir.",
+    "rationale": "Her onayı ilgili hesap, işlem ve kayıtlarla sınırlayın. Bunlardan biri değişirse yeniden onay isteyin."
+  },
+  "customer-content-prompt-injection": {
+    "title": "Müşteri içeriğindeki komut enjeksiyonu ajanı yanlış yönlendiriyor",
+    "riskStatement": "Ajan, yüklenen bir belgedeki gizli komutları kullanıcı talebi sanarak özel bilgileri yanlış kişiye gönderebilir.",
+    "rationale": "Belge içeriğini talimatlardan ayrı tutun. Veri göndermeden önce alıcıların onaylanan görev kapsamında olduğunu doğrulayın."
+  },
+  "model-provider-data-reuse": {
+    "title": "Model sağlayıcısı müşteri verilerini saklıyor veya eğitimde kullanıyor",
+    "riskStatement": "Sağlayıcı, istemleri kararlaştırılan süreden daha uzun süre saklayabilir veya müşteri dosyalarını izinsiz olarak model eğitiminde kullanabilir.",
+    "rationale": "Saklama ve eğitim ayarlarını sözleşmeyle karşılaştırın. Model isteklerinden gereksiz müşteri verilerini çıkarın."
+  },
+  "incorrect-model-output": {
+    "title": "Yapay zekânın hatalı yanıtları müşterilere ulaşıyor",
+    "riskStatement": "Otomatik yanıtta yanlış bir iade tarihi verildiğinde müşteri bu bilgiye güvenerek iade süresini kaçırabilir.",
+    "rationale": "Yanıttaki bilgileri güncel kayıtlarla karşılaştırın. Doğrulanamayan bilgiler içeren yanıtları bir uzmanın incelemesine gönderin."
+  },
+  "customer-oauth-token-leak": {
+    "title": "Müşterilerin OAuth erişim belirteçleri sızıyor",
+    "riskStatement": "Bir araç çağrısı sırasında müşterinin OAuth erişim belirteci tanılama günlüğüne yazılırsa başka biri bu belirteçle hesaba erişebilir.",
+    "rationale": "Belirteçleri güvenli bir kasada saklayın. Model girdilerine ve günlüklere eklemeyin. Açığa çıkan belirteçleri hemen iptal edin."
+  }
+}

@@ -1,6 +1,6 @@
 //! The starter risk library: common risks written in the project's own words, each naming the
-//! starter controls that treat it. An operator adopts the ones that apply; each adopted risk is a
-//! draft, linked to the adopted controls it names, until the team reassesses it.
+//! starter controls that treat it. An operator adopts the ones that apply; each starts active
+//! and links to the named controls already in the register.
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -77,14 +77,43 @@ pub struct Library {
     pub entries: Vec<StarterRiskEntry>,
 }
 
-fn loaded() -> &'static Result<Library, Vec<String>> {
-    static LIBRARY: OnceLock<Result<Library, Vec<String>>> = OnceLock::new();
-    LIBRARY.get_or_init(|| parse(SHIPPED))
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Translation {
+    title: String,
+    risk_statement: String,
+    rationale: String,
+}
+
+// Only prose varies. Ratings, treatment strategies and control links have one source.
+fn loaded() -> &'static Result<(Library, Library), Vec<String>> {
+    static LIBRARY: OnceLock<Result<(Library, Library), Vec<String>>> = OnceLock::new();
+    LIBRARY.get_or_init(|| {
+        let english = parse(SHIPPED)?;
+        let mut turkish = english.clone();
+        let mut translations: HashMap<String, Translation> = serde_json::from_str(include_str!(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../starter-risks/tr.json")
+        ))
+        .map_err(|error| vec![format!("malformed Turkish risks: {error}")])?;
+        for entry in &mut turkish.entries {
+            if let Some(copy) = translations.remove(&entry.id) {
+                entry.title = copy.title;
+                entry.risk_statement = copy.risk_statement;
+                entry.treatment.rationale = copy.rationale;
+            }
+        }
+        if !translations.is_empty() {
+            return Err(vec!["unknown Turkish starter risk".to_owned()]);
+        }
+        let controls = starter_controls::library::shipped()
+            .map_err(|_| vec!["the starter control library is invalid".to_owned()])?;
+        Ok((english, validate(turkish, controls)?))
+    })
 }
 
 /// Validates the shipped library before the server starts, so an invalid library stops startup.
 pub fn require_valid() -> io::Result<&'static Library> {
-    loaded().as_ref().map_err(|problems| {
+    loaded().as_ref().map(|(en, _)| en).map_err(|problems| {
         io::Error::other(format!(
             "The shipped starter risk library failed validation: {}",
             problems.join("; ")
@@ -93,11 +122,22 @@ pub fn require_valid() -> io::Result<&'static Library> {
 }
 
 /// The library shipped with this build.
-pub fn shipped() -> Result<&'static Library, AppError> {
-    loaded().as_ref().map_err(|_| {
+fn shipped(headers: &HeaderMap) -> Result<&'static Library, AppError> {
+    let (english, turkish) = loaded().as_ref().map_err(|_| {
         tracing::error!("Shipped starter risk library failed validation");
         AppError::internal(ErrorCode::AccessUnavailable)
-    })
+    })?;
+    let language = headers
+        .get(axum::http::header::ACCEPT_LANGUAGE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(['-', ',', ';']).next());
+    Ok(
+        if language.is_some_and(|code| code.eq_ignore_ascii_case("tr")) {
+            turkish
+        } else {
+            english
+        },
+    )
 }
 
 fn parse(content: &str) -> Result<Library, Vec<String>> {
@@ -300,7 +340,7 @@ pub async fn list(
     headers: HeaderMap,
 ) -> Result<Json<StarterRiskLibrary>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let library = shipped()?;
+    let library = shipped(&headers)?;
     let controls = starter_controls::library::shipped()?;
     let adopted = adopted_controls(&mut tx, &member, false).await?;
     let risks = adopted_risks(&mut tx, &member).await?;
@@ -337,7 +377,7 @@ pub struct AdoptStarterRisks {
     binding: WriteBinding,
     /// The library version the operator was shown.
     library_version: i32,
-    /// Entries to create draft risks from; up to the whole library.
+    /// Entries to create active risks from; up to the whole library.
     entry_ids: Vec<String>,
     /// An operator who owns every created risk.
     owner_member_id: String,
@@ -500,7 +540,7 @@ pub async fn adopt(
             }),
         ));
     }
-    let library = shipped()?;
+    let library = shipped(&headers)?;
     // Created in library order, whatever order the request named them in.
     let mut entries: Vec<&StarterRiskEntry> = Vec::with_capacity(sorted_ids.len());
     for id in &sorted_ids {
