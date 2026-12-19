@@ -42,17 +42,33 @@ The server keeps none of it as given: the password as an Argon2id hash with its 
 
 Passwords stay in the database when the server moves to shared sign-in, where nobody can use them, and work again if it moves back.
 
+### Passkeys
+
+Where the server offers passwords and its address is an HTTPS host name (or `localhost`), a member can also add passkeys under **Settings**, **Account**, **Passkeys**, and then sign in with **Use a passkey** on the sign-in page: the device finds the passkey for this site and checks the member with a fingerprint, a face or the screen lock, and no email, password or code is typed. A browser makes no passkey for a bare IP address, so a server reached by one offers none. A passkey needs no password first, and a password needs no passkey.
+
+- The device must check who is holding it (user verification) on every sign-in; a passkey that only proves the device is present signs nobody in. That check is the second step, so no authenticator code is asked for.
+- A member keeps at most ten passkeys, each with a name of their choosing; the list shows when each was added and last used.
+- A member who already signs in with a password or a passkey adds another passkey only within ten minutes of signing in, and the device's answer must arrive within those ten minutes too. A first passkey needs no more than the member's own session, as a first password does.
+- Removing a passkey ends the member's other sessions, and needs no more than the member's own session: it takes a way in away and adds none. Replacing a forgotten password after an administrator's link removes every passkey too, so an account with a password that is taken back that way is taken back whole. Changing the password leaves the passkeys, and a member without a password removes passkeys one by one, so a member who thinks somebody else got in looks at the passkey list as well.
+- The server keeps the passkey's public key and use counter, never a secret, and passes a counter that goes backwards as a refused sign-in. A sign-in challenge lasts five minutes, is bound to the browser that asked for it, and is used up by the first answer, right or wrong. Wrong answers count against the address they come from, with every other sign-in attempt, and one address (an IPv6 /64 counts as one) keeps at most twenty sign-ins open at a time: a twenty-first takes the place of its oldest, and past 2,000 on the whole server a new one takes the place of the server's oldest, so nobody is kept from starting by what others left open. A member whose sign-in was replaced that way, which takes a flood from many addresses or from their own, is refused once and starts again. Behind a reverse proxy, set `OPEN_COMPLIANCE_TRUSTED_PROXY_IPS` as [Operations](operations.md) says, or every member counts as the proxy's one address.
+- Activity records each passkey added and each removal (one entry when a replaced password removes them all). The answers still open while a backup is taken (`passkey_registrations`, `passkey_sign_ins`) are left out of it.
+
+The passkey must be made for the address members use: the relying party ID is the host name of `OPEN_COMPLIANCE_ORIGIN`, so passkeys stop working if the server moves to another host name, and members add new ones after signing in another way.
+
 These are the routes.
 
 | Route | What it does |
 |---|---|
-| `GET /api/sign-in` | Whether this server offers password sign-in |
+| `GET /api/sign-in` | Whether this server offers password sign-in and passkeys |
 | `POST /api/sign-in/password` | First step: email and password. Answers `{"step":"code"}` and no session |
 | `POST /api/sign-in/code` | Second step: `code` or `recoveryCode`. Opens the session |
-| `GET /api/account/sign-in` | The member's own state: email, when the password changed, recovery codes left, whether a new password may replace it now |
+| `GET /api/account/sign-in` | The member's own state: email, when the password changed, recovery codes left, whether a new password may replace it now, their passkeys and whether one may be added now |
 | `POST /api/account/password`, `POST /api/account/password/confirm` | Set a password, then confirm it with a first authenticator code |
 | `PUT /api/account/password`, `POST /api/account/password/remove` | Change or remove it, with the current password |
 | `POST /api/account/recovery-codes` | Replace the recovery codes, with the current password |
+| `POST /api/sign-in/passkey`, `POST /api/sign-in/passkey/finish` | Passkey sign-in: the challenge for the device, then its signed answer, which opens the session |
+| `POST /api/account/passkeys`, `POST /api/account/passkeys/confirm` | Add a passkey: the options for the device, then the new public key with its name |
+| `POST /api/account/passkeys/remove` | Remove one of the member's own passkeys |
 
 ## How long a session lasts
 

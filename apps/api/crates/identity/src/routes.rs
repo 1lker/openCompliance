@@ -152,8 +152,39 @@ pub fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/sign-in/passkey",
+            route_guard::post(
+                Public("the start of a passkey sign-in, before any session exists"),
+                password_sign_in::passkeys::sign_in,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/sign-in/passkey/finish",
+            route_guard::post(
+                Public("the device's answer to a passkey sign-in, which opens the session"),
+                password_sign_in::passkeys::finish,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
             "/account/sign-in",
             route_guard::get(Members(ANY_MEMBER), password_sign_in::show),
+        )
+        .route(
+            "/account/passkeys",
+            route_guard::post(DirectMembers(ANY_MEMBER), password_sign_in::passkeys::start)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/account/passkeys/confirm",
+            route_guard::post(DirectMembers(ANY_MEMBER), password_sign_in::passkeys::confirm)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/account/passkeys/remove",
+            route_guard::post(DirectMembers(ANY_MEMBER), password_sign_in::passkeys::remove)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/account/password",

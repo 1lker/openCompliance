@@ -8,7 +8,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadSignInOptions, startSaml, type WorkspaceAccess } from "./api";
 import { PasswordSignIn } from "./password-sign-in/PasswordSignIn";
-import { loadPasswordOffered } from "./password-sign-in/transport";
+import { passkeysSupported } from "./password-sign-in/passkeys";
+import { loadOwnSignInWays } from "./password-sign-in/transport";
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { useActionToast } from "./ui/feedback";
@@ -39,18 +40,21 @@ export function EvidenceSignIn({
   // A person who opened a sign-in link signs in with it; otherwise the password comes first where the server has it.
   const [way, setWay] = useState<"password" | "link">(invitationCode ? "link" : "password");
   const [passwordOffered, setPasswordOffered] = useState(false);
+  const [passkeyOffered, setPasskeyOffered] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     const signal = withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS);
 
     // Without an answer on the password, the link alone is offered: it always signs a member in.
-    void Promise.all([loadSignInOptions(signal), loadPasswordOffered(signal).catch(() => false)]).then(
-      ([options, password]) => {
+    void Promise.all([loadSignInOptions(signal), loadOwnSignInWays(signal).catch(() => ({ password: false, passkey: false }))]).then(
+      ([options, own]) => {
         if (controller.signal.aborted) return;
         setSaml(options.saml);
         setKnownWorkspace(options.workspaceId);
-        setPasswordOffered(password);
+        setPasswordOffered(own.password);
+        // A browser that cannot use a passkey is not offered one.
+        setPasskeyOffered(own.passkey && passkeysSupported());
         setMethod(options.oidc ? "oidc" : "code");
       },
       () => {
@@ -81,7 +85,8 @@ export function EvidenceSignIn({
           invitationCode={invitationCode} secondary={saml} />
       )}
       {method === "code" && passwordOffered && way === "password" && (
-        <PasswordSignIn headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")} secondary={saml} />
+        <PasswordSignIn headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")} secondary={saml}
+          passkey={passkeyOffered} />
       )}
       {method === "code" && !(passwordOffered && way === "password") && (
         <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={saml}

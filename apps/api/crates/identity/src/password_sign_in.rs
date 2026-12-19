@@ -460,6 +460,9 @@ macro_rules! saml_only {
     };
 }
 
+// After `saml_only!`, which the passkey queries use too.
+pub mod passkeys;
+
 #[derive(sqlx::FromRow)]
 struct Kept {
     password_hash: Vec<u8>,
@@ -542,6 +545,9 @@ async fn replace_recovery_codes(
 pub struct SignInOptions {
     /// Whether members can sign in with their email and password here.
     password: bool,
+    /// Whether members can sign in with a passkey here: wherever they can with a password, when
+    /// the server's address is one a browser makes passkeys for.
+    passkey: bool,
 }
 
 #[utoipa::path(
@@ -564,7 +570,10 @@ pub async fn options(State(state): State<AppState>) -> Result<Json<SignInOptions
         .map_err(errors::database_unavailable)?
         .unwrap_or(true);
     }
-    Ok(Json(SignInOptions { password }))
+    Ok(Json(SignInOptions {
+        password,
+        passkey: password && passkeys::passkeys_offered(&state),
+    }))
 }
 
 /// A member's own sign-in methods, for their account page.
@@ -581,6 +590,13 @@ pub struct AccountSignIn {
     /// Whether this session may replace a password the member no longer knows: it was opened
     /// by an administrator's link a moment ago.
     can_replace: bool,
+    /// Whether this server signs members in by passkey, and this member among them.
+    passkeys_offered: bool,
+    /// The member's passkeys, oldest first.
+    passkeys: Vec<passkeys::PasskeyView>,
+    /// Whether the member may add a passkey now. One who already has a password or a passkey
+    /// adds another only within ten minutes of signing in.
+    can_add_passkey: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -653,6 +669,13 @@ pub async fn show(
     let can_replace = offered
         && password.is_some()
         && access::opened_by_link_within(&mut tx, &state, &headers, RESET_MINUTES).await?;
+    let passkeys_offered = offered && passkeys::passkeys_offered(&state);
+    let passkeys = passkeys::passkeys_of(&mut tx, &member).await?;
+    let can_add_passkey = passkeys_offered
+        && member.embedded_origin.is_none()
+        && passkeys::may_add(&mut tx, &state, &headers, &member)
+            .await
+            .is_ok();
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(AccountSignIn {
         access: member,
@@ -660,6 +683,9 @@ pub async fn show(
         email,
         password,
         can_replace,
+        passkeys_offered,
+        passkeys,
+        can_add_passkey,
     }))
 }
 
@@ -816,6 +842,9 @@ pub async fn start(
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let setup = setup_allowed(&mut tx, &state, &headers, &member).await?;
     if setup.replaces {
+        // This transaction shares the member's row since it read the session, and every
+        // sign-in holds that row alone: a sign-in under way had finished before this began,
+        // and the next one waits and finds nothing to sign in with.
         // The recovery codes and any pending second step go with the row they belong to.
         sqlx::query("DELETE FROM member_passwords WHERE workspace_id = $1 AND member_id = $2")
             .bind(&member.workspace_id)
@@ -823,6 +852,10 @@ pub async fn start(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
+        // Taking the account back takes every way in with it: a passkey somebody else added
+        // would sign them in again. They go before the sessions do: a passkey sign-in under
+        // way has opened its session by now, or finds its passkey gone.
+        passkeys::remove_all(&mut tx, &member.workspace_id, &member.member_id).await?;
         // Whoever set the password that is now gone may still hold a session: all of the
         // member's sessions end but this one.
         access::end_other_sessions(

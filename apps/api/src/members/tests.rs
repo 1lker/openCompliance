@@ -16,7 +16,9 @@ use crate::{
     github_routes::tests::harness::{backend, waiting_for},
 };
 
-const ORIGIN: &str = "http://127.0.0.1:3000";
+/// A loopback origin with a host name: a browser makes passkeys for `localhost`, and for no IP
+/// address.
+const ORIGIN: &str = "http://localhost:3000";
 /// Lock order is decided by scheduling, so each race runs a few times.
 const RACE_ROUNDS: usize = 4;
 
@@ -1952,9 +1954,130 @@ async fn signed_out(
     )
 }
 
-/// The whole password journey through the router: a member sets a password and an authenticator
-/// app, then signs in with the email and password and a second step. A password alone never
-/// opens a session, a code or a recovery code works once, and every refusal reads the same.
+fn base64url(bytes: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// A device that holds a passkey, as far as the server can tell: it makes a P-256 key for the
+/// site and signs what a browser would hand it, in the shapes a browser sends.
+struct Device {
+    key: ring::signature::EcdsaKeyPair,
+    random: ring::rand::SystemRandom,
+    credential: [u8; 16],
+    /// What the server said to call the member, kept from the making of the passkey.
+    handle: String,
+    uses: u32,
+}
+
+impl Device {
+    /// A device with a new passkey of its own. Its ID is random, as a real one is: the
+    /// database the test runs on may hold the passkeys of an earlier run.
+    fn new() -> Self {
+        use ring::rand::SecureRandom;
+        let mut credential = [0; 16];
+        ring::rand::SystemRandom::new()
+            .fill(&mut credential)
+            .unwrap();
+        Self::claiming(credential)
+    }
+
+    /// A device that says it holds the passkey with this ID, with a key of its own.
+    fn claiming(credential: [u8; 16]) -> Self {
+        use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair};
+        let random = ring::rand::SystemRandom::new();
+        let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &random).unwrap();
+        Self {
+            key: EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &random)
+                .unwrap(),
+            random,
+            credential,
+            handle: String::new(),
+            uses: 0,
+        }
+    }
+
+    /// The start of what a device signs: the site it is for, what it checked, its use counter.
+    fn device_data(options: &Value, flags: u8, uses: u32) -> Vec<u8> {
+        use sha2::Digest;
+        let site = options["rp"]["id"]
+            .as_str()
+            .or_else(|| options["rpId"].as_str())
+            .unwrap();
+        let mut data = sha2::Sha256::digest(site.as_bytes()).to_vec();
+        data.push(flags);
+        data.extend(uses.to_be_bytes());
+        data
+    }
+
+    fn browser_data(kind: &str, options: &Value) -> Vec<u8> {
+        json!({"type": kind, "challenge": options["challenge"], "origin": ORIGIN, "crossOrigin": false})
+            .to_string()
+            .into_bytes()
+    }
+
+    /// What `navigator.credentials.create` answers: the new public key, with no attestation.
+    fn create(&mut self, options: &Value) -> Value {
+        use ring::signature::KeyPair;
+        self.handle = options["user"]["id"].as_str().unwrap().to_owned();
+        let point = self.key.public_key().as_ref();
+        // User present and verified, with the new credential attached.
+        let mut data = Self::device_data(options, 0x45, 0);
+        data.extend([0u8; 16]);
+        data.extend(16u16.to_be_bytes());
+        data.extend(self.credential);
+        // The public key as COSE: EC2, ES256, P-256, x, y.
+        data.extend([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]);
+        data.extend(&point[1..33]);
+        data.extend([0x22, 0x58, 0x20]);
+        data.extend(&point[33..65]);
+        // CBOR: {"fmt": "none", "attStmt": {}, "authData": data}
+        let mut attestation = vec![0xa3, 0x63];
+        attestation.extend(b"fmt");
+        attestation.push(0x64);
+        attestation.extend(b"none");
+        attestation.push(0x67);
+        attestation.extend(b"attStmt");
+        attestation.extend([0xa0, 0x68]);
+        attestation.extend(b"authData");
+        attestation.extend([0x58, u8::try_from(data.len()).unwrap()]);
+        attestation.extend(data);
+        json!({
+            "id": base64url(&self.credential), "rawId": base64url(&self.credential), "type": "public-key",
+            "response": {
+                "attestationObject": base64url(&attestation),
+                "clientDataJSON": base64url(&Self::browser_data("webauthn.create", options)),
+            },
+        })
+    }
+
+    /// What `navigator.credentials.get` answers: a signature over the server's challenge.
+    /// `verified` is whether the device checked it is the member (a fingerprint, a PIN).
+    fn get(&mut self, options: &Value, verified: bool) -> Value {
+        use sha2::Digest;
+        self.uses += 1;
+        let data = Self::device_data(options, if verified { 0x05 } else { 0x01 }, self.uses);
+        let browser = Self::browser_data("webauthn.get", options);
+        let mut signed = data.clone();
+        signed.extend(sha2::Sha256::digest(&browser));
+        let signature = self.key.sign(&self.random, &signed).unwrap();
+        json!({
+            "id": base64url(&self.credential), "rawId": base64url(&self.credential), "type": "public-key",
+            "response": {
+                "authenticatorData": base64url(&data),
+                "clientDataJSON": base64url(&browser),
+                "signature": base64url(signature.as_ref()),
+                "userHandle": self.handle,
+            },
+        })
+    }
+}
+
+/// The whole journey through the router of a member who signs in by themselves: they set a
+/// password and an authenticator app, then sign in with the email and password and a second
+/// step, and they add a passkey and sign in with one touch. A password alone never opens a
+/// session, a code, a recovery code or a passkey challenge works once, and every refusal reads
+/// the same.
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_member_signs_in_with_a_password_and_a_second_step() {
@@ -2377,4 +2500,336 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     }
     assert_eq!(refused, LIMIT, "the limit came early");
     sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
+
+    // Passkeys. A browser makes none for a bare IP address, so a server at one offers none.
+    let router = &app;
+    let options = |app: Router| async move {
+        let response = app
+            .oneshot(Request::get("/api/sign-in").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        serde_json::from_slice::<Value>(&bytes).unwrap()
+    };
+    let at_an_address = app_with_policy(
+        &pool,
+        AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap(),
+    );
+    assert_eq!(
+        options(at_an_address).await,
+        json!({"password": true, "passkey": false})
+    );
+    assert_eq!(
+        options(app.clone()).await,
+        json!({"password": true, "passkey": true})
+    );
+    let age_sessions = || {
+        sqlx::query(
+            "UPDATE sessions SET started_at = statement_timestamp() - interval '11 minutes'
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+    };
+    let passkeys = move |session: String| async move {
+        call(router, "GET", "/api/account/sign-in", &session, None)
+            .await
+            .1
+    };
+    let start_passkey = move |session: String| async move {
+        call(router, "POST", "/api/account/passkeys", &session, None).await
+    };
+    let add_passkey = move |session: String, answer: Value| async move {
+        call(
+            router,
+            "POST",
+            "/api/account/passkeys/confirm",
+            &session,
+            Some(json!({"name": " Laptop ", "credential": answer})),
+        )
+        .await
+    };
+    let ask = move || async move {
+        let (status, cookies, body) =
+            signed_out(router, "/api/sign-in/passkey", None, json!({})).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let step = cookies[0].split(';').next().unwrap().to_owned();
+        assert!(
+            cookies[0].contains("HttpOnly") && cookies[0].contains("SameSite=Strict"),
+            "{cookies:?}"
+        );
+        (step, body["publicKey"].clone())
+    };
+    let answer = move |step: String, answer: Value| async move {
+        signed_out(
+            router,
+            "/api/sign-in/passkey/finish",
+            Some(&step),
+            json!({"credential": answer}),
+        )
+        .await
+    };
+
+    // Pat has no password now and no passkey: a first passkey needs no more than their own
+    // session, however old, as a first password does.
+    let old = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
+    age_sessions().await.unwrap();
+    let mut device = Device::new();
+    let (status, started) = start_passkey(old.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    assert_eq!(started["access"]["memberId"], "pat");
+    let asked = &started["publicKey"];
+    // The device must keep a passkey it can find by itself, and check it is the member.
+    assert_eq!(asked["rp"]["id"], "localhost");
+    assert_eq!(asked["authenticatorSelection"]["residentKey"], "required");
+    assert_eq!(
+        asked["authenticatorSelection"]["userVerification"],
+        "required"
+    );
+    assert_eq!(asked["attestation"], "none");
+    let made = device.create(asked);
+    let (status, body) = add_passkey(old.clone(), made.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["passkey"]["name"], "Laptop");
+    let passkey_id = body["passkey"]["id"].as_str().unwrap().to_owned();
+    // The challenge is answered once.
+    let (status, _) = add_passkey(old.clone(), made).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // The server keeps the public key, never a secret, and nothing that names the member.
+    let (kept, handle): (String, Vec<u8>) = sqlx::query_as(
+        "SELECT passkey::text, user_handle FROM member_passkeys WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!kept.contains("pat") && !kept.contains(&email), "{kept}");
+    assert_eq!(base64url(&handle), device.handle);
+
+    // With a passkey, another is added only right after signing in.
+    let state = passkeys(old.clone()).await;
+    assert_eq!(state["passkeysOffered"], true);
+    assert_eq!(state["passkeys"].as_array().unwrap().len(), 1);
+    assert_eq!(state["canAddPasskey"], false);
+    let (status, body) = start_passkey(old.clone()).await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "sign_in_again_required"})
+        )
+    );
+    // The device's answer is held to the same rule as the request for it: started in time and
+    // answered too late adds nothing.
+    let lapsing = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
+    let (status, started) = start_passkey(lapsing.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    age_sessions().await.unwrap();
+    let late = Device::new().create(&started["publicKey"]);
+    let (status, body) = add_passkey(lapsing, late).await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "sign_in_again_required"})
+        )
+    );
+    // A passkey is on one account only: the same key answers for nobody else. A refused
+    // answer uses its challenge up too.
+    let other = sign_in(&pool, &app, &workspace, "sam", Role::Reviewer).await;
+    let (status, started) = start_passkey(other.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let handle_of_pat = device.handle.clone();
+    let again = device.create(&started["publicKey"]);
+    device.handle = handle_of_pat;
+    let (status, body) = add_passkey(other.clone(), again.clone()).await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "passkey_already_added"})
+        )
+    );
+    let (status, _) = add_passkey(other.clone(), again).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // The rule holds for a member an operator created on the host, who has no profile, and a
+    // member removes their own passkeys only: another's reads as none.
+    let mut sams = Device::new();
+    let (status, started) = start_passkey(other.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let (status, body) = add_passkey(other.clone(), sams.create(&started["publicKey"])).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    age_sessions().await.unwrap();
+    assert_eq!(passkeys(other.clone()).await["canAddPasskey"], false);
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/account/passkeys/remove",
+        &other,
+        Some(json!({"id": passkey_id})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let recent = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
+    assert_eq!(passkeys(recent.clone()).await["canAddPasskey"], true);
+
+    // Signing in. The page names nobody: the device finds the passkey, and the member must be
+    // checked by it.
+    let (step, asked) = ask().await;
+    assert_eq!(asked["userVerification"], "required");
+    assert!(
+        asked["allowCredentials"]
+            .as_array()
+            .is_none_or(Vec::is_empty)
+    );
+    // Another device that claims the same passkey signs with a key the server never saw.
+    let mut stranger = Device::claiming(device.credential);
+    stranger.handle = device.handle.clone();
+    let (status, _, body) = answer(step.clone(), stranger.get(&asked, true)).await;
+    assert_eq!((status, &body), (StatusCode::UNAUTHORIZED, &refusal));
+    // A challenge is answered once, also when the answer was wrong.
+    let (status, _, _) = answer(step, device.get(&asked, true)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // A device that did not check who is holding it signs nobody in.
+    let (step, asked) = ask().await;
+    let (status, _, _) = answer(step, device.get(&asked, false)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // No step cookie, no sign-in.
+    let (_, asked) = ask().await;
+    let (status, _, _) = signed_out(
+        &app,
+        "/api/sign-in/passkey/finish",
+        None,
+        json!({"credential": device.get(&asked, true)}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // The answer goes with the browser that asked: another browser's step does not take it.
+    let (step, asked) = ask().await;
+    let (another, _) = ask().await;
+    let (status, _, _) = answer(another, device.get(&asked, true)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // A passkey signs in the member it was made for and nobody else it names.
+    let made_for = std::mem::replace(&mut device.handle, sams.handle.clone());
+    let (status, _, _) = answer(step, device.get(&asked, true)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    device.handle = made_for;
+    let (step, asked) = ask().await;
+    let signed = device.get(&asked, true);
+    let (status, cookies, body) = answer(step.clone(), signed.clone()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let by_passkey = cookies[0].split(';').next().unwrap().to_owned();
+    let (status, _) = call(&app, "GET", "/api/session/activity", &by_passkey, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = answer(step, signed).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (sessions, used): (i64, bool) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM sessions
+                 WHERE workspace_id = $1 AND member_id = 'pat' AND local_method = 'passkey'),
+                (SELECT last_used_at IS NOT NULL FROM member_passkeys
+                 WHERE workspace_id = $1 AND member_id = 'pat')",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((sessions, used), (1, true));
+
+    // A member who takes their account back by replacing a forgotten password takes the
+    // passkeys with it: whoever added one would sign in again with it.
+    let (status, setup) = call(
+        &app,
+        "POST",
+        "/api/account/password",
+        &recent,
+        Some(json!({"password": password})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{setup}");
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/account/password/confirm",
+        &recent,
+        Some(json!({"code": current_totp_code(setup["secret"].as_str().unwrap(), now())})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/account/password",
+        &recent,
+        Some(json!({"password": replaced})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(passkeys(recent.clone()).await["passkeys"], json!([]));
+    let (status, _) = call(&app, "GET", "/api/session/activity", &by_passkey, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (step, asked) = ask().await;
+    let (status, _, _) = answer(step, device.get(&asked, true)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Removing a passkey ends the member's other sessions, and it signs nobody in again.
+    let mut second = Device::new();
+    let (status, started) = start_passkey(recent.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let (status, body) = add_passkey(recent.clone(), second.create(&started["publicKey"])).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let second_id = body["passkey"]["id"].as_str().unwrap().to_owned();
+    assert_ne!(second_id, passkey_id);
+    let (step, asked) = ask().await;
+    let (status, cookies, _) = answer(step, second.get(&asked, true)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let by_second = cookies[0].split(';').next().unwrap().to_owned();
+    let remover = recent.as_str();
+    let remove = move |id: String| async move {
+        call(
+            router,
+            "POST",
+            "/api/account/passkeys/remove",
+            remover,
+            Some(json!({"id": id})),
+        )
+        .await
+        .0
+    };
+    assert_eq!(remove(passkey_id).await, StatusCode::NOT_FOUND);
+    assert_eq!(remove(second_id).await, StatusCode::NO_CONTENT);
+    let (status, _) = call(&app, "GET", "/api/session/activity", &by_second, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = call(&app, "GET", "/api/session/activity", &recent, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (step, asked) = ask().await;
+    let (status, _, _) = answer(step, second.get(&asked, true)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        (
+            event_count(&pool, &workspace, "pat", "passkey_added").await,
+            event_count(&pool, &workspace, "pat", "passkey_removed").await
+        ),
+        (2, 2)
+    );
+
+    // Anybody may ask for a challenge, so one address keeps only so many open. A new one takes
+    // the place of the address's oldest: nobody is kept from starting, also not by what an
+    // earlier run of this test left open.
+    let (first, asked) = ask().await;
+    for _ in 0..19 {
+        ask().await;
+    }
+    let (latest, asked_latest) = ask().await;
+    let (status, _, _) = answer(first, sams.get(&asked, true)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, body) = answer(latest, sams.get(&asked_latest, true)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let most: i64 = sqlx::query_scalar(
+        "SELECT max(open) FROM (SELECT count(*) AS open FROM passkey_sign_ins
+                                WHERE source IS NOT NULL GROUP BY source) AS sources",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(most, 19);
 }

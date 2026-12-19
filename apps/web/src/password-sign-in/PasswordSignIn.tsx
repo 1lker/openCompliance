@@ -9,6 +9,7 @@ import { Actions, ContentStack, Region, TightStack } from "../ui/layout";
 import { Notice } from "../ui/states";
 import { SignInBlocked } from "../workspace-session/SignInBlocked";
 import { signInErrorNotice, type SignInErrorNotice } from "../workspace-session/signInError";
+import { PasskeyDismissed, signInWithPasskey } from "./passkeys";
 import { finishPasswordSignIn, signInWithPassword } from "./transport";
 
 type Step = "password" | "code" | "recovery";
@@ -27,15 +28,18 @@ function failureNotice(failure: unknown, wrong: string, refused: string): SignIn
 /**
  * Sign-in with the member's own password, then the required second step: a code from their authenticator app
  * or one of their recovery codes. The password alone opens no session, so the form stays on this page until the
- * second step is accepted. Nothing typed here is kept after it is sent.
+ * second step is accepted. Nothing typed here is kept after it is sent. A passkey signs in from the same form in
+ * one step: the device finds it and checks who is holding it, so no email, password or code is typed.
  */
-export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary }: {
+export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, passkey }: {
   headingLevel: 2 | 3;
   onSuccess: () => void;
   /** Shows the sign-in link form in this one's place. */
   onUseLink: () => void;
   /** Another way to sign in holds the page's one primary button. */
   secondary: boolean;
+  /** The server signs in with passkeys and this browser can use one. */
+  passkey: boolean;
 }) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>("password");
@@ -44,13 +48,15 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary }
   const [code, setCode] = useState("");
   const [error, setError] = useState<SignInErrorNotice | null>(null);
   const [busy, setBusy] = useState(false);
+  // The device's own prompt is open, or its answer is on the way.
+  const [askingDevice, setAskingDevice] = useState(false);
   // Coming back from the second step, the form takes the focus the pressed button had.
   const [returned, setReturned] = useState(false);
   const submitting = useRef(false);
   const blockedId = useId();
   const throttled = error?.kind === "throttled";
 
-  async function run(work: () => Promise<void>, wrong: string) {
+  async function run(work: () => Promise<void>, wrong: string, refused = t("signIn.passwordRefused")) {
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
@@ -58,7 +64,7 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary }
     try {
       await work();
     } catch (failure) {
-      setError(failureNotice(failure, wrong, t("signIn.passwordRefused")));
+      setError(failureNotice(failure, wrong, refused));
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -75,6 +81,23 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary }
         setPassword("");
       }
     }, t("signIn.wrongPassword"));
+  }
+
+  function submitPasskey() {
+    void run(async () => {
+      setAskingDevice(true);
+      try {
+        await signInWithPasskey();
+        onSuccess();
+      } catch (failure) {
+        // A prompt that was closed, and a device that holds no passkey for this site, end the same way in the
+        // browser. Neither is a refused sign-in, and the page still says that nothing happened.
+        if (!(failure instanceof PasskeyDismissed)) throw failure;
+        setError({ kind: "error", title: t("signIn.passkeyNotUsed") });
+      } finally {
+        setAskingDevice(false);
+      }
+    }, t("signIn.wrongPasskey"), t("signIn.passkeyRefused"));
   }
 
   function submitCode(event: FormEvent<HTMLFormElement>) {
@@ -142,8 +165,12 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary }
             <TightStack>
               {blocked && <SignInBlocked id={blockedId}>{t("signIn.passwordBlocked")}</SignInBlocked>}
               <Actions>
-                <Button type="submit" variant={primary} label={t("signIn.continue")} isLoading={busy}
-                  isDisabled={!email.trim() || !password} aria-describedby={blocked ? blockedId : undefined} />
+                <Button type="submit" variant={primary} label={t("signIn.continue")} isLoading={busy && !askingDevice}
+                  isDisabled={!email.trim() || !password || askingDevice} aria-describedby={blocked ? blockedId : undefined} />
+                {passkey && (
+                  <Button variant="secondary" label={t("signIn.usePasskey")} isLoading={askingDevice}
+                    isDisabled={busy && !askingDevice} onClick={submitPasskey} />
+                )}
                 <Button variant="secondary" label={t("signIn.useLink")} isDisabled={busy} onClick={onUseLink} />
               </Actions>
             </TightStack>
