@@ -224,7 +224,14 @@ function buildTestRows(
 
 function BambooHRTestsTable({ rows, running }: { rows: readonly BamboohrTestRow[]; running: boolean }) {
   const { t } = useTranslation("evidence-connectors");
-  return <ConnectorTestsTable label={t("providers.bamboohr.bamboohrTests")} rows={rows} running={running} />;
+  return (
+    <ConnectorTestsTable
+      label={t("providers.bamboohr.bamboohrTests")}
+      rows={rows.map((row) => ({ ...row, facts: [row.relation] }))}
+      running={running}
+      runningFor={(ruleId) => ruleId === ROSTER_COMPLETE_RULE_ID}
+    />
+  );
 }
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {

@@ -20,6 +20,8 @@ export type ConnectorTestRow = {
   ruleId: string;
   title: string;
   summary?: string | null;
+  /** Further facts under the title, before the summary (what the test runs on, its counts). */
+  facts?: readonly (string | null)[];
   status?: "ready" | "loading" | "unavailable";
   result: CheckResult | null;
   coverage?: Coverage | null;
@@ -43,14 +45,16 @@ function defaultReason(row: ConnectorTestRow, settingsNamed: boolean): string | 
  * checked, which opens the check. A phone stacks the title, its facts and the result.
  *
  * `settingsNamed` says which tests' unset or overlapping settings the page's one notice already names, so their rows
- * do not say it again; `reasonOf` replaces the default reason for a connector that words its own.
+ * do not say it again; `reasonOf` replaces the default reason for a connector that words its own; `runningFor` says
+ * which tests the connector's own run decides, when some rows belong to another connector's run.
  */
-export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, running, settingsNamed, reasonOf }: {
+export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, running, settingsNamed, reasonOf, runningFor }: {
   label: string;
   rows: readonly T[];
   running: boolean;
   settingsNamed?: (ruleId: string) => boolean;
   reasonOf?: (row: T) => string | null;
+  runningFor?: (ruleId: string) => boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const status = (row: T) => row.status ?? "ready";
@@ -66,7 +70,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
       ? null
       : row.checkedAt
         ? <DateText value={row.checkedAt} withTime />
-        : running
+        : running && (runningFor?.(row.ruleId) ?? true)
           ? <LifecycleText kind="connector_run" state="running" />
           : null
   );
@@ -90,7 +94,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
     const reason = status(row) !== "ready"
       ? null
       : reasonOf ? reasonOf(row) : defaultReason(row, settingsNamed?.(row.ruleId) ?? false);
-    return [row.summary, reason].filter((item): item is string => Boolean(item));
+    return [...(row.facts ?? []), row.summary, reason].filter((item): item is string => Boolean(item));
   };
 
   const narrowColumns: TableColumn<T>[] = [{

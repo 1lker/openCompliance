@@ -9,7 +9,7 @@ import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { InlineFacts, InlineRow, MachineText, RegisterTable, TightStack } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import {  type Coverage } from "../ui/status/CoverageText";
+import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   DISK_ENCRYPTION_RULE_ID,

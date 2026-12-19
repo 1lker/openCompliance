@@ -372,7 +372,14 @@ function PageNotice({ connection, dataFailure }: {
 
 function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[]; running: boolean }) {
   const { t } = useTranslation("evidence-connectors");
-  return <ConnectorTestsTable label={t("providers.rippling.ripplingTests")} rows={rows} running={running} />;
+  return (
+    <ConnectorTestsTable
+      label={t("providers.rippling.ripplingTests")}
+      rows={rows.map((row) => ({ ...row, facts: [row.relation] }))}
+      running={running}
+      runningFor={(ruleId) => ruleId !== GOOGLE_LEAVERS_RULE_ID && ruleId !== SLACK_LEAVERS_RULE_ID}
+    />
+  );
 }
 
 function DevicesTable({ devices }: { devices: readonly RipplingDevice[] }) {

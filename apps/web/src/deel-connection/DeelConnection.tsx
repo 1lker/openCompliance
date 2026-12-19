@@ -219,7 +219,14 @@ function buildTestRows(
 
 function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; running: boolean }) {
   const { t } = useTranslation("evidence-connectors");
-  return <ConnectorTestsTable label={t("providers.deel.deelTests")} rows={rows} running={running} />;
+  return (
+    <ConnectorTestsTable
+      label={t("providers.deel.deelTests")}
+      rows={rows.map((row) => ({ ...row, facts: [row.relation] }))}
+      running={running}
+      runningFor={(ruleId) => ruleId === ROSTER_COMPLETE_RULE_ID}
+    />
+  );
 }
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {

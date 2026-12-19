@@ -262,7 +262,7 @@ function buildTestRows(
 
 function OnePasswordTestsTable({ rows, running }: { rows: readonly OnePasswordTestRow[]; running: boolean }) {
   const { t } = useTranslation("evidence-connectors");
-  return <ConnectorTestsTable label={t("providers.onepassword.1passwordTests")} rows={rows} running={running} />;
+  return <ConnectorTestsTable label={t("providers.onepassword.1passwordTests")} rows={rows.map((row) => ({ ...row, facts: row.summaryParts }))} running={running} />;
 }
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {

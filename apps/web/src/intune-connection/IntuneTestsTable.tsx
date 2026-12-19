@@ -7,5 +7,5 @@ export default function IntuneTestsTable({ rows, running }: {
   running: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  return <ConnectorTestsTable label={t("providers.intune.microsoftIntuneTests")} rows={rows} running={running} />;
+  return <ConnectorTestsTable label={t("providers.intune.microsoftIntuneTests")} rows={rows.map((row) => ({ ...row, facts: [row.scopeSummary, row.scopeDetail] }))} running={running} />;
 }

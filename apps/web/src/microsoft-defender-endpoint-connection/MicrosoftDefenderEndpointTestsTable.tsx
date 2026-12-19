@@ -7,5 +7,5 @@ export default function MicrosoftDefenderEndpointTestsTable({ rows, running }: {
   running: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  return <ConnectorTestsTable label={t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointTests")} rows={rows} running={running} />;
+  return <ConnectorTestsTable label={t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointTests")} rows={rows.map((row) => ({ ...row, facts: [row.scopeSummary, row.scopeDetail] }))} running={running} />;
 }

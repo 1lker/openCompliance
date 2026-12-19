@@ -25,7 +25,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH,  type CheckResult } from "../ui/status/CheckResultBadge";
-import {  type Coverage } from "../ui/status/CoverageText";
+import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText, type LifecycleState } from "../ui/status/LifecycleText";
 import { views } from "../workspace-nav";
 import {
