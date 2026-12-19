@@ -128,9 +128,9 @@ impl Attempt {
     }
 
     /// Counts a failure and records in Activity a limit it used up.
-    async fn failed(&self, state: &AppState, counted: &MemberTarget, member: Option<MemberTarget>) {
+    fn failed(&self, state: &AppState, counted: &MemberTarget, member: Option<MemberTarget>) {
         if let Some(summary) = self.count(counted, member) {
-            signin_throttle::record_throttled_event(state, &summary).await;
+            record_limit(state, summary);
         }
     }
 
@@ -194,11 +194,35 @@ impl Attempt {
     ) -> Result<Arc<UnderWay>, AppError> {
         self.admit(counted)?;
         let under_way = self.begin(state, counted, from_source)?;
-        if let Err(refusal) = self.admit(counted) {
+        let source = if from_source {
+            self.admit_source()
+        } else {
+            Ok(())
+        };
+        if let Err(refusal) = source.and_then(|()| self.admit(counted)) {
             under_way.answered();
             return Err(refusal);
         }
         Ok(under_way)
+    }
+}
+
+/// Records in Activity a limit that was just used up. The limit reports itself once, so the
+/// record is written on its own, where a request given up at that moment cannot take it along.
+fn record_limit(state: &AppState, summary: ThrottledSummary) {
+    match tokio::runtime::Handle::try_current() {
+        Ok(runtime) => {
+            let state = state.clone();
+            runtime.spawn(async move {
+                signin_throttle::record_throttled_event(&state, &summary).await;
+            });
+        }
+        Err(_) => tracing::warn!(
+            scope = summary.scope.as_str(),
+            attempts = summary.attempts,
+            source = %summary.source,
+            "Sign-in attempts throttled; the event could not be recorded in Activity"
+        ),
     }
 }
 
@@ -267,21 +291,7 @@ impl Drop for UnderWay {
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
                     .take();
             }
-            // The limit it used up goes to Activity like any other; nobody waits for it here.
-            match tokio::runtime::Handle::try_current() {
-                Ok(runtime) => {
-                    let state = given_up.state.clone();
-                    runtime.spawn(async move {
-                        signin_throttle::record_throttled_event(&state, &summary).await;
-                    });
-                }
-                Err(_) => tracing::warn!(
-                    scope = summary.scope.as_str(),
-                    attempts = summary.attempts,
-                    source = %summary.source,
-                    "Sign-in attempts throttled; the event could not be recorded in Activity"
-                ),
-            }
+            record_limit(&given_up.state, summary);
         }
         let mut under_way = UNDER_WAY
             .lock()
@@ -935,7 +945,7 @@ pub async fn confirm(
         let limit_reached = attempt.count(&counted, Some(member));
         drop(tx);
         if let Some(summary) = limit_reached {
-            signin_throttle::record_throttled_event(&state, &summary).await;
+            record_limit(&state, summary);
         }
         return Err(wrong_proof());
     };
@@ -1030,7 +1040,7 @@ impl Proof {
         if !matches(&MEMBER_CHECKS, under_way, current_password, kept.password()).await? {
             let member = member_target(&member.workspace_id, &member.member_id);
             under_way.answered();
-            attempt.failed(state, counted, Some(member)).await;
+            attempt.failed(state, counted, Some(member));
             return Err(wrong_proof());
         }
         Ok(kept.password_hash)
@@ -1432,7 +1442,7 @@ async fn password_step(
     };
     let (Some(member), Some(proved)) = (member.clone(), proved) else {
         under_way.answered();
-        attempt.failed(state, counted, member).await;
+        attempt.failed(state, counted, member);
         return Err(refused());
     };
 
@@ -1465,7 +1475,7 @@ async fn password_step(
     if !still_kept {
         drop(tx);
         under_way.answered();
-        attempt.failed(state, counted, Some(member)).await;
+        attempt.failed(state, counted, Some(member));
         return Err(refused());
     }
     // One pending step per member: a new right password replaces the one before.
@@ -1650,7 +1660,7 @@ pub async fn finish(
         let limit_reached = attempt.count(&counted, Some(member_target(&workspace, &member)));
         let committed = tx.commit().await;
         if let Some(summary) = limit_reached {
-            signin_throttle::record_throttled_event(&state, &summary).await;
+            record_limit(&state, summary);
         }
         committed.map_err(errors::database_unavailable)?;
         return Err(refused());
