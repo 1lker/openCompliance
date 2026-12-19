@@ -2374,7 +2374,7 @@
     "firstDay": "First day in scope (UTC)",
     "reasonHint": "The reason appears here and in the activity log.",
     "confirmRetire": "Retire {{name}}?",
-    "retireHint": "From the first day out of scope, this entry cannot be assigned to controls or risks.",
+    "retireHint": "From the first day out of scope, this entry can’t be linked to controls or risks.",
     "enteredAtTime": "Entered by <person/> · <date/>",
     "link": {
       "title": "Link a control",
