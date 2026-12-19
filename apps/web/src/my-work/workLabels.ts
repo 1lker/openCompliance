@@ -38,9 +38,13 @@ export function generatedDetail(item: WorkItem, detail: string): string {
   if (item.kind === "remediation_task" && item.parentId?.startsWith("dsr:")) {
     return translate("myWork.kind.data_subject_request");
   }
-  if (item.kind === "policy_acknowledgements_overdue") {
+  if (item.kind === "policy_acknowledgements_overdue" || item.kind === "offboarding_overdue") {
     const match = /^(\d+) overdue$/.exec(detail);
-    if (match) return translate("myWork.overdueAcknowledgements", { value: formatInlineCount(Number(match[1])) });
+    if (match) {
+      const count = Number(match[1]);
+      const key = item.kind === "offboarding_overdue" ? "myWork.overdueOffboardingItems" : "myWork.overdueAcknowledgements";
+      return translate(key, { count, value: formatInlineCount(count) });
+    }
   }
   if (item.kind !== "setup_step") return detail;
   const key = setupKey(item);
