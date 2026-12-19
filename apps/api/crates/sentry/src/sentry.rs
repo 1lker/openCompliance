@@ -11,7 +11,6 @@ pub mod store;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::secret_file;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 use utoipa::ToSchema;
@@ -108,6 +107,18 @@ pub(crate) fn organization_slug(value: &str) -> Option<String> {
 }
 
 impl Config {
+    /// Probe only the configured target. This read does not record a run or health event.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = AuthToken::new(value) else {
+            return false;
+        };
+        self.sentry
+            .list_members(&token, &self.organization, deadline())
+            .await
+            .error
+            .is_none()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -274,7 +285,7 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads Sentry for one run with no database: loads the auth token through `secret_file::read`,
+/// Reads Sentry for one run without holding a transaction: loads the auth token from the configured source,
 /// pages the member listing, and evaluates the rule under the resolved settings.
 pub async fn observe(
     config: &Config,
@@ -290,10 +301,13 @@ pub async fn observe(
         source_error: None,
     };
 
-    let token = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|secret| AuthToken::new(secret.as_str()));
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Sentry,
+        AUTH_TOKEN_FILE,
+        &config.token_file,
+        AuthToken::new,
+    )
+    .await;
 
     let failure = match token {
         None => {
