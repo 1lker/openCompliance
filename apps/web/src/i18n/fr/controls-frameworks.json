@@ -948,7 +948,6 @@
   "frameworks": "Référentiels",
   "applicabilityStatements1": "Déclarations d’applicabilité · {{value}}",
   "applicabilityStatements": "Déclarations d’applicabilité",
-  "applicabilityStatementsFrameworks": "Déclarations d’applicabilité · Référentiels",
   "systemAccessAndSafeguards": "Accès aux systèmes et protection",
   "serviceUptimeAndRecovery": "Disponibilité et reprise des services",
   "protectingConfidentialData": "Protection des données confidentielles",

@@ -8,7 +8,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listControlChoices } from "../controls/controlChoices";
 import OlderControlRevisions from "../controls/OlderControlRevisions";
@@ -70,6 +70,13 @@ export function useStatementControlCatalog(
     void load(page ? page.nextBefore : null);
   }, [load, page]);
 
+  // A statement covers the workspace's controls as a whole, and a workspace holds a few hundred at most:
+  // read every page on open instead of asking for "Load more" under a list the user has to select from.
+  const nextBefore = page?.nextBefore ?? null;
+  useEffect(() => {
+    if (active && status === "ready" && nextBefore !== null) void load(nextBefore);
+  }, [active, load, nextBefore, status]);
+
   const loadMore = useCallback(() => {
     if (page?.nextBefore) void load(page.nextBefore);
   }, [load, page]);
@@ -78,6 +85,8 @@ export function useStatementControlCatalog(
     items: page?.items ?? [],
     hasPage: page !== undefined,
     hasMore: page?.nextBefore !== null && page?.nextBefore !== undefined,
+    /** Every page is read: the list is the workspace's whole control set. */
+    complete: page !== undefined && page.nextBefore === null && status === "ready",
     status,
     search,
     setSearch,
@@ -242,20 +251,26 @@ export default function StatementControlCatalog({
     return matchesSearch(control, pinned, catalog.search.trim());
   }), [catalog.applicabilities, catalog.items, catalog.search, selected]);
 
+  // The Revised column says something only when the controls were revised on different days.
+  const showRevised = useMemo(
+    () => new Set(catalog.items.map((control) => control.revisedAt.slice(0, 10))).size > 1,
+    [catalog.items],
+  );
+
   const records: PickerRecord[] = useMemo(() => visibleControls.map((control) => {
     const pinned = selected.get(control.id);
     const active = pinned?.control ?? control;
     const revisionText = pinned && pinned.control.revision !== control.revision
       ? auditText("revisionOf", { revision: formatCount(pinned.control.revision), total: formatCount(control.revision) })
-      : auditText("revisionNumber", { revision: formatCount(active.revision) });
+      : active.revision > 1 ? auditText("revisionNumber", { revision: formatCount(active.revision) }) : "";
     return {
       key: control.id,
       title: active.title,
       kind: revisionText,
       result: <Text>{applicabilityLabels[active.applicability]}</Text>,
-      date: <DateText value={active.revisedAt} />,
+      date: showRevised ? <DateText value={active.revisedAt} /> : undefined,
     };
-  }), [selected, visibleControls]);
+  }), [selected, showRevised, visibleControls]);
 
   const selectedEntries = useMemo(() => [...selected.values()], [selected]);
   const trayItems: TrayItem[] = useMemo(() => selectedEntries.map(({ control }) => ({
@@ -303,7 +318,7 @@ export default function StatementControlCatalog({
         <ContentStack id={controlsPanelId} role="tabpanel" aria-labelledby={controlsTabId}>
           <RecordPicker
             label={t("controls")}
-            columns={{ record: t("control"), result: t("applicability"), date: t("revised") }}
+            columns={{ record: t("control"), result: t("applicability"), date: showRevised ? t("revised") : null }}
             records={records}
             selectedKeys={selectedKeys}
             count={selected.size}
