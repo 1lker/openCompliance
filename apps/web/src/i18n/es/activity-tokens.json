@@ -152,6 +152,7 @@
     "platform_workspace_resumed": "Espacio de trabajo reanudado",
     "platform_workspace_deleted": "Espacio de trabajo eliminado",
     "platform_service_account_created": "Primera cuenta de servicio creada",
+    "workspace_export_queued": "Exportación para recuperar el espacio de trabajo en cola",
     "platform_request_refused": "Solicitud de plataforma rechazada",
     "service_token_rotated": "Token de la cuenta de servicio rotado",
     "service_token_limited": "Límite de solicitudes de la cuenta de servicio alcanzado",

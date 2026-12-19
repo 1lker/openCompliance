@@ -295,6 +295,8 @@ export type PageProps = Partial<PageHeaderProps> & {
    * they open the content above the regions.
    */
   facts?: ReactNode;
+  /** On phones, group actions at their natural width and put Properties after the main content. */
+  compactOnPhone?: boolean;
   /**
    * The `facts` belong to the current tab only (a record that shows them on one of its tabs): they open that tab's
    * content under the tab row, so the tab row never moves when the reader changes tab.
@@ -330,7 +332,7 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
- *   a register, a split and a record or connection page with a Properties panel in a 1200 px one (a register's rows
+ *   a register, a split, a connector and any record with a Properties panel in a 1200 px one (a register's rows
  *   put their facts in columns from a 1040 px box), and short forms in a centred 640 px
  *   column (`contentWidth={640}`). Below that width it fills naturally. Every page under a row of area tabs takes the
  *   1200 px column, so the title, the tabs and the content stay put from tab to tab; a settings page there keeps its
@@ -357,6 +359,7 @@ export function Page({
   tabs,
   tabPanel,
   facts,
+  compactOnPhone = type === "connection",
   factsOnTab = false,
   notice,
   overlays,
@@ -382,7 +385,7 @@ export function Page({
   const [isScrolled, setIsScrolled] = useState(false);
   const [areaTabsContainer, setAreaTabsContainer] = useState<HTMLDivElement | null>(null);
   const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
-  const narrowTabs = useIsNarrow();
+  const narrow = useIsNarrow();
   const tabControlSize: TabListSize | undefined = useMediaQuery(TAB_CONTROL_SIZE_MEDIA_QUERY) ? "sm" : undefined;
   // The places a part of the content may fill (`PageSlot`): each is drawn only while something claims it.
   const [slotClaims, setSlotClaims] = useState<Record<PageSlotName, number>>({ status: 0, notice: 0, facts: 0 });
@@ -463,7 +466,7 @@ export function Page({
     && resolvedTabs.props.isFullBleed,
   );
   const isTabListRow = isValidElement<TabListProps>(resolvedTabs) && resolvedTabs.type === TabList;
-  const pageTabs = narrowTabs && isTabListRow ? <PhoneTabList list={resolvedTabs} /> : resolvedTabs;
+  const pageTabs = narrow && isTabListRow ? <PhoneTabList list={resolvedTabs} /> : resolvedTabs;
   const tabsWrapperClass = isFullBleedTabs
     ? "oc-page-tabs oc-page-tabs-bleed"
     : isTabListRow
@@ -502,7 +505,7 @@ export function Page({
       : activeHost?.arrivalBack
         ? <ArrivalBackLink {...activeHost.arrivalBack} />
         : parent
-          ? <ArrivalBackLink label={parent.label} href={parent.href} isLabelHidden />
+          ? <ArrivalBackLink label={parent.label} href={parent.href} isLabelHidden={!narrow} />
           : undefined;
   const resolvedBreadcrumbs = (
     <WayfindingBreadcrumbs
@@ -542,7 +545,10 @@ export function Page({
   const isDetailPage = (isRecord || type === "connection") && activeHost?.titleSize !== "section";
   const pageFacts = facts ?? (slotClaims.facts > 0 ? <div ref={setFactsSlot} className="oc-portal-slot" /> : undefined);
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && pageFacts ? pageFacts : undefined;
-  const typeWidth = asideFacts ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
+  // Keep the connector title and content aligned before and after setup adds Properties.
+  const isConnector = type === "connection" && mark?.kind === "connector";
+  const useRecordColumns = Boolean(asideFacts) || isConnector;
+  const typeWidth = useRecordColumns ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
   // One width for every tab of an area, whatever the type of the page a tab leads to.
   const isAreaColumn = Boolean(resolvedAreaTabs) && effectiveType !== "form" && typeWidth < AREA_WIDTH;
   const contentWidth = isAreaColumn ? AREA_WIDTH : typeWidth;
@@ -578,6 +584,7 @@ export function Page({
       <VStack ref={headerRef} gap={4}>
         {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           isRecord={isRecord}
+          compactActions={compactOnPhone}
           title={resolvedTitle}
           mark={resolvedMark}
           status={status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined)}
@@ -616,6 +623,14 @@ export function Page({
       ? "oc-page-content-after-header"
       : undefined;
 
+  const propertiesLast = narrow && compactOnPhone;
+  const properties = asideFacts ? (
+    <aside key="properties" className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
+      <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
+      <RecordPropertiesContext.Provider value={true}>{asideFacts}</RecordPropertiesContext.Provider>
+    </aside>
+  ) : null;
+
   const contentSlot = effectiveType === "split" ? (
     <div className="oc-page-split-frame">
       <Layout height={isAutoHeight ? "auto" : "fill"} content={children} />
@@ -635,17 +650,13 @@ export function Page({
         {slotClaims.notice > 0 && <div ref={setNoticeSlot} className="oc-portal-slot" />}
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
-          {asideFacts ? (
-            // The Properties panel comes first in reading order (a summary of the record), beside the content from the
-            // container width where both fit, above it below that (record-page.css).
+          {useRecordColumns ? (
             <div className="oc-record-columns">
-              <aside className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
-                <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
-                <RecordPropertiesContext.Provider value={true}>{asideFacts}</RecordPropertiesContext.Provider>
-              </aside>
+              {!propertiesLast && properties}
               <div className="oc-record-main">
                 {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
               </div>
+              {propertiesLast && properties}
             </div>
           ) : tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
         </VStack>

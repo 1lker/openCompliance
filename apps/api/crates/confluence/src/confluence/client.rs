@@ -280,6 +280,14 @@ impl Confluence {
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => return Err(SourceError::PermissionDenied),
                 StatusCode::NOT_FOUND => return Err(SourceError::NotFound),
+                StatusCode::SERVICE_UNAVAILABLE => {
+                    return Err(
+                        match read_response_body(response, Some(deadline), None).await {
+                            Ok(body) if suspended(&body) => SourceError::Suspended,
+                            _ => SourceError::Unavailable,
+                        },
+                    );
+                }
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;
                     if retries > BACKOFF_DOUBLINGS {
@@ -440,4 +448,17 @@ impl Confluence {
             error: None,
         }
     }
+}
+
+/// The prefix of the `errorCode` Atlassian answers with (HTTP 503) when it has suspended the
+/// product on a site, such as `SUSPENDED_INACTIVITY`.
+const SUSPENDED_CODE_PREFIX: &str = "SUSPENDED";
+
+/// Whether a 503 body says Atlassian suspended Confluence on the site rather than an outage.
+fn suspended(body: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(body).is_ok_and(|body| {
+        body["errorCode"]
+            .as_str()
+            .is_some_and(|code| code.starts_with(SUSPENDED_CODE_PREFIX))
+    })
 }

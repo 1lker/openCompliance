@@ -40,7 +40,6 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   vercel: { route: "GET /api/connectors/vercel", requires: "workspace_administration:workspace" },
   cloudflare: { route: "GET /api/connectors/cloudflare", requires: "workspace_administration:workspace" },
   netlify: { route: "GET /api/connectors/netlify", requires: "workspace_administration:workspace" },
-  heroku: { route: "GET /api/connectors/heroku", requires: "workspace_administration:workspace" },
   render: { route: "GET /api/connectors/render", requires: "workspace_administration:workspace" },
   digitalocean: { route: "GET /api/connectors/digitalocean", requires: "workspace_administration:workspace" },
   "mongodb-atlas": { route: "GET /api/connectors/mongodb-atlas", requires: "workspace_administration:workspace" },

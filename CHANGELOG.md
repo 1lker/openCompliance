@@ -23,7 +23,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   runs read each workspace with its own token. The server needs its encryption secret. Other connectors that need
   a credential are still unavailable there
   ([Connector settings by workspace](docs/multi-workspace-connectors.md)). Upgrade applies migration
-  `0572_connector_settings_by_workspace`.
+  `0576_connector_settings_by_workspace`.
 
 ## 0.1.4 (2026-12-19)
 

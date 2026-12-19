@@ -14,9 +14,9 @@ use crate::{
     test_settings::Settings,
     ticketing_approval::{
         ApprovalDomain, CycleOutcome, LINEAR_WORKFLOW_COPY, OverlapCoverageMode, SharedStanding,
-        WorkflowCycleInput, WorkflowTransition, checked_inc, evaluate_workflow_cycles,
-        has_target_state_or_transition, normalize_token, push_unique, resolve_emergency_policy,
-        settings_block_coverage, target_state_entries, trimmed_actor_id,
+        WorkflowCopy, WorkflowCycleInput, WorkflowTransition, checked_inc,
+        evaluate_workflow_cycles, has_target_state_or_transition, normalize_token, push_unique,
+        resolve_emergency_policy, settings_block_coverage, target_state_entries, trimmed_actor_id,
     },
 };
 
@@ -77,6 +77,46 @@ fn history_error_reason(error: SourceError) -> String {
             open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
         ),
     }
+}
+
+/// Linear copy for a change compared with its assignee rather than its creator.
+const LINEAR_ASSIGNEE_WORKFLOW_COPY: WorkflowCopy = WorkflowCopy {
+    requester_noun: "assignee",
+    self_approved_by: "the issue assignee",
+    ..LINEAR_WORKFLOW_COPY
+};
+
+/// Whom the approver must differ from, and the words that name them. A change is compared with
+/// its assignee, who does the work, and with its creator only while it has no assignee (receipts
+/// read before the assignee was collected replay unchanged). An access request is compared with
+/// its creator, who asked for the access.
+fn separation_actor(
+    domain: ApprovalDomain,
+    ticket: &ObservedTicket,
+) -> (Option<&str>, &'static WorkflowCopy) {
+    if domain == ApprovalDomain::Change
+        && let Some(assignee) = trimmed_actor_id(ticket.assignee.as_ref())
+    {
+        return (Some(assignee), &LINEAR_ASSIGNEE_WORKFLOW_COPY);
+    }
+    (
+        trimmed_actor_id(ticket.requester.as_ref()),
+        &LINEAR_WORKFLOW_COPY,
+    )
+}
+
+/// Whether an issue entered, or sits in, one of `target_states`: only such an issue is judged,
+/// so only its pull request attachments are worth reading in full.
+pub(crate) fn reaches_target(
+    transitions: &[StateTransition],
+    current_state: &str,
+    target_states: &BTreeSet<String>,
+) -> bool {
+    has_target_state_or_transition(
+        &workflow_transitions(transitions),
+        current_state,
+        target_states,
+    )
 }
 
 struct DomainSpec<'a> {
@@ -336,6 +376,7 @@ fn evaluate_domain(
                     title: ticket.title.clone(),
                     current_state: ticket.current_state.clone(),
                     requester: ticket.requester.clone(),
+                    assignee: ticket.assignee.clone(),
                     approver: None,
                     approval_at: None,
                     implemented_at: None,
@@ -380,6 +421,7 @@ fn evaluate_domain(
                 title: ticket.title.clone(),
                 current_state: ticket.current_state.clone(),
                 requester: ticket.requester.clone(),
+                assignee: ticket.assignee.clone(),
                 approver: None,
                 approval_at: None,
                 implemented_at: None,
@@ -407,6 +449,7 @@ fn evaluate_domain(
                 title: ticket.title.clone(),
                 current_state: ticket.current_state.clone(),
                 requester: ticket.requester.clone(),
+                assignee: ticket.assignee.clone(),
                 approver: None,
                 approval_at: None,
                 implemented_at: Some(future_ts),
@@ -427,7 +470,8 @@ fn evaluate_domain(
             continue;
         };
 
-        let Some(requester_id) = trimmed_actor_id(ticket.requester.as_ref()) else {
+        let (separated_from, copy) = separation_actor(spec.domain, ticket);
+        let Some(requester_id) = separated_from else {
             if let Some(att_error) = attachments_error {
                 coverage = coverage.and(true, coverage_reason(att_error));
             }
@@ -440,6 +484,7 @@ fn evaluate_domain(
                 title: ticket.title.clone(),
                 current_state: ticket.current_state.clone(),
                 requester: ticket.requester.clone(),
+                assignee: ticket.assignee.clone(),
                 approver: None,
                 approval_at: None,
                 implemented_at: Some(entries[first_candidate_idx]),
@@ -466,7 +511,7 @@ fn evaluate_domain(
             standard_window_start,
             emergency: emergency_policy,
             domain: spec.domain,
-            copy: &LINEAR_WORKFLOW_COPY,
+            copy,
         })?
         else {
             continue;
@@ -499,6 +544,7 @@ fn evaluate_domain(
             title: ticket.title.clone(),
             current_state: ticket.current_state.clone(),
             requester: ticket.requester.clone(),
+            assignee: ticket.assignee.clone(),
             approver: outcome.approver,
             approval_at: outcome.approval_at,
             implemented_at: Some(outcome.implemented_at),

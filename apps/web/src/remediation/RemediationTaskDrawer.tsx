@@ -93,7 +93,6 @@ const PROVIDER_VIEWS: Partial<Record<string, WorkspaceView>> = {
   vercel: "vercel",
   cloudflare: "cloudflare",
   netlify: "netlify",
-  heroku: "heroku",
   render: "render",
   digitalocean: "digitalocean",
   mongodb_atlas: "mongodb-atlas",

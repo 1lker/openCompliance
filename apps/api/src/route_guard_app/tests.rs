@@ -1151,12 +1151,16 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
     Box::pin(platform::exercise(&pool)).await;
     // Isolate the installation-wide mail budget and approval queue from concurrent tests.
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    open_compliance_core::scratch_database::ScratchDatabase::run(
+    open_compliance_core::scratch_database::ScratchDatabase::run_scratch_pool(
         &url,
         "signup_matrix",
-        |db| async move {
-            open_compliance_migrations::MIGRATOR.run(&db).await.unwrap();
-            Box::pin(signup::exercise(&db)).await;
+        5,
+        |scratch| async move {
+            let db = scratch.pool();
+            open_compliance_migrations::MIGRATOR.run(db).await.unwrap();
+            Box::pin(signup::exercise(db)).await;
+            // Fault injection on the audit tables requires an isolated database.
+            Box::pin(platform::exports(&scratch)).await;
         },
     )
     .await;
@@ -1421,7 +1425,7 @@ fn guard_bypasses(source: &str) -> BTreeSet<usize> {
 
 /// A module file of each crate of the API, relative to `apps/api`. The walk must find every one,
 /// and every crate in `crates/` must have one here, so a crate the walk misses fails the check.
-const KNOWN_FILES: [&str; 65] = [
+const KNOWN_FILES: [&str; 64] = [
     "src/route_guard_app.rs",
     "crates/audit/src/vendors.rs",
     "crates/aws/src/aws_connector.rs",
@@ -1443,7 +1447,6 @@ const KNOWN_FILES: [&str; 65] = [
     "crates/google-cloud/src/google_cloud.rs",
     "crates/google-workspace/src/google_workspace.rs",
     "crates/google/src/google_routes.rs",
-    "crates/heroku/src/heroku_connector.rs",
     "crates/hr/src/rippling.rs",
     "crates/identity/src/members.rs",
     "crates/intune/src/intune.rs",

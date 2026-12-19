@@ -64,7 +64,7 @@ impl Config {
             return false;
         };
         self.clerk
-            .list_members(&token, &self.target, deadline())
+            .list_members(&token, &self.target, &[], deadline())
             .await
             .error
             .is_none()
@@ -224,6 +224,7 @@ pub async fn observe(
     let mut inputs = Inputs {
         target: config.target.clone(),
         observed_at: started_at,
+        staff_organizations: settings.names(rules::STAFF_ORGANIZATIONS),
         members: Vec::new(),
         source_error: None,
     };
@@ -244,7 +245,12 @@ pub async fn observe(
         Some(token) => {
             let listing = config
                 .clerk
-                .list_members(&token, &config.target, deadline)
+                .list_members(
+                    &token,
+                    &config.target,
+                    inputs.staff_organizations.as_deref().unwrap_or_default(),
+                    deadline,
+                )
                 .await;
             inputs.members = listing.members;
             inputs.source_error = listing.error;

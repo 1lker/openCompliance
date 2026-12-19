@@ -422,10 +422,11 @@
     "paginationGap": "Tüm sayfalar okunamadı",
     "rateLimit": "Sağlayıcı istekleri sınırladı",
     "sourceUnavailable": "Kaynak kullanılamıyordu",
-    "licence": "Sağlayıcının lisans kapsamı dışında",
+    "licence": "Sağlayıcıda ücretli plan veya eklenti gerekiyor",
     "unconfirmedRoster": "Personel listesindeki bir fark henüz karara bağlanmadı",
     "missingSetting": "Bir test ayarı yapılmadı",
     "overlappingSettings": "Test ayarları çakışıyor",
+    "noPeopleRoster": "İK sisteminden çalışan listesi yok",
     "connect": "{{provider}} bağlantısını kur",
     "version": "Sürüm {{version}}",
     "onRequest": "İstek üzerine",
@@ -516,11 +517,11 @@
     "pages": "Kapsamdaki kontrol sayfaları",
     "pageError": "Kapsamdaki diğer kontroller yüklenemedi",
     "amount": "{{number}} / {{total}}",
-    "earlier_one": "Bu kapsam kaydına bağlı güncel ve uygulanabilir kontrol yok. {{number}} uygulanabilir kontrolün yalnızca eski revizyonlarında kapsam bağlantısı var.",
-    "earlier_other": "Bu kapsam kaydına bağlı güncel ve uygulanabilir kontrol yok. {{number}} uygulanabilir kontrolün yalnızca eski revizyonlarında kapsam bağlantısı var.",
-    "update": "Güncel revizyonları <controls/> sayfasında güncelleyin.",
-    "empty": "Bu kapsam kaydına henüz kontrol bağlanmadı.",
-    "link": "Kontrolleri <controls/> sayfasından bağlayın."
+    "earlier_one": "{{number}} uygulanabilir kontrolün yalnızca eski revizyonu bağlı.",
+    "earlier_other": "{{number}} uygulanabilir kontrolün yalnızca eski revizyonları bağlı.",
+    "update": "Bağlantıları <controls/> bölümünde güncelleyin.",
+    "empty": "Bağlı kontrol yok.",
+    "link": "<controls/> bölümünü açın."
   },
   "setup": {
     "requiresSso": "Kontrol etmek için tek oturum açma gerekir.",
@@ -604,10 +605,10 @@
     "person": "kişi",
     "loadError": "Kişiler yüklenemedi.",
     "noMembers": "Bu çalışma alanında henüz {{role}} rolünde üye yok. Üyeler bölümünden bir üye ekleyin.",
-    "noEligible": "Bu çalışma alanında henüz uygun üye yok. Üyeler bölümünden bir üye ekleyin.",
+    "noEligible": "Üyeler bölümünden uygun bir üye ekleyin.",
     "search": "Ada göre ara",
     "noMatch": "Bu adla eşleşen {{role}} yok",
-    "more": "Bu aramayla eşleşen başka kişiler var. Listeyi daraltmak için adın birkaç harfini daha yazın."
+    "more": "Sonuçları daraltmak için adın birkaç harfini daha yazın."
   },
   "vulnerabilities": {
     "selectionUnavailable": "Seçilen güvenlik açıklarından birine artık erişilemiyor. Sayfayı yenileyip tekrar deneyin.",
@@ -2069,8 +2070,6 @@
     "essentialcontactsContactsList": "Essential Contacts kişilerini listele",
     "monitoringAlertPoliciesList": "Cloud Monitoring uyarı politikalarını listele",
     "securitycentermanagementSecurityCenterServicesList": "Security Command Center hizmetlerini listele",
-    "readAccountIdentity": "Hesap kimliğini oku",
-    "readAccountTeamsAndApps": "Hesabı, ekipleri ve uygulamaları oku",
     "readWorkspaceIssuesAndProjects": "Çalışma alanındaki işleri ve projeleri oku",
     "readEmployeeDirectory": "Çalışan dizinini oku",
     "readDeviceInformation": "Cihaz bilgilerini oku",

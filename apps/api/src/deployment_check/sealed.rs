@@ -71,12 +71,6 @@ pub(super) const COLUMNS: &[Column] = &[
         &["workspace_id", "org_id"],
     ),
     column(
-        "heroku_connections",
-        "sealed_token",
-        HerokuToken,
-        &["workspace_id", "target_id"],
-    ),
-    column(
         "render_connections",
         "sealed_token",
         RenderToken,

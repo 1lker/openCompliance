@@ -91,7 +91,7 @@ Grouped the way the app's sidebar is.
 
 **Evidence**
 
-- **57 read-only connectors.** AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API.
+- **56 read-only connectors.** AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API.
 - **Checks, tests and documents.** Every check stores what it observed and which rule version judged it. Evidence requests, uploaded documents, retention and a vulnerability register sit beside them.
 
 **Program**

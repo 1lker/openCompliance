@@ -17,7 +17,7 @@ legacy AS (
     JOIN observations fact ON (fact.workspace_id, fact.check_id) = ($1, runs.check_id)
     WHERE runs.rule_id IN (
         'netlify-leavers-removed', 'vercel-leavers-removed', 'supabase-org-leavers-removed',
-        'heroku-leavers-removed', 'render-leavers-removed', 'mongodb-atlas-leavers-removed',
+        'render-leavers-removed', 'mongodb-atlas-leavers-removed',
         'onepassword-enrolment-and-leavers'
     )
       AND (starts_with(fact.id, runs.check_id || ':leaver-')
@@ -33,11 +33,6 @@ normalized AS (
                 AND starts_with(key, 'leaver-') THEN 'who-left-' || substr(key, 8)
             WHEN rule_id = 'supabase-org-leavers-removed' THEN
                 regexp_replace(key, '^leaver-([0-3])-[0-9]+-', 'who-left-\1-')
-            WHEN rule_id = 'heroku-leavers-removed' THEN CASE
-                WHEN starts_with(key, 'ok-leaver-removed-') THEN 'who-left-3-' || substr(key, length('ok-leaver-removed-') + 1)
-                WHEN starts_with(key, 'ok-leaver-not-due-') THEN 'who-left-2-' || substr(key, length('ok-leaver-not-due-') + 1)
-                WHEN starts_with(key, 'leaver-active-') THEN 'who-left-0-' || substr(key, length('leaver-active-') + 1)
-            END
             WHEN rule_id = 'render-leavers-removed' AND starts_with(key, 'leaver-') THEN
                 CASE label
                     WHEN 'Leaver removed' THEN 'who-left-3-'

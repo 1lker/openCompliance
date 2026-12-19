@@ -30,7 +30,6 @@ fn base_report() -> Report {
         vercel: OptionalConfiguration::Disabled,
         cloudflare: OptionalConfiguration::Disabled,
         netlify: OptionalConfiguration::Disabled,
-        heroku: OptionalConfiguration::Disabled,
         render: OptionalConfiguration::Disabled,
         digitalocean: OptionalConfiguration::Disabled,
         mongodb_atlas: OptionalConfiguration::Disabled,

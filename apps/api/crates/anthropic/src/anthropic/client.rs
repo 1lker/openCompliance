@@ -11,6 +11,46 @@ use url::Url;
 
 use super::rules::SourceError;
 
+/// The longest part of Anthropic's own refusal message the server log keeps.
+const REFUSAL_MESSAGE_MAX: usize = 300;
+
+/// Which read Anthropic refused and what it said, kept in the receipt so the page can show it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Refusal {
+    /// The organization path that was refused, such as `api_keys`.
+    pub read: String,
+    /// Anthropic's own message, at most [`REFUSAL_MESSAGE_MAX`] characters; empty when it sent
+    /// none or it could hold a key.
+    pub message: String,
+}
+
+/// Logs why Anthropic refused a read, in Anthropic's own words, so an operator can tell which
+/// read the key may not make. The message is dropped when it could hold a key.
+async fn refusal(read: &str, response: reqwest::Response, deadline: Instant) -> Refusal {
+    use open_compliance_core::connector_response_limit::read_response_body;
+    let status = response.status().as_u16();
+    let body = read_response_body(response, Some(deadline), None)
+        .await
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let error = body.as_ref().map(|body| &body["error"]);
+    let kind = error
+        .and_then(|error| error["type"].as_str())
+        .unwrap_or_default();
+    let message: String = error
+        .and_then(|error| error["message"].as_str())
+        .filter(|message| !message.contains("sk-ant-"))
+        .unwrap_or_default()
+        .chars()
+        .take(REFUSAL_MESSAGE_MAX)
+        .collect();
+    tracing::warn!(read, status, kind, message, "Anthropic refused a read");
+    Refusal {
+        read: read.to_owned(),
+        message,
+    }
+}
+
 /// Anthropic auth token held in memory only for one run; never prints and is wiped on drop.
 pub struct AuthToken(String);
 
@@ -86,9 +126,11 @@ impl Anthropic {
 
     async fn fetch_page(
         &self,
+        read: &str,
         url: Url,
         token: &AuthToken,
         deadline: Instant,
+        refused: &mut Option<Refusal>,
     ) -> Result<Vec<u8>, SourceError> {
         use open_compliance_core::connector_response_limit::{BodyReadError, read_response_body};
         let mut rate_limited = false;
@@ -124,9 +166,18 @@ impl Anthropic {
                         Err(BodyReadError::Transport) => Err(SourceError::Unavailable),
                     };
                 }
-                StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
-                StatusCode::FORBIDDEN => return Err(SourceError::PermissionDenied),
-                StatusCode::NOT_FOUND => return Err(SourceError::NotFound),
+                StatusCode::UNAUTHORIZED => {
+                    *refused = Some(refusal(read, response, deadline).await);
+                    return Err(SourceError::Authentication);
+                }
+                StatusCode::FORBIDDEN => {
+                    *refused = Some(refusal(read, response, deadline).await);
+                    return Err(SourceError::PermissionDenied);
+                }
+                StatusCode::NOT_FOUND => {
+                    *refused = Some(refusal(read, response, deadline).await);
+                    return Err(SourceError::NotFound);
+                }
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;
                     if retries > BACKOFF_DOUBLINGS {
@@ -148,11 +199,13 @@ impl Anthropic {
 
     async fn read(
         &self,
+        read: &str,
         url: Url,
         token: &AuthToken,
         deadline: Instant,
+        refused: &mut Option<Refusal>,
     ) -> Result<serde_json::Value, SourceError> {
-        let bytes = self.fetch_page(url, token, deadline).await?;
+        let bytes = self.fetch_page(read, url, token, deadline, refused).await?;
         let body = std::str::from_utf8(&bytes).map_err(|_| SourceError::InvalidResponse)?;
         if body.contains(&token.0) {
             return Err(SourceError::InvalidResponse);
@@ -165,6 +218,7 @@ impl Anthropic {
         path: &str,
         token: &AuthToken,
         deadline: Instant,
+        refused: &mut Option<Refusal>,
     ) -> Result<Vec<T>, SourceError> {
         let mut records = Vec::new();
         let mut seen = BTreeSet::new();
@@ -187,8 +241,9 @@ impl Anthropic {
             if let Some(id) = cursor.as_deref() {
                 url.query_pairs_mut().append_pair("after_id", id);
             }
-            let page: Page = serde_json::from_value(self.read(url, token, deadline).await?)
-                .map_err(|_| SourceError::InvalidResponse)?;
+            let page: Page =
+                serde_json::from_value(self.read(path, url, token, deadline, refused).await?)
+                    .map_err(|_| SourceError::InvalidResponse)?;
             let mut last = None;
             for item in page.data {
                 let id = item["id"]
@@ -213,44 +268,50 @@ impl Anthropic {
         Err(SourceError::PaginationGap)
     }
 
+    /// Reads the organization, its members and invitations, then its API keys. A refused or
+    /// failed member read fails the whole run; a failed API key read comes back as `Ok(Some(_))`
+    /// so the leaver test still decides on the members it read: an Enterprise Admin API key made in
+    /// claude.ai reads members and invitations but not API keys.
     pub(super) async fn collect(
         &self,
         token: &AuthToken,
         target: &str,
         deadline: Instant,
         data: &mut Data,
-    ) -> Result<(), SourceError> {
+    ) -> Result<Option<SourceError>, SourceError> {
         let mut url = self.origin.clone();
         url.set_path("/v1/organizations/me");
-        let org = self.read(url, token, deadline).await?;
+        let refused = &mut data.refusal;
+        let org = self.read("me", url, token, deadline, refused).await?;
         if org["id"] != target || org["type"] != "organization" {
             return Err(SourceError::NotFound);
         }
-        let data_read = Data {
-            users: self.list("users", token, deadline).await?,
-            invites: self.list("invites", token, deadline).await?,
-            workspaces: self.list("workspaces", token, deadline).await?,
-            keys: self.list("api_keys", token, deadline).await?,
-        };
-        if data_read.users.is_empty()
-            || data_read
-                .users
-                .iter()
-                .chain(&data_read.invites)
-                .any(|a| !a.valid())
-            || data_read.invites.iter().any(|a| {
+        let users: Vec<Account> = self.list("users", token, deadline, refused).await?;
+        let invites: Vec<Account> = self.list("invites", token, deadline, refused).await?;
+        if users.is_empty()
+            || users.iter().chain(&invites).any(|a| !a.valid())
+            || invites.iter().any(|a| {
                 !matches!(
                     a.status.as_deref(),
                     Some("accepted" | "deleted" | "expired" | "pending")
                 ) || a.expires_at.is_none()
             })
-            || data_read.users.iter().any(|a| a.status.is_some())
-            || data_read.keys.iter().any(|key| !key.valid())
+            || users.iter().any(|a| a.status.is_some())
         {
             return Err(SourceError::InvalidResponse);
         }
-        *data = data_read;
-        Ok(())
+        let keys = match self.list::<Key>("api_keys", token, deadline, refused).await {
+            Ok(keys) if keys.iter().any(|key| !key.valid()) => Err(SourceError::InvalidResponse),
+            read => read,
+        };
+        let (keys, keys_error) = match keys {
+            Ok(keys) => (keys, None),
+            Err(error) => (Vec::new(), Some(error)),
+        };
+        data.users = users;
+        data.invites = invites;
+        data.keys = keys;
+        Ok(keys_error)
     }
 }
 
@@ -279,13 +340,10 @@ struct Page {
 pub struct Data {
     pub users: Vec<Account>,
     pub invites: Vec<Account>,
-    pub workspaces: Vec<Workspace>,
     pub keys: Vec<Key>,
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct Workspace {
-    id: String,
+    /// The read Anthropic refused, if one was.
+    #[serde(default)]
+    pub refusal: Option<Refusal>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

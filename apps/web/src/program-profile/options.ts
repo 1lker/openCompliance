@@ -50,7 +50,7 @@ export const IDENTITY_PROVIDER_LABELS = providerLabels<Schemas["IdentityProvider
 );
 
 export const CLOUD_PROVIDER_LABELS = providerLabels<Schemas["CloudProvider"]>([
-  "aws", "azure", "google_cloud", "digitalocean", "heroku", "render", "vercel", "netlify", "cloudflare", "supabase",
+  "aws", "azure", "google_cloud", "digitalocean", "render", "vercel", "netlify", "cloudflare", "supabase",
   "mongodb_atlas", "other",
 ]);
 

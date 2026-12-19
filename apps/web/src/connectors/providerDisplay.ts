@@ -186,12 +186,6 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "cloud",
     get setup() { return connectorSetup("netlify", connectorText("connectors.openNetlify"), "netlify-setup"); },
   },
-  heroku: {
-    get label() { return connectorText("connectors.heroku"); },
-    get resources() { return connectorText("connectors.account"); },
-    category: "cloud",
-    get setup() { return connectorSetup("heroku", connectorText("connectors.openHeroku"), "heroku-setup"); },
-  },
   render: {
     get label() { return connectorText("connectors.render"); },
     get resources() { return connectorText("connectors.workspace"); },

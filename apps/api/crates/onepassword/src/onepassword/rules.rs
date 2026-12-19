@@ -1238,7 +1238,8 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         .as_ref()
         .filter(|snapshot| snapshot.roster.complete)
     else {
-        let coverage = Coverage::interrupted(false, CoverageReason::SourceUnavailable);
+        let coverage =
+            Coverage::interrupted(false, leavers::roster_gap_reason(inputs.roster.is_some()));
         return (
             empty_assessment(inputs, coverage, roster_source, roster_complete),
             JudgedInputsV2::default(),
