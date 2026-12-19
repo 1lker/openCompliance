@@ -1749,6 +1749,13 @@ a:has(.oc-break-at-separators) {
     flex-shrink: 0;
     max-inline-size: 100%;
   }
+
+  /* A status with its own link is a separate action row, not a count. */
+  .oc-region-title > .oc-region-title-group:has(> :last-child .oc-inline-row) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
 }
 
 /*
