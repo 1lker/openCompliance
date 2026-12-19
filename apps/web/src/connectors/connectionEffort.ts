@@ -26,6 +26,7 @@ export const connectionEffort: Record<ConnectorProvider, string> = {
   get clerk() { return connectorText("connectors.apiToken"); },
   get kubernetes() { return connectorText("connectors.apiToken"); },
   get sentry() { return connectorText("connectors.apiToken"); },
+  get posthog() { return connectorText("connectors.apiToken"); },
   get notion() { return connectorText("connectors.apiToken"); },
   get confluence() { return connectorText("connectors.apiToken"); },
   get zendesk() { return connectorText("connectors.apiToken"); },

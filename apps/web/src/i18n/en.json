@@ -211,6 +211,7 @@
     "clerk": "Sign in to view Clerk",
     "kubernetes": "Sign in to view Kubernetes",
     "sentry": "Sign in to view Sentry",
+    "posthog": "Sign in to view PostHog",
     "notion": "Sign in to view Notion",
     "confluence": "Sign in to view Confluence",
     "zendesk": "Sign in to view Zendesk",

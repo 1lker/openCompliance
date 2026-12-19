@@ -432,6 +432,9 @@ pub async fn save(
             (change.key, value)
         })
         .collect();
+    if connection.provider == Provider::Posthog && !crate::posthog::valid_changes(&changes) {
+        return Err(errors::invalid());
+    }
     let sets_a_value = changes
         .iter()
         .any(|(_, change)| matches!(change, Change::Set(_)));

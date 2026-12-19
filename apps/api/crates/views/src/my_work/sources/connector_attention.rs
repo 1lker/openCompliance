@@ -48,6 +48,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("clerk", "Clerk"),
     ("kubernetes", "Kubernetes"),
     ("sentry", "Sentry"),
+    ("posthog", "PostHog"),
     ("notion", "Notion"),
     ("confluence", "Confluence"),
     ("zendesk", "Zendesk"),

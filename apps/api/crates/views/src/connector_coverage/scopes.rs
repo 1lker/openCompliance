@@ -15,7 +15,9 @@ use axum::Extension;
 use sqlx::PgConnection;
 
 use super::ScopeKind;
-use crate::{anthropic, clerk, confluence, kubernetes, notion, oci, openai, sentry, zendesk};
+use crate::{
+    anthropic, clerk, confluence, kubernetes, notion, oci, openai, posthog, sentry, zendesk,
+};
 use crate::{
     auth0, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
@@ -176,6 +178,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Clerk => ScopeKind::Server,
         Provider::Kubernetes => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
+        Provider::Posthog => ScopeKind::Server,
         Provider::Notion => ScopeKind::Server,
         Provider::Confluence => ScopeKind::Server,
         Provider::Zendesk => ScopeKind::Server,
@@ -231,6 +234,7 @@ pub(super) struct Configured {
     clerk_decided: BTreeSet<&'static str>,
     kubernetes_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
+    posthog_decided: BTreeSet<&'static str>,
     notion_decided: BTreeSet<&'static str>,
     confluence_decided: BTreeSet<&'static str>,
     zendesk_decided: BTreeSet<&'static str>,
@@ -593,6 +597,13 @@ impl Configured {
             }
         }
         listed.push((Provider::Sentry, Listed::Only(sentry_scopes)));
+        let mut posthog_scopes = BTreeSet::new();
+        let mut posthog_decided = BTreeSet::new();
+        if let Some(config) = posthog::routes::configured_for(&platforms.posthog, workspace) {
+            posthog_scopes.insert(config.target().to_owned());
+            posthog_decided.extend(posthog::rules::RULES.map(|rule| rule.id));
+        }
+        listed.push((Provider::Posthog, Listed::Only(posthog_scopes)));
         let mut notion_scopes = BTreeSet::new();
         let mut notion_decided = BTreeSet::new();
         if let Some(config) = notion::routes::configured_for(&platforms.notion, workspace) {
@@ -1196,6 +1207,7 @@ impl Configured {
             clerk_decided,
             kubernetes_decided,
             sentry_decided,
+            posthog_decided,
             notion_decided,
             confluence_decided,
             zendesk_decided,
@@ -1263,6 +1275,7 @@ impl Configured {
             Provider::Clerk => self.clerk_decided.contains(rule_id),
             Provider::Kubernetes => self.kubernetes_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
+            Provider::Posthog => self.posthog_decided.contains(rule_id),
             Provider::Notion => self.notion_decided.contains(rule_id),
             Provider::Confluence => self.confluence_decided.contains(rule_id),
             Provider::Zendesk => self.zendesk_decided.contains(rule_id),

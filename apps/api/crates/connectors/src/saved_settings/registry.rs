@@ -510,6 +510,33 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Posthog,
+        "PostHog",
+        "OPEN_COMPLIANCE_POSTHOG_WORKSPACE",
+        [
+            optional(
+                "OPEN_COMPLIANCE_POSTHOG_URL",
+                "PostHog address",
+                "Leave empty for US Cloud, enter https://eu.posthog.com for EU Cloud or use your public HTTPS origin"
+            ),
+            text(
+                "OPEN_COMPLIANCE_POSTHOG_ORGANIZATION",
+                "Organization UUID",
+                "The ID of the organization that owns the project"
+            ),
+            text(
+                "OPEN_COMPLIANCE_POSTHOG_PROJECT",
+                "Project ID",
+                "Numeric ID from project settings"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_POSTHOG_AUTH_TOKEN_FILE",
+                "Personal API key",
+                "Read scopes only: organization:read, organization_member:read, project:read, access_control:read"
+            ),
+        ]
+    ),
+    connection!(
         Notion,
         "Notion",
         "OPEN_COMPLIANCE_NOTION_WORKSPACE",
