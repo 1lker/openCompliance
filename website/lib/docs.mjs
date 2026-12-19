@@ -14,7 +14,27 @@ const groups = {
     "concepts", "glossary", "languages", "migrations",
   ],
   connectors: [
-    "first-connector", "connector-setup", "jamf-pro-setup", "kandji-setup",
+    "first-connector", "connector-setup",
+    "connectors/1password-setup", "connectors/anthropic-setup", "connectors/auth0-setup",
+    "connectors/aws-account-setup", "connectors/azure-devops-services-setup", "connectors/azure-setup",
+    "connectors/bamboohr-setup", "connectors/bitbucket-cloud-setup", "connectors/clerk-setup",
+    "connectors/cloudflare-setup", "connectors/confluence-setup", "connectors/crowdstrike-falcon-setup",
+    "connectors/datadog-setup", "connectors/deel-setup", "connectors/digitalocean-setup",
+    "connectors/email-domain-setup", "connectors/fleet-setup", "connectors/github-app-setup",
+    "connectors/gitlab-setup", "connectors/google-cloud-setup", "connectors/google-workspace-setup",
+    "connectors/heroku-setup", "connectors/jamf-pro-setup", "connectors/jira-cloud-setup",
+    "connectors/jumpcloud-setup", "connectors/kandji-iru-setup", "connectors/knowbe4-setup",
+    "connectors/kubernetes-setup", "connectors/linear-setup", "connectors/microsoft-defender-for-endpoint-setup",
+    "connectors/microsoft-entra-id-setup", "connectors/microsoft-intune-setup", "connectors/mongodb-atlas-setup",
+    "connectors/netlify-setup", "connectors/notion-setup", "connectors/oci-setup",
+    "connectors/okta-setup", "connectors/openai-setup", "connectors/pagerduty-setup",
+    "connectors/people-joins-setup", "connectors/personio-setup", "connectors/posthog-setup",
+    "connectors/qualys-vmdr-setup", "connectors/render-setup", "connectors/rippling-setup",
+    "connectors/sentinelone-setup", "connectors/sentry-setup", "connectors/slack-setup",
+    "connectors/snowflake-setup", "connectors/snyk-setup", "connectors/sophos-central-setup",
+    "connectors/supabase-setup", "connectors/tailscale-setup", "connectors/tenable-vulnerability-management-setup",
+    "connectors/vercel-setup", "connectors/zendesk-setup",
+    "jamf-pro-setup", "kandji-setup",
     "microsoft-intune-setup", "qualys-vmdr-setup", "snowflake-setup",
     "snyk-setup", "tenable-vm-setup", "task-sync",
   ],
@@ -139,7 +159,7 @@ function layout(page, { title, outline, body }, previous, next, assets) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · Open Compliance</title>
+<title>${title}${page.file.startsWith("docs/connectors/") ? ` · ${page.group}` : ""} · Open Compliance</title>
 <meta name="description" content="${description}">
 <link rel="canonical" href="${site.url}${route(page.path)}">
 <meta property="og:image" content="${site.url}/og.png">

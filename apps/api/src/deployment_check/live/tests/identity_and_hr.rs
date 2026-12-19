@@ -990,7 +990,7 @@ fn compose_forwards_rippling_entra_and_okta_settings_with_secret_overlays() {
         );
     }
 
-    let guide = read("docs/connector-setup.md");
+    let guide = connector_setup_docs();
     for expected in [
         "deploy/compose/entra.yaml",
         "deploy/compose/entra-certificate.yaml",
@@ -1002,7 +1002,7 @@ fn compose_forwards_rippling_entra_and_okta_settings_with_secret_overlays() {
     ] {
         assert!(
             guide.contains(expected),
-            "docs/connector-setup.md does not document {expected}"
+            "connector setup documentation does not document {expected}"
         );
     }
     for retired in [
@@ -1011,7 +1011,7 @@ fn compose_forwards_rippling_entra_and_okta_settings_with_secret_overlays() {
     ] {
         assert!(
             !guide.contains(retired),
-            "docs/connector-setup.md still mentions retired setting {retired}"
+            "connector setup documentation still mentions retired setting {retired}"
         );
     }
 }

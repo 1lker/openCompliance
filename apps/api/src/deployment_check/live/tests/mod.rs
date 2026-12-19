@@ -44,6 +44,18 @@ const INSTALLATION_TOKEN: &str = "ghs_synthetic_installation_token_for_test_only
 
 const REQUIRED_ACR: &str = "fixture-high-assurance";
 
+fn connector_setup_docs() -> String {
+    let docs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
+    let mut guide = std::fs::read_to_string(docs.join("connector-setup.md")).unwrap();
+    for entry in std::fs::read_dir(docs.join("connectors")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|ext| ext == "md") {
+            guide.push_str(&std::fs::read_to_string(path).unwrap());
+        }
+    }
+    guide
+}
+
 fn assert_probe(probe: &Probe, id: ProbeId, status: Status, code: &str) {
     assert_eq!(
         (probe.id, probe.status, probe.code),
