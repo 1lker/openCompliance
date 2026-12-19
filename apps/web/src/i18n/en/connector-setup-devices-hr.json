@@ -19,9 +19,9 @@
     "connect": "Choose Connect Personio, paste the Client ID and Client secret and choose Save and connect."
   },
   "rippling": {
-    "owner": "You need the Create and manage API Tokens permission, on an account that will stay with the company (ideally a dedicated service admin) and whose permission profile can view every worker, department and device. Rippling revokes a token when its owner leaves. The device check needs Rippling IT.",
-    "token": "Open Developer > API credentials > New API token and select only these scopes, no read-write scope:",
-    "connect": "Copy the token, choose Connect Rippling, paste it and choose Save and connect. Keep the schedule on: a token unused for 30 days expires."
+    "owner": "Your company needs the Rippling API SKU and Rippling IT for the device check. Sign in with an account that has Create and manage API Tokens and can view all workers, departments and devices. Ideally, use a dedicated service admin account. Rippling revokes the token when its owner leaves.",
+    "token": "Go to Developer > API credentials > New API token. Fill in Name, Unique identifier and API version. Select only these read scopes:",
+    "connect": "Choose Create and copy the token now. Rippling shows it only once. Choose Connect Rippling, paste it into API token and choose Save and connect. Keep the schedule on. Tokens expire after more than 30 days of inactivity."
   },
   "knowbe4": {
     "plan": "The Reporting API needs a Platinum, Diamond, SAT Foundation or SAT Advanced subscription, and you need to be a KnowBe4 account admin.",

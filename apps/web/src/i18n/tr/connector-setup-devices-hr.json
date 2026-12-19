@@ -19,9 +19,9 @@
     "connect": "Personio bağlantısını kur'u seçin, Client ID ve Client secret'ı yapıştırın ve Kaydet ve bağlan'ı seçin."
   },
   "rippling": {
-    "owner": "Create and manage API Tokens izni gerekir; hesap şirkette kalacak biri olmalı (tercihen ayrı bir hizmet yöneticisi) ve izin profili her çalışanı, departmanı ve cihazı görebilmeli. Sahibi ayrılınca Rippling token'ı iptal eder. Cihaz kontrolü için Rippling IT gerekir.",
-    "token": "Developer > API credentials > New API token'ı açın ve yalnızca şu kapsamları seçin, hiçbir read-write kapsamı seçmeyin:",
-    "connect": "Token'ı kopyalayın, Rippling bağlantısını kur'u seçin, yapıştırın ve Kaydet ve bağlan'ı seçin. Zamanlamayı açık tutun: 30 gün kullanılmayan token sona erer."
+    "owner": "Şirketinizde Rippling API paketi, cihaz kontrolü için de Rippling IT gerekir. Create and manage API Tokens izni olan ve tüm çalışanları, departmanları ve cihazları görebilen bir hesapla oturum açın. Tercihen bu işe ayrılmış bir yönetici hesabı kullanın. Hesap sahibi işten ayrıldığında Rippling belirteci iptal eder.",
+    "token": "Developer > API credentials > New API token yolunu izleyin. Name, Unique identifier ve API version alanlarını doldurun. Yalnızca şu okuma kapsamlarını seçin:",
+    "connect": "Create düğmesine basın ve belirteci hemen kopyalayın. Rippling belirteci yalnızca bir kez gösterir. Rippling bağlantısını kur düğmesine basın, belirteci API belirteci alanına yapıştırın ve Kaydet ve bağlan seçeneğini seçin. Zamanlamayı açık tutun. 30 günden uzun süre kullanılmayan belirteçlerin süresi dolar."
   },
   "knowbe4": {
     "plan": "Reporting API için Platinum, Diamond, SAT Foundation veya SAT Advanced aboneliği gerekir ve KnowBe4 hesap yöneticisi olmanız gerekir.",

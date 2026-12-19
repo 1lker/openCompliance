@@ -1130,20 +1130,20 @@ The Rippling connector reads one Rippling company's people roster and the device
 
 ### Connect Rippling step by step
 
-The **Connect Rippling** form asks for one value: **API token**.
+Your company needs the [Rippling API SKU](https://developer.rippling.com/documentation/rest-api/guides/departments). The **Connect Rippling** form asks for one value: **API token**.
 
 1. Sign in to Rippling as a user with the **Create and manage API Tokens** permission who will stay with the company, ideally a dedicated service admin. Rippling revokes a token when its owner leaves. The user's permission profile must see every worker, department and device; the device check needs Rippling IT.
-2. Go to **Developer** > **API credentials** > **New API token**.
+2. Go to **Developer** > **API credentials** > **New API token**. Fill in **Name**, **Unique identifier** and **API version**.
 3. Select only `workers.read`, `departments.read` and `devices.read`, and no `.read-write` scope ([Create the API token](#create-the-api-token) says why each is needed).
-4. Copy the token.
+4. Choose **Create** and copy the token immediately. [Rippling shows it only once](https://developer.rippling.com/documentation/rest-api/essentials/quickstart).
 5. In Open Compliance, open **Connectors** > **Rippling**, choose **Connect Rippling**, paste the token and choose **Save and connect**.
 
-The server reads Rippling right after the save and then every 24 hours; a token unused for 30 days expires, so keep the schedule on. Connected looks like this: the **Rippling** row on **Connectors** reads **Connected**, and the page shows the people roster and the device check.
+The server reads Rippling right after the save and then every 24 hours; a token unused for more than 30 days expires, so keep the schedule on. Connected looks like this: the **Rippling** row on **Connectors** reads **Connected**, and the page shows the people roster and the device check.
 
 ### Create the API token
 
-1. Sign in to Rippling as a user with the **Create and manage API Tokens** permission and go to **Developer** > **API credentials** > **New API token**. Creating a token notifies its owner, the API token admins and the company's super and full admins.
-2. Choose an owner who stays employed, ideally a dedicated service admin account. Rippling revokes a token when its owner is terminated, ownership does not move to anyone else, and a token unused for more than 30 days expires: keep a schedule on so the token is used at least weekly.
+1. Sign in to Rippling as a user with the **Create and manage API Tokens** permission and go to **Developer** > **API credentials** > **New API token**. Fill in **Name**, **Unique identifier** and **API version**. Creating a token notifies its owner, the API token admins and the company's super and full admins.
+2. The account that creates the token owns it. Use an account that stays active, ideally a dedicated service admin account. Rippling revokes a token when its owner is terminated, ownership does not move to anyone else, and a token unused for more than 30 days expires: keep a schedule on so the token is used at least weekly.
 3. The owner's own permission profile must be able to view every worker, department and device: a token returns only what both the profile and its scopes allow.
 4. Select exactly these scopes and no `.read-write` scope:
 
@@ -1153,7 +1153,9 @@ The server reads Rippling right after the save and then every 24 hours; a token 
    | `departments.read` | The name of each person's department in the roster (`GET /departments/`). |
    | `devices.read` | The devices Rippling IT manages, with their platform, encryption state and last sync (`GET /devices/`). |
 
-The device check needs Rippling IT. Rippling's token page says some APIs need a separate entitlement from the Rippling account manager.
+5. Choose **Create** and copy or download the token before leaving the page. You cannot view it again.
+
+The device check needs Rippling IT. [Rippling’s token page](https://developer.rippling.com/documentation/rest-api/essentials/api-tokens) says some APIs need a separate entitlement from the Rippling account manager.
 
 ### Connect the server
 
