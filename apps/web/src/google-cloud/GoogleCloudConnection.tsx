@@ -1,3 +1,4 @@
+import { ConnectorFindingScope } from "../connectors/rowFindings";
 import { ConnectorTestsTable, type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
 import { scheduledHeader } from "../connector-screen/ScheduledHeader";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -371,36 +372,38 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
       facts={facts}
       overlays={<>{overlays}{removal.dialog}{credentials.isOpen && <ConnectorConnect provider="google_cloud" access={access} onReplacementClose={credentials.close} />}</>}
     >
-      <Region
-        title={t("providers.common.tests")}
-        meta={connection.lastRun && !connection.lastRun.finishedAt
-          ? <LifecycleText kind="connector_run" state="running" />
-          : undefined}
-        description={t("providers.googleCloud.eachTestAlsoAppearsInTestsWithIts")}
-      >
-        <ConnectorTestsTable
-          label={t("providers.googleCloud.googleCloudTests")}
-          rows={connection.tests.map((test) => summarizeTest(test, connection.projects))}
-          running={false}
-        />
-      </Region>
+      <ConnectorFindingScope rows={connection.projects.flatMap((project) => project.tests)}>
+        <Region
+          title={t("providers.common.tests")}
+          meta={connection.lastRun && !connection.lastRun.finishedAt
+            ? <LifecycleText kind="connector_run" state="running" />
+            : undefined}
+          description={t("providers.googleCloud.eachTestAlsoAppearsInTestsWithIts")}
+        >
+          <ConnectorTestsTable
+            label={t("providers.googleCloud.googleCloudTests")}
+            rows={connection.tests.map((test) => summarizeTest(test, connection.projects))}
+            running={false}
+          />
+        </Region>
 
-      <Region
-        title={t("providers.googleCloud.projects2")}
-        meta={t("providers.googleCloud.projectsCount", { count: connection.projects.length, amount: connectorCount(connection.projects.length) })}
-      >
-        {connection.projects.length === 0 ? (
-          <EmptyState variant="first-use" placement="region" hint={t("providers.googleCloud.chooseRunNowToReadEveryProject")}>
-            {t("providers.common.noResultsYet")}
-          </EmptyState>
-        ) : (
-          <ContentStack>
-            {connection.projects.map((project) => (
-              <ProjectResults key={project.projectId} project={project} tests={connection.tests} />
-            ))}
-          </ContentStack>
-        )}
-      </Region>
+        <Region
+          title={t("providers.googleCloud.projects2")}
+          meta={t("providers.googleCloud.projectsCount", { count: connection.projects.length, amount: connectorCount(connection.projects.length) })}
+        >
+          {connection.projects.length === 0 ? (
+            <EmptyState variant="first-use" placement="region" hint={t("providers.googleCloud.chooseRunNowToReadEveryProject")}>
+              {t("providers.common.noResultsYet")}
+            </EmptyState>
+          ) : (
+            <ContentStack>
+              {connection.projects.map((project) => (
+                <ProjectResults key={project.projectId} project={project} tests={connection.tests} />
+              ))}
+            </ContentStack>
+          )}
+        </Region>
+      </ConnectorFindingScope>
 
       <Region
         title={t("providers.common.access")}

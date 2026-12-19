@@ -36,7 +36,6 @@ import {
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -167,20 +166,6 @@ function TestsTable({
   onOpen: (domain: string, result: EmailDomainResult) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const titleLink = (row: TestRow) => (
-    <Link
-      href={testHref(row.result.ruleId)}
-      color="inherit"
-      weight="semibold"
-      onClick={(event) => {
-        if (!isPlainLinkClick(event)) return;
-        event.preventDefault();
-        onOpen(row.domain, row.result);
-      }}
-    >
-      {row.result.title}
-    </Link>
-  );
   const rowMenu = (row: TestRow) => (
     <RowHoverActions>
       <MoreMenu
@@ -215,7 +200,6 @@ function TestsTable({
             : undefined,
         };
       })}
-      renderTitle={({ source }) => titleLink(source)}
       actions={({ source }) => rowMenu(source)}
     />
   );

@@ -3424,6 +3424,7 @@
       "thisDomainNeverSendsMail": "Questo dominio non invia mai email",
       "thisIsNotAPassALookupFailed": "La verifica non risulta superata. Un’interrogazione non è riuscita o ha superato il tempo massimo, oppure per valutare i record occorre attendere che un’esecuzione successiva li legga tutti.",
       "validated": "Convalidato",
+      "dnsRecords": "Record DNS",
       "viewRecords": "Visualizza record"
     },
     "entra": {

@@ -3360,6 +3360,7 @@
       "thisDomainNeverSendsMail": "このドメインからはメールを送信しません",
       "thisIsNotAPassALookupFailed": "合格ではありません。照会が失敗またはタイムアウトしたか、以後の実行ですべてのレコードを読み取るまで判定できない状態です。",
       "validated": "検証済み",
+      "dnsRecords": "DNS レコード",
       "viewRecords": "レコードを表示"
     },
     "entra": {

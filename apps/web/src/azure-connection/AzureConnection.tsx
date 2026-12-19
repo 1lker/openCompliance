@@ -1,3 +1,4 @@
+import { ConnectorFindingScope } from "../connectors/rowFindings";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { scheduledHeader } from "../connector-screen/ScheduledHeader";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -382,11 +383,13 @@ export default function AzureConnection({ access }: {
             {running ? t("providers.azure.theFirstRunIsInProgress") : t("providers.common.noResultsYet")}
           </EmptyState>
         ) : (
-          <ContentStack>
-            {connection.results.map((subscription) => (
-              <SubscriptionResults key={subscription.subscriptionId} subscription={subscription} />
-            ))}
-          </ContentStack>
+          <ConnectorFindingScope rows={connection.results.flatMap((subscription) => subscription.tests)}>
+            <ContentStack>
+              {connection.results.map((subscription) => (
+                <SubscriptionResults key={subscription.subscriptionId} subscription={subscription} />
+              ))}
+            </ContentStack>
+          </ConnectorFindingScope>
         )}
       </Region>
 

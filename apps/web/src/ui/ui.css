@@ -3244,3 +3244,52 @@ th[aria-sort] .oc-register-sort > button {
 .oc-register-table thead th[data-oc-sort-fact="review"] {
   width: 55%;
 }
+
+/* Compact register titles use the list text step. Metadata never pushes the time onto another line. */
+.oc-compact-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--spacing-1);
+}
+.oc-compact-line {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--text-body-leading);
+}
+.oc-compact-line > :first-child {
+  min-inline-size: 0;
+}
+.oc-compact-line:has(+ .oc-compact-meta) {
+  justify-content: space-between;
+}
+.oc-compact-status {
+  display: inline-flex;
+  align-items: center;
+  inline-size: max-content;
+  vertical-align: middle;
+}
+.oc-compact-date,
+.oc-compact-fact {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  color: var(--color-text-gray);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.oc-compact-date {
+  flex: none;
+}
+.oc-compact-fact {
+  min-inline-size: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.oc-compact-fact::before,
+.oc-compact-meta > .oc-compact-date::before {
+  content: "·";
+  margin-inline-end: var(--spacing-2);
+}

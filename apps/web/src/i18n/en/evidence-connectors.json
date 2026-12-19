@@ -3360,6 +3360,7 @@
       "thisDomainNeverSendsMail": "This domain never sends mail",
       "thisIsNotAPassALookupFailed": "This is not a pass. A lookup failed or timed out, or the records could not be decided until a later run reads every record.",
       "validated": "Validated",
+      "dnsRecords": "DNS records",
       "viewRecords": "View records"
     },
     "entra": {

@@ -125,6 +125,8 @@ type SavedRowHtmlProps = HTMLAttributes<HTMLTableRowElement> & {
 };
 
 function findPrimaryRowTarget(row: HTMLTableRowElement): HTMLElement | null {
+  const primary = row.querySelector<HTMLElement>('[data-oc-row-primary] :is(a[href], button:not(:disabled))');
+  if (primary) return primary;
   const titleCell = row.querySelector<HTMLTableCellElement>(":scope > td:not(.oc-selection-cell)");
   if (!titleCell) return null;
   return titleCell.querySelector<HTMLElement>(

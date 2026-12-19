@@ -1,17 +1,17 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
-import { FailingFinding, readsChecks } from "../evidence/FailingFinding";
-import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { useRowFindings } from "./rowFindings";
+import { formatCount } from "../ui/format";
 import { RelativeTime } from "../ui/DateText";
-import { InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
-import { ActionLink } from "../ui/layout/ActionLink";
-import { TextLink } from "../ui/layout/TextLink";
+import { RegisterTable } from "../ui/layout";
+import { CompactDate, CompactRow, CompactStatus, useStatusColumnWidth } from "../ui/layout/CompactRegister";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, type CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
@@ -52,18 +52,9 @@ function defaultReason(row: ConnectorTestRow, settingsNamed: boolean): string | 
   return reasons.length > 0 ? reasonText([...reasons], row.unsetSettings, row.overlappingSettings) : null;
 }
 
-/**
- * A connector page's tests, one line per test as in Linear (product owner, 18 Dec 2026): the title with its summary
- * and why the result is short of decided under it, one result chip (`TestResultCell`), and the date the test was
- * checked, which opens the check. A phone stacks the title, its facts and the result.
- *
- * `settingsNamed` says which tests' unset or overlapping settings the page's one notice already names, so their rows
- * do not say it again; `reasonOf` replaces the default reason for a connector that words its own; `runningFor` says
- * which tests the connector's own run decides, when some rows belong to another connector's run.
- */
-export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, running, settingsNamed, reasonOf, runningFor, renderTitle, actions }: {
+/** The row opens its evidence. A desktop title also links to the test in the catalog. */
+export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, running, settingsNamed, reasonOf, runningFor, actions }: {
   label: string;
-  renderTitle?: (row: T) => ReactNode;
   actions?: (row: T) => ReactNode;
   rows: readonly T[];
   running: boolean;
@@ -71,62 +62,72 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
   reasonOf?: (row: T) => string | null;
   runningFor?: (ruleId: string) => boolean;
 }) {
-  const { t } = useTranslation("evidence-connectors");
-  const { access } = useWorkspaceRoute();
+  const { t, i18n } = useTranslation("evidence-connectors");
+  const findings = useRowFindings(rows);
+  const statusColumn = useStatusColumnWidth(CHECK_RESULT_COLUMN_WIDTH);
   const status = (row: T) => row.status ?? "ready";
+  const action = (row: T) => row.openRecords ? t("providers.emailDomains.dnsRecords") : t("providers.common.openCheck");
+  const reason = (row: T) => status(row) !== "ready" || row.result !== "insufficient_evidence"
+    ? null
+    : reasonOf ? reasonOf(row) : defaultReason(row, settingsNamed?.(row.ruleId) ?? false);
 
   const resultCell = (row: T) => {
     if (status(row) === "loading") return <CellPendingSkeleton />;
     if (status(row) === "unavailable" || row.result === null) return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    return <TestResultCell result={row.result} coverage={row.coverage} />;
+    return (
+      <CompactStatus reason={reason(row)}>
+        <TestResultCell result={row.result} coverage={row.coverage} />
+      </CompactStatus>
+    );
   };
 
-  const checkedTime = (row: T) => (
-    status(row) !== "ready"
-      ? null
-      : row.checkedAt
-        ? <RelativeTime value={row.checkedAt} isCompact />
-        : running && (runningFor?.(row.ruleId) ?? true)
-          ? <LifecycleText kind="connector_run" state="running" />
-          : null
-  );
-
-  // The date opens the check it recorded, so the row stays one line.
-  const checkedCell = (row: T) => {
-    if (status(row) === "loading") return <CellPendingSkeleton />;
-    if (status(row) === "unavailable") return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    if (row.checkedAt && (row.checkId || row.openRecords)) {
-      const content = (
-        <>
-          <Text type="supporting" color="inherit" hasTabularNumbers>{checkedTime(row)}</Text>
-          <VisuallyHidden>{` · ${t("providers.common.openCheck")}`}</VisuallyHidden>
-        </>
-      );
-      return row.checkId
-        ? <TextLink href={evidenceHref(row.checkId)}>{content}</TextLink>
-        : <TextLink onClick={row.openRecords}>{content}</TextLink>;
+  const checkedCell = (row: T, narrow = false) => {
+    if (status(row) !== "ready") return null;
+    if (!row.checkedAt) {
+      if (running && (runningFor?.(row.ruleId) ?? true)) return <LifecycleText kind="connector_run" state="running" />;
+      return !narrow && row.result !== "not_run" ? <Text color="secondary">{t("providers.common.notRunYet")}</Text> : null;
     }
-    if (row.checkId) return <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />;
-    return checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
+    if (narrow || (!row.checkId && !row.openRecords)) return <CompactDate value={row.checkedAt} />;
+    const destination = row.openRecords ? { onClick: row.openRecords } : { href: evidenceHref(row.checkId!) };
+    return (
+      <CompactDate value={row.checkedAt}>
+        <Link {...destination} color="inherit" type="inherit" weight="normal">
+          <RelativeTime value={row.checkedAt} isCompact />
+          <VisuallyHidden>{` · ${action(row)}`}</VisuallyHidden>
+        </Link>
+      </CompactDate>
+    );
+  };
+
+  const detail = (row: T) => {
+    const failed = row.result === "failed";
+    const finding = failed && row.checkId ? findings.get(row.checkId) : undefined;
+    let summary = failed ? row.finding : row.summary;
+    if (!summary && finding) {
+      const countText = formatCount(finding.failing);
+      const count = finding.total == null ? countText : t("connectors.of", { countText, total: formatCount(finding.total) });
+      const items = new Intl.ListFormat(i18n.language).format(finding.itemLabels);
+      summary = [count, items].filter(Boolean).join(" · ");
+    }
+    return [...(row.facts ?? []), summary === reason(row) ? null : summary].filter(Boolean).join(" · ");
   };
 
   const testCell = (row: T, narrow = false) => {
-    const title = renderTitle ? renderTitle(row) : <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>;
-    const failed = status(row) === "ready" && row.result === "failed";
-    const reason = status(row) !== "ready" || row.result !== "insufficient_evidence"
-      ? null
-      : reasonOf ? reasonOf(row) : defaultReason(row, settingsNamed?.(row.ruleId) ?? false);
-    const summary = failed || row.summary === reason ? null : row.summary;
-    const facts = [...(row.facts ?? []), summary, reason, narrow ? checkedTime(row) : null];
+    const opensCheck = row.checkId && (narrow || !row.checkedAt);
+    const destination = row.openRecords ? { onClick: row.openRecords }
+      : { href: opensCheck && row.checkId ? evidenceHref(row.checkId) : testHref(row.ruleId) };
     return (
-      <TightStack>
-        {narrow && actions ? (
-          <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">{title}{actions(row)}</InlineRow>
-        ) : narrow ? title : <Text maxLines={1}>{title}</Text>}
-        {failed && row.checkId && access && readsChecks(access) && <FailingFinding access={access} checkId={row.checkId} />}
-        {failed && row.finding && <Text color="secondary" maxLines={2}>{row.finding}</Text>}
-        {facts.some(Boolean) && <InlineFacts items={facts} />}
-      </TightStack>
+      <CompactRow
+        title={(
+          <Link {...destination} type="inherit" color="inherit" weight="medium" maxLines={narrow ? 2 : 1}
+            aria-label={row.openRecords || opensCheck ? `${row.title} · ${action(row)}` : undefined}>
+            {row.title}
+          </Link>
+        )}
+        detail={detail(row)}
+        actions={narrow && actions?.(row)}
+        meta={narrow && <>{resultCell(row)}{checkedCell(row, true)}</>}
+      />
     );
   };
 
@@ -134,16 +135,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
     key: "test",
     header: t("providers.common.test"),
     width: proportional(1),
-    renderCell: (row) => (
-      <TightStack>
-        {testCell(row, true)}
-        <InlineRow>
-          {resultCell(row)}
-          {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
-          {row.openRecords && <ActionLink onClick={row.openRecords} label={t("providers.common.openCheck")} />}
-        </InlineRow>
-      </TightStack>
-    ),
+    renderCell: (row) => testCell(row, true),
   }];
 
   const columns: TableColumn<T>[] = [
@@ -153,8 +145,8 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
       width: proportional(1, { minWidth: 0 }),
       renderCell: (row) => testCell(row),
     },
-    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("providers.common.checked"), width: pixel(CHECKED_COLUMN_WIDTH), align: "end", renderCell: checkedCell },
+    { key: "result", header: <CompactStatus>{t("providers.common.result")}</CompactStatus>, width: pixel(statusColumn.width), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: pixel(CHECKED_COLUMN_WIDTH), align: "end", renderCell: (row) => checkedCell(row) },
   ];
 
   if (actions) {
@@ -170,6 +162,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
   return (
     <RegisterTable
       kind="log"
+      tableRef={statusColumn.tableRef}
       aria-label={label}
       data={rows}
       idKey={(row) => row.id ?? row.ruleId}
