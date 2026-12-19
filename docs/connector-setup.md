@@ -2820,13 +2820,13 @@ The Microsoft Intune connector reads one Microsoft Entra tenant's Intune-managed
 
 ### Connect Microsoft Intune step by step
 
-The **Connect Microsoft Intune** form asks for **Tenant ID**, **Client ID**, and a **Client secret** (or a **Client certificate**). You need a Global Administrator or Privileged Role Administrator to grant consent.
+The **Connect Microsoft Intune** form asks for **Tenant ID**, **Client ID**, and a **Client secret** (or a **Client certificate**). Use a tenant with an active Intune license and an account allowed to register apps (for example, Application Developer). You need a Global Administrator or Privileged Role Administrator to grant consent.
 
-1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **App registrations** > **New registration**. Name it `open-compliance-intune`, keep **Accounts in this organizational directory only**, and choose **Register**.
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **Entra ID** > **App registrations** > **New registration**. Name it `open-compliance-intune`, select **Single tenant only** for your tenant, and choose **Register**.
 2. On **Overview**, copy **Application (client) ID** and **Directory (tenant) ID**.
-3. Open **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**. Add the permissions in [Microsoft Intune permissions](#microsoft-intune-permissions), such as `DeviceManagementManagedDevices.Read.All` and `DeviceManagementConfiguration.Read.All`.
+3. Open **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**. Select both [Microsoft Intune permissions](#microsoft-intune-permissions) and choose **Add permissions**.
 4. Choose **Grant admin consent for** your tenant.
-5. Open **Certificates & secrets** > **New client secret** and copy the **Value** (shown once).
+5. Open **Certificates & secrets** > **Client secrets** > **New client secret** and copy the **Value** (shown once).
 6. In Open Compliance, open **Connectors** > **Microsoft Intune**, choose **Connect Microsoft Intune**, fill the values and choose **Save and connect**.
 
 Connected looks like this: the **Microsoft Intune** row on **Connectors** reads **Connected** and the four checks show results. Set each check's options under **Tests** > **Settings**.
