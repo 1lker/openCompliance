@@ -25,7 +25,7 @@ export function CompactTestCell({ title, titleText, fact, detail, more, result, 
       <div className="oc-test-line">
         {heading}
         {finding}
-        {more && <span>{more}</span>
+        {more && <span>{more}</span>}
       </div>
     );
   }
@@ -35,7 +35,7 @@ export function CompactTestCell({ title, titleText, fact, detail, more, result, 
       <div className="oc-test-line">
         {result}
         {finding}
-        {more && <span>{more}</span>
+        {more && <span>{more}</span>}
         <span className="oc-test-time">{checked}</span>
       </div>
     </div>
