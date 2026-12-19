@@ -15,6 +15,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { EmptyState, ListRow, PageFailure, RecordPages, Rows, RowSection, RowSections, TightStack } from "../ui/layout";
+import { AssignmentHead } from "../ui/layout/Rows";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 
@@ -54,11 +55,12 @@ export default function OutstandingPolicies({ access, onScopeError }: {
     ? <PageFailure kind="load" title={t("ack.outstandingFailed")} onRetry={() => list.load()} />
     : null;
   if (!list.page) return failure;
-  if (!list.page.items.length) return failure ?? <EmptyState variant="first-use">{t("ack.noneOutstanding")}</EmptyState>;
+  const first = list.page.items[0];
+  if (!first) return failure ?? <EmptyState variant="first-use">{t("ack.noneOutstanding")}</EmptyState>;
 
   // A policy heading replaces a column of identical titles. Show a shared day just
   // once, or start a new dated group when people joined at different times.
-  const byPolicy = new Map<string, Pending[]>();
+  const byPolicy = new Map<string, [Pending, ...Pending[]]>();
   const days = new Set<string>();
   for (const item of list.page.items) {
     const day = viewerDay(item.assignedAt);
@@ -76,7 +78,8 @@ export default function OutstandingPolicies({ access, onScopeError }: {
   return (
     <TightStack>
       {failure}
-      {days.size === 1 && assigned(list.page.items[0])}
+      <AssignmentHead person={t("ack.person")} assigned={days.size === 1 && assigned(first)}
+        action={list.page.items.some((row) => row.directoryOnly) ? t("ack.actions") : undefined} />
       <RowSections aria-label={t("ack.outstanding")}>
         {Array.from(byPolicy, ([key, rows]) => (
           <RowSection key={key} label={rows[0].title} meta={days.size > 1 && assigned(rows[0])}>

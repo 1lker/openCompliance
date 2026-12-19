@@ -75745,7 +75745,7 @@
         },
         "responses": {
           "200": {
-            "description": "Only the linked policy text",
+            "description": "Linked policy text and the issuing workspace’s name and logo",
             "content": {
               "application/json": {
                 "schema": {
@@ -166992,7 +166992,8 @@
           "policyId",
           "title",
           "assignedAt",
-          "directoryOnly"
+          "directoryOnly",
+          "overdue"
         ],
         "properties": {
           "assignedAt": {
@@ -167007,6 +167008,9 @@
           },
           "id": {
             "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
           },
           "policyId": {
             "type": "string"
@@ -178204,6 +178208,19 @@
           },
           "title": {
             "type": "string"
+          },
+          "workspaceLogo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Re-encoded PNG icon, never the original uploaded file."
+          },
+          "workspaceName": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

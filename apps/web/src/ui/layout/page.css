@@ -887,6 +887,23 @@ ol.oc-rows {
 }
 
 /* Rows that only go somewhere read as navigation, not records: no hairline, and a rounded fill like a menu item's. */
+[data-oc-assignment-views] .astryx-segmented-control-item[aria-checked="true"] {
+  color: var(--oc-current-ink);
+  background-color: var(--oc-current-bg);
+}
+
+.oc-assignment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding-inline: var(--spacing-3) var(--spacing-6);
+}
+
+.oc-assignment-head > :last-child:not(:first-child) {
+  margin-inline-start: auto;
+}
+
 /* A single-line assignment keeps the action in the end column, even at phone width.
    Long names may wrap instead of clipping the name or the action. */
 .oc-rows > .oc-list-row-item[data-rows-kind="assignments"] {

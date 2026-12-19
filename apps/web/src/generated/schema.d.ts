@@ -34535,6 +34535,7 @@ export interface components {
             directoryOnly: boolean;
             displayName: string;
             id: string;
+            overdue: boolean;
             policyId: string;
             title: string;
         };
@@ -37766,6 +37767,9 @@ export interface components {
         PublicPolicy: {
             content: string;
             title: string;
+            /** @description Re-encoded PNG icon, never the original uploaded file. */
+            workspaceLogo?: string | null;
+            workspaceName?: string | null;
         };
         /**
          * @description A section of the public page an operator can leave out without deleting what it holds.
@@ -108399,7 +108403,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Only the linked policy text */
+            /** @description Linked policy text and the issuing workspace’s name and logo */
             200: {
                 headers: {
                     [name: string]: unknown;

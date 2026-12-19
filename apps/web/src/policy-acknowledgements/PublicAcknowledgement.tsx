@@ -27,7 +27,7 @@ async function submit(action: "read" | "accept", body: Proof | components["schem
   });
 }
 
-function useLogo(png?: string) {
+function useLogo(png?: string | null) {
   const [url, setUrl] = useState<string>();
   useEffect(() => {
     if (!png) return;
@@ -64,7 +64,7 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
   const invalid = accept.error?.message === "400" || Array.from(name.trim()).length > TITLE_MAX;
   const disabled = !name.trim() || invalid || accept.isPending;
   const brand = {
-    name: (!refused && policy.data?.workspaceName) || t("shell-home:shell.openCompliance"),
+    name: (!refused && policy.data?.workspaceName) || t("shell-home:nav.openCompliance"),
     icon: refused ? undefined : icon,
   };
   return (
@@ -90,7 +90,11 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
             action={<Button type="submit" variant="primary" label={t("ack.acceptLink")} isLoading={accept.isPending} isDisabled={disabled} />}
           >
             <PageHeader title={policy.data.title} />
-            <WrittenText as="p" dir="auto">{policy.data.content}</WrittenText>
+            <ContentStack>
+              {policy.data.content.split(/\r?\n/).map((line, index) => (
+                <WrittenText key={index} as="p" dir="auto">{line}</WrittenText>
+              ))}
+            </ContentStack>
             {accept.isError && !invalid && <Banner status="error" role="alert" title={t("ack.linkFailed")} />}
           </PublicDocument>
         )}

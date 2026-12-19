@@ -713,7 +713,7 @@ export default function PolicyRecord({
         </ContentStack>
       )}
       {tab === "acknowledgements" && canManage && (
-        <SegmentedControl label={t("policies.acknowledgements")} value={outstanding ? "all" : "current"}
+        <SegmentedControl data-oc-assignment-views="true" label={t("policies.acknowledgements")} value={outstanding ? "all" : "current"}
           onChange={(value) => setOutstanding(value === "all")}>
           <SegmentedControlItem value="current" label={t("ack.thisPolicy")} />
           <SegmentedControlItem value="all" label={t("ack.outstanding")} />
