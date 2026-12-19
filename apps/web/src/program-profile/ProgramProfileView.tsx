@@ -9,8 +9,11 @@ import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { useConnectorCoverage } from "../connector-coverage/useConnectorCoverage";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { setupGuide } from "../connector-coverage/display";
 import { GuideLinks } from "../ui/GuideLinks";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
@@ -25,7 +28,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import {
-  ActionLink, Actions, ContentStack, DividerRow, DividerRows, ItemLines, Page, PageFailure, Region, RowWithAction,
+  ActionLink, Actions, ContentStack, DividerRow, DividerRows, ItemLines, Page, PageFailure, ListRow, Rows, RowGoEnd, RowWithAction,
 } from "../ui/layout";
 import { packListName } from "../framework-packs/frameworkFamilies";
 import { Mark } from "../ui/marks/Mark";
@@ -97,6 +100,7 @@ export default function ProgramProfileView({ access, onAccessChange }: {
   return (
     <ProfileSteps
       key={reloads}
+      onAccessChange={onAccessChange}
       access={access}
       profile={query.data ?? null}
       reloaded={reloads > 0}
@@ -113,8 +117,9 @@ export default function ProgramProfileView({ access, onAccessChange }: {
   );
 }
 
-function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, onRetryPacks }: {
+function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, packs, packsFailed, onRetryPacks }: {
   access: WorkspaceAccess;
+  onAccessChange: (error?: ApiError) => void;
   profile: ProgramProfile | null;
   /** The answers were read again because someone else saved the profile first. */
   reloaded: boolean;
@@ -131,7 +136,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [active, setActive] = useState(() => stepIndex(profile));
   const [answers, setAnswers] = useState<ProgramAnswers>(profile?.answers ?? EMPTY_ANSWERS);
-  const [chosen, setChosen] = useState<string[] | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(
     reloaded ? t("programProfileView.profileReloaded") : undefined,
@@ -156,7 +161,6 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   const suggestedKeys = new Set(suggestions.map((entry) => entry.framework));
   const inactive = (packs ?? []).filter((pack) => !pack.active);
   const activeNames = (packs ?? []).filter((pack) => pack.active).map((pack) => pack.name);
-  const selected = chosen ?? inactive.filter((pack) => pack.origin === "shipped" && suggestedKeys.has(pack.framework)).map(packKey);
   const selectedPacks = inactive.filter((pack) => selected.includes(packKey(pack)));
 
   const save = useMutation({
@@ -200,7 +204,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
     try {
       const activated = await activate.mutateAsync(withRequestTimeout(new AbortController().signal));
       setConfirming(false);
-      setChosen([]);
+      setSelected([]);
       const [only] = activated;
       toast.done(activated.length === 1 && only ? translate("programProfileView.activated", { name: only.name }) : translate("programProfileView.activatedCount", { count: activated.length, value: inlineCount(activated.length) }));
       await saveStep("frameworks");
@@ -274,7 +278,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
         {activeNames.length > 0 && (
           <Text color="secondary">{t("programProfileView.alreadyActive", { names: activeNames.join(", ") })}</Text>
         )}
-        <CheckboxList label={t("programProfileView.frameworksToActivate")} isDisabled={busy} value={selected} onChange={setChosen}>
+        <CheckboxList label={t("programProfileView.frameworksToActivate")} isDisabled={busy} value={selected} onChange={setSelected}>
           {[...inactive].sort((a, b) => Number(suggestedKeys.has(b.framework)) - Number(suggestedKeys.has(a.framework)))
             .map((pack) => {
               const reason = pack.origin === "shipped" ? suggestions.find((entry) => entry.framework === pack.framework)?.reason : undefined;
@@ -344,27 +348,26 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
           </ContentStack>
         </form>
       ) : (
-        <Region title={t("programProfileView.nextSteps")} headingId={NEXT_STEPS_HEADING_ID} isFocusTarget>
-          <ContentStack>
-            <DividerRows as="ol" aria-labelledby={NEXT_STEPS_HEADING_ID}>
-              {connectors.map((provider) => (
-                <ConnectorRow key={provider} access={access} provider={provider} fallback={askAdministrator} />
-              ))}
-              {starterRows.map((row) => (
-                <DividerRow key={row.key}>
-                  <RowWithAction
-                    summary={<ItemLines lead={<Text as="span" type="label">{row.lead}</Text>} supporting={<Text type="supporting" color="secondary">{row.supporting}</Text>} />}
-                    action={lacksViewCapability(access, row.view) ? askAdministrator : <ActionLink href={row.href} label={row.label} />}
-                  />
-                </DividerRow>
-              ))}
-            </DividerRows>
-            <Actions>
-              <Button label={t("programProfileView.back")} variant="ghost" onClick={() => setActive(NEXT_STEPS_INDEX - 1)} />
-              <Button label={t("programProfileView.goToHome")} variant="primary" href={workspaceHref("overview")} />
-            </Actions>
-          </ContentStack>
-        </Region>
+        <ContentStack>
+          <VisuallyHidden as="h2" id={NEXT_STEPS_HEADING_ID} tabIndex={-1}>{t("programProfileView.nextSteps")}</VisuallyHidden>
+          {connectors.length > 0 && (
+            <ConnectorSteps access={access} providers={connectors} fallback={askAdministrator} onAccessChange={onAccessChange} />
+          )}
+          <DividerRows as="ol" aria-labelledby={NEXT_STEPS_HEADING_ID}>
+            {starterRows.map((row) => (
+              <DividerRow key={row.key}>
+                <RowWithAction
+                  summary={<ItemLines lead={<Text as="span" type="label">{row.lead}</Text>} supporting={<Text type="supporting" color="secondary">{row.supporting}</Text>} />}
+                  action={lacksViewCapability(access, row.view) ? askAdministrator : <ActionLink href={row.href} label={row.label} />}
+                />
+              </DividerRow>
+            ))}
+          </DividerRows>
+          <Actions>
+            <Button label={t("programProfileView.back")} variant="ghost" onClick={() => setActive(NEXT_STEPS_INDEX - 1)} />
+            <Button label={t("programProfileView.goToHome")} variant="primary" href={workspaceHref("overview")} />
+          </Actions>
+        </ContentStack>
       )}
       {confirming && (
         <ActivateFrameworksDialog
@@ -381,26 +384,44 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   );
 }
 
-/**
- * A connector the systems step named: its mark and name, and where to set it up. A connector with no screen of its
- * own links to its section of the setup guide.
- */
-function ConnectorRow({ access, provider, fallback }: { access: WorkspaceAccess; provider: ConnectorProvider; fallback: ReactNode }) {
+/** A saved profile suggests providers. Only the connection read can say which are connected. */
+function ConnectorSteps({ access, providers, fallback, onAccessChange }: {
+  access: WorkspaceAccess;
+  providers: ConnectorProvider[];
+  fallback: ReactNode;
+  onAccessChange: (error?: ApiError) => void;
+}) {
   const { t } = useTranslation("people");
-  const display = providerDisplay[provider];
-  const href = display.setup.href;
-  let action = fallback;
-  if (href && canOpenProviderSetup(access, provider)) {
-    action = <ActionLink href={href} label={t("programProfileView.setup", { provider: display.label })} />;
-  } else if (!href && access.role === "operator") {
-    action = <GuideLinks guide={setupGuide(provider)} label={t("programProfileView.setupGuide", { provider: display.label })} />;
+  const accessFailure = useCallback((failure: unknown) => {
+    onAccessChange(failure instanceof ApiError ? failure : undefined);
+  }, [onAccessChange]);
+  const { coverage, status, reload } = useConnectorCoverage(access, accessFailure);
+  if (!coverage) {
+    return status === "error"
+      ? <PageFailure kind="load" headingLevel={3} title={t("programProfileView.connectionError")} isRetrying={false} onRetry={reload} />
+      : <RegionSkeleton label={t("programProfileView.loadingConnections")} rows={providers.length} />;
   }
   return (
-    <DividerRow>
-      <RowWithAction
-        summary={<Mark kind="connector" id={provider}><Text as="span" type="label">{display.label}</Text></Mark>}
-        action={action}
-      />
-    </DividerRow>
+    <Rows kind="links" aria-labelledby={NEXT_STEPS_HEADING_ID}>
+      {providers.map((provider) => {
+        const { label, setup } = providerDisplay[provider];
+        const health = coverage.connectors.find((item) => item.provider === provider)?.health;
+        const href = canOpenProviderSetup(access, provider) ? setup.href ?? undefined : undefined;
+        const configured = health && health !== "not_configured";
+        let action = fallback;
+        if (configured) {
+          action = <ConnectorHealthText state={health} />;
+        } else if (href) {
+          action = <RowGoEnd count={t("programProfileView.setUp")} />;
+        } else if (!setup.href && access.role === "operator") {
+          action = <GuideLinks guide={setupGuide(provider)} label={t("programProfileView.setupGuide", { provider: label })} />;
+        }
+        return (
+          <ListRow key={provider} href={href} title={<Mark kind="connector" id={provider}>{label}</Mark>}
+            activateLabel={href && !configured ? t("programProfileView.setup", { provider: label }) : undefined}
+            status={action} />
+        );
+      })}
+    </Rows>
   );
 }

@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { sessionScopeKey } from "../shared/access";
@@ -46,6 +47,9 @@ function isStage(value: unknown): value is SetupStage {
 export async function readSetupChecklist(access: WorkspaceAccess, signal: AbortSignal): Promise<SetupChecklist> {
   const { payload, status } = await requestControlResponse(checklistPath, access, { signal });
   if (status !== 200 || typeof payload.asOf !== "string" || typeof payload.complete !== "boolean"
+    || !Array.isArray(payload.connectors) || !payload.connectors.every((entry) =>
+      isRecord(entry) && typeof entry.provider === "string" && Object.hasOwn(providerDisplay, entry.provider)
+      && typeof entry.state === "string" && ["never_run", "healthy", "degraded", "failing"].includes(entry.state))
     || !Array.isArray(payload.stages) || !payload.stages.every(isStage)) {
     throw new ControlScopeError();
   }

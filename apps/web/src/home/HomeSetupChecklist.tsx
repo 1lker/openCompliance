@@ -1,3 +1,7 @@
+import { connectorPeekHref } from "../connector-coverage/display";
+import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
+import { reasonText } from "../test-catalog/display";
+import { Mark } from "../ui/marks/Mark";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { familyPart } from "../framework-packs/frameworkFamilies";
@@ -13,7 +17,7 @@ import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { ProfilePromptRow } from "../program-profile/ProfilePromptRow";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionLink, DividerRow, DividerRows, HomeCard, InlineFacts, InlineRow, ItemLines, RowWithAction, TightStack } from "../ui/layout";
+import { ActionLink, DividerRow, DividerRows, HomeCard, InlineFacts, InlineRow, ItemLines, ListRow, Rows, RowWithAction, TightStack } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -267,6 +271,35 @@ function stageState(stage: SetupStage): SetupStageState {
   return started ? "in_progress" : "not_started";
 }
 
+function connectorReason(connector: Checklist["connectors"][number]) {
+  if (connector.state === "failing") return t("setup.connectionFailed");
+  if (connector.reason === "setting_not_set") return t("setup.needsSetting");
+  if (connector.reason) return reasonText([connector.reason]);
+  return connector.state === "never_run" ? t("setup.noRun") : t("setup.partialRead");
+}
+
+function ConnectorIssues({ checklist, access }: { checklist: Checklist; access: WorkspaceAccess }) {
+  const issues = checklist.connectors.filter((item) => item.state !== "healthy" || item.reason === "setting_not_set");
+  if (!issues.length) return null;
+  return (
+    <Rows kind="links" aria-label={t("setup.checkConnectors")}>
+      {issues.map((item) => {
+        const { provider } = item;
+        const { label, setup } = providerDisplay[provider];
+        const href = setup.href && canOpenProviderSetup(access, provider) ? setup.href : connectorPeekHref(provider);
+        return (
+          <ListRow key={provider} href={href} title={(
+            <InlineRow>
+              <Mark kind="connector" id={provider}>{label}</Mark>
+              <Text type="supporting" color="secondary">{connectorReason(item)}</Text>
+            </InlineRow>
+          )} />
+        );
+      })}
+    </Rows>
+  );
+}
+
 function StageRow({ stage, checklist, access, expanded }: { expanded: boolean; stage: SetupStage; checklist: Checklist; access: WorkspaceAccess }) {
   const open = stage.steps.find(isOpen);
   const action = open && actionOf(open, checklist);
@@ -292,7 +325,14 @@ function StageRow({ stage, checklist, access, expanded }: { expanded: boolean; s
   const act = action && (lacksViewCapability(access, action.view)
     ? <Text type="supporting" color="secondary">{action.otherRole ?? t("setup.anOperatorWithAccessToIt")}</Text>
     : <ActionLink href={action.href} label={action.label} />);
-  return <RowWithAction summary={summary} action={act} />;
+  const row = <RowWithAction summary={summary} action={act} />;
+  if (stage.key !== "systems") return row;
+  return (
+    <TightStack>
+      {row}
+      <ConnectorIssues checklist={checklist} access={access} />
+    </TightStack>
+  );
 }
 
 /**

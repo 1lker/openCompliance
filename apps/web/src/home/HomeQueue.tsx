@@ -16,8 +16,8 @@ import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { EmptyState, HomeGroup, HomePanel, HomeStack } from "../ui/layout";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { workspaceHref } from "../routes/paths";
-import { meets, reachesSection } from "../workspace-session/capabilities";
-import { HOME_PREVIEW_LIMIT, LoadedAt, useHomeRead } from "./homeReads";
+import { meets } from "../workspace-session/capabilities";
+import { HOME_PREVIEW_LIMIT, homeQueueKinds, LoadedAt, useHomeRead } from "./homeReads";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -58,54 +58,6 @@ function QueueSkeleton({ rowCount }: { rowCount: number | undefined }) {
   return <DividerRowsSkeleton label={label} rows={count} />;
 }
 
-/** Setup kinds covered by the Home setup checklist for members who hold program management. */
-function isSetupWorkKind(kind: WorkKind): boolean {
-  return kind === "setup_step" || kind === "setup_policy" || kind === "setup_evidence";
-}
-
-/** The first page of every group of My work, in the order My work lists them: the most urgent first. */
-function firstPage(work: MyWork, omitSetup: boolean) {
-  return workGroupKeys.flatMap((key) => {
-    const items = omitSetup
-      ? work.groups[key].items.filter((item) => !isSetupWorkKind(item.kind))
-      : work.groups[key].items;
-    return queueRows(items, key);
-  });
-}
-
-/**
- * Records in the `noDate` group that Home lists, or `null` when that number is not known. When program management sees
- * the setup checklist directly beneath Needs attention, setup kinds (all in `noDate`, sorting after non-setup kinds by
- * `kind COLLATE "C"`) are omitted from HomeQueue so Home does not duplicate the checklist. If page 1 of `noDate` holds
- * no setup items yet `nextCursor` is non-null, page 2+ may mix non-setup and setup items, so the number is unknown.
- */
-function listedNoDateRecords(work: MyWork, omitSetup: boolean): number | null {
-  const { noDate } = work.groups;
-  if (!omitSetup) return groupRecords(noDate);
-  const visible = noDate.items.filter((item) => !isSetupWorkKind(item.kind));
-  const omitted = noDate.items.length - visible.length;
-  if (omitted === 0) return noDate.nextCursor === null ? groupRecords(noDate) : null;
-  return visible.reduce((sum, item) => sum + item.count, 0);
-}
-
-/**
- * Open work in Home's queue, counted in records as My work counts it (a row of many reviews counts every review), and
- * whether that total is exact: without the omitted setup work, the total counts only the first page of `noDate`.
- */
-function homeQueueSummary(work: MyWork, omitSetup: boolean): { total: number; exact: boolean } {
-  if (!omitSetup) return { total: workRecordTotal(work.groups), exact: true };
-  const { overdue, waiting, dueToday, dueSoon, upcoming, noDate } = work.groups;
-  const datedAndWaiting = groupRecords(overdue) + groupRecords(waiting) + groupRecords(dueToday) + groupRecords(dueSoon)
-    + groupRecords(upcoming);
-  const noDateRecords = listedNoDateRecords(work, omitSetup);
-  if (noDateRecords === null) {
-    const firstPage = noDate.items.reduce((sum, item) => sum + item.count, 0);
-    return { total: datedAndWaiting + firstPage, exact: false };
-  }
-  return { total: datedAndWaiting + noDateRecords, exact: true };
-}
-
-/** One section of the queue: a group of My work, or one kind of the program's issues, whichever group holds them. */
 type QueueSection = {
   key: "overdue" | "due" | IssueSection["key"] | "waiting" | "later";
   label: string;
@@ -151,11 +103,11 @@ const MOST_QUEUE_ROWS = GROUP_LIMIT * (2 + ISSUE_SECTIONS.length);
  * The queue as My work groups it (DESIGN.md pattern 4). Overdue and due work are open; a connection that needs a look,
  * a failed check, a check with insufficient evidence and an auditor follow-up each have their own open section, so a folded group never hides one; the
  * rest of the waiting work and later work are folded. Each count is the group's whole total less the issues listed
- * apart; Later has no count when the total of work with no date is not known, and an issue section has none when the
+ * apart; an issue section has none when the
  * waiting group holds more than its first page, because the rows read cannot be told to be all of that kind.
  * Sections with no rows are left out.
  */
-function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, program: boolean): QueueSection[] {
+function queueSections(work: MyWork, firstRows: QueueRow[], program: boolean): QueueSection[] {
   const scope: Record<string, string> = program ? { scope: "everyone" } : {};
   const isIssue = (row: QueueRow) => row.group === "waiting" && ISSUE_KINDS.includes(row.kind);
   const issues = firstRows.filter(isIssue);
@@ -163,9 +115,7 @@ function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, 
   const count = (groups: readonly WorkGroupKey[]) => {
     let total = 0;
     for (const group of groups) {
-      const groupTotal = group === "noDate" ? listedNoDateRecords(work, omitSetup) : groupRecords(work.groups[group]);
-      if (groupTotal === null) return null;
-      total += groupTotal;
+      total += groupRecords(work.groups[group]);
     }
     return total - records(issues.filter((row) => groups.includes(row.group)));
   };
@@ -260,7 +210,7 @@ export default function HomeQueue({
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const program = meets(access, "program_management:workspace");
   const scope = program ? "everyone" : "mine";
-  const { data, loadedAt, status, retry } = useMyWork({ access, onAccessChange, scope });
+  const { data, loadedAt, status, retry } = useMyWork({ access, onAccessChange, scope, kinds: homeQueueKinds(scope) });
   const [actionItem, setActionItem] = useState<WorkItem>();
   const toast = useActionToast();
   const peekKey = new URLSearchParams(search).get("peek") || null;
@@ -296,9 +246,8 @@ export default function HomeQueue({
     retry: () => void retry(),
   });
   const { groupOpen, toggle: toggleGroup } = usePageGroups(access, "home");
-  const omitSetup = reachesSection(access, "setupChecklist");
-  const firstRows = data ? firstPage(data, omitSetup) : [];
-  const sections = data ? queueSections(data, firstRows, omitSetup, program) : [];
+  const firstRows = data ? workGroupKeys.flatMap((key) => queueRows(data.groups[key].items, key)) : [];
+  const sections = data ? queueSections(data, firstRows, program) : [];
   const listed = sectionRows(sections);
   const rows = listed.flat();
   const openRows = sections.reduce((sum, section, index) => sum + (groupOpen(section.key, section.open) ? listed[index]!.length : 0), 0);
@@ -365,7 +314,7 @@ export default function HomeQueue({
   const dated = opened.filter((index) => sections[index]!.key === "overdue" || sections[index]!.key === "due");
   const undated = opened.filter((index) => !dated.includes(index));
   const folded = indexes.filter((index) => !sections[index]!.open);
-  const summary = data ? homeQueueSummary(data, omitSetup) : { total: 0, exact: false };
+  const total = data ? workRecordTotal(data.groups) : 0;
   return (
     <HomeStack
       title={t("home.needsAttention")}
@@ -374,7 +323,7 @@ export default function HomeQueue({
       actions={(
         <ActionLink
           href={workspaceHref("my-work", program ? { scope } : {})}
-          label={!loading && summary.exact && summary.total > 0 ? t("home.all", { total: formatCount(summary.total) }) : t("home.viewAll")}
+          label={!loading && total > 0 ? t("home.all", { total: formatCount(total) }) : t("home.viewAll")}
         />
       )}
     >

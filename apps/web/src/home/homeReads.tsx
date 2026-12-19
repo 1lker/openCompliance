@@ -1,7 +1,16 @@
+import { allWorkKinds } from "../my-work/transport";
 import { i18n } from "../i18n";
 import { Fragment, type ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { createPageReads } from "../ui/states/pageReads";
+
+/** The checklist already reads setup records. Skip their queries in Home's program queue. */
+const NON_SETUP_KINDS = allWorkKinds.filter((kind) =>
+  kind !== "setup_step" && kind !== "setup_policy" && kind !== "setup_evidence");
+
+export function homeQueueKinds(scope: "everyone" | "mine") {
+  return scope === "everyone" ? NON_SETUP_KINDS : undefined;
+}
 
 const t = i18n.getFixedT(null, "shell-home");
 
