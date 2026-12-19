@@ -11,7 +11,7 @@ use chrono::{DateTime, Days, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    CheckResult, CoverageState, Observation, Outcome, Provider,
+    CheckResult, CoverageReason, CoverageState, Observation, Outcome, Provider,
     portable::{self, Judged},
 };
 use crate::{
@@ -584,6 +584,25 @@ pub fn roster_fact(recorded: &Recorded, observed_at: DateTime<Utc>) -> Observati
         source: format!("{source} people roster"),
         observed_at,
     }
+}
+
+/// Why a leaver test could not use a complete people roster. No roster at all is
+/// [`CoverageReason::NoPeopleRoster`], which is not a connection gap: the connector read its own
+/// source, and the next step is to connect an HR system. A roster that was read only in part, or
+/// conflicting rosters, stay [`CoverageReason::SourceUnavailable`].
+pub const fn roster_gap_reason(any_roster_recorded: bool) -> CoverageReason {
+    if any_roster_recorded {
+        CoverageReason::SourceUnavailable
+    } else {
+        CoverageReason::NoPeopleRoster
+    }
+}
+
+/// [`roster_gap_reason`] for the latest roster state of the workspace.
+pub fn missing_roster_reason<'a>(
+    roster: impl Into<crate::hr_roster::LatestRef<'a>>,
+) -> CoverageReason {
+    roster_gap_reason(!matches!(roster.into(), crate::hr_roster::LatestRef::None))
 }
 
 /// The evidence-gap observation when no HR connector has recorded a complete people roster, or

@@ -616,6 +616,7 @@
     "rosterNotConfirmed": "名簿未確認",
     "aTestSettingIsNotSet": "テストの設定漏れ",
     "testSettingsOverlap": "テスト設定の重複",
+    "noPeopleRoster": "人事システムの従業員名簿がありません",
     "lastRunIncomplete": "前回の実行が未完了",
     "theSecretFileCannotBeRead": "シークレットファイルを読み取れません。",
     "theSecretReferenceIsNotARegular": "参照先がシークレットディレクトリ内の通常ファイルではありません。",

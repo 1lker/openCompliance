@@ -426,6 +426,7 @@
     "unconfirmedRoster": "Personel listesindeki bir fark henüz karara bağlanmadı",
     "missingSetting": "Bir test ayarı yapılmadı",
     "overlappingSettings": "Test ayarları çakışıyor",
+    "noPeopleRoster": "İK sisteminden çalışan listesi yok",
     "connect": "{{provider}} bağlantısını kur",
     "version": "Sürüm {{version}}",
     "onRequest": "İstek üzerine",
