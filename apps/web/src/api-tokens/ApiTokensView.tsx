@@ -121,14 +121,18 @@ function scopeLabels(token: ApiTokenRow, full = false) {
   }).join(", ");
 }
 
+/** The counted targets as a link in the facts text's size: Trans passes the count in as its children. */
+function CountLink({ onOpen, children }: { onOpen: () => void; children?: ReactNode }) {
+  return <TextLink onClick={onOpen} type="inherit">{children}</TextLink>;
+}
+
 /**
  * The scopes fact of a row. Where the row counts a long list ("Upload evidence to 93 controls"), the count is a link
  * in the same text that opens the token's panel with the full list, so the row grows no line for it.
  */
 function ScopeFact({ token, onInspect }: { token: ApiTokenRow; onInspect: (token: ApiTokenRow) => void }) {
   if (token.serviceAccountId || token.state !== "active" || !hasLongTargets(token)) return <>{scopeLabels(token)}</>;
-  // Trans puts the count inside the link.
-  const link = <TextLink onClick={() => onInspect(token)} color="inherit" type="inherit">{null}</TextLink>;
+  const link = <CountLink onOpen={() => onInspect(token)} />;
   const parts = token.scopes.map((scope) => {
     const label = apiTokenScopes[scope].label;
     if (scope === "push_results" && token.customRules.length > LISTED_TARGETS_MAX) {
