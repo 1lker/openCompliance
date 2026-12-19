@@ -9,10 +9,11 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { EmptyState } from "../ui/states/EmptyState";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { ProcessingExportRow, saveExportFile } from "./ProcessingExportRow";
+import { ProcessingExportRow } from "./ProcessingExportRow";
 import { useProcessingActivityExportsQuery } from "./queries";
 import { downloadSavedProcessingExport } from "./transport";
 import type { ProcessingActivityExportSummary } from "./types";
+import { saveBlob } from "../shared/download";
 
 /**
  * The register exports saved in this workspace, newest first. An export is saved when it is attached to an audit
@@ -39,7 +40,7 @@ export default function SavedProcessingExportsDrawer({ access, isOpen = true, on
     try {
       const file = await downloadSavedProcessingExport(item, controller.signal);
       if (controller.signal.aborted) return;
-      saveExportFile(file.blob, file.filename);
+      saveBlob(file.blob, file.filename);
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);

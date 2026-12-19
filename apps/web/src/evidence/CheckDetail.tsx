@@ -62,6 +62,7 @@ import { downloadCheckRedactionFile, formatRedactedFieldList } from "./redaction
 import type { CheckDetailData } from "./useCheckDetailData";
 import { ViewCheckRedactionDrawer } from "./ViewCheckRedactionDrawer";
 import { EmptyState } from "../ui/states";
+import { saveBlob } from "../shared/download";
 
 type ExportAction = "export" | "bundle" | "record";
 
@@ -351,12 +352,7 @@ export function CheckDetail({
         blob = await fetchArtifact(check.id, access.workspaceId, controller.signal);
       }
       if (controller.signal.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = EXPORT_FILES[action];
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      saveBlob(blob, EXPORT_FILES[action]);
       // The record's SHA-256 is what the offline verifier takes, so it stays on screen until it is copied.
       if (digest) setRecordDigest(digest);
       else toast.done(EXPORT_DONE[action]);

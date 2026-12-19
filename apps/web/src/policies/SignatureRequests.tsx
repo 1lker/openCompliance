@@ -23,8 +23,8 @@ import { ContentStack, InlineRow, ListRow, RecordPages, Region, Rows, TightStack
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { triggerBlobDownload } from "./transport";
 import { STALE_TIME } from "../shared/queryTiming";
+import { saveBlob } from "../shared/download";
 
 type Policy = { id: string; revision: number; title: string };
 type Props = { personal?: boolean; access: WorkspaceAccess; policy?: Policy; onAuthFailure?: (error?: ApiError) => void };
@@ -161,7 +161,7 @@ function RequestRow({ access, item, refresh }: RowProps) {
   const download = useMutation({
     mutationFn: async (file: "signed" | "proof") => {
       const blob = await signatureFile(item.id, file);
-      triggerBlobDownload(blob, file === "signed" ? "signed.pdf" : "proof.json");
+      saveBlob(blob, file === "signed" ? "signed.pdf" : "proof.json");
     },
     onError: () => toast.failed(t("seals.downloadFailed")),
   });

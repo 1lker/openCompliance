@@ -19,7 +19,7 @@ import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { InlineRow, ListRow, Region, Rows, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { triggerBlobDownload } from "./transport";
+import { saveBlob } from "../shared/download";
 
 type Document = components["schemas"]["SignatureDocument"];
 type Task = components["schemas"]["SignatureTask"];
@@ -66,7 +66,7 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
     mutationFn: async (file: "signed" | "certificate") => {
       const response = await fetch(`${path}/${file}`, { cache: "no-store", signal: withRequestTimeout() });
       if (!response.ok) throw await readApiError(response, { includePayload: true });
-      triggerBlobDownload(await response.blob(), `${file}-${id}.pdf`);
+      saveBlob(await response.blob(), `${file}-${id}.pdf`);
     },
     onError: () => toast.failed(t("policies.couldNotDownloadThePDFTryAgain")),
   });

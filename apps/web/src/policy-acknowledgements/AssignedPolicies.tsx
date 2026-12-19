@@ -11,7 +11,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { policyCount, skippedNotice, type SkippedItem } from "../policies/batchNotice";
-import { triggerBlobDownload } from "../policies/transport";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -53,6 +52,7 @@ import {
   type OutstandingAssignments,
 } from "./transport";
 import { useAssignedPolicies } from "./useAssignedPolicies";
+import { saveBlob } from "../shared/download";
 
 function parseAssignmentParam(search?: string): string | null {
   if (!search) return null;
@@ -283,7 +283,7 @@ export default function AssignedPolicies({
     setDownloading(true);
     try {
       const file = await downloadAssignedPolicyPdf(assignmentId, withRequestTimeout());
-      triggerBlobDownload(file.blob, file.filename);
+      saveBlob(file.blob, file.filename);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
       else toast.failed(t("ack.downloadFailed"), { retry: () => void downloadPdf(assignmentId) });

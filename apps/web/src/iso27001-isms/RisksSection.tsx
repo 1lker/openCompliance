@@ -52,12 +52,12 @@ import { iso27001Href, type Iso27001NavigateOptions, type Iso27001Route } from "
 import {
   createRiskAssessmentSnapshot,
   exportRiskAssessmentSnapshot,
-  triggerFileDownload,
   type Iso27001RiskSummary,
   type RiskAssessmentSnapshot,
   type RiskAssessmentSnapshotHeader,
 } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { saveBlob } from "../shared/download";
 
 function FreezeSnapshotDialog({
   access,
@@ -275,7 +275,7 @@ export default function RisksSection({
     try {
       const downloaded = await exportRiskAssessmentSnapshot(access, id, controller.signal);
       if (controller.signal.aborted) return;
-      triggerFileDownload(downloaded.blob, downloaded.filename);
+      saveBlob(downloaded.blob, downloaded.filename);
       toast.done(t("riskAssessmentSnapshotExported"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;

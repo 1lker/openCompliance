@@ -945,18 +945,6 @@ export function parseContentDispositionFilename(header: string | null, fallback:
   return fallback;
 }
 
-export function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  try {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.click();
-  } finally {
-    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-  }
-}
-
 export async function exportPolicyRevisionRoster(
   access: WorkspaceAccess,
   policyId: string,

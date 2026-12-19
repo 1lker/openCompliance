@@ -39,6 +39,7 @@ import type {
   SelectedPolicyRosterSummary,
 } from "./types";
 import { PeekNotFound } from "../ui/states";
+import { saveBlob } from "../shared/download";
 
 type LoadState =
   | { status: "idle" }
@@ -251,12 +252,7 @@ export default function PolicyRosterInspectDrawer({
         withRequestTimeout(controller.signal),
       );
       if (controller.signal.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = filename;
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      saveBlob(blob, filename);
       toast.done(format === "csv" ? auditT("rosterExportedAsCSV") : auditT("rosterExportedAsJSON"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;

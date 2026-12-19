@@ -35,6 +35,7 @@ import { Mark } from "../ui/marks/Mark";
 import { systemLabel } from "./systems";
 import { serviceResponsible } from "./serviceAccounts";
 import { exportAccessReview, signOffAccessReview, type AccessReviewAccount, type AccessReviewDetail } from "./transport";
+import { saveBlob } from "../shared/download";
 
 type AccountTab = "to_decide" | "revoked" | "changed" | "kept";
 type Opened = { kind: "decide" | "completion"; account: AccessReviewAccount } | { kind: "sign_off" } | null;
@@ -229,11 +230,7 @@ export default function AccessReviewRecord({
         review: current.review,
         decisions: current.accounts.map(({ own: _own, ...row }) => row),
       };
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" }));
-      link.download = `access-review-${reviewId}.json`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      saveBlob(new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" }), `access-review-${reviewId}.json`);
     } catch (error) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChange(error);
       else if (error instanceof ControlScopeError) onAccessChange();

@@ -3,7 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { exportTitle, ProcessingExportRow, saveExportFile } from "../processing-activities/ProcessingExportRow";
+import { exportTitle, ProcessingExportRow } from "../processing-activities/ProcessingExportRow";
 import { useRemoveEngagementExportMutation, type useEngagementProcessingExportsQuery } from "../processing-activities/queries";
 import { downloadEngagementProcessingExport } from "../processing-activities/transport";
 import {
@@ -14,6 +14,7 @@ import { useActionToast } from "../ui/feedback";
 import { Actions, PageFailure, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Region } from "../ui/Region";
+import { saveBlob } from "../shared/download";
 
 /**
  * The saved records-of-processing exports attached to the engagement. Operators and the engagement's audit team
@@ -44,7 +45,7 @@ export default function EngagementProcessingExports({ access, engagementId, list
     try {
       const file = await downloadEngagementProcessingExport(engagementId, item, controller.signal);
       if (controller.signal.aborted) return;
-      saveExportFile(file.blob, file.filename);
+      saveBlob(file.blob, file.filename);
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 401) onAuthFailure(failure);

@@ -33,6 +33,7 @@ import { MIGRATION_REPORT_PAGE_SIZE } from "./transport";
 import { useMigrationReport } from "./useMigrations";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { Pager, RecordNotFound } from "../ui/states";
+import { saveBlob } from "../shared/download";
 
 /**
  * DESIGN.md pattern 1 (record detail):
@@ -126,17 +127,7 @@ export default function MigrationReportView({
       2,
     );
     const blob = new Blob([payload], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    try {
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `migration-report-${complete.import.id}.json`;
-      document.body.append(anchor);
-      anchor.click();
-      anchor.remove();
-    } finally {
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-    }
+    saveBlob(blob, `migration-report-${complete.import.id}.json`);
     toast.done(t("migrations.exported"));
   }
 

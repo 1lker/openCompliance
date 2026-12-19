@@ -15,6 +15,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { workRowHref } from "./transport";
 import type { OpenItem, QueueRow } from "./WorkTable";
+import { saveBlob } from "../shared/download";
 
 export type FailedGroup = NonNullable<QueueRow["checkAccount"]> & {
   checks: QueueRow[];
@@ -46,11 +47,7 @@ export function FailedChecksPeek({ group, access, onOpen, onClose }: {
     const records = chosen.map(({ title, waitingSince }, index) => ({
       connector: providerDisplay[provider].label, account: targetId, title, checked: waitingSince, link: links[index],
     }));
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(records, null, 2)], { type: "application/json" }));
-    link.download = "failed-checks.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    saveBlob(new Blob([JSON.stringify(records, null, 2)], { type: "application/json" }), "failed-checks.json");
   }
 
   return (

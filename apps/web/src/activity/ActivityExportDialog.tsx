@@ -19,20 +19,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { eventKindLabel, systemActorLabel, VIEWED_EVENT_KIND_SET } from "./eventLabels";
 import type { ActivityQueryFilters } from "./filters";
 import { exportActivity, type ActivityExportFormat } from "./transport";
-
-function triggerBrowserDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  try {
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = filename;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-  } finally {
-    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-  }
-}
+import { saveBlob } from "../shared/download";
 
 function formatByteSize(bytes: number): string {
   if (bytes < 1024) return translate("bytes", { size: formatCount(bytes) });
@@ -129,7 +116,7 @@ export function ActivityExportDialog({
     try {
       const downloaded = await exportActivity(filters, format, controller.signal);
       if (controller.signal.aborted) return;
-      triggerBrowserDownload(downloaded.blob, downloaded.filename);
+      saveBlob(downloaded.blob, downloaded.filename);
       setReceipt({
         filename: downloaded.filename,
         byteSize: downloaded.blob.size,

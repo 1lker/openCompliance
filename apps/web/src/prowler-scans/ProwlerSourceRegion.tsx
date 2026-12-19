@@ -20,6 +20,7 @@ import {
   downloadProwlerScanSource,
   type ProwlerScanImportSummary,
 } from "./prowlerRecordTransport";
+import { saveBlob } from "../shared/download";
 
 type CompletedDownload = {
   fileName: string;
@@ -33,15 +34,6 @@ export type ProwlerSourceRegionProps = {
   scan: ProwlerScanImportSummary;
   onAccessChange: (error?: ApiError) => void;
 };
-
-function triggerBlobDownload(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 export function ProwlerSourceRegion({
   access,
@@ -96,7 +88,7 @@ export function ProwlerSourceRegion({
         return;
       }
 
-      triggerBlobDownload(result.blob, result.fileName);
+      saveBlob(result.blob, result.fileName);
       setLastDownload({
         fileName: result.fileName,
         size: result.size,

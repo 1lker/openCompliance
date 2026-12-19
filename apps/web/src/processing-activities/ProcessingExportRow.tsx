@@ -6,19 +6,6 @@ import { DateText } from "../ui/DateText";
 import { InlineFacts, ListRow } from "../ui/layout";
 import { exportFormatKeys, processingRoleKeys, type ProcessingActivityExportSummary } from "./types";
 
-/** Hands a downloaded export to the browser as a file. */
-export function saveExportFile(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  try {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.click();
-  } finally {
-    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-  }
-}
-
 /** What a saved export is called in a list and in a sentence: the register view and the article it answers. */
 export function exportTitle(item: Pick<ProcessingActivityExportSummary, "role">): string {
   return translate("processing.registerTitle", {

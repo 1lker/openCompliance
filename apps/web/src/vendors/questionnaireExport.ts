@@ -11,6 +11,7 @@ import {
   type VendorReviewQuestionsResponse,
   type VendorTier,
 } from "./transport";
+import { saveBlob } from "../shared/download";
 
 const ANSWER_TYPE_LABELS: Record<AnswerType, string> = {
   get short_text() { return translate("shortText"); },
@@ -270,14 +271,7 @@ export function buildPrintableQuestionnaireHtml(
 /** Triggers a browser download for a generated UTF-8 text file (CSV, JSON, or standalone HTML). */
 export function downloadTextFile(content: string, fileName: string, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveBlob(blob, fileName);
 }
 
 /**

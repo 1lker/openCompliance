@@ -71,14 +71,9 @@ import RequiredPolicies, { requiredCounts, type CreatedFromRow, type RequiredPol
 import TemplateDrawer from "./TemplateDrawer";
 import { entryOfControl, templateForEntry } from "./templatePlan";
 import { listPolicyTemplates } from "./templatesTransport";
-import {
-  downloadPoliciesInForce,
-  reassignPolicyOwners,
-  triggerBlobDownload,
-  type BulkPolicyOwnerOutcome,
-  type Policy,
-} from "./transport";
+import { downloadPoliciesInForce, reassignPolicyOwners, type BulkPolicyOwnerOutcome, type Policy } from "./transport";
 import { usePolicyLibrary } from "./usePolicyLibrary";
+import { saveBlob } from "../shared/download";
 
 type BulkTarget = { id: string; title: string };
 
@@ -570,7 +565,7 @@ export default function PolicyLibrary({
     setDownloading(true);
     try {
       const file = await downloadPoliciesInForce(withRequestTimeout());
-      if (file) triggerBlobDownload(file.blob, file.filename);
+      if (file) saveBlob(file.blob, file.filename);
       // The last policy in force was retired since the library was read: read it again, and the item turns off.
       else vm.refreshAfterBulk();
     } catch (failure: unknown) {

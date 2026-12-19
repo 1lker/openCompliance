@@ -30,22 +30,11 @@ import {
   type ProcessingActivityExportSummary,
   type ProcessingRole,
 } from "./types";
+import { saveBlob } from "../shared/download";
 
 type DateValue = ComponentProps<typeof DateField>["value"];
 
 const TIME_PATTERN = /^([01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$/;
-
-function triggerBrowserDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  try {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.click();
-  } finally {
-    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-  }
-}
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return translate("processing.bytes", { number: formatInlineCount(bytes) });
@@ -189,7 +178,7 @@ export default function ProcessingActivityExportDialog({
         });
         const downloaded = await downloadSavedProcessingExport(snapshot, controller.signal);
         if (controller.signal.aborted) return;
-        triggerBrowserDownload(downloaded.blob, downloaded.filename);
+        saveBlob(downloaded.blob, downloaded.filename);
         const chosenEngagement = openEngagements.find((item) => item.id === engagementId);
         setReceipt({
           filename: downloaded.filename,
@@ -208,7 +197,7 @@ export default function ProcessingActivityExportDialog({
           controller.signal,
         );
         if (controller.signal.aborted) return;
-        triggerBrowserDownload(downloaded.blob, downloaded.filename);
+        saveBlob(downloaded.blob, downloaded.filename);
         setReceipt({
           filename: downloaded.filename,
           byteSize: downloaded.blob.size,
