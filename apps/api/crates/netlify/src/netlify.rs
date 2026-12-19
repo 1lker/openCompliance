@@ -78,6 +78,28 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    /// Probe only the configured target. This read does not record a run or health event.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = Token::new(value) else {
+            return false;
+        };
+        let until = deadline();
+        let accounts = self.netlify.accounts(&token, until).await;
+        if accounts.error.is_some() {
+            return false;
+        }
+        let id = accounts
+            .items
+            .iter()
+            .find(|a| a.slug.eq_ignore_ascii_case(self.target()))
+            .map(|a| a.id.as_str())
+            .unwrap_or(self.target());
+        self.netlify
+            .account(id, &token, until)
+            .await
+            .is_ok_and(|a| a.slug.eq_ignore_ascii_case(self.target()))
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -316,10 +338,13 @@ pub async fn observe_latest(
         site_databases: BTreeMap::new(),
     };
 
-    let token = tokio::fs::read_to_string(&config.token_file)
-        .await
-        .ok()
-        .and_then(|value| Token::new(&value));
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Netlify,
+        TOKEN_FILE,
+        &config.token_file,
+        Token::new,
+    )
+    .await;
 
     let failure = match token {
         None => {

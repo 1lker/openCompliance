@@ -310,6 +310,7 @@ struct Inner {
     pages: HashMap<String, Vec<Page>>,
     hits: HashMap<String, usize>,
     requests: Vec<(String, String)>,
+    expected_token: Option<String>,
     revoked: bool,
 }
 
@@ -343,6 +344,10 @@ impl FakeCloudflare {
             .unwrap()
             .pages
             .insert(key.to_owned(), pages);
+    }
+
+    pub fn accept_only(&self, value: &str) {
+        self.inner.lock().unwrap().expected_token = Some(value.to_owned());
     }
 
     /// Refuses every request with HTTP 401 from now on (simulates a revoked/expired token).
@@ -555,7 +560,13 @@ async fn handle(
         && headers
             .get(header::AUTHORIZATION)
             .and_then(|value| value.to_str().ok())
-            == Some(format!("Bearer {TOKEN}").as_str());
+            == Some(
+                format!(
+                    "Bearer {}",
+                    inner.expected_token.as_deref().unwrap_or(TOKEN)
+                )
+                .as_str(),
+            );
     if !authorized {
         return (
             StatusCode::UNAUTHORIZED,

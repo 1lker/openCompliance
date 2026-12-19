@@ -10,10 +10,10 @@
   },
   "github": {
     "owner": "You need to be an owner of the GitHub organization, or use your personal account.",
-    "create": "Choose Create GitHub App at the top of this page. Enter the organization's login (empty for a personal account) and an App name with your company in it, then choose Continue to GitHub.",
+    "create": "Choose Create GitHub App at the top of this page. Enter the organization's login (leave it blank for a personal account) and a unique App name of up to 34 characters. Choose Continue to GitHub.",
     "save": "On GitHub, check the read-only permissions and choose Create GitHub App. Back here, choose Save to the connection.",
-    "install": "Choose Install the App, pick your organization, then Only select repositories with the ones in scope, and Install.",
-    "connect": "Copy the installation ID, the number at the end of the GitHub address you land on. Choose Connect GitHub, paste it and save."
+    "install": "Choose Install the App. On GitHub, select your organization or personal account, choose Only select repositories, pick the repositories in scope under Select repositories and choose Install.",
+    "connect": "GitHub returns you here. A single installation connects automatically. If prompted, choose I installed it, connect. For multiple installations, choose Connect GitHub and enter the installation ID for this workspace."
   },
   "gitlab": {
     "plan": "On GitLab.com, group and project access tokens need Premium or Ultimate. On GitLab.com Free, use a dedicated user's personal access token instead: the approval rule checks then read insufficient evidence.",
@@ -78,6 +78,13 @@
     "permissions": "Set Organization Administration to Read. Leave all other permissions off, including Audit Logs. Create the key and copy it.",
     "slug": "Open General and copy the organization ID starting with org- for the same organization.",
     "connect": "Choose Connect OpenAI, enter the organization ID and admin key, then save. In the test settings, set leaver grace days, maximum key age and maximum owners."
+  },
+  "clerk": {
+    "role": "Select the application and environment in Clerk Dashboard. Use the Owner role or, on Business, Admin. This check covers org:admin users in Clerk Organizations only.",
+    "create": "Open Configure → API keys. Add a secret key for Open Compliance and copy it when it appears.",
+    "permissions": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests.",
+    "instance": "Copy the instance ID starting with ins_ from the id field of GET /v1/instance on your server.",
+    "connect": "Choose Connect Clerk, enter the instance ID and secret key, then save and run the test."
   },
   "sentry": {
     "role": "You need the Manager or Owner role in the Sentry organization to create an internal integration.",

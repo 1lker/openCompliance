@@ -740,6 +740,8 @@
     "ociSigningKey": "API imzalama anahtarı",
     "openAnthropic": "Anthropic sayfasını aç",
     "anthropicResources": "Üyeler, davetler, çalışma alanları ve API anahtarları",
+    "openClerk": "Clerk sayfasını aç",
+    "clerkResources": "Kuruluş yöneticileri ve çok faktörlü kimlik doğrulama",
     "openSentry": "Sentry sayfasını aç",
     "openNotion": "Notion sayfasını aç",
     "openConfluence": "Confluence sayfasını aç",
@@ -763,6 +765,7 @@
     "openai": "OpenAI",
     "openaiResources": "Kullanıcılar, davetler ve proje API anahtarları",
     "openOpenai": "OpenAI bağlantısını aç",
+    "clerk": "Clerk",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1427,6 +1430,14 @@
         "label": "Yönetici anahtarı",
         "hint": "Yalnızca okuma izni olan API Platform kuruluş anahtarı"
       },
+      "CLERK_INSTANCE_ID": {
+        "label": "Örnek kimliği",
+        "hint": "GET /v1/instance yanıtında ins_ ile başlayan kimlik."
+      },
+      "CLERK_SECRET_KEY_FILE": {
+        "label": "Gizli anahtar",
+        "hint": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir."
+      },
       "SENTRY_URL": {
         "label": "Sentry adresi",
         "hint": "sentry.io için boş bırakın; kendi barındırdığınız Sentry için https://sentry.example.com gibi"
@@ -1501,7 +1512,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Müşteri kimliği",
-        "hint": "Google Yönetici konsolu > Hesap ayarları > Profil. Örneğin C01234567, my_customer değil"
+        "hint": "Google Yönetici konsolu > Hesap > Hesap ayarları > Profil. Örneğin C01234567, my_customer değil"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
