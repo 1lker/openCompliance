@@ -36,7 +36,7 @@
   "manageAccess": "アクセスを管理",
   "serviceCreator": "アカウントの作成者",
   "responsibleMember": "責任者のメンバー",
-  "responsibleHint": "アクセスレビューと作成者の退職時に、このアカウントの責任を持ちます。",
+  "responsibleHint": "アクセス権レビューと作成者の退職時に、このアカウントの責任を持ちます。",
   "responsibleLeftHint": "このメンバーはワークスペースを離れたため、このアカウントの責任者がいません。別のメンバーを選ぶか、アカウントを失効させてください。",
   "responsibleFact": "責任者: {{person}}",
   "responsibleUpdated": "責任者のメンバーを変更しました",

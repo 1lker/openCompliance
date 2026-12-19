@@ -4,7 +4,7 @@ import ts from "typescript";
 function catalogue(locale) {
   const directory = `src/i18n/${locale}`;
   const read = (path) => JSON.parse(readFileSync(path, "utf8"));
-  const entries = messages(read(`${directory}.json`));
+  const entries = existsSync(`${directory}.json`) ? messages(read(`${directory}.json`)) : [];
   if (existsSync(directory)) {
     for (const file of readdirSync(directory).sort()) {
       if (!file.endsWith(".json")) continue;
@@ -50,6 +50,21 @@ for (const locale of appLanguages.filter((code) => code !== "en")) {
   for (const path of missing) console.error(`Missing ${locale}: ${path}`);
   for (const path of extra) console.error(`Not in en, remove from ${locale}: ${path}`);
   if (missing.length || extra.length) process.exitCode = 1;
+}
+
+// A language still being translated has namespace files but no line in languages.json yet (visitor-only Trust
+// Center languages are among them). Its coverage is reported and never fails; `--missing <code>` lists its gaps.
+const listFor = process.argv[process.argv.indexOf("--missing") + 1];
+const inProgress = readdirSync("src/i18n", { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && !appLanguages.includes(entry.name))
+  .map((entry) => entry.name)
+  .sort();
+for (const locale of inProgress) {
+  const translations = catalogue(locale);
+  const required = [...en.keys()].filter((path) => !path.startsWith("docs:"));
+  const missing = required.filter((path) => !hasMessage(translations.get(path)));
+  console.log(`Coverage ${locale} (not offered in the app yet): ${required.length - missing.length}/${required.length} keys`);
+  if (locale === listFor) for (const path of missing) console.log(`Missing ${locale}: ${path}`);
 }
 
 // Every screen fails CI on interface text written into the code instead of the catalogues. Names that stay the

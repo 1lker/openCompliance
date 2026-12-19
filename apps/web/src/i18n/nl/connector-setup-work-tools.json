@@ -64,7 +64,7 @@
     "turnOn": "Zet onder Admin Center > Apps and integrations > APIs > Zendesk API Token access aan.",
     "guide": "Zendesk-OAuth-handleiding",
     "token": "Kies Add API token en kopieer het (één keer getoond).",
-    "connect": "Kies „Verbinding maken met Zendesk”, vul het subdomein, uw beheerders-e-mailadres en het token in, en sla op.",
+    "connect": "Kies „Verbinding maken met Zendesk”, vul het subdomein, je beheerders-e-mailadres en het token in, en sla op.",
     "legacy": "Heb je al een API-token? Gebruik dat dan met het e-mailadres van de beheerder. Zendesk blokkeerde nieuwe tokens op 27 oktober 2026. Actieve tokens werken vanaf 30 april 2027 niet meer en kunnen na 30 dagen inactiviteit eerder verlopen."
   },
   "posthog": {
@@ -129,7 +129,7 @@
     "create": "Open in Linear Settings > Account > Security & access (de instellingen van uw eigen account, onderaan de instellingenlijst; niet Administration van de werkruimte) en kies onder Personal API keys New API key. Noem hem Open Compliance. Kunt u er geen maken, dan staat een Linear-beheerder dat toe onder Settings > Administration > API > Member API keys.",
     "scope": "Geef alleen de machtiging Read, geen volledige toegang, en beperk hem desgewenst tot de teams waarvan de tests de issues lezen. Maak de sleutel en kopieer hem. Hij leest namens u en werkt niet meer als uw Linear-account wordt verwijderd.",
     "oauth": "Wil je een OAuth-app gebruiken, vraag dan een workspacebeheerder om Settings > Administration > API te openen, een OAuth-app te maken en Client credentials in te schakelen. Open Compliance vraagt alleen de leesscope aan.",
-    "connect": "Kies „Verbinding maken met Linear”. De organisatie is het deel na linear.app/ in uw Linear-adres. Plak de sleutel bij API-sleutel, laat de OAuth-velden leeg en sla op.",
+    "connect": "Kies „Verbinding maken met Linear”. De organisatie is het deel na linear.app/ in je Linear-adres. Plak de sleutel bij API-sleutel, laat de OAuth-velden leeg en sla op.",
     "teams": "Bij OAuth heeft de app eerst toegang tot openbare teams. Geef nadat het eerste token is uitgegeven op de detailpagina van de app toegang tot de benodigde privéteams."
   },
   "confluence": {

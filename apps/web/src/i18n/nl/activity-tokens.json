@@ -40,7 +40,7 @@
   "responsibleLeftHint": "Dit lid heeft de werkruimte verlaten, dus niemand is verantwoordelijk voor dit account. Kies een ander lid of trek het account in.",
   "responsibleFact": "Verantwoordelijk: {{person}}",
   "responsibleUpdated": "Verantwoordelijk lid gewijzigd",
-  "responsibleStale": "Dit serviceaccount is gewijzigd sinds u het opende. Laad het opnieuw om te zien wie ervoor verantwoordelijk is.",
+  "responsibleStale": "Dit serviceaccount is gewijzigd sinds je het opende. Laad het opnieuw om te zien wie ervoor verantwoordelijk is.",
   "responsibleFailed": "Het verantwoordelijke lid kon niet worden gewijzigd.",
   "responsibleCurrent": "Al verantwoordelijk",
   "serviceCreated": "Serviceaccount aangemaakt",

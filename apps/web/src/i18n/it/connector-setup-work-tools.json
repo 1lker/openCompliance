@@ -64,7 +64,7 @@
     "turnOn": "In Admin Center > Apps and integrations > APIs > Zendesk API attiva Token access.",
     "guide": "Guida OAuth di Zendesk",
     "token": "Scegli Add API token e copialo (mostrato una volta).",
-    "connect": "Scegli «Connetti Zendesk», compila il sottodominio, la tua email di amministratore e il token, e salva.",
+    "connect": "Scegliere «Connetti Zendesk», compilare il sottodominio, l’email dell’amministratore e il token, e salvare.",
     "legacy": "Si si dispone già di un token API, usarlo con l’email dell’amministratore. Zendesk ha bloccato i nuovi token il 27 ottobre 2026. I token attivi smettono di funzionare il 30 aprile 2027 e possono scadere prima dopo 30 giorni di inattività."
   },
   "posthog": {
@@ -129,7 +129,7 @@
     "create": "In Linear apri Settings > Account > Security & access (le impostazioni del tuo account, in fondo all’elenco delle impostazioni; non Administration dello spazio di lavoro) e, sotto Personal API keys, scegli New API key. Chiamala Open Compliance. Se non puoi crearla, un amministratore di Linear lo consente in Settings > Administration > API > Member API keys.",
     "scope": "Dalle solo il permesso Read, non l’accesso completo, e se vuoi limitala ai team di cui i test leggono le issue. Crea la chiave e copiala. Legge a tuo nome, quindi smette di funzionare se il tuo account Linear viene rimosso.",
     "oauth": "Per usare invece un’app OAuth, chiedere a un amministratore del workspace di aprire Settings > Administration > API, creare un’app OAuth e attivare Client credentials. Open Compliance richiede solo l’ambito di lettura.",
-    "connect": "Scegli «Connetti Linear». L’organizzazione è la parte dopo linear.app/ nel tuo indirizzo Linear. Incolla la chiave in Chiave API, lascia vuoti i campi OAuth e salva.",
+    "connect": "Scegliere «Connetti Linear». L’organizzazione è la parte dopo linear.app/ nell’indirizzo Linear. Incollare la chiave in Chiave API, lasciare vuoti i campi OAuth e salvare.",
     "teams": "Con OAuth, l’app ha inizialmente accesso ai team pubblici. Dopo l’emissione del primo token, concedere l’accesso ai team privati necessari nella pagina dei dettagli dell’app."
   },
   "confluence": {

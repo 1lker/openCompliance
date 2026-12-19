@@ -5,6 +5,7 @@
   },
   "formErrors_one": "1 champ à vérifier",
   "formErrors_other": "{{count}} champs à vérifier",
+  "formErrors_many": "{{count}} champs à vérifier",
   "refusedSave": {
     "expired": "Votre session a pris fin",
     "denied": "Vous n’avez pas l’autorisation d’enregistrer ceci",

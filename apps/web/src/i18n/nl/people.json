@@ -540,7 +540,7 @@
   "trainingList": {
     "assigned": "Toegewezen trainingen",
     "search": "Trainingen zoeken",
-    "noSearchMatch": "Geen trainingen komen overeen met uw zoekopdracht.",
+    "noSearchMatch": "Geen trainingen komen overeen met je zoekopdracht.",
     "assignedGroup": "Toegewezen groep",
     "noGroupMatch": "Er zijn geen trainingen aan deze groep toegewezen.",
     "unmatched": "Niet-gekoppelde trainingsaccounts",

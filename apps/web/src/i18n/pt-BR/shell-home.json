@@ -5,6 +5,7 @@
   },
   "formErrors_one": "1 campo precisa de atenção",
   "formErrors_other": "{{count}} campos precisam de atenção",
+  "formErrors_many": "{{count}} campos precisam de atenção",
   "refusedSave": {
     "expired": "Sua sessão terminou",
     "denied": "Você não tem permissão para salvar isto",

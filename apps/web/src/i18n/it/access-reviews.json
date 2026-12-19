@@ -31,7 +31,7 @@
   "reassignPrompt": "Chi deve risponderne, e perché?",
   "serviceAccount": "Account di servizio",
   "serviceResponsible": "Responsabile: {{person}}",
-  "ownService": "L’hai creato tu o ne rispondi tu",
+  "ownService": "Creato o gestito sotto la propria responsabilità",
   "responsible": "Membro responsabile",
   "createdBy": "Creato da",
   "firstIssued": "Prima emissione",

@@ -38,9 +38,9 @@ To improve a language, edit its files and keep the keys as they are. Follow its 
 
 To add a language:
 
-1. Add `apps/web/src/i18n/<code>/<namespace>.json` files as you translate each area, under a code browsers send, such as `pl` or `pt-BR`. You can merge them a few at a time: a language that is not yet in `languages.json` is not offered and not checked.
+1. Add `apps/web/src/i18n/<code>/<namespace>.json` files as you translate each area, under a code browsers send, such as `pl` or `pt-BR`. You can merge them a few at a time: a language that is not yet in `languages.json` is not offered in the app (Trust Center visitors may still see it if it is in `visitor-languages.json`) and never fails the checks.
 2. Write `docs/translation/<code>.md` with the tone and the terms you chose.
-3. Run the coverage report to see what is left.
+3. Run the coverage report to see what is left: it prints the language's coverage, and `pnpm --dir apps/web i18n:missing --missing <code>` lists every key it still lacks.
 4. When every namespace is translated, create `apps/web/src/i18n/<code>.json` and add the code and the language's own name to `apps/web/src/languages.json`. From then on the checks require the language to be complete.
 
 ```sh

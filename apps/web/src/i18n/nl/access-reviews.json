@@ -31,7 +31,7 @@
   "reassignPrompt": "Wie moet ervoor verantwoordelijk zijn, en waarom?",
   "serviceAccount": "Serviceaccount",
   "serviceResponsible": "Verantwoordelijk: {{person}}",
-  "ownService": "U hebt het aangemaakt of bent ervoor verantwoordelijk",
+  "ownService": "Je hebt het aangemaakt of bent ervoor verantwoordelijk",
   "responsible": "Verantwoordelijk lid",
   "createdBy": "Aangemaakt door",
   "firstIssued": "Eerst uitgegeven",
