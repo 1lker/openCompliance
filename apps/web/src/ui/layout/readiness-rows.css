@@ -98,7 +98,7 @@
   margin-inline-start: calc(-1 * var(--spacing-3));
 }
 
-/* On narrow lists, the detail page holds the evidence breakdown. The action cannot size the menu track. */
+/* The action spans two tracks so it cannot squeeze the name beside the menu. */
 @container (width < 50rem) {
   .oc-readiness-table {
     display: block;
@@ -117,7 +117,24 @@
   .oc-readiness-unit { display: block; }
   .oc-readiness-row-action { grid-area: action; }
   .oc-readiness-row-menu { grid-area: menu; }
-  .oc-readiness-row-evidence { grid-area: evidence; display: none; padding: 0; }
+  .oc-readiness-row-evidence {
+    grid-area: evidence;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--spacing-1) var(--spacing-3);
+  }
+  .oc-readiness-row-evidence[data-empty] { display: none; }
+  .oc-readiness-row-evidence > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--spacing-1);
+    text-align: start;
+  }
+  .oc-readiness-row-evidence > div > :last-child {
+    font-size: var(--text-supporting-size);
+    line-height: var(--text-supporting-leading);
+  }
   .oc-readiness-row[data-nested] .oc-readiness-row-name,
   .oc-readiness-add { padding-inline-start: 0; }
   .oc-readiness-row[data-nested] { margin-block-start: var(--spacing-3); }
@@ -126,8 +143,17 @@
 .oc-readiness-facts {
   display: grid;
   grid-auto-flow: column;
+  grid-template-rows: auto auto;
   gap: var(--spacing-3);
   margin: 0;
+}
+
+.oc-readiness-facts > div {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  align-items: end;
+  row-gap: var(--spacing-1);
 }
 
 .oc-readiness-facts dd {
@@ -138,11 +164,13 @@
 @media (width < 40rem) {
   .oc-readiness-facts {
     grid-auto-flow: row;
+    grid-template-rows: none;
     gap: var(--spacing-2);
   }
-  .oc-readiness-facts dt { flex: none; }
+  .oc-readiness-facts dd { flex: none; }
   .oc-readiness-facts > div {
     display: flex;
+    grid-row: auto;
     align-items: baseline;
     justify-content: space-between;
     gap: var(--spacing-2);

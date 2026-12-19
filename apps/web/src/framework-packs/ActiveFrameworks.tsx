@@ -88,7 +88,7 @@ function addPart(entry: FamilyEntry, member: FamilyMember, props: Props): Readin
 /** How many requirements have a control, out of all requirements (sections not counted). */
 function controlNote(entry: FrameworkEntry) {
   const total = entryRequirementCount(entry);
-  return total > 0 ? translate("mappedRatio", { value: formatInlineCount(entryMappedCount(entry)), second: formatInlineCount(total) }) : translate("noRequirements");
+  return total > 0 ? translate("requirementsWithControls", { value: formatInlineCount(entryMappedCount(entry)), second: formatInlineCount(total) }) : translate("noRequirements");
 }
 
 function segments(figure?: ReadinessFigure | null) {
@@ -110,7 +110,7 @@ function figureText(figure?: ReadinessFigure | null) {
   const percent = percentText(figure);
   if (!figure || !percent) return <Text type="supporting" color="secondary">{figure ? readinessWords(figure, "short") : translate("notReadYet")}</Text>;
   // The count alone: the bar beside it already draws the share, so a percentage would say it twice.
-  return <Text color="secondary" hasTabularNumbers>{translate("partOfTotal", { value: formatInlineCount(figure.met), second: formatInlineCount(figure.applicable) })}</Text>;
+  return <Text hasTabularNumbers>{translate("partOfTotal", { value: formatInlineCount(figure.met), second: formatInlineCount(figure.applicable) })}</Text>;
 }
 
 function evidence(pack?: PackSummary) {

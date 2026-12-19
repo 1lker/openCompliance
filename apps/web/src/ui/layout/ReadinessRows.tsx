@@ -4,7 +4,6 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import type { ReactNode } from "react";
-import { useIsNarrow } from "../breakpoints";
 import { SegmentedBar, type BarSegment } from "../SegmentedBar";
 import "../icons";
 import "./readiness-rows.css";
@@ -44,16 +43,15 @@ export type ReadinessRow = {
   addable?: readonly ReadinessPart[];
 };
 
-function Row({ row, columns, nested }: { row: ReadinessRow; columns: EvidenceCell[]; nested?: boolean }) {
+function Row({ row, columns, nested }: { row: ReadinessRow; columns: readonly EvidenceCell[]; nested?: boolean }) {
   const { t } = useTranslation("controls-frameworks");
-  const narrow = useIsNarrow();
   return (
     <div className="oc-readiness-row" role="row" data-nested={nested || undefined}>
       <div className="oc-readiness-row-name" role="rowheader">
         {row.mark && <span className="oc-readiness-row-mark">{row.mark}</span>}
         <div className="oc-readiness-row-title">
-          <Text weight={nested ? undefined : "medium"} maxLines={1}>{row.name}</Text>
-          {row.meta && <Text type="supporting" color="secondary" maxLines={narrow ? undefined : 1}>{row.meta}</Text>}
+          <Text weight={nested ? undefined : "medium"}>{row.name}</Text>
+          {row.meta && <Text type="supporting" color="secondary">{row.meta}</Text>}
         </div>
       </div>
       <div className="oc-readiness-row-bar" role="cell">
@@ -70,12 +68,17 @@ function Row({ row, columns, nested }: { row: ReadinessRow; columns: EvidenceCel
           </>
         ) : row.figure}
       </div>
-      <div className="oc-readiness-row-evidence" role="presentation">
-        {columns.map(({ key }) => {
+      <div className="oc-readiness-row-evidence" role="presentation" data-empty={!row.evidence || undefined}>
+        {columns.map(({ key, label }) => {
           const cell = row.evidence?.find((item) => item.key === key);
           return (
             <div key={key} role="cell">
-              {cell && <Text color="secondary" hasTabularNumbers>{cell.count}</Text>}
+              {cell && (
+                <>
+                  <span className="oc-readiness-unit"><Text type="supporting">{label}</Text></span>
+                  <Text color="secondary" hasTabularNumbers>{cell.count}</Text>
+                </>
+              )}
             </div>
           );
         })}
@@ -86,14 +89,10 @@ function Row({ row, columns, nested }: { row: ReadinessRow; columns: EvidenceCel
   );
 }
 
-/** Category rows share their parent's columns. Suppress a column only when no report counts it. */
+/** The first pack with a report supplies all four headers, including parts with a zero total. */
 export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; label: string }) {
   const { t } = useTranslation("controls-frameworks");
-  const cells = rows.flatMap((row) => [row, ...(row.children ?? [])]).flatMap((row) => row.evidence ?? []);
-  const columns = ["controls", "policies", "documents", "checks"].flatMap((key) => {
-    const cell = cells.find((item) => item.key === key);
-    return cell ? [cell] : [];
-  });
+  const columns = rows.flatMap((row) => [row, ...(row.children ?? [])]).find((row) => row.evidence)?.evidence ?? [];
   return (
     <div className="oc-readiness-rows" role="table" aria-label={label}>
       <div className="oc-readiness-table" role="presentation">
