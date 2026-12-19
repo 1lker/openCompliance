@@ -1,3 +1,4 @@
+import { settingsBlockRun } from "../connectors/runCoverage";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { grantLabel, grantPurpose } from "./grants";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -771,7 +772,9 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
   return (
     <ConnectorScreen
       provider={provider}
-      health={disconnected ? "not_configured" : connection.health}
+      health={disconnected ? "not_configured"
+        : (connection.health === "configured" || connection.health === "verified") && settingsBlockRun(testRows)
+          ? "settings_missing" : connection.health}
       actions={headerActions}
       notice={<ConnectorScreenNotice definition={definition} connection={connection} dataFailure={dataFailure} />}
       facts={facts}

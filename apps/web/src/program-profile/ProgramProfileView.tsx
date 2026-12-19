@@ -15,7 +15,7 @@ import { connectorText } from "../connectors/connectorText";
 import { useConnectorCoverage } from "../connector-coverage/useConnectorCoverage";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { setupGuide } from "../connector-coverage/display";
+import { connectionStatus, setupGuide } from "../connector-coverage/display";
 import { GuideLinks } from "../ui/GuideLinks";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
@@ -27,12 +27,11 @@ import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsCompact } from "../ui/breakpoints";
-import { DescriptionTip } from "../ui/DescriptionTip";
 import { useActionToast } from "../ui/feedback";
 import {
-  ActionLink, Actions, ContentStack, DividerRow, DividerRows, InlineRow, ListRow, Page, PageFailure, RowGoEnd, Rows, RowWithAction,
+  Actions, ContentStack, InlineRow, ListRow, Page, PageFailure, RowGoEnd, Rows, RowSection,
 } from "../ui/layout";
-import { packListName } from "../framework-packs/frameworkFamilies";
+import { entryName, entryPack, frameworkEntries, isEntryActive, type FamilyEntry, type FrameworkEntry } from "../framework-packs/frameworkFamilies";
 import { Mark } from "../ui/marks/Mark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -131,7 +130,7 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   packsFailed: boolean;
   onRetryPacks: () => void;
 }) {
-  const { t } = useTranslation("people");
+  const { t, i18n } = useTranslation("people");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const isWide = !useIsCompact();
@@ -139,7 +138,8 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   const [active, setActive] = useState(() => stepIndex(profile));
   const [answers, setAnswers] = useState<ProgramAnswers>(profile?.answers ?? EMPTY_ANSWERS);
   const [selected, setSelected] = useState<string[]>([]);
-  const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState<PackSummary[]>([]);
+  const [completed, setCompleted] = useState<PackSummary[]>([]);
   const [failure, setFailure] = useState<string | undefined>(
     reloaded ? t("programProfileView.profileReloaded") : undefined,
   );
@@ -159,9 +159,11 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
     else headingRef.current?.focus();
   }, [active]);
 
-  const inactive = (packs ?? []).filter((pack) => !pack.active);
-  const activeNames = (packs ?? []).filter((pack) => pack.active).map((pack) => pack.name);
-  const selectedPacks = inactive.filter((pack) => selected.includes(packKey(pack)));
+  const entries = frameworkEntries(packs ?? []);
+  const activeNames = entries.filter(isEntryActive).map(entryName);
+  const selectedPacks = entries.flatMap((entry) => entry.kind === "pack" ? [entry.pack]
+    : entry.members.flatMap((member) => member.pack ?? []))
+    .filter((pack) => !pack.active && selected.includes(packKey(pack)));
 
   const save = useMutation({
     mutationFn: ({ step, signal }: { step: ProfileStep; signal: AbortSignal }) =>
@@ -173,7 +175,17 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   });
 
   const activate = useMutation({
-    mutationFn: (signal: AbortSignal) => activatePacks(access, selectedPacks, requestIds.current, signal),
+    mutationFn: async (signal: AbortSignal) => {
+      const saved: PackSummary[] = [];
+      try {
+        return await activatePacks(access, pending, requestIds.current, signal, (pack) => saved.push(pack));
+      } catch (error) {
+        // A failed list refresh must not make a retry repeat an acknowledged activation.
+        setCompleted((previous) => [...previous, ...saved]);
+        setPending(pending.slice(saved.length));
+        throw error;
+      }
+    },
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true }),
       queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true }),
@@ -203,13 +215,14 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   async function confirmActivation() {
     try {
       const activated = await activate.mutateAsync(withRequestTimeout(new AbortController().signal));
-      setConfirming(false);
+      setPending([]);
       setSelected([]);
-      const [only] = activated;
-      toast.done(activated.length === 1 && only ? translate("programProfileView.activated", { name: only.name }) : translate("programProfileView.activatedCount", { count: activated.length, value: inlineCount(activated.length) }));
+      const names = activationNames([...completed, ...activated]);
+      toast.done(names.length === 1 ? translate("programProfileView.activated", { name: names[0] })
+        : translate("programProfileView.activatedCount", { count: names.length, value: inlineCount(names.length) }));
       await saveStep("frameworks");
     } catch {
-      // The dialog stays open and shows the failure; the frameworks activated before it stay active.
+      // The dialog names the pending packs and the ones already saved.
     }
   }
 
@@ -217,7 +230,9 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
     event.preventDefault();
     if (busy || !packsReady) return;
     if (active === 1 && selectedPacks.length > 0) {
-      setConfirming(true);
+      activate.reset();
+      setCompleted([]);
+      setPending(selectedPacks);
       return;
     }
     const step = PROFILE_STEPS[active];
@@ -244,7 +259,7 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   const footer = (
     <Actions>
       {active > 0 && (
-        <Button label={t("programProfileView.back")} variant="ghost" isDisabled={busy} onClick={() => { setFailure(undefined); setActive(active - 1); }} />
+        <Button label={t("programProfileView.back")} variant="secondary" isDisabled={busy} onClick={() => { setFailure(undefined); setActive(active - 1); }} />
       )}
       <Button type="submit" variant="primary" label={t("programProfileView.continue")} isLoading={busy} isDisabled={!packsReady} />
     </Actions>
@@ -269,25 +284,6 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
       </FormLayout>
     );
   } else if (active === 1) {
-    const reasons = new Map(suggestedFrameworks(answers).map(({ framework, reason }) => [framework, reason]));
-    const suggested = inactive.filter((pack) => pack.origin === "shipped" && reasons.has(pack.framework));
-    const others = inactive.filter((pack) => !suggested.includes(pack));
-    const frameworkGroup = (label: string, group: PackSummary[]) => {
-      const keys = new Set(group.map(packKey));
-      return (
-        <CheckboxList label={label} isDisabled={busy} value={selected.filter((key) => keys.has(key))}
-          onChange={(values) => setSelected((previous) => [...previous.filter((key) => !keys.has(key)), ...values])}>
-          {group.map((pack) => {
-            const reason = pack.origin === "shipped" ? reasons.get(pack.framework) : undefined;
-            return (
-              <CheckboxListItem key={packKey(pack)} value={packKey(pack)}
-                label={<Mark kind="framework" id={pack.framework} inline>{packListName(pack)}</Mark>}
-                endContent={reason && <DescriptionTip title={packListName(pack)} description={reason} />} />
-            );
-          })}
-        </CheckboxList>
-      );
-    };
     body = packsFailed ? (
       <PageFailure kind="load" headingLevel={3} title={t("programProfileView.couldNotLoadTheFrameworks")} isRetrying={false} onRetry={onRetryPacks} />
     ) : !packs ? (
@@ -297,12 +293,7 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
         {activeNames.length > 0 && (
           <Text color="secondary">{t("programProfileView.alreadyActive", { names: activeNames.join(", ") })}</Text>
         )}
-        {suggested.length === 0 ? frameworkGroup(t("programProfileView.frameworksToActivate"), others) : (
-          <>
-            {frameworkGroup(t("programProfileView.suggested"), suggested)}
-            {others.length > 0 && frameworkGroup(t("programProfileView.otherFrameworks"), others)}
-          </>
-        )}
+        <FrameworkChoices entries={entries} answers={answers} selected={selected} onChange={setSelected} busy={busy} />
       </ContentStack>
     );
   } else if (active === 2) {
@@ -323,33 +314,11 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   }
 
   const connectors = suggestedConnectors(profile?.answers ?? answers);
-  const starterRows: { key: string; lead: string; supporting: string; href: string; label: string; view: Parameters<typeof lacksViewCapability>[1] }[] = [
-    {
-      key: "starter-controls",
-      lead: t("programProfileView.starterControls"),
-      supporting: t("programProfileView.starterControlsHint"),
-      href: workspaceHref("controls", { starter: "frameworks" }),
-      label: t("programProfileView.addStarterControls"),
-      view: "controls",
-    },
-    {
-      key: "starter-risks",
-      lead: t("programProfileView.starterRisks"),
-      supporting: t("programProfileView.starterRisksHint"),
-      href: workspaceHref("risk-register"),
-      label: t("programProfileView.openRisks"),
-      view: "risk-register",
-    },
-    {
-      key: "policies",
-      lead: t("programProfileView.policies"),
-      supporting: t("programProfileView.policiesHint"),
-      href: workspaceHref("policies"),
-      label: t("programProfileView.openPolicies"),
-      view: "policies",
-    },
-  ];
-  const askAdministrator = <Text type="supporting" color="secondary">{t("programProfileView.askAnAdministratorToSetThisUp")}</Text>;
+  const names = activationNames(pending);
+  const formatNames = (items: string[]) => new Intl.ListFormat(i18n.language).format(items);
+  const activationFailure = completed.length
+    ? t("programProfileView.activationPartial", { pending: formatNames(names), active: formatNames(activationNames(completed)) })
+    : t("programProfileView.activationFailed", { pending: formatNames(names) });
 
   return (
     <Page type="form" notice={banner}>
@@ -365,40 +334,25 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
       ) : (
         <ContentStack>
           <VisuallyHidden as="h2" id={NEXT_STEPS_HEADING_ID} tabIndex={-1}>{t("programProfileView.nextSteps")}</VisuallyHidden>
-          {connectors.length > 0 && (
-            <ConnectorSteps access={access} providers={connectors} fallback={askAdministrator} onAccessChange={onAccessChange} />
-          )}
-          <DividerRows as="ol" aria-labelledby={NEXT_STEPS_HEADING_ID}>
-            {starterRows.map((row) => (
-              <DividerRow key={row.key}>
-                <RowWithAction
-                  summary={(
-                    <InlineRow>
-                      <Text as="span" type="label">{row.lead}</Text>
-                      <DescriptionTip title={row.lead} description={row.supporting} />
-                    </InlineRow>
-                  )}
-                  action={lacksViewCapability(access, row.view) ? askAdministrator : <ActionLink href={row.href} label={row.label} />}
-                />
-              </DividerRow>
-            ))}
-          </DividerRows>
+          {connectors.length > 0
+            ? <ConnectorSteps access={access} providers={connectors} onAccessChange={onAccessChange} />
+            : <NextSteps access={access} />}
           <Actions>
-            <Button label={t("programProfileView.back")} variant="ghost" onClick={() => setActive(NEXT_STEPS_INDEX - 1)} />
+            <Button label={t("programProfileView.back")} variant="secondary" onClick={() => setActive(NEXT_STEPS_INDEX - 1)} />
             <Button label={t("programProfileView.goToHome")} variant="primary" href={workspaceHref("overview")} />
           </Actions>
         </ContentStack>
       )}
-      {confirming && (
+      {pending.length > 0 && (
         <ActivateFrameworksDialog
           showSelection
-          names={selectedPacks.map(packListName)}
-          requirementCount={selectedPacks.length === 1 ? selectedPacks[0]?.requirementCount : undefined}
-          isIso={selectedPacks.length === 1 && selectedPacks[0]?.framework === "iso-iec-27001"}
+          names={names}
+          requirementCount={names.length === 1 ? pending.reduce((sum, pack) => sum + pack.requirementCount, 0) : undefined}
+          isIso={pending.length === 1 && pending[0]?.framework === "iso-iec-27001"}
           isBusy={busy}
-          error={activate.isError ? t("programProfileView.activationFailed") : undefined}
+          error={activate.isError ? activationFailure : undefined}
           onConfirm={() => void confirmActivation()}
-          onCancel={() => { if (!busy) setConfirming(false); }}
+          onCancel={() => { if (!busy) setPending([]); }}
         />
       )}
     </Page>
@@ -406,10 +360,9 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
 }
 
 /** A saved profile suggests providers. Only the connection read can say which are connected. */
-function ConnectorSteps({ access, providers, fallback, onAccessChange }: {
+function ConnectorSteps({ access, providers, onAccessChange }: {
   access: WorkspaceAccess;
   providers: ConnectorProvider[];
-  fallback: ReactNode;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation(["people", "shell-home"]);
@@ -418,37 +371,142 @@ function ConnectorSteps({ access, providers, fallback, onAccessChange }: {
   }, [onAccessChange]);
   const { coverage, status, reload } = useConnectorCoverage(access, accessFailure);
   if (!coverage) {
-    return status === "error"
-      ? <PageFailure kind="load" headingLevel={3} title={connectorText("connectors.couldNotLoadConnectorCoverage")} isRetrying={false} onRetry={reload} />
-      : <RegionSkeleton label={t("shell-home:loading.loadingConnectors")} rows={providers.length} />;
+    return (
+      <ContentStack>
+        {status === "error"
+          ? <PageFailure kind="load" headingLevel={3} title={connectorText("connectors.couldNotLoadConnectorCoverage")} isRetrying={false} onRetry={reload} />
+          : <RegionSkeleton label={t("shell-home:loading.loadingConnectors")} rows={providers.length} />}
+        <NextSteps access={access} />
+      </ContentStack>
+    );
   }
   return (
-    <Rows kind="links" aria-labelledby={NEXT_STEPS_HEADING_ID}>
+    <NextSteps access={access}>
       {providers.map((provider) => {
         const { label, setup } = providerDisplay[provider];
-        const health = coverage.connectors.find((item) => item.provider === provider)?.health;
+        const connector = coverage.connectors.find((item) => item.provider === provider);
+        const health = connector && connectionStatus(connector).health;
         const href = canOpenProviderSetup(access, provider) ? setup.href ?? undefined : undefined;
         const configured = health && health !== "not_configured";
-        let action = fallback;
+        const title = href && !configured ? t("programProfileView.setup", { provider: label }) : label;
+        let action: ReactNode = <Text type="supporting" color="secondary">{t("programProfileView.askAnAdministratorToSetThisUp")}</Text>;
         if (configured) {
-          action = <ConnectorHealthText state={health} />;
+          action = <ConnectorHealthText state={health} iconOnly={health === "verified"} />;
         } else if (href) {
           action = <RowGoEnd />;
         } else if (!setup.href && access.role === "operator") {
           action = <GuideLinks guide={setupGuide(provider)} label={t("programProfileView.setupGuide", { provider: label })} />;
         }
         return (
-          <ListRow key={provider} href={href}
-            title={(
-              <InlineRow as="span" justify="between">
-                <Mark kind="connector" id={provider}>
-                  {href && !configured ? t("programProfileView.setup", { provider: label }) : label}
-                </Mark>
-                {action}
-              </InlineRow>
-            )} />
+          <ListRow key={provider} href={href} title={(
+            <InlineRow as="span" justify="between">
+              <Mark kind="connector" id={provider}>{title}</Mark>
+              {action}
+            </InlineRow>
+          )} />
+        );
+      })}
+    </NextSteps>
+  );
+}
+
+function NextSteps({ access, children }: { access: WorkspaceAccess; children?: ReactNode }) {
+  const { t } = useTranslation("people");
+  const starters = [
+    { view: "controls", title: t("programProfileView.addStarterControls"), hint: t("programProfileView.starterControlsHint"),
+      href: workspaceHref("controls", { starter: "frameworks" }) },
+    { view: "risk-register", title: t("programProfileView.openRisks"), hint: t("programProfileView.starterRisksHint"),
+      href: workspaceHref("risk-register") },
+    { view: "policies", title: t("programProfileView.openPolicies"), hint: t("programProfileView.policiesHint"),
+      href: workspaceHref("policies") },
+  ] as const;
+  return (
+    <Rows kind="links" aria-labelledby={NEXT_STEPS_HEADING_ID}>
+      {children}
+      {starters.map(({ view, href, title, hint }) => {
+        const allowed = !lacksViewCapability(access, view);
+        const meta = allowed ? hint : t("programProfileView.askAnAdministratorToSetThisUp");
+        return (
+          <ListRow key={view} title={title} href={allowed ? href : undefined} status={allowed && <RowGoEnd />}
+            meta={<Text type="supporting" color="secondary" maxLines={1}>{meta}</Text>} metaTitle={meta} />
         );
       })}
     </Rows>
+  );
+}
+
+/** A batch can contain several packs from one framework. Name it once with the chosen categories. */
+function activationNames(packs: PackSummary[]) {
+  return frameworkEntries(packs).map((entry) => entry.kind === "pack" ? entry.pack.name
+    : `${entry.family.name} (${entry.members.filter((member) => member.pack).map((member) => member.label).join(", ")})`);
+}
+
+function FrameworkChoices({ entries, answers, selected, onChange, busy }: {
+  entries: FrameworkEntry[];
+  answers: ProgramAnswers;
+  selected: string[];
+  onChange: (keys: string[]) => void;
+  busy: boolean;
+}) {
+  const { t } = useTranslation("people");
+  const reasons = new Map(suggestedFrameworks(answers).map(({ framework, reason }) => [framework, reason]));
+  const available = entries.filter((entry) => !isEntryActive(entry) && entryPack(entry));
+  const reasonFor = (entry: FrameworkEntry) => {
+    const pack = entryPack(entry);
+    return pack?.origin === "shipped" ? reasons.get(pack.framework) : undefined;
+  };
+  const suggested = available.filter(reasonFor);
+  const others = available.filter((entry) => !reasonFor(entry));
+  const update = (keys: string[], values: string[]) => onChange([...selected.filter((key) => !keys.includes(key)), ...values]);
+
+  function categories(entry: FamilyEntry) {
+    const members = entry.members.filter((member) => member.pack);
+    const keys = members.flatMap((member) => member.pack && !member.pack.active && !member.required ? [packKey(member.pack)] : []);
+    if (!keys.length) return null;
+    return (
+      <CheckboxList key={entry.key} label={entry.family.partsLabel} isDisabled={busy}
+        value={members.flatMap(({ pack, required }) => pack && (pack.active || required || selected.includes(packKey(pack))) ? [packKey(pack)] : [])}
+        onChange={(values) => update(keys, values.filter((key) => keys.includes(key)))}>
+        {members.map(({ pack, label, required, description }) => pack && (
+          <CheckboxListItem key={packKey(pack)} value={packKey(pack)} label={label} description={description}
+            isDisabled={required || pack.active} />
+        ))}
+      </CheckboxList>
+    );
+  }
+
+  function choices(group: FrameworkEntry[], label: string, hidden = false) {
+    const keys = group.map((entry) => packKey(entryPack(entry)!));
+    return (
+      <>
+        <CheckboxList label={label} isLabelHidden={hidden} isDisabled={busy} value={selected.filter((key) => keys.includes(key))}
+          onChange={(values) => {
+            const cleared = group.flatMap((entry) => entry.kind === "family" && !values.includes(packKey(entryPack(entry)!))
+              ? entry.members.flatMap(({ pack }) => pack ? [packKey(pack)] : []) : []);
+            update([...keys, ...cleared], values);
+          }}>
+          {group.map((entry) => {
+            const pack = entryPack(entry)!;
+            return (
+              <CheckboxListItem key={entry.key} value={packKey(pack)} description={reasonFor(entry)}
+                label={<Mark kind="framework" id={pack.framework} inline>{entryName(entry)}</Mark>} />
+            );
+          })}
+        </CheckboxList>
+        {group.map((entry) => entry.kind === "family" && selected.includes(packKey(entryPack(entry)!)) && categories(entry))}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {entries.map((entry) => entry.kind === "family" && isEntryActive(entry) && categories(entry))}
+      {suggested.length > 0 && choices(suggested, t("programProfileView.suggested"))}
+      {others.length > 0 && (
+        <RowSection label={t("programProfileView.otherFrameworks")} count={others.length} defaultIsOpen={!suggested.length}>
+          {choices(others, t("programProfileView.frameworksToActivate"), true)}
+        </RowSection>
+      )}
+    </>
   );
 }

@@ -32,9 +32,9 @@ export function ActivateFrameworksDialog({ names, requirementCount, isIso, showS
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const { t } = useTranslation("controls-frameworks");
+  const { t, i18n } = useTranslation("controls-frameworks");
   const several = names.length > 1;
-  const selection = showSelection && several ? names.join(", ")
+  const selection = showSelection && several ? new Intl.ListFormat(i18n.language).format(names)
     : showSelection && requirementCount !== undefined
       ? t("requirementCount", { count: requirementCount, value: formatInlineCount(requirementCount) })
       : undefined;
@@ -43,8 +43,9 @@ export function ActivateFrameworksDialog({ names, requirementCount, isIso, showS
       isOpen
       onClose={onCancel}
       title={several ? t("activate1Frameworks", { value: formatInlineCount(names.length) }) : t("activate1", { value: names[0] })}
-      description={selection ?? activationDescription(names, requirementCount, isIso)}
-      descriptionTip={selection ? t(isIso ? "profileIsoActivationHelp" : "profileActivationHelp") : undefined}
+      description={selection
+        ? t(isIso ? "profileIsoActivationHelp" : "profileActivationHelp", { selection })
+        : activationDescription(names, requirementCount, isIso)}
       error={error}
       actionLabel={error ? t("tryAgainText") : several ? t("activate1FrameworksText", { value: formatInlineCount(names.length) }) : t("activate1Text", { value: names[0] })}
       actionVariant="primary"

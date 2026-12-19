@@ -263,7 +263,6 @@ async fn progress(
                 rule_id: entry.rule.rule.id,
                 provider,
                 health,
-                has_run: !scopes.is_empty(),
                 last_complete_run_at: scopes
                     .iter()
                     .filter_map(|scope| scope.last_complete_run_at)

@@ -60,3 +60,9 @@ export function resolveRunOverlappingSettings(
   }
   return undefined;
 }
+
+/** A test that never ran contributes no reason. Preserve a refusal or any other collection failure. */
+export function settingsBlockRun(rows: readonly { coverageReasons: readonly CoverageReason[]; checkedAt: string | null }[]) {
+  const recorded = rows.filter((row) => row.checkedAt);
+  return recorded.length > 0 && recorded.every((row) => row.coverageReasons.includes("setting_not_set"));
+}

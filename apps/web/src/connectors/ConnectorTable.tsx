@@ -205,6 +205,7 @@ function RowStatus({ row, groupId }: { row: ConnectorListRow; groupId?: string }
   // A group named by a state says it once, in its header: its rows do not repeat it (DESIGN.md 4.3, "Groups in a
   // list"; product owner, 18 Dec 2026, for the Connected group). Every other state keeps its mark.
   const notConnected = groupId === "not_connected" ? null : <Text type="supporting" color="secondary">{connectorText("connectors.notConnected")}</Text>;
+  if (row.settingsMissing) return <ConnectorHealthText state="settings_missing" size="supporting" />;
   if (row.kind === "file_import") return <FileImportStatus row={row} />;
   if (row.kind === "task_sync" && row.connected.length === 0) return notConnected;
   if (row.kind === "not_enabled" && row.refusal !== undefined) return <ConnectorHealthText state="failing" size="supporting" />;
@@ -242,6 +243,7 @@ function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string; 
     ? connectorText("connectors.isTheConfiguredRepositoryAndIsNot", { repository: connector.collectedResource.resource })
     : undefined;
   // The reason that lists a row under Needs attention comes first, whatever else the row says.
+  if (row.settingsMissing) return plain(notSelected);
   if (lastRunIncomplete(connector)) {
     return { fact: connectorText("connectors.lastRunIncomplete"), title: connectorText("connectors.lastRunIncomplete"), attention: true, note: notSelected };
   }

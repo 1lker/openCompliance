@@ -2182,6 +2182,12 @@ a:has(.oc-break-at-separators) {
  * own column that wraps, and the buttons at the end, as Linear's create dialog keeps its hint beside its button. Below
  * 640 px, where the buttons stack full width, the reason sits above them.
  */
+/* The disabled reason and native disabled state stay in place. Preserve the primary accent. */
+.oc-overlay-footer-row .astryx-button[data-variant="primary"]:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+
 .oc-overlay-footer-row {
   display: flex;
   flex-direction: column;

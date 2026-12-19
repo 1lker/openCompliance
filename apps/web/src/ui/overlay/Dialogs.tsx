@@ -21,8 +21,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
-import { DescriptionTip } from "../DescriptionTip";
-import { InlineRow } from "../layout/InlineFacts";
 import { clearToasts } from "../feedback";
 import "../ui.css";
 import { useFocusableScrollRegion } from "../useFocusableScrollRegion";
@@ -344,8 +342,6 @@ export type ConfirmDialogProps = {
   title: string;
   /** Consequence sentence(s) describing what changes and what stays. */
   description: ReactNode;
-  /** Optional background for the visible decision. */
-  descriptionTip?: string;
   actionLabel: string;
   actionVariant?: "primary" | "destructive";
   cancelLabel?: string;
@@ -367,7 +363,6 @@ export function ConfirmDialog({
   onClose,
   title,
   description,
-  descriptionTip,
   actionLabel,
   actionVariant,
   cancelLabel = i18n.t("shell-home:dialog.cancel"),
@@ -391,7 +386,7 @@ export function ConfirmDialog({
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
-    { title, description, descriptionTip, actionLabel, actionVariant, cancelLabel, error },
+    { title, description, actionLabel, actionVariant, cancelLabel, error },
     renderedOpen,
   );
 
@@ -431,12 +426,7 @@ export function ConfirmDialog({
             content={(
               <LayoutContent>
                 <VStack gap={3}>
-                  {retained.descriptionTip ? (
-                    <InlineRow>
-                      <Heading level={2} id={titleId}>{retained.title}</Heading>
-                      <DescriptionTip title={retained.title} description={retained.descriptionTip} />
-                    </InlineRow>
-                  ) : <Heading level={2} id={titleId}>{retained.title}</Heading>}
+                  <Heading level={2} id={titleId}>{retained.title}</Heading>
                   <Text id={descriptionId} color="secondary">{retained.description}</Text>
                   {retained.error && <Banner status="error" role="alert" title={retained.error} />}
                 </VStack>

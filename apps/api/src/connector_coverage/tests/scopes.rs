@@ -839,7 +839,7 @@ async fn jira_and_linear_preserve_partial_reasons_unread_scopes_and_last_complet
     };
 
     // 1. First-ever run with SettingNotSet (no prior complete run, health Configured):
-    // the connector ran but lastCompleteRunAt stays null, while partialReasons and
+    // lastCompleteRunAt is null and connector state is never_run, while partialReasons and
     // unreadScopes (with unsetSettings) stay populated rather than [].
     record_health(&pool, &workspace, Provider::Jira, HealthState::Configured).await;
     record_health(&pool, &workspace, Provider::Linear, HealthState::Configured).await;
@@ -877,7 +877,7 @@ async fn jira_and_linear_preserve_partial_reasons_unread_scopes_and_last_complet
     let (status, view) = get(&deployment, ENDPOINT, &operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
 
-    assert_eq!(connector(&view, "jira")["state"], "healthy");
+    assert_eq!(connector(&view, "jira")["state"], "never_run");
     assert_eq!(connector(&view, "jira")["lastCompleteRunAt"], Value::Null);
     let jira_test = test_of(&view, "jira", jira_rule.id);
     assert_eq!(jira_test["covers"], false);
@@ -897,7 +897,7 @@ async fn jira_and_linear_preserve_partial_reasons_unread_scopes_and_last_complet
         "{jira_test}"
     );
 
-    assert_eq!(connector(&view, "linear")["state"], "healthy");
+    assert_eq!(connector(&view, "linear")["state"], "never_run");
     assert_eq!(connector(&view, "linear")["lastCompleteRunAt"], Value::Null);
     let linear_test = test_of(&view, "linear", linear_rule.id);
     assert_eq!(linear_test["covers"], false);

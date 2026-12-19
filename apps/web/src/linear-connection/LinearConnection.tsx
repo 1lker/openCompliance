@@ -1,3 +1,4 @@
+import { settingsBlockRun } from "../connectors/runCoverage";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
@@ -502,7 +503,9 @@ export default function LinearConnection({ access }: {
   return (
     <ConnectorScreen
       provider="linear"
-      health={disconnected ? "not_configured" : connection.health}
+      health={disconnected ? "not_configured"
+        : (connection.health === "configured" || connection.health === "verified") && settingsBlockRun(testRows)
+          ? "settings_missing" : connection.health}
       healthReason={!disconnected && connection.healthReason ? reasonText([connection.healthReason]) : undefined}
       actions={headerActions}
       notice={<LinearNotice connection={connection} dataFailure={dataFailure} />}

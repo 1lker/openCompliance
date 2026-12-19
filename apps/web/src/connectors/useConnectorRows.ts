@@ -76,7 +76,7 @@ export type FileImportRow = { provider: FileImportSource; kind: "file_import"; r
 export type TaskSyncRow = { provider: typeof TASK_SYNC_ROW; kind: "task_sync"; connected: readonly TaskSyncProvider[] };
 
 /** Every row the Connectors list draws: the release's connectors, then the file-import sources and task sync where the member may open them. */
-export type ConnectorListRow = ConnectorRow | FileImportRow | TaskSyncRow;
+export type ConnectorListRow = (ConnectorRow | FileImportRow | TaskSyncRow) & { settingsMissing?: boolean };
 
 type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
 

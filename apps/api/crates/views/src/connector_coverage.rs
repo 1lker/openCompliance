@@ -217,8 +217,6 @@ pub struct Progress {
     pub rule_id: &'static str,
     pub provider: Provider,
     pub health: HealthState,
-    /// A recorded result, including a run that could not read the whole scope.
-    pub has_run: bool,
     pub last_complete_run_at: Option<DateTime<Utc>>,
     /// Whether every scope the connector is configured to read for the test has a latest result
     /// that read its whole scope. A configured scope with no result has not been read.
@@ -335,7 +333,7 @@ fn state_of(progress: &[Progress], provider: Provider) -> ConnectorState {
         health_of(progress, provider),
         progress
             .iter()
-            .any(|item| item.provider == provider && item.has_run),
+            .any(|item| item.provider == provider && item.last_complete_run_at.is_some()),
     )
 }
 

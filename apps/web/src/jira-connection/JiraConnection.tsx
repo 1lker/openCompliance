@@ -1,3 +1,4 @@
+import { settingsBlockRun } from "../connectors/runCoverage";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
@@ -404,7 +405,9 @@ export default function JiraConnection({ access }: {
   return (
     <ConnectorScreen
       provider="jira"
-      health={disconnected ? "not_configured" : connection.health}
+      health={disconnected ? "not_configured"
+        : (connection.health === "configured" || connection.health === "verified") && settingsBlockRun(testRows)
+          ? "settings_missing" : connection.health}
       actions={headerActions}
       notice={<JiraNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}

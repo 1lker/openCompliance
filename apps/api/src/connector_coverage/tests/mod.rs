@@ -131,7 +131,6 @@ fn progress(rules: &[CatalogRule], health: HealthState, ran: &[&str]) -> Vec<Pro
             rule_id: rule.rule.id,
             provider: rule.rule.provider,
             health,
-            has_run: ran.contains(&rule.rule.id),
             last_complete_run_at: ran.contains(&rule.rule.id).then(|| at(20)),
             read_whole_scope: ran.contains(&rule.rule.id),
             partial_reasons: Vec::new(),
