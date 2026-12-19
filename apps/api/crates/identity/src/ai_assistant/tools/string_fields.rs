@@ -153,7 +153,7 @@ const NON_PERSONAL: &[&str] = &[
     "scopeEntryIds", "scopeEntryName", "scopeFirstDayReason", "scopes", "screenedAt", "screenedByMemberId",
     "screeningId", "section", "sectionOutline", "securityPageUrl", "seed", "seen_at", "selectedAt",
     "selectedByMemberId", "selectedEngagementIds", "sentAt", "serialNumber", "service",
-    "serviceGrant", "setAt", "severity", "severityScale", "shippedPrimaryStarterControl",
+    "serviceAccountEnd", "serviceAccountId", "serviceGrant", "setAt", "severity", "severityScale", "shippedPrimaryStarterControl",
     "signInMethod", "signedAt", "signedOffAt", "signedOn", "signingFingerprint", "since",
     "site_key", "slug", "snapshotId", "soaVersionId", "source", "sourceAnswerId",
     "sourceBackupDigest", "sourceCoverage", "sourceDigest", "sourceEdition", "sourceGroupId",
