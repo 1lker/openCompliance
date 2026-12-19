@@ -83,6 +83,26 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    /// Check the submitted credential with the configured client and target only.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Ok(token) = client::mint_bearer_token_from_pem(
+            &self.account,
+            &self.user,
+            value,
+            Utc::now().timestamp(),
+        ) else {
+            return false;
+        };
+        let result = self
+            .client
+            .collect_with_token(&self.role, &self.warehouse, &token, deadline())
+            .await;
+        result.role_check_error.is_none()
+            && result.users_error.is_none()
+            && result.grants_error.is_none()
+            && result.login_history_error.is_none()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -280,8 +300,22 @@ pub async fn observe_latest(
     let started_at = Utc::now();
     let (roster, hr_roster_conflicts) = roster.into_parts();
 
-    let (collection, failure) = match crate::secret_file::read(&config.private_key_file).await {
-        Err(_) => (
+    let credential = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Snowflake,
+        PRIVATE_KEY_FILE,
+        &config.private_key_file,
+        |pem| {
+            Some(client::mint_bearer_token_from_pem(
+                &config.account,
+                &config.user,
+                pem,
+                started_at.timestamp(),
+            ))
+        },
+    )
+    .await;
+    let (collection, failure) = match credential {
+        None => (
             CollectionOutput {
                 role_check_error: Some(SourceError::Authentication),
                 users_error: Some(SourceError::Authentication),
@@ -291,52 +325,43 @@ pub async fn observe_latest(
             },
             Some(Failure::KeyUnreadable),
         ),
-        Ok(secret) => {
-            let minted = client::mint_bearer_token_from_buffer(
-                &config.account,
-                &config.user,
-                &secret,
-                started_at.timestamp(),
-            );
-            drop(secret);
-            match minted {
-                Err(_) => (
-                    CollectionOutput {
-                        role_check_error: Some(SourceError::Authentication),
-                        users_error: Some(SourceError::Authentication),
-                        grants_error: Some(SourceError::Authentication),
-                        login_history_error: Some(SourceError::Authentication),
-                        ..CollectionOutput::default()
-                    },
-                    Some(Failure::KeyUnreadable),
-                ),
-                Ok(token) => {
-                    let out = config
-                        .client
-                        .collect_with_token(&config.role, &config.warehouse, &token, deadline)
-                        .await;
-                    drop(token);
-                    let errors = [
-                        out.role_check_error,
-                        out.users_error,
-                        out.grants_error,
-                        out.login_history_error,
-                    ];
-                    let failure = if errors.contains(&Some(SourceError::Authentication)) {
-                        Some(Failure::AuthenticationFailed)
-                    } else if errors.contains(&Some(SourceError::RateLimit)) {
-                        Some(Failure::RateLimited)
-                    } else if out.role_check_error == Some(SourceError::SourceUnavailable)
-                        && out.users_error == Some(SourceError::SourceUnavailable)
-                    {
-                        Some(Failure::Unavailable)
-                    } else {
-                        None
-                    };
-                    (out, failure)
-                }
+        Some(minted) => match minted {
+            Err(_) => (
+                CollectionOutput {
+                    role_check_error: Some(SourceError::Authentication),
+                    users_error: Some(SourceError::Authentication),
+                    grants_error: Some(SourceError::Authentication),
+                    login_history_error: Some(SourceError::Authentication),
+                    ..CollectionOutput::default()
+                },
+                Some(Failure::KeyUnreadable),
+            ),
+            Ok(token) => {
+                let out = config
+                    .client
+                    .collect_with_token(&config.role, &config.warehouse, &token, deadline)
+                    .await;
+                drop(token);
+                let errors = [
+                    out.role_check_error,
+                    out.users_error,
+                    out.grants_error,
+                    out.login_history_error,
+                ];
+                let failure = if errors.contains(&Some(SourceError::Authentication)) {
+                    Some(Failure::AuthenticationFailed)
+                } else if errors.contains(&Some(SourceError::RateLimit)) {
+                    Some(Failure::RateLimited)
+                } else if out.role_check_error == Some(SourceError::SourceUnavailable)
+                    && out.users_error == Some(SourceError::SourceUnavailable)
+                {
+                    Some(Failure::Unavailable)
+                } else {
+                    None
+                };
+                (out, failure)
             }
-        }
+        },
     };
 
     let observed_at = Utc::now().max(started_at);

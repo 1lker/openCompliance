@@ -184,11 +184,17 @@ impl AuthHeader {
 
     /// Reads and validates the configured credential file from disk.
     pub async fn read_from_credentials(credentials: &Credentials) -> Option<Self> {
-        let raw = tokio::fs::read_to_string(credentials.file()).await.ok()?;
-        match credentials {
-            Credentials::ApiKey(_) => Self::from_api_key(&raw),
-            Credentials::AccessToken(_) => Self::from_access_token(&raw),
-        }
+        let (key, parse): (&str, fn(&str) -> Option<Self>) = match credentials {
+            Credentials::ApiKey(_) => (super::API_KEY_FILE, Self::from_api_key),
+            Credentials::AccessToken(_) => (super::ACCESS_TOKEN_FILE, Self::from_access_token),
+        };
+        open_compliance_connectors::saved_settings::credential(
+            super::PROVIDER,
+            key,
+            credentials.file(),
+            parse,
+        )
+        .await
     }
 
     #[cfg(test)]

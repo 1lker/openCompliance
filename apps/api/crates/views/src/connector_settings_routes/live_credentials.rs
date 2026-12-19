@@ -73,6 +73,14 @@ pub(super) async fn verify(
         Provider::Tailscale => configs.tailscale.is_some(),
         Provider::Sentinelone => configs.sentinelone.is_some(),
         Provider::Fleet => configs.fleet.is_some(),
+        Provider::JamfPro => configs.jamf_pro.is_some(),
+        Provider::CrowdstrikeFalcon => configs.crowdstrike_falcon.is_some(),
+        Provider::SophosCentral => configs.sophos_central.is_some(),
+        Provider::Snowflake => configs.snowflake.is_some(),
+        Provider::Jira => configs.jira.is_some(),
+        Provider::Linear => configs.linear.is_some(),
+        Provider::Bamboohr => configs.bamboohr.is_some(),
+        Provider::Okta => configs.okta.is_some(),
         Provider::Azure => configs.azure.is_some(),
         Provider::Entra => configs.entra.is_some(),
         Provider::GoogleCloud => configs.google_cloud.is_some(),
@@ -124,6 +132,8 @@ pub(super) async fn verify(
     let [(key, Change::Set(value))] = changes else {
         return Err(errors::invalid());
     };
+    // Keep the active authentication method. Do not silently switch between
+    // an OAuth application and a personal token or add a second credential.
     if !connection.field(key).is_some_and(|field| field.secret)
         || !fence.settings.iter().any(|(name, _)| name == key)
     {
@@ -190,6 +200,18 @@ pub(super) async fn verify(
         Provider::Tailscale => verify!(tailscale),
         Provider::Sentinelone => verify!(sentinelone),
         Provider::Fleet => verify!(fleet),
+        Provider::JamfPro => verify!(jamf_pro),
+        Provider::CrowdstrikeFalcon => verify!(crowdstrike_falcon),
+        Provider::SophosCentral => verify!(sophos_central),
+        Provider::Snowflake => verify!(snowflake),
+        Provider::Jira => verify!(jira),
+        Provider::Linear => verify!(linear),
+        Provider::Bamboohr => verify!(bamboohr),
+        Provider::Okta => {
+            let config = crate::okta_connector::routes::configured_for(&configs.okta, workspace)
+                .ok_or_else(changed)?;
+            Box::pin(config.accepts_replacement(value.trim())).await
+        }
         _ => return Err(changed()),
     };
     if !accepted {
