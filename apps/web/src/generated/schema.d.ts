@@ -19923,6 +19923,7 @@ export interface components {
             frameworks: components["schemas"]["ConnectorCoverageViewFramework"][];
         };
         ConnectorCoverageViewConnector: {
+            health: components["schemas"]["ConnectorHealth"];
             /**
              * Format: date-time
              * @description The newest complete run of any of the connector's tests.
@@ -72640,7 +72641,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description A run is already in progress (run_in_progress); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;

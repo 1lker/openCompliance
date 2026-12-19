@@ -30922,7 +30922,7 @@
             "description": "No Slack connection in this workspace, or it changed during the run"
           },
           "409": {
-            "description": "Collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "A run is already in progress (run_in_progress); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -114842,11 +114842,15 @@
         "required": [
           "provider",
           "state",
+          "health",
           "lastCompleteRunAt",
           "tests",
           "manualWithout"
         ],
         "properties": {
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
           "lastCompleteRunAt": {
             "type": [
               "string",
