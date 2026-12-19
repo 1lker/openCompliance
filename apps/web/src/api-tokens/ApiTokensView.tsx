@@ -65,6 +65,9 @@ function focusElement(target: FocusTarget) {
   return heading;
 }
 
+/** The most controls, requests or rules a row names one by one; past it the row counts them and the panel lists them. */
+const LISTED_TARGETS_MAX = 2;
+
 /** The controls an upload token is limited to by title, then its evidence requests by their control's title. */
 function uploadTargetNames(token: ApiTokenRow) {
   const requests = new Map<string, number>();
@@ -75,17 +78,44 @@ function uploadTargetNames(token: ApiTokenRow) {
   ];
 }
 
+/** Whether the row counts the token's targets instead of naming them, so the panel holds the full list. */
+function hasLongTargets(token: ApiTokenRow) {
+  return token.controls.length + token.evidenceRequests.length > LISTED_TARGETS_MAX
+    || token.customRules.length > LISTED_TARGETS_MAX;
+}
+
+/** The upload targets as counts: "95 controls", "3 evidence requests". */
+function uploadTargetCounts(token: ApiTokenRow) {
+  return [
+    token.controls.length > 0
+      && translate("targetControls", { count: token.controls.length, total: formatCount(token.controls.length) }),
+    token.evidenceRequests.length > 0
+      && translate("targetRequests", { count: token.evidenceRequests.length, total: formatCount(token.evidenceRequests.length) }),
+  ].filter((part): part is string => Boolean(part));
+}
+
 function listed(names: string[]) {
   return names.length > 1 ? translate("listEnd", { first: names.slice(0, -1).join(", "), last: names[names.length - 1] }) : names.join("");
 }
 
-function scopeLabels(token: ApiTokenRow) {
+/**
+ * The scopes with what each reaches. A revoked or expired token names its scopes only; a long list of controls,
+ * requests or rules is counted, and the full list opens in the token's panel. `full` names every target, for search.
+ */
+function scopeLabels(token: ApiTokenRow, full = false) {
+  const quiet = !full && token.state !== "active";
+  const counted = !full && hasLongTargets(token);
   return token.scopes.map((scope) => {
     const label = apiTokenScopes[scope].label;
+    if (quiet) return label;
     if (scope === "push_results" && token.customRules.length > 0) {
-      return translate("scopeRules", { label, rules: token.customRules.map((rule) => rule.title).join(", ") });
+      const rules = counted && token.customRules.length > LISTED_TARGETS_MAX
+        ? translate("targetRules", { count: token.customRules.length, total: formatCount(token.customRules.length) })
+        : token.customRules.map((rule) => rule.title).join(", ");
+      return translate("scopeRules", { label, rules });
     }
-    const targets = scope === "upload_evidence" ? uploadTargetNames(token) : [];
+    if (scope !== "upload_evidence") return label;
+    const targets = counted ? uploadTargetCounts(token) : uploadTargetNames(token);
     return targets.length > 0 ? translate("scopeTargets", { label, targets: listed(targets) }) : label;
   }).join(", ");
 }
@@ -115,7 +145,7 @@ function tokenMatchesSearch(token: ApiTokenRow, rawQuery: string): boolean {
     token.name.toLowerCase().includes(needle)
     || (Boolean(token.serviceAccountId) && translate("serviceAccount").toLowerCase().includes(needle))
     || token.hint.toLowerCase().includes(needle)
-    || scopeLabels(token).toLowerCase().includes(needle)
+    || scopeLabels(token, true).toLowerCase().includes(needle)
     || (token.createdBy.displayName.trim() || translate("unnamed")).toLowerCase().includes(needle)
     || Boolean(token.responsible?.displayName.trim().toLowerCase().includes(needle))
     || token.state.toLowerCase().includes(needle)
@@ -161,8 +191,10 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
         ]}
       />
       {stacked && <TokenState token={token} />}
-      {token.serviceAccountId && token.state !== "revoked" && (
+      {token.serviceAccountId && token.state !== "revoked" ? (
         <ActionLink isFlush label={translate("manageAccess")} onClick={() => onInspect(token)} />
+      ) : token.state === "active" && hasLongTargets(token) && (
+        <ActionLink isFlush label={translate("showAccess")} onClick={() => onInspect(token)} />
       )}
     </ItemLines>
   );
@@ -443,7 +475,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
   const valueTask = task?.kind === "value" ? task : null;
   const overlays = (
     <>
-      <OverlayPresence value={tokens?.find((token) => inspected && token.serviceAccountId === inspected) ?? null}>
+      <OverlayPresence value={tokens?.find((token) => token.id === inspected) ?? null}>
         {(token) => <ServiceAccess access={access} token={token} busy={vm.busy} onClose={() => {
           setInspected(undefined);
         }} onRevoke={vm.revokeService} onReassign={vm.reassign} onReload={vm.retry} onAccessChange={onAccessChange} />}
@@ -516,7 +548,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
                   selfId={access.memberId}
                   isFetching={vm.isFetching}
                   pagination={pagination}
-                  onInspect={(token) => setInspected(token.serviceAccountId ?? undefined)}
+                  onInspect={(token) => setInspected(token.id)}
                   onRevoke={(token) => { toast.clearFailures(); setTask({ kind: "revoke", token }); }}
                 />
               ) : (

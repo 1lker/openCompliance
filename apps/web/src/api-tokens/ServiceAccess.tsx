@@ -17,8 +17,9 @@ import { isFailure, type ApiTokenFailure } from "./useApiTokens";
 type Target = GrantTarget & { title: string; context?: string };
 
 /**
- * A service account's access in a read-only side panel: who created it and who answers for it, its scopes and its
- * object grants. The member who answers for it is changed in place (DESIGN.md 1.6, single facts).
+ * A token's access in a read-only side panel: its scopes and every control, request and rule it reaches. For a
+ * service account also who created it and who answers for it, changed in place (DESIGN.md 1.6, single facts), and a
+ * way to remove each grant.
  */
 export default function ServiceAccess({ access, token, busy, onClose, onRevoke, onReassign, onReload, onAccessChange }: {
   access: WorkspaceAccess;
@@ -34,6 +35,9 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
   const toast = useActionToast();
   const [target, setTarget] = useState<Target | null>(null);
   const [error, setError] = useState<string>();
+  const service = Boolean(token.serviceAccountId);
+  // Only a service account's grants are removed one by one; a plain token is revoked whole from its row.
+  const canRemove = service && token.state !== "revoked";
   const groups: { label: string; targets: Target[] }[] = [
     { label: t("evidenceRequests"), targets: token.evidenceRequests.map(({ id, prompt, controlTitle }) =>
       ({ kind: "request", id, title: prompt, context: controlTitle })) },
@@ -52,14 +56,15 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
   }
 
   return (
-    <InfoDrawer isOpen title={token.name} subtitle={t("serviceAccount")} onClose={onClose} isBusy={busy}>
-      <FormSection isDescriptionShown title={t("access")} description={token.evidenceRequests.length || token.controls.length ? t("persistentGrant") : undefined}>
+    <InfoDrawer isOpen title={token.name} subtitle={service ? t("serviceAccount") : undefined} onClose={onClose} isBusy={busy}>
+      <FormSection isDescriptionShown title={t("access")}
+        description={service && (token.evidenceRequests.length || token.controls.length) ? t("persistentGrant") : undefined}>
         {token.responsible && token.responsible.id !== token.createdBy.id && (
           <Person person={token.createdBy} secondary={t("serviceCreator")} />
         )}
         <InlineFacts items={token.scopes.map((scope) => apiTokenScopes[scope].label)} />
       </FormSection>
-      <FormSection
+      {service && <FormSection
         isDescriptionShown
         title={t("responsibleMember")}
         description={token.responsible?.active === false ? t("responsibleLeftHint") : t("responsibleHint")}
@@ -81,15 +86,15 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
           onReload={onReload}
           onAuthFailure={onAccessChange}
         />
-      </FormSection>
+      </FormSection>}
       {groups.map(({ label, targets }) => targets.length > 0 && (
         <FormSection key={label} title={label}>
           <Rows aria-label={label}>
             {targets.map((item) => (
               <ListRow key={item.id} title={<bdi>{item.title || item.context}</bdi>}
                 body={<InlineFacts items={[item.title && item.context, <Identifier key="id" label={label} value={item.id} />]} />}
-                menu={<Button variant="ghost" label={t("revoke")} isDisabled={busy}
-                  onClick={() => { setError(undefined); setTarget(item); }} />} />
+                menu={canRemove ? <Button variant="ghost" label={t("revoke")} isDisabled={busy}
+                  onClick={() => { setError(undefined); setTarget(item); }} /> : undefined} />
             ))}
           </Rows>
         </FormSection>
