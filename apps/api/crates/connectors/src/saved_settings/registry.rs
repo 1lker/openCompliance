@@ -466,6 +466,28 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Doppler,
+        "Doppler",
+        "OPEN_COMPLIANCE_DOPPLER_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_DOPPLER_WORKPLACE_ID",
+                "Workplace ID",
+                "The part after dashboard.doppler.com/workplace/ in your Doppler address."
+            ),
+            secret(
+                "OPEN_COMPLIANCE_DOPPLER_AUDIT_TOKEN_FILE",
+                "Audit token",
+                "Starts with dp.audit. Read-only: it cannot see secrets or change anything."
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE",
+                "Service account token",
+                "Starts with dp.sa. Only for the token test; its role needs only View Service Accounts and View Service Account API Tokens."
+            ),
+        ]
+    ),
+    connection!(
         Kubernetes,
         "Kubernetes",
         "OPEN_COMPLIANCE_KUBERNETES_WORKSPACE",

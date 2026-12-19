@@ -1731,6 +1731,7 @@
   "anthropicOrganization": "Anthropic kuruluşu",
   "openaiOrganization": "OpenAI kuruluşu",
   "clerkInstance": "Clerk örneği",
+  "dopplerWorkplace": "Doppler çalışma alanı",
   "kubernetesCluster": "Kubernetes kümesi",
   "sentryOrganization": "Sentry kuruluşu",
   "notionWorkspace": "Notion çalışma alanı",

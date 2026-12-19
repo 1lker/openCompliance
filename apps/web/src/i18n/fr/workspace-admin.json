@@ -931,6 +931,17 @@
     "clerkEmpty": "Aucun utilisateur avec le rôle org:admin n’a été trouvé.",
     "clerkRefused": "Vérifiez l’ID d’instance et la clé secrète, puis relancez le test.",
     "clerkRequired": "Connectez une instance Clerk pour vérifier la MFA des administrateurs d’organisation.",
+    "dopplerMfaRule": "MFA des membres Doppler",
+    "dopplerTokensRule": "Jetons des comptes de service Doppler",
+    "dopplerWorkplace": "ID du workplace",
+    "dopplerSaml": "Authentification unique SAML",
+    "dopplerScim": "Provisionnement SCIM",
+    "dopplerOn": "Activé",
+    "dopplerSetup": "Le jeton d’audit est en lecture seule et ne voit aucun secret. Le jeton de compte de service, facultatif, liste uniquement les comptes de service et leurs jetons.",
+    "dopplerRefused": "Vérifiez l’ID du workplace et le jeton d’audit, puis relancez les tests.",
+    "dopplerRequired": "Connectez un workplace Doppler pour vérifier la MFA des membres et les jetons des comptes de service.",
+    "dopplerTokensSummary": "{{number}} sur {{total}} conformes à la politique",
+    "dopplerIdle": "Nombre maximal de jours sans utilisation d’un jeton",
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Liaisons cluster-admin",
     "kubernetesPolicies": "NetworkPolicies dans chaque namespace",
@@ -1390,6 +1401,14 @@
     "clerk": {
       "label": "Clé secrète de l’instance Clerk",
       "purpose": "Lire l’identité de l’instance, les appartenances aux organisations et l’inscription MFA des administrateurs. Clerk ne propose pas de clé d’instance en lecture seule. Le connecteur n’utilise que GET."
+    },
+    "dopplerAudit": {
+      "label": "Jeton d’audit Doppler",
+      "purpose": "Lit le workplace ainsi que le rôle, la MFA et l’état d’authentification unique de chaque membre. Les jetons d’audit sont en lecture seule et ne voient aucun secret."
+    },
+    "dopplerServiceAccounts": {
+      "label": "Jeton de compte de service (facultatif)",
+      "purpose": "Facultatif. Liste les comptes de service ainsi que l’expiration et la dernière utilisation de leurs jetons d’API. Ne donnez au compte aucun accès aux projets, afin qu’il ne puisse lire aucun secret."
     },
     "fleet": {
       "label": "Observer",

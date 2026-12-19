@@ -99,6 +99,7 @@ export type WorkspaceView =
   | "anthropic"
   | "openai"
   | "clerk"
+  | "doppler"
   | "kubernetes"
   | "sentry"
   | "posthog"

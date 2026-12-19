@@ -20,6 +20,7 @@
   "connectors/bamboohr-setup": "BambooHR kurulumu",
   "connectors/bitbucket-cloud-setup": "Bitbucket Cloud kurulumu",
   "connectors/clerk-setup": "Clerk kurulumu",
+  "connectors/doppler-setup": "Doppler kurulumu",
   "connectors/cloudflare-setup": "Cloudflare kurulumu",
   "connectors/confluence-setup": "Confluence kurulumu",
   "connectors/crowdstrike-falcon-setup": "CrowdStrike Falcon kurulumu",

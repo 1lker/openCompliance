@@ -46,6 +46,7 @@ fn base_report() -> Report {
         anthropic: OptionalConfiguration::Disabled,
         openai: OptionalConfiguration::Disabled,
         clerk: OptionalConfiguration::Disabled,
+        doppler: OptionalConfiguration::Disabled,
         kubernetes: OptionalConfiguration::Disabled,
         sentry: OptionalConfiguration::Disabled,
         posthog: OptionalConfiguration::Disabled,

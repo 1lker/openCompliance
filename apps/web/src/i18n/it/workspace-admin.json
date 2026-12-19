@@ -931,6 +931,17 @@
     "clerkEmpty": "Nessun utente con il ruolo org:admin trovato.",
     "clerkRefused": "Verificare l’ID istanza e la chiave segreta, poi eseguire di nuovo il test.",
     "clerkRequired": "Connettere un’istanza Clerk per verificare l’MFA degli amministratori dell’organizzazione.",
+    "dopplerMfaRule": "MFA dei membri Doppler",
+    "dopplerTokensRule": "Token degli account di servizio Doppler",
+    "dopplerWorkplace": "ID del workplace",
+    "dopplerSaml": "Single sign-on SAML",
+    "dopplerScim": "Provisioning SCIM",
+    "dopplerOn": "Attivo",
+    "dopplerSetup": "Il token di audit è di sola lettura e non vede i segreti. Il token facoltativo dell’account di servizio elenca solo gli account di servizio e i loro token.",
+    "dopplerRefused": "Controlla l’ID del workplace e il token di audit, poi esegui di nuovo i test.",
+    "dopplerRequired": "Collega un workplace Doppler per controllare la MFA dei membri e i token degli account di servizio.",
+    "dopplerTokensSummary": "{{number}} su {{total}} conformi alla policy",
+    "dopplerIdle": "Giorni massimi di inutilizzo di un token",
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Binding cluster-admin",
     "kubernetesPolicies": "NetworkPolicy in ogni namespace",
@@ -1390,6 +1401,14 @@
     "clerk": {
       "label": "Chiave segreta dell’istanza Clerk",
       "purpose": "Leggere l’identità dell’istanza, le appartenenze alle organizzazioni e la registrazione MFA degli amministratori. Clerk non offre una chiave di istanza in sola lettura. Il connettore usa solo GET."
+    },
+    "dopplerAudit": {
+      "label": "Token di audit Doppler",
+      "purpose": "Legge il workplace e il ruolo, la MFA e lo stato di single sign-on di ogni membro. I token di audit sono di sola lettura e non vedono i segreti."
+    },
+    "dopplerServiceAccounts": {
+      "label": "Token dell’account di servizio (facoltativo)",
+      "purpose": "Facoltativo. Elenca gli account di servizio e la scadenza e l’ultimo uso dei loro token API. Non dare all’account alcun accesso ai progetti, così non può leggere i segreti."
     },
     "fleet": {
       "label": "Observer",

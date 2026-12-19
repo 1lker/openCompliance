@@ -113,6 +113,7 @@ pub(super) async fn verify(
         Provider::Intune => configs.intune.is_some(),
         Provider::MicrosoftDefenderEndpoint => configs.microsoft_defender_endpoint.is_some(),
         Provider::Clerk => configs.clerk.is_some(),
+        Provider::Doppler => configs.doppler.is_some(),
         Provider::Posthog => configs.posthog.is_some(),
         Provider::Aws => configs.aws.is_some(),
         Provider::Oci => configs.oci.is_some(),
@@ -286,6 +287,11 @@ pub(super) async fn verify(
     }
     let accepted = match provider {
         Provider::Clerk => verify!(clerk),
+        Provider::Doppler => {
+            let config = crate::doppler::routes::configured_for(&configs.doppler, workspace)
+                .ok_or_else(changed)?;
+            Box::pin(config.accepts_replacement(key, value.trim())).await
+        }
         Provider::Azure => verify_file!(crate::azure::routes::configured_for(
             configs.azure.clone(),
             workspace

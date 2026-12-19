@@ -6,6 +6,8 @@ const grantKeys = new Map([
   ["Claude Console Admin API key", "anthropic"],
   ["Organization Administration: Read", "openai"],
   ["Clerk instance secret key", "clerk"],
+  ["Doppler Audit token", "dopplerAudit"],
+  ["Service account token: View Service Accounts and their API tokens", "dopplerServiceAccounts"],
   ["Observer", "fleet"],
   ["personio:persons:read", "personio"],
   ["read:mfa_policies", "auth0Policies"],

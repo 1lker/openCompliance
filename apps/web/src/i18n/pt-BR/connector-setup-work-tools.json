@@ -95,6 +95,14 @@
     "instance": "Copie o ID da instância que começa com ins_ do campo id de GET /v1/instance no seu servidor.",
     "connect": "Escolha Conectar Clerk, informe o ID da instância e a chave secreta, salve e execute o teste."
   },
+  "doppler": {
+    "role": "Entre no Doppler como Owner do workplace. Somente Owners gerenciam o token de auditoria, e a Audit API exige o plano Team ou superior.",
+    "create": "Abra Tokens e escolha a aba Audit. Copie o token de auditoria exibido; se nenhum aparecer, escolha Roll para criar um. Ele começa com dp.audit.",
+    "permissions": "Um token de auditoria é somente leitura. Não vê segredos nem altera nada; lê o workplace e seus membros.",
+    "workplace": "Copie o ID do workplace da barra de endereços do navegador: a parte depois de dashboard.doppler.com/workplace/.",
+    "serviceAccount": "Opcional, para o teste de tokens (plano Team ou Enterprise): em Team → Service Accounts, crie uma conta, dê a ela uma função inline apenas com View Service Accounts e View Service Account API Tokens e sem acesso a projetos e, depois, adicione um token de API. Ele começa com dp.sa.",
+    "connect": "Escolha Conectar Doppler, informe o ID do workplace e o token de auditoria (e o token de conta de serviço, se você criou um), salve e execute os testes."
+  },
   "kubernetes": {
     "role": "Peça a um administrador do cluster para criar uma ServiceAccount dedicada em um namespace que você gerencia.",
     "create": "Use uma ClusterRoleBinding para conceder a ClusterRole integrada view em todos os namespaces. O conector lista namespaces, pods e NetworkPolicies.",

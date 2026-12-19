@@ -920,6 +920,17 @@
     "clerkEmpty": "Er zijn geen gebruikers met de rol org:admin gevonden.",
     "clerkRefused": "Controleer de instantie-ID en de geheime sleutel en voer de test opnieuw uit.",
     "clerkRequired": "Koppel een Clerk-instantie om MFA voor organisatiebeheerders te controleren.",
+    "dopplerMfaRule": "MFA van Doppler-leden",
+    "dopplerTokensRule": "Tokens van Doppler-serviceaccounts",
+    "dopplerWorkplace": "Workplace-ID",
+    "dopplerSaml": "SAML-single sign-on",
+    "dopplerScim": "SCIM-provisioning",
+    "dopplerOn": "Aan",
+    "dopplerSetup": "Het audittoken is alleen-lezen en ziet geen secrets. Het optionele serviceaccounttoken toont alleen serviceaccounts en hun tokens.",
+    "dopplerRefused": "Controleer de workplace-ID en het audittoken en voer de tests opnieuw uit.",
+    "dopplerRequired": "Koppel een Doppler-workplace om de MFA van leden en tokens van serviceaccounts te controleren.",
+    "dopplerTokensSummary": "{{number}} van {{total}} binnen het beleid",
+    "dopplerIdle": "Maximaal aantal dagen dat een token ongebruikt mag blijven",
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Cluster-admin-bindingen",
     "kubernetesPolicies": "NetworkPolicies in elke namespace",
@@ -1368,6 +1379,14 @@
     "clerk": {
       "label": "Geheime sleutel van de Clerk-instantie",
       "purpose": "Instantie-identiteit, organisatielidmaatschappen en MFA-registratie van beheerders lezen. Clerk heeft geen alleen-lezen instantiesleutel. De connector gebruikt alleen GET."
+    },
+    "dopplerAudit": {
+      "label": "Doppler-audittoken",
+      "purpose": "Leest de workplace en de rol, MFA en single-sign-onstatus van elk lid. Audittokens zijn alleen-lezen en zien geen secrets."
+    },
+    "dopplerServiceAccounts": {
+      "label": "Serviceaccounttoken (optioneel)",
+      "purpose": "Optioneel. Toont serviceaccounts en de vervaldatum en het laatste gebruik van hun API-tokens. Geef het account geen projecttoegang, zodat het geen secrets kan lezen."
     },
     "fleet": {
       "label": "Observer",

@@ -454,8 +454,11 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::POST, "/api/connectors/openai/runs"),
         (Method::POST, "/api/connectors/openai/schedule"),
         (Method::GET, "/api/connectors/clerk"),
+        (Method::GET, "/api/connectors/doppler"),
         (Method::POST, "/api/connectors/clerk/runs"),
+        (Method::POST, "/api/connectors/doppler/runs"),
         (Method::POST, "/api/connectors/clerk/schedule"),
+        (Method::POST, "/api/connectors/doppler/schedule"),
         (Method::GET, "/api/connectors/kubernetes"),
         (Method::POST, "/api/connectors/kubernetes/runs"),
         (Method::POST, "/api/connectors/kubernetes/schedule"),
@@ -1069,6 +1072,7 @@ const OCI: &str = "/api/connectors/oci";
 const ANTHROPIC: &str = "/api/connectors/anthropic";
 const OPENAI: &str = "/api/connectors/openai";
 const CLERK: &str = "/api/connectors/clerk";
+const DOPPLER: &str = "/api/connectors/doppler";
 const KUBERNETES: &str = "/api/connectors/kubernetes";
 const SENTRY: &str = "/api/connectors/sentry";
 const POSTHOG: &str = "/api/connectors/posthog";
@@ -1302,9 +1306,13 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 228] = [
     (Preset::ComplianceManager, "GET", OPENAI, Pinned::Refused),
     (Preset::Contributor, "GET", OPENAI, Pinned::Refused),
     // And Clerk.
+    // And Doppler.
     (Preset::Administrator, "GET", CLERK, Pinned::Admitted),
+    (Preset::Administrator, "GET", DOPPLER, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", CLERK, Pinned::Refused),
+    (Preset::ComplianceManager, "GET", DOPPLER, Pinned::Refused),
     (Preset::Contributor, "GET", CLERK, Pinned::Refused),
+    (Preset::Contributor, "GET", DOPPLER, Pinned::Refused),
     // And Kubernetes.
     (Preset::Administrator, "GET", KUBERNETES, Pinned::Admitted),
     (

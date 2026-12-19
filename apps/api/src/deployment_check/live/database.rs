@@ -240,6 +240,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let doppler = match &target.doppler {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let kubernetes = match &target.kubernetes {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -366,6 +370,7 @@ pub(super) async fn connector_workspaces(
         (ProbeId::AnthropicWorkspace, anthropic),
         (ProbeId::OpenaiWorkspace, openai),
         (ProbeId::ClerkWorkspace, clerk),
+        (ProbeId::DopplerWorkspace, doppler),
         (ProbeId::KubernetesWorkspace, kubernetes),
         (ProbeId::SentryWorkspace, sentry),
         (ProbeId::PosthogWorkspace, posthog),
