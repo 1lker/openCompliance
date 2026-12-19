@@ -1,4 +1,6 @@
 import { connectorCount } from "../connectors/connectorText";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -8,8 +10,8 @@ import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-c
 import { DateText } from "../ui/DateText";
 import { InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { CHECK_RESULT_COLUMN_WIDTH,  type CheckResult } from "../ui/status/CheckResultBadge";
+import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   GITLAB_SHIPPED_RULES,
@@ -216,21 +218,19 @@ export function GitlabTestsRegion({
   const { t } = useTranslation("evidence-connectors");
   const rows = buildGitlabTestRows(latestRun, catalogEntries, catalogState);
 
+  // Why the result is short of decided, under the test's title (one chip in the result column).
+  const reasonLine = (row: GitlabTestRow) => {
+    const reason = row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined;
+    return reason ? <Text type="supporting" color="secondary">{reason}</Text> : null;
+  };
+
   const resultCell = (row: GitlabTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
     if (row.status === "unavailable" || row.result === null) {
       return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     }
     return (
-      <TightStack>
-        <CheckResultBadge result={row.result} />
-        {row.coverage && (
-          <CoverageText
-            coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
-          />
-        )}
-      </TightStack>
+      <TestResultCell result={row.result} coverage={row.coverage} />
     );
   };
 
@@ -248,10 +248,7 @@ export function GitlabTestsRegion({
     if (row.status === "loading") return <CellPendingSkeleton />;
     if (row.status === "unavailable") return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     return row.checkedAt ? (
-      <TightStack>
-        <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
-      </TightStack>
+      (row.checkId ? <TextLink href={evidenceHref(row.checkId)}><DateText value={row.checkedAt} withTime /><VisuallyHidden>{` · ${t("providers.common.openCheck2")}`}</VisuallyHidden></TextLink> : <DateText value={row.checkedAt} withTime />)
     ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
   };
 
@@ -271,6 +268,7 @@ export function GitlabTestsRegion({
       return (
         <TightStack>
           <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+          {reasonLine(row)}
           {(projects || time) && (
             <Text type="supporting" color="secondary">
               {projects}{projects && time && " · "}{time}
@@ -295,6 +293,7 @@ export function GitlabTestsRegion({
         return (
           <TightStack>
             <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+            {reasonLine(row)}
             {projects && <Text type="supporting" color="secondary">{projects}</Text>}
           </TightStack>
         );
