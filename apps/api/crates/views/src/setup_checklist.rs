@@ -43,7 +43,7 @@ use crate::{
     access::{self, Member},
     config::DueSoonWindow,
     connector_coverage::{
-        ConnectorState, GoogleWorkspaceConfig,
+        ConnectorState, GoogleWorkspaceConfig, SetupConnector,
         routes::{Configs, connector_states},
     },
     control_register::{
@@ -212,6 +212,7 @@ pub struct SetupChecklist {
     /// Every step that is available is done.
     complete: bool,
     stages: Vec<Stage>,
+    connectors: Vec<SetupConnector>,
 }
 
 /// An active framework with its requirements and those with a mapped control.
@@ -811,13 +812,14 @@ pub async fn read(
     )
     .await?;
     (counted.connectors_working, counted.connectors) =
-        working(connectors.into_iter().map(|(_, state)| state));
+        working(connectors.iter().map(|connector| connector.state));
     tx.commit().await.map_err(errors::database_unavailable)?;
     let stages = stages(&counted);
     Ok(Json(SetupChecklist {
         access: member,
         as_of,
         complete: complete(&stages),
+        connectors,
         stages,
     }))
 }

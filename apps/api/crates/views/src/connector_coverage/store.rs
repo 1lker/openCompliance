@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use sqlx::{FromRow, PgConnection};
 
 use super::{
-    ActivePack, Assembled, ConnectorState, Coverage, Framework, Progress, RuleControls, ScopeKind,
+    ActivePack, Assembled, SetupConnector, Coverage, Framework, Progress, RuleControls, ScopeKind,
     UnreadScope, assemble, connector_states,
     scopes::{Configured, Scopes, kind_of},
 };
@@ -263,6 +263,7 @@ async fn progress(
                 rule_id: entry.rule.rule.id,
                 provider,
                 health,
+                has_run: !scopes.is_empty(),
                 last_complete_run_at: scopes
                     .iter()
                     .filter_map(|scope| scope.last_complete_run_at)
@@ -393,13 +394,21 @@ pub(crate) async fn states(
     sources: &Sources,
     configured: &Configured,
     rules: &[CatalogRule],
-) -> Result<Vec<(Provider, ConnectorState)>, sqlx::Error> {
+) -> Result<Vec<SetupConnector>, sqlx::Error> {
     let viewer = Viewer {
         workspace,
         reviewer: None,
     };
     let progress = progress(connection, viewer, sources, configured, rules).await?;
-    Ok(connector_states(rules, &progress))
+    let settings = sqlx::query_as::<_, (String, String)>(
+        "SELECT rule_id, parameter FROM test_settings WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .fetch_all(connection)
+    .await?
+    .into_iter()
+    .collect();
+    Ok(connector_states(rules, &progress, &settings))
 }
 
 /// The connector coverage of one workspace: operators only, so every control is visible.
