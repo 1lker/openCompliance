@@ -35,7 +35,7 @@ use crate::{
         store,
     },
     connector_inventory::{self, CollectionState, SecretReference},
-    installation_identity, secret_file,
+    installation_identity,
     test_settings::{self, Settings},
     ticketing_approval,
 };
@@ -99,6 +99,15 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(header) = ApiToken::parse(value)
+            .and_then(|token| token.authorization_header(self.account_email()).ok())
+        else {
+            return false;
+        };
+        self.client.probe(&header, deadline()).await.is_ok()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -699,10 +708,13 @@ pub async fn observe_all(
     let mut change_inputs = empty_inputs(started_at);
     let mut access_inputs = empty_inputs(started_at);
 
-    let token = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|buffer| ApiToken::parse(buffer.as_str()));
+    let token = open_compliance_connectors::saved_settings::credential(
+        Provider::Jira,
+        TOKEN_FILE,
+        &config.token_file,
+        ApiToken::parse,
+    )
+    .await;
 
     let mut state = CollectState::default();
     let mut probe: Option<Result<(), SourceError>> = None;
