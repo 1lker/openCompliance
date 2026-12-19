@@ -15,7 +15,7 @@ pub async fn claim(
 ) -> Result<Option<i64>, sqlx::Error> {
     sqlx::query_scalar(
         "UPDATE connector_account_identities a SET lease_until=statement_timestamp()+interval '60 seconds'
-         WHERE workspace_id=$1 AND provider=$2 AND pending AND (settings_at IS NULL OR settings_at <= $3)
+         WHERE workspace_id=$1 AND provider=$2 AND pending AND NOT conflicted AND (settings_at IS NULL OR settings_at <= $3)
            AND (lease_until IS NULL OR lease_until < statement_timestamp())
            AND NOT EXISTS(SELECT FROM connector_switches WHERE provider=$2)
            AND NOT EXISTS(SELECT FROM connector_inventory WHERE workspace_id=$1 AND provider=$2
@@ -42,6 +42,7 @@ pub async fn finish(
     let result=sqlx::query(
         "UPDATE connector_account_identities a
             SET pending=false, lease_until=NULL,
+                conflicted=($4::text IS NOT NULL AND account_id IS NOT NULL AND account_id<>$4),
                 account_id=CASE WHEN $4::text IS NULL THEN account_id
                             WHEN account_id IS NULL OR account_id=$4 THEN $4 END,
                 verified_at=CASE WHEN $4::text IS NULL THEN verified_at

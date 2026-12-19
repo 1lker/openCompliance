@@ -8,11 +8,13 @@ CREATE TABLE connector_account_identities (
     request_id bigint NOT NULL DEFAULT nextval('connector_identity_request'),
     settings_at timestamptz,
     pending boolean NOT NULL DEFAULT true,
+    conflicted boolean NOT NULL DEFAULT false,
     lease_until timestamptz,
     account_id text CHECK (length(account_id) BETWEEN 1 AND 4096),
     verified_at timestamptz,
     PRIMARY KEY (workspace_id, provider),
-    CHECK ((account_id IS NULL) = (verified_at IS NULL))
+    CHECK ((account_id IS NULL) = (verified_at IS NULL)),
+    CHECK (NOT conflicted OR account_id IS NULL)
 );
 
 CREATE FUNCTION request_connector_identity(ws text, kind text, setup boolean)
@@ -40,6 +42,7 @@ BEGIN
     ON CONFLICT (workspace_id,provider) DO UPDATE SET
         request_id=EXCLUDED.request_id, pending=true, lease_until=NULL,
         generation=EXCLUDED.generation, settings_at=EXCLUDED.settings_at,
+        conflicted=previous.conflicted AND previous.generation=EXCLUDED.generation AND previous.settings_at IS NOT DISTINCT FROM EXCLUDED.settings_at,
         account_id=CASE WHEN previous.generation=EXCLUDED.generation AND previous.settings_at IS NOT DISTINCT FROM EXCLUDED.settings_at THEN previous.account_id END,
         verified_at=CASE WHEN previous.generation=EXCLUDED.generation AND previous.settings_at IS NOT DISTINCT FROM EXCLUDED.settings_at THEN previous.verified_at END;
 END;
