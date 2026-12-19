@@ -282,7 +282,7 @@ async fn main() -> ExitCode {
     let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .into_iter()
         .filter_map(|key| env::var(key).ok())
-        .find(|s| !s.is_empty())
+        .find(|s| !s.trim().is_empty())
         .unwrap_or_default();
     let catalogue = if locale.starts_with("tr") {
         include_str!("tr.json")

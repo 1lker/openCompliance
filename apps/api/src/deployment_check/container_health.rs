@@ -1,12 +1,9 @@
-use std::{
-    env,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
-};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use reqwest::{StatusCode, redirect::Policy};
 use serde::Deserialize;
 
-use crate::{DEFAULT_BIND, oidc_provider::REQUEST_TIMEOUT};
+use crate::{DEFAULT_BIND, config, oidc_provider::REQUEST_TIMEOUT};
 
 const HEALTH_PATH: &str = "/api/health/ready";
 
@@ -42,7 +39,7 @@ fn health_url(bind: &str) -> Option<String> {
 /// Asks the API running in this container whether it, its database, its migrations and its
 /// evidence directory are ready, through the `/api/health/ready` readiness endpoint.
 pub(crate) async fn healthy() -> bool {
-    let bind = env::var("APP_BIND").unwrap_or_else(|_| DEFAULT_BIND.into());
+    let bind = config::environment("APP_BIND").unwrap_or_else(|| DEFAULT_BIND.into());
     let Some(url) = health_url(&bind) else {
         return false;
     };
