@@ -1,0 +1,621 @@
+Approval example path,Engine,CSS px,Main vs prior screenshot,Main vs restored screenshot,Main visible action labels,Restored visible action labels,Labels restored,Headings restored,Missing action labels,Newly clipped headings,Page overflow (px)
+/access-reviews,chromium,360,same,same,0,0,,,0,0,0
+/access-reviews,chromium,1440,same,same,0,0,,,0,0,0
+/anthropic,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/anthropic,chromium,1440,same,same,1,1,,,0,0,0
+/applicability-statements,chromium,360,same,same,0,0,,,0,0,0
+/applicability-statements,chromium,1440,same,same,0,0,,,0,0,0
+/assigned-policies,chromium,360,same,same,0,0,,,0,0,0
+/assigned-policies,chromium,1440,same,same,0,0,,,0,0,0
+/audits,chromium,360,same,same,0,0,,,0,0,0
+/audits,chromium,1440,same,same,0,0,,,0,0,0
+/audits/engagements,chromium,360,same,same,0,0,,,0,0,0
+/audits/engagements,chromium,1440,same,same,0,0,,,0,0,0
+/audits/engagements?engagement=:record,chromium,360,changed,same,1,1,Tarihleri düzenle,,0,0,0
+/audits/engagements?engagement=:record,chromium,1440,same,same,1,1,,,0,0,0
+/audits/engagements?list=closed,chromium,360,same,same,0,0,,,0,0,0
+/audits/engagements?list=closed,chromium,1440,same,same,0,0,,,0,0,0
+/audits/engagements?list=programme,chromium,360,same,same,0,0,,,0,0,0
+/audits/engagements?list=programme,chromium,1440,same,same,0,0,,,0,0,0
+/audits/findings,chromium,360,same,same,0,0,,,0,0,0
+/audits/findings,chromium,1440,same,same,0,0,,,0,0,0
+/audits/findings?finding=:record,chromium,360,same,same,0,0,,,0,0,0
+/audits/findings?finding=:record,chromium,1440,same,same,0,0,,,0,0,0
+/audits/internal,chromium,360,same,same,0,0,,,0,0,0
+/audits/internal,chromium,1440,same,same,0,0,,,0,0,0
+/audits/questionnaires,chromium,360,same,same,0,0,,,0,0,0
+/audits/questionnaires,chromium,1440,same,same,0,0,,,0,0,0
+/auth0,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/auth0,chromium,1440,same,same,1,1,,,0,0,0
+/aws,chromium,360,changed,changed,2,2,Prowler taramalarını aç | Testler sayfasında aç,Prowler AWS raporunu içe aktarma,0,0,0
+/aws,chromium,1440,same,changed,2,2,,,0,0,0
+/azure,chromium,360,changed,changed,1,1,Testler sayfasında aç,Azure bağlandığında çalışacak testler,0,0,0
+/azure,chromium,1440,same,changed,1,1,,,0,0,0
+/azure-devops,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/azure-devops,chromium,1440,same,changed,1,1,,,0,0,0
+/bamboohr,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/bamboohr,chromium,1440,same,same,1,1,,,0,0,0
+/bitbucket,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/bitbucket,chromium,1440,same,changed,1,1,,,0,0,0
+/changes,chromium,360,same,same,0,0,,,0,0,0
+/changes,chromium,1440,same,same,0,0,,,0,0,0
+/changes/1,chromium,360,same,same,0,0,,Onay ve geri alma kontrol listesi,0,0,0
+/changes/1,chromium,1440,same,same,0,0,,,0,0,0
+/clerk,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/clerk,chromium,1440,same,same,1,1,,,0,0,0
+/cloudflare,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/cloudflare,chromium,1440,same,changed,1,1,,,0,0,0
+/confluence,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/confluence,chromium,1440,same,same,1,1,,,0,0,0
+/connectors,chromium,360,same,same,0,0,,,0,0,0
+/connectors,chromium,1440,same,same,0,0,,,0,0,0
+/connectors/assets,chromium,360,same,same,0,0,,,0,0,0
+/connectors/assets,chromium,1440,same,same,0,0,,,0,0,0
+/connectors/assets/2,chromium,360,same,same,0,0,,,0,0,0
+/connectors/assets/2,chromium,1440,same,same,0,0,,,0,0,0
+/connectors/coverage,chromium,360,changed,changed,0,0,,,0,0,0
+/connectors/coverage,chromium,1440,changed,changed,0,0,,,0,0,0
+/connectors/prowler-scans,chromium,360,same,same,0,0,,,0,0,0
+/connectors/prowler-scans,chromium,1440,same,same,0,0,,,0,0,0
+/connectors/task-sync,chromium,360,same,same,0,0,,,0,0,0
+/connectors/task-sync,chromium,1440,same,same,0,0,,,0,0,0
+/controls,chromium,360,same,same,0,0,,,0,0,0
+/controls,chromium,1440,same,same,0,0,,,0,0,0
+/controls/21,chromium,360,same,same,1,1,Kanıt iste,,0,0,0
+/controls/21,chromium,1440,same,same,1,1,,,0,0,0
+/controls?owner=example-operator,chromium,360,same,same,0,0,,,0,0,0
+/controls?owner=example-operator,chromium,1440,same,same,0,0,,,0,0,0
+/corrective-actions,chromium,360,same,same,0,0,,,0,0,0
+/corrective-actions,chromium,1440,same,same,0,0,,,0,0,0
+/crowdstrike-falcon,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/crowdstrike-falcon,chromium,1440,same,same,1,1,,,0,0,0
+/datadog,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/datadog,chromium,1440,same,same,1,1,,,0,0,0
+/deel,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/deel,chromium,1440,same,same,1,1,,,0,0,0
+/digitalocean,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/digitalocean,chromium,1440,same,changed,1,1,,,0,0,0
+/email-domains,chromium,360,changed,changed,1,1,Alan adı ekle,,0,0,0
+/email-domains,chromium,1440,same,changed,1,1,,,0,0,0
+/entra,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/entra,chromium,1440,changed,changed,1,1,,,0,0,0
+/evidence,chromium,360,same,same,0,0,,,0,0,0
+/evidence,chromium,1440,same,same,0,0,,,0,0,0
+/evidence?check=:record,chromium,360,same,same,2,2,Maskelenmiş kopya oluştur | İstisna öner,,0,0,0
+/evidence?check=:record,chromium,1440,changed,changed,2,2,,,0,0,0
+/evidence?section=documents,chromium,360,same,same,0,0,,,0,0,0
+/evidence?section=documents,chromium,1440,same,same,0,0,,,0,0,0
+/evidence?section=exceptions,chromium,360,same,same,0,0,,,0,0,0
+/evidence?section=exceptions,chromium,1440,same,same,0,0,,,0,0,0
+/evidence?section=requests,chromium,360,same,same,0,0,,,0,0,0
+/evidence?section=requests,chromium,1440,same,same,0,0,,,0,0,0
+/fleet,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/fleet,chromium,1440,same,same,1,1,,,0,0,0
+/frameworks,chromium,360,changed,same,1,1,Özel çerçeveler,,0,0,0
+/frameworks,chromium,1440,changed,changed,1,1,,,0,0,0
+/frameworks/hipaa/risk-assessment,chromium,360,same,same,0,0,,,0,0,0
+/frameworks/hipaa/risk-assessment,chromium,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017,chromium,360,changed,changed,0,0,,Hazırlık durumu,0,0,0
+/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017,chromium,1440,same,changed,0,0,,,0,0,0
+/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&missing=requirements,chromium,360,changed,changed,1,1,Gereksinimleri göster,Hazırlık durumu,0,0,0
+/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&missing=requirements,chromium,1440,same,changed,1,1,,,0,0,0
+/frameworks?pack=shipped%2Feu-gdpr%2F2016-679,chromium,360,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Feu-gdpr%2F2016-679,chromium,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Feu-gdpr%2F2016-679&missing=requirements,chromium,360,changed,changed,1,1,Gereksinimleri göster,Hazırlık durumu,0,0,0
+/frameworks?pack=shipped%2Feu-gdpr%2F2016-679&missing=requirements,chromium,1440,same,changed,1,1,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022,chromium,360,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022,chromium,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&missing=requirements,chromium,360,changed,changed,1,1,Gereksinimleri göster,Hazırlık durumu,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&missing=requirements,chromium,1440,same,changed,1,1,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=clauses,chromium,360,changed,same,0,0,,"Madde 10 — İyileştirme | Madde 4 — Bağlam ve kapsam | Madde 5 — Liderlik, politikalar ve roller | Madde 6 — Planlama — riskler, bildirge ve hedefler | Madde 7 — Destek | Madde 8 — Operasyon | Madde 9 — Performans değerlendirmesi",0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=clauses,chromium,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=gaps,chromium,360,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=gaps,chromium,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=overview,chromium,360,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=overview,chromium,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements,chromium,360,changed,changed,0,0,,Hazırlık durumu,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements,chromium,1440,same,changed,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=risks,chromium,360,changed,same,1,1,Risk listesini aç,Sabitlenmiş risk değerlendirmesi anlık görüntüleri,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=risks,chromium,1440,same,same,1,1,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=soa,chromium,360,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=soa,chromium,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=traceability,chromium,360,changed,same,1,1,Risk listesini aç,Risk işlemeden kanıta uzanan bağlantılar,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=traceability,chromium,1440,same,same,1,1,,,0,0,0
+/frameworks?tab=applicability,chromium,360,same,same,0,0,,,0,0,0
+/frameworks?tab=applicability,chromium,1440,same,same,0,0,,,0,0,0
+/github,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/github,chromium,1440,same,changed,1,1,,,0,0,0
+/gitlab,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/gitlab,chromium,1440,same,same,1,1,,,0,0,0
+/google-cloud,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/google-cloud,chromium,1440,same,changed,1,1,,,0,0,0
+/google-workspace,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/google-workspace,chromium,1440,changed,changed,1,1,,,0,0,0
+/governance,chromium,360,same,same,0,0,,,0,0,0
+/governance,chromium,1440,changed,changed,0,0,,,0,0,0
+/inbox,chromium,360,same,changed,0,0,,,0,0,0
+/inbox,chromium,1440,same,changed,0,0,,,0,0,0
+/incidents,chromium,360,same,same,0,0,,,0,0,0
+/incidents,chromium,1440,same,same,0,0,,,0,0,0
+/incidents/2,chromium,360,same,same,0,0,,,0,0,0
+/incidents/2,chromium,1440,changed,changed,0,0,,,0,0,0
+/incidents?mode=exercises,chromium,360,same,same,0,0,,,0,0,0
+/incidents?mode=exercises,chromium,1440,same,same,0,0,,,0,0,0
+/incidents?mode=follow-ups,chromium,360,same,same,0,0,,,0,0,0
+/incidents?mode=follow-ups,chromium,1440,same,same,0,0,,,0,0,0
+/intune,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/intune,chromium,1440,same,changed,1,1,,,0,0,0
+/iso-27001,chromium,360,same,same,0,0,,,0,0,0
+/iso-27001,chromium,1440,same,same,0,0,,,0,0,0
+/jamf-pro,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/jamf-pro,chromium,1440,same,same,1,1,,,0,0,0
+/jira,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/jira,chromium,1440,same,same,1,1,,,0,0,0
+/jumpcloud,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/jumpcloud,chromium,1440,same,same,1,1,,,0,0,0
+/kandji,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/kandji,chromium,1440,same,same,1,1,,,0,0,0
+/knowbe4,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/knowbe4,chromium,1440,same,changed,1,1,,,0,0,0
+/kubernetes,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/kubernetes,chromium,1440,same,changed,1,1,,,0,0,0
+/linear,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/linear,chromium,1440,same,changed,1,1,,,0,0,0
+/microsoft-defender-endpoint,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/microsoft-defender-endpoint,chromium,1440,same,changed,1,1,,,0,0,0
+/mongodb-atlas,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/mongodb-atlas,chromium,1440,same,changed,1,1,,,0,0,0
+/my-work,chromium,360,same,same,0,0,,,0,0,0
+/my-work,chromium,1440,same,same,0,0,,,0,0,0
+/netlify,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/netlify,chromium,1440,same,same,1,1,,,0,0,0
+/notion,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/notion,chromium,1440,same,same,1,1,,,0,0,0
+/oci,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/oci,chromium,1440,same,changed,1,1,,,0,0,0
+/okta,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/okta,chromium,1440,same,same,1,1,,,0,0,0
+/onepassword,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/onepassword,chromium,1440,same,same,1,1,,,0,0,0
+/openai,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/openai,chromium,1440,same,changed,1,1,,,0,0,0
+/overview,chromium,360,changed,changed,2,2,Profil oluşturmaya başla | Uygulanabilirliği kaydet,,0,0,0
+/overview,chromium,1440,same,same,0,0,,,0,0,0
+/pagerduty,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/pagerduty,chromium,1440,same,changed,1,1,,,0,0,0
+/people,chromium,360,same,same,0,0,,,0,0,0
+/people,chromium,1440,same,same,0,0,,,0,0,0
+/people-joins,chromium,360,changed,same,2,2,Eğitim dosyasını içe aktar | Tarama dosyasını içe aktar,,0,0,0
+/people-joins,chromium,1440,same,same,2,2,,,0,0,0
+/people?peek=3,chromium,360,same,same,0,0,,,0,0,0
+/people?peek=3,chromium,1440,same,same,0,0,,,0,0,0
+/people?tab=devices,chromium,360,same,same,0,0,,,0,0,0
+/people?tab=devices,chromium,1440,same,same,0,0,,,0,0,0
+/people?tab=leavers,chromium,360,same,same,0,0,,,0,0,0
+/people?tab=leavers,chromium,1440,changed,same,0,0,,,0,0,0
+/people?tab=org-chart,chromium,360,same,same,0,0,,,0,0,0
+/people?tab=org-chart,chromium,1440,same,same,0,0,,,0,0,0
+/people?tab=trainings,chromium,360,same,same,0,0,,,0,0,0
+/people?tab=trainings,chromium,1440,same,same,0,0,,,0,0,0
+/personio,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/personio,chromium,1440,same,same,1,1,,,0,0,0
+/policies,chromium,360,same,same,0,0,,,0,0,0
+/policies,chromium,1440,same,same,0,0,,,0,0,0
+/policies/4,chromium,360,same,same,0,0,,,0,0,0
+/policies/4,chromium,1440,same,same,0,0,,,0,0,0
+/policies?tab=required,chromium,360,changed,changed,9,9,Politika bağla | Şablondan başla,,0,0,0
+/policies?tab=required,chromium,1440,same,same,9,9,,,0,0,0
+/posthog,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/posthog,chromium,1440,same,changed,1,1,,,0,0,0
+/privacy,chromium,360,same,same,0,0,,,0,0,0
+/privacy,chromium,1440,same,same,0,0,,,0,0,0
+/privacy/cookies,chromium,360,changed,same,0,0,,,0,0,0
+/privacy/cookies,chromium,1440,same,same,0,0,,,0,0,0
+/privacy/dpias,chromium,360,same,same,0,0,,,0,0,0
+/privacy/dpias,chromium,1440,same,same,0,0,,,0,0,0
+/privacy/processing-activities,chromium,360,same,same,0,0,,,0,0,0
+/privacy/processing-activities,chromium,1440,same,same,0,0,,,0,0,0
+/privacy/requests,chromium,360,same,same,0,0,,,0,0,0
+/privacy/requests,chromium,1440,same,same,0,0,,,0,0,0
+/privacy/requests?request=4,chromium,360,changed,changed,0,0,,Başvuru sahibi ve kimlik doğrulaması | İş akışı adımları ve etkilenen sistemler,0,0,0
+/privacy/requests?request=4,chromium,1440,same,same,0,0,,,0,0,0
+/privacy/transfer-assessments,chromium,360,same,same,0,0,,,0,0,0
+/privacy/transfer-assessments,chromium,1440,same,same,0,0,,,0,0,0
+/qualys-vmdr,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/qualys-vmdr,chromium,1440,same,same,1,1,,,0,0,0
+/render,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/render,chromium,1440,same,changed,1,1,,,0,0,0
+/rippling,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/rippling,chromium,1440,same,same,1,1,,,0,0,0
+/risk-register,chromium,360,same,same,0,0,,,0,0,0
+/risk-register,chromium,1440,same,same,0,0,,,0,0,0
+/risk-register?list=closed,chromium,360,same,same,0,0,,,0,0,0
+/risk-register?list=closed,chromium,1440,same,same,0,0,,,0,0,0
+/risk-register?risk=5,chromium,360,changed,changed,2,2,Plan öğesi ekle | Risk işleme kontrolü ekle,,0,0,0
+/risk-register?risk=5,chromium,1440,same,same,2,2,,,0,0,0
+/sentinelone,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/sentinelone,chromium,1440,same,same,1,1,,,0,0,0
+/sentry,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/sentry,chromium,1440,same,same,1,1,,,0,0,0
+/settings,chromium,360,same,same,1,1,Şablon ekle,,0,0,0
+/settings,chromium,1440,changed,changed,1,1,,,0,0,0
+/settings/activity,chromium,360,same,changed,0,0,,,0,0,0
+/settings/activity,chromium,1440,same,changed,0,0,,,0,0,0
+/settings/ai-assistants,chromium,360,same,same,0,0,,,0,0,0
+/settings/ai-assistants,chromium,1440,same,same,0,0,,,0,0,0
+/settings/api-tokens,chromium,360,same,same,0,0,,,0,0,0
+/settings/api-tokens,chromium,1440,same,same,0,0,,,0,0,0
+/settings/company,chromium,360,same,same,0,0,,,0,0,0
+/settings/company,chromium,1440,same,same,0,0,,,0,0,0
+/settings/evidence-retention,chromium,360,changed,changed,0,0,,,0,0,0
+/settings/evidence-retention,chromium,1440,changed,changed,0,0,,,0,0,0
+/settings/import,chromium,360,same,same,0,0,,,0,0,0
+/settings/import,chromium,1440,same,same,0,0,,,0,0,0
+/settings/members,chromium,360,same,changed,0,0,,,0,0,0
+/settings/members,chromium,1440,same,changed,0,0,,,0,0,0
+/settings/notifications,chromium,360,same,same,1,1,Hatırlatmaları düzenle,,0,0,0
+/settings/notifications,chromium,1440,same,changed,1,1,,,0,0,0
+/settings/program-scope,chromium,360,same,same,0,0,,,0,0,0
+/settings/program-scope,chromium,1440,same,same,0,0,,,0,0,0
+/settings/responsibilities,chromium,360,same,same,0,0,,,0,0,0
+/settings/responsibilities,chromium,1440,same,same,0,0,,,0,0,0
+/settings/scim,chromium,360,changed,changed,1,1,Yenile,,0,0,0
+/settings/scim,chromium,1440,changed,changed,1,1,,,0,0,0
+/settings/workspace,chromium,360,same,same,1,1,Şablon ekle,,0,0,0
+/settings/workspace,chromium,1440,same,same,1,1,,,0,0,0
+/slack,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/slack,chromium,1440,same,changed,1,1,,,0,0,0
+/snowflake,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/snowflake,chromium,1440,same,changed,1,1,,,0,0,0
+/snyk,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/snyk,chromium,1440,same,same,1,1,,,0,0,0
+/sophos-central,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/sophos-central,chromium,1440,same,same,1,1,,,0,0,0
+/supabase,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/supabase,chromium,1440,same,changed,1,1,,,0,0,0
+/tailscale,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/tailscale,chromium,1440,same,same,1,1,,,0,0,0
+/tenable-vm,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/tenable-vm,chromium,1440,same,same,1,1,,,0,0,0
+/tests,chromium,360,same,changed,0,0,,,0,0,0
+/tests,chromium,1440,same,changed,0,0,,,0,0,0
+/tests?rule=github.change-approval,chromium,360,same,same,0,0,,,0,0,0
+/tests?rule=github.change-approval,chromium,1440,changed,changed,0,0,,,0,0,0
+/tests?tab=custom,chromium,360,same,same,0,0,,,0,0,0
+/tests?tab=custom,chromium,1440,same,same,0,0,,,0,0,0
+/trust-center,chromium,360,changed,changed,3,3,Gizlilik bildirimi ekle | Özet ekle | İletişim e-postası ekle,,0,0,0
+/trust-center,chromium,1440,same,same,0,0,,,0,0,0
+/trust-center?section=access,chromium,360,changed,same,1,1,Düzenle,,0,0,0
+/trust-center?section=access,chromium,1440,same,same,1,1,,,0,0,0
+/trust-center?section=branding,chromium,360,changed,same,5,5,Alan adı ekle | Düzenle | Soru ekle | Taahhüt ekle,,0,0,0
+/trust-center?section=branding,chromium,1440,same,same,5,5,,,0,0,0
+/trust-center?section=documents,chromium,360,same,same,0,0,,,0,0,0
+/trust-center?section=documents,chromium,1440,same,same,0,0,,,0,0,0
+/trust-center?section=subprocessors,chromium,360,changed,same,0,0,,,0,0,0
+/trust-center?section=subprocessors,chromium,1440,same,same,0,0,,,0,0,0
+/trust-center?section=updates,chromium,360,same,same,0,0,,,0,0,0
+/trust-center?section=updates,chromium,1440,same,same,0,0,,,0,0,0
+/vendors,chromium,360,same,same,0,0,,,0,0,0
+/vendors,chromium,1440,same,same,0,0,,,0,0,0
+/vendors?list=subprocessors,chromium,360,same,same,0,0,,,0,0,0
+/vendors?list=subprocessors,chromium,1440,same,same,0,0,,,0,0,0
+/vendors?vendor=4,chromium,360,same,same,0,0,,,0,0,0
+/vendors?vendor=4,chromium,1440,same,same,0,0,,,0,0,0
+/vercel,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/vercel,chromium,1440,same,changed,1,1,,,0,0,0
+/vulnerabilities,chromium,360,same,same,0,0,,,0,0,0
+/vulnerabilities,chromium,1440,same,same,0,0,,,0,0,0
+/vulnerabilities/2,chromium,360,same,same,1,1,Referans ekle,,0,0,0
+/vulnerabilities/2,chromium,1440,same,same,1,1,,,0,0,0
+/zendesk,chromium,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/zendesk,chromium,1440,same,same,1,1,,,0,0,0
+/access-reviews,webkit,360,same,same,0,0,,,0,0,0
+/access-reviews,webkit,1440,same,same,0,0,,,0,0,0
+/anthropic,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/anthropic,webkit,1440,same,same,1,1,,,0,0,0
+/applicability-statements,webkit,360,same,same,0,0,,,0,0,0
+/applicability-statements,webkit,1440,same,same,0,0,,,0,0,0
+/assigned-policies,webkit,360,same,same,0,0,,,0,0,0
+/assigned-policies,webkit,1440,same,same,0,0,,,0,0,0
+/audits,webkit,360,same,same,0,0,,,0,0,0
+/audits,webkit,1440,same,same,0,0,,,0,0,0
+/audits/engagements,webkit,360,same,same,0,0,,,0,0,0
+/audits/engagements,webkit,1440,same,same,0,0,,,0,0,0
+/audits/engagements?engagement=:record,webkit,360,changed,same,1,1,Tarihleri düzenle,,0,0,0
+/audits/engagements?engagement=:record,webkit,1440,same,same,1,1,,,0,0,0
+/audits/engagements?list=closed,webkit,360,same,same,0,0,,,0,0,0
+/audits/engagements?list=closed,webkit,1440,same,same,0,0,,,0,0,0
+/audits/engagements?list=programme,webkit,360,same,same,0,0,,,0,0,0
+/audits/engagements?list=programme,webkit,1440,same,same,0,0,,,0,0,0
+/audits/findings,webkit,360,same,same,0,0,,,0,0,0
+/audits/findings,webkit,1440,same,same,0,0,,,0,0,0
+/audits/findings?finding=:record,webkit,360,same,same,0,0,,,0,0,0
+/audits/findings?finding=:record,webkit,1440,same,same,0,0,,,0,0,0
+/audits/internal,webkit,360,same,same,0,0,,,0,0,0
+/audits/internal,webkit,1440,same,same,0,0,,,0,0,0
+/audits/questionnaires,webkit,360,same,same,0,0,,,0,0,0
+/audits/questionnaires,webkit,1440,same,same,0,0,,,0,0,0
+/auth0,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/auth0,webkit,1440,same,same,1,1,,,0,0,0
+/aws,webkit,360,changed,changed,2,2,Prowler taramalarını aç | Testler sayfasında aç,Prowler AWS raporunu içe aktarma,0,0,0
+/aws,webkit,1440,same,changed,2,2,,,0,0,0
+/azure,webkit,360,changed,changed,1,1,Testler sayfasında aç,Azure bağlandığında çalışacak testler,0,0,0
+/azure,webkit,1440,same,changed,1,1,,,0,0,0
+/azure-devops,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/azure-devops,webkit,1440,same,changed,1,1,,,0,0,0
+/bamboohr,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/bamboohr,webkit,1440,same,same,1,1,,,0,0,0
+/bitbucket,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/bitbucket,webkit,1440,same,changed,1,1,,,0,0,0
+/changes,webkit,360,same,same,0,0,,,0,0,0
+/changes,webkit,1440,same,same,0,0,,,0,0,0
+/changes/1,webkit,360,same,same,0,0,,Onay ve geri alma kontrol listesi,0,0,0
+/changes/1,webkit,1440,same,same,0,0,,,0,0,0
+/clerk,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/clerk,webkit,1440,same,same,1,1,,,0,0,0
+/cloudflare,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/cloudflare,webkit,1440,same,changed,1,1,,,0,0,0
+/confluence,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/confluence,webkit,1440,same,same,1,1,,,0,0,0
+/connectors,webkit,360,same,same,0,0,,,0,0,0
+/connectors,webkit,1440,same,same,0,0,,,0,0,0
+/connectors/assets,webkit,360,same,same,0,0,,,0,0,0
+/connectors/assets,webkit,1440,same,same,0,0,,,0,0,0
+/connectors/assets/2,webkit,360,same,same,0,0,,,0,0,0
+/connectors/assets/2,webkit,1440,same,same,0,0,,,0,0,0
+/connectors/coverage,webkit,360,changed,changed,0,0,,,0,0,0
+/connectors/coverage,webkit,1440,same,same,0,0,,,0,0,0
+/connectors/prowler-scans,webkit,360,same,same,0,0,,,0,0,0
+/connectors/prowler-scans,webkit,1440,same,same,0,0,,,0,0,0
+/connectors/task-sync,webkit,360,same,same,0,0,,,0,0,0
+/connectors/task-sync,webkit,1440,same,same,0,0,,,0,0,0
+/controls,webkit,360,same,same,0,0,,,0,0,0
+/controls,webkit,1440,same,same,0,0,,,0,0,0
+/controls/21,webkit,360,same,same,1,1,Kanıt iste,,0,0,0
+/controls/21,webkit,1440,same,same,1,1,,,0,0,0
+/controls?owner=example-operator,webkit,360,same,same,0,0,,,0,0,0
+/controls?owner=example-operator,webkit,1440,same,same,0,0,,,0,0,0
+/corrective-actions,webkit,360,same,same,0,0,,,0,0,0
+/corrective-actions,webkit,1440,same,same,0,0,,,0,0,0
+/crowdstrike-falcon,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/crowdstrike-falcon,webkit,1440,same,same,1,1,,,0,0,0
+/datadog,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/datadog,webkit,1440,same,same,1,1,,,0,0,0
+/deel,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/deel,webkit,1440,same,same,1,1,,,0,0,0
+/digitalocean,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/digitalocean,webkit,1440,same,changed,1,1,,,0,0,0
+/email-domains,webkit,360,changed,changed,1,1,Alan adı ekle,,0,0,0
+/email-domains,webkit,1440,same,changed,1,1,,,0,0,0
+/entra,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/entra,webkit,1440,same,changed,1,1,,,0,0,0
+/evidence,webkit,360,same,same,0,0,,,0,0,0
+/evidence,webkit,1440,same,same,0,0,,,0,0,0
+/evidence?check=:record,webkit,360,same,same,2,2,Maskelenmiş kopya oluştur | İstisna öner,,0,0,0
+/evidence?check=:record,webkit,1440,same,same,2,2,,,0,0,0
+/evidence?section=documents,webkit,360,same,same,0,0,,,0,0,0
+/evidence?section=documents,webkit,1440,same,same,0,0,,,0,0,0
+/evidence?section=exceptions,webkit,360,same,same,0,0,,,0,0,0
+/evidence?section=exceptions,webkit,1440,same,same,0,0,,,0,0,0
+/evidence?section=requests,webkit,360,same,same,0,0,,,0,0,0
+/evidence?section=requests,webkit,1440,same,same,0,0,,,0,0,0
+/fleet,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/fleet,webkit,1440,same,same,1,1,,,0,0,0
+/frameworks,webkit,360,changed,same,1,1,Özel çerçeveler,,0,0,0
+/frameworks,webkit,1440,same,changed,1,1,,,0,0,0
+/frameworks/hipaa/risk-assessment,webkit,360,same,same,0,0,,,0,0,0
+/frameworks/hipaa/risk-assessment,webkit,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017,webkit,360,changed,changed,0,0,,Hazırlık durumu,0,0,0
+/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017,webkit,1440,same,changed,0,0,,,0,0,0
+/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&missing=requirements,webkit,360,changed,changed,1,1,Gereksinimleri göster,Hazırlık durumu,0,0,0
+/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&missing=requirements,webkit,1440,same,changed,1,1,,,0,0,0
+/frameworks?pack=shipped%2Feu-gdpr%2F2016-679,webkit,360,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Feu-gdpr%2F2016-679,webkit,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Feu-gdpr%2F2016-679&missing=requirements,webkit,360,changed,changed,1,1,Gereksinimleri göster,Hazırlık durumu,0,0,0
+/frameworks?pack=shipped%2Feu-gdpr%2F2016-679&missing=requirements,webkit,1440,same,changed,1,1,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022,webkit,360,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022,webkit,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&missing=requirements,webkit,360,changed,same,1,1,Gereksinimleri göster,Hazırlık durumu,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&missing=requirements,webkit,1440,same,changed,1,1,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=clauses,webkit,360,changed,same,0,0,,"Madde 10 — İyileştirme | Madde 4 — Bağlam ve kapsam | Madde 5 — Liderlik, politikalar ve roller | Madde 6 — Planlama — riskler, bildirge ve hedefler | Madde 7 — Destek | Madde 8 — Operasyon | Madde 9 — Performans değerlendirmesi",0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=clauses,webkit,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=gaps,webkit,360,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=gaps,webkit,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=overview,webkit,360,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=overview,webkit,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements,webkit,360,changed,changed,0,0,,Hazırlık durumu,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements,webkit,1440,same,changed,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=risks,webkit,360,changed,same,1,1,Risk listesini aç,Sabitlenmiş risk değerlendirmesi anlık görüntüleri,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=risks,webkit,1440,same,same,1,1,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=soa,webkit,360,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=soa,webkit,1440,same,same,0,0,,,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=traceability,webkit,360,changed,same,1,1,Risk listesini aç,Risk işlemeden kanıta uzanan bağlantılar,0,0,0
+/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=traceability,webkit,1440,same,same,1,1,,,0,0,0
+/frameworks?tab=applicability,webkit,360,same,same,0,0,,,0,0,0
+/frameworks?tab=applicability,webkit,1440,same,same,0,0,,,0,0,0
+/github,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/github,webkit,1440,same,changed,1,1,,,0,0,0
+/gitlab,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/gitlab,webkit,1440,same,same,1,1,,,0,0,0
+/google-cloud,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/google-cloud,webkit,1440,same,changed,1,1,,,0,0,0
+/google-workspace,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/google-workspace,webkit,1440,same,changed,1,1,,,0,0,0
+/governance,webkit,360,same,same,0,0,,,0,0,0
+/governance,webkit,1440,same,same,0,0,,,0,0,0
+/inbox,webkit,360,same,changed,0,0,,,0,0,0
+/inbox,webkit,1440,same,changed,0,0,,,0,0,0
+/incidents,webkit,360,same,same,0,0,,,0,0,0
+/incidents,webkit,1440,same,same,0,0,,,0,0,0
+/incidents/2,webkit,360,same,same,0,0,,,0,0,0
+/incidents/2,webkit,1440,same,same,0,0,,,0,0,0
+/incidents?mode=exercises,webkit,360,same,same,0,0,,,0,0,0
+/incidents?mode=exercises,webkit,1440,same,same,0,0,,,0,0,0
+/incidents?mode=follow-ups,webkit,360,same,same,0,0,,,0,0,0
+/incidents?mode=follow-ups,webkit,1440,same,same,0,0,,,0,0,0
+/intune,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/intune,webkit,1440,same,changed,1,1,,,0,0,0
+/iso-27001,webkit,360,same,same,0,0,,,0,0,0
+/iso-27001,webkit,1440,same,same,0,0,,,0,0,0
+/jamf-pro,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/jamf-pro,webkit,1440,same,same,1,1,,,0,0,0
+/jira,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/jira,webkit,1440,same,same,1,1,,,0,0,0
+/jumpcloud,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/jumpcloud,webkit,1440,same,same,1,1,,,0,0,0
+/kandji,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/kandji,webkit,1440,same,same,1,1,,,0,0,0
+/knowbe4,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/knowbe4,webkit,1440,same,changed,1,1,,,0,0,0
+/kubernetes,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/kubernetes,webkit,1440,same,changed,1,1,,,0,0,0
+/linear,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/linear,webkit,1440,same,changed,1,1,,,0,0,0
+/microsoft-defender-endpoint,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/microsoft-defender-endpoint,webkit,1440,same,changed,1,1,,,0,0,0
+/mongodb-atlas,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/mongodb-atlas,webkit,1440,same,changed,1,1,,,0,0,0
+/my-work,webkit,360,same,same,0,0,,,0,0,0
+/my-work,webkit,1440,same,same,0,0,,,0,0,0
+/netlify,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/netlify,webkit,1440,same,same,1,1,,,0,0,0
+/notion,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/notion,webkit,1440,same,same,1,1,,,0,0,0
+/oci,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/oci,webkit,1440,same,changed,1,1,,,0,0,0
+/okta,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/okta,webkit,1440,same,same,1,1,,,0,0,0
+/onepassword,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/onepassword,webkit,1440,same,same,1,1,,,0,0,0
+/openai,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/openai,webkit,1440,same,changed,1,1,,,0,0,0
+/overview,webkit,360,changed,changed,2,2,Profil oluşturmaya başla | Uygulanabilirliği kaydet,,0,0,0
+/overview,webkit,1440,same,same,0,0,,,0,0,0
+/pagerduty,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/pagerduty,webkit,1440,changed,changed,1,1,,,0,0,0
+/people,webkit,360,same,same,0,0,,,0,0,0
+/people,webkit,1440,same,same,0,0,,,0,0,0
+/people-joins,webkit,360,changed,same,2,2,Eğitim dosyasını içe aktar | Tarama dosyasını içe aktar,,0,0,0
+/people-joins,webkit,1440,same,same,2,2,,,0,0,0
+/people?peek=3,webkit,360,same,same,0,0,,,0,0,0
+/people?peek=3,webkit,1440,same,same,0,0,,,0,0,0
+/people?tab=devices,webkit,360,same,same,0,0,,,0,0,0
+/people?tab=devices,webkit,1440,same,same,0,0,,,0,0,0
+/people?tab=leavers,webkit,360,same,same,0,0,,,0,0,0
+/people?tab=leavers,webkit,1440,same,same,0,0,,,0,0,0
+/people?tab=org-chart,webkit,360,same,same,0,0,,,0,0,0
+/people?tab=org-chart,webkit,1440,same,same,0,0,,,0,0,0
+/people?tab=trainings,webkit,360,same,same,0,0,,,0,0,0
+/people?tab=trainings,webkit,1440,same,same,0,0,,,0,0,0
+/personio,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/personio,webkit,1440,same,same,1,1,,,0,0,0
+/policies,webkit,360,same,same,0,0,,,0,0,0
+/policies,webkit,1440,same,same,0,0,,,0,0,0
+/policies/4,webkit,360,same,same,0,0,,,0,0,0
+/policies/4,webkit,1440,same,same,0,0,,,0,0,0
+/policies?tab=required,webkit,360,changed,changed,9,9,Politika bağla | Şablondan başla,,0,0,0
+/policies?tab=required,webkit,1440,same,same,9,9,,,0,0,0
+/posthog,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/posthog,webkit,1440,same,changed,1,1,,,0,0,0
+/privacy,webkit,360,same,same,0,0,,,0,0,0
+/privacy,webkit,1440,same,same,0,0,,,0,0,0
+/privacy/cookies,webkit,360,same,same,0,0,,,0,0,0
+/privacy/cookies,webkit,1440,same,same,0,0,,,0,0,0
+/privacy/dpias,webkit,360,same,same,0,0,,,0,0,0
+/privacy/dpias,webkit,1440,same,same,0,0,,,0,0,0
+/privacy/processing-activities,webkit,360,same,same,0,0,,,0,0,0
+/privacy/processing-activities,webkit,1440,same,same,0,0,,,0,0,0
+/privacy/requests,webkit,360,same,same,0,0,,,0,0,0
+/privacy/requests,webkit,1440,same,same,0,0,,,0,0,0
+/privacy/requests?request=4,webkit,360,changed,changed,0,0,,Başvuru sahibi ve kimlik doğrulaması | İş akışı adımları ve etkilenen sistemler,0,0,0
+/privacy/requests?request=4,webkit,1440,same,same,0,0,,,0,0,0
+/privacy/transfer-assessments,webkit,360,same,same,0,0,,,0,0,0
+/privacy/transfer-assessments,webkit,1440,same,same,0,0,,,0,0,0
+/qualys-vmdr,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/qualys-vmdr,webkit,1440,same,same,1,1,,,0,0,0
+/render,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/render,webkit,1440,same,changed,1,1,,,0,0,0
+/rippling,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/rippling,webkit,1440,same,same,1,1,,,0,0,0
+/risk-register,webkit,360,same,same,0,0,,,0,0,0
+/risk-register,webkit,1440,same,same,0,0,,,0,0,0
+/risk-register?list=closed,webkit,360,same,same,0,0,,,0,0,0
+/risk-register?list=closed,webkit,1440,same,same,0,0,,,0,0,0
+/risk-register?risk=5,webkit,360,changed,changed,2,2,Plan öğesi ekle | Risk işleme kontrolü ekle,,0,0,0
+/risk-register?risk=5,webkit,1440,same,same,2,2,,,0,0,0
+/sentinelone,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/sentinelone,webkit,1440,same,same,1,1,,,0,0,0
+/sentry,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/sentry,webkit,1440,same,same,1,1,,,0,0,0
+/settings,webkit,360,same,same,1,1,Şablon ekle,,0,0,0
+/settings,webkit,1440,same,same,1,1,,,0,0,0
+/settings/activity,webkit,360,changed,changed,0,0,,,0,0,0
+/settings/activity,webkit,1440,changed,changed,0,0,,,0,0,0
+/settings/ai-assistants,webkit,360,same,same,0,0,,,0,0,0
+/settings/ai-assistants,webkit,1440,same,same,0,0,,,0,0,0
+/settings/api-tokens,webkit,360,same,same,0,0,,,0,0,0
+/settings/api-tokens,webkit,1440,same,same,0,0,,,0,0,0
+/settings/company,webkit,360,same,same,0,0,,,0,0,0
+/settings/company,webkit,1440,same,same,0,0,,,0,0,0
+/settings/evidence-retention,webkit,360,same,same,0,0,,,0,0,0
+/settings/evidence-retention,webkit,1440,changed,changed,0,0,,,0,0,0
+/settings/import,webkit,360,same,same,0,0,,,0,0,0
+/settings/import,webkit,1440,same,same,0,0,,,0,0,0
+/settings/members,webkit,360,same,changed,0,0,,,0,0,0
+/settings/members,webkit,1440,same,changed,0,0,,,0,0,0
+/settings/notifications,webkit,360,same,same,1,1,Hatırlatmaları düzenle,,0,0,0
+/settings/notifications,webkit,1440,same,same,1,1,,,0,0,0
+/settings/program-scope,webkit,360,same,same,0,0,,,0,0,0
+/settings/program-scope,webkit,1440,same,same,0,0,,,0,0,0
+/settings/responsibilities,webkit,360,same,same,0,0,,,0,0,0
+/settings/responsibilities,webkit,1440,same,same,0,0,,,0,0,0
+/settings/scim,webkit,360,changed,changed,1,1,Yenile,,0,0,0
+/settings/scim,webkit,1440,changed,changed,1,1,,,0,0,0
+/settings/workspace,webkit,360,same,same,1,1,Şablon ekle,,0,0,0
+/settings/workspace,webkit,1440,same,same,1,1,,,0,0,0
+/slack,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/slack,webkit,1440,same,changed,1,1,,,0,0,0
+/snowflake,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/snowflake,webkit,1440,same,changed,1,1,,,0,0,0
+/snyk,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/snyk,webkit,1440,same,same,1,1,,,0,0,0
+/sophos-central,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/sophos-central,webkit,1440,same,same,1,1,,,0,0,0
+/supabase,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/supabase,webkit,1440,same,changed,1,1,,,0,0,0
+/tailscale,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/tailscale,webkit,1440,same,same,1,1,,,0,0,0
+/tenable-vm,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/tenable-vm,webkit,1440,same,same,1,1,,,0,0,0
+/tests,webkit,360,same,changed,0,0,,,0,0,0
+/tests,webkit,1440,same,changed,0,0,,,0,0,0
+/tests?rule=github.change-approval,webkit,360,same,same,0,0,,,0,0,0
+/tests?rule=github.change-approval,webkit,1440,same,same,0,0,,,0,0,0
+/tests?tab=custom,webkit,360,same,same,0,0,,,0,0,0
+/tests?tab=custom,webkit,1440,same,same,0,0,,,0,0,0
+/trust-center,webkit,360,changed,changed,3,3,Gizlilik bildirimi ekle | Özet ekle | İletişim e-postası ekle,,0,0,0
+/trust-center,webkit,1440,same,same,0,0,,,0,0,0
+/trust-center?section=access,webkit,360,changed,same,1,1,Düzenle,,0,0,0
+/trust-center?section=access,webkit,1440,same,same,1,1,,,0,0,0
+/trust-center?section=branding,webkit,360,changed,same,5,5,Alan adı ekle | Düzenle | Soru ekle | Taahhüt ekle,,0,0,0
+/trust-center?section=branding,webkit,1440,same,same,5,5,,,0,0,0
+/trust-center?section=documents,webkit,360,same,same,0,0,,,0,0,0
+/trust-center?section=documents,webkit,1440,same,same,0,0,,,0,0,0
+/trust-center?section=subprocessors,webkit,360,same,same,0,0,,,0,0,0
+/trust-center?section=subprocessors,webkit,1440,same,same,0,0,,,0,0,0
+/trust-center?section=updates,webkit,360,same,same,0,0,,,0,0,0
+/trust-center?section=updates,webkit,1440,same,same,0,0,,,0,0,0
+/vendors,webkit,360,same,same,0,0,,,0,0,0
+/vendors,webkit,1440,same,same,0,0,,,0,0,0
+/vendors?list=subprocessors,webkit,360,same,same,0,0,,,0,0,0
+/vendors?list=subprocessors,webkit,1440,same,same,0,0,,,0,0,0
+/vendors?vendor=4,webkit,360,same,same,0,0,,,0,0,0
+/vendors?vendor=4,webkit,1440,same,same,0,0,,,0,0,0
+/vercel,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/vercel,webkit,1440,changed,changed,1,1,,,0,0,0
+/vulnerabilities,webkit,360,same,same,0,0,,,0,0,0
+/vulnerabilities,webkit,1440,same,same,0,0,,,0,0,0
+/vulnerabilities/2,webkit,360,same,same,1,1,Referans ekle,,0,0,0
+/vulnerabilities/2,webkit,1440,same,same,1,1,,,0,0,0
+/zendesk,webkit,360,changed,changed,1,1,Testler sayfasında aç,,0,0,0
+/zendesk,webkit,1440,same,same,1,1,,,0,0,0

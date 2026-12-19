@@ -1,0 +1,44 @@
+Kind,Visible Turkish text,English,Width,Views,Outcome,Approval example paths
+Heading,Azure bağlandığında çalışacak testler,Tests that run once Azure is connected,360,1,Restored,/azure
+Heading,Başvuru sahibi ve kimlik doğrulaması,Requester and identity verification,360,1,Restored,/privacy/requests?request=4
+Heading,Hazırlık durumu,Readiness,360,5,Restored,/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017 /frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&missing=requirements /frameworks?pack=shipped%2Feu-gdpr%2F2016-679&missing=requirements /frameworks?pack=shipped%2Fiso-iec-27001%2F2022&missing=requirements /frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements
+Heading,Madde 10 — İyileştirme,Clause 10 — Improvement,360,1,Restored,/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=clauses
+Heading,Madde 4 — Bağlam ve kapsam,Clause 4 — Context & Scope,360,1,Restored,/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=clauses
+Heading,"Madde 5 — Liderlik, politikalar ve roller","Clause 5 — Leadership, Policies & Roles",360,1,Restored,/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=clauses
+Heading,"Madde 6 — Planlama — riskler, bildirge ve hedefler","Clause 6 — Planning — Risks, SoA & Objectives",360,1,Restored,/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=clauses
+Heading,Madde 7 — Destek,Clause 7 — Support,360,1,Restored,/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=clauses
+Heading,Madde 8 — Operasyon,Clause 8 — Operation,360,1,Restored,/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=clauses
+Heading,Madde 9 — Performans değerlendirmesi,Clause 9 — Performance Evaluation,360,1,Restored,/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=clauses
+Heading,Onay ve geri alma kontrol listesi,Approval and rollback checklist,360,1,Restored,/changes/1
+Heading,Prowler AWS raporunu içe aktarma,Prowler AWS report import,360,1,Restored,/aws
+Heading,Risk işlemeden kanıta uzanan bağlantılar,Treatment-to-evidence chains,360,1,Restored,/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=traceability
+Heading,Sabitlenmiş risk değerlendirmesi anlık görüntüleri,Frozen risk assessment snapshots,360,1,Restored,/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=risks
+Heading,İş akışı adımları ve etkilenen sistemler,Workflow steps and affected systems,360,1,Restored,/privacy/requests?request=4
+Label,Alan adı ekle,Add domain,360,2,Restored,/email-domains /trust-center?section=branding
+Label,Düzenle,Edit,360,2,Restored,/trust-center?section=access /trust-center?section=branding
+Label,Eğitim dosyasını içe aktar,Import training file,360,1,Restored,/people-joins
+Label,Gereksinimleri göster,Show requirements,360,3,Restored,/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&missing=requirements /frameworks?pack=shipped%2Feu-gdpr%2F2016-679&missing=requirements /frameworks?pack=shipped%2Fiso-iec-27001%2F2022&missing=requirements
+Label,Gizlilik bildirimi ekle,Add privacy notice,360,1,Restored,/trust-center
+Label,Hatırlatmaları düzenle,Edit reminders,360,1,Restored,/settings/notifications
+Label,Kanıt iste,Request evidence,360,1,Restored,/controls/21
+Label,Maskelenmiş kopya oluştur,Create redacted copy,360,1,Restored,/evidence?check=:record
+Label,Plan öğesi ekle,Add treatment item,360,1,Restored,/risk-register?risk=5
+Label,Politika bağla,Link policy,360,1,Restored,/policies?tab=required
+Label,Profil oluşturmaya başla,Start profile,360,1,Restored,/overview
+Label,Prowler taramalarını aç,Open Prowler scans,360,1,Restored,/aws
+Label,Referans ekle,Add reference,360,1,Restored,/vulnerabilities/2
+Label,Risk işleme kontrolü ekle,Add treatment control,360,1,Restored,/risk-register?risk=5
+Label,Risk listesini aç,Open risk register,360,2,Restored,/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=risks /frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=traceability
+Label,Soru ekle,Add question,360,1,Restored,/trust-center?section=branding
+Label,Taahhüt ekle,Add commitment,360,1,Restored,/trust-center?section=branding
+Label,Tarama dosyasını içe aktar,Import screening file,360,1,Restored,/people-joins
+Label,Tarihleri düzenle,Edit dates,360,1,Restored,/audits/engagements?engagement=:record
+Label,Testler sayfasında aç,Open on Tests,360,53,Restored,/anthropic /auth0 /aws /azure /azure-devops /bamboohr /bitbucket /clerk /cloudflare /confluence /crowdstrike-falcon /datadog /deel /digitalocean /entra /fleet /github /gitlab /google-cloud /google-workspace /intune /jamf-pro /jira /jumpcloud /kandji /knowbe4 /kubernetes /linear /microsoft-defender-endpoint /mongodb-atlas /netlify /notion /oci /okta /onepassword /openai /pagerduty /personio /posthog /qualys-vmdr /render /rippling /sentinelone /sentry /slack /snowflake /snyk /sophos-central /supabase /tailscale /tenable-vm /vercel /zendesk
+Label,Uygulanabilirliği kaydet,Record applicability,360,1,Restored,/overview
+Label,Yenile,Refresh,360,1,Restored,/settings/scim
+Label,Özel çerçeveler,Custom frameworks,360,1,Restored,/frameworks
+Label,Özet ekle,Add summary,360,1,Restored,/trust-center
+Label,İletişim e-postası ekle,Add contact email,360,1,Restored,/trust-center
+Label,İstisna öner,Propose exception,360,1,Restored,/evidence?check=:record
+Label,Şablon ekle,Add template,360,2,Restored,/settings /settings/workspace
+Label,Şablondan başla,Start from template,360,1,Restored,/policies?tab=required
