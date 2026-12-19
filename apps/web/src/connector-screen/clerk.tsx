@@ -29,7 +29,11 @@ function row(member: Member): ResultRow {
   };
 }
 
-function Details({ connection, run }: { connection: Connection; run: NonNullable<Connection["latestRun"]> | null }) {
+function Details({ connection, run, settingsNamedFor }: {
+  connection: Connection;
+  run: NonNullable<Connection["latestRun"]> | null;
+  settingsNamedFor: ReadonlySet<string>;
+}) {
   const { t } = useTranslation("workspace-admin");
   const assessment = run?.assessment ?? null;
   // A customers-only instance judges no one: its reason replaces the figures and the list.
@@ -41,6 +45,7 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
       ruleId={RULE_ID}
       disconnected={connection.disconnected}
       parameters={[]}
+      resultNamed={settingsNamedFor.has(RULE_ID) && (assessment?.missingParameters.length ?? 0) > 0}
       assessment={assessment}
       rows={(assessment?.members ?? []).map(row)}
       figuresLabel={t("connections.twoFactorLatest")}
