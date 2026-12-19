@@ -566,6 +566,8 @@
     "recovery_code_used": "Signed in with a recovery code",
     "passkey_added": "Passkey added",
     "passkey_removed": "Passkey removed",
+    "email_settings_saved": "Email sending set up",
+    "email_settings_removed": "Email sending removed",
     "workspace_logo_changed": "Workspace logo changed",
     "member_name_changed": "Member changed their name",
     "workspace_name_changed": "Workspace name changed",

@@ -79,6 +79,7 @@ fn config(smtp_port: Option<u16>, webhook: Option<String>) -> Config {
             security: SmtpSecurity::None,
             from: "Open Compliance <notifications@northwind.example>".into(),
             credentials: None,
+            from_app: false,
         }),
         webhook: webhook.map(|url| Webhook {
             url: url.parse().unwrap(),

@@ -80,3 +80,49 @@ fn state(outcomes: impl Iterator<Item = Outcome> + Clone) -> SignalState {
         SignalState::Unknown
     }
 }
+
+/// One record of the server's own sending domain, as Settings shows it next to the email relay.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SenderRecord {
+    /// `spf`, `dmarc` or `dkim`.
+    pub record: &'static str,
+    /// passed, failed or insufficient_evidence.
+    pub outcome: &'static str,
+}
+
+/// The records receiving servers look at before they trust mail from `name`: an SPF record, a
+/// DMARC record and, when the mail provider's selectors are known, its DKIM keys. Reads public
+/// DNS only, within ten seconds.
+pub async fn read_sender(
+    resolver: &dyn DnsResolver,
+    name: &str,
+    selectors: &[&str],
+) -> Vec<SenderRecord> {
+    let domain = Domain {
+        name: name.to_owned(),
+        sends_mail: true,
+        selectors: selectors.iter().map(|&selector| selector.to_owned()).collect(),
+    };
+    let deadline = Instant::now() + super::EMAIL_BUDGET;
+    let (reads, dnssec) = gather(resolver, &domain, deadline).await;
+    let context = Context {
+        reads: &reads,
+        resolver: resolver.describe(),
+        at: Utc::now(),
+        dnssec,
+    };
+    let mut rules = vec![
+        ("spf", Rule::SpfPublished),
+        ("dmarc", Rule::DmarcPublished),
+    ];
+    if !selectors.is_empty() {
+        rules.push(("dkim", Rule::DkimKeyPublished));
+    }
+    rules
+        .into_iter()
+        .map(|(record, rule)| SenderRecord {
+            record,
+            outcome: rules::evaluate(rule, &domain, &context).outcome.as_str(),
+        })
+        .collect()
+}

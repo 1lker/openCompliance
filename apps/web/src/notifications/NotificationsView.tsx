@@ -11,7 +11,7 @@ import { pixel } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ConnectorHealth, WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
@@ -55,6 +55,7 @@ import {
 } from "./transport";
 import { recordLabels } from "./recordLabels";
 import { Destinations } from "./Destinations";
+import { EmailChannelActions, emailRelaySummary, setsUpEmailHere, useEmailSettings } from "./EmailSetup";
 import { ReminderDrawer, weekdayLabel } from "./ReminderDrawer";
 import type { ChoiceSource, NotificationChoice } from "./choicesTransport";
 import { choiceLabel, MyNotificationChoices, WorkspaceNotificationDefaults } from "./NotificationChoices";
@@ -229,32 +230,38 @@ function isChannelSetUp(channel: DeliveryChannel, channels: readonly ChannelHeal
   return settings?.[channel] ?? false;
 }
 
-function ChannelRow({ channel, channels, settings }: {
+function ChannelRow({ channel, channels, settings, summary, actions }: {
   channel: DeliveryChannel;
   channels: readonly ChannelHealth[];
   settings: NotificationSettings | null;
+  /** What the channel sends through, ahead of its last message, when Settings set it up. */
+  summary?: ReactNode;
+  actions?: ReactNode;
 }) {
   const state = channels.find((entry) => entry.channel === channel);
   const healthKey: ChannelHealthState = (state?.health as ChannelHealthState | undefined)
     ?? (settings?.[channel] ? "connected" : "not_set_up");
   const health = channelHealth[healthKey];
   const failure = state?.lastFailure ? failureLabels[state.lastFailure as DeliveryFailure] : null;
+  const lastMessage = !state?.lastAttemptAt ? (
+    t("notifications.noMessagesYet")
+  ) : state.lastStatus === "sent" ? (
+    <>{t("notifications.lastMessageSent")} <DateText value={state.lastAttemptAt} withTime /></>
+  ) : (
+    <InlineFacts
+      items={[
+        t("notifications.lastFailure", { reason: failure ?? t("notifications.noAnswer") }),
+        <DateText value={state.lastAttemptAt} withTime />,
+      ]}
+    />
+  );
   return (
     <SettingRow
       label={channelLabels[channel]}
-      description={!state?.lastAttemptAt ? (
-        t("notifications.noMessagesYet")
-      ) : state.lastStatus === "sent" ? (
-        <>{t("notifications.lastMessageSent")} <DateText value={state.lastAttemptAt} withTime /></>
-      ) : (
-        <InlineFacts
-          items={[
-            t("notifications.lastFailure", { reason: failure ?? t("notifications.noAnswer") }),
-            <DateText value={state.lastAttemptAt} withTime />,
-          ]}
-        />
-      )}
-      value={<ConnectorHealthText state={health} />}
+      description={summary ? <InlineFacts items={[summary, lastMessage]} /> : lastMessage}
+      value={actions
+        ? <InlineRow justify="end"><ConnectorHealthText state={health} />{actions}</InlineRow>
+        : <ConnectorHealthText state={health} />}
     />
   );
 }
@@ -642,9 +649,39 @@ export function NotificationsAction({ controller }: { controller: NotificationsC
   );
 }
 
-function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAccess | undefined }) {
+function ChannelsSection({ shown, access, onChanged }: {
+  shown: Loaded;
+  access: WorkspaceAccess | undefined;
+  onChanged: () => void;
+}) {
+  const email = useEmailSettings(access).data;
   const configured = deliveryChannels.filter((channel) => isChannelSetUp(channel, shown.channels, shown.settings));
   const unconfigured = deliveryChannels.filter((channel) => !isChannelSetUp(channel, shown.channels, shown.settings));
+  if (access && setsUpEmailHere(email)) {
+    // Email is set up right here. The server's own webhook stays a server setting; workspace webhooks are
+    // added under Destinations below, so a notice about the server's webhook would say the same thing twice.
+    const actions = <EmailChannelActions access={access} settings={email} onChanged={onChanged} />;
+    return (
+      <SettingsGroup title={t("notifications.channels")} headingId="notifications-channels">
+        <SettingRows aria-label={t("notifications.notificationChannels")}>
+          {configured.includes("email") ? (
+            <ChannelRow
+              channel="email"
+              channels={shown.channels}
+              settings={shown.settings}
+              summary={emailRelaySummary(email)}
+              actions={actions}
+            />
+          ) : (
+            <SettingRow label={channelLabels.email} description={emailRelaySummary(email)} value={actions} />
+          )}
+          {configured.filter((channel) => channel !== "email").map((channel) => (
+            <ChannelRow key={channel} channel={channel} channels={shown.channels} settings={shown.settings} />
+          ))}
+        </SettingRows>
+      </SettingsGroup>
+    );
+  }
   if (configured.length === 0) {
     return (
       <SettingsGroup
@@ -770,7 +807,7 @@ export default function NotificationsView({ controller }: { controller: Notifica
   return (
     <Page type="settings" isBusy={state.kind === "loading"} notice={notice}>
       {personal}
-      <ChannelsSection shown={shown} access={access} />
+      <ChannelsSection shown={shown} access={access} onChanged={refresh} />
       {access && (
         <Destinations
           access={access}
