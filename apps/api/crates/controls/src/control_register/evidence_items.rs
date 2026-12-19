@@ -18,7 +18,7 @@ use utoipa::ToSchema;
 
 use super::{
     PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins, evidence_links,
-    evidence_schedule::EvidenceInterval,
+    evidence_schedule::{EvidenceInterval, control_test_results},
     retirement::require_not_retired,
     revisions::{current_revision, require_control, require_own_control},
 };
@@ -277,6 +277,17 @@ pub struct LinkedEvidenceCheck {
     self_reported: Option<SelfReportedSource>,
 }
 
+/// Today's result of one of the control's own connector tests that an automated item reads,
+/// as the Tests page reads the test: its worst result across the latest run on each target.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectorTestResult {
+    check_id: String,
+    check_title: String,
+    result: CheckStatus,
+    checked_at: DateTime<Utc>,
+}
+
 /// One item of a control with its state.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -302,16 +313,25 @@ pub struct EvidenceItem {
     document_count: i64,
     #[schema(required = true)]
     latest_check: Option<LinkedEvidenceCheck>,
-    /// Check revisions covering the item.
+    /// For an automated item, the worst of today's results of the control's own connector tests
+    /// it reads (its rule's test, or every test the control names when it names no rule) that are
+    /// not linked to the item. A passed or failed result is evidence for the item; an
+    /// insufficient one is not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    test_result: Option<ConnectorTestResult>,
+    /// Check revisions covering the item, and today's connector test results it reads.
     check_count: i64,
-    /// Distinct covering checks whose pinned outcome is failed.
+    /// Distinct covering checks whose pinned outcome is failed, and connector tests the item reads
+    /// that fail today.
     #[serde(default)]
     failed_check_count: i64,
-    /// Timestamp of the newest covering check whose pinned outcome is failed, if any.
+    /// Timestamp of the newest of those failing checks or test runs, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     latest_failed_check_at: Option<DateTime<Utc>>,
-    /// Distinct covering checks whose pinned outcome is insufficient evidence or unreported custom rule.
+    /// Distinct covering checks whose pinned outcome is insufficient evidence or unreported custom
+    /// rule, and connector tests the item reads whose result today is insufficient evidence.
     #[serde(default)]
     insufficient_check_count: i64,
     /// Distinct check IDs currently covering this item on the control's current revision.
@@ -336,6 +356,7 @@ struct ItemRow {
     latest_document: Option<DbJson<LinkedEvidenceDocument>>,
     document_count: i64,
     latest_check: Option<DbJson<LinkedEvidenceCheck>>,
+    test_result: Option<DbJson<ConnectorTestResult>>,
     check_count: i64,
     failed_check_count: i64,
     latest_failed_check_at: Option<DateTime<Utc>>,
@@ -373,6 +394,7 @@ impl ItemRow {
             latest_document,
             document_count: self.document_count,
             latest_check,
+            test_result: self.test_result.map(|DbJson(result)| result),
             check_count: self.check_count,
             failed_check_count: self.failed_check_count,
             latest_failed_check_at: self.latest_failed_check_at,
@@ -463,11 +485,30 @@ fn covering_check_sql(
     )
 }
 
+/// SQL: today's results of the control's own connector tests ([`control_test_results`]) that the
+/// automated item `item_alias` whose current definition is `definition_expr` reads: the test of
+/// its rule, or every test the control names when the item names no rule. Any other item type
+/// reads none. Columns as [`control_test_results`] gives them.
+fn item_test_results_sql(item_alias: &str, definition_expr: &str) -> String {
+    let own = control_test_results(
+        &format!("{item_alias}.workspace_id"),
+        &format!("{item_alias}.control_id"),
+    );
+    format!(
+        "SELECT own.* FROM ({own}) own
+         WHERE {definition_expr}->>'type' = 'automated'
+           AND (NULLIF({definition_expr}->>'rule', '') IS NULL
+                OR own.rule_id = split_part({definition_expr}->>'rule', '@', 1))"
+    )
+}
+
 /// SQL scalar expression (`date`): the newest covering evidence date for item `item_alias` across
 /// pinned documents (`control_evidence_item_documents`), explicitly linked checks
 /// (`control_evidence_item_checks`), and rule-matched checks (`control_evidence_links`) on the
 /// control's current revision `control_revision_expr`, excluding `not_applicable` and tombstoned
-/// checks.
+/// checks. Read for today (`before` is `None`), an automated item is also covered by the
+/// connector tests it reads ([`item_test_results_sql`]) whose result is complete: a pass or a
+/// failure, never an insufficient result. A past day reads the linked records alone.
 ///
 /// Every reader of evidence-item coverage (control page, framework readiness, ISO 27001 SoA live
 /// readiness, ISO 27001 ISMS traceability, and My work setup) calls this helper so coverage rules
@@ -491,6 +532,19 @@ pub fn latest_covering_evidence_on_sql(
         "l",
         before,
     );
+    let own_tests = if before.is_none() {
+        format!(
+            ",
+            CASE WHEN {definition_expr}->>'type' = 'automated' THEN (
+                SELECT max((own.checked_at AT TIME ZONE 'UTC')::date)
+                FROM ({}) own
+                WHERE own.result IN ('passed', 'failed')
+            ) END",
+            item_test_results_sql(item_alias, definition_expr)
+        )
+    } else {
+        String::new()
+    };
     format!(
         "GREATEST(
             (SELECT max(pin.evidence_on)
@@ -500,7 +554,7 @@ pub fn latest_covering_evidence_on_sql(
                AND {applicable_pin}),
             (SELECT max((l.checked_at AT TIME ZONE 'UTC')::date)
              FROM control_evidence_links l
-             WHERE {covering_check})
+             WHERE {covering_check}){own_tests}
         )"
     )
 }
@@ -530,10 +584,13 @@ fn item_select(columns: &str, filter: &str) -> String {
                 to_jsonb(latest.status) AS status, latest.not_applicable_reason,
                 {revised_by} AS revised_by, latest.revised_at,
                 newest.document AS latest_document, linked.count AS document_count,
-                newest_check.linked_check AS latest_check, linked_checks.count AS check_count,
-                linked_checks.failed_count AS failed_check_count,
-                linked_checks.latest_failed_check_at AS latest_failed_check_at,
-                linked_checks.insufficient_count AS insufficient_check_count,
+                newest_check.linked_check AS latest_check, own_tests.worst AS test_result,
+                linked_checks.count + own_tests.count AS check_count,
+                linked_checks.failed_count + own_tests.failed_count AS failed_check_count,
+                GREATEST(linked_checks.latest_failed_check_at, own_tests.latest_failed_at)
+                    AS latest_failed_check_at,
+                linked_checks.insufficient_count + own_tests.insufficient_count
+                    AS insufficient_check_count,
                 linked_checks.check_ids AS linked_check_ids,
                 {latest_evidence_on} AS latest_evidence_on,
                 control_interval.value AS control_interval,
@@ -608,8 +665,24 @@ fn item_select(columns: &str, filter: &str) -> String {
              WHERE {covering_check}
              ORDER BY l.checked_at DESC, l.id DESC LIMIT 1
          ) newest_check ON TRUE
+         CROSS JOIN LATERAL (
+             SELECT count(*) AS count,
+                    count(*) FILTER (WHERE own.result = 'failed') AS failed_count,
+                    max(own.checked_at) FILTER (WHERE own.result = 'failed') AS latest_failed_at,
+                    count(*) FILTER (WHERE own.result = 'insufficient_evidence') AS insufficient_count,
+                    (array_agg(jsonb_build_object(
+                        'checkId', own.check_id, 'checkTitle', own.title,
+                        'result', own.result, 'checkedAt', own.checked_at
+                     ) ORDER BY CASE own.result WHEN 'failed' THEN 0
+                                                WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
+                                own.checked_at DESC, own.check_id))[1] AS worst
+             FROM ({own_tests}) own
+             WHERE latest.status = 'active'
+               AND NOT (own.check_id = ANY(linked_checks.check_ids))
+         ) own_tests
          WHERE i.workspace_id = $1 AND {filter}",
         revised_by = person_sql!("i.workspace_id", "latest.revised_by_member_id"),
+        own_tests = item_test_results_sql("i", "latest.definition"),
     )
 }
 
