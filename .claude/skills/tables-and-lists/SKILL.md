@@ -35,6 +35,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 - Row title: medium weight, primary ink, a `Link` with `href` (peek or record); never semibold, never accent.
 - Meta line: one line, secondary, ellipsis; at most three facts. Status at the end of the title line.
 - Log rows have `--spacing-3` block padding. No page CSS on `.oc-register-table`.
+- Below 640 px, keep a repeated `RowSummary` or `RowWithAction` action on line one as a named icon with a tooltip. Keep region counts beside their headings and actions at the trailing edge.
 - Row actions: one ghost `⋯` (`RowHoverActions`), always there in secondary ink, in its own place after the status.
   Never draw anything over a row's status and never hide the status on hover.
 

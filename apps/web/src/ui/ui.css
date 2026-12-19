@@ -1680,6 +1680,11 @@ a:has(.oc-break-at-separators) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
+  /* A search field can shrink alongside the heading, unlike an icon or menu. */
+  .oc-region-title-row:has(> .oc-region-tools .oc-region-actions input) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .oc-region-title-row > .oc-region-tools {
     display: flex;
     grid-column: 2;
@@ -1688,12 +1693,13 @@ a:has(.oc-break-at-separators) {
     gap: var(--spacing-2);
   }
 
-  .oc-region-title-group > :last-child,
+  .oc-region-title-group > :last-child:not(:only-child),
   .oc-region-title-line > :last-child {
     flex: none;
   }
 
   .oc-region-title .oc-mark,
+  .oc-region-tools .oc-inline-row,
   .oc-region-tools .oc-actions {
     flex-wrap: nowrap;
   }

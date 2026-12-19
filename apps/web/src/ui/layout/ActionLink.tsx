@@ -61,7 +61,7 @@ export function ActionLink(props: ActionLinkProps) {
   // A label that says "Back …" in English or in the language shown (`link.backPattern`, such as "… dön" in Turkish).
   const isBack = /^Back\b/.test(label) || new RegExp(t("link.backPattern"), "u").test(label);
   const direction: Direction = href === undefined ? "more" : isBack ? "back" : isExternal ? "out" : "forward";
-  const name = props["aria-label"] ?? (isExternal ? t("link.opensInNewTab", { label }) : label);
+  const name = props["aria-label"] ?? (isExternal ? t("link.opensInNewTab", { label }) : undefined);
   const mark = <Icon icon={ICONS[direction]} />;
   // `oc-action-fixed`: an action row never stretches it across a narrow screen, where a full-width
   // quiet button would float its label in the middle; it keeps its own width at the row's end.
@@ -70,10 +70,10 @@ export function ActionLink(props: ActionLinkProps) {
       <Button
         variant="ghost"
         href={href}
-        label={isIconOnly ? name : label}
+        label={isIconOnly ? name ?? label : label}
         aria-label={name}
         isIconOnly={isIconOnly}
-        tooltip={isIconOnly ? name : undefined}
+        tooltip={isIconOnly ? name ?? label : undefined}
         icon={isIconOnly || direction === "back" ? mark : undefined}
         endContent={isIconOnly || direction === "back" ? undefined : mark}
         target={isExternal ? "_blank" : undefined}

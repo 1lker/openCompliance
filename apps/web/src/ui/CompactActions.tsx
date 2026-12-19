@@ -8,7 +8,6 @@ import { Actions } from "./layout/Actions";
 import { InlineRow } from "./layout/InlineFacts";
 
 function compact(node: ReactNode): ReactNode {
-  if (!isValidElement(node)) return node;
   if (isValidElement<{ children?: ReactNode }>(node) && (node.type === Fragment || node.type === Actions || node.type === InlineRow)) {
     return cloneElement(node, {}, Children.map(node.props.children, compact));
   }
@@ -25,7 +24,9 @@ function compact(node: ReactNode): ReactNode {
     if (props.isIconOnly || !props.label || props.endContent) return node;
     const name = props["aria-label"] ?? props.label;
     const expanded = props["aria-expanded"];
-    const icon = expanded === undefined ? "oc:goTo" : expanded ? "chevronUp" : "chevronDown";
+    const icon = expanded !== undefined
+      ? expanded ? "chevronDown" : "chevronRight"
+      : props["data-create-action"] === "true" ? "oc:add" : "oc:goTo";
     return cloneElement(node, {
       label: name,
       isIconOnly: true,
