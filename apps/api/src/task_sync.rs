@@ -160,7 +160,7 @@ pub(super) fn start(state: &AppState) -> Option<tokio::task::JoinHandle<()>> {
     if state.access.public_demo || state.access.read_only || state.access.approval_example {
         return None;
     }
-    let file = std::env::var_os("OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE");
+    let file = crate::config::environment_os("OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE");
     if let Some(path) = &file {
         let config = std::fs::read(path)
             .ok()

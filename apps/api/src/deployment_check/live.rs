@@ -464,7 +464,7 @@ pub(crate) struct Target {
 
 /// The same rule as the server (`cli::schedulers`): connectors start without shared sign-in, so
 /// the check loads each one as the server does.
-const SHARED_OIDC: bool = true;
+pub(super) const SHARED_OIDC: bool = true;
 
 impl Target {
     /// Reads the same settings the server reads at startup.

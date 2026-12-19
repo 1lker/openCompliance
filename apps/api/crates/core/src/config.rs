@@ -3,7 +3,9 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    env, fs,
+    env,
+    ffi::{OsStr, OsString},
+    fs,
     io::{self, Read},
     sync::{LazyLock, RwLock},
 };
@@ -13,9 +15,23 @@ use crate::{
     secret_wipe::{VecWipeGuard, WipedString, wipe_bytes, wipe_vec},
 };
 
+/// Only blank values are absent. Preserve non-Unicode paths and never trim credentials.
+pub fn is_blank(value: &OsStr) -> bool {
+    value.to_str().is_some_and(|text| text.trim().is_empty())
+}
+
+pub fn environment_os(key: &str) -> Option<OsString> {
+    env::var_os(key).filter(|value| !is_blank(value))
+}
+
+/// Environment only, without connector overrides or masks.
+pub fn environment(key: &str) -> Option<String> {
+    environment_os(key)?.into_string().ok()
+}
+
 /// Reads one server setting: the environment first, then a connector setting an administrator
 /// saved in the app (`install_saved_settings`). A setting of a connector an administrator turned
-/// off reads as unset from both. Empty values count as unset.
+/// off reads as unset from both. Blank values count as unset.
 pub fn setting(key: &str) -> Option<String> {
     let saved = SAVED
         .read()
@@ -23,16 +39,13 @@ pub fn setting(key: &str) -> Option<String> {
     if saved.masked.contains(key) {
         return None;
     }
-    env::var(key)
-        .ok()
-        .filter(|value| !value.is_empty())
-        .or_else(|| {
-            saved
-                .values
-                .get(key)
-                .filter(|value| !value.is_empty())
-                .cloned()
-        })
+    environment(key).or_else(|| {
+        saved
+            .values
+            .get(key)
+            .filter(|value| !value.trim().is_empty())
+            .cloned()
+    })
 }
 
 /// Connector settings saved in the app, which `setting` reads after the environment.
@@ -56,10 +69,10 @@ pub fn install_saved_settings(values: HashMap<String, String>, masked: HashSet<S
 
 /// Whether the environment itself sets `key` (not a setting saved in the app).
 pub fn set_in_environment(key: &str) -> bool {
-    env::var(key).is_ok_and(|value| !value.is_empty())
+    environment(key).is_some()
 }
 
-/// Reads one setting; empty values count as unset.
+/// Reads one setting; blank values count as unset.
 pub type Lookup<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 pub fn invalid(key: &str) -> io::Error {

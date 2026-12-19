@@ -323,7 +323,8 @@ async fn run_access_command(
             members::codes::revoke(pool, workspace, member).await?
         }
         AccessCommand::SetupLink => {
-            let origin = env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into());
+            let origin =
+                config::environment("APP_ORIGIN").unwrap_or_else(|| "http://127.0.0.1:3000".into());
             let policy = access::AccessPolicy::new(&origin, false, false)?;
             match first_setup::new_link(pool, policy.origin()).await? {
                 Some(link) => println!("{link}"),
