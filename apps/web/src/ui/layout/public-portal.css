@@ -115,6 +115,10 @@
 
 /* Below 64rem the section links leave the bar's line and scroll sideways on their own. */
 @media (width < 64rem) {
+  .oc-portal {
+    --oc-portal-gutter: var(--spacing-4);
+  }
+
   .oc-portal-nav {
     order: 3;
     flex: 1 0 100%;

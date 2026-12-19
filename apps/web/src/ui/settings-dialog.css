@@ -1,6 +1,6 @@
 /*
  * Settings dialog frame (IAN-897). A large dialog over the page the person was on, as claude.ai draws its own
- * Settings. It uses the wide frame around the section list and standard pane, up to 800px high,
+ * Settings. Its size is the Astryx settings-dialog template's: 1120 wide and min(800px, the viewport less 2rem) high,
  * with a gutter of --spacing-4 on every side, as a standard Astryx Dialog clamps to the viewport. The section list is an
  * Astryx SideNav at its own default width.
  *
@@ -54,7 +54,7 @@
 .oc-settings-dialog {
   display: flex;
   flex-direction: column;
-  inline-size: min(var(--oc-page-wide), 100%);
+  inline-size: min(1120px, 100%);
   block-size: min(800px, 100%);
   overflow: hidden;
   border-radius: var(--oc-radius-dialog);

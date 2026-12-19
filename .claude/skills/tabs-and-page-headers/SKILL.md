@@ -16,7 +16,8 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
   `title`, `breadcrumbs`, `status`, `actions`, `tabs`, `facts`, `notice`; never spacing, width or a frame of its own.
 - `Page` assigns 640 to short forms, entry and setup, 960 to settings, single-column records and the public portal,
   and 1200 to registers, overviews, dashboards, connections, splits and pages with Properties or area tabs.
-  These limits include both 24 px insets. The workspace shares the wide frame's start edge at every width.
+  These limits include both insets. The workspace shares the wide frame's start edge and 24 px insets.
+  Setup and the public portal retain 16 px phone insets.
   Check the title, toolbar and body together. Keep every tab of an area on the wide frame.
 - Page-type looks are CSS on `oc-page-type-<type>` in `src/ui` only.
 

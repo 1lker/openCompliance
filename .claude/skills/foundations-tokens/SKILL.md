@@ -80,8 +80,8 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
 
 - `--spacing-*` tokens only, owned by wrappers: 4 inside an item, 8 title to meta, 12 heading row to content, 24 page
   inset, 32 between flat regions, 16 between cards. Screens pass no spacing props (layout lint).
-- `Page` selects a 640, 960 or 1200 px frame from `ui/layout/page.css` (DESIGN §4.9). Each includes two 24 px
-  insets. Workspace frames share the same start edge. Breakpoints 640 and
+- `Page` selects a 640, 960 or 1200 px frame from `ui/layout/page.css` (DESIGN §4.9). Workspace pages share a start
+  edge and 24 px insets. Setup and the public portal retain 16 px phone insets. Breakpoints 640 and
   1024 px, written `40rem` / `64rem`, in `src/ui` CSS only.
 
 ## Check
