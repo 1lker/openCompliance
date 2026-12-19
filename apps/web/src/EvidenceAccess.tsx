@@ -91,10 +91,6 @@ export function EvidenceSignIn({
   );
 }
 
-/**
- * One line above a sign-in form's submit while it cannot be pressed, saying what it needs. It sits with the submit,
- * as a form drawer's footer sets its reason, not between the submit and the field.
- */
 function SamlSignIn({ workspace, returnTo, level }: { workspace: string | null; returnTo?: string; level: 2 | 3 }) {
   const { t } = useTranslation();
   const [workspaceId, setWorkspaceId] = useState(workspace ?? "");

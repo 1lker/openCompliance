@@ -421,7 +421,7 @@
     "wrongRecoveryCode": "Bu kurtarma kodu kabul edilmedi.",
     "passwordBlocked": "Devam etmek için e-postanızı ve şifrenizi girin.",
     "codeBlocked": "Devam etmek için kodu girin.",
-    "passwordRefused": "Şu anda şifreyle giriş yapamazsınız. Bir yöneticiden giriş bağlantısı isteyin."
+    "passwordRefused": "Şu anda şifreyle giriş yapamazsınız."
   },
   "example": {
     "title": "Örnek çalışma alanı",

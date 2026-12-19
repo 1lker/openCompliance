@@ -85,7 +85,7 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
   const [setup, setSetup] = useState<AuthenticatorSetup>();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
-  // The step stays while the dialog closes, so its title and button do not change under the reader.
+  // The step outlives the setup it showed until the dialog has closed, so its title does not change under the reader.
   const [step, setStep] = useState<"password" | "app">("password");
 
   const start = useMutation({
@@ -122,7 +122,7 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
     setSetup(undefined);
     setCode("");
     setError("");
-    if (isOpen) setStep("password");
+    setStep("password");
     start.reset();
     confirm.reset();
   });

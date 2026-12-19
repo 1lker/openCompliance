@@ -421,7 +421,7 @@
     "wrongRecoveryCode": "That recovery code did not work.",
     "passwordBlocked": "Enter your email and password to continue.",
     "codeBlocked": "Enter the code to continue.",
-    "passwordRefused": "You cannot sign in with a password right now. Ask an administrator for a sign-in link."
+    "passwordRefused": "You cannot sign in with a password right now."
   },
   "example": {
     "title": "Example workspace",
