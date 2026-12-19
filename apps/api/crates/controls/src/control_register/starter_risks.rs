@@ -79,6 +79,13 @@ pub struct Library {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Translations {
+    categories: HashMap<String, String>,
+    entries: HashMap<String, Translation>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Translation {
     title: String,
     risk_statement: String,
@@ -91,18 +98,24 @@ fn loaded() -> &'static Result<(Library, Library), Vec<String>> {
     LIBRARY.get_or_init(|| {
         let english = parse(SHIPPED)?;
         let mut turkish = english.clone();
-        let mut translations: HashMap<String, Translation> = serde_json::from_str(include_str!(
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../starter-risks/tr.json")
-        ))
+        let mut translations: Translations = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../starter-risks/tr.json"
+        )))
         .map_err(|error| vec![format!("malformed Turkish risks: {error}")])?;
+        for category in &mut turkish.categories {
+            if let Some(name) = translations.categories.remove(&category.id) {
+                category.name = name;
+            }
+        }
         for entry in &mut turkish.entries {
-            if let Some(copy) = translations.remove(&entry.id) {
+            if let Some(copy) = translations.entries.remove(&entry.id) {
                 entry.title = copy.title;
                 entry.risk_statement = copy.risk_statement;
                 entry.treatment.rationale = copy.rationale;
             }
         }
-        if !translations.is_empty() {
+        if !translations.categories.is_empty() || !translations.entries.is_empty() {
             return Err(vec!["unknown Turkish starter risk".to_owned()]);
         }
         let controls = starter_controls::library::shipped()

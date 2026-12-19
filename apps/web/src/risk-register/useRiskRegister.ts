@@ -13,6 +13,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { refuseUnlessDeferred, stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import type { PersonRecord } from "../ui/Person";
+import { riskRecordHref } from "./route";
 import { invalidateIso27001Readiness, riskRegisterKeys } from "./queries";
 import {
   createRisk,
@@ -27,7 +28,7 @@ import {
   type RiskListPage,
 } from "./transport";
 
-type Receipt = { risk: Risk; confirmation: string; isCreate: boolean; state: "loading" | "error" };
+type Receipt = { risk: Risk; confirmation: string; href?: string; state: "loading" | "error" };
 type RiskPageParam = string | number | null;
 type RiskInfiniteData = InfiniteData<RiskListPage, RiskPageParam>;
 
@@ -368,8 +369,8 @@ export function useRiskRegister(
       const latest = await readLatest(saved.risk, minimum, signal);
       if (signal.aborted) return;
       remember(latest);
-      onSavedRef.current?.(latest.id, saved.isCreate);
-      toast.done(saved.confirmation);
+      onSavedRef.current?.(latest.id, false);
+      toast.done(saved.confirmation, saved.href ? { href: saved.href } : undefined);
       setReceipt(undefined);
     } catch (failure) {
       if (!signal.aborted && !records.rejectScope(failure)) setReceipt({ ...saved, state: "error" });
@@ -392,7 +393,8 @@ export function useRiskRegister(
       const message = isCreate ? t("risks.saved") : t("risks.reassessmentSaved");
       setForm(undefined);
       if (result.status === 200) {
-        await confirmReceipt({ risk: result.risk, confirmation: message, isCreate, state: "loading" }, signal);
+        const href = isCreate ? riskRecordHref(result.risk.id) : undefined;
+        await confirmReceipt({ risk: result.risk, confirmation: message, href, state: "loading" }, signal);
       } else {
         remember(result.risk);
         onSavedRef.current?.(result.risk.id, isCreate);

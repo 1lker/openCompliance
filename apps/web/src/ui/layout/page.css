@@ -1350,6 +1350,7 @@ ol.oc-rows {
 }
 
 /* Wide enough for the longest dated fact, `Review overdue, 10 Dec 2026`. */
+.oc-list-row-column[data-size="long-text"],
 .oc-list-row-column[data-size="date"] {
   --oc-row-column-size: 12rem;
 }

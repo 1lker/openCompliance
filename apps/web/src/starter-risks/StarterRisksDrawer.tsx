@@ -28,7 +28,7 @@ function controlsFact(entry: OfferedRisk): string {
   const total = entry.controls.length;
   const amount = { count: total, value: formatInlineCount(total) };
   if (inRegister === 0) return translate("risks.noRegisteredControls", amount);
-  if (inRegister === total) return translate("risks.allControls", amount);
+  if (inRegister === total) return translate("risks.controlsCount", amount);
   return translate("risks.linksControls", { ...amount, linked: formatInlineCount(inRegister) });
 }
 
@@ -79,8 +79,10 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
       adoptStarterRisks(access, { ...input, language, requestId: requestId.current }, withRequestTimeout()),
     onSuccess: (adoption) => {
       void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.riskLists(access) });
-      void queryClient.invalidateQueries({ queryKey: starterRiskKeys.library(access, language), exact: true });
-      toast.done(t("risks.commonAdded", { count: adoption.created.length, value: formatInlineCount(adoption.created.length) }));
+      for (const locale of ["en", "tr"]) {
+        void queryClient.invalidateQueries({ queryKey: starterRiskKeys.library(access, locale), exact: true });
+      }
+      toast.done(t("risks.draftsAdded", { lng: language, count: adoption.created.length, value: formatInlineCount(adoption.created.length) }));
       onAdded(adoption.created.length);
       onClose();
     },
@@ -124,7 +126,7 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
       {t("risks.noneLeft")}
     </EmptyState>
   ) : (
-    <FormSection title={t("risks.risks")} description={t("risks.commonHint")}>
+    <FormSection title={t("risks.risks")} description={t("risks.commonHint", { lng: language })}>
       <PersonPicker access={access} role="operator" label={t("risks.owner")} value={owner}
         labelTooltip={t("risks.ownerHintForCommon")}
         onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy} />
