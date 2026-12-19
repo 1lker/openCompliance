@@ -1759,7 +1759,7 @@
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Hesap tanımlayıcısı",
-        "hint": "Örneğin myorg-myaccount, Snowsight'ta hesap menüsü > Account > View account details'ten"
+        "hint": "Snowsight hesap seçicisinde View account details seçeneğini seçip tanımlayıcıyı (ör. myorg-myaccount) kopyalayın"
       },
       "SNOWFLAKE_USER": {
         "label": "Kullanıcı",

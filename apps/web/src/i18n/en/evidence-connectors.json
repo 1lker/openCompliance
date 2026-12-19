@@ -1759,7 +1759,7 @@
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Account identifier",
-        "hint": "Such as myorg-myaccount, from your account menu > Account > View account details in Snowsight"
+        "hint": "In the Snowsight account selector, choose View account details and copy the identifier, such as myorg-myaccount"
       },
       "SNOWFLAKE_USER": {
         "label": "User",
