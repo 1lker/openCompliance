@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use sqlx::{FromRow, PgConnection};
 
 use super::{
-    ActivePack, Assembled, SetupConnector, Coverage, Framework, Progress, RuleControls, ScopeKind,
+    ActivePack, Assembled, Coverage, Framework, Progress, RuleControls, ScopeKind, SetupConnector,
     UnreadScope, assemble, connector_states,
     scopes::{Configured, Scopes, kind_of},
 };

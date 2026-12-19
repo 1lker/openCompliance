@@ -42433,6 +42433,7 @@ export interface components {
             asOf: string;
             /** @description Every step that is available is done. */
             complete: boolean;
+            connectors: components["schemas"]["SetupConnector"][];
             stages: components["schemas"]["SetupChecklistStage"][];
         };
         /** @description One count of a step: `done` out of `total`, for the workspace or for one active framework. */
@@ -42478,6 +42479,12 @@ export interface components {
          * @enum {string}
          */
         SetupChecklistStepState: "done" | "to_do" | "not_available";
+        /** @description A checklist explanation without targets, credentials or setting values. */
+        SetupConnector: {
+            provider: components["schemas"]["ConnectorProvider"];
+            reason?: components["schemas"]["ConnectorCoverageReason"] | null;
+            state: components["schemas"]["ConnectorCoverageViewState"];
+        };
         SetupState: {
             /**
              * @description Whether the one-step cloud install set this server up, so the screen names its

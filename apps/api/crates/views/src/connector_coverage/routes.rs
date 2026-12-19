@@ -2,7 +2,7 @@ use axum::{Json, extract::State, http::HeaderMap};
 use sqlx::{Postgres, Transaction};
 
 use super::{
-    SetupConnector, Coverage,
+    Coverage, SetupConnector,
     scopes::{Configured, GoogleWorkspaceConfig},
     store,
 };

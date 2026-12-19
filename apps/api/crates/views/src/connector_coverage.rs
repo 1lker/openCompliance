@@ -365,23 +365,33 @@ pub(crate) fn connector_states(
             // recorded blocking reason is authoritative until that test runs again.
             let needs_setting = tests.clone().all(|test| {
                 if test.has_run {
-                    return test.partial_reasons.contains(&CoverageReason::SettingNotSet);
+                    return test
+                        .partial_reasons
+                        .contains(&CoverageReason::SettingNotSet);
                 }
                 crate::test_catalog::parameters(test.rule_id).is_some_and(|rule| {
                     rule.parameters.iter().any(|parameter| {
                         parameter.default.is_none()
-                            && !settings.contains(&(test.rule_id.to_owned(), parameter.key.to_owned()))
+                            && !settings
+                                .contains(&(test.rule_id.to_owned(), parameter.key.to_owned()))
                     })
                 })
             });
             let reason = if needs_setting {
                 Some(CoverageReason::SettingNotSet)
             } else if state == ConnectorState::Degraded {
-                tests.flat_map(|test| test.partial_reasons.iter()).copied().min()
+                tests
+                    .flat_map(|test| test.partial_reasons.iter())
+                    .copied()
+                    .min()
             } else {
                 None
             };
-            Some(SetupConnector { provider, state, reason })
+            Some(SetupConnector {
+                provider,
+                state,
+                reason,
+            })
         })
         .collect()
 }
