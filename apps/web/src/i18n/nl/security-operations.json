@@ -516,11 +516,11 @@
     "pages": "Pagina’s met maatregelen binnen toepassingsgebied",
     "pageError": "Kan geen verdere maatregelen binnen het toepassingsgebied laden",
     "amount": "{{number}} van {{total}}",
-    "earlier_one": "Er zijn geen actuele toepasselijke maatregelen gekoppeld aan dit onderdeel van het toepassingsgebied. Bij {{number}} toepasselijke maatregel zijn alleen eerdere versies gekoppeld.",
-    "earlier_other": "Er zijn geen actuele toepasselijke maatregelen gekoppeld aan dit onderdeel van het toepassingsgebied. Bij {{number}} toepasselijke maatregelen zijn alleen eerdere versies gekoppeld.",
-    "update": "Werk de huidige versies bij via <controls/>.",
-    "empty": "Er zijn nog geen maatregelen gekoppeld aan dit onderdeel van het toepassingsgebied.",
-    "link": "Koppel ze via <controls/>."
+    "earlier_one": "Van {{number}} toepasselijke maatregel is alleen een eerdere versie gekoppeld.",
+    "earlier_other": "Van {{number}} toepasselijke maatregelen zijn alleen eerdere versies gekoppeld.",
+    "update": "Werk de koppelingen bij onder <controls/>.",
+    "empty": "Er zijn geen maatregelen gekoppeld.",
+    "link": "Ga naar <controls/>."
   },
   "setup": {
     "requiresSso": "Controle vereist eenmalige aanmelding.",
@@ -604,10 +604,10 @@
     "person": "persoon",
     "loadError": "Kan personen niet laden.",
     "noMembers": "Deze werkruimte heeft nog geen leden met de rol {{role}}. Voeg er een toe via Leden.",
-    "noEligible": "Deze werkruimte heeft nog geen geschikte leden. Voeg er een toe via Leden.",
+    "noEligible": "Voeg bij Leden een geschikt lid toe.",
     "search": "Zoeken op naam",
     "noMatch": "Geen {{role}} met deze naam",
-    "more": "Meer personen gevonden. Typ meer van de naam om de lijst te beperken."
+    "more": "Typ meer van de naam om de lijst te verfijnen."
   },
   "vulnerabilities": {
     "selectionUnavailable": "Een van de geselecteerde kwetsbaarheden is niet meer beschikbaar. Laad opnieuw en probeer het nog eens.",

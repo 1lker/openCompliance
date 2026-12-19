@@ -140,8 +140,6 @@
   "snyk-connection/SnykTables.tsx providers.snyk.noRunYetChooseRunNowToRead7": 1,
   "snyk-connection/SnykTables.tsx providers.snyk.noRunYetReconnectSnykToInspectFindings": 1,
   "snyk-connection/SnykTables.tsx providers.snyk.noRunYetReconnectSnykToReadScanned": 1,
-  "ui/pickers/ControlPicker.tsx noControlsYetCreateAControlInControls": 1,
-  "ui/pickers/PersonPicker.tsx assignment.noEligible": 1,
   "ui/pickers/PersonPicker.tsx assignment.noMembers": 1,
   "vendors/VendorRiskPicker.tsx noRisks": 1,
   "vulnerabilities/VulnerabilityFormDrawer.tsx vulnerabilities.scopeEmpty": 1

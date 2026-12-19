@@ -883,7 +883,7 @@
     "cancel": "Cancelar",
     "close": "Fechar",
     "discardTitle": "Descartar alterações?",
-    "discardBody": "O que você digitou em {{subject}} será perdido.",
+    "discardBody": "Você perderá as alterações em “{{subject}}”.",
     "discard": "Descartar alterações",
     "keep": "Continuar editando"
   },

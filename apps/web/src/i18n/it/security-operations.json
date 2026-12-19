@@ -525,12 +525,12 @@
     "pages": "Pagine dei controlli nell’ambito",
     "pageError": "Impossibile caricare altri controlli nell’ambito",
     "amount": "{{number}} di {{total}}",
-    "earlier_one": "Nessun controllo applicabile corrente è collegato a questa voce dell’ambito. {{number}} controllo applicabile ha collegamenti all’ambito solo nelle revisioni precedenti.",
-    "earlier_many": "Nessun controllo applicabile corrente è collegato a questa voce dell’ambito. {{number}} controlli applicabili hanno collegamenti all’ambito solo nelle revisioni precedenti.",
-    "earlier_other": "Nessun controllo applicabile corrente è collegato a questa voce dell’ambito. {{number}} controlli applicabili hanno collegamenti all’ambito solo nelle revisioni precedenti.",
-    "update": "Aggiornare le revisioni correnti in <controls/>.",
-    "empty": "Nessun controllo ancora collegato a questa voce dell’ambito.",
-    "link": "Collegarli in <controls/>."
+    "earlier_one": "È collegata solo una revisione precedente di {{number}} controllo applicabile.",
+    "earlier_many": "Sono collegate solo revisioni precedenti di {{number}} controlli applicabili.",
+    "earlier_other": "Sono collegate solo revisioni precedenti di {{number}} controlli applicabili.",
+    "update": "Aggiorni i collegamenti in <controls/>.",
+    "empty": "Non ci sono controlli collegati.",
+    "link": "Apra <controls/>."
   },
   "setup": {
     "requiresSso": "Per la verifica è necessario il Single Sign-On.",
@@ -616,10 +616,10 @@
     "person": "persona",
     "loadError": "Impossibile caricare le persone.",
     "noMembers": "Nessun membro con ruolo {{role}} in questa area di lavoro. Aggiungerne uno in Membri.",
-    "noEligible": "Nessun membro idoneo in questa area di lavoro. Aggiungerne uno in Membri.",
+    "noEligible": "Aggiunga un membro idoneo in Membri.",
     "search": "Cerca per nome",
     "noMatch": "Nessuna corrispondenza per {{role}} con questo nome",
-    "more": "Ci sono altre persone corrispondenti. Digitare più caratteri del nome per restringere l’elenco."
+    "more": "Specifichi meglio il nome per filtrare i risultati."
   },
   "vulnerabilities": {
     "selectionUnavailable": "Una delle vulnerabilità selezionate non è più disponibile. Ricaricare e riprovare.",
