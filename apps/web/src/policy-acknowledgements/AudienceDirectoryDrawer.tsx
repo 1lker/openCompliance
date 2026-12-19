@@ -22,6 +22,7 @@ import { isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -908,10 +909,6 @@ export default function AudienceDirectoryDrawer({
         wholeTimes
       >
         <PeekBlock>
-          <Text color="secondary">
-            {t("ack.directoryHint")}
-          </Text>
-
           <TabList
             role="tablist"
             value={tab}
@@ -952,13 +949,13 @@ export default function AudienceDirectoryDrawer({
                       isDisabled={actionBusy}
                       onClick={openNewGroup}
                     />
+                    <DescriptionTip title={t("ack.audienceGroups")} description={t("ack.createGroupHint")} />
                   </Actions>
                   {groups.length === 0 ? (
                     <EmptyState
                       isCompact
                       headingLevel={3}
                       title={t("ack.noAudienceGroups")}
-                      description={t("ack.createGroupHint")}
                     />
                   ) : (
                     <Rows aria-label={t("ack.audienceGroups")}>
@@ -1127,7 +1124,6 @@ export default function AudienceDirectoryDrawer({
                       isCompact
                       headingLevel={3}
                       title={t("ack.noMatchingPeople")}
-                      description={t("ack.buildAudience")}
                     />
                   ) : (
                     <Rows aria-label={t("ack.directoryPeople")}>
@@ -1241,13 +1237,13 @@ export default function AudienceDirectoryDrawer({
                       isDisabled={actionBusy}
                       onClick={openNewExclusion}
                     />
+                    <DescriptionTip title={t("ack.exclusions")} description={t("ack.exclusionsHint")} />
                   </Actions>
                   {exclusions.length === 0 ? (
                     <EmptyState
                       isCompact
                       headingLevel={3}
                       title={t("ack.noExclusions")}
-                      description={t("ack.exclusionsHint")}
                     />
                   ) : (
                     <Rows aria-label={t("ack.directoryExclusions")}>
@@ -1409,6 +1405,7 @@ export default function AudienceDirectoryDrawer({
       <OverlayPresence value={dialog?.kind === "add_members" ? dialog.group : null}>
         {(activeGroup) => (
           <FormDialog
+            help={t("ack.addMembersHintDetail")}
             title={t("ack.addMembersTo", { group: activeGroup.name })}
             isOpen
             onClose={closeDialog}
@@ -1418,9 +1415,7 @@ export default function AudienceDirectoryDrawer({
             disabledReason={pickedPersonIds.length === 0 ? t("ack.selectPeopleToAdd") : undefined}
             error={dialogError || undefined}
           >
-            <Text color="secondary">
-              {t("ack.addMembersHint")}
-            </Text>
+            <Text color="secondary">{t("ack.addMembersHint")}</Text>
             <TightStack>
               {showDialogPeopleSearch && (
                 <TextInput
@@ -1539,6 +1534,7 @@ export default function AudienceDirectoryDrawer({
       <OverlayPresence value={dialog?.kind === "mark_left" ? dialog.person : null}>
         {(activePerson) => (
           <FormDialog
+            help={t("ack.markLeftHintDetail")}
             title={t("ack.markPersonLeft", { name: activePerson.displayName })}
             isOpen
             onClose={closeDialog}

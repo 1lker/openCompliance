@@ -77,7 +77,7 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
             <Text color="secondary" role="status">{t(refused ? "ack.askForLink" : "ack.closePage")}</Text>
           </ContentStack>
         ) : !policy.data ? (
-          <PageFailure kind="load" title={t("ack.readAssignedFailed")} onRetry={() => void policy.refetch()} />
+          <PageFailure kind="load" title={t("ack.linkReadFailed")} onRetry={() => void policy.refetch()} />
         ) : (
           <PublicDocument
             onSubmit={() => {

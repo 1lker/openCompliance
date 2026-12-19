@@ -21,6 +21,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
+import { DescriptionTip } from "../DescriptionTip";
 import { clearToasts } from "../feedback";
 import "../ui.css";
 import { useFocusableScrollRegion } from "../useFocusableScrollRegion";
@@ -122,6 +123,8 @@ function useManagedDialog(
 
 export type FormDialogProps = {
   title: string;
+  /** Optional background help. Decisions and consequences stay in the form. */
+  help?: string;
   subtitle?: string;
   isOpen?: boolean;
   onClose: () => void;
@@ -161,6 +164,7 @@ export type FormDialogProps = {
  */
 export function FormDialog({
   title,
+  help,
   subtitle,
   isOpen = true,
   onClose,
@@ -218,6 +222,7 @@ export function FormDialog({
     effectiveOpen,
     {
       title,
+      help,
       subtitle,
       submitLabel,
       submitVariant,
@@ -292,7 +297,11 @@ export function FormDialog({
   const layout = (
     <OverlayPresenceReset>
       <Layout
-        header={<DialogHeader title={retained.title} subtitle={retained.subtitle} hasDivider={false} onOpenChange={isSubmitting || isClosing ? undefined : close} />}
+        header={(
+          <DialogHeader title={retained.title} subtitle={retained.subtitle} hasDivider={false}
+            endContent={retained.help ? <DescriptionTip title={retained.title} description={retained.help} /> : undefined}
+            onOpenChange={isSubmitting || isClosing ? undefined : close} />
+        )}
         content={<LayoutContent ref={setScrollEdgesEl} className="oc-overlay-body">{body}</LayoutContent>}
         footer={footerSlot}
       />

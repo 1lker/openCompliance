@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -159,6 +158,7 @@ export default function PolicyDistributionSettingsDialog({
     <FormDialog
       title={t("ack.settings")}
       subtitle={policyTitle}
+      help={t("ack.defaultsHint")}
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
@@ -168,9 +168,6 @@ export default function PolicyDistributionSettingsDialog({
       disabledReason={disabledReason}
       error={error || undefined}
     >
-      <Text color="secondary">
-        {t("ack.defaultsHint")}
-      </Text>
       <TextInput
         label={t("ack.dueWindow")}
         isOptional

@@ -96,7 +96,7 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
             Ok((link, Some(to))) => {
                 tx.commit().await?;
                 let body = format!(
-                    "Please read and accept the policy using this personal link. It works once and expires in {ACKNOWLEDGEMENT_LINK_DAYS} days.\n\n{link}"
+                    "Read and accept this policy.\nOne use only. Expires in {ACKNOWLEDGEMENT_LINK_DAYS} days.\n\n{link}"
                 );
                 transport::send_email(
                     smtp,

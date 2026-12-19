@@ -186,11 +186,8 @@ function AssignmentDetail({
       {assignment.acknowledgedAt === null && (
         <TightStack>
           <Text color="secondary">
-            {t("ack.confirmAgreement", {
-              statement: policy.agreementStatement === DEFAULT_AGREEMENT_STATEMENT
-                ? t("ack.agreementStatement") : policy.agreementStatement,
-              revision: formatInlineCount(policy.revision),
-            })}
+            {policy.agreementStatement === DEFAULT_AGREEMENT_STATEMENT
+              ? t("ack.agreementStatement") : policy.agreementStatement}
           </Text>
           <Actions stretchBelow="narrow">
             <Button
@@ -451,7 +448,6 @@ export default function AssignedPolicies({
               <EmptyState
                 headingLevel={2}
                 variant="first-use"
-                hint={t("ack.noAssignedHint")}
               >
                 {t("ack.noAssigned")}
               </EmptyState>

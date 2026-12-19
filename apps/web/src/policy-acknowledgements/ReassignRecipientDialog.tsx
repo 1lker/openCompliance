@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -204,9 +203,6 @@ export default function ReassignRecipientDialog({
       disabledReason={disabledReason}
       error={error || undefined}
     >
-      <Text color="secondary">
-        {t("ack.reassignHint")}
-      </Text>
       <DateField
         label={t("ack.dueDateUtc")}
         presentation="popover"

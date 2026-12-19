@@ -1,5 +1,5 @@
 import { Trans, useTranslation } from "react-i18next";
-import { formatInlineCount, formatInlineDate, translate } from "../i18n/policiesRisksChecks";
+import { formatInlineCount, translate } from "../i18n/policiesRisksChecks";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -20,6 +20,7 @@ import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -1655,11 +1656,7 @@ export default function PolicyAcknowledgements({
             status="warning"
             role="status"
             title={t("ack.renewalNeeded")}
-            description={
-              overview.renewalDueOn
-                ? t("ack.renewalDateReached", { date: formatInlineDate(overview.renewalDueOn) })
-                : t("ack.renewalHint")
-            }
+            description={overview.renewalDueOn ? <DateText value={overview.renewalDueOn} /> : undefined}
             endContent={
               <Button
                 label={t("ack.startRenewal")}
@@ -1684,7 +1681,7 @@ export default function PolicyAcknowledgements({
               inForceRevision && !retired
                 ? canManage
                   ? t("ack.assignHint")
-                  : t("ack.noPolicyRounds")
+                  : undefined
                 : t("ack.acknowledgementsOpen")
             }
           />
@@ -1842,12 +1839,7 @@ export default function PolicyAcknowledgements({
                   <EmptyState
                     isCompact
                     headingLevel={3}
-                    title={t("ack.noMatchingRecipients")}
-                    description={
-                      statusFilter !== "all" || searchQuery.trim()
-                        ? t("ack.clearRecipientsHint")
-                        : t("ack.noRecipients")
-                    }
+                    title={t(statusFilter !== "all" || searchQuery.trim() ? "ack.noMatchingRecipients" : "ack.noRecipients")}
                     actions={
                       statusFilter !== "all" || searchQuery.trim() ? (
                         <Button
@@ -2006,7 +1998,12 @@ export default function PolicyAcknowledgements({
           <ReasonDialog
             title={excludeTarget ? t("ack.excludeNamed", { name: excludeTarget.displayName }) : t("ack.confirmExclusion")}
             subtitle={policy.title}
-            consequence={t("ack.exclusionConsequence")}
+            consequence={(
+              <InlineRow wrap="nowrap">
+                <Text color="secondary">{t("ack.exclusionConsequence")}</Text>
+                <DescriptionTip title={t("ack.excludePerson")} description={t("ack.exclusionConsequenceDetail")} />
+              </InlineRow>
+            )}
             reasonLabel={t("ack.exclusionReason")}
             reasonPlaceholder={t("ack.policyExclusionPlaceholder")}
             reasonValue={excludeReason}
@@ -2033,7 +2030,11 @@ export default function PolicyAcknowledgements({
 
           <ConfirmDialog
             isOpen={confirmRenewal}
-            title={t("ack.confirmRenewal", { policy: policy.title })}
+            title={t("ack.confirmRenewal", {
+              policy: inForceRevision ? t("ack.distributesRevision", {
+                policy: policy.title, revision: formatInlineCount(inForceRevision.revision),
+              }) : policy.title,
+            })}
             description={t("ack.renewalDescription")}
             actionLabel={t("ack.startRenewal")}
             actionVariant="primary"

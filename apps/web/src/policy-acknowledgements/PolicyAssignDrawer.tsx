@@ -306,7 +306,7 @@ export default function PolicyAssignDrawer({
       />
       </FormSection>
 
-      <FormSection title={t("panelSections.schedule")}>
+      <FormSection title={t("panelSections.schedule")} description={t("ack.reuseDefaults")}>
       <RadioList
         label={t("ack.dueDate")}
         value={dueMode}
@@ -326,7 +326,6 @@ export default function PolicyAssignDrawer({
         <RadioListItem
           value="date"
           label={t("ack.specificDate")}
-          description={t("ack.fixedDate")}
           align="first-line"
         />
       </RadioList>
@@ -384,7 +383,6 @@ export default function PolicyAssignDrawer({
 
       <CheckboxInput
         label={t("ack.saveDefaults")}
-        description={t("ack.reuseDefaults")}
         value={saveAsDefaults}
         isDisabled={submitting || overviewLoading}
         onChange={(checked) => {
