@@ -376,8 +376,8 @@ function HomeRowsCardSkeleton({ rows, titleWidth, hasAction = false, hasStatus =
   );
 }
 
-/** Reserve the checklist meter, phase bands and first phase rows in the same rail slot as the loaded card. */
-export function HomeSetupSkeleton({ expanded = false }: { expanded?: boolean }) {
+/** Reserve the checklist meter, phase bands and steps in the same rail slot as the loaded card. */
+export function HomeSetupSkeleton() {
   const { t } = useTranslation("shell-home");
   return (
     <section className="oc-home-card" aria-busy="true" aria-label={t("setup.loadingTheSetupChecklist")}>
@@ -390,18 +390,16 @@ export function HomeSetupSkeleton({ expanded = false }: { expanded?: boolean }) 
         {SETUP_PHASES.map((phase) => (
           <VStack key={phase} gap={1}>
             <Control width="100%" height="var(--size-element-lg)" />
-            {(expanded || phase === "getSetUp") && (
-              <Rows kind="steps">
-                {Array.from({ length: phaseSteps(phase).length + Number(phase === "getSetUp") }, (_, index) => (
-                  <ListRow
-                    key={index}
-                    leading={<Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius="rounded" />}
-                    title={<Line width={rowWidths(index)[0]} />}
-                    meta={<Line size="meta" width={rowWidths(index)[1]} />}
-                  />
-                ))}
-              </Rows>
-            )}
+            <Rows kind="steps">
+              {Array.from({ length: phaseSteps(phase).length + Number(phase === "getSetUp") }, (_, index) => (
+                <ListRow
+                  key={index}
+                  leading={<Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius="rounded" />}
+                  title={<Line width={rowWidths(index)[0]} />}
+                  meta={<Line size="meta" width={rowWidths(index)[1]} />}
+                />
+              ))}
+            </Rows>
           </VStack>
         ))}
       </div>

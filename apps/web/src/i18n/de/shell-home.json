@@ -337,7 +337,6 @@
       "auditor_request_list_ready": "Anforderungsliste"
     },
     "profileSaved": "Unternehmensdaten gespeichert",
-    "totalSteps": "{{done}} von {{total}} Schritten erledigt",
     "getSetUp": "Einrichtung starten",
     "bringTeam": "Team einbinden",
     "closeGaps": "Lücken schließen",

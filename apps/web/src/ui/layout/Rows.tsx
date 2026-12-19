@@ -212,7 +212,7 @@ export function RowSections({ children, "aria-label": label }: { children?: Reac
 /**
  * Keep the optional create action outside the fold button so it works even on a folded group.
  */
-export function RowSection({ label, count, meta, add, help, current, defaultIsOpen = true, isOpen, onOpenChange, children }: {
+export function RowSection({ label, count, meta, add, help, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
   /** How many rows the group holds; left out when that is not known (a group cut short under a filter that no count follows). */
   count?: number;
@@ -220,7 +220,6 @@ export function RowSection({ label, count, meta, add, help, current, defaultIsOp
   meta?: ReactNode;
   /** Optional help beside the fold button, in the same slot as the create action. */
   help?: ReactNode;
-  current?: boolean;
   add?: GroupAddAction;
   defaultIsOpen?: boolean;
   /** Whether the section is open, for a list that opens a section itself (the one holding the row a peek shows). */
@@ -230,7 +229,7 @@ export function RowSection({ label, count, meta, add, help, current, defaultIsOp
 }) {
   const section = (
     <Collapsible
-      className={current ? "oc-row-section oc-row-section-current" : "oc-row-section"}
+      className="oc-row-section"
       defaultIsOpen={defaultIsOpen}
       isOpen={isOpen}
       onOpenChange={onOpenChange}

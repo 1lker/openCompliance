@@ -337,7 +337,6 @@
       "auditor_request_list_ready": "監査依頼リスト"
     },
     "profileSaved": "会社情報を保存済み",
-    "totalSteps": "全 {{total}} ステップ中 {{done}} ステップ完了",
     "getSetUp": "初期設定を行う",
     "bringTeam": "チームに参加してもらう",
     "closeGaps": "不足を補う",

@@ -163,7 +163,7 @@ async function goHomeAndReadChecklist(page: Page): Promise<SetupChecklist> {
   }
   const response = await checklistRead;
   const checklist = (await response.json()) as SetupChecklist;
-  if (!checklist.complete) await showAllPhases(page);
+  if (!checklist.complete) await showAllStages(page);
   return checklist;
 }
 
@@ -226,13 +226,11 @@ async function expectMyWorkRead(page: Page) {
   ).toBeVisible();
 }
 
-async function showAllPhases(page: Page) {
-  const phases = checklistRegion(page).getByRole("button");
-  await expect(phases.first()).toBeVisible();
-  for (const phase of await phases.all()) {
-    if (await phase.getAttribute("aria-expanded") === "false") await phase.click();
-    await expect(phase).toHaveAttribute("aria-expanded", "true");
-  }
+async function showAllStages(page: Page) {
+  const toggle = checklistRegion(page).getByRole("button");
+  await expect(toggle).toBeVisible();
+  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 
 async function expectStepDone(page: Page, stepTitle: string) {
@@ -347,7 +345,6 @@ test(
       expect(fresh.complete).toBe(false);
       expect(fresh.stages).toHaveLength(9);
       expect(fresh.stages.flatMap((stage) => stage.steps.map((step) => step.key)).sort()).toEqual([...STEP_KEYS].sort());
-      await showAllPhases(page);
       for (const key of AVAILABLE_STEPS) {
         await expect(stepRow(page, setup.step[key]).getByRole("link")).toHaveCount(1);
         expect(stepOf(fresh, key).state, `${key} starts to_do`).toBe("to_do");
@@ -355,6 +352,8 @@ test(
       for (const key of NOT_AVAILABLE_STEPS) {
         expect(stepOf(fresh, key).state, `${key} starts not_available`).toBe("not_available");
       }
+
+      await showAllStages(page);
 
       // 1a. Frameworks and scope -> activate a framework by importing a custom 1-requirement pack.
       await clickStepAction(page, setup.step.frameworks_active, /\/frameworks$/);

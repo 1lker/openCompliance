@@ -58,6 +58,16 @@ export function HomeCard({
   );
 }
 
+/** Roadmap bands are headings. All steps stay visible in their phase. */
+export function HomePhaseHeading({ title, count, current }: { title: string; count: string; current: boolean }) {
+  return (
+    <h3 className="oc-home-phase-heading" aria-current={current ? "step" : undefined}>
+      <Text weight="medium">{title}</Text>
+      <Text type="supporting" hasTabularNumbers>{count}</Text>
+    </h3>
+  );
+}
+
 /**
  * One group of work that folds: its label and count are the trigger (a heading holding a button, so the group is
  * named in the outline and its state is announced). Its header is a filled band with no line (Linear's group header,
