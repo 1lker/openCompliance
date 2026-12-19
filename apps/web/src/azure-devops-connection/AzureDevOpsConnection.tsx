@@ -5,7 +5,8 @@ import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ParameterValue, SettingChange, TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
@@ -115,6 +116,7 @@ export default function AzureDevOpsConnection({ access }: {
     retrospectiveApprovalMutation,
     emergencySettingMutation,
   } = useAzureDevOpsConnection(access);
+  const credentials = useCredentialChange(access, "azure_devops", canAdminister && Boolean(connectionQuery.data?.connection && !connectionQuery.data.connection.disconnected));
 
   const load: LoadState = !canAdminister
     ? { kind: "unauthorized" }
@@ -471,7 +473,7 @@ export default function AzureDevOpsConnection({ access }: {
             { label: t("providers.azureDevops.auditingPolicyConfirmation"), onClick: openAuditing },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), onClick: openConnect }]
@@ -537,6 +539,7 @@ export default function AzureDevOpsConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="azure_devops" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={connecting ? details : null}>
         {(activeDetails) => (
           <ConnectDrawer
