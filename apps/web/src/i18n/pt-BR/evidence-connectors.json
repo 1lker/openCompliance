@@ -1,5 +1,9 @@
 {
   "evidence": {
+    "requiredDocuments": "Documentos necessários",
+    "missingDocument": "Ausentes",
+    "dueOrStale": "Próximos do vencimento ou vencidos",
+    "uploadForItem": "Enviar",
     "checks_one": "{{total}} verificação",
     "checks_other": "{{total}} verificações",
     "checks_many": "{{total}} verificações",

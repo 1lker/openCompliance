@@ -1,5 +1,9 @@
 {
   "evidence": {
+    "requiredDocuments": "Documents requis",
+    "missingDocument": "Manquants",
+    "dueOrStale": "À échéance proche ou périmés",
+    "uploadForItem": "Importer",
     "checks_one": "{{total}} vérification",
     "checks_other": "{{total}} vérifications",
     "checks_many": "{{total}} vérifications",

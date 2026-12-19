@@ -1,5 +1,9 @@
 {
   "evidence": {
+    "requiredDocuments": "Gerekli belgeler",
+    "missingDocument": "Eksik",
+    "dueOrStale": "Süresi yaklaşan veya geçmiş",
+    "uploadForItem": "Yükle",
     "checks_one": "{{total}} doğrulama",
     "checks_other": "{{total}} doğrulama",
     "documents_one": "{{total}} belge",

@@ -275,3 +275,28 @@ export async function listEvidenceItemRevisions(
   }
   return { items: revisions.map((revision) => ({ ...revision, id: String(revision.revision) })), nextBefore };
 }
+
+export type RequiredDocument = components["schemas"]["RequiredDocument"];
+
+function isRequiredDocument(item: unknown): item is RequiredDocument {
+  return isRecord(item)
+    && typeof item.id === "string" && recordId.test(item.id)
+    && typeof item.controlId === "string" && recordId.test(item.controlId)
+    && isNonBlankString(item.controlTitle) && isNonBlankString(item.name)
+    && isNonBlankString(item.providingRole) && typeof item.canPin === "boolean"
+    && (item.need === "required" || item.need === "suggested")
+    && typeof item.state === "string" && item.state !== "not_applicable" && states.includes(item.state)
+    && (item.dueOn === null || isControlDate(item.dueOn));
+}
+
+export async function listRequiredDocuments(
+  access: WorkspaceAccess, after: string | null, signal: AbortSignal,
+): Promise<ScopePage<RequiredDocument>> {
+  const query = after ? `?${new URLSearchParams({ after })}` : "";
+  const { items, nextAfter } = await requestControlPayload("/api/required-documents" + query, access, { signal });
+  if (!Array.isArray(items) || !items.every(isRequiredDocument)
+    || (nextAfter !== null && (typeof nextAfter !== "string" || !recordId.test(nextAfter)))) {
+    throw new Error("Invalid required document page");
+  }
+  return { items, nextBefore: nextAfter };
+}

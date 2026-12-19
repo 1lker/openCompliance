@@ -1,5 +1,9 @@
 {
   "evidence": {
+    "requiredDocuments": "Required documents",
+    "missingDocument": "Missing",
+    "dueOrStale": "Due soon / Stale",
+    "uploadForItem": "Upload",
     "checks_one": "{{total}} check",
     "checks_other": "{{total}} checks",
     "documents_one": "{{total}} document",

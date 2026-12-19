@@ -28,6 +28,7 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { RequiredDocuments } from "./RequiredDocuments";
 import { DocumentPeek } from "./DocumentPeek";
 import { DocumentUploadDrawer, type UploadTarget } from "./DocumentUploadDrawer";
 import { EvidenceSections } from "./EvidenceSections";
@@ -352,7 +353,14 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
           showSteps
         />
       )}
-      {body}
+      {!documentUnavailable && list.kind === "ready" ? (
+        <>
+          {list.value.total > 0 || filtered ? body : null}
+          <RequiredDocuments access={access} onAccessChange={onAccessChange}
+            onUpload={storageSetUp ? (item) => setTarget({ kind: "new", item }) : undefined}
+            empty={list.value.total === 0 && !filtered ? body : null} />
+        </>
+      ) : body}
     </Page>
   );
 }

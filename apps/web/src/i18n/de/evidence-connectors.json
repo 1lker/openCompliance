@@ -1,5 +1,9 @@
 {
   "evidence": {
+    "requiredDocuments": "Erforderliche Dokumente",
+    "missingDocument": "Fehlend",
+    "dueOrStale": "Bald fällig oder veraltet",
+    "uploadForItem": "Hochladen",
     "checks_one": "{{total}} Prüfung",
     "checks_other": "{{total}} Prüfungen",
     "documents_one": "{{total}} Dokument",

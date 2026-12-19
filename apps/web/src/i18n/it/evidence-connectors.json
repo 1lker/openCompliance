@@ -1,5 +1,9 @@
 {
   "evidence": {
+    "requiredDocuments": "Documenti richiesti",
+    "missingDocument": "Mancanti",
+    "dueOrStale": "In scadenza o scaduti",
+    "uploadForItem": "Carica",
     "checks_one": "{{total}} verifica",
     "checks_many": "{{total}} verifiche",
     "checks_other": "{{total}} verifiche",

@@ -1,5 +1,9 @@
 {
   "evidence": {
+    "requiredDocuments": "Vereiste documenten",
+    "missingDocument": "Ontbrekend",
+    "dueOrStale": "Binnenkort te vernieuwen of verouderd",
+    "uploadForItem": "Uploaden",
     "checks_one": "{{total}} controle",
     "checks_other": "{{total}} controles",
     "documents_one": "{{total}} document",
