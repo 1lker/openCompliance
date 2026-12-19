@@ -315,16 +315,27 @@ pub async fn claim_due(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    claim_run(connection, workspace, true).await
+}
+
+pub(crate) async fn claim_run(
+    connection: &mut PgConnection,
+    workspace: &str,
+    only_due: bool,
+) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
     sqlx::query_scalar(
         "UPDATE slack_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $2),
-             next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE workspace_id = $1 AND next_due_at <= statement_timestamp()
+             next_due_at = CASE WHEN next_due_at <= statement_timestamp()
+                 THEN statement_timestamp() + make_interval(hours => interval_hours)
+                 ELSE next_due_at END
+         WHERE workspace_id = $1 AND (NOT $3 OR next_due_at <= statement_timestamp())
            AND (lease_until IS NULL OR lease_until <= statement_timestamp())
          RETURNING lease_until",
     )
     .bind(workspace)
     .bind(f64::from(LEASE_SECONDS))
+    .bind(only_due)
     .fetch_optional(connection)
     .await
 }
