@@ -92,6 +92,55 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
             client::{Credential, Zendesk},
             deadline,
         };
+        use open_compliance_connectors::{
+            connector_contract::Provider,
+            saved_settings::{self, Change, Current, Source},
+        };
+        let connection = saved_settings::connection(Provider::Zendesk).unwrap();
+        let mut fields: Vec<_> = connection
+            .fields
+            .iter()
+            .map(|field| Current {
+                field,
+                source: Source::Unset,
+                value: None,
+            })
+            .collect();
+        let mut changes = vec![
+            (
+                "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN".to_owned(),
+                Change::Set("northwind".to_owned()),
+            ),
+            (
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_ID".to_owned(),
+                Change::Set("northwind-app".to_owned()),
+            ),
+            (
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE".to_owned(),
+                Change::Set(crate::access::random_token().unwrap()),
+            ),
+        ];
+        assert!(crate::zendesk::valid_setup(&fields, &changes));
+        let key = EncryptionSecret::from_bytes(&[7; 32]);
+        let rows = saved_settings::validate(connection, &changes, Some(&key)).unwrap();
+        assert!(rows[2].1.is_some() && rows[2].2.is_none());
+        changes.push((
+            "OPEN_COMPLIANCE_ZENDESK_EMAIL".to_owned(),
+            Change::Set("admin@example.com".to_owned()),
+        ));
+        assert!(!crate::zendesk::valid_setup(&fields, &changes));
+        changes.pop();
+        for field in &mut fields {
+            if changes.iter().any(|(name, _)| name == field.field.key) {
+                field.source = Source::App;
+            }
+        }
+        assert!(!crate::zendesk::valid_setup(&fields, &changes));
+        for (_, change) in &mut changes {
+            *change = Change::Clear;
+        }
+        assert!(crate::zendesk::valid_setup(&fields, &changes));
+        assert!(!crate::zendesk::valid_setup(&fields, &changes[..2]));
         let mut settings = vec![
             ("OPEN_COMPLIANCE_ZENDESK_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN", "northwind"),

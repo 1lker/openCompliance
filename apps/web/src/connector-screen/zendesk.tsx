@@ -90,6 +90,10 @@ export const zendeskScreen: ConnectorScreenDefinition<Connection> = {
   },
   failures: {
     ...tokenFailures(() => providerDisplay.zendesk.label),
+    secret_unreadable: {
+      get title() { return translate("connections.zendeskUnreadable"); },
+      get description() { return translate("connections.zendeskRetry"); },
+    },
     token_refused: {
       get title() { return translate("connections.refused", { label: providerDisplay.zendesk.label }); },
       get description() { return translate("connections.zendeskRetry"); },

@@ -504,7 +504,7 @@ pub async fn save(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
-        if live.is_none() && sets_a_value {
+        if live.is_none() {
             let fields = saved_settings::current(&mut *tx, connection)
                 .await
                 .map_err(errors::database_unavailable)?;

@@ -92,7 +92,15 @@ pub fn valid_setup(
     fields: &[open_compliance_connectors::saved_settings::Current],
     changes: &[(String, open_compliance_connectors::saved_settings::Change)],
 ) -> bool {
-    use open_compliance_connectors::saved_settings::{Candidate, Source};
+    use open_compliance_connectors::saved_settings::{Candidate, Change, Source};
+    if changes
+        .iter()
+        .all(|(_, change)| matches!(change, Change::Clear))
+    {
+        let mut saved = fields.iter().filter(|f| f.source == Source::App);
+        return saved.clone().count() == changes.len()
+            && saved.all(|f| changes.iter().any(|(key, _)| key == f.field.key));
+    }
     let candidate = Candidate(changes);
     if !candidate.only(&SETTINGS[1..])
         || fields
@@ -101,8 +109,20 @@ pub fn valid_setup(
     {
         return false;
     }
+    for key in [API_TOKEN_FILE, CLIENT_SECRET_FILE] {
+        if candidate
+            .get(key)
+            .is_some_and(|value| value.is_empty() || !value.bytes().all(|b| b.is_ascii_graphic()))
+        {
+            return false;
+        }
+    }
     let read = |key: &str| {
         if let Some(value) = candidate.get(key) {
+            // Auth::parse needs only the presence of a secret, never its contents.
+            if matches!(key, API_TOKEN_FILE | CLIENT_SECRET_FILE) {
+                return Some(key.to_owned());
+            }
             return Some(value.to_owned());
         }
         let field = fields
