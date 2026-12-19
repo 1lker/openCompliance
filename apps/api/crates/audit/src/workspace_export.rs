@@ -53,7 +53,13 @@ fn sensitive(name: &str) -> bool {
         "password",
         "credential",
         "private_key",
+        "checksum",
+        "md5",
+        "sha1",
+        "sha224",
         "sha256",
+        "sha384",
+        "sha512",
         "fingerprint",
         "digest",
     ]
@@ -92,6 +98,7 @@ pub async fn assert_inventory(pool: &sqlx::PgPool) {
             table.name
         );
     }
+    assert_eq!(inventory["workspaces"].scope, Class::Export(Owner::Root));
     for name in schema.keys() {
         assert!(
             inventory.contains_key(name.as_str()),
@@ -139,18 +146,7 @@ pub async fn assert_inventory(pool: &sqlx::PgPool) {
             }
             Owner::Workspace => "workspace_id",
             Owner::Parent(parent, keys) => {
-                let valid: bool = sqlx::query_scalar(
-                    "SELECT EXISTS (SELECT FROM pg_constraint f
-                     WHERE f.contype='f' AND f.convalidated
-                       AND f.conrelid=to_regclass('public.' || $1)
-                       AND f.confrelid=to_regclass('public.' || $2)
-                       AND ARRAY(SELECT a.attname::text FROM unnest(f.conkey) WITH ORDINALITY k(n,i)
-                                 JOIN pg_attribute a ON a.attrelid=f.conrelid AND a.attnum=k.n ORDER BY i)=$3
-                       AND ARRAY(SELECT a.attname::text FROM unnest(f.confkey) WITH ORDINALITY k(n,i)
-                                 JOIN pg_attribute a ON a.attrelid=f.confrelid AND a.attnum=k.n ORDER BY i)=$3)",
-                )
-                .bind(name).bind(parent).bind(keys).fetch_one(pool).await.unwrap();
-                assert!(valid, "invalid parent key for {name}");
+                assert_parent_key(pool, name, parent, keys).await;
                 for &field in keys {
                     let parent_exports_key =
                         inventory[parent].fields.iter().any(|(class, fields)| {
@@ -180,4 +176,24 @@ pub async fn assert_inventory(pool: &sqlx::PgPool) {
             "missing workspace path for {name}"
         );
     }
+}
+
+async fn assert_parent_key(pool: &sqlx::PgPool, name: &str, parent: &str, keys: &[&str]) {
+    let valid: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM pg_constraint f
+         WHERE f.contype='f' AND f.convalidated
+           AND f.conrelid=to_regclass('public.' || $1)
+           AND f.confrelid=to_regclass('public.' || $2)
+           AND ARRAY(SELECT a.attname::text FROM unnest(f.conkey) WITH ORDINALITY k(n,i)
+                     JOIN pg_attribute a ON a.attrelid=f.conrelid AND a.attnum=k.n ORDER BY i)=$3
+           AND ARRAY(SELECT a.attname::text FROM unnest(f.confkey) WITH ORDINALITY k(n,i)
+                     JOIN pg_attribute a ON a.attrelid=f.confrelid AND a.attnum=k.n ORDER BY i)=$3)",
+    )
+    .bind(name)
+    .bind(parent)
+    .bind(keys)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert!(valid, "invalid parent key for {name}");
 }

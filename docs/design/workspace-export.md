@@ -110,6 +110,11 @@ including tombstones whose bytes no longer exist. Fail if a required
 relationship or proof cannot be reconstructed. The same applies to
 required credential fields on disconnected records.
 
+Keep `signing_views` and `signing_confirmations` as history only. Both
+omit `session_ref`, part of their foreign key. Review a non-authorizing
+link before restore. Likewise, preserve audit assignments and Trust
+Center decisions as history without reinstating access or publication.
+
 | Classification and ownership | Tables |
 | --- | --- |
 | Installation level | `_sqlx_migrations`, `connector_settings`, `connector_switches`, `installation_identity`, `notification_channels`, `oauth_clients`, `oidc_session_policy`, `platform_calls` |
@@ -118,7 +123,7 @@ required credential fields on disconnected records.
 | Never · sign-in material | `access_codes`, `api_token_controls`, `api_token_custom_rules`, `api_token_evidence_requests`, `api_tokens`, `embed_links`, `first_setup_token`, `google_workspace_grants` |
 | Never · sign-in material | `identity_invitations`, `member_passkeys`, `member_passwords`, `member_recovery_codes`, `member_sign_in_factors`, `oauth_authorization_codes`, `oauth_grants`, `oidc_identities` |
 | Never · sign-in material | `oidc_login_attempts`, `passkey_registrations`, `passkey_sign_ins`, `password_resets`, `platform_invitation_deliveries`, `policy_acknowledgement_grants`, `provider_sign_ins`, `review_grants` |
-| Never · sign-in material | `saml_assertions`, `saml_requests`, `sessions`, `sign_in_challenges`, `signing_views`, `slack_install_states` |
+| Never · sign-in material | `saml_assertions`, `saml_requests`, `sessions`, `sign_in_challenges`, `slack_install_states` |
 | Never · operational | `ai_assistant_write_receipts`, `api_token_record_writes`, `audit_phase_heads`, `azure_devops_pr_checkpoints`, `bitbucket_pr_checkpoints`, `change_record_api_submissions`, `check_result_heads`, `collection_alerts` |
 | Never · operational | `connector_account_identities`, `control_evidence_request_batches`, `framework_editor_requests`, `github_collection_checkpoints`, `gitlab_collection_checkpoints`, `incident_mutation_requests`, `live_connector_heads`, `migration_upload_sessions` |
 | Never · operational | `my_work_batches`, `notification_deliveries`, `notification_digest_items`, `notification_digests`, `notification_events`, `policy_distribution_requests`, `program_owner_batches`, `remediation_task_requests` |
@@ -176,16 +181,16 @@ required credential fields on disconnected records.
 | Export · workspace_id | `render_runs`, `restore_drills`, `review_dispositions`, `review_evidence_receipts`, `review_follow_up_responses`, `review_follow_ups`, `rippling_check_schedules`, `rippling_runs` |
 | Export · workspace_id | `risk_assessment_methods`, `risk_treatment_controls`, `scim_events`, `scim_groups`, `scim_mapping_history`, `scim_memberships`, `scim_users`, `security_questionnaire_questions` |
 | Export · workspace_id | `security_questionnaires`, `sentinelone_check_schedules`, `sentinelone_runs`, `sentry_check_schedules`, `sentry_runs`, `service_accounts`, `signing_confirmations`, `signing_outcomes` |
-| Export · workspace_id | `signing_recipients`, `signing_requests`, `slack_connections`, `slack_runs`, `snowflake_check_schedules`, `snowflake_runs`, `snyk_check_schedules`, `snyk_runs` |
-| Export · workspace_id | `sophos_central_check_schedules`, `sophos_central_runs`, `starter_control_updates`, `starter_risk_adoption_entries`, `starter_risk_adoptions`, `supabase_check_schedules`, `supabase_runs`, `tailscale_check_schedules` |
-| Export · workspace_id | `tailscale_runs`, `task_sync_links`, `task_sync_settings`, `tenable_vm_check_schedules`, `tenable_vm_runs`, `test_owners`, `test_settings`, `training_audience` |
-| Export · workspace_id | `training_completion_snapshots`, `training_completions`, `training_events`, `training_material_files`, `trainings`, `trust_center_access_request_documents`, `trust_center_access_requests`, `trust_center_commitments` |
-| Export · workspace_id | `trust_center_document_downloads`, `trust_center_documents`, `trust_center_faqs`, `trust_center_frameworks`, `trust_center_links`, `trust_center_nda_versions`, `trust_center_settings`, `trust_center_subscribers` |
-| Export · workspace_id | `trust_center_updates`, `vendor_agreements`, `vendor_contacts`, `vendor_findings`, `vendor_review_questionnaire_drafts`, `vendor_reviews`, `vendor_revisions`, `vendor_section_revisions` |
-| Export · workspace_id | `vendor_signal_domains`, `vendor_transfer_assessments`, `vendors`, `vercel_check_schedules`, `vercel_runs`, `vulnerabilities`, `vulnerability_acceptances`, `vulnerability_false_positive_proposals` |
-| Export · workspace_id | `vulnerability_history`, `vulnerability_import_batches`, `vulnerability_policies`, `vulnerability_policy_updates`, `vulnerability_reviewer_selections`, `workspace_ai_assistant_access`, `workspace_custom_roles`, `workspace_lifecycle` |
-| Export · workspace_id | `workspace_member_profiles`, `workspace_members`, `workspace_notification_defaults`, `workspace_notification_settings`, `workspace_saml`, `workspace_session_settings`, `workspace_sign_in_providers`, `workspace_smtp_config` |
-| Export · workspace_id | `workspace_test_selections`, `zendesk_check_schedules`, `zendesk_runs` |
+| Export · workspace_id | `signing_recipients`, `signing_requests`, `signing_views`, `slack_connections`, `slack_runs`, `snowflake_check_schedules`, `snowflake_runs`, `snyk_check_schedules` |
+| Export · workspace_id | `snyk_runs`, `sophos_central_check_schedules`, `sophos_central_runs`, `starter_control_updates`, `starter_risk_adoption_entries`, `starter_risk_adoptions`, `supabase_check_schedules`, `supabase_runs` |
+| Export · workspace_id | `tailscale_check_schedules`, `tailscale_runs`, `task_sync_links`, `task_sync_settings`, `tenable_vm_check_schedules`, `tenable_vm_runs`, `test_owners`, `test_settings` |
+| Export · workspace_id | `training_audience`, `training_completion_snapshots`, `training_completions`, `training_events`, `training_material_files`, `trainings`, `trust_center_access_request_documents`, `trust_center_access_requests` |
+| Export · workspace_id | `trust_center_commitments`, `trust_center_document_downloads`, `trust_center_documents`, `trust_center_faqs`, `trust_center_frameworks`, `trust_center_links`, `trust_center_nda_versions`, `trust_center_settings` |
+| Export · workspace_id | `trust_center_subscribers`, `trust_center_updates`, `vendor_agreements`, `vendor_contacts`, `vendor_findings`, `vendor_review_questionnaire_drafts`, `vendor_reviews`, `vendor_revisions` |
+| Export · workspace_id | `vendor_section_revisions`, `vendor_signal_domains`, `vendor_transfer_assessments`, `vendors`, `vercel_check_schedules`, `vercel_runs`, `vulnerabilities`, `vulnerability_acceptances` |
+| Export · workspace_id | `vulnerability_false_positive_proposals`, `vulnerability_history`, `vulnerability_import_batches`, `vulnerability_policies`, `vulnerability_policy_updates`, `vulnerability_reviewer_selections`, `workspace_ai_assistant_access`, `workspace_custom_roles` |
+| Export · workspace_id | `workspace_lifecycle`, `workspace_member_profiles`, `workspace_members`, `workspace_notification_defaults`, `workspace_notification_settings`, `workspace_saml`, `workspace_session_settings`, `workspace_sign_in_providers` |
+| Export · workspace_id | `workspace_smtp_config`, `workspace_test_selections`, `zendesk_check_schedules`, `zendesk_runs` |
 
 ## Package and custody
 
