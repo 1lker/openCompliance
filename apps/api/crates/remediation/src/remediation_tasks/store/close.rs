@@ -197,41 +197,60 @@ pub(crate) async fn close(
                 }
                 _ => None,
             };
-            let Some(provider) = provider else {
-                return Err(Error::ConnectorConnected);
-            };
-            let disconnected_at = if provider == "slack" {
-                // Disconnecting Slack deletes its `slack_connections` row, so locking
-                // `slack_connections` acquires no lock while disconnected. Serialize against
-                // `slack_connector::store::{connect, disconnect}` on the `workspaces` row, which
-                // always exists: `FOR SHARE` conflicts with the `FOR NO KEY UPDATE` lock taken on
-                // Slack connect/disconnect, and under Read Committed the following
-                // `connector_disconnected_at` query reads a fresh statement snapshot after any
-                // concurrent reconnect commits (PostgreSQL Explicit Locking & Read Committed docs:
-                // https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS
-                // https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED).
-                sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR SHARE")
+            // A connector removed from Open Compliance (Heroku, migration 0573) listed the task's
+            // failing check in `removed_connector_check_records`: it counts as disconnected since
+            // the removal.
+            let removed_at = match (kind, provider.as_deref(), failure_check_id.as_deref()) {
+                (SourceKind::ConnectorCheck, None, Some(check_id)) => {
+                    sqlx::query_scalar::<_, DateTime<Utc>>(
+                        "SELECT removed_at FROM removed_connector_check_records
+                         WHERE workspace_id = $1 AND check_id = $2",
+                    )
                     .bind(workspace)
-                    .execute(&mut **tx)
-                    .await?;
-                sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
-                    "SELECT connector_disconnected_at($1, 'slack')",
-                )
-                .bind(workspace)
-                .fetch_one(&mut **tx)
-                .await?
-            } else {
-                // Hold the connector inventory row FOR SHARE so a concurrent reconnect serializes
-                // with closing a task without proof.
-                sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
-                    "SELECT disconnected_at FROM connector_inventory
+                    .bind(check_id)
+                    .fetch_optional(&mut **tx)
+                    .await?
+                }
+                _ => None,
+            };
+            let disconnected_at = if removed_at.is_some() {
+                removed_at
+            } else if let Some(provider) = provider {
+                if provider == "slack" {
+                    // Disconnecting Slack deletes its `slack_connections` row, so locking
+                    // `slack_connections` acquires no lock while disconnected. Serialize against
+                    // `slack_connector::store::{connect, disconnect}` on the `workspaces` row, which
+                    // always exists: `FOR SHARE` conflicts with the `FOR NO KEY UPDATE` lock taken on
+                    // Slack connect/disconnect, and under Read Committed the following
+                    // `connector_disconnected_at` query reads a fresh statement snapshot after any
+                    // concurrent reconnect commits (PostgreSQL Explicit Locking & Read Committed docs:
+                    // https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS
+                    // https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED).
+                    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR SHARE")
+                        .bind(workspace)
+                        .execute(&mut **tx)
+                        .await?;
+                    sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
+                        "SELECT connector_disconnected_at($1, 'slack')",
+                    )
+                    .bind(workspace)
+                    .fetch_one(&mut **tx)
+                    .await?
+                } else {
+                    // Hold the connector inventory row FOR SHARE so a concurrent reconnect serializes
+                    // with closing a task without proof.
+                    sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
+                        "SELECT disconnected_at FROM connector_inventory
                      WHERE workspace_id = $1 AND provider = $2 FOR SHARE",
-                )
-                .bind(workspace)
-                .bind(&provider)
-                .fetch_optional(&mut **tx)
-                .await?
-                .flatten()
+                    )
+                    .bind(workspace)
+                    .bind(&provider)
+                    .fetch_optional(&mut **tx)
+                    .await?
+                    .flatten()
+                }
+            } else {
+                return Err(Error::ConnectorConnected);
             };
             let Some(disconnected_at) = disconnected_at else {
                 return Err(Error::ConnectorConnected);

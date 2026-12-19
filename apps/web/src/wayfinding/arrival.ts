@@ -100,7 +100,6 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   vercel: "connectors",
   cloudflare: "connectors",
   netlify: "connectors",
-  heroku: "connectors",
   render: "connectors",
   digitalocean: "connectors",
   "mongodb-atlas": "connectors",

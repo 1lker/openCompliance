@@ -928,7 +928,7 @@
     "clerkSetup": "O Clerk não tem chave de instância somente leitura. A chave secreta também permite gravação. O Open Compliance só envia solicitações GET.",
     "clerkInstance": "ID da instância",
     "clerkAdmins": "Administradores da organização",
-    "clerkEmpty": "Nenhum usuário com a função org:admin foi encontrado.",
+    "clerkEmpty": "Nenhum administrador encontrado nas organizações da equipe.",
     "clerkRefused": "Confira o ID da instância e a chave secreta e execute o teste novamente.",
     "clerkRequired": "Conecte uma instância do Clerk para verificar a MFA dos administradores da organização.",
     "kubernetesCluster": "Cluster",
@@ -1217,7 +1217,10 @@
     },
     "useDomain": "Usar {{domain}}",
     "domainSet": "Domínios de e-mail permitidos definidos como {{domain}}. Execute novamente para verificar os membros.",
-    "domainSetFailed": "Não foi possível definir o domínio de e-mail permitido"
+    "domainSetFailed": "Não foi possível definir o domínio de e-mail permitido",
+    "setMissingTests_one": "Este teste registra evidência insuficiente até que sejam definidos. Defina-os na página dele:",
+    "setMissingTests_other": "Estes {{count}} testes registram evidência insuficiente até que sejam definidos. Defina-os na página de cada teste:",
+    "clerkStaffOrganizations": "Organizações da equipe"
   },
   "lifecycle": {
     "scope": {
@@ -1245,7 +1248,8 @@
     "connector_scope": {
       "granted": "Concedido",
       "missing": "Ausente",
-      "unchecked": "Ainda sem verificação"
+      "unchecked": "Ainda sem verificação",
+      "unread": "Não verificado"
     },
     "connector_run": {
       "running": "Execução em andamento"

@@ -13,10 +13,6 @@ export type FormattedPermission = {
  * key takes precedence when the same scope has different meanings.
  */
 const PROVIDER_PERMISSION_KEYS: Partial<Record<ConnectorProvider, Record<string, string>>> = {
-  heroku: {
-    identity: "permissions.readAccountIdentity",
-    read: "permissions.readAccountTeamsAndApps",
-  },
   linear: {
     read: "permissions.readWorkspaceIssuesAndProjects",
   },

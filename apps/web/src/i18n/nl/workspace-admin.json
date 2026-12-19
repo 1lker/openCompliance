@@ -917,7 +917,7 @@
     "clerkSetup": "Clerk heeft geen alleen-lezen instantiesleutel. De geheime sleutel staat ook schrijven toe. Open Compliance verstuurt alleen GET-verzoeken.",
     "clerkInstance": "Instantie-ID",
     "clerkAdmins": "Organisatiebeheerders",
-    "clerkEmpty": "Er zijn geen gebruikers met de rol org:admin gevonden.",
+    "clerkEmpty": "Geen beheerders gevonden in de personeelsorganisaties.",
     "clerkRefused": "Controleer de instantie-ID en de geheime sleutel en voer de test opnieuw uit.",
     "clerkRequired": "Koppel een Clerk-instantie om MFA voor organisatiebeheerders te controleren.",
     "kubernetesCluster": "Cluster",
@@ -1195,7 +1195,10 @@
     },
     "useDomain": "{{domain}} gebruiken",
     "domainSet": "Toegestane e-maildomeinen ingesteld op {{domain}}. Voer opnieuw uit om de leden te controleren.",
-    "domainSetFailed": "Het toegestane e-maildomein kon niet worden ingesteld"
+    "domainSetFailed": "Het toegestane e-maildomein kon niet worden ingesteld",
+    "setMissingTests_one": "Deze test legt onvoldoende bewijs vast tot ze zijn ingesteld. Stel ze in op de pagina van de test:",
+    "setMissingTests_other": "Deze {{count}} tests leggen onvoldoende bewijs vast tot ze zijn ingesteld. Stel ze in op de pagina van elke test:",
+    "clerkStaffOrganizations": "Personeelsorganisaties"
   },
   "lifecycle": {
     "scope": {
@@ -1223,7 +1226,8 @@
     "connector_scope": {
       "granted": "Verleend",
       "missing": "Ontbreekt",
-      "unchecked": "Nog niet gecontroleerd"
+      "unchecked": "Nog niet gecontroleerd",
+      "unread": "Niet gecontroleerd"
     },
     "connector_run": {
       "running": "Uitvoering bezig"

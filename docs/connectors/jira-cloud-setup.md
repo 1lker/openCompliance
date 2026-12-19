@@ -60,7 +60,9 @@ In addition to token scopes, the dedicated read-only Atlassian user needs these 
 
 ## Test settings
 
-Configure each check's parameters on its own **Settings** page under **Tests**. Every parameter starts unset (`default: None`), so change tickets and access requests are filtered and judged apart:
+Configure each check's parameters on its own **Settings** page under **Tests**. Every parameter starts unset (`default: None`), so change tickets and access requests are filtered and judged apart.
+
+Where to find the values in Jira: the **project key** is the prefix of the project's issue keys (the `CHG` of `CHG-12`), listed under **Projects** > **View all projects**. **Issue types** and **statuses** are on the project's **Project settings** > **Issue types** and **Workflows** pages; choose the status someone other than the reporter moves a ticket to before work ships as approved, and the status that means it shipped as implemented. If Jira opens with "Product has been deactivated", Atlassian switched the app off for inactivity: reactivate it in [Atlassian Administration](https://admin.atlassian.com) > **Apps** before setting anything. If your team does not track changes or access requests in Jira, leave the test unset or turn it off on **Tests**.
 
 **Change approvals (`jira.change-and-access-approvals@2`):**
 
