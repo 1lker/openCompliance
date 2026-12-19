@@ -164,6 +164,11 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     );
   }, [resolvedContent, resolvedTitle, template]);
 
+  // One field can stand for several spellings of a placeholder: count the fields still empty, as the form lists them.
+  const remainingFieldCount = placeholderFields.filter(
+    (field) => field.tokens.some((token) => remainingPlaceholders.includes(token)),
+  ).length;
+
   const normalizedDraft = template ? normalizePolicyDraft(resolvedTitle, resolvedContent) : undefined;
 
   const missing = !templates.data
@@ -268,7 +273,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     <FormDrawer isOpen={isOpen} title={t("policies.startFromATemplate")} size="wide" isDirty={chosen !== initialId || hasEdits}
       onClose={onClose} onSubmit={() => void submit()} submitLabel={t("policies.createDraft")} isSubmitting={create.isPending}
       disabledReason={missing || undefined} error={error || undefined}>
-      <FormSection title={t("policies.template")}>
+      <ContentStack>
       {loadFailure && (
         <PageFailure
           kind="load"
@@ -283,23 +288,18 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
         isLoading={!templates.data && !failed(templates)}
         placeholder={templates.data ? t("policies.chooseATemplate") : failed(templates) ? t("policies.templateLoadFailed") : t("policies.loadingTemplates")} emptyText={t("policies.noTemplatesMatch")} />
       {template && plan && (
-        <TemplateFacts template={template} plan={plan} remainingCount={remainingPlaceholders.length} />
+        <TemplateFacts template={template} plan={plan} remainingCount={remainingFieldCount} />
       )}
       {template && profile?.failed && <Text color="secondary">{t("policies.profileFill.unavailable")}</Text>}
-      </FormSection>
+      </ContentStack>
       {fill && (
         <FormSection title={t("policies.profileFill.title")}
           description={t("policies.profileFill.destination")}
           actions={<ActionLink label={t("policies.profileFill.link")} aria-label={t("policies.profileFill.open")} href={workspaceHref("program-profile")} isExternal />}>
           <Facts placement={narrow ? "pane" : "peek"} items={[
-            ...fill.fields.filter(({ value }) => value).map(({ key, value, placeholder }) => ({
+            ...fill.fields.filter(({ value }) => value).map(({ key, value }) => ({
               label: t(`policies.profileFill.${key}`),
-              value: placeholder ? (
-                <TightStack>
-                  <Text dir="auto">{value}</Text>
-                  <Text type="supporting" color="secondary">{placeholder}</Text>
-                </TightStack>
-              ) : value,
+              value: <Text dir="auto">{value}</Text>,
             })),
             {
               label: t("policies.profileFill.missing"),
@@ -424,7 +424,6 @@ function TemplateSummary({
                 key={field.id}
                 label={field.label}
                 labelTooltip={field.description}
-                isOptional
                 isDisabled={busy}
                 value={placeholderValues[field.tokens[0]!] ?? ""}
                 onChange={(value) => onPlaceholderChange(field.tokens, value)}

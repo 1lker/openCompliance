@@ -92,6 +92,16 @@ function mainAction(detail: PolicyDetail, { canManage, canReview, canPublish }: 
   return canManage ? { label: translate("policies.newDraftRevision"), action: "revise" } : undefined;
 }
 
+/**
+ * The policy text without a leading level-one heading that only repeats the policy's title: the page title already
+ * says it. Any other first heading stays.
+ */
+function withoutTitleHeading(content: string, title: string): string {
+  const match = /^\s*#\s+(.+?)\s*#*\s*(?:\r?\n|$)/.exec(content);
+  if (!match || match[1]!.trim().toLocaleLowerCase() !== title.trim().toLocaleLowerCase()) return content;
+  return content.slice(match[0].length).replace(/^\s*\n/, "");
+}
+
 export default function PolicyRecord({
   access,
   detail,
@@ -222,6 +232,7 @@ export default function PolicyRecord({
   const main = waitingForSignatures ? undefined : mainAction(detail, { canManage, canReview, canPublish });
   const disabled = !vm.canChoose;
   const retired = policy.retiredAt !== null;
+  const participantsEditable = canManage && isDraft && !disabled && !retired;
   const saveOwner = usePolicyOwnerSave(access);
   const controls = useLinkQuery(
     policyLinkKeys.policyControls(access, policy.id),
@@ -407,14 +418,17 @@ export default function PolicyRecord({
               />
             ) : <MemberPerson person={policy.owner} />,
           },
-          ...(["approver", "signatory"] as const).map((duty) => ({
+          // A duty no one holds is said only where it can still be filled: on a read-only revision "None assigned"
+          // repeats what the sign-off below already shows.
+          ...(["approver", "signatory"] as const).filter((duty) => participantsEditable
+            || currentRevision.participants?.some((participant) => participant.duty === duty)).map((duty) => ({
             label: duty === "approver" ? t("policies.approvers") : t("policies.signatories"),
             value: (
               <ParticipantField
                 duty={duty}
                 access={access}
                 revision={currentRevision}
-                editable={canManage && isDraft && !disabled && !retired}
+                editable={participantsEditable}
                 onRefresh={vm.reload}
                 onAuthFailure={vm.rejectScope}
               />
@@ -630,6 +644,25 @@ export default function PolicyRecord({
     </>
   );
 
+  const revisionText = (
+    <ProseMeasure>
+        <ContentStack>
+          {/* Where the policy came from belongs with its text; the facts strip keeps its five facts (DESIGN.md 4.1). */}
+          {/* A template of the policy's own name would only repeat the title, unless a newer version waits. */}
+          {policy.template && (policy.template.title !== policy.title || hasNewerTemplate(policy.template)) && (
+            <InlineFacts
+              items={[
+                t("policies.startedFrom", { title: policy.template.title ?? t("policies.aTemplateThisReleaseNoLongerShips") }),
+                t("policies.templateVersion", { value: formatInlineCount(policy.template.version) }),
+                hasNewerTemplate(policy.template) ? t("policies.versionAvailable", { value: formatInlineCount(policy.template.latestVersion) }) : undefined,
+              ]}
+            />
+          )}
+          <MarkdownText text={withoutTitleHeading(shown.content, shown.title)} placeholders={placeholders} />
+        </ContentStack>
+      </ProseMeasure>
+  );
+
   return (
     <Page
       type="record"
@@ -670,27 +703,15 @@ export default function PolicyRecord({
     >
       {tab === "revision" && (
         <ContentStack as="section" aria-label={historical ? t("policies.earlierRevision") : t("policies.currentRevision")}>
-          <Region title={t(historical ? "policies.readOnlyRevision" : "policies.numberedRevision", { value: formatInlineCount(shown.revision) })}
-            actions={currentRevision.revision > 1 && (
-              <RevisionSelector access={access} latest={currentRevision} onSelect={setEarlier} onAccessError={vm.rejectScope} />
-            )}>
-            <ProseMeasure>
-              <ContentStack>
-                {/* Where the policy came from belongs with its text; the facts strip keeps its five facts (DESIGN.md 4.1). */}
-                {/* A template of the policy's own name would only repeat the title, unless a newer version waits. */}
-                {policy.template && (policy.template.title !== policy.title || hasNewerTemplate(policy.template)) && (
-                  <InlineFacts
-                    items={[
-                      t("policies.startedFrom", { title: policy.template.title ?? t("policies.aTemplateThisReleaseNoLongerShips") }),
-                      t("policies.templateVersion", { value: formatInlineCount(policy.template.version) }),
-                      hasNewerTemplate(policy.template) ? t("policies.versionAvailable", { value: formatInlineCount(policy.template.latestVersion) }) : undefined,
-                    ]}
-                  />
-                )}
-                <MarkdownText text={shown.content} placeholders={placeholders} />
-              </ContentStack>
-            </ProseMeasure>
-          </Region>
+          {/* One revision needs no "Revision 1" heading of its own: the page title already names the document. */}
+          {historical || currentRevision.revision > 1 ? (
+            <Region title={t(historical ? "policies.readOnlyRevision" : "policies.numberedRevision", { value: formatInlineCount(shown.revision) })}
+              actions={currentRevision.revision > 1 && (
+                <RevisionSelector access={access} latest={currentRevision} onSelect={setEarlier} onAccessError={vm.rejectScope} />
+              )}>
+              {revisionText}
+            </Region>
+          ) : revisionText}
           <PolicySignOff revision={shown} policy={policy} />
           {shown.publication && <SignatureRequests access={access} policy={{ id: policy.id, title: shown.title, revision: shown.revision }}
             onAuthFailure={canManage ? vm.rejectScope : undefined} />}

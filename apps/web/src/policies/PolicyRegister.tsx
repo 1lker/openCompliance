@@ -141,19 +141,22 @@ function PolicyTitleLink({
   );
 }
 
-/** The revision number shown beside the state when it is not already the in-force revision named in the meta line. */
+/**
+ * The revision number shown beside the state when it tells something: not when it is the in-force revision named in
+ * the meta line, and not while the policy has only its first revision.
+ */
 function stateRevision(policy: Policy): number | undefined {
+  if (policy.currentRevision === 1) return undefined;
   return policy.currentState === "in_force" && policy.inForceRevision === policy.currentRevision
     ? undefined
     : policy.currentRevision;
 }
 
-/** Which revision is in force, beside the owner: the in-force revision alone when the state already says so. */
+/** Which revision is in force, beside the owner: said only when the policy has had more than one revision. */
 function inForceText(policy: Policy) {
-  // A draft that was never in force says so by being a draft: "Nothing in force" beside it would repeat it.
-  if (policy.inForceRevision === null) {
-    return policy.currentState === "draft" || policy.currentState === "changes_requested" ? undefined : translate("policies.nothingInForce");
-  }
+  // Nothing in force is what the row's Draft, In review or Approved chip already says.
+  if (policy.inForceRevision === null) return undefined;
+  if (policy.inForceRevision === 1 && policy.currentRevision === 1) return undefined;
   return policy.currentState === "in_force"
     ? translate("policies.numberedRevision", { value: formatInlineCount(policy.inForceRevision) })
     : translate("policies.inForceRevision", { value: formatInlineCount(policy.inForceRevision) });
