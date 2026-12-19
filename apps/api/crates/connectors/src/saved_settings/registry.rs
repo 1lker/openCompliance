@@ -449,6 +449,23 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Clerk,
+        "Clerk",
+        "OPEN_COMPLIANCE_CLERK_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_CLERK_INSTANCE_ID",
+                "Instance ID",
+                "The ID starting with ins_ returned by GET /v1/instance."
+            ),
+            secret(
+                "OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE",
+                "Secret key",
+                "Clerk has no read-only instance key. This key also allows writes. Open Compliance only sends GET requests."
+            ),
+        ]
+    ),
+    connection!(
         Kubernetes,
         "Kubernetes",
         "OPEN_COMPLIANCE_KUBERNETES_WORKSPACE",

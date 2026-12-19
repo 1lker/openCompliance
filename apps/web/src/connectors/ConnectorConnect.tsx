@@ -181,7 +181,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   // The wait stops when the page goes away.
   const waiting = useRef<AbortController | null>(null);
   useEffect(() => () => waiting.current?.abort(), []);
-  const [draft, setDraft] = useState<Draft>({});
+  const [draft, setDraft] = useState<Draft>(() => replacing ? draftOf(settings.data?.fields ?? []) : {});
   // Saved secrets the administrator chose to remove with this save.
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [submitted, setSubmitted] = useState(false);
@@ -235,7 +235,12 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   });
 
   if (settings.status !== "success") return null;
-  const current = settings.data;
+  // Keep target identifiers and authentication modes fixed during replacement.
+  const current = replacing ? {
+    ...settings.data,
+    fields: settings.data.fields.filter((field) => field.source === "app"
+      && (field.secret || field.key === "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID")),
+  } : settings.data;
 
   function open() {
     setDraft(draftOf(current.fields));
@@ -342,7 +347,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
               : undefined,
           };
           // A connector that takes one of two credentials refuses both: the saved one must be removable here.
-          const removal = isRemovable(field) && (
+          const removal = !replacing && isRemovable(field) && (
             <Actions>
               <Button
                 label={isRemoved ? t("connectors.keepTheSavedValue") : t("connectors.removeTheSavedValue")}

@@ -672,6 +672,7 @@ define_error_codes! {
     OciRunInProgress => "oci_run_in_progress",
     AnthropicRunInProgress => "anthropic_run_in_progress",
     OpenaiRunInProgress => "openai_run_in_progress",
+    ClerkRunInProgress => "clerk_run_in_progress",
     KubernetesRunInProgress => "kubernetes_run_in_progress",
     SentryRunInProgress => "sentry_run_in_progress",
     SessionBindingMismatch => "session_binding_mismatch",

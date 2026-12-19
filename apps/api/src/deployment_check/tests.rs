@@ -44,6 +44,7 @@ fn base_report() -> Report {
         oci: OptionalConfiguration::Disabled,
         anthropic: OptionalConfiguration::Disabled,
         openai: OptionalConfiguration::Disabled,
+        clerk: OptionalConfiguration::Disabled,
         kubernetes: OptionalConfiguration::Disabled,
         sentry: OptionalConfiguration::Disabled,
         notion: OptionalConfiguration::Disabled,

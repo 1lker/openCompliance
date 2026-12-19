@@ -23,6 +23,7 @@ use crate::{
     azure_devops::rules as ado,
     bamboohr,
     bitbucket::rules as bitbucket,
+    clerk,
     cloudflare::rules as cloudflare,
     confluence,
     connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
@@ -622,6 +623,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     openai::rules::CATALOG[0],
     openai::rules::CATALOG[1],
     openai::rules::CATALOG[2],
+    clerk::rules::CATALOG[0],
     kubernetes::rules::CATALOG[0],
     kubernetes::rules::CATALOG[1],
     kubernetes::rules::CATALOG[2],
@@ -753,6 +755,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(oci::rules::RULES);
     rules.extend(anthropic::rules::RULES);
     rules.extend(openai::rules::RULES);
+    rules.extend(clerk::rules::RULES);
     rules.extend(kubernetes::rules::RULES);
     rules.extend(sentry::rules::RULES);
     rules.extend(notion::rules::RULES);
@@ -850,6 +853,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(oci::rules::PARAMETERS)
         .chain(anthropic::rules::PARAMETERS)
         .chain(openai::rules::PARAMETERS)
+        .chain(clerk::rules::PARAMETERS)
         .chain(sentry::rules::PARAMETERS)
         .chain(notion::rules::PARAMETERS)
         .chain(confluence::rules::PARAMETERS)
@@ -970,6 +974,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(oci::rules::JUDGES)
         .chain(anthropic::rules::JUDGES)
         .chain(openai::rules::JUDGES)
+        .chain(clerk::rules::JUDGES)
         .chain(kubernetes::rules::JUDGES)
         .chain(sentry::rules::JUDGES)
         .chain(notion::rules::JUDGES)

@@ -79,6 +79,13 @@
     "slug": "Open General and copy the organization ID starting with org- for the same organization.",
     "connect": "Choose Connect OpenAI, enter the organization ID and admin key, then save. In the test settings, set leaver grace days, maximum key age and maximum owners."
   },
+  "clerk": {
+    "role": "Select the application and environment in Clerk Dashboard. Use the Owner role or, on Business, Admin. This check covers org:admin users in Clerk Organizations only.",
+    "create": "Open Configure → API keys. Add a secret key for Open Compliance and copy it when it appears.",
+    "permissions": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests.",
+    "instance": "Copy the instance ID starting with ins_ from the id field of GET /v1/instance on your server.",
+    "connect": "Choose Connect Clerk, enter the instance ID and secret key, then save and run the test."
+  },
   "kubernetes": {
     "role": "Ask a cluster administrator to create a dedicated ServiceAccount in a namespace you manage.",
     "create": "Use a ClusterRoleBinding to grant the built-in view ClusterRole across all namespaces. The connector lists namespaces, pods and NetworkPolicies.",

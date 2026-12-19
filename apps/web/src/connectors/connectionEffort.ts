@@ -23,6 +23,7 @@ export const connectionEffort: Record<ConnectorProvider, string> = {
   get oci() { return connectorText("connectors.ociSigningKey"); },
   get anthropic() { return connectorText("connectors.apiToken"); },
   get openai() { return connectorText("connectors.apiToken"); },
+  get clerk() { return connectorText("connectors.apiToken"); },
   get kubernetes() { return connectorText("connectors.apiToken"); },
   get sentry() { return connectorText("connectors.apiToken"); },
   get notion() { return connectorText("connectors.apiToken"); },

@@ -15,7 +15,7 @@ use axum::Extension;
 use sqlx::PgConnection;
 
 use super::ScopeKind;
-use crate::{anthropic, confluence, kubernetes, notion, oci, openai, sentry, zendesk};
+use crate::{anthropic, clerk, confluence, kubernetes, notion, oci, openai, sentry, zendesk};
 use crate::{
     auth0, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
@@ -173,6 +173,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Oci => ScopeKind::Server,
         Provider::Anthropic => ScopeKind::Server,
         Provider::Openai => ScopeKind::Server,
+        Provider::Clerk => ScopeKind::Server,
         Provider::Kubernetes => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
         Provider::Notion => ScopeKind::Server,
@@ -227,6 +228,7 @@ pub(super) struct Configured {
     oci_decided: BTreeSet<&'static str>,
     anthropic_decided: BTreeSet<&'static str>,
     openai_decided: BTreeSet<&'static str>,
+    clerk_decided: BTreeSet<&'static str>,
     kubernetes_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
     notion_decided: BTreeSet<&'static str>,
@@ -552,6 +554,19 @@ impl Configured {
             }
         }
         listed.push((Provider::Openai, Listed::Only(openai_scopes)));
+        let mut clerk_scopes = BTreeSet::new();
+        let mut clerk_decided = BTreeSet::new();
+        if let Some(config) = clerk::routes::configured_for(&platforms.clerk, workspace) {
+            clerk_scopes.insert(config.target().to_owned());
+            for rule in clerk::rules::RULES {
+                if clerk::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    clerk_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Clerk, Listed::Only(clerk_scopes)));
         let mut kubernetes_scopes = BTreeSet::new();
         let mut kubernetes_decided = BTreeSet::new();
         if let Some(config) = kubernetes::routes::configured_for(&platforms.kubernetes, workspace) {
@@ -1178,6 +1193,7 @@ impl Configured {
             oci_decided,
             anthropic_decided,
             openai_decided,
+            clerk_decided,
             kubernetes_decided,
             sentry_decided,
             notion_decided,
@@ -1244,6 +1260,7 @@ impl Configured {
             Provider::Oci => self.oci_decided.contains(rule_id),
             Provider::Anthropic => self.anthropic_decided.contains(rule_id),
             Provider::Openai => self.openai_decided.contains(rule_id),
+            Provider::Clerk => self.clerk_decided.contains(rule_id),
             Provider::Kubernetes => self.kubernetes_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
             Provider::Notion => self.notion_decided.contains(rule_id),

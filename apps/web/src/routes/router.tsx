@@ -762,6 +762,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("openai", () => import("./screens/OpenaiScreen")),
   });
+  const clerkRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.clerk,
+    validateSearch: searchParams(),
+    ...screenOptions("clerk", () => import("./screens/ClerkScreen")),
+  });
   const kubernetesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.kubernetes,
@@ -1191,6 +1197,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       ociRoute,
       anthropicRoute,
       openaiRoute,
+      clerkRoute,
       kubernetesRoute,
       sentryRoute,
       notionRoute,

@@ -208,6 +208,7 @@
     "oci": "Sign in to view OCI",
     "anthropic": "Sign in to view Anthropic",
     "openai": "Sign in to view OpenAI",
+    "clerk": "Sign in to view Clerk",
     "kubernetes": "Sign in to view Kubernetes",
     "sentry": "Sign in to view Sentry",
     "notion": "Sign in to view Notion",

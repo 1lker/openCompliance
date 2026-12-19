@@ -129,6 +129,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   oci: "connectors",
   anthropic: "connectors",
   openai: "connectors",
+  clerk: "connectors",
   kubernetes: "connectors",
   sentry: "connectors",
   notion: "connectors",
