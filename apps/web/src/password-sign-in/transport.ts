@@ -21,7 +21,10 @@ export const PASSWORD_CHECK_TIMEOUT_MS = 25_000;
 export const PASSWORD_MIN_LENGTH = 12;
 
 /** The ways this server signs members in by themselves. A failed read offers the link alone. */
-export type OwnSignInWays = { password: boolean; passkey: boolean };
+export type OwnSignInWays = { password: boolean; passkey: boolean; passwordReset: boolean };
+
+/** What the sign-in page offers when the server did not say: the link alone. */
+export const NO_OWN_SIGN_IN_WAYS: OwnSignInWays = { password: false, passkey: false, passwordReset: false };
 
 export async function loadOwnSignInWays(signal?: AbortSignal): Promise<OwnSignInWays> {
   const response = await fetch("/api/sign-in", { signal, cache: "no-store" });
@@ -30,6 +33,7 @@ export async function loadOwnSignInWays(signal?: AbortSignal): Promise<OwnSignIn
   return {
     password: isRecord(options) && options.password === true,
     passkey: isRecord(options) && options.passkey === true,
+    passwordReset: isRecord(options) && options.passwordReset === true,
   };
 }
 
@@ -55,6 +59,25 @@ export async function finishPasswordSignIn(input: components["schemas"]["SecondS
   const response = await post("/api/sign-in/code", input);
   if (!response.ok) {
     // A reviewer whose audit access ended is told why, as after a link.
+    await noteSessionRefusal(response.clone());
+    throw new ApiError(response.status, await readErrorCode(response));
+  }
+  clearAccessEnded();
+}
+
+/**
+ * Asks for a reset link at the email a member signs in with. The server answers the same whether a member has the
+ * email or not, so the page never says which.
+ */
+export async function requestPasswordReset(input: components["schemas"]["PasswordResetRequest"]): Promise<void> {
+  const response = await post("/api/sign-in/reset", input);
+  if (!response.ok) throw new ApiError(response.status, await readErrorCode(response));
+}
+
+/** A reset link with the member's second step sets the new password and opens the session. */
+export async function resetPassword(input: components["schemas"]["PasswordReset"]): Promise<void> {
+  const response = await post("/api/sign-in/reset/password", input);
+  if (!response.ok) {
     await noteSessionRefusal(response.clone());
     throw new ApiError(response.status, await readErrorCode(response));
   }

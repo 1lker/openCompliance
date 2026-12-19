@@ -12533,6 +12533,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sign-in/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks for a reset link. The answer is the same, after the same work, whether a member signs
+         *     in with the email or not: the link is looked up and sent after the answer has gone. One
+         *     address asks for a few links in a quarter of an hour. A member is sent a few in a quarter of
+         *     an hour and in a day, whoever asks: past that nothing more is sent and the last link stays,
+         *     so nobody fills a member's mailbox or keeps replacing the link before the member uses it.
+         */
+        post: operations["requestPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sign-in/reset/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sets a new password for the member a reset link belongs to, once they have also given their
+         *     second step, and signs them in. The authenticator app, the recovery codes and the passkeys
+         *     stay; every other session of the member ends. Five wrong second steps end the link, and they
+         *     are counted per member across links, apart from the second steps of the member's sign-ins.
+         */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/signature-requests": {
         parameters: {
             query?: never;
@@ -34630,6 +34675,20 @@ export interface components {
             currentPassword: string;
             newPassword: string;
         };
+        PasswordReset: {
+            /** @description The six digits the authenticator app shows now. */
+            code?: string | null;
+            /** @description The new password. At least 12 characters. */
+            password: string;
+            /** @description One of the member's unused recovery codes, in place of `code`. */
+            recoveryCode?: string | null;
+            /** @description The one-time code of the reset link. */
+            token: string;
+        };
+        PasswordResetRequest: {
+            /** @description The work email the member signs in with. */
+            email: string;
+        };
         PasswordSignIn: {
             /** @description The member's work email. */
             email: string;
@@ -42083,6 +42142,11 @@ export interface components {
             passkey: boolean;
             /** @description Whether members can sign in with their email and password here. */
             password: boolean;
+            /**
+             * @description Whether a member who forgot their password can ask for a reset link by email: wherever
+             *     they sign in with a password, when the server can send email.
+             */
+            passwordReset: boolean;
         };
         /** @description What the browser does after the password was right. */
         SignInStep: {
@@ -111593,6 +111657,149 @@ export interface operations {
                 };
             };
             /** @description The sign-in could not be checked */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    requestPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Taken. A member who signs in with this email and a password is sent a link that works once, for 30 minutes, unless three were made for them in the current fifteen-minute window or ten in the current day-long one (each window starts with its first link); anybody else is sent nothing */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Password reset by email is unavailable: the server signs in another way or cannot send email */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many reset links asked for from this address; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordReset"];
+            };
+        };
+        responses: {
+            /** @description The password changed, the member's other sessions ended and a session cookie is issued */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description `credentials_invalid`: the code is wrong or was used. `sign_in_required`: the workspace no longer signs this member in by password. Or the reviewer's audit access has ended: then the explanation is included and nothing changes */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessEndedRefusal"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The link no longer works: it was used, replaced by a newer one or has run out, the password it was made for was changed, or its member no longer signs in with a password at the email it went to. Or password sign-in is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description `password_too_short` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many failed sign-in attempts, or the server is busy checking passwords; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The password could not be changed */
             500: {
                 headers: {
                     [name: string]: unknown;

@@ -152,6 +152,22 @@ pub fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/sign-in/reset",
+            route_guard::post(
+                Public("asks for a password reset link by email, before any session exists"),
+                password_sign_in::reset::request,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/sign-in/reset/password",
+            route_guard::post(
+                Public("a reset link with the second step sets a new password and opens the session"),
+                password_sign_in::reset::finish,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/sign-in/passkey",
             route_guard::post(
                 Public("the start of a passkey sign-in, before any session exists"),
