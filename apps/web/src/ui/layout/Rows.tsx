@@ -1,3 +1,4 @@
+import { Button, type ButtonProps } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -17,6 +18,11 @@ import "./page.css";
 import { withDestructiveLast } from "./menuOrder";
 import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
+
+/** A quiet action in a row or its group heading. */
+export function RowAction(props: Omit<ButtonProps, "size" | "variant">) {
+  return <Button {...props} variant="ghost" size="sm" />;
+}
 
 export type RowsKind = "records" | "log" | "settings" | "links";
 

@@ -1,3 +1,4 @@
+import { RowAction } from "../ui/layout/Rows";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -228,7 +229,7 @@ export function SignatureRequests(props: Props) {
   return (
     <Region title={t("policies.signatureRequests")} actions={onAuthFailure &&
       (policy
-        ? <Button variant="ghost" size="sm" isIconOnly icon={<Icon icon="oc:add" />} label={t("seals.request")} tooltip={t("seals.request")} onClick={() => setCreating(true)} />
+        ? <RowAction isIconOnly icon={<Icon icon="oc:add" />} label={t("seals.request")} tooltip={t("seals.request")} onClick={() => setCreating(true)} />
         : <Button variant="secondary" label={t("seals.agreement")} onClick={() => setCreating(true)} />)}>
       {list.status === "error" && <Banner status="error" title={t("policies.couldNotLoadSignatureRequests")} />}
       {items?.length ?

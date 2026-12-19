@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
-import { Button } from "@astryxdesign/core/Button";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -10,7 +9,7 @@ import { useRef, useState } from "react";
 import { EmptyState, InlineFacts, PageFailure, RowSummary } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { GroupedRegister } from "../ui/layout/GroupedRegister";
-import { RowHoverActions } from "../ui/layout/Rows";
+import { RowAction, RowHoverActions } from "../ui/layout/Rows";
 import { isSharedByAll } from "../ui/listDisplay";
 import { LifecycleText, lifecycleEntry } from "../ui/status/LifecycleText";
 import {
@@ -111,18 +110,16 @@ function rowAction(item: ListedRow, templateId: string | undefined, { actionLabe
     : fromTemplate ? translate("policies.startFromTemplate") : actionLabel;
   return (
     <RowHoverActions>
-    <Button
-      size="sm"
-      label={label}
-      aria-label={translate("policies.actionLabel", { action: label, title: rowTitleOf(item) })}
-      variant="ghost"
-      isDisabled={!canAct}
-      onClick={(event) => {
-        if (item.kind === "not_adopted") onAddStarter(item.policy.starterEntryId, event.currentTarget);
-        else if (fromTemplate) onUseTemplate(templateId, event.currentTarget);
-        else onAct(item.row);
-      }}
-    />
+      <RowAction
+        label={label}
+        aria-label={translate("policies.actionLabel", { action: label, title: rowTitleOf(item) })}
+        isDisabled={!canAct}
+        onClick={(event) => {
+          if (item.kind === "not_adopted") onAddStarter(item.policy.starterEntryId, event.currentTarget);
+          else if (fromTemplate) onUseTemplate(templateId, event.currentTarget);
+          else onAct(item.row);
+        }}
+      />
     </RowHoverActions>
   );
 }
