@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -9,7 +10,7 @@ import type { WorkspaceAccess } from "../api";
 import { i18n } from "../i18n";
 import { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
-import { guide, GuideTextLinks } from "../ui/GuideLinks";
+import { guide, GuideLinks } from "../ui/GuideLinks";
 import { InlineRow, SettingRow, SettingRows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -153,19 +154,21 @@ function TestOutcome({ result }: { result: EmailTestResult }) {
         <Banner status="error" role="alert" collapsible={false} title={failureText(result.failure)} />
       )}
       {result.records.length > 0 && (
-        <SettingRows aria-label={t("notifications.emailSetup.records", { domain: result.domain })}>
-          {result.records.map((entry) => (
-            <SettingRow
-              key={entry.record}
-              label={recordLabels[entry.record]}
-              description={entry.record === "spf" ? result.domain : undefined}
-              value={<CheckResultBadge result={entry.outcome} />}
-            />
-          ))}
-        </SettingRows>
+        <>
+          <Text type="label">{t("notifications.emailSetup.records", { domain: result.domain })}</Text>
+          <SettingRows aria-label={t("notifications.emailSetup.records", { domain: result.domain })}>
+            {result.records.map((entry) => (
+              <SettingRow
+                key={entry.record}
+                label={recordLabels[entry.record]}
+                value={<CheckResultBadge result={entry.outcome} />}
+              />
+            ))}
+          </SettingRows>
+        </>
       )}
       {result.records.some((entry) => entry.outcome !== "passed") && (
-        <GuideTextLinks guide={emailGuide} label={t("notifications.emailSetup.dnsGuide")} />
+        <GuideLinks isFlush guide={emailGuide} label={t("notifications.emailSetup.dnsGuide")} />
       )}
     </>
   );
