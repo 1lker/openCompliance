@@ -142,10 +142,14 @@ pub async fn list(
         return Err(errors::invalid());
     }
     let page_size = assignment_members::PAGE_SIZE;
-    let ids = query.ids.as_deref().map(|ids| ids.split(',').collect::<Vec<_>>());
-    if ids.as_ref().is_some_and(|ids| {
-        ids.len() > page_size || ids.iter().any(|id| !valid_id(id))
-    }) {
+    let ids = query
+        .ids
+        .as_deref()
+        .map(|ids| ids.split(',').collect::<Vec<_>>());
+    if ids
+        .as_ref()
+        .is_some_and(|ids| ids.len() > page_size || ids.iter().any(|id| !valid_id(id)))
+    {
         return Err(errors::invalid());
     }
     let mut members = store::page(

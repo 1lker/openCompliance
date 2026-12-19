@@ -126,7 +126,6 @@
 
 .oc-form-section,
 .oc-panel-card,
-.oc-panel .oc-peek-blocks .oc-peek-block:not(.oc-peek-block .oc-peek-block, .oc-panel-card .oc-peek-block),
 .oc-panel:where(:not(.oc-panel-plain)) .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
   box-sizing: border-box;
   min-inline-size: 0;
@@ -142,12 +141,26 @@
   gap: var(--spacing-3);
 }
 
-/* A card's heading is its header row, with the card's one hairline under it. */
-.oc-panel-card > h3:first-child,
-.oc-panel .oc-peek-blocks .oc-peek-block:not(.oc-peek-block .oc-peek-block, .oc-panel-card .oc-peek-block) > :first-child:is(h3, :has(> h3)) {
-  margin: calc(var(--oc-panel-card-inset) * -1) calc(var(--oc-panel-card-inset) * -1) var(--spacing-1);
-  padding: var(--spacing-3) var(--oc-panel-card-inset);
-  border-block-end: var(--border-width) solid var(--color-border);
+/* Read panels follow the same section bands as record pages. */
+.oc-panel-read .astryx-layout-content.oc-overlay-body {
+  background-color: var(--color-background-surface);
+}
+
+.oc-panel .oc-peek-blocks :is(.oc-panel-properties, .oc-peek-block):not(.oc-peek-block *, .oc-panel-card *) {
+  padding: 0 var(--spacing-3);
+  border: 0;
+  border-radius: 0;
+}
+
+.oc-panel .oc-peek-blocks :is(.oc-panel-properties, .oc-peek-block):not(.oc-peek-block *, .oc-panel-card *) > :first-child:is(h3, :has(> h3)) {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--spacing-9);
+  margin-inline: calc(-1 * var(--spacing-3));
+  padding: var(--spacing-0-5) var(--spacing-3);
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
 }
 
 /* One distance between two cards, whatever stack holds them. */
@@ -482,4 +495,8 @@
   .oc-panel-page .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
     background-color: transparent;
   }
+}
+
+body:has(dialog[open] .oc-dialog-form, [role="alertdialog"][open]) .oc-panel .astryx-layout-footer {
+  filter: grayscale(1);
 }

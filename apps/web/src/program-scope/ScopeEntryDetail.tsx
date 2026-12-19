@@ -9,6 +9,8 @@ import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import ScopeEntryControlEvidence from "../scoped-control-evidence/ScopeEntryControlEvidence";
+import { viewerDay } from "../ui/format";
+import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -37,6 +39,7 @@ function InScope({ entry, periods }: Pick<ScopeDetail, "entry" | "periods">) {
 /** One in-scope period: date range, supporting provenance line, and optional reason (at most three layers). */
 function PeriodItem({ period }: { period: ScopePeriod }) {
   const { t } = useTranslation("workspace-admin");
+  const sameDay = viewerDay(period.enteredAt) === period.inScopeFrom;
   const retired = Boolean(period.retiredOn && period.retiredAt && period.retiredByMemberId);
   const reason = period.entryReason && period.retirementReason
     ? t("scope.reasons", { entry: period.entryReason, retirement: period.retirementReason })
@@ -49,9 +52,9 @@ function PeriodItem({ period }: { period: ScopePeriod }) {
         <TightStack>
           <InlineFacts>
             <InlineFact>
-              <Trans ns="workspace-admin" i18nKey="scope.enteredBy" components={{
+              <Trans ns="workspace-admin" i18nKey={sameDay ? "scope.enteredAtTime" : "scope.enteredBy"} components={{
                 person: <bdi>{personInSentence(period.enteredBy ?? period.enteredByMemberId)}</bdi>,
-                date: <CheckTimestamp value={period.enteredAt} />,
+                date: sameDay ? <DateText value={period.enteredAt} timeOnly /> : <CheckTimestamp value={period.enteredAt} />,
               }} />
             </InlineFact>
             {retired && period.retiredOn && (
@@ -98,16 +101,18 @@ function Loaded({ access, onLink, state: { detail: { entry, periods, firstDayCor
           )}
           <MetadataListItem label={t("scope.linked")}>
             <InlineRow>
-              <Text>{controls && risks ? t("scope.linkedCounts", { controls, risks }) : controls || risks || t("policies-risks-checks:policies.notLinked")}</Text>
-              {canLink && <Button variant="secondary" label={t("policies-risks-checks:policies.linkControls")} onClick={onLink} />}
+              <Text>{controls && risks ? t("scope.linkedCounts", { controls, risks }) : controls || risks || t("scope.link.empty")}</Text>
+              {canLink && <Button variant="secondary" label={t("scope.link.title")} onClick={onLink} />}
             </InlineRow>
           </MetadataListItem>
-          <MetadataListItem label={t("scope.revision")}>
-            {formatInlineCount(entry.revision)}
-            {!revisionShown && (
-              <> · <bdi>{personInSentence(entry.revisedBy ?? entry.revisedByMemberId)}</bdi> · <CheckTimestamp value={entry.revisedAt} /></>
-            )}
-          </MetadataListItem>
+          {entry.revision > 1 && (
+            <MetadataListItem label={t("scope.revision")}>
+              {formatInlineCount(entry.revision)}
+              {!revisionShown && (
+                <> · <bdi>{personInSentence(entry.revisedBy ?? entry.revisedByMemberId)}</bdi> · <CheckTimestamp value={entry.revisedAt} /></>
+              )}
+            </MetadataListItem>
+          )}
         </Facts>
         <PeekBlock title={tRoot("scopeReturn.descriptionTitle")}>
           <Text as="p">{entry.description}</Text>

@@ -29,3 +29,53 @@
 .oc-owner-field-bounded .oc-person-name {
   text-overflow: ellipsis;
 }
+
+.oc-holder-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--spacing-1);
+  inline-size: 100%;
+}
+
+.oc-holder-name {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.astryx-table-cell .oc-holder-row .astryx-field:has(.oc-owner-field-bounded) {
+  max-inline-size: 50%;
+}
+
+.oc-holder-facts {
+  flex-basis: 100%;
+  color: var(--color-text-gray);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-line-height);
+}
+
+.oc-owner-field:has([aria-expanded="true"]) {
+  background: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+}
+
+.oc-owner-results .astryx-typeahead-option:has(.oc-current-owner) {
+  background: var(--oc-selected-bg);
+}
+
+.oc-current-owner {
+  display: flex;
+  color: var(--oc-current-ink);
+}
+
+.oc-owner-search .astryx-typeahead-popup:empty,
+.oc-owner-results:empty {
+  display: none;
+}
+
+@media (width < 40rem) {
+  [popover]:has(> .astryx-complex-selector-popup .oc-owner-search) {
+    inline-size: calc(100vw - var(--spacing-8));
+    margin-block-start: var(--spacing-5);
+  }
+}

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -89,6 +90,8 @@ export type PersonPickerProps = (RoleSource | PageSource | ListSource) & {
   label: string;
   /** Permission labels for views that can read the member directory. */
   readRoleLabels?: ReadRoleLabels;
+  /** Inside an owner selector the search and its options share the selector surface. */
+  currentOwnerId?: string;
   /** The chosen member ID, or an empty string. */
   value: string;
   onChange: (memberId: string) => void;
@@ -205,6 +208,7 @@ export function PersonPicker(props: PersonPickerProps) {
   const [lookedUp, setLookedUp] = useState<ReadonlySet<string>>(() => new Set());
   // The chosen member whose lookup failed: their name is not known, which is not the same as no such member.
   const [lookupFailed, setLookupFailed] = useState("");
+  const [results, setResults] = useState<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const returned = useRef<Set<string>>(new Set());
   const input = useRef<HTMLInputElement>(null);
@@ -462,33 +466,39 @@ export function PersonPicker(props: PersonPickerProps) {
         status={fieldStatus}
         menu={{
           role: "listbox",
-          render: ({ listbox, isEmptySearch }) => (
-            <>
-              {menuErrorMessage && (
-                <div aria-hidden="true">
-                  <VStack paddingInline={3} paddingBlock={2}>
-                    <div className="oc-person-picker-menu-error">
-                      <span className="oc-person-picker-menu-error-icon">
-                        <Icon icon="error" size="sm" color="inherit" />
-                      </span>
-                      <span>{menuErrorMessage}</span>
-                    </div>
-                  </VStack>
-                  <Divider />
-                </div>
-              )}
-              {listbox}
-              {hasMore && !isEmptySearch && (
-                <MoreMatches>{t("assignment.more")}</MoreMatches>
-              )}
-            </>
-          ),
+          render: ({ listbox, isEmptySearch }) => {
+            const content = (
+              <>
+                {menuErrorMessage && (
+                  <div aria-hidden="true">
+                    <VStack paddingInline={3} paddingBlock={2}>
+                      <div className="oc-person-picker-menu-error">
+                        <span className="oc-person-picker-menu-error-icon">
+                          <Icon icon="error" size="sm" color="inherit" />
+                        </span>
+                        <span>{menuErrorMessage}</span>
+                      </div>
+                    </VStack>
+                    <Divider />
+                  </div>
+                )}
+                {listbox}
+                {hasMore && !isEmptySearch && (
+                  <MoreMatches>{t("assignment.more")}</MoreMatches>
+                )}
+              </>
+            );
+            return results ? (menuOpen && createPortal(content, results)) : content;
+          },
         }}
         renderItem={(item) => {
           const reason = item.auxiliaryData?.disabledReason;
           const option = (
             <TypeaheadItem
               item={item}
+              icon={item.id === props.currentOwnerId
+                ? <span className="oc-current-owner"><Icon icon="check" size="sm" color="inherit" /></span>
+                : undefined}
               isDisabled={Boolean(reason)}
               className="oc-person-picker-option"
               description={[reason, item.auxiliaryData?.detail].filter(Boolean).join(" · ") || undefined}
@@ -497,6 +507,7 @@ export function PersonPicker(props: PersonPickerProps) {
           return reason ? <UnavailableOption>{option}</UnavailableOption> : option;
         }}
       />
+      {props.currentOwnerId !== undefined && <div ref={setResults} className="oc-owner-results" />}
       {failed && (
         <Notice
           status="error"

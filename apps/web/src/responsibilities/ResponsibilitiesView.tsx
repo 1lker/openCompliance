@@ -20,10 +20,14 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DescriptionTip } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions } from "../ui/layout";
+import { EmptyState, InlineFacts, TableRowButton, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { isSharedByAll } from "../ui/listDisplay";
+import { formatDate } from "../ui/format";
+import { HolderRow } from "../ui/people/HolderRow";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
 import { memberLabel } from "../members/memberText";
 import { Person, type PersonRecord } from "../ui/Person";
@@ -47,6 +51,7 @@ import { PageUnavailable } from "../routes/ViewUnavailable";
 const HOLDER_ROLES: readonly AssignmentRole[] = ["operator", "participant"];
 
 type Task =
+  | { kind: "peek"; responsibility: ProgramResponsibility; errorKey?: never }
   | { kind: "edit"; responsibility: ProgramResponsibility; errorKey?: string }
   | { kind: "clear"; responsibility: ProgramResponsibility; errorKey?: string }
   | {
@@ -226,7 +231,7 @@ export default function ResponsibilitiesView({
         current: t("responsibilities.holderMessages.current"),
       }}
       roles={HOLDER_ROLES}
-      fitCell
+      isBoundedToCell
       readRoleLabels={holderLabels}
       onSave={(memberId, requestId) => saveHolder(entry, memberId, requestId)}
       onReload={() => void query.refetch()}
@@ -248,19 +253,22 @@ export default function ResponsibilitiesView({
     </RowHoverActions>
   );
   const identity = (entry: ProgramResponsibility) => (
-    <InlineRow wrap="nowrap">
-      <WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>
-      <DescriptionTip title={entry.name} description={entry.description} />
-    </InlineRow>
+    <TableRowButton
+      label={entry.name}
+      selected={task?.kind === "peek" && task.responsibility.key === entry.key}
+      onClick={() => setTask({ kind: "peek", responsibility: entry })}
+    />
   );
+  const sharedDay = isSharedByAll(responsibilities, (entry) => entry.heldSince && formatDate(entry.heldSince));
+  const sharedActor = isSharedByAll(history, (change) => change.changedByMemberId);
   const since = (entry: ProgramResponsibility) => entry.heldSince ? <DateText value={entry.heldSince} /> : null;
   const controls = (entry: ProgramResponsibility) =>
-    t("responsibilities.controls", { count: entry.controls, value: formatInlineCount(entry.controls) });
+    t("responsibilities.starterCount", { count: entry.controls, value: formatInlineCount(entry.controls) });
   const columns: TableColumn<ProgramResponsibility>[] = [
     { key: "name", header: t("responsibilities.responsibility"), width: proportional(2.6, { minWidth: 0 }), renderCell: identity },
     { key: "holder", header: t("responsibilities.holder"), width: proportional(1.9, { minWidth: 0 }), renderCell: holder },
     { key: "since", header: t("responsibilities.since"), width: proportional(1, { minWidth: 0 }), renderCell: (entry) => <Text color="secondary">{since(entry) ?? "—"}</Text> },
-    { key: "controls", header: t("responsibilities.starterControls"), width: proportional(1, { minWidth: 0 }), renderCell: (entry) => <Text color="secondary">{controls(entry)}</Text> },
+    { key: "controls", header: t("responsibilities.controlsHeader"), width: proportional(1, { minWidth: 0 }), renderCell: (entry) => <Text color="secondary">{formatInlineCount(entry.controls)}</Text> },
     { key: "actions", header: <VisuallyHidden>{t("responsibilities.actions")}</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
   ];
   const narrowColumns: TableColumn<ProgramResponsibility>[] = [{
@@ -268,18 +276,16 @@ export default function ResponsibilitiesView({
     header: t("responsibilities.responsibility"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (entry) => (
-      <InlineRow vAlign="start" wrap="nowrap" fill="start" justify="between">
-        <ItemLines
-          lead={identity(entry)}
-          supporting={holder(entry)}
-          body={<InlineFacts items={[since(entry), controls(entry)]} />}
-        />
-        {menu(entry)}
-      </InlineRow>
+      <HolderRow
+        name={identity(entry)}
+        holder={holder(entry)}
+        menu={menu(entry)}
+        facts={<InlineFacts items={[sharedDay ? null : since(entry), controls(entry)]} />}
+      />
     ),
   }];
   const historyColumns: TableColumn<ResponsibilityChange>[] = [
-    { key: "when", header: t("responsibilities.when"), width: proportional(1, { minWidth: 0 }), renderCell: (change) => <DateText value={change.changedAt} withTime /> },
+    { key: "when", header: t("responsibilities.when"), width: proportional(1, { minWidth: 0 }), renderCell: (change) => <DateText value={change.changedAt} relative /> },
     {
       key: "responsibility",
       header: t("responsibilities.responsibility"),
@@ -298,7 +304,7 @@ export default function ResponsibilitiesView({
         lead={<WrittenText>{changeText(change)}</WrittenText>}
         supporting={(
           <Text type="supporting" color="secondary">
-            <bdi>{names.get(change.key) ?? change.name}</bdi> · <DateText value={change.changedAt} withTime />
+            <bdi>{names.get(change.key) ?? change.name}</bdi> · <DateText value={change.changedAt} relative />
           </Text>
         )}
       />
@@ -310,6 +316,14 @@ export default function ResponsibilitiesView({
   const moveTask = task?.kind === "move" ? task : null;
   const overlays = (
     <>
+      <OverlayPresence value={task?.kind === "peek" ? task.responsibility : null}>
+        {(entry) => (
+          <PeekPanel title={entry.name} isOpen onClose={() => setTask(undefined)}>
+            <WrittenText>{entry.description}</WrittenText>
+            <InlineFacts items={[since(entry), controls(entry)]} />
+          </PeekPanel>
+        )}
+      </OverlayPresence>
       <OverlayPresence value={editTask}>
         {(active) => (
           <EditDrawer
@@ -395,7 +409,7 @@ export default function ResponsibilitiesView({
       type="settings"
       overlays={overlays}
       isBusy={query.isFetching}
-      status={<DescriptionTip title={t("responsibilities.title")} description={t("responsibilities.accountableHint")} />}
+      status={<DescriptionTip opensBelow title={t("responsibilities.title")} description={t("responsibilities.accountableHint")} />}
     >
       <Region title={t("responsibilities.accountable")} isTitleHidden>
         <RegisterTable
@@ -404,7 +418,7 @@ export default function ResponsibilitiesView({
           data={responsibilities}
           idKey="key"
           verticalAlign="middle"
-          columns={columns}
+          columns={sharedDay ? columns.filter(({ key }) => key !== "since") : columns}
           narrowColumns={narrowColumns}
         />
       </Region>
@@ -418,7 +432,7 @@ export default function ResponsibilitiesView({
             aria-label={t("responsibilities.historyTable")}
             data={history}
             idKey={(change) => `${change.key}:${change.revision}`}
-            columns={historyColumns}
+            columns={sharedActor ? historyColumns.filter(({ key }) => key !== "by") : historyColumns}
             narrowColumns={historyNarrow}
           />
         ) : (

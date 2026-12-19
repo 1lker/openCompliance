@@ -33,7 +33,7 @@ export type OwnerFieldProps = {
   /** The roles an owner may hold, when more than one may: it replaces `role`. */
   roles?: readonly AssignmentRole[];
   readRoleLabels?: ReadRoleLabels;
-  fitCell?: boolean;
+  isBoundedToCell?: boolean;
   /** What the field names: `Owner` unless the record calls it something else, such as `Holder`. */
   label?: string;
   /** Localized sentences for records that use a role-specific label. */
@@ -69,7 +69,7 @@ export function OwnerField({
   role = "operator",
   roles,
   readRoleLabels,
-  fitCell,
+  isBoundedToCell,
   label: fieldLabel,
   messages,
   emptyLabel: empty,
@@ -131,10 +131,11 @@ export function OwnerField({
       isLoading={busy}
       isDisabled={busy}
       triggerLabel={<Person person={owner} operator={operator} size={size} emptyLabel={emptyLabel} inline />}
-      controlClassName={fitCell ? "oc-owner-field oc-owner-field-bounded" : "oc-owner-field"}
+      controlClassName={isBoundedToCell ? "oc-owner-field oc-owner-field-bounded" : "oc-owner-field"}
     >
       {(_value, _commit, close) => (
         <div
+          className="oc-owner-search"
           // One Escape closes the whole picker, list included, and focus goes back to the owner.
           onKeyDownCapture={(event: KeyboardEvent<HTMLDivElement>) => {
             if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
@@ -148,6 +149,7 @@ export function OwnerField({
             {...(roles ? { roles } : { role })}
             label={label}
             value=""
+            currentOwnerId={owner?.id ?? ""}
             onAuthFailure={(error) => {
               close();
               onAuthFailure?.(error);

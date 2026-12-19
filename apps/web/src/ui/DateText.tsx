@@ -119,7 +119,7 @@ export function RelativeTime({ value, now = Date.now(), isCompact = false, shows
   const inUtc = utcTooltip(value) ?? undefined;
   if (isCompact) {
     return (
-      <TimeElement value={value} inUtc={showsRecordedValue ? value : inUtc} focusInRow={showsRecordedValue} className="oc-relative-time">
+      <TimeElement value={value} inUtc={showsRecordedValue ? value : inUtc ?? text} focusInRow={showsRecordedValue} className="oc-relative-time">
         {ago}<VisuallyHidden>{`, ${text}`}</VisuallyHidden>
       </TimeElement>
     );

@@ -433,7 +433,7 @@ export function ConfirmDialog({
               </LayoutContent>
             )}
             footer={(
-              <LayoutFooter>
+              <LayoutFooter hasDivider={false}>
                 <OverlayFooterActions cancelAction={cancelButton} primaryAction={actionButton} />
               </LayoutFooter>
             )}
