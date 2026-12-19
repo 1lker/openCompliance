@@ -16,6 +16,7 @@ CREATE INDEX policy_acknowledgement_links_recipient
 ALTER TABLE policy_distribution_recipients
     ADD COLUMN acknowledgement_method text,
     ADD COLUMN typed_name text,
+    ADD COLUMN link_emailed_at timestamptz,
     ADD COLUMN link_mail_due timestamptz,
     ADD COLUMN link_mail_attempts integer NOT NULL DEFAULT 0,
     ADD CONSTRAINT policy_link_receipt CHECK (
@@ -37,6 +38,7 @@ BEGIN
         DELETE FROM policy_acknowledgement_links
         WHERE workspace_id = OLD.workspace_id AND recipient_id = OLD.id;
     END IF;
+    NEW.link_emailed_at := NULL;
     NEW.link_mail_due := NULL;
     NEW.link_mail_attempts := 0;
     IF NEW.closed_state IS NULL AND NEW.acknowledged_at IS NULL AND NEW.member_id IS NULL THEN

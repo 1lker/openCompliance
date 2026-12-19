@@ -93,33 +93,43 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
         let issued =
             acknowledgement_links::issue_in_tx(&mut tx, &workspace, id, &config.public_origin)
                 .await;
-        let retry = match issued {
-            Ok((link, Some(to))) => {
+        let (sent, retry) = match issued {
+            Ok(delivery) if delivery.email.is_some() => {
                 tx.commit().await?;
-                let (subject, body) = super::message::policy_link_email(&language, &link);
-                transport::send_email(smtp, &to, subject.to_owned(), body, None, None)
-                    .await
-                    .result
-                    .is_err()
+                let (subject, body) = super::message::policy_link_email(&language, &delivery);
+                let sent = transport::send_email(
+                    smtp,
+                    delivery.email.as_deref().expect("checked address"),
+                    subject,
+                    body,
+                    None,
+                    None,
+                )
+                .await
+                .result
+                .is_ok();
+                (sent, !sent)
             }
-            Ok((_, None)) => {
+            Ok(_) => {
                 tx.rollback().await?;
-                false
+                (false, false)
             }
             Err(error) => {
                 tx.rollback().await?;
-                !error.is_not_found()
+                (false, !error.is_not_found())
             }
         };
         let delay = (retry && attempt < i32::from(config.max_attempts))
             .then(|| config.retry_after.as_secs_f64() * f64::from(attempt));
         sqlx::query("UPDATE policy_distribution_recipients
-            SET link_mail_due=CASE WHEN $4::float8 IS NOT NULL THEN now()+make_interval(secs=>$4) END
+            SET link_emailed_at=CASE WHEN $5 THEN clock_timestamp() ELSE link_emailed_at END,
+                link_mail_due=CASE WHEN $4::float8 IS NOT NULL THEN now()+make_interval(secs=>$4) END
             WHERE workspace_id=$1 AND id=$2 AND link_mail_due=$3")
         .bind(workspace)
         .bind(id)
         .bind(lease)
         .bind(delay)
+        .bind(sent)
         .execute(&state.pool)
         .await?;
     }

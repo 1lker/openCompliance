@@ -2,10 +2,10 @@
 use axum::{
     Extension, Json,
     extract::{Path, Query, State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, errors, limits,
     signin_throttle::{PeerAddr, SignInThrottle},
@@ -27,7 +27,14 @@ struct Outstanding {
     title: String,
     assigned_at: DateTime<Utc>,
     directory_only: bool,
-    overdue: bool,
+    has_email: bool,
+    mail_pending: bool,
+    #[schema(required = true)]
+    emailed_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    due_on: Option<NaiveDate>,
+    as_of: NaiveDate,
+    policy_count: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -65,24 +72,29 @@ pub async fn outstanding(
     let mut assignments = sqlx::query_as::<_, Outstanding>(
         "WITH pending AS (
            SELECT r.id, p.display_name, r.policy_id, a.active_revision AS revision,
-                  r.added_at AS assigned_at, r.due_on, p.member_id IS NULL AND r.member_id IS NULL AS directory_only
+                  r.added_at AS assigned_at, r.due_on, p.member_id IS NULL AND r.member_id IS NULL AS directory_only,
+                  p.email IS NOT NULL AS has_email, r.link_mail_due IS NOT NULL AS mail_pending,
+                  r.link_emailed_at AS emailed_at
            FROM policy_distribution_recipients r
            JOIN policy_distribution_active_rounds a USING (workspace_id,round_id,policy_id)
            JOIN policy_directory_people p ON (p.workspace_id,p.id)=(r.workspace_id,r.person_id)
            WHERE r.workspace_id=$1 AND p.active AND r.closed_state IS NULL AND r.acknowledged_at IS NULL
            UNION ALL
            SELECT -g.assignment_id,COALESCE(m.display_name,m.contact_email,''),g.policy_id,g.revision,
-                  s.assigned_at,s.due_on,false
+                  s.assigned_at,s.due_on,false,false,false,NULL::timestamptz
            FROM policy_acknowledgement_grants g
            JOIN policy_acknowledgement_assignments s ON (s.workspace_id,s.id)=(g.workspace_id,g.assignment_id)
            JOIN program_policy_revision_lifecycle l ON (l.workspace_id,l.policy_id,l.revision)=(g.workspace_id,g.policy_id,g.revision)
            LEFT JOIN workspace_member_profiles m ON (m.workspace_id,m.member_id)=(g.workspace_id,g.recipient_member_id)
            WHERE g.workspace_id=$1 AND g.round_id IS NULL AND l.state='in_force' AND m.deactivated_at IS NULL
              AND NOT EXISTS (SELECT FROM policy_acknowledgements k WHERE (k.workspace_id,k.assignment_id)=(g.workspace_id,g.assignment_id))
+         ), counted AS (
+           SELECT pending.*,count(*) OVER (PARTITION BY policy_id) AS policy_count FROM pending
          )
          SELECT p.id::text AS id,p.display_name,p.policy_id::text AS policy_id,d.title,p.assigned_at,p.directory_only,
-                COALESCE(p.due_on < (statement_timestamp() AT TIME ZONE 'UTC')::date,false) AS overdue
-         FROM pending p JOIN program_policy_revisions d ON (d.workspace_id,d.policy_id,d.revision)=($1,p.policy_id,p.revision)
+                p.due_on,p.has_email,p.mail_pending,p.emailed_at,p.policy_count,
+                (statement_timestamp() AT TIME ZONE 'UTC')::date AS as_of
+         FROM counted p JOIN program_policy_revisions d ON (d.workspace_id,d.policy_id,d.revision)=($1,p.policy_id,p.revision)
          WHERE $2::bigint IS NULL OR (p.policy_id,p.id)<($2,$3)
          ORDER BY p.policy_id DESC,p.id DESC LIMIT $4")
     .bind(&member.workspace_id)
@@ -134,7 +146,7 @@ pub async fn issue(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = input.map_err(|_| errors::invalid())?;
     bind_session(&member, &input.workspace_id, &input.member_id)?;
-    let (acknowledgement_link, _) = issue_in_tx(
+    let issued = issue_in_tx(
         &mut tx,
         &member.workspace_id,
         validation::positive_id(&id)?,
@@ -144,7 +156,7 @@ pub async fn issue(
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(IssuedLink {
         access: member,
-        acknowledgement_link,
+        acknowledgement_link: issued.link,
         expires_in_days: ACKNOWLEDGEMENT_LINK_DAYS,
     }))
 }
@@ -157,6 +169,8 @@ struct Live {
     title: String,
     content: String,
     email: Option<String>,
+    due_on: NaiveDate,
+    workspace_name: Option<String>,
 }
 
 impl Live {
@@ -184,11 +198,12 @@ async fn live(db: &mut PgConnection, workspace: &str, id: i64) -> Result<Live, A
     .await
     .map_err(errors::database_unavailable)?;
     sqlx::query_as(
-        "SELECT r.round_id,r.policy_id,a.active_revision AS revision,d.title,d.content,p.email
+        "SELECT r.round_id,r.policy_id,a.active_revision AS revision,d.title,d.content,p.email,r.due_on,org.display_name AS workspace_name
         FROM policy_distribution_recipients r
         JOIN policy_distribution_active_rounds a USING (workspace_id,round_id,policy_id)
         JOIN program_policy_revisions d ON (d.workspace_id,d.policy_id,d.revision)=(r.workspace_id,r.policy_id,a.active_revision)
         JOIN policy_directory_people p ON (p.workspace_id,p.id)=(r.workspace_id,r.person_id)
+        JOIN workspaces org ON org.id=r.workspace_id
         JOIN workspace_lifecycle w ON w.workspace_id=r.workspace_id
         WHERE r.workspace_id=$1 AND r.id=$2 AND r.closed_state IS NULL AND r.acknowledged_at IS NULL
           AND p.active AND p.member_id IS NULL AND r.member_id IS NULL AND w.suspended_at IS NULL
@@ -201,13 +216,23 @@ async fn live(db: &mut PgConnection, workspace: &str, id: i64) -> Result<Live, A
     .ok_or_else(errors::not_found)
 }
 
+/// Mail uses the same locked revision and recipient as the newly issued proof.
+pub struct Delivery {
+    pub link: String,
+    pub email: Option<String>,
+    pub workspace_name: Option<String>,
+    pub title: String,
+    pub revision: i32,
+    pub due_on: NaiveDate,
+}
+
 /// Mint just before copying or sending. A copy must not invalidate mail already in flight.
 pub async fn issue_in_tx(
     db: &mut PgConnection,
     workspace: &str,
     id: i64,
     origin: &str,
-) -> Result<(String, Option<String>), AppError> {
+) -> Result<Delivery, AppError> {
     let row = live(db, workspace, id).await?;
     let token =
         access::random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
@@ -226,7 +251,14 @@ pub async fn issue_in_tx(
     .execute(db)
     .await
     .map_err(errors::database_unavailable)?;
-    Ok((format!("{origin}/acknowledge#{id}.{token}"), row.email))
+    Ok(Delivery {
+        link: format!("{origin}/acknowledge#{id}.{token}"),
+        email: row.email,
+        workspace_name: row.workspace_name,
+        title: row.title,
+        revision: row.revision,
+        due_on: row.due_on,
+    })
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -246,6 +278,8 @@ pub struct LinkAcceptance {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicPolicy {
+    revision: i32,
+    due_on: NaiveDate,
     #[serde(skip_serializing_if = "Option::is_none")]
     workspace_name: Option<String>,
     /// Re-encoded PNG icon, never the original uploaded file.
@@ -325,8 +359,8 @@ pub async fn read(
         .map_err(errors::database_unavailable)?;
     let (workspace, _, row, _) =
         resolve(&mut tx, input.map_err(|_| errors::not_found())?.0).await?;
-    let (workspace_name, updated_at): (Option<String>, Option<DateTime<Utc>>) =
-        sqlx::query_as("SELECT display_name,logo_updated_at FROM workspaces WHERE id=$1")
+    let updated_at: Option<DateTime<Utc>> =
+        sqlx::query_scalar("SELECT logo_updated_at FROM workspaces WHERE id=$1")
             .bind(&workspace)
             .fetch_one(&mut *tx)
             .await
@@ -346,15 +380,23 @@ pub async fn read(
         None
     };
     Ok(Json(PublicPolicy {
-        workspace_name,
+        workspace_name: row.workspace_name,
+        revision: row.revision,
+        due_on: row.due_on,
         workspace_logo,
         title: row.title,
         content: row.content,
     }))
 }
 
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyLinkReceipt {
+    acknowledged_at: DateTime<Utc>,
+}
+
 #[utoipa::path(post,path="/api/public/policy-acknowledgements/accept",operation_id="acceptPolicyByLink",
-    request_body=LinkAcceptance,responses((status=204,description="Acknowledged once"),
+    request_body=LinkAcceptance,responses((status=200,description="Time of the recorded acknowledgement",body=PolicyLinkReceipt),
     (status=400,description="Invalid name",body=ApiError),(status=403,description="Origin refused",body=ApiError),
     (status=404,description="Link unavailable",body=ApiError),(status=429,description="Too many requests",body=ApiError)))]
 pub async fn accept(
@@ -363,7 +405,7 @@ pub async fn accept(
     peer: PeerAddr,
     throttle: Option<Extension<SignInThrottle>>,
     input: Result<Json<LinkAcceptance>, JsonRejection>,
-) -> Result<StatusCode, AppError> {
+) -> Result<Json<PolicyLinkReceipt>, AppError> {
     admit(&state, &headers, peer, throttle, true)?;
     let Json(input) = input.map_err(|_| errors::not_found())?;
     let mut tx = state
@@ -397,5 +439,7 @@ pub async fn accept(
         .bind(&workspace).bind(row.policy_id).bind(row.revision).bind(id).bind(at)
         .execute(&mut *tx).await.map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(PolicyLinkReceipt {
+        acknowledged_at: at,
+    }))
 }

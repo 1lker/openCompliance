@@ -44,6 +44,11 @@ const SIGNUP_POLICY_WINDOW: Duration = Duration::from_secs(60);
 const SIGNUP_WINDOW: Duration = Duration::from_secs(15 * 60);
 const SIGNUP_SOURCE_LIMIT: u32 = 8;
 const SIGNUP_CONFIRMATION_LIMIT: u32 = 20;
+/// Public policy views and submissions have independent budgets, initially matching signup.
+const ACK_READ_LIMIT: u32 = SIGNUP_POLICY_LIMIT;
+const ACK_READ_WINDOW: Duration = SIGNUP_POLICY_WINDOW;
+const ACK_WRITE_LIMIT: u32 = SIGNUP_CONFIRMATION_LIMIT;
+const ACK_WRITE_WINDOW: Duration = SIGNUP_WINDOW;
 const SIGNUP_DOMAIN_LIMIT: u32 = 20;
 const SIGNUP_MAILBOX_LIMIT: u32 = 3;
 const SIGNUP_IPV6_PREFIX: u32 = 64;
@@ -631,14 +636,14 @@ impl SignInThrottle {
         let (table, window, limit) = if write {
             (
                 &mut state.acknowledgement_writes,
-                SIGNUP_WINDOW,
-                SIGNUP_CONFIRMATION_LIMIT,
+                ACK_WRITE_WINDOW,
+                ACK_WRITE_LIMIT,
             )
         } else {
             (
                 &mut state.acknowledgement_reads,
-                SIGNUP_POLICY_WINDOW,
-                SIGNUP_POLICY_LIMIT,
+                ACK_READ_WINDOW,
+                ACK_READ_LIMIT,
             )
         };
         let bucket = table.bump(signup_source(source), window, now);

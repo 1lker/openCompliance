@@ -63,7 +63,7 @@ const NON_PERSONAL: &[&str] = &[
     "dpaReference", "dpaSignedOn", "dpaUrl", "dpiaStatus", "dpoAdvice", "drawId", "drawnAt",
     "dsrId", "dsrRef", "dsrRequestId", "dueChangeReason", "dueDate", "dueOn", "dueReason",
     "dueState", "duty", "earlierNextBefore", "editedAt", "editedByMemberIds", "edition",
-    "effectiveDueOn", "effectiveDueOnAtClose", "effectiveFrom", "effectiveVerdict", "embeddedOrigin",
+    "effectiveDueOn", "effectiveDueOnAtClose", "effectiveFrom", "effectiveVerdict", "emailedAt", "embeddedOrigin",
     "emergencyApprovalDueAt", "emergencyApprovalStatus", "encryptionSecret", "end", "endedAt",
     "endedByMemberId", "endedOn", "endsOn", "engagementId", "engagementState", "engagementTitle",
     "enteredAt", "enteredByMemberId", "entraRosterDecision", "entraRosterExpiresOn",

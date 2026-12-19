@@ -1,4 +1,4 @@
-//! Snapshot boundary at migration 0573. Every identifier is explicit.
+//! Snapshot boundary at migration 0575. Every identifier is explicit.
 //! A schema change requires review even when the whole table is excluded.
 use super::{Class::*, Field::*, Owner::*, Reason::*, Table};
 
@@ -1762,7 +1762,7 @@ pub(super) const TABLES: &[Table] = &[
             added_at, added_reason, due_on, assignment_id, acknowledged_at, closed_state,
             closed_cause, closed_reason, closed_at, closed_by_member_id, last_reminded_at,
             reminder_count, acknowledgement_method, typed_name],
-        Never(Operational) => [acknowledged_revision_digest, link_mail_due, link_mail_attempts],
+        Never(Operational) => [acknowledged_revision_digest, link_emailed_at, link_mail_due, link_mail_attempts],
     ),
     table!(policy_distribution_requests, Never(Operational),
         Never(Operational) => [workspace_id, actor_member_id, scope_kind, request_id,

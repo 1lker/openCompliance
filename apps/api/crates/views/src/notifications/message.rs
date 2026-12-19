@@ -22,68 +22,65 @@ const EMAIL_SUBJECT_MAX: usize = 200;
 /// Maximum Slack Block Kit `header` `plain_text` length (`https://docs.slack.dev/reference/block-kit/blocks/header-block`).
 const SLACK_HEADER_MAX: usize = 150;
 
-/// A directory recipient has no account preference, so the workspace language applies.
-/// Build this message only at delivery time, outside the stored notification payload.
-pub(super) fn policy_link_email(language: &str, link: &str) -> (&'static str, String) {
-    use crate::control_register::policies::ACKNOWLEDGEMENT_LINK_DAYS as DAYS;
+#[derive(Deserialize)]
+struct PolicyMail {
+    subject: String,
+    body: String,
+}
 
-    let (subject, text) = match language {
-        "tr" => (
-            "Politika için okundu onayı isteniyor",
-            format!(
-                "Lütfen aşağıdaki bağlantıdan politikayı okuyup kabul edin. Kişisel bağlantınızı {DAYS} gün içinde yalnızca bir kez kullanabilirsiniz."
-            ),
-        ),
-        "de" => (
-            "Bitte bestätigen Sie die Richtlinie",
-            format!(
-                "Bitte öffnen Sie den folgenden Link, um die Richtlinie zu lesen und zu akzeptieren. Sie können Ihren persönlichen Link innerhalb von {DAYS} Tagen einmal verwenden."
-            ),
-        ),
-        "fr" => (
-            "Veuillez confirmer la lecture de la politique",
-            format!(
-                "Veuillez utiliser le lien ci-dessous pour lire et accepter cette politique. Votre lien personnel est valable {DAYS} jours et ne peut servir qu’une fois."
-            ),
-        ),
-        "es" => (
-            "Solicitud de aceptación de una política",
-            format!(
-                "Por favor, utilice el enlace de abajo para leer y aceptar esta política. Puede usar su enlace personal una sola vez en los próximos {DAYS} días."
-            ),
-        ),
-        "it" => (
-            "Richiesta di accettazione della politica",
-            format!(
-                "La invitiamo a usare il link qui sotto per leggere e accettare questa politica. Il link personale è valido per {DAYS} giorni e può essere usato una sola volta."
-            ),
-        ),
-        "pt-BR" => (
-            "Solicitação de aceite de política",
-            format!(
-                "Por favor, use o link abaixo para ler e aceitar esta política. Seu link pessoal pode ser usado uma única vez nos próximos {DAYS} dias."
-            ),
-        ),
-        "nl" => (
-            "Verzoek om het beleid te bevestigen",
-            format!(
-                "Gebruik de onderstaande link om het beleid te lezen en te accepteren. U kunt uw persoonlijke link binnen {DAYS} dagen één keer gebruiken."
-            ),
-        ),
-        "ja" => (
-            "方針の確認と同意のお願い",
-            format!(
-                "以下のリンクから方針をお読みのうえ、同意をお願いいたします。この専用リンクは{DAYS}日以内に一度だけご利用いただけます。"
-            ),
-        ),
-        _ => (
-            "Policy acknowledgement requested",
-            format!(
-                "Please use the link below to read and accept this policy. Your personal link works once and expires in {DAYS} days."
-            ),
-        ),
+static POLICY_MAIL: std::sync::LazyLock<std::collections::HashMap<String, PolicyMail>> =
+    std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("policy-link.json")).expect("policy email catalogue")
+    });
+
+/// The workspace supplies the language for a reader without an account. Only
+/// substitute the original template: a title containing a placeholder is literal.
+pub(super) fn policy_link_email(
+    language: &str,
+    delivery: &crate::control_register::policies::acknowledgement_links::Delivery,
+) -> (String, String) {
+    use crate::control_register::policies::ACKNOWLEDGEMENT_LINK_DAYS;
+
+    let copy = POLICY_MAIL.get(language).unwrap_or(&POLICY_MAIL["en"]);
+    let workspace = sanitize_single_line(delivery.workspace_name.as_deref().unwrap_or(PRODUCT));
+    let policy = sanitize_single_line(&delivery.title);
+    let due = if language == "en" {
+        format_date(delivery.due_on)
+    } else {
+        delivery.due_on.to_string()
     };
-    (subject, format!("{text}\n\n{link}"))
+    let revision = delivery.revision.to_string();
+    let days = ACKNOWLEDGEMENT_LINK_DAYS.to_string();
+    let render = |template: &str, workspace: &str, policy: &str| {
+        let mut parts = template.split("{{");
+        let mut text = parts.next().unwrap_or_default().to_owned();
+        for part in parts {
+            let (key, rest) = part.split_once("}}").expect("checked mail placeholder");
+            text.push_str(match key {
+                "workspace" => workspace,
+                "policy" => policy,
+                "revision" => &revision,
+                "due" => &due,
+                "days" => &days,
+                _ => unreachable!("checked mail placeholder"),
+            });
+            text.push_str(rest);
+        }
+        text
+    };
+    // Keep both names and the deadline even when the header reaches its limit.
+    let budget = EMAIL_SUBJECT_MAX.saturating_sub(render(&copy.subject, "", "").chars().count());
+    let name_chars = workspace.chars().count().min(budget / 2);
+    let subject = render(
+        &copy.subject,
+        &clamp_chars(&workspace, name_chars),
+        &clamp_chars(&policy, budget - name_chars),
+    );
+    let body = render(&copy.body, &workspace, &policy);
+    (
+        sanitize_email_header(&subject),
+        format!("{body}\n\n{}", delivery.link),
+    )
 }
 
 /// One line of a digest: a title and its due date. Nothing else from the record is kept.

@@ -201,7 +201,7 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         public,
-        json!({"workspaceName":"Example Studio","title":"Remote Work Security Policy","content":"Use encrypted company laptops on untrusted networks."})
+        json!({"workspaceName":"Example Studio","revision":1,"dueOn":round["round"]["dueOn"],"title":"Remote Work Security Policy","content":"Use encrypted company laptops on untrusted networks."})
     );
     // A real token issued in another workspace cannot open this assignment.
     let foreign = Fixture::new().await;
@@ -252,15 +252,19 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
     let proof = mint(recipient).await;
     let sibling = mint(recipient).await;
     let payload = json!({"proof":proof,"typedName":"Guest Example"});
-    for expected in [StatusCode::NO_CONTENT, StatusCode::NOT_FOUND] {
-        assert_eq!(
-            send_method(&f.app, Method::POST, accept, None, Some(payload.clone()))
-                .await
-                .status(),
-            expected
-        );
-    }
+    let (status, confirmation) = call(&f.app, accept, None, Some(payload.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(call(&f.app, accept, None, Some(payload)).await, missing);
     assert_eq!(call(&f.app, read, None, Some(sibling)).await, missing);
+    let at: chrono::DateTime<chrono::Utc> = sqlx::query_scalar(
+        "SELECT acknowledged_at FROM policy_distribution_recipients WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&f.workspace)
+    .bind(recipient.parse::<i64>().unwrap())
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(confirmation, json!({"acknowledgedAt":at}));
     let receipt: (String, String, String) = sqlx::query_as(
         "SELECT r.typed_name,r.acknowledgement_method,r.acknowledged_revision_digest
         FROM policy_distribution_recipients r JOIN access_events e ON (e.workspace_id,e.policy_recipient_id)=(r.workspace_id,r.id)
