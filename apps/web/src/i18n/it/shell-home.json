@@ -885,7 +885,7 @@
     "cancel": "Annulla",
     "close": "Chiudi",
     "discardTitle": "Scartare le modifiche?",
-    "discardBody": "Quanto inserito in {{subject}} andrà perso.",
+    "discardBody": "Le modifiche in «{{subject}}» andranno perse.",
     "discard": "Scarta modifiche",
     "keep": "Continua a modificare"
   },

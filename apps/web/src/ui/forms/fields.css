@@ -233,6 +233,11 @@
   max-inline-size: 40rem;
 }
 
+/* Astryx lists clip inline overflow. Keep the focus ring inside the rounded row at both edges. */
+.astryx-checkbox-list .astryx-list-item:has(:focus-visible) {
+  outline-offset: calc(-1 * var(--focus-outline-width));
+}
+
 .oc-choice-grid {
   container-type: inline-size;
 }

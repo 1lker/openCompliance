@@ -127,7 +127,7 @@
 .oc-form-section,
 .oc-panel-card,
 .oc-panel .oc-peek-blocks .oc-peek-block:not(.oc-peek-block .oc-peek-block, .oc-panel-card .oc-peek-block),
-.oc-panel .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
+.oc-panel:where(:not(.oc-panel-plain)) .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
   box-sizing: border-box;
   min-inline-size: 0;
   padding: var(--oc-panel-card-inset);
@@ -438,6 +438,10 @@
 .oc-panel-page-bar .oc-overlay-footer-row > .oc-overlay-footer-reason {
   flex: 0 1 auto;
   text-align: end;
+}
+
+.oc-panel-plain .astryx-layout-content.oc-overlay-body {
+  background-color: var(--color-background-surface);
 }
 
 /* The page is the surface itself: the fields sit on it with no card around them, and the document is the one frame. */

@@ -113,6 +113,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "platform_service_account_created",
         "First service account created",
     ),
+    (
+        "workspace_export_queued",
+        "Workspace recovery export queued",
+    ),
     ("platform_request_refused", "Platform request refused"),
     ("service_token_rotated", "Service account token rotated"),
     (
