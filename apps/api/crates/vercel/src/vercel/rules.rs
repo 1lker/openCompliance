@@ -1886,7 +1886,10 @@ fn eval_leavers_removed(
             ),
         };
         return not_judged(
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(
+                false,
+                crate::connector_contract::leavers::roster_gap_reason(inputs.hr_roster.is_some()),
+            ),
             vec![ctx.observation(
                 "evidence-gap-roster",
                 "Evidence gap",

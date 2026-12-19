@@ -2358,7 +2358,10 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             ),
         };
         return not_judged(
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(
+                false,
+                crate::connector_contract::leavers::roster_gap_reason(inputs.hr_roster.is_some()),
+            ),
             vec![obs(
                 "evidence-gap-roster",
                 "Evidence gap",

@@ -116510,7 +116510,8 @@
           "out_of_licence",
           "unconfirmed_roster",
           "setting_not_set",
-          "overlapping_settings"
+          "overlapping_settings",
+          "no_people_roster"
         ]
       },
       "ConnectorCoverageView": {

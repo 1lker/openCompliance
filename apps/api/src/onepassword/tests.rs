@@ -511,7 +511,7 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
     assert_eq!(test1["covers"], false, "{test1}");
     assert_eq!(
         test1["partialReasons"],
-        json!(["source_unavailable"]),
+        json!(["no_people_roster"]),
         "{test1}"
     );
     assert_eq!(test1["lastCompleteRunAt"], Value::Null, "{test1}");
@@ -524,7 +524,7 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
     assert_eq!(test1["unreadScopes"][0]["hasRun"], true, "{test1}");
     assert_eq!(
         test1["unreadScopes"][0]["reasons"],
-        json!(["source_unavailable"]),
+        json!(["no_people_roster"]),
         "{test1}"
     );
 
