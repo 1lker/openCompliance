@@ -1698,6 +1698,7 @@
   "undecidedRosterDifference": "diferencia en la lista de miembros sin resolver",
   "testSettingNotSet": "ajuste de prueba sin configurar",
   "overlappingTestSettings": "ajustes de prueba superpuestos",
+  "noPeopleRoster": "sin lista de personal de un sistema de RR. HH.",
   "selfReported": "Autodeclaración",
   "subject": "Sujeto",
   "selfReportedThroughTheAPIToken": "Autodeclaración mediante el token de API",
