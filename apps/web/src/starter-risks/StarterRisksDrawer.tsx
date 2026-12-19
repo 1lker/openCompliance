@@ -8,7 +8,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { riskRegisterKeys } from "../risk-register/queries";
-import { riskRatingCompact } from "../risk-register/riskStatus";
+import { riskScoresOf } from "../risk-register/transport";
+import { ChoiceGrid } from "../ui/forms/ReviewFields";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -27,6 +28,7 @@ function controlsFact(entry: OfferedRisk): string {
   const total = entry.controls.length;
   const amount = { count: total, value: formatInlineCount(total) };
   if (inRegister === 0) return translate("risks.noRegisteredControls", amount);
+  if (inRegister === total) return translate("risks.allControls", amount);
   return translate("risks.linksControls", { ...amount, linked: formatInlineCount(inRegister) });
 }
 
@@ -36,7 +38,7 @@ const conflicts: Record<string, string> = {
 };
 
 /**
- * Adds common risks from the starter library as drafts: each with suggested likelihood, impact and a mitigation,
+ * Adds common risks from the starter library as active risks: each with suggested likelihood, impact and a mitigation,
  * linked to the starter controls that are already in the register.
  */
 export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessChange, onAdded }: {
@@ -44,13 +46,14 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
   isOpen: boolean;
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
-  /** The risks were created; the register shows them as drafts. */
+  /** The risks were created; the register shows them as active. */
   onAdded: (count: number) => void;
 }) {
-  const { t } = useTranslation("policies-risks-checks");
+  const { t, i18n } = useTranslation("policies-risks-checks");
+  const language = i18n.language === "tr" ? "tr" : "en";
   const queryClient = useQueryClient();
   const toast = useActionToast();
-  const libraryRead = useQuery({ ...starterRisksQuery(access), enabled: isOpen });
+  const libraryRead = useQuery({ ...starterRisksQuery(access, language), enabled: isOpen });
   const [selected, setSelected] = useState<string[]>([]);
   const [owner, setOwner] = useState(access.memberId);
   const [error, setError] = useState("");
@@ -73,11 +76,11 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
 
   const adopt = useMutation({
     mutationFn: (input: { entryIds: string[]; ownerMemberId: string; libraryVersion: number }) =>
-      adoptStarterRisks(access, { ...input, requestId: requestId.current }, withRequestTimeout()),
+      adoptStarterRisks(access, { ...input, language, requestId: requestId.current }, withRequestTimeout()),
     onSuccess: (adoption) => {
       void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.riskLists(access) });
-      void queryClient.invalidateQueries({ queryKey: starterRiskKeys.library(access), exact: true });
-      toast.done(t("risks.draftsAdded", { count: adoption.created.length, value: formatInlineCount(adoption.created.length) }));
+      void queryClient.invalidateQueries({ queryKey: starterRiskKeys.library(access, language), exact: true });
+      toast.done(t("risks.commonAdded", { count: adoption.created.length, value: formatInlineCount(adoption.created.length) }));
       onAdded(adoption.created.length);
       onClose();
     },
@@ -91,7 +94,7 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
       setError(conflict ?? t("risks.addFailed"));
       if (conflict) {
         requestId.current = createRequestId("starter-risks");
-        void queryClient.invalidateQueries({ queryKey: starterRiskKeys.library(access), exact: true });
+        void queryClient.invalidateQueries({ queryKey: starterRiskKeys.library(access, language), exact: true });
       }
     },
   });
@@ -145,23 +148,32 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
         return (
           <ContentStack key={group.id}>
             <Heading level={3}>{category}</Heading>
-            <CheckboxList label={t("risks.categoryRisks", { category })} isLabelHidden isDisabled={busy}
-              value={selected.filter((id) => ids.includes(id))}
-              onChange={(value) => {
-                setSelected((current) => [...current.filter((id) => !ids.includes(id)), ...value]);
-                changed();
-              }}>
-              {group.entries.map((entry) => (
-                <CheckboxListItem key={entry.id} value={entry.id} label={entry.title}
-                  description={(
-                    <TightStack>
-                      {/* The scenario opens once the risk is picked: titles and ratings are enough to compare. */}
-                      {selected.includes(entry.id) && <Text color="secondary">{entry.riskStatement}</Text>}
-                      <InlineFacts items={[riskRatingCompact(entry) ?? undefined, controlsFact(entry)]} />
-                    </TightStack>
-                  )} />
-              ))}
-            </CheckboxList>
+            <ChoiceGrid singleColumn>
+              <CheckboxList label={t("risks.categoryRisks", { category })} isLabelHidden isDisabled={busy}
+                value={selected.filter((id) => ids.includes(id))}
+                onChange={(value) => {
+                  setSelected((current) => [...current.filter((id) => !ids.includes(id)), ...value]);
+                  changed();
+                }}>
+                {group.entries.map((entry) => {
+                  const { likelihood, impact } = riskScoresOf(entry);
+                  return (
+                    <CheckboxListItem key={entry.id} value={entry.id} label={entry.title}
+                      description={(
+                        <TightStack>
+                          {/* The scenario opens once the risk is picked: titles and ratings are enough to compare. */}
+                          {selected.includes(entry.id) && <Text color="secondary">{entry.riskStatement}</Text>}
+                          <InlineFacts items={[
+                            t("risks.likelihoodScore", { score: formatInlineCount(likelihood!) }),
+                            t("risks.impactScore", { score: formatInlineCount(impact!) }),
+                            controlsFact(entry),
+                          ]} />
+                        </TightStack>
+                      )} />
+                  );
+                })}
+              </CheckboxList>
+            </ChoiceGrid>
           </ContentStack>
         );
       })}

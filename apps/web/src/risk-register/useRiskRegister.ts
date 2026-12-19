@@ -14,7 +14,6 @@ import { useActionToast } from "../ui/feedback";
 import { refuseUnlessDeferred, stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import type { PersonRecord } from "../ui/Person";
 import { invalidateIso27001Readiness, riskRegisterKeys } from "./queries";
-import { riskRecordHref } from "./route";
 import {
   createRisk,
   listRisks,
@@ -28,7 +27,7 @@ import {
   type RiskListPage,
 } from "./transport";
 
-type Receipt = { risk: Risk; confirmation: string; href?: string; state: "loading" | "error" };
+type Receipt = { risk: Risk; confirmation: string; isCreate: boolean; state: "loading" | "error" };
 type RiskPageParam = string | number | null;
 type RiskInfiniteData = InfiniteData<RiskListPage, RiskPageParam>;
 
@@ -244,6 +243,10 @@ export function useRiskRegister(
           }),
         };
       });
+      // The local splice cannot supply the server's Open and Closed totals.
+      if (item.closure ? listed : !listed) {
+        void queryClient.invalidateQueries({ queryKey, exact: true });
+      }
     },
   }), [fetchNextPage, isDefaultList, listBusy, loadedAt, outOfScope, page, pageFailed, query, queryClient, queryKey, readByHand,
     rejectScope, shownIndex, status, withdrawRead, withdrawScope]);
@@ -365,8 +368,8 @@ export function useRiskRegister(
       const latest = await readLatest(saved.risk, minimum, signal);
       if (signal.aborted) return;
       remember(latest);
-      onSavedRef.current?.(latest.id, false);
-      toast.done(saved.confirmation, saved.href ? { href: saved.href } : undefined);
+      onSavedRef.current?.(latest.id, saved.isCreate);
+      toast.done(saved.confirmation);
       setReceipt(undefined);
     } catch (failure) {
       if (!signal.aborted && !records.rejectScope(failure)) setReceipt({ ...saved, state: "error" });
@@ -387,14 +390,13 @@ export function useRiskRegister(
       requests.current.delete(key);
       const isCreate = !initial;
       const message = isCreate ? t("risks.saved") : t("risks.reassessmentSaved");
-      const href = isCreate ? riskRecordHref(result.risk.id) : undefined;
       setForm(undefined);
       if (result.status === 200) {
-        await confirmReceipt({ risk: result.risk, confirmation: message, href, state: "loading" }, signal);
+        await confirmReceipt({ risk: result.risk, confirmation: message, isCreate, state: "loading" }, signal);
       } else {
         remember(result.risk);
         onSavedRef.current?.(result.risk.id, isCreate);
-        toast.done(message, href ? { href } : undefined);
+        toast.done(message);
       }
     }, (failure) => {
       if (failure instanceof ApiError && failure.code === "request_id_reused") {

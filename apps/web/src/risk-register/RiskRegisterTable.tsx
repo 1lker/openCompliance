@@ -11,28 +11,31 @@ import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/
 import type { ReactNode, Ref } from "react";
 import { useIsNarrow } from "../ui/breakpoints";
 import { InlineFacts, RowSummary, type RowColumn } from "../ui/layout";
-import { personName, personStatus, unknownMemberLabel } from "../ui/Person";
+import { StatusMark } from "../ui/status/StatusMark";
+import { Person, unknownMemberLabel } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { riskPeekHref, riskRecordHref, type RiskFacets, type RiskList } from "./route";
 import { riskRatingCompact, RiskStatusCell, riskTreatmentLabel, treatmentActivitySummary } from "./riskStatus";
 import { riskRating, riskRatingLabel, withMatrix, type MatrixCell } from "./RiskMatrix";
 import type { Risk, RiskLevel } from "./transport";
 
-function ownerFact(risk: Risk): string {
-  const name = risk.owner ? personName(risk.owner) : unknownMemberLabel();
-  const status = personStatus(risk.owner, risk.ownerActive);
-  return status ? translate("risks.ownerWithStatus", { name, status }) : name;
+function showLifecycle(risk: Risk) {
+  return !risk.closure && (risk.draft || risk.treatment?.strategy === "accept");
 }
 
 /** The facts that sit under a risk's title: owner, rating and inputs, treatment. */
 function riskFacts(risk: Risk, grouped: boolean) {
+  const level = riskRating(risk);
   const rating = riskRatingLabel(risk);
   const inputs = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
   const activity = risk.treatment ? null : treatmentActivitySummary(risk);
+  const label = rating ? translate("risks.riskWithInputs", { rating, inputs }) : (inputs ?? translate("risks.notAssessed"));
   return {
-    owner: ownerFact(risk),
-    rating: grouped ? inputs : rating ? translate("risks.riskWithInputs", { rating, inputs }) : (inputs ?? translate("risks.notAssessed")),
+    owner: <Person person={risk.owner ?? null} operator={risk.ownerActive} emptyLabel={unknownMemberLabel()} inline size="supporting" />,
+    rating: grouped ? inputs : level && !showLifecycle(risk)
+      ? <StatusMark form="badge" tone={level === "high" ? "error" : level === "medium" ? "warning" : "neutral"} label={label} />
+      : label,
     treatment: activity ? translate("risks.activityWithoutStrategy", { treatment }) : (treatment ?? translate("risks.noTreatment")),
   };
 }
@@ -119,9 +122,9 @@ export default function RiskRegisterTable({
   const rowColumns = (risk: Risk): RowColumn[] => {
     const facts = riskFacts(risk, Boolean(facets?.grouped));
     return [
-      { key: "rating", size: "text", content: facts.rating },
+      { key: "rating", size: "date", content: facts.rating },
       { key: "treatment", size: "text", content: facts.treatment },
-      { key: "owner", size: "person", content: facts.owner },
+      { key: "owner", size: "date", content: facts.owner },
       // A place for comments only while a row of the list has one, so no register carries an empty column.
       ...(commentCounts && commentCounts.size > 0
         ? [commentColumn(commentCounts.get(risk.id))]
@@ -139,7 +142,7 @@ export default function RiskRegisterTable({
         menu={rowMenu(risk)}
         // An active risk in the Open tab and a closed one in the Closed tab are what the tab already says: the row shows
         // a status only when it is something else (a draft, an acceptance).
-        status={risk.closure || (!risk.draft && risk.treatment?.strategy !== "accept") ? undefined : <RiskStatusCell risk={risk} isOneLine />}
+        status={showLifecycle(risk) ? <RiskStatusCell risk={risk} isOneLine /> : undefined}
         meta={<InlineFacts items={riskMetaFacts(risk)} />}
         columns={rowColumns(risk).filter(({ key }) => shown(key))}
         // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
