@@ -759,7 +759,7 @@
     "outstandingFailed": "Wir konnten die Zuweisungen nicht laden.",
     "noneOutstanding": "Keine ausstehenden Bestätigungen",
     "copyLink": "Link kopieren",
-    "copiedLink": "Der kopierte Link läuft in 30 Tagen ab.",
+    "copiedLink": "Der kopierte Link läuft in {{days}} Tagen ab.",
     "copyFailed": "Wir konnten den Link nicht kopieren.",
     "acceptedByLink": "Ihre Bestätigung wurde gespeichert.",
     "linkUnavailable": "Dieser Link ist nicht mehr gültig",

@@ -759,7 +759,7 @@
     "outstandingFailed": "Atamaları yükleyemedik.",
     "noneOutstanding": "Bekleyen onay yok",
     "copyLink": "Bağlantıyı kopyala",
-    "copiedLink": "Kopyalanan bağlantı 30 gün geçerlidir.",
+    "copiedLink": "Kopyalanan bağlantı {{days}} gün geçerlidir.",
     "copyFailed": "Bağlantıyı kopyalayamadık.",
     "acceptedByLink": "Okundu onayınız kaydedildi.",
     "linkUnavailable": "Bu bağlantı artık geçerli değil",

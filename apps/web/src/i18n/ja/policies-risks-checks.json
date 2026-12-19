@@ -759,7 +759,7 @@
     "outstandingFailed": "未確認の方針を読み込めませんでした。",
     "noneOutstanding": "未確認の項目はありません",
     "copyLink": "リンクをコピー",
-    "copiedLink": "コピーしたリンクは30日間有効です。",
+    "copiedLink": "コピーしたリンクは{{days}}日間有効です。",
     "copyFailed": "リンクをコピーできません。",
     "acceptedByLink": "確認内容を記録しました。",
     "linkUnavailable": "このリンクは無効です",

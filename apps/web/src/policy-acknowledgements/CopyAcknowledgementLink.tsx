@@ -34,8 +34,9 @@ export function CopyAcknowledgementLink({ access, id, iconOnly = false, onScopeE
       }) as components["schemas"]["IssuedLink"];
       controller.signal.throwIfAborted();
       await navigator.clipboard.writeText(response.acknowledgementLink);
+      return response.expiresInDays;
     },
-    onSuccess: () => toast.done(t("ack.copiedLink")),
+    onSuccess: (days) => toast.done(t("ack.copiedLink", { days })),
     onError: (error) => {
       if (active.current?.signal.aborted) return;
       if (isNotFoundError(error)) onRefresh();

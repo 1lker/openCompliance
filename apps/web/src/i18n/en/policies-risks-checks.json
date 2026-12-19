@@ -759,7 +759,7 @@
     "outstandingFailed": "We couldn’t load the assignments.",
     "noneOutstanding": "No pending acknowledgements",
     "copyLink": "Copy link",
-    "copiedLink": "The copied link expires in 30 days.",
+    "copiedLink": "The copied link expires in {{days}} days.",
     "copyFailed": "We couldn’t copy the link.",
     "acceptedByLink": "Your acknowledgement has been recorded.",
     "linkUnavailable": "This link is no longer available",

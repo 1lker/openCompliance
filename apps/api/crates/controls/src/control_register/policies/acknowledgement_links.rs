@@ -117,6 +117,7 @@ pub struct IssueAcknowledgementLink {
 pub struct IssuedLink {
     access: access::Member,
     acknowledgement_link: String,
+    expires_in_days: i32,
 }
 
 #[utoipa::path(post,path="/api/policy-acknowledgements/recipients/{id}/link",operation_id="issuePolicyAcknowledgementLink",
@@ -144,6 +145,7 @@ pub async fn issue(
     Ok(Json(IssuedLink {
         access: member,
         acknowledgement_link,
+        expires_in_days: ACKNOWLEDGEMENT_LINK_DAYS,
     }))
 }
 

@@ -795,7 +795,7 @@
     "outstandingFailed": "No pudimos cargar las asignaciones.",
     "noneOutstanding": "No hay confirmaciones pendientes",
     "copyLink": "Copiar enlace",
-    "copiedLink": "El enlace copiado caduca en 30 días.",
+    "copiedLink": "El enlace copiado caduca en {{days}} días.",
     "copyFailed": "No pudimos copiar el enlace.",
     "acceptedByLink": "Su confirmación se ha registrado.",
     "linkUnavailable": "Este enlace ya no está disponible",

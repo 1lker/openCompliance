@@ -795,7 +795,7 @@
     "outstandingFailed": "Não foi possível carregar as atribuições.",
     "noneOutstanding": "Nenhuma confirmação pendente",
     "copyLink": "Copiar link",
-    "copiedLink": "O link copiado expira em 30 dias.",
+    "copiedLink": "O link copiado expira em {{days}} dias.",
     "copyFailed": "Não conseguimos copiar o link.",
     "acceptedByLink": "Sua confirmação foi registrada.",
     "linkUnavailable": "Este link não está mais disponível",

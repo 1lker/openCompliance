@@ -759,7 +759,7 @@
     "outstandingFailed": "We konden de toewijzingen niet laden.",
     "noneOutstanding": "Geen openstaande bevestigingen",
     "copyLink": "Link kopiëren",
-    "copiedLink": "De gekopieerde link verloopt over 30 dagen.",
+    "copiedLink": "De gekopieerde link verloopt over {{days}} dagen.",
     "copyFailed": "We konden de link niet kopiëren.",
     "acceptedByLink": "Je bevestiging is opgeslagen.",
     "linkUnavailable": "Deze link is niet meer geldig",

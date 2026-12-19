@@ -795,7 +795,7 @@
     "outstandingFailed": "Non è stato possibile caricare le assegnazioni.",
     "noneOutstanding": "Nessuna conferma in attesa",
     "copyLink": "Copia link",
-    "copiedLink": "Il link copiato scade tra 30 giorni.",
+    "copiedLink": "Il link copiato scade tra {{days}} giorni.",
     "copyFailed": "Non è stato possibile copiare il link.",
     "acceptedByLink": "La conferma è stata registrata.",
     "linkUnavailable": "Questo link non è più valido",
