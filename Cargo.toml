@@ -128,6 +128,7 @@ open-compliance-oci = { path = "apps/api/crates/oci" }
 open-compliance-anthropic = { path = "apps/api/crates/anthropic" }
 open-compliance-openai = { path = "apps/api/crates/openai" }
 open-compliance-clerk = { path = "apps/api/crates/clerk" }
+open-compliance-kubernetes = { path = "apps/api/crates/kubernetes" }
 open-compliance-sentry = { path = "apps/api/crates/sentry" }
 open-compliance-notion = { path = "apps/api/crates/notion" }
 open-compliance-confluence = { path = "apps/api/crates/confluence" }

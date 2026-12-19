@@ -140,6 +140,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   anthropic: { get label() { return translate("anthropicOrganization"); }, identifier: false },
   openai: { get label() { return translate("openaiOrganization"); }, identifier: false },
   clerk: { get label() { return translate("clerkInstance"); }, identifier: false },
+  kubernetes: { get label() { return translate("kubernetesCluster"); }, identifier: false },
   sentry: { get label() { return translate("sentryOrganization"); }, identifier: false },
   notion: { get label() { return translate("notionWorkspace"); }, identifier: false },
   confluence: { get label() { return translate("confluenceSite"); }, identifier: false },

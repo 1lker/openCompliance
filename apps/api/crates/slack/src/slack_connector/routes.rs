@@ -364,7 +364,7 @@ async fn store_connection(
         &member.workspace_id,
         Provider::Slack,
         health::HealthChange {
-            state: HealthState::Configured,
+            state: HealthState::Verified,
             reason: None,
         },
     )

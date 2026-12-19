@@ -15,7 +15,7 @@ use axum::Extension;
 use sqlx::PgConnection;
 
 use super::ScopeKind;
-use crate::{anthropic, clerk, confluence, notion, oci, openai, sentry, zendesk};
+use crate::{anthropic, clerk, confluence, kubernetes, notion, oci, openai, sentry, zendesk};
 use crate::{
     auth0, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
@@ -174,6 +174,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Anthropic => ScopeKind::Server,
         Provider::Openai => ScopeKind::Server,
         Provider::Clerk => ScopeKind::Server,
+        Provider::Kubernetes => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
         Provider::Notion => ScopeKind::Server,
         Provider::Confluence => ScopeKind::Server,
@@ -228,6 +229,7 @@ pub(super) struct Configured {
     anthropic_decided: BTreeSet<&'static str>,
     openai_decided: BTreeSet<&'static str>,
     clerk_decided: BTreeSet<&'static str>,
+    kubernetes_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
     notion_decided: BTreeSet<&'static str>,
     confluence_decided: BTreeSet<&'static str>,
@@ -565,6 +567,19 @@ impl Configured {
             }
         }
         listed.push((Provider::Clerk, Listed::Only(clerk_scopes)));
+        let mut kubernetes_scopes = BTreeSet::new();
+        let mut kubernetes_decided = BTreeSet::new();
+        if let Some(config) = kubernetes::routes::configured_for(&platforms.kubernetes, workspace) {
+            kubernetes_scopes.insert(config.target().to_owned());
+            for rule in kubernetes::rules::RULES {
+                if kubernetes::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    kubernetes_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Kubernetes, Listed::Only(kubernetes_scopes)));
         let mut sentry_scopes = BTreeSet::new();
         let mut sentry_decided = BTreeSet::new();
         if let Some(config) = sentry::routes::configured_for(&platforms.sentry, workspace) {
@@ -1179,6 +1194,7 @@ impl Configured {
             anthropic_decided,
             openai_decided,
             clerk_decided,
+            kubernetes_decided,
             sentry_decided,
             notion_decided,
             confluence_decided,
@@ -1245,6 +1261,7 @@ impl Configured {
             Provider::Anthropic => self.anthropic_decided.contains(rule_id),
             Provider::Openai => self.openai_decided.contains(rule_id),
             Provider::Clerk => self.clerk_decided.contains(rule_id),
+            Provider::Kubernetes => self.kubernetes_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
             Provider::Notion => self.notion_decided.contains(rule_id),
             Provider::Confluence => self.confluence_decided.contains(rule_id),
