@@ -5,7 +5,6 @@ import { phaseDays, phaseName } from "../audit-engagements/EngagementPlan";
 import { listPhases, type EngagementPhases } from "../audit-engagements/phasesTransport";
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import type { AuditEngagement } from "../audit-engagements/types";
-import { homeQueueKinds } from "./homeReads";
 import { myWorkQuery } from "../my-work/queries";
 import { workspaceHref } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
@@ -157,7 +156,7 @@ function TestsTile({ access, overview }: { access: WorkspaceAccess; overview: Ov
 export default function HomeSummaryBand({ access, overview }: { access: WorkspaceAccess; overview: Overview | undefined }) {
   const program = meets(access, "program_management:workspace");
   const scope = program ? "everyone" : "mine";
-  const work = useQuery({ ...myWorkQuery(access, scope, homeQueueKinds(scope)), enabled: false });
+  const work = useQuery({ ...myWorkQuery(access, scope), enabled: false });
   // The open request list of one audit; optional, so its failure only leaves the tile out.
   const requests = useQuery({
     queryKey: ["home-waiting-audit", ...sessionScopeKey(access)],

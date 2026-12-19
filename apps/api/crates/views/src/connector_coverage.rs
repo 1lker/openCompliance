@@ -339,60 +339,15 @@ fn state_of(progress: &[Progress], provider: Provider) -> ConnectorState {
     )
 }
 
-/// A checklist explanation without targets, credentials or setting values.
-#[derive(Serialize, ToSchema)]
-pub struct SetupConnector {
-    pub provider: Provider,
-    pub state: ConnectorState,
-    pub reason: Option<CoverageReason>,
-}
-
-/// Each configured connector in catalog order, with the same state as the coverage view.
+/// Each connector the catalog's rules name, in catalog order, with where it stands: the same
+/// state the coverage view gives it.
 pub(crate) fn connector_states(
     rules: &[CatalogRule],
     progress: &[Progress],
-    settings: &BTreeSet<(String, String)>,
-) -> Vec<SetupConnector> {
+) -> Vec<(Provider, ConnectorState)> {
     providers(rules)
         .into_iter()
-        .filter_map(|provider| {
-            let state = state_of(progress, provider);
-            if state == ConnectorState::NotSetUp {
-                return None;
-            }
-            let tests = progress.iter().filter(|item| item.provider == provider);
-            // Before a first result, consult the workspace settings. After a run the
-            // recorded blocking reason is authoritative until that test runs again.
-            let needs_setting = tests.clone().all(|test| {
-                if test.has_run {
-                    return test
-                        .partial_reasons
-                        .contains(&CoverageReason::SettingNotSet);
-                }
-                crate::test_catalog::parameters(test.rule_id).is_some_and(|rule| {
-                    rule.parameters.iter().any(|parameter| {
-                        parameter.default.is_none()
-                            && !settings
-                                .contains(&(test.rule_id.to_owned(), parameter.key.to_owned()))
-                    })
-                })
-            });
-            let reason = if needs_setting && state != ConnectorState::Failing {
-                Some(CoverageReason::SettingNotSet)
-            } else if state == ConnectorState::Degraded {
-                tests
-                    .flat_map(|test| test.partial_reasons.iter())
-                    .copied()
-                    .min()
-            } else {
-                None
-            };
-            Some(SetupConnector {
-                provider,
-                state,
-                reason,
-            })
-        })
+        .map(|provider| (provider, state_of(progress, provider)))
         .collect()
 }
 

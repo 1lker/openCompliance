@@ -2,13 +2,14 @@ use axum::{Json, extract::State, http::HeaderMap};
 use sqlx::{Postgres, Transaction};
 
 use super::{
-    Coverage, SetupConnector,
+    ConnectorState, Coverage,
     scopes::{Configured, GoogleWorkspaceConfig},
     store,
 };
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
+    connector_contract::Provider,
     control_register::starter_controls::library,
     errors, github_routes,
     test_catalog::{SHIPPED, direct},
@@ -156,7 +157,7 @@ pub(crate) async fn connector_states(
     tx: &mut Transaction<'static, Postgres>,
     member: &Member,
     configs: Configs,
-) -> Result<Vec<SetupConnector>, AppError> {
+) -> Result<Vec<(Provider, ConnectorState)>, AppError> {
     let (sources, configured) = inputs(state, tx, member, configs).await?;
     store::states(tx, &member.workspace_id, &sources, &configured, SHIPPED)
         .await

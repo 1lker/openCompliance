@@ -26,10 +26,6 @@ const reasonDetails: Record<HealthReason, { failing: string; degraded: string }>
   no_people_roster: { get failing() { return connectorText("connectors.noPeopleRoster"); }, get degraded() { return connectorText("connectors.noPeopleRoster"); } },
 };
 
-export function connectionReason(reason: HealthReason, state: "degraded" | "failing") {
-  return reasonDetails[reason]?.[state];
-}
-
 /** Why the secret the connector signs in with cannot serve it: the server reports this in place of a reason. */
 const secretProblemTexts: Record<SecretProblem, string> = {
   get unreadable() { return connectorText("connectors.theSecretFileCannotBeRead"); },
@@ -78,9 +74,9 @@ export function connectionState({
         case "healthy":
           return { state: "verified", detail: lastRunCoverage === "incomplete" ? connectorText("connectors.lastRunIncomplete") : connectorText("connectors.verified") };
         case "degraded":
-          return { state: "degraded", detail: healthReason ? connectionReason(healthReason, "degraded") : connectorText("connectors.partialRead") };
+          return { state: "degraded", detail: healthReason ? reasonDetails[healthReason].degraded : connectorText("connectors.partialRead") };
         case "failing":
-          return { state: "failing", detail: healthReason ? connectionReason(healthReason, "failing") : connectorText("connectors.credentialsRefused") };
+          return { state: "failing", detail: healthReason ? reasonDetails[healthReason].failing : connectorText("connectors.credentialsRefused") };
       }
   }
 }

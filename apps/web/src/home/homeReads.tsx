@@ -1,21 +1,9 @@
-import { allWorkKinds } from "../my-work/transport";
 import { i18n } from "../i18n";
 import { Fragment, type ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { createPageReads } from "../ui/states/pageReads";
 
-/** The checklist already reads setup records. Skip their queries in Home's program queue. */
-const NON_SETUP_KINDS = allWorkKinds.filter((kind) =>
-  kind !== "setup_step" && kind !== "setup_policy" && kind !== "setup_evidence");
-
-export function homeQueueKinds(scope: "everyone" | "mine") {
-  return scope === "everyone" ? NON_SETUP_KINDS : undefined;
-}
-
 const t = i18n.getFixedT(null, "shell-home");
-
-/** Rows shown before More in open Needs attention groups and the setup connector list. */
-export const GROUP_LIMIT = 3;
 
 /** How many rows a Home preview lists before its `View all` (DESIGN.md pattern 4): Needs attention and Recent activity. */
 export const HOME_PREVIEW_LIMIT = 5;
@@ -33,11 +21,6 @@ const homeReads = createPageReads({
   get overduePolicies() { return t("home.theOverduePolicyAcknowledgements"); },
   get githubCoverage() { return t("home.theRecordedGitHubCoverage"); },
   get githubSchedule() { return t("home.theGitHubSchedule"); },
-}, {
-  loadTitle: {
-    get queue() { return t("home.queueUnavailable"); },
-    get checklist() { return t("home.checklistUnavailable"); },
-  },
 });
 
 /** Collects how each part of Home stands, so the page can say it once. */

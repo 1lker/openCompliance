@@ -31,7 +31,7 @@ import { views } from "../workspace-nav";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { milestoneDate } from "./homeDescription";
-import { HOME_PREVIEW_LIMIT, homeQueueKinds, LoadedAt, useHomeRead } from "./homeReads";
+import { HOME_PREVIEW_LIMIT, LoadedAt, useHomeRead } from "./homeReads";
 import { PeopleShares, usePeopleShares } from "./PeopleShares";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -186,7 +186,7 @@ export function useNextAudit(access: WorkspaceAccess, milestone: NextAuditMilest
   const canOpen = !isRoleRestricted(access, "engagements");
   // Observe the queue already fetched by HomeQueue, in its scope. Never start a second read or use the device clock.
   const scope = meets(access, "program_management:workspace") ? "everyone" : "mine";
-  const queue = useQuery({ ...myWorkQuery(access, scope, homeQueueKinds(scope)), enabled: false, select: (work) => work.asOf });
+  const queue = useQuery({ ...myWorkQuery(access, scope), enabled: false, select: (work) => work.asOf });
   // Read only register summaries. An engagement's pinned evidence does not belong on Home.
   const summary = useQuery({
     queryKey: [...auditEngagementKeys.all(access), "home", milestone.engagementId, title],

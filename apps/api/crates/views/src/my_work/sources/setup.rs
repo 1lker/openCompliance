@@ -375,7 +375,7 @@ async fn connector_step(
     let states: Vec<ConnectorState> = connector_states(state, tx, member, configs)
         .await?
         .into_iter()
-        .map(|connector| connector.state)
+        .map(|(_, state)| state)
         .collect();
     if let Some(step) = derive_connector_step(&states) {
         inputs.push_step(step);

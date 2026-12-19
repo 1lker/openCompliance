@@ -7,7 +7,7 @@ use sqlx::{FromRow, PgConnection};
 
 use super::{
     ActivePack, Assembled, ConnectorState, Coverage, Framework, Progress, RuleControls, ScopeKind,
-    SetupConnector, UnreadScope, assemble, connector_states,
+    UnreadScope, assemble, connector_states,
     scopes::{Configured, Scopes, kind_of},
 };
 use crate::{
@@ -394,53 +394,13 @@ pub(crate) async fn states(
     sources: &Sources,
     configured: &Configured,
     rules: &[CatalogRule],
-) -> Result<Vec<SetupConnector>, sqlx::Error> {
+) -> Result<Vec<(Provider, ConnectorState)>, sqlx::Error> {
     let viewer = Viewer {
         workspace,
         reviewer: None,
     };
     let progress = progress(connection, viewer, sources, configured, rules).await?;
-    let settings = sqlx::query_as::<_, (String, String)>(
-        "SELECT rule_id, parameter FROM test_settings WHERE workspace_id = $1",
-    )
-    .bind(workspace)
-    .fetch_all(&mut *connection)
-    .await?
-    .into_iter()
-    .collect();
-    let mut connectors = connector_states(rules, &progress, &settings);
-    // Prefer the latest connection event over a test's potentially older partial read.
-    let affected: Vec<_> = connectors
-        .iter()
-        .filter(|item| {
-            matches!(
-                item.state,
-                ConnectorState::Degraded | ConnectorState::Failing
-            )
-        })
-        .map(|item| item.provider.as_str())
-        .collect();
-    if !affected.is_empty() {
-        let events = sqlx::query_as::<_, (String, Option<String>)>(
-            "SELECT DISTINCT ON (provider) provider, reason FROM connector_health_events
-             WHERE workspace_id = $1 AND provider = ANY($2) ORDER BY provider, id DESC",
-        )
-        .bind(workspace)
-        .bind(affected)
-        .fetch_all(connection)
-        .await?;
-        for item in &mut connectors {
-            if let Some(reason) = events
-                .iter()
-                .find(|(provider, _)| provider == item.provider.as_str())
-                .and_then(|(_, reason)| reason.as_deref())
-                .and_then(CoverageReason::parse)
-            {
-                item.reason = Some(reason);
-            }
-        }
-    }
-    Ok(connectors)
+    Ok(connector_states(rules, &progress))
 }
 
 /// The connector coverage of one workspace: operators only, so every control is visible.

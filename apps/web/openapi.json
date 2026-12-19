@@ -194450,8 +194450,7 @@
           "access",
           "asOf",
           "complete",
-          "stages",
-          "connectors"
+          "stages"
         ],
         "properties": {
           "access": {
@@ -194465,12 +194464,6 @@
           "complete": {
             "type": "boolean",
             "description": "Every step that is available is done."
-          },
-          "connectors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SetupConnector"
-            }
           },
           "stages": {
             "type": "array",
@@ -194620,32 +194613,6 @@
           "to_do",
           "not_available"
         ]
-      },
-      "SetupConnector": {
-        "type": "object",
-        "description": "A checklist explanation without targets, credentials or setting values.",
-        "required": [
-          "provider",
-          "state"
-        ],
-        "properties": {
-          "provider": {
-            "$ref": "#/components/schemas/ConnectorProvider"
-          },
-          "reason": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ConnectorCoverageReason"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "state": {
-            "$ref": "#/components/schemas/ConnectorCoverageViewState"
-          }
-        }
       },
       "SetupState": {
         "type": "object",
