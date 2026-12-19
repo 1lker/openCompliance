@@ -87,6 +87,7 @@ pub(super) async fn verify(
         Provider::Intune => configs.intune.is_some(),
         Provider::MicrosoftDefenderEndpoint => configs.microsoft_defender_endpoint.is_some(),
         Provider::Clerk => configs.clerk.is_some(),
+        Provider::Posthog => configs.posthog.is_some(),
         Provider::Aws => configs.aws.is_some(),
         Provider::Oci => configs.oci.is_some(),
         Provider::Snyk => configs.snyk.is_some(),
@@ -226,6 +227,7 @@ pub(super) async fn verify(
             ))
         }
 
+        Provider::Posthog => verify!(posthog),
         Provider::Snyk => verify!(snyk),
         Provider::Kubernetes => verify!(kubernetes),
         Provider::Cloudflare => verify!(cloudflare),
