@@ -1126,7 +1126,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 228] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 231] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1306,12 +1306,12 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 228] = [
     (Preset::ComplianceManager, "GET", OPENAI, Pinned::Refused),
     (Preset::Contributor, "GET", OPENAI, Pinned::Refused),
     // And Clerk.
-    // And Doppler.
     (Preset::Administrator, "GET", CLERK, Pinned::Admitted),
-    (Preset::Administrator, "GET", DOPPLER, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", CLERK, Pinned::Refused),
-    (Preset::ComplianceManager, "GET", DOPPLER, Pinned::Refused),
     (Preset::Contributor, "GET", CLERK, Pinned::Refused),
+    // And Doppler.
+    (Preset::Administrator, "GET", DOPPLER, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", DOPPLER, Pinned::Refused),
     (Preset::Contributor, "GET", DOPPLER, Pinned::Refused),
     // And Kubernetes.
     (Preset::Administrator, "GET", KUBERNETES, Pinned::Admitted),
