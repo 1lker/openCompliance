@@ -1,0 +1,71 @@
+Approval example path,Engine,Width in px,Group,Status slot,Rows with status,Main chip x in px,PR chip x in px
+/audits,chromium,1440,1,oc-list-row-status,1,1295,1251
+/audits/engagements,chromium,1440,1,oc-list-row-status,1,1295,1251
+/audits/engagements?engagement=:record,chromium,360,1,oc-list-row-status,4,36,36
+/audits/engagements?engagement=:record,chromium,1440,1,oc-list-row-status,4,879.2 / 926.1,879.2
+/audits/findings,chromium,360,1,oc-list-row-status,1,36,36
+/audits/findings,chromium,1440,1,oc-list-row-status,1,1261.5,1179
+/audits/internal,chromium,360,1,oc-list-row-status,2,36,36
+/audits/internal,chromium,1440,1,oc-list-row-status,2,1292 / 1310.9,1251
+/changes,chromium,360,1,oc-list-row-status,2,36,36
+/changes,chromium,1440,1,oc-list-row-status,2,1286.2 / 1327.6,1251
+/connectors,chromium,360,1,oc-list-row-status,2,36,36
+/connectors,chromium,1440,1,oc-list-row-status,2,1203,1203
+/connectors/assets,chromium,360,1,oc-list-row-status,2,36,36
+/connectors/assets,chromium,1440,1,oc-list-row-status,2,1306.9,1306.9
+/connectors/prowler-scans,chromium,360,1,oc-list-row-status,2,36,36
+/connectors/prowler-scans,chromium,1440,1,oc-list-row-status,2,1253.8 / 1335.5,1251
+/controls,chromium,360,1,oc-list-row-status,6,36,36
+/controls,chromium,1440,1,oc-list-row-status,6,1199.7 / 1207.8,1131
+/controls/21,chromium,360,1,oc-list-row-status,5,36,36
+/controls/21,chromium,360,2,oc-list-row-status,3,36,36
+/controls/21,chromium,360,3,oc-list-row-status,1,36,36
+/controls/21,chromium,1440,1,oc-list-row-status,5,747.9 / 791.2 / 883 / 931.5,747.9
+/controls/21,chromium,1440,2,oc-list-row-status,3,925.3 / 949.9 / 959.8,925.3
+/controls/21,chromium,1440,3,oc-list-row-status,1,849,849
+/controls?owner=example-operator,chromium,360,1,oc-list-row-status,6,36,36
+/controls?owner=example-operator,chromium,1440,1,oc-list-row-status,6,1199.7 / 1207.8,1131
+/corrective-actions,chromium,360,1,oc-list-row-status,1,36,36
+/corrective-actions,chromium,1440,1,oc-list-row-status,1,1343.4,1343.4
+/evidence,chromium,360,1,oc-list-row-status,25,36 / 112 / 114,36
+/evidence,chromium,1440,1,oc-list-row-status,25,1313.9,1313.9
+/overview,chromium,360,1,oc-row-with-action-summary,1,200.1,45
+/overview,chromium,1440,1,wide,1,,1028
+/overview#expanded,chromium,360,1,oc-row-with-action-summary,9,95.3 / 98.3 / 104.2 / 107.3 / 115.1 / 119 / 130.9 / 200.1 / 212.6,45
+/overview#expanded,chromium,1440,1,wide,9,,1028
+/policies?tab=required,chromium,360,1,oc-list-row-status,11,36,36
+/policies?tab=required,chromium,1440,1,oc-list-row-status,11,1151.5 / 1171.5 / 1182.9,1038.9
+/settings/workspace,chromium,1440,1,wide,1,,1028
+/trust-center,chromium,360,1,oc-row-with-action-summary,1,173,24
+/trust-center,chromium,1440,1,wide,1,,281
+/audits,webkit,1440,1,oc-list-row-status,1,1297.7,1251
+/audits/engagements,webkit,1440,1,oc-list-row-status,1,1297.7,1251
+/audits/engagements?engagement=:record,webkit,360,1,oc-list-row-status,4,36,36
+/audits/engagements?engagement=:record,webkit,1440,1,oc-list-row-status,4,878.5 / 927.1,878.5
+/audits/findings,webkit,360,1,oc-list-row-status,1,36,36
+/audits/findings,webkit,1440,1,oc-list-row-status,1,1261,1179
+/audits/internal,webkit,360,1,oc-list-row-status,2,36,36
+/audits/internal,webkit,1440,1,oc-list-row-status,2,1290.8 / 1309.3,1251
+/changes,webkit,360,1,oc-list-row-status,2,36,36
+/changes,webkit,1440,1,oc-list-row-status,2,1284.7 / 1325.7,1251
+/connectors,webkit,360,1,oc-list-row-status,2,36,36
+/connectors,webkit,1440,1,oc-list-row-status,2,1203,1203
+/connectors/assets,webkit,360,1,oc-list-row-status,2,36,36
+/connectors/assets,webkit,1440,1,oc-list-row-status,2,1306.6,1306.6
+/controls/21,webkit,360,1,oc-list-row-status,5,36,36
+/controls/21,webkit,360,2,oc-list-row-status,3,36,36
+/controls/21,webkit,360,3,oc-list-row-status,1,36,36
+/controls/21,webkit,1440,1,oc-list-row-status,5,749.5 / 792.8 / 883.8 / 931.3,749.5
+/controls/21,webkit,1440,2,oc-list-row-status,3,925.1 / 949.9 / 960,925.1
+/controls/21,webkit,1440,3,oc-list-row-status,1,849.6,849.6
+/evidence,webkit,360,1,oc-list-row-status,25,36 / 111.5 / 114.1,36
+/evidence,webkit,1440,1,oc-list-row-status,25,1313.9,1313.9
+/overview,webkit,360,1,oc-row-with-action-summary,1,199.8,45
+/overview,webkit,1440,1,wide,1,,1028
+/overview#expanded,webkit,360,1,oc-row-with-action-summary,9,93.9 / 97.5 / 103.4 / 108 / 114.7 / 117.3 / 130.1 / 199.8 / 213.8,45
+/overview#expanded,webkit,1440,1,wide,9,,1028
+/policies?tab=required,webkit,360,1,oc-list-row-status,11,36,36
+/policies?tab=required,webkit,1440,1,oc-list-row-status,11,1152.8 / 1174.2 / 1183.2,1040.6
+/settings/workspace,webkit,1440,1,wide,1,,1028
+/trust-center,webkit,360,1,oc-row-with-action-summary,1,175.2,24
+/trust-center,webkit,1440,1,wide,1,,281

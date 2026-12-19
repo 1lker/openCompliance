@@ -1,0 +1,103 @@
+Approval example path,Engine,Width in px,Group,Status slot,Rows with status,Main chip x in px,PR chip x in px
+/audits,chromium,1440,1,oc-list-row-status,1,1295,1251
+/audits/engagements,chromium,1440,1,oc-list-row-status,1,1295,1251
+/audits/engagements?engagement=:record,chromium,360,1,oc-list-row-status,4,36,36
+/audits/engagements?engagement=:record,chromium,1440,1,oc-list-row-status,4,879.2 / 926.1,879.2
+/audits/findings,chromium,360,1,oc-list-row-status,1,36,36
+/audits/findings,chromium,1440,1,oc-list-row-status,1,1261.5,1179
+/audits/internal,chromium,360,1,oc-list-row-status,2,36,36
+/audits/internal,chromium,1440,1,oc-list-row-status,2,1292 / 1310.9,1251
+/changes,chromium,360,1,oc-list-row-status,2,36,36
+/changes,chromium,1440,1,oc-list-row-status,2,1286.2 / 1327.6,1251
+/connectors,chromium,360,1,oc-list-row-status,2,36,36
+/connectors,chromium,1440,1,oc-list-row-status,2,1203,1203
+/connectors/assets,chromium,360,1,oc-list-row-status,2,36,36
+/connectors/assets,chromium,1440,1,oc-list-row-status,2,1306.9,1306.9
+/connectors/prowler-scans,chromium,360,1,oc-list-row-status,2,36,36
+/connectors/prowler-scans,chromium,1440,1,oc-list-row-status,2,1253.8 / 1335.5,1251
+/controls,chromium,360,1,oc-list-row-status,6,36,36
+/controls,chromium,1440,1,oc-list-row-status,6,1199.7 / 1207.8,1131
+/controls/21,chromium,360,1,oc-list-row-status,5,36,36
+/controls/21,chromium,360,2,oc-list-row-status,3,36,36
+/controls/21,chromium,360,3,oc-list-row-status,1,36,36
+/controls/21,chromium,1440,1,oc-list-row-status,5,747.9 / 791.2 / 883 / 931.5,747.9
+/controls/21,chromium,1440,2,oc-list-row-status,3,925.3 / 949.9 / 959.8,925.3
+/controls/21,chromium,1440,3,oc-list-row-status,1,849,849
+/controls?owner=example-operator,chromium,360,1,oc-list-row-status,6,36,36
+/controls?owner=example-operator,chromium,1440,1,oc-list-row-status,6,1199.7 / 1207.8,1131
+/corrective-actions,chromium,360,1,oc-list-row-status,1,36,36
+/corrective-actions,chromium,1440,1,oc-list-row-status,1,1343.4,1343.4
+/evidence,chromium,360,1,oc-list-row-status,25,36 / 112 / 114,36
+/evidence,chromium,1440,1,oc-list-row-status,25,1313.9,1313.9
+/evidence?section=requests,chromium,360,1,oc-list-row-status,1,92,92
+/evidence?section=requests,chromium,1440,1,oc-list-row-status,1,1246.2,1246.2
+/incidents,chromium,360,1,oc-list-row-status,2,36,36
+/incidents,chromium,1440,1,oc-list-row-status,2,1252 / 1294.4,1203
+/overview,chromium,360,1,oc-row-with-action-summary,1,200.1,200.1
+/people?tab=leavers,chromium,360,1,oc-list-row-status,1,36,36
+/people?tab=leavers,chromium,1440,1,oc-list-row-status,1,1312.8,1312.8
+/policies?tab=required,chromium,360,1,oc-list-row-status,11,36,36
+/policies?tab=required,chromium,1440,1,oc-list-row-status,11,1151.5 / 1171.5 / 1182.9,1038.9
+/privacy,chromium,360,1,oc-list-row-status,4,36,36
+/privacy,chromium,1440,1,oc-list-row-status,4,1286.2 / 1287.2 / 1307.8,1251
+/privacy/processing-activities,chromium,360,1,oc-list-row-status,3,36,36
+/privacy/processing-activities,chromium,1440,1,oc-list-row-status,3,1167.5,1167.5
+/privacy/requests,chromium,360,1,oc-list-row-status,4,36,36
+/privacy/requests,chromium,1440,1,oc-list-row-status,4,1286.2 / 1287.2 / 1307.8,1251
+/risk-register,chromium,360,1,oc-list-row-status,5,36,36
+/trust-center,chromium,360,1,oc-row-with-action-summary,1,173,173
+/trust-center?section=documents,chromium,360,1,oc-list-row-status,2,36,36
+/trust-center?section=documents,chromium,1440,1,oc-list-row-status,2,1252,1203
+/vulnerabilities,chromium,360,1,oc-list-row-status,1,36,36
+/vulnerabilities,chromium,1440,1,oc-list-row-status,1,1303.4,1303.4
+/audits,webkit,1440,1,oc-list-row-status,1,1297.7,1251
+/audits/engagements,webkit,1440,1,oc-list-row-status,1,1297.7,1251
+/audits/engagements?engagement=:record,webkit,360,1,oc-list-row-status,4,36,36
+/audits/engagements?engagement=:record,webkit,1440,1,oc-list-row-status,4,878.5 / 927.1,878.5
+/audits/findings,webkit,360,1,oc-list-row-status,1,36,36
+/audits/findings,webkit,1440,1,oc-list-row-status,1,1261,1179
+/audits/internal,webkit,360,1,oc-list-row-status,2,36,36
+/audits/internal,webkit,1440,1,oc-list-row-status,2,1290.8 / 1309.3,1251
+/changes,webkit,360,1,oc-list-row-status,2,36,36
+/changes,webkit,1440,1,oc-list-row-status,2,1284.7 / 1325.7,1251
+/connectors,webkit,360,1,oc-list-row-status,2,36,36
+/connectors,webkit,1440,1,oc-list-row-status,2,1203,1203
+/connectors/assets,webkit,360,1,oc-list-row-status,2,36,36
+/connectors/assets,webkit,1440,1,oc-list-row-status,2,1306.6,1306.6
+/connectors/prowler-scans,webkit,360,1,oc-list-row-status,2,36,36
+/connectors/prowler-scans,webkit,1440,1,oc-list-row-status,2,1253.3 / 1334.8,1251
+/controls,webkit,360,1,oc-list-row-status,6,36,36
+/controls,webkit,1440,1,oc-list-row-status,6,1198.2 / 1205.7,1131
+/controls/21,webkit,360,1,oc-list-row-status,5,36,36
+/controls/21,webkit,360,2,oc-list-row-status,3,36,36
+/controls/21,webkit,360,3,oc-list-row-status,1,36,36
+/controls/21,webkit,1440,1,oc-list-row-status,5,749.5 / 792.8 / 883.8 / 931.3,749.5
+/controls/21,webkit,1440,2,oc-list-row-status,3,925.1 / 949.9 / 960,925.1
+/controls/21,webkit,1440,3,oc-list-row-status,1,849.6,849.6
+/controls?owner=example-operator,webkit,360,1,oc-list-row-status,6,36,36
+/controls?owner=example-operator,webkit,1440,1,oc-list-row-status,6,1198.2 / 1205.7,1131
+/corrective-actions,webkit,360,1,oc-list-row-status,1,36,36
+/corrective-actions,webkit,1440,1,oc-list-row-status,1,1344.3,1344.3
+/evidence,webkit,360,1,oc-list-row-status,25,36 / 111.5 / 114.1,36
+/evidence,webkit,1440,1,oc-list-row-status,25,1313.9,1313.9
+/evidence?section=requests,webkit,360,1,oc-list-row-status,1,92,92
+/evidence?section=requests,webkit,1440,1,oc-list-row-status,1,1245.1,1245.1
+/incidents,webkit,360,1,oc-list-row-status,2,36,36
+/incidents,webkit,1440,1,oc-list-row-status,2,1253.4 / 1294.2,1203
+/overview,webkit,360,1,oc-row-with-action-summary,1,199.8,199.8
+/people?tab=leavers,webkit,360,1,oc-list-row-status,1,36,36
+/people?tab=leavers,webkit,1440,1,oc-list-row-status,1,1312.9,1312.9
+/policies?tab=required,webkit,360,1,oc-list-row-status,11,36,36
+/policies?tab=required,webkit,1440,1,oc-list-row-status,11,1152.8 / 1174.2 / 1183.2,1040.6
+/privacy,webkit,360,1,oc-list-row-status,4,36,36
+/privacy,webkit,1440,1,oc-list-row-status,4,1285.4 / 1286.3 / 1308.5,1251
+/privacy/processing-activities,webkit,360,1,oc-list-row-status,3,36,36
+/privacy/processing-activities,webkit,1440,1,oc-list-row-status,3,1165.6,1165.6
+/privacy/requests,webkit,360,1,oc-list-row-status,4,36,36
+/privacy/requests,webkit,1440,1,oc-list-row-status,4,1285.4 / 1286.3 / 1308.5,1251
+/risk-register,webkit,360,1,oc-list-row-status,5,36,36
+/trust-center,webkit,360,1,oc-row-with-action-summary,1,175.2,175.2
+/trust-center?section=documents,webkit,360,1,oc-list-row-status,2,36,36
+/trust-center?section=documents,webkit,1440,1,oc-list-row-status,2,1250.7,1203
+/vulnerabilities,webkit,360,1,oc-list-row-status,1,36,36
+/vulnerabilities,webkit,1440,1,oc-list-row-status,1,1294.2,1203
