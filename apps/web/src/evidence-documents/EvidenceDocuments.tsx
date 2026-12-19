@@ -19,6 +19,7 @@ import {
   FilterBar,
   InlineFacts,
   InlineRow,
+  TightStack,
   Page,
   PageFailure,
   RecordPages,
@@ -213,7 +214,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     );
   } else if (showRequired) {
     body = (
-      <RequiredDocuments access={access} data={required}
+      <RequiredDocuments access={access} data={required} firstUse={firstUse}
         onUpload={storageSetUp ? (item) => setTarget({ kind: "new", item }) : undefined}
         empty={(
           <EmptyState headingLevel={2} variant="no-results" placement="region"
@@ -303,6 +304,16 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     </FilterBar>
   ) : null;
 
+  // In the narrower space beside a peek, keep the view switch with the sticky tabs
+  // without pushing the classification selector into the overflow menu.
+  const sections = <EvidenceSections current="documents" end={filterBar} />;
+  const tabs = peekOpen && viewSwitch ? (
+    <TightStack>
+      {sections}
+      <InlineRow>{viewSwitch}</InlineRow>
+    </TightStack>
+  ) : sections;
+
   const notice = !documentUnavailable && list.kind === "ready" && list.stale ? (
     <PageFailure
       kind="refresh"
@@ -367,7 +378,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   return (
     <Page
       type="register"
-      tabs={<EvidenceSections current="documents" end={filterBar} />}
+      tabs={tabs}
       notice={notice}
       overlays={overlays}
     >
@@ -380,9 +391,6 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
           showSteps
         />
       )}
-      {/* Keep the classification selector in the toolbar when the peek narrows the register. */}
-      {peekOpen && viewSwitch && <InlineRow>{viewSwitch}</InlineRow>}
-      {showRequired && !documentUnavailable && firstUse}
       {body}
     </Page>
   );
