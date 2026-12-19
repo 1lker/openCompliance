@@ -68,10 +68,11 @@
     "renew": "Sophos removes expired credentials without warning, so replace them before they expire."
   },
   "qualysVmdr": {
-    "admin": "You need a Manager in Qualys to add users, and your subscription must include API access.",
-    "user": "In Qualys, open Users > New User. Give it the Reader role, turn on API access and give it every host or tag in scope. Never use Auditor: it cannot see scanned hosts.",
-    "password": "Sign in once as that user to set its password.",
-    "connect": "Choose Connect Qualys VMDR, pick your platform from the address you sign in at (qualysguard.qualys.com is US1, qualysguard.qg2.apps.qualys.com is US2, qualysguard.qualys.eu is EU1, and so on), enter the username and password and choose Save and connect."
+    "registration": "Qualys first-login instructions",
+    "admin": "Your Qualys subscription must include API access. A Manager, User Administrator or Unit Manager can add the user.",
+    "user": "In VM/VMDR, open Users > Users > New > User. Assign the Reader role, enable API access and include all hosts or tags in scope. Avoid Auditor because it cannot see VM scan results.",
+    "password": "Open the registration email for the new account. For API-only access, use the account credentials to accept the Qualys license agreement through /msp/acceptEULA.php before connecting. With web access, sign in and complete the First Login form instead.",
+    "connect": "Choose Connect Qualys VMDR. Enter the platform code for the URL in the registration email (US1 for qualysguard.qualys.com, US2 for qualysguard.qg2.apps.qualys.com or EU1 for qualysguard.qualys.eu), then enter the username and password and choose Save and connect."
   },
   "tenableVm": {
     "govCloud": "On FedRAMP GovCloud (fedcloud), asset exports require the Administrator role, and without it checks that need the export show insufficient evidence.",

@@ -1734,7 +1734,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "Oturum açtığınız adresten: qualysguard.qualys.com US1, qualysguard.qualys.eu EU1"
+        "hint": "Kayıt e-postasındaki platform adresine bakın. qualysguard.qualys.com için US1, qualysguard.qualys.eu için EU1 girin."
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Kullanıcı adı",

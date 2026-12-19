@@ -33,10 +33,11 @@ Open Compliance issues strictly HTTP `GET` requests with redirects disabled (`Po
 
 ## Create a narrowest read-only `Reader` API user
 
-A Qualys administrator performs these steps once in the Qualys Administration / VMDR console:
+A [Manager, User Administrator or Unit Manager](https://docs.qualys.com/en/vmdr/latest/user_accounts/win_user.htm) can add the user in VM/VMDR.
 
-1. Create a dedicated user with the **`Reader`** role and **API access enabled**, scoped to all in-scope asset groups or tags.
-2. Store the username and password in two separate regular server-side files (see [Connect the server](#connect-the-server)).
+1. Go to [**Users** > **Users** > **New** > **User**](https://docs.qualys.com/en/admin/portal/latest/user/add_new_user_from_vm.htm) and create a dedicated user with the **`Reader`** role and **API access enabled**, scoped to all in-scope asset groups or tags.
+2. Open the [registration email](https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/qapi-user/users/user_registration.htm) for the new account. For API-only access, use the platform URL and the account’s credentials with HTTP Basic authentication to [accept the Qualys license agreement via `/msp/acceptEULA.php`](https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/qapi-user/users/accept_eula.htm) before connecting. This completes the first login and activates the account. If the account has web access, sign in and complete the **First Login** form instead. Set a password if prompted.
+3. Store the username and password in two separate regular server-side files (see [Connect the server](#connect-the-server)).
 
 > **Critical role warning — NEVER use `Auditor` (and never use `Scanner`, `Unit Manager`, or `Manager`):**
 > - **NEVER assign the Qualys `Auditor` role.** Qualys's official VM API documentation explicitly states that *"Auditors have no permission to view VM scanned hosts."* An `Auditor` user fails with HTTP `403` or Qualys XML error code `1901` (`missing_permission`) and produces `insufficient_evidence` rather than host inventory or detections.

@@ -1734,7 +1734,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "From the address you sign in at: qualysguard.qualys.com is US1, qualysguard.qualys.eu is EU1"
+        "hint": "Use the platform URL in your registration email. Enter US1 for qualysguard.qualys.com or EU1 for qualysguard.qualys.eu."
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Username",
