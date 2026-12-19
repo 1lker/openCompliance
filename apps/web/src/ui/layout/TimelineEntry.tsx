@@ -32,6 +32,11 @@ export type TimelineEntryProps = {
   status?: ReactNode;
   /** One supporting line: who, then when, then at most one more fact. Empty items are left out. */
   meta: readonly ReactNode[];
+  /**
+   * The supporting line follows the title on its line, as in an activity feed (`Approved  ilker · 19 Dec`), for a
+   * short step title; it wraps under the title when the line is too narrow.
+   */
+  isMetaInline?: boolean;
   /** Only the fields this revision changed. */
   changes?: readonly TimelineChange[];
   /** Said when the entry compared its revision with the one before and nothing it shows changed. */
@@ -57,6 +62,7 @@ export function TimelineEntry({
   status,
   actions,
   meta,
+  isMetaInline = false,
   changes,
   noChanges,
   children,
@@ -66,6 +72,16 @@ export function TimelineEntry({
   const heading = headingLevel
     ? <Text as="h3" aria-level={headingLevel} weight="semibold">{title}</Text>
     : <Text weight="semibold">{title}</Text>;
+  if (isMetaInline) {
+    return (
+      <div className="oc-timeline-entry" data-meta-inline="">
+        <ContentStack>
+          <InlineRow vAlign="center">{heading}<InlineFacts items={meta} /></InlineRow>
+          {children}
+        </ContentStack>
+      </div>
+    );
+  }
   return (
     <div className="oc-timeline-entry">
       <ContentStack>
