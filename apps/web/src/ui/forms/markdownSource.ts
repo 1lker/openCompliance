@@ -202,11 +202,12 @@ export function tokenPattern(tokens: readonly string[]): RegExp | undefined {
 }
 
 /**
- * The policy text without a leading level-one heading that only repeats the policy's title: the page title already
- * says it. Any other first heading stays.
+ * Omit a repeated title, whether a Markdown H1 or the standalone title line
+ * of a shipped template. Never discard a different heading or body text.
  */
 export function withoutTitleHeading(content: string, title: string): string {
-  const match = /^\s*#\s+(.+?)\s*#*\s*(?:\r?\n|$)/.exec(content);
+  const match = /^\s*#[ \t]+(.+?)[ \t]*#*[ \t]*(?:\r?\n|$)/.exec(content)
+    ?? /^\s*([^\r\n]+)\r?\n[ \t]*\r?\n/.exec(content);
   if (!match || match[1]!.trim().toLocaleLowerCase() !== title.trim().toLocaleLowerCase()) return content;
   return content.slice(match[0].length).replace(/^\s*\n/, "");
 }

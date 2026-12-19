@@ -892,6 +892,7 @@ ol.oc-rows {
   min-block-size: var(--spacing-9);
   padding-block: 0;
 }
+.oc-row-section > button > :has(> .oc-compact-group),
 .oc-compact-group,
 .oc-compact-group > :first-child {
   min-inline-size: 0;
@@ -947,7 +948,9 @@ ol.oc-rows {
 
 .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta {
   color: var(--color-text-tertiary, var(--color-text-secondary));
+  display: block;
   font-size: var(--text-supporting-size);
+  line-height: var(--spacing-4);
   overflow-wrap: anywhere;
 }
 
@@ -976,7 +979,7 @@ ol.oc-rows {
 @media (width < 68rem) {
   .oc-rows > .oc-list-row-item[data-rows-kind="assignments"] {
     min-block-size: var(--spacing-11);
-    padding-block: var(--spacing-1);
+    padding-block: var(--spacing-0-5);
   }
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta-line {
     display: flex;
@@ -994,11 +997,12 @@ ol.oc-rows {
     flex-basis: auto;
     white-space: normal;
   }
+  .oc-assignment-dates .oc-late-days,
   .oc-assignment-dates > :first-child {
     display: none;
   }
-  .oc-assignment-dates::after {
-    content: " ·";
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta::before {
+    content: "· ";
   }
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-menu {
     grid-row: 1 / 3;

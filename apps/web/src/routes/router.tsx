@@ -376,10 +376,19 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const policiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.policies,
-    validateSearch: (search) => search.tab === "acknowledgements" && search.policy === undefined
-      ? searchParams("tab", "page", "new")(search)
-      : searchParams("q", "policy", "tab", "status", "state", "owner", "review", "page", "new")(search),
+    validateSearch: searchParams("q", "policy", "tab", "status", "state", "owner", "review", "page", "new"),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
+    beforeLoad: (args) => {
+      const query = new URLSearchParams(args.location.searchStr);
+      if (!query.has("policy") && query.get("tab") === "acknowledgements") {
+        const filters = ["q", "state", "owner", "review", "status"];
+        if (filters.some((key) => query.has(key))) {
+          for (const key of filters) query.delete(key);
+          throw redirect({ href: workspaceHref("policies", query) + hashSuffix(args.location.hash), replace: true });
+        }
+      }
+      guardView("policies")(args);
+    },
   });
   const policyRecordRoute = createRoute({
     getParentRoute: () => rootRoute,

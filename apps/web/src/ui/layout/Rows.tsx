@@ -240,7 +240,7 @@ export function RowSection({ label, count, meta, add, help, compact, defaultIsOp
       trigger={(
         // One row, so a label drawn as a status badge keeps its count beside it.
         <HStack as="span" gap={2} vAlign="center" className={compact ? "oc-compact-group" : undefined}>
-          <Text weight="medium" maxLines={compact ? 1 : undefined} title={compact && typeof label === "string" ? label : undefined}>{label}</Text>
+          <Text weight="medium" maxLines={compact ? 1 : undefined}>{compact && typeof label === "string" ? <span title={label}>{label}</span> : label}</Text>
           {count === undefined ? null : (
             <>
               {" "}
