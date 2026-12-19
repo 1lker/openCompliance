@@ -1,4 +1,4 @@
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -8,16 +8,13 @@ import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { ITEM_NEED_LABELS, listRequiredDocuments, type RequiredDocument, type RequiredDocumentPage } from "../evidence-items/transport";
 import { workspaceHref } from "../routes/paths";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
-import { ContentStack, PageFailure, RecordPages, RegisterTable, RowSection, RowSections } from "../ui/layout";
+import { PageFailure, RecordPages, Region, RegisterTable, RowSection, RowSections } from "../ui/layout";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { RegisterReference, RegisterTitle, RegisterUpload } from "../ui/layout/RegisterCells";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { canPinDocumentToControl } from "./controlPinning";
 import { evidenceDocumentKeys } from "./queries";
-
-/** The icon and its trailing cell inset. */
-const UPLOAD_COLUMN_WIDTH = 40;
 
 export function useRequiredDocuments(access: WorkspaceAccess, search: string, onAccessChange: (error?: ApiError) => void) {
   const queryClient = useQueryClient();
@@ -53,42 +50,42 @@ export function RequiredDocuments({ access, onUpload, empty, data }: {
     dueOrStale: t("evidence.dueOrStale"),
     collected: t("evidence.collected"),
   };
-  const first = groups.sections.find((section) => section.open);
   const due = (item: RequiredDocument, compact = false) => item.dueOn ? (
     <DueText size={compact ? "supporting" : "body"} date={item.dueOn} state={item.state === "stale" || item.state === "due_soon" ? item.state : "none"} />
-  ) : null;
+  ) : "—";
   const upload = (item: RequiredDocument) => onUpload && item.canPin && canPinDocumentToControl(access) ? (
-    <RegisterUpload label={t("evidence.uploadNamedItem", { name: item.name })} onClick={() => onUpload(item)} />
+    <RegisterUpload label={t("evidence.uploadForItem")} accessibleLabel={t("evidence.uploadNamedItem", { name: item.name })}
+      onClick={() => onUpload(item)} />
   ) : null;
-  const suggested = (item: RequiredDocument) => item.need === "suggested" ? ITEM_NEED_LABELS.suggested : null;
+  const control = (item: RequiredDocument) => (
+    <RegisterReference href={workspaceHref("controls", { control: item.controlId })}>{item.controlTitle}</RegisterReference>
+  );
   const columns: TableColumn<RequiredDocument>[] = [
     {
       key: "document", header: t("evidence.document"), width: proportional(3, { minWidth: 0 }),
-      renderCell: (item) => <RegisterTitle name={item.name} note={suggested(item)} />,
+      renderCell: (item) => <RegisterTitle name={item.name} note={ITEM_NEED_LABELS[item.need]} />,
     },
     {
       key: "control", header: t("evidence.control"), width: proportional(2, { minWidth: 0 }),
-      renderCell: (item) => (
-        <RegisterReference href={workspaceHref("controls", { control: item.controlId })}>{item.controlTitle}</RegisterReference>
-      ),
+      renderCell: control,
     },
-    { key: "role", header: t("evidence.role"), renderCell: (item) => <bdi title={item.providingRole}>{item.providingRole}</bdi> },
+    { key: "role", header: t("evidence.role"), renderCell: (item) => <bdi>{item.providingRole}</bdi> },
+    { key: "due", header: t("evidence.due"), renderCell: (item) => due(item) },
   ];
-  if (items.some((item) => item.dueOn)) columns.push({ key: "due", header: t("evidence.due"), renderCell: (item) => due(item) });
   if (onUpload && canPinDocumentToControl(access)) {
     columns.push({ key: "action", header: <VisuallyHidden>{t("evidence.uploadForItem")}</VisuallyHidden>,
-      width: pixel(UPLOAD_COLUMN_WIDTH), align: "end", renderCell: upload });
+      align: "end", renderCell: upload });
   }
   const narrowColumns: TableColumn<RequiredDocument>[] = [{
     key: "document", header: t("evidence.document"), width: proportional(1, { minWidth: 0 }),
     renderCell: (item) => (
       <RegisterTitle name={item.name} action={upload(item)}
-        facts={[item.controlTitle, item.providingRole, due(item, true), suggested(item)]} />
+        facts={[control(item), item.providingRole, due(item, true), ITEM_NEED_LABELS[item.need]]} />
     ),
   }];
   const title = t("evidence.requiredDocuments");
   return (
-    <ContentStack>
+    <Region title={title}>
       {records.status === "loading" && <RegionSkeleton label={t("evidence.loadingDocuments")} />}
       {(records.status === "error" || records.status === "unavailable") && (
         <PageFailure kind="load" title={t("evidence.couldNotLoadDocuments")}
@@ -101,7 +98,6 @@ export function RequiredDocuments({ access, onUpload, empty, data }: {
             <RowSection key={key} label={labels[key]} count={counts?.[key]} isOpen={section.open}
               onOpenChange={(open) => groups.toggle(key, open)}>
               <RegisterTable kind="records" aria-label={labels[key]} data={section.rows} idKey="id"
-                textOverflow="truncate" hideColumnHeaders={section !== first}
                 columns={columns} narrowColumns={narrowColumns} emptyState={false} />
             </RowSection>
           );
@@ -112,6 +108,6 @@ export function RequiredDocuments({ access, onUpload, empty, data }: {
         failure={records.pageFailed
           ? { title: t("evidence.couldNotLoadThisPageOfDocuments"), onRetry: records.retryPage, isRetrying: records.busy }
           : undefined} />
-    </ContentStack>
+    </Region>
   );
 }

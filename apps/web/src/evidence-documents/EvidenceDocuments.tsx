@@ -1,4 +1,4 @@
-import { evidenceText } from "../evidence/messages";
+import { evidenceText, evidenceCount } from "../evidence/messages";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
@@ -167,13 +167,18 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   const filtered = vm.filters.search.trim() !== "" || vm.filters.classification !== null;
   const noFiles = list.kind === "ready" && list.value.total === 0 && !filtered;
   const showRequired = view === "required" || (view === null && noFiles && !vm.selectedId
-    && (required.records.status !== "ready" || Boolean(required.records.page?.items.length)));
+    && Boolean(required.records.page?.items.length));
   const peekOpen = vm.selectedId !== null && !uploadUnavailable && target === null;
   const documents = list.kind === "ready" ? list.value.documents : [];
   const peekIndex = vm.selectedId ? documents.findIndex((item) => item.id === vm.selectedId) : -1;
   const previousId = peekIndex > 0 ? documents[peekIndex - 1]?.id : undefined;
   const nextId = peekIndex >= 0 && peekIndex < documents.length - 1 ? documents[peekIndex + 1]?.id : undefined;
 
+  const firstUse = noFiles && storageSetUp ? (
+    <EmptyState headingLevel={2} variant="first-use" hint={t("evidence.uploadAPolicyReportOrOtherEvidence")}>
+      {t("evidence.noDocumentsYet")}
+    </EmptyState>
+  ) : null;
   let body;
   if (documentUnavailable) {
     body = (
@@ -217,15 +222,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         )} />
     );
   } else if (noFiles) {
-    body = storageSetUp === false ? null : (
-      <EmptyState
-        headingLevel={2}
-        variant="first-use"
-        hint={t("evidence.uploadAPolicyReportOrOtherEvidence")}
-      >
-        {t("evidence.noDocumentsYet")}
-      </EmptyState>
-    );
+    body = firstUse;
   } else {
     const { value } = list;
     body = (
@@ -263,7 +260,9 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   }
 
   const filterBar = !documentUnavailable && list.kind === "ready" ? (
-    <FilterBar foldOnNarrow label={t("evidence.filterDocuments")}>
+    <FilterBar foldOnNarrow label={t("evidence.filterDocuments")}
+      count={!showRequired && (list.value.total > 0 || filtered) ? evidenceCount("documents", list.value.total) : undefined}
+    >
       <SegmentedControl label={t("evidence.documents")} value={showRequired ? "required" : "files"}
         onChange={(next) => setView(next === "required" ? "required" : "files")}>
         <SegmentedControlItem value="files" label={t("evidence.filesCount", { countText: formatCount(list.value.total) })} />
@@ -376,6 +375,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
           showSteps
         />
       )}
+      {showRequired && !documentUnavailable && firstUse}
       {body}
     </Page>
   );

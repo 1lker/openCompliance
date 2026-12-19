@@ -1,11 +1,10 @@
 import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
+import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { InlineFacts } from "./InlineFacts";
-import { RowHoverActions } from "./Rows";
 
-/** A two-line register title on phones, a single line in a wide column. */
+/** Keep a register action beside its title and give supporting facts the full row below. */
 export function RegisterTitle({ name, note, facts, action }: {
   name: string;
   note?: string | null;
@@ -14,7 +13,7 @@ export function RegisterTitle({ name, note, facts, action }: {
 }) {
   return (
     <div className="oc-register-title" data-stacked={facts ? "true" : undefined}>
-      <span className="oc-register-name" title={name}><bdi>{name}</bdi></span>
+      <span className="oc-register-name"><bdi>{name}</bdi></span>
       {action}
       {note && <span className="oc-register-note">{note}</span>}
       {facts && <InlineFacts items={facts} />}
@@ -23,14 +22,16 @@ export function RegisterTitle({ name, note, facts, action }: {
 }
 
 export function RegisterReference({ href, children }: { href: string; children: string }) {
-  return <Link className="oc-register-reference" href={href}><bdi title={children}>{children}</bdi></Link>;
+  return <Link className="oc-register-reference" href={href}><bdi>{children}</bdi></Link>;
 }
 
-export function RegisterUpload({ label, onClick }: { label: string; onClick: () => void }) {
+export function RegisterUpload({ label, accessibleLabel, onClick }: {
+  label: string;
+  accessibleLabel: string;
+  onClick: () => void;
+}) {
   return (
-    <RowHoverActions>
-      <IconButton className="oc-register-upload" variant="secondary" size="sm" label={label} tooltip={label}
-        icon={<Icon icon="upload" size="sm" />} onClick={onClick} />
-    </RowHoverActions>
+    <Button className="oc-register-upload" variant="secondary" size="sm" label={label}
+      aria-label={accessibleLabel} icon={<Icon icon="upload" size="sm" />} onClick={onClick} />
   );
 }
