@@ -2,7 +2,7 @@ import type { components, paths } from "./generated/schema";
 import { clearAccessEnded, noteSessionRefusal } from "./access-ended/accessEnded";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { ApiError } from "./shared/apiError";
-import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "./shared/decoders";
+import { isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord, isTimestamp } from "./shared/decoders";
 import { createSignInThrottledError } from "./workspace-session/signInError";
 
 export { ApiError, isNonNegativeSafeInteger, isRecord };
@@ -265,10 +265,10 @@ export function isOptionalSelfReported(value: unknown): boolean {
 
 type CheckFinding = NonNullable<Check["finding"]>;
 
-function decodeFinding(value: unknown): CheckFinding {
+export function decodeFinding(value: unknown): CheckFinding {
   if (!isRecord(value)
-    || typeof value.failing !== "number" || !Number.isSafeInteger(value.failing) || value.failing <= 0
-    || typeof value.total !== "number" || !Number.isSafeInteger(value.total) || value.total < value.failing
+    || !isPositiveSafeInteger(value.failing)
+    || !isPositiveSafeInteger(value.total) || value.total < value.failing
     || !Array.isArray(value.itemLabels) || value.itemLabels.length > value.failing
     || !value.itemLabels.every((label) => typeof label === "string")
     || (value.unit !== "target" && value.unit !== "region" && value.unit !== "bucket" && value.unit !== "consoleUser"
