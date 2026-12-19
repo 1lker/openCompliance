@@ -1755,7 +1755,7 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "Kullanıcı OAuth belirteci",
-        "hint": "Uygulamanın Install App sayfasından; xoxp- ile başlar"
+        "hint": "OAuth & Permissions > OAuth Tokens bölümünde xoxp- ile başlayan kullanıcı belirtecini kullanın"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Hesap tanımlayıcısı",
