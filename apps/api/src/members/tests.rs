@@ -2772,6 +2772,15 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     let by_provider = by_provider.expect("the provider sign-in opened a session");
     let (status, read) = call(&app, "GET", "/api/session", &by_provider, None).await;
     assert_eq!((status, &read["memberId"]), (StatusCode::OK, &json!("pat")));
+    // The provider vouched for this session, not a secret kept here: a member who has a
+    // password adds no passkey through it.
+    assert_eq!(
+        call(&app, "POST", "/api/account/passkeys", &by_provider, None).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "sign_in_again_required"})
+        )
+    );
     assert_eq!(
         came_back(asked["state"].clone(), Some(cookie)).await,
         ("/?signIn=provider_failed".to_owned(), None)

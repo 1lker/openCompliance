@@ -406,6 +406,7 @@ pub async fn signed_in_within(
     };
     sqlx::query_scalar::<_, bool>(
         "SELECT authentication_method = 'preview' AND embedded_origin IS NULL
+                AND local_method IS DISTINCT FROM 'provider'
                 AND started_at > statement_timestamp() - make_interval(mins => $2)
          FROM sessions WHERE digest = $1",
     )

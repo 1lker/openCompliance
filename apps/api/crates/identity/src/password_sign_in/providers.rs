@@ -54,7 +54,7 @@ const FLOW_SECONDS: u32 = 5 * 60;
 /// may start one, so the table that keeps them has a ceiling: at either, a new sign-in takes the
 /// place of the oldest one waiting, so nobody is kept from starting by what others left open.
 const WAITING_SIGN_INS: i64 = 2000;
-const SOURCE_SIGN_INS: i64 = 20;
+const SOURCE_SIGN_INS: i64 = 100;
 /// The longest name on a provider's sign-in button.
 const LABEL_MAX_CHARS: usize = 60;
 const CLIENT_ID_MAX_BYTES: usize = 512;
@@ -973,12 +973,22 @@ pub async fn callback(
         .await
         {
             Ok(()) => {
+                // The member's row is held now. An email changed, or a member deactivated,
+                // while the provider was answering links nobody.
+                if member_with_email(&mut tx, workspace, email)
+                    .await?
+                    .as_deref()
+                    != Some(candidate.as_str())
+                {
+                    tx.rollback().await.map_err(errors::database_unavailable)?;
+                    return Ok(back_to_sign_in(&state, NOT_A_MEMBER_REDIRECT));
+                }
                 member =
                     oidc_store::member(&mut tx, workspace, &identity.issuer, &identity.subject)
                         .await
                         .map_err(errors::database_unavailable)?;
             }
-            Err(MemberError::IdentityTaken) => {}
+            Err(MemberError::IdentityTaken | MemberError::NotFound) => {}
             Err(error) => return Err(error.into()),
         }
     }
