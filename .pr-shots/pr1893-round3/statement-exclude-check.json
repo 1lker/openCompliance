@@ -1,0 +1,28 @@
+{
+  "writes": [
+    "POST /api/controls/86/revisions 201",
+    "POST /api/program/applicability-statements 201"
+  ],
+  "dialogOpenAfterSave": 0,
+  "control": {
+    "id": "86",
+    "revision": 2,
+    "applicability": "excluded",
+    "applicabilityRationale": "No whistleblowing channel is in scope for this two-person team; reports go to the project maintainers directly."
+  },
+  "revisions": [
+    {
+      "revision": 2,
+      "applicability": "excluded",
+      "applicabilityRationale": "No whistleblowing channel is in scope for this two-person team; reports go to the project maintainers directly.",
+      "revisedAt": "2026-12-19T17:30:13.254620Z"
+    },
+    {
+      "revision": 1,
+      "applicability": "applicable",
+      "applicabilityRationale": null,
+      "revisedAt": "2026-12-19T17:26:11.624458Z"
+    }
+  ],
+  "statementsListed": true
+}
