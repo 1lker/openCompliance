@@ -1,3 +1,4 @@
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -23,7 +24,6 @@ import {
   InlineFacts,
   InlineRow,
   ItemLines,
-  Page,
   PageFailure,
   PageHeaderMenu,
   Region,
@@ -44,13 +44,11 @@ import ResultDrawer from "./ResultDrawer";
 import type { EmailDomain, EmailDomainResult, EmailDomains as EmailDomainsState } from "./transport";
 import { dnssecText } from "./text";
 import { isFailure, useEmailDomains } from "./useEmailDomains";
-import { PageUnavailable } from "../routes/ViewUnavailable";
 import { setupGuide } from "../connector-coverage/display";
 import { SetupGuideLinks } from "../ui/GuideLinks";
 
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
-const EMAIL_MARK = { kind: "connector", id: "email_domain" } as const;
 const emptyDomainsDescriptionText = () => connectorText("providers.emailDomains.addADomainToCheckItsPublicDNS");
 const scheduleSubtitleText = () => connectorText("providers.emailDomains.everyListedDomainIsReadAgainAfterThis");
 
@@ -462,22 +460,16 @@ export default function EmailDomains({ access }: {
 
   if (vm.status === "unavailable") {
     return (
-      <Page type="connection" mark={EMAIL_MARK} actions={null}>
-        <PageUnavailable />
-      </Page>
+      <ConnectorScreen provider="email_domain" denied="scope" />
     );
   }
   if (!state && vm.status === "loading") return <WorkspacePending view="email-domains" />;
   if (!state) {
     return (
-      <Page type="connection" mark={EMAIL_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.emailDomains.emailDomainsCouldNotBeLoaded")}
-          onRetry={() => void vm.reload()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="email_domain"
+        failure={{ title: t("providers.emailDomains.emailDomainsCouldNotBeLoaded"), onRetry: () => void vm.reload() }}
+      />
     );
   }
 
@@ -526,9 +518,8 @@ export default function EmailDomains({ access }: {
 
   if (!hasDomains) {
     return (
-      <Page
-        type="connection"
-        mark={EMAIL_MARK}
+      <ConnectorScreen
+        provider="email_domain"
         overlays={drawers}
       >
         <Region title={t("providers.emailDomains.domains2")}>
@@ -552,7 +543,7 @@ export default function EmailDomains({ access }: {
             {t("providers.emailDomains.noEmailDomainsYet")}
           </EmptyState>
         </Region>
-      </Page>
+      </ConnectorScreen>
     );
   }
 
@@ -633,9 +624,8 @@ export default function EmailDomains({ access }: {
   );
 
   return (
-    <Page
-      type="connection"
-      mark={EMAIL_MARK}
+    <ConnectorScreen
+      provider="email_domain"
       status={emailDomainsHeaderStatus(state)}
       primaryAction={!lastRun ? runButton : undefined}
       secondaryActions={!lastRun ? secondaryHeaderActions : undefined}
@@ -699,6 +689,6 @@ export default function EmailDomains({ access }: {
           onRecentlySavedEnd={clearSaved}
         />
       </Region>
-    </Page>
+    </ConnectorScreen>
   );
 }

@@ -368,7 +368,7 @@ function AccessRegion({ label, grants, noun, description, pressing = false }: {
 
 type ConnectionPage = Omit<PageProps, "type" | "mark"> & {
   provider: ConnectorProvider;
-  denied?: boolean;
+  denied?: boolean | "scope";
   failure?: Pick<React.ComponentProps<typeof PageFailure>, "title" | "description" | "onRetry">;
   setup?: Omit<React.ComponentProps<typeof ConnectorNotSetUp>, "provider" | "labelledBy">;
   health?: ConnectionHealthState;
@@ -391,10 +391,18 @@ function ConnectionContent({ provider, health, status, denied, failure, setup, .
   const mark = useMemo(() => ({ kind: "connector", id: provider }) as const, [provider]);
   if (denied || failure || setup) {
     return (
-      <Page type="connection" mark={mark} actions={null} headingId={setup ? headingId : page.headingId} notice={page.notice}>
-        {denied && <PageUnavailable reason="role" />}
+      <Page
+        type="connection"
+        mark={mark}
+        title={page.title}
+        actions={null}
+        headingId={setup ? headingId : page.headingId}
+        notice={page.notice}
+      >
+        {denied && <PageUnavailable reason={denied === "scope" ? "scope" : "role"} />}
         {failure && <PageFailure kind="load" headingLevel={2} {...failure} />}
         {setup && <ConnectorNotSetUp {...setup} provider={provider} labelledBy={headingId} />}
+        {page.children}
       </Page>
     );
   }
