@@ -110,7 +110,7 @@ function figureText(figure?: ReadinessFigure | null) {
   const percent = percentText(figure);
   if (!figure || !percent) return <Text type="supporting" color="secondary">{figure ? readinessWords(figure, "short") : translate("notReadYet")}</Text>;
   // The count alone: the bar beside it already draws the share, so a percentage would say it twice.
-  return <Text hasTabularNumbers>{translate("partOfTotal", { value: formatInlineCount(figure.met), second: formatInlineCount(figure.applicable) })}</Text>;
+  return <Text color="secondary" hasTabularNumbers>{translate("partOfTotal", { value: formatInlineCount(figure.met), second: formatInlineCount(figure.applicable) })}</Text>;
 }
 
 function evidence(pack?: PackSummary) {

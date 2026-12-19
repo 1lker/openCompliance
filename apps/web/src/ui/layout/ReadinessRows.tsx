@@ -18,6 +18,8 @@ function AddPart({ part }: { part: ReadinessPart }) {
   );
 }
 
+type EvidenceCell = { key: string; label: string; description: string; count: string };
+
 export type ReadinessRow = {
   key: string;
   /** The framework's name in words: the accessible name of its group. */
@@ -32,7 +34,7 @@ export type ReadinessRow = {
   figure: ReactNode;
   /** The figure in words, read in its place by a screen reader (`19%, 9 of 47 requirements met`). */
   figureLabel?: string;
-  evidence?: readonly { key: string; label: string; description: string; count: string }[];
+  evidence?: readonly EvidenceCell[];
   action?: ReactNode;
   menu?: ReactNode;
   /** Rows of the framework's parts, shown below it. */
@@ -41,70 +43,100 @@ export type ReadinessRow = {
   addable?: readonly ReadinessPart[];
 };
 
-function Row({ row, nested }: { row: ReadinessRow; nested?: boolean }) {
+function Row({ row, columns, nested }: { row: ReadinessRow; columns: EvidenceCell[]; nested?: boolean }) {
   const { t } = useTranslation("controls-frameworks");
   return (
-    <div className="oc-readiness-row" data-nested={nested || undefined}>
-      <div className="oc-readiness-row-name">
+    <div className="oc-readiness-row" role="row" data-nested={nested || undefined}>
+      <div className="oc-readiness-row-name" role="rowheader">
         {row.mark && <span className="oc-readiness-row-mark">{row.mark}</span>}
         <div className="oc-readiness-row-title">
           <Text weight={nested ? undefined : "medium"} maxLines={1}>{row.name}</Text>
           {row.meta && <Text type="supporting" color="secondary" maxLines={1}>{row.meta}</Text>}
         </div>
       </div>
-      <div className="oc-readiness-row-bar">
+      <div className="oc-readiness-row-bar" role="cell">
         <SegmentedBar total={Math.max(row.total, 1)} segments={row.segments} tone="muted" hasLegend={false} />
       </div>
-      <div className="oc-readiness-row-figure">
+      <div className="oc-readiness-row-figure" role="cell">
         {row.figureLabel ? (
           <>
-            <span className="oc-readiness-requirements" aria-hidden>
-              <Text type="supporting" color="secondary">{t("requirements")}</Text>
+            <span aria-hidden>
+              <span className="oc-readiness-unit"><Text type="supporting">{t("requirements")}</Text></span>
               {row.figure}
             </span>
             <VisuallyHidden>{row.figureLabel}</VisuallyHidden>
           </>
         ) : row.figure}
       </div>
-      <div className="oc-readiness-row-action">{row.action}</div>
-      <div className="oc-readiness-row-menu">{row.menu}</div>
-      {row.evidence && (
-        <dl className="oc-readiness-evidence">
-          {row.evidence.map(({ key, label, description, count }) => (
-            <div key={key}>
-              <dt>
-                <Text type="supporting" color="secondary" aria-hidden>{label}</Text>
-                <VisuallyHidden>{description}</VisuallyHidden>
-              </dt>
-              <dd><Text type="supporting" color="primary" hasTabularNumbers>{count}</Text></dd>
+      <div className="oc-readiness-row-evidence" role="presentation">
+        {columns.map(({ key }) => {
+          const cell = row.evidence?.find((item) => item.key === key);
+          return (
+            <div key={key} role="cell">
+              {cell && <Text color="secondary" hasTabularNumbers>{cell.count}</Text>}
             </div>
-          ))}
-        </dl>
-      )}
+          );
+        })}
+      </div>
+      <div className="oc-readiness-row-action" role="cell">{row.action}</div>
+      <div className="oc-readiness-row-menu" role="cell">{row.menu}</div>
     </div>
   );
 }
 
-/**
- * The active frameworks as one list: each framework a row with its readiness drawn as a bar of met, due soon and not
- * met requirements and the figure beside it; a framework with parts lists them below it.
- */
+/** Category rows share their parent's columns. Suppress a column only when no report counts it. */
 export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; label: string }) {
+  const { t } = useTranslation("controls-frameworks");
+  const cells = rows.flatMap((row) => [row, ...(row.children ?? [])]).flatMap((row) => row.evidence ?? []);
+  const columns = ["controls", "policies", "documents", "checks"].flatMap((key) => {
+    const cell = cells.find((item) => item.key === key);
+    return cell ? [cell] : [];
+  });
   return (
-    <ul className="oc-readiness-rows" aria-label={label}>
-      {rows.map((row) => (
-        <li key={row.key}>
-          <div role="group" aria-label={row.label}>
-          <Row row={row} />
-          {row.children?.map((child) => <Row key={child.key} row={child} nested />)}
-          {row.addable && row.addable.length > 0 && (
-            <div className="oc-readiness-row-footer oc-readiness-add">
-              {row.addable.map((part) => <AddPart key={part.key} part={part} />)}
-            </div>
-          )}
+    <div className="oc-readiness-rows" role="table" aria-label={label}>
+      <div className="oc-readiness-table" role="presentation">
+        <div className="oc-readiness-head" role="row">
+          <div role="columnheader">{t("framework")}</div>
+          <div role="columnheader" />
+          <div role="columnheader">{t("requirements")}</div>
+          {columns.map(({ key, description, label }) => (
+            <div key={key} role="columnheader" aria-label={description}>{label}</div>
+          ))}
+          <div className="oc-readiness-row-action" role="columnheader"><VisuallyHidden>{t("actions")}</VisuallyHidden></div>
+          <div role="columnheader" />
+        </div>
+        {rows.map((row) => (
+          <div key={row.key} className="oc-readiness-group" role="rowgroup" aria-label={row.label}>
+            <Row row={row} columns={columns} />
+            {row.children?.map((child) => <Row key={child.key} row={child} columns={columns} nested />)}
+            {row.addable && row.addable.length > 0 && (
+              <div className="oc-readiness-add" role="row">
+                <div role="cell" aria-colspan={columns.length + 5}>
+                  {row.addable.map((part) => <AddPart key={part.key} part={part} />)}
+                </div>
+              </div>
+            )}
           </div>
-        </li>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** One strip on the record page, one label and its linked count per line on phones. */
+export function ReadinessFacts({ label, items }: {
+  label: string;
+  items: readonly { label: string; value: ReactNode }[];
+}) {
+  if (!items.length) return null;
+  return (
+    <dl className="oc-readiness-facts" aria-label={label}>
+      {items.map((item) => (
+        <div key={item.label}>
+          <dt><Text type="supporting">{item.label}</Text></dt>
+          <dd>{item.value}</dd>
+        </div>
       ))}
-    </ul>
+    </dl>
   );
 }
