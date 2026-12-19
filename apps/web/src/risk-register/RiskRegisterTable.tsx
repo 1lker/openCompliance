@@ -3,6 +3,7 @@ import { visibleProperties } from "../ui/listDisplay";
 import { GroupedRegister, type PageGroups } from "../ui/layout/GroupedRegister";
 import type { SelectAllState } from "../ui/layout/useBulkSelection";
 import { useTranslation } from "react-i18next";
+import { commentColumn } from "../comments/CommentCount";
 import { type CommentCounts, commentFact } from "../comments/transport";
 import { translate } from "../i18n/policiesRisksChecks";
 import { Link } from "@astryxdesign/core/Link";
@@ -123,7 +124,7 @@ export default function RiskRegisterTable({
       { key: "owner", size: "person", content: facts.owner },
       // A place for comments only while a row of the list has one, so no register carries an empty column.
       ...(commentCounts && commentCounts.size > 0
-        ? [{ key: "threads", size: "text" as const, content: commentFact(commentCounts.get(risk.id)) }]
+        ? [commentColumn(commentCounts.get(risk.id))]
         : []),
     ];
   };

@@ -12,6 +12,7 @@ import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, type ReactNode, type RefObject } from "react";
+import { commentColumn } from "../comments/CommentCount";
 import { type CommentCounts, commentFact } from "../comments/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
@@ -172,7 +173,7 @@ export function VendorList({
     ...(showCertificate ? [{ key: "certificate", size: "time" as const, content: rowCertificate(vendor) }] : []),
     // A place for comments only while a row of the list has one, so no register carries an empty column.
     ...(commentCounts && commentCounts.size > 0
-      ? [{ key: "threads", size: "text" as const, content: commentFact(commentCounts.get(vendor.id)) }]
+      ? [commentColumn(commentCounts.get(vendor.id))]
       : []),
   ];
 

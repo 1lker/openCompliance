@@ -21,6 +21,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useCommentCounts } from "../comments/queries";
+import { commentColumn } from "../comments/CommentCount";
 import { type CommentCounts, commentFact } from "../comments/transport";
 import ControlEvidenceSubmission from "../controls/ControlEvidenceSubmission";
 import {
@@ -666,10 +667,10 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               : undefined}
             keepsMenuSlot
             columns={[
-              { key: "control", size: "time", content: control },
+              { key: "control", size: "time", wrap: true, content: control },
               { key: "owner", size: "person", content: owner },
-              { key: "requirements", size: "reference", content: requirements },
-              ...(showThreads ? [{ key: "threads", size: "text" as const, content: threads }] : []),
+              { key: "requirements", size: "reference", wrap: true, content: requirements },
+              ...(showThreads ? [commentColumn(commentCounts?.get(request.id), "short")] : []),
               { key: "due", size: "date", content: <DueFact request={request} /> },
             ]}
           />

@@ -2,6 +2,7 @@ import { sortHeader } from "../ui/layout/RegisterSort";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { visibleProperties } from "../ui/listDisplay";
 import { useTranslation } from "react-i18next";
+import { commentColumn } from "../comments/CommentCount";
 import { commentFact } from "../comments/transport";
 import { useCommentCounts } from "../comments/queries";
 import { translate } from "../i18n/controlsFrameworks";
@@ -734,7 +735,7 @@ export default function ControlRegister({
     },
     // A place for comments only while a row of the list has one, so no register carries an empty column.
     ...(commentCounts && commentCounts.size > 0
-      ? [{ key: "threads", size: "text" as const, content: commentFact(commentCounts.get(control.id)) }]
+      ? [commentColumn(commentCounts.get(control.id))]
       : []),
   ];
 

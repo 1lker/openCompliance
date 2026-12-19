@@ -7,6 +7,7 @@ import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { commentColumn } from "../comments/CommentCount";
 import { type CommentCounts, commentFact } from "../comments/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -190,7 +191,7 @@ function PolicyRow({ policy, commentCounts, hasThreadsColumn, disabled, isCurren
         ? <PolicyNextReview policy={policy} prefix={t("policies.nextReview")} size="supporting" />
         : undefined,
     },
-    ...(hasThreadsColumn ? [{ key: "threads", size: "text" as const, content: commentFact(commentCounts) }] : []),
+    ...(hasThreadsColumn ? [commentColumn(commentCounts, "short")] : []),
   ];
   return (
     <RowSummary
