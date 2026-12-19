@@ -753,6 +753,8 @@
     "draftText": "Concepttekst"
   },
   "ack": {
+    "askForLink": "Vraag de afzender om een nieuwe link.",
+    "closePage": "Je kunt deze pagina sluiten.",
     "thisPolicy": "Dit beleid",
     "outstanding": "Alle openstaande",
     "outstandingFailed": "De openstaande bevestigingen konden niet worden geladen.",

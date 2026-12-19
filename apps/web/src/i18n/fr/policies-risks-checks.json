@@ -789,6 +789,8 @@
     "placeholdersLeft_many": "{{value}} champs à remplir"
   },
   "ack": {
+    "askForLink": "Demandez un nouveau lien à la personne qui vous l’a envoyé.",
+    "closePage": "Vous pouvez fermer cette page.",
     "thisPolicy": "Cette politique",
     "outstanding": "Toutes en attente",
     "outstandingFailed": "Impossible de charger les confirmations en attente.",

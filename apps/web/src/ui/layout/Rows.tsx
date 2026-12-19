@@ -18,7 +18,7 @@ import { withDestructiveLast } from "./menuOrder";
 import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 
-export type RowsKind = "records" | "log" | "settings" | "links";
+export type RowsKind = "records" | "log" | "settings" | "links" | "assignments";
 
 const RowsKindContext = createContext<RowsKind>("records");
 
@@ -27,6 +27,7 @@ const densityByKind = {
   log: "compact",
   settings: "spacious",
   links: "compact",
+  assignments: "compact",
 } as const;
 
 export type RowsProps = {
@@ -35,6 +36,7 @@ export type RowsProps = {
    * - `"records"` (default): `balanced`
    * - `"log"`: `compact` with `sm` controls ([T:incident-console:369])
    * - `"settings"`: `spacious`
+   * - `"assignments"`: one person with a trailing action, under a shared assignment heading.
    * - `"links"`: `compact`, for rows that only go somewhere (a name, then `RowGoEnd`): one line each, as close as
    *   claude.ai's sidebar rows, so the groups they sit in read apart at the page's region gap
    */

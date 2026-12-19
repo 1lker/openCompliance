@@ -887,6 +887,36 @@ ol.oc-rows {
 }
 
 /* Rows that only go somewhere read as navigation, not records: no hairline, and a rounded fill like a menu item's. */
+/* A single-line assignment keeps the action in the end column, even at phone width.
+   Long names may wrap instead of clipping the name or the action. */
+.oc-rows > .oc-list-row-item[data-rows-kind="assignments"] {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--spacing-9);
+  border: 0;
+  padding: 0 var(--spacing-3);
+}
+
+.oc-list-row-item[data-rows-kind="assignments"] > .oc-list-row {
+  flex: 1;
+}
+
+.oc-list-row-item[data-rows-kind="assignments"]:is(:hover, :focus-within) {
+  --oc-row-fill: var(--color-overlay-hover);
+}
+
+.oc-rows .oc-list-row-item[data-rows-kind="assignments"] .oc-row-hover-actions {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (width < 40rem) {
+  .oc-rows > .oc-list-row-item[data-rows-kind="assignments"] {
+    min-block-size: var(--spacing-11);
+  }
+}
+
 .oc-list-row-item[data-rows-kind="links"]::before {
   border-radius: var(--radius-element);
 }

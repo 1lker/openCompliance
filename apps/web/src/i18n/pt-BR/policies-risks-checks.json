@@ -789,6 +789,8 @@
     "draftText": "Texto do rascunho"
   },
   "ack": {
+    "askForLink": "Peça um novo link a quem o enviou.",
+    "closePage": "Você pode fechar esta página.",
     "thisPolicy": "Esta política",
     "outstanding": "Todas as pendências",
     "outstandingFailed": "Não foi possível carregar as confirmações pendentes.",

@@ -753,6 +753,8 @@
     "draftText": "Taslak metni"
   },
   "ack": {
+    "askForLink": "Bağlantıyı gönderen kişiden yeni bir bağlantı isteyin.",
+    "closePage": "Bu sayfayı kapatabilirsiniz.",
     "thisPolicy": "Bu politika",
     "outstanding": "Tüm bekleyenler",
     "outstandingFailed": "Bekleyen onaylar yüklenemedi.",

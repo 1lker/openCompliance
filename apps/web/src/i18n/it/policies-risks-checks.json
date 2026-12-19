@@ -789,6 +789,8 @@
     "draftText": "Testo della bozza"
   },
   "ack": {
+    "askForLink": "Chiedi un nuovo link al mittente.",
+    "closePage": "Puoi chiudere questa pagina.",
     "thisPolicy": "Questa politica",
     "outstanding": "Tutte in attesa",
     "outstandingFailed": "Impossibile caricare le conferme in attesa.",

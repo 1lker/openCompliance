@@ -789,6 +789,8 @@
     "draftText": "Texto del borrador"
   },
   "ack": {
+    "askForLink": "Pide un enlace nuevo a quien te lo envió.",
+    "closePage": "Puedes cerrar esta página.",
     "thisPolicy": "Esta política",
     "outstanding": "Todas las pendientes",
     "outstandingFailed": "No se pudieron cargar las confirmaciones pendientes.",

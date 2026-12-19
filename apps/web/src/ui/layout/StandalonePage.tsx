@@ -4,7 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Children, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ProductGlyph, WorkspaceBrandMark } from "./BrandMark";
+import { ProductGlyph, WorkspaceBrandMark, WorkspaceLogoMark } from "./BrandMark";
 import { InsidePageContext } from "./PageContext";
 import "../ui.css";
 import "./public-portal.css";
@@ -155,6 +155,7 @@ function PublicBrand({ logo, name, tagline }: { logo?: { src: string; name: stri
  * Below 64rem the section links take their own line under the bar and scroll sideways, so a phone keeps the bar short.
  */
 export function PublicTrustCenterFrame({
+  documentBrand,
   logo,
   name,
   tagline,
@@ -168,6 +169,8 @@ export function PublicTrustCenterFrame({
   footer,
   children,
 }: {
+  /** A standalone document shows both the small workspace mark and the issuing name. */
+  documentBrand?: { name: string; icon?: string };
   /** The organisation's logo and its name; it takes the product name's place in the top bar. */
   logo?: { src: string; name: string };
   /** The organisation's name, shown in the top bar while it has no logo. */
@@ -193,11 +196,16 @@ export function PublicTrustCenterFrame({
   const { t } = useTranslation("trust-visitor");
   return (
     <InsidePageContext.Provider value={true}>
-      <div className="oc-portal">
+      <div className="oc-portal" data-document={documentBrand ? "true" : undefined}>
         <SkipToContent targetId={PORTAL_MAIN_ID} label={t("nav.skipToContent")} />
         <header role="banner" className="oc-portal-bar">
           <div className="oc-portal-bar-inner">
-            <PublicBrand logo={logo} name={name} tagline={tagline} />
+            {documentBrand ? (
+              <div className="oc-portal-brand">
+                <WorkspaceLogoMark src={documentBrand.icon} />
+                <Text weight="medium" maxLines={1}><bdi>{documentBrand.name}</bdi></Text>
+              </div>
+            ) : <PublicBrand logo={logo} name={name} tagline={tagline} />}
             {nav && nav.length > 0 && (
               <nav className="oc-portal-nav" aria-label={navLabel}>
                 {nav.map((item) => (
@@ -236,6 +244,24 @@ export function PublicTrustCenterFrame({
         {footer && <footer className="oc-portal-foot"><ProductGlyph size={16} />{footer}</footer>}
       </div>
     </InsidePageContext.Provider>
+  );
+}
+
+/** A reading column followed by a single field and its submit action. */
+export function PublicDocument({ children, field, action, onSubmit }: {
+  children: ReactNode;
+  field: ReactNode;
+  action: ReactNode;
+  onSubmit: () => void;
+}) {
+  return (
+    <article className="oc-public-document">
+      {children}
+      <form className="oc-document-form" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
+        {field}
+        {action}
+      </form>
+    </article>
   );
 }
 

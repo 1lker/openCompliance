@@ -1,14 +1,18 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Icon } from "@astryxdesign/core/Icon";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { components } from "../generated/schema";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
-import { Page, PageFailure } from "../ui/layout";
+import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
+import { ContentStack, PageFailure } from "../ui/layout";
+import { PublicDocument } from "../ui/layout/StandalonePage";
+import { PageHeader } from "../ui/PageHeader";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 
@@ -21,6 +25,18 @@ async function submit(action: "read" | "accept", body: Proof | components["schem
     method: "POST", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: withRequestTimeout(signal),
   });
+}
+
+function useLogo(png?: string) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    if (!png) return;
+    const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
+    const src = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+    setUrl(src);
+    return () => URL.revokeObjectURL(src);
+  }, [png]);
+  return png ? url : undefined;
 }
 
 export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
@@ -43,29 +59,41 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
       if (!response.ok) throw new Error(String(response.status));
     },
   });
-  if (accept.isSuccess) return <Page type="form" contentRole="main" title={t("ack.acceptedByLink")} />;
-  if (policy.isPending) return <PageSkeleton kind="form" label={t("ack.loadingAssigned")} />;
-  if (policy.error?.message === "404" || accept.error?.message === "404") {
-    return <Page type="form" contentRole="main" title={t("ack.linkUnavailable")} />;
-  }
-  if (!policy.data) return (
-    <Page type="form" contentRole="main">
-      <PageFailure kind="load" title={t("ack.readAssignedFailed")} onRetry={() => void policy.refetch()} />
-    </Page>
-  );
+  const icon = useLogo(policy.data?.workspaceLogo);
+  const refused = policy.error?.message === "404" || accept.error?.message === "404";
   const invalid = accept.error?.message === "400" || Array.from(name.trim()).length > TITLE_MAX;
+  const disabled = !name.trim() || invalid || accept.isPending;
+  const brand = {
+    name: (!refused && policy.data?.workspaceName) || t("shell-home:shell.openCompliance"),
+    icon: refused ? undefined : icon,
+  };
   return (
-    <Page type="form" contentRole="main" title={policy.data.title}>
-      <WrittenText as="p" dir="auto">{policy.data.content}</WrittenText>
-      <FormLayout>
-        {accept.isError && !invalid && <Banner status="error" role="alert" title={t("ack.linkFailed")} />}
-        <TextInput label={t("ack.typedName")} value={name} isDisabled={accept.isPending}
-          status={invalid ? { type: "error", message: t("ack.invalidName") } : undefined}
-          onChange={(value) => { setName(value); if (accept.isError) accept.reset(); }}
-        />
-        <Button variant="primary" label={t("ack.acceptLink")} isLoading={accept.isPending}
-          isDisabled={!name.trim() || invalid || accept.isPending} onClick={() => accept.mutate()} />
-      </FormLayout>
-    </Page>
+    <PublicTrustCenterShell documentBrand={brand}>
+      {policy.isPending ? <PageSkeleton kind="form" label={t("ack.loadingAssigned")} />
+        : refused || accept.isSuccess ? (
+          <ContentStack>
+            <Icon icon={refused ? "oc:locked" : "check"} />
+            <PageHeader title={t(refused ? "ack.linkUnavailable" : "ack.acceptedByLink")} />
+            <Text color="secondary" role="status">{t(refused ? "ack.askForLink" : "ack.closePage")}</Text>
+          </ContentStack>
+        ) : !policy.data ? (
+          <PageFailure kind="load" title={t("ack.readAssignedFailed")} onRetry={() => void policy.refetch()} />
+        ) : (
+          <PublicDocument
+            onSubmit={() => { if (!disabled) accept.mutate(); }}
+            field={(
+              <TextInput label={t("ack.typedName")} value={name} isDisabled={accept.isPending}
+                status={invalid ? { type: "error", message: t("ack.invalidName") } : undefined}
+                onChange={(value) => { setName(value); if (accept.isError) accept.reset(); }}
+              />
+            )}
+            action={<Button type="submit" variant="primary" label={t("ack.acceptLink")} isLoading={accept.isPending} isDisabled={disabled} />}
+          >
+            <PageHeader title={policy.data.title} />
+            <WrittenText as="p" dir="auto">{policy.data.content}</WrittenText>
+            {accept.isError && !invalid && <Banner status="error" role="alert" title={t("ack.linkFailed")} />}
+          </PublicDocument>
+        )}
+    </PublicTrustCenterShell>
   );
 }

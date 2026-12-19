@@ -753,6 +753,8 @@
     "draftText": "Draft text"
   },
   "ack": {
+    "askForLink": "Ask the sender for a new link.",
+    "closePage": "You can close this page.",
     "thisPolicy": "This policy",
     "outstanding": "Pending across policies",
     "outstandingFailed": "Could not load pending acknowledgements.",
