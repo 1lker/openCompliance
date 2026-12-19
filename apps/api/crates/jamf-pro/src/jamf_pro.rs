@@ -106,6 +106,17 @@ fn valid_client_id(value: &str) -> bool {
 }
 
 impl Config {
+    /// Check the submitted credential with the configured client and target only.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = ClientSecret::new(value) else {
+            return false;
+        };
+        self.jamf
+            .list_computers(&self.client_id, &token, deadline())
+            .await
+            .is_ok_and(|listing| listing.error.is_none())
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -312,10 +323,13 @@ pub async fn observe(
         computers: Vec::new(),
         computers_error: None,
     };
-    let secret = tokio::fs::read_to_string(&config.secret_file)
-        .await
-        .ok()
-        .and_then(|value| ClientSecret::new(&value));
+    let secret = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::JamfPro,
+        CLIENT_SECRET_FILE,
+        &config.secret_file,
+        ClientSecret::new,
+    )
+    .await;
     let failure = match secret {
         None => {
             inputs.computers_error = Some(SourceError::SecretUnreadable);

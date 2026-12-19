@@ -23,7 +23,7 @@ use utoipa::ToSchema;
 use self::{
     auth::{
         AuthSession, CLIENT_ID, CLIENT_SECRET_FILE, ClientSecret, ORGANIZATION, TOKEN_FILE,
-        TokenFailure, WORKSPACE, read_client_secret_file, valid_client_id,
+        TokenFailure, WORKSPACE, valid_client_id,
     },
     client::{API_ORIGIN, AccessibleTeams, ApiToken, LinearClient, TeamsError},
     rules::{
@@ -41,7 +41,7 @@ use crate::{
         store,
     },
     connector_inventory::{self, CollectionState, SecretReference},
-    installation_identity, secret_file,
+    installation_identity,
     test_settings::{self, Settings},
     ticketing_approval,
 };
@@ -84,6 +84,40 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    /// Check the submitted credential with the configured client and target only.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let until = deadline();
+        let secret;
+        let mut auth = match &self.credentials {
+            Credentials::TokenFile { .. } => {
+                let Some(header) =
+                    ApiToken::parse(value).and_then(|token| token.authorization_header().ok())
+                else {
+                    return false;
+                };
+                AuthSession::from_static(header)
+            }
+            Credentials::OauthApp { client_id, .. } => {
+                let Some(parsed) = ClientSecret::parse(value) else {
+                    return false;
+                };
+                secret = parsed;
+                let Ok(token) = self
+                    .client
+                    .request_oauth_token(client_id, &secret, until)
+                    .await
+                else {
+                    return false;
+                };
+                AuthSession::from_oauth(client_id, &secret, token)
+            }
+        };
+        self.client
+            .list_accessible_teams(&mut auth, &self.organization, until)
+            .await
+            .is_ok()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -743,20 +777,28 @@ pub async fn observe_all(
     let mut access_inputs = empty_inputs(started_at);
 
     let loaded = match &config.credentials {
-        Credentials::TokenFile { file } => secret_file::read(file)
-            .await
-            .ok()
-            .and_then(|buffer| ApiToken::parse(buffer.as_str()))
-            .map(LoadedCredential::Static),
+        Credentials::TokenFile { file } => open_compliance_connectors::saved_settings::credential(
+            Provider::Linear,
+            TOKEN_FILE,
+            file,
+            ApiToken::parse,
+        )
+        .await
+        .map(LoadedCredential::Static),
         Credentials::OauthApp {
             client_id,
             client_secret_file,
-        } => read_client_secret_file(client_secret_file)
-            .await
-            .map(|secret| LoadedCredential::Oauth {
-                client_id: client_id.as_str(),
-                secret,
-            }),
+        } => open_compliance_connectors::saved_settings::credential(
+            Provider::Linear,
+            CLIENT_SECRET_FILE,
+            client_secret_file,
+            ClientSecret::parse,
+        )
+        .await
+        .map(|secret| LoadedCredential::Oauth {
+            client_id: client_id.as_str(),
+            secret,
+        }),
     };
 
     let mut failure = None;

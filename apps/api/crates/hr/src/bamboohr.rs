@@ -109,6 +109,22 @@ fn build_credentials(
 }
 
 impl Config {
+    /// Check the submitted credential with the configured client and target only.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let auth = match &self.credentials {
+            Credentials::ApiKey(_) => AuthHeader::from_api_key(value),
+            Credentials::AccessToken(_) => AuthHeader::from_access_token(value),
+        };
+        let Some(auth) = auth else {
+            return false;
+        };
+        self.bamboohr
+            .employees(&auth, deadline())
+            .await
+            .error
+            .is_none()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
