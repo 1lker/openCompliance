@@ -47,6 +47,7 @@ fn base_report() -> Report {
         clerk: OptionalConfiguration::Disabled,
         kubernetes: OptionalConfiguration::Disabled,
         sentry: OptionalConfiguration::Disabled,
+        posthog: OptionalConfiguration::Disabled,
         notion: OptionalConfiguration::Disabled,
         confluence: OptionalConfiguration::Disabled,
         zendesk: OptionalConfiguration::Disabled,

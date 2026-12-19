@@ -65,7 +65,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 254] {
+fn writers() -> [Writer; 256] {
     [
         Writer {
             name: "run Clerk MFA check",
@@ -955,6 +955,20 @@ fn writers() -> [Writer; 254] {
             path: "/api/connectors/supabase/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("supabase_schedule_configured"),
+        },
+        Writer {
+            name: "run the PostHog checks",
+            method: Method::POST,
+            path: "/api/connectors/posthog/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("posthog_collected"),
+        },
+        Writer {
+            name: "configure the PostHog schedule",
+            method: Method::POST,
+            path: "/api/connectors/posthog/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("posthog_schedule_configured"),
         },
         Writer {
             name: "run the Vercel checks",

@@ -66,6 +66,7 @@ pub(crate) struct Report {
     clerk: OptionalConfiguration,
     kubernetes: OptionalConfiguration,
     sentry: OptionalConfiguration,
+    posthog: OptionalConfiguration,
     notion: OptionalConfiguration,
     confluence: OptionalConfiguration,
     zendesk: OptionalConfiguration,
@@ -134,6 +135,7 @@ impl Report {
             && self.clerk.valid()
             && self.kubernetes.valid()
             && self.sentry.valid()
+            && self.posthog.valid()
             && self.notion.valid()
             && self.confluence.valid()
             && self.zendesk.valid()
@@ -301,6 +303,7 @@ pub(crate) async fn inspect() -> Report {
         clerk,
         kubernetes,
         sentry,
+        posthog,
         notion,
         confluence,
         zendesk,
@@ -452,6 +455,7 @@ pub(crate) async fn inspect() -> Report {
         clerk,
         kubernetes,
         sentry,
+        posthog,
         notion,
         confluence,
         zendesk,

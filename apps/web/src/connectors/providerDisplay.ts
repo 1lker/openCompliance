@@ -406,6 +406,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "code",
     get setup() { return connectorSetup("sentry", connectorText("connectors.openSentry"), "sentry-setup"); },
   },
+  posthog: {
+    get label() { return connectorText("connectors.posthog"); },
+    get resources() { return connectorText("connectors.posthogResources"); },
+    category: "code",
+    get setup() { return connectorSetup("posthog", connectorText("connectors.openPosthog"), "posthog-setup"); },
+  },
   notion: {
     get label() { return connectorText("connectors.notion"); },
     get resources() { return connectorText("connectors.membersAndEmailDomains"); },

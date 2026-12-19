@@ -31,7 +31,9 @@ use crate::{
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     test_owners, vercel,
 };
-use crate::{anthropic, clerk, confluence, kubernetes, notion, oci, openai, sentry, zendesk};
+use crate::{
+    anthropic, clerk, confluence, kubernetes, notion, oci, openai, posthog, sentry, zendesk,
+};
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "test_catalog::routes";
@@ -72,6 +74,7 @@ pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Config>>>;
 pub(crate) type ClerkConfig = Option<Extension<Arc<clerk::Config>>>;
 pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
 pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Config>>>;
+pub(crate) type PosthogConfig = Option<Extension<Arc<posthog::Config>>>;
 pub(crate) type NotionConfig = Option<Extension<Arc<notion::Config>>>;
 pub(crate) type ConfluenceConfig = Option<Extension<Arc<confluence::Config>>>;
 pub(crate) type ZendeskConfig = Option<Extension<Arc<zendesk::Config>>>;
@@ -125,6 +128,7 @@ pub struct PlatformConfigs {
     pub clerk: ClerkConfig,
     pub kubernetes: KubernetesConfig,
     pub sentry: SentryConfig,
+    pub posthog: PosthogConfig,
     pub notion: NotionConfig,
     pub confluence: ConfluenceConfig,
     pub zendesk: ZendeskConfig,
@@ -281,6 +285,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             sentry: parts
                 .extensions
                 .get::<Arc<sentry::Config>>()
+                .cloned()
+                .map(Extension),
+            posthog: parts
+                .extensions
+                .get::<Arc<posthog::Config>>()
                 .cloned()
                 .map(Extension),
             notion: parts
@@ -949,6 +958,14 @@ pub(crate) async fn sources(
         "sentry_check_schedules",
     )
     .await?;
+    let (posthog, posthog_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Posthog,
+        posthog::routes::configured_for(&platforms.posthog, workspace).is_some(),
+        "posthog_check_schedules",
+    )
+    .await?;
     let (notion, notion_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
@@ -1569,6 +1586,7 @@ pub(crate) async fn sources(
             (Provider::Clerk, clerk),
             (Provider::Kubernetes, kubernetes),
             (Provider::Sentry, sentry),
+            (Provider::Posthog, posthog),
             (Provider::Notion, notion),
             (Provider::Confluence, confluence),
             (Provider::Zendesk, zendesk),
@@ -1623,6 +1641,7 @@ pub(crate) async fn sources(
         clerk_interval_hours,
         kubernetes_interval_hours,
         sentry_interval_hours,
+        posthog_interval_hours,
         notion_interval_hours,
         confluence_interval_hours,
         zendesk_interval_hours,

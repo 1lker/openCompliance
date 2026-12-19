@@ -142,6 +142,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   clerk: { get label() { return translate("clerkInstance"); }, identifier: false },
   kubernetes: { get label() { return translate("kubernetesCluster"); }, identifier: false },
   sentry: { get label() { return translate("sentryOrganization"); }, identifier: false },
+  posthog: { get label() { return translate("posthogProject"); }, identifier: false },
   notion: { get label() { return translate("notionWorkspace"); }, identifier: false },
   confluence: { get label() { return translate("confluenceSite"); }, identifier: false },
   zendesk: { get label() { return translate("zendeskAccount"); }, identifier: false },

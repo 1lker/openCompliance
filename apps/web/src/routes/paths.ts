@@ -83,6 +83,7 @@ export const viewPaths = {
   clerk: "/clerk",
   kubernetes: "/kubernetes",
   sentry: "/sentry",
+  posthog: "/posthog",
   notion: "/notion",
   confluence: "/confluence",
   zendesk: "/zendesk",

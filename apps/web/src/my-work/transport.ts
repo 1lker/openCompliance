@@ -214,6 +214,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   clerk: "connectors",
   kubernetes: "connectors",
   sentry: "connectors",
+  posthog: "connectors",
   notion: "connectors",
   confluence: "connectors",
   zendesk: "connectors",

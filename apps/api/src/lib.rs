@@ -108,6 +108,7 @@ mod people;
 mod people_joins;
 mod personio;
 mod platform_migration;
+mod posthog;
 mod processing_activities;
 mod prowler_imports;
 mod qualys_vmdr;

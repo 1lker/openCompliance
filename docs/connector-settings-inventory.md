@@ -53,6 +53,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Render | `TOKEN_FILE`, `ORG_ID`, `ORG_AUDIT_TOKEN_FILE`. Sealed in DB — owner and optional audit tokens | `OPEN_COMPLIANCE_RENDER_WORKSPACE` | No | Separate owner access from optional organization audit access. |
 | Rippling | `TOKEN_FILE` | `OPEN_COMPLIANCE_RIPPLING_WORKSPACE` | No | Use only this workspace's token for people and device data. |
 | SentinelOne | `URL`, `API_TOKEN_FILE` | `OPEN_COMPLIANCE_SENTINELONE_WORKSPACE` | No | Keep the console address with the token. |
+| PostHog | `URL`, `ORGANIZATION`, `PROJECT`, `AUTH_TOKEN_FILE` | `OPEN_COMPLIANCE_POSTHOG_WORKSPACE` | No | Keep the HTTPS origin, organization UUID and numeric project ID with the personal key. |
 | Oracle Cloud Infrastructure | `TENANCY`, `USER`, `REGION`, `FINGERPRINT`, `PRIVATE_KEY_FILE` | `OPEN_COMPLIANCE_OCI_WORKSPACE` | No | Dedicated IAM user with an API signing key. |
 | OpenAI | `ORGANIZATION`, `ADMIN_KEY_FILE` | `OPEN_COMPLIANCE_OPENAI_WORKSPACE` | No | Keep the organization ID with its admin key. |
 | Clerk | `INSTANCE_ID`, `SECRET_KEY_FILE` | `OPEN_COMPLIANCE_CLERK_WORKSPACE` | No | Verify the instance ID before collecting administrator MFA. The secret key also permits writes. |
