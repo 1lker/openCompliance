@@ -965,15 +965,15 @@ function CatalogList({
     <Button data-create-action="true" label={t("tests.defineRule")} variant="primary" onClick={defineRule.open} />
   ) : undefined;
 
-  // The two lists are the tabs row; the shown list's search, filters and count sit at its right end (tabs.md,
-  // toolbar.md). With one list there are no tabs and the row holds the filters alone.
   const listTab = (tab: CatalogTab) => ({
     id: tab,
     label: tab === "custom" ? t("tests.customRules") : t("tests.builtInTests"),
     href: catalogHref({ ...filters, page: 1 }, null, tab === "custom" ? "custom" : null),
   });
+  // A new end slot drops the previous filter bar's measured minimum width when the toolbar splits.
   const tabs = (
     <ViewTabs
+      key={splitToolbar ? "split" : "inline"}
       label={t("tests.testLists")}
       tabs={hasTabs ? [listTab("built-in"), listTab("custom")] : []}
       currentId={activeTab}
