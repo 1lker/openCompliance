@@ -5,7 +5,7 @@ import { signInCodeField } from "./support/signInCode";
 import { followRailLink, navigationToggle } from "./support/workspaceNavigation";
 import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import { STEP_KEYS } from "../src/home/setupPhases";
-import { setup } from "../src/i18n/en/shell-home.json";
+import shellHome from "../src/i18n/en/shell-home.json" with { type: "json" };
 import type { components } from "../src/generated/schema";
 import { chooseEvidenceTypes, continueToEvidence } from "./support/engagementPicker";
 import { checklistRegion, clickStepAction, stepRow } from "./support/firstEngagementStageAction";
@@ -27,6 +27,8 @@ test.skip(
   !enabled || !apiBin || !databaseUrl,
   "Run scripts/test-first-engagement.sh against a real server and database.",
 );
+
+const { setup } = shellHome;
 
 const NOT_AVAILABLE_STEPS: readonly StepKey[] = [
   "training_completed",
