@@ -591,6 +591,8 @@
     "apiKeyApplicationKey": "Clé d’API, clé d’application",
     "organizationAPIToken": "Jeton d’API de l’organisation",
     "readOnlyToken": "Jeton en lecture seule",
+    "zendeskMethod": "Méthode de connexion",
+    "zendeskOAuth": "OAuth",
     "apiToken": "Jeton d’API",
     "privateKey": "Clé privée",
     "accessToken": "Jeton d’accès",
@@ -611,6 +613,11 @@
     "accessKeySecretKey": "Clé d’accès, clé secrète",
     "teamAccessToken": "Jeton d’accès de l’équipe",
     "noCredentialsRequired": "Aucun identifiant requis",
+    "changeCredentials": "Modifier les identifiants",
+    "saveCredentials": "Enregistrer les identifiants",
+    "credentialsChanged": "Identifiants modifiés.",
+    "replacementUnverified": "Ces identifiants n’ont pas pu être vérifiés pour le compte connecté. Les identifiants actuels restent utilisés.",
+    "connectionChanged": "La connexion a changé. Actualisez la page et réessayez.",
     "openWorkspaceSettings": "Ouvrir les paramètres de l’espace de travail",
     "accessRefusedOrRevoked": "Accès refusé ou révoqué",
     "aPermissionIsMissing": "Autorisation manquante",
@@ -736,6 +743,21 @@
     "openTenableVM": "Ouvrir Tenable VM",
     "openQualysVMDR": "Ouvrir Qualys VMDR",
     "openFleet": "Ouvrir Fleet",
+    "openSentinelone": "Ouvrir SentinelOne",
+    "openTailscale": "Ouvrir Tailscale",
+    "openAuth0": "Ouvrir Auth0",
+    "openPersonio": "Ouvrir Personio",
+    "openOci": "Ouvrir OCI",
+    "oci": "Oracle Cloud Infrastructure",
+    "ociResources": "IAM, clés API, stockage, Audit et Cloud Guard",
+    "ociSigningKey": "Clé de signature API",
+    "openAnthropic": "Ouvrir Anthropic",
+    "anthropicResources": "Membres, invitations, espaces de travail et clés API",
+    "openClerk": "Ouvrir Clerk",
+    "clerkResources": "Administrateurs d’organisation et MFA",
+    "openKubernetes": "Ouvrir Kubernetes",
+    "kubernetes": "Kubernetes",
+    "kubernetesResources": "Accès au cluster, namespaces et pods",
     "openSentry": "Ouvrir Sentry",
     "openNotion": "Ouvrir Notion",
     "openConfluence": "Ouvrir Confluence",
@@ -751,11 +773,25 @@
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "Hôtes et détections de vulnérabilités",
     "fleet": "Fleet",
+    "sentinelone": "SentinelOne",
+    "tailscale": "Tailscale",
+    "auth0": "Auth0",
+    "personio": "Personio",
+    "posthog": "PostHog",
+    "openPosthog": "Ouvrir PostHog",
+    "posthogResources": "Paramètres de l’organisation et du projet",
+    "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "openaiResources": "Utilisateurs, invitations et clés API de projet",
+    "openOpenai": "Ouvrir OpenAI",
+    "clerk": "Clerk",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
     "zendesk": "Zendesk",
     "hostsAndDiskEncryption": "Hôtes et chiffrement des disques",
+    "managementConsole": "Management Console",
+    "tailnet": "Tailnet",
     "membersAndTwoFactor": "Membres et authentification à deux facteurs",
     "membersAndEmailDomains": "Membres et domaines de messagerie",
     "spacesAndAnonymousAccess": "Espaces et accès anonyme",
@@ -824,6 +860,7 @@
     "removeTheSavedValueOf": "Supprimer la valeur enregistrée de {{name}}",
     "keepTheSavedValueOf": "Conserver la valeur enregistrée de {{name}}",
     "savedLeaveEmptyToKeepItOr": "Valeur enregistrée. Laissez le champ vide pour la conserver ou saisissez-en une nouvelle pour la remplacer.",
+    "settingsRefused": "Paramètres refusés",
     "settingsSavedTheServerIsConnectingIt": "Paramètres de {{name}} enregistrés. Connexion en cours sur le serveur.",
     "settingsCouldNotBeSaved": "Impossible d’enregistrer les paramètres de {{name}}.",
     "turnedOn": "{{name}} activé.",
@@ -860,6 +897,7 @@
     "disconnectJumpCloud": "{{base}} Vous pourrez vous reconnecter plus tard. Open Compliance supprime aussi la clé d’API scellée de JumpCloud, la connexion enregistrée et la planification. Après la reconnexion, connectez à nouveau JumpCloud sur sa page.",
     "disconnectAndDelete": "{{base}} Les identifiants enregistrés sont supprimés. Reconnectez-vous sur la page {{name}} pour reprendre la collecte.",
     "disconnectLater": "{{base}} Vous pourrez vous reconnecter plus tard.",
+    "exampleReadOnly": "{{name}} utilise un compte d’exemple. Seul un compte réel peut être désactivé ou déconnecté.",
     "couldNotBeTurnedOff": "Impossible de désactiver {{name}}.",
     "jumpCloudReconnected": "JumpCloud reconnecté. Connectez-le à nouveau sur la page JumpCloud pour sceller la clé d’API et reprendre les exécutions.",
     "isConnectedAgain": "{{name}} est de nouveau connecté.",
@@ -1112,6 +1150,7 @@
     "fixedDueDate": "Échéance fixée à l’enregistrement ({{item}}).",
     "utcTodayOrLaterFixedOnceThe": "En UTC, aujourd’hui ou plus tard. Date définitive une fois la tâche enregistrée.",
     "changeOwner": "Changer de responsable",
+    "severityLabel": "Gravité",
     "severity": {
       "critical": "Critique",
       "high": "Élevée",
@@ -1353,6 +1392,18 @@
         "label": "Jeton d’API",
         "hint": "Pour un utilisateur de l’API uniquement, avec le rôle Observer"
       },
+      "SENTINELONE_URL": {
+        "label": "Adresse de la console",
+        "hint": "Par exemple https://usea1-example.sentinelone.net"
+      },
+      "SENTINELONE_API_TOKEN_FILE": {
+        "label": "Jeton API",
+        "hint": "D’un utilisateur de service avec le rôle Viewer"
+      },
+      "TAILSCALE_TAILNET": {
+        "label": "ID du tailnet",
+        "hint": "Copiez l’ID du tailnet depuis Settings > General dans Tailscale"
+      },
       "SENTRY_URL": {
         "label": "Adresse de Sentry",
         "hint": "Laissez vide pour sentry.io ; un Sentry auto-hébergé tel que https://sentry.example.com"
@@ -1388,6 +1439,14 @@
       "ZENDESK_SUBDOMAIN": {
         "label": "Sous-domaine",
         "hint": "La première partie de votre adresse zendesk.com, par exemple example"
+      },
+      "ZENDESK_CLIENT_ID": {
+        "label": "ID client OAuth",
+        "hint": "Identifiant du client OAuth confidentiel"
+      },
+      "ZENDESK_CLIENT_SECRET_FILE": {
+        "label": "Secret client OAuth",
+        "hint": "Affiché une fois lors de l’enregistrement du client"
       },
       "ZENDESK_EMAIL": {
         "label": "E-mail de l'administrateur",
@@ -1434,7 +1493,8 @@
         "hint": "Google Auth Platform > Clients : un client de type Web application avec l'adresse de redirection ci-dessus"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
-        "label": "Secret client OAuth"
+        "label": "Secret client OAuth",
+        "hint": "Affiché avec l’ID client lors de la création du client OAuth"
       },
       "HEROKU_TOKEN_FILE": {
         "label": "Jeton OAuth en lecture seule",
@@ -1725,15 +1785,103 @@
         "hint": "Dans Account Settings > Tokens de Vercel, limité à cette équipe"
       },
       "AUTH0_DOMAIN": {
+        "label": "Domaine du tenant",
         "hint": "Domain dans l'onglet Settings de l'application, par exemple example.eu.auth0.com. Pas un domaine personnalisé"
       },
       "AUTH0_CLIENT_ID": {
+        "label": "ID client",
         "hint": "Dans le même onglet Settings de l'application Machine to Machine"
       },
+      "AUTH0_CLIENT_SECRET_FILE": {
+        "label": "Secret client",
+        "hint": "Autorisée pour read:mfa_policies et read:guardian_factors"
+      },
+      "PERSONIO_CLIENT_ID": {
+        "label": "ID client",
+        "hint": "Depuis l’intégration personnalisée dans Marketplace > Connected Integrations"
+      },
+      "PERSONIO_CLIENT_SECRET_FILE": {
+        "label": "Secret client",
+        "hint": "Secret API de l’intégration personnalisée avec accès en lecture à Employees"
+      },
+      "POSTHOG_URL": {
+        "label": "Adresse PostHog",
+        "hint": "Laissez vide pour US Cloud. Utilisez https://eu.posthog.com pour EU Cloud ou votre origine HTTPS publique. Saisissez de nouveau la clé si vous changez l’adresse."
+      },
+      "POSTHOG_ORGANIZATION": {
+        "label": "UUID de l’organisation",
+        "hint": "L’organisation propriétaire du projet"
+      },
+      "POSTHOG_PROJECT": {
+        "label": "Identifiant du projet",
+        "hint": "ID numérique tiré des paramètres du projet"
+      },
+      "POSTHOG_AUTH_TOKEN_FILE": {
+        "label": "Clé API personnelle",
+        "hint": "Accès en lecture seule à l’organisation, à ses membres, au projet et au contrôle d’accès"
+      },
+      "OCI_TENANCY": {
+        "label": "OCID de la location",
+        "hint": "Depuis l’aperçu de la configuration de la clé API"
+      },
+      "OCI_USER": {
+        "label": "OCID de l’utilisateur",
+        "hint": "L’utilisateur dédié en lecture seule"
+      },
+      "OCI_REGION": {
+        "label": "Région",
+        "hint": "Identifiant de région commerciale, par exemple eu-frankfurt-1"
+      },
+      "OCI_FINGERPRINT": {
+        "label": "Empreinte",
+        "hint": "L’empreinte de la clé de signature API"
+      },
+      "OCI_PRIVATE_KEY_FILE": {
+        "label": "Clé privée",
+        "hint": "Clé privée RSA non chiffrée au format PEM"
+      },
+      "ANTHROPIC_ORGANIZATION": {
+        "label": "ID de l’organisation",
+        "hint": "Depuis la Claude Console, dans Settings > Organization"
+      },
+      "ANTHROPIC_ADMIN_KEY_FILE": {
+        "label": "Clé Admin API",
+        "hint": "Une clé Admin API de la Claude Console peut effectuer des modifications dans toute l’organisation. Ce connecteur n’envoie que des requêtes GET."
+      },
+      "OPENAI_ORGANIZATION": {
+        "label": "ID de l’organisation",
+        "hint": "L’ID commençant par org- dans General settings"
+      },
+      "OPENAI_ADMIN_KEY_FILE": {
+        "label": "Clé d’administration",
+        "hint": "Une clé d’administration d’organisation API Platform avec accès en lecture seule"
+      },
+      "CLERK_INSTANCE_ID": {
+        "label": "ID d’instance",
+        "hint": "L’ID commençant par ins_ renvoyé par GET /v1/instance."
+      },
+      "CLERK_SECRET_KEY_FILE": {
+        "label": "Clé secrète",
+        "hint": "Clerk ne propose pas de clé d’instance en lecture seule. La clé secrète permet aussi d’écrire. Open Compliance n’envoie que des requêtes GET."
+      },
+      "KUBERNETES_URL": {
+        "label": "Serveur d’API",
+        "hint": "Adresse HTTPS avec un nom DNS et un port facultatif"
+      },
+      "KUBERNETES_CA_FILE": {
+        "label": "CA du cluster",
+        "hint": "Certificat PEM du serveur d’API"
+      },
+      "KUBERNETES_AUTH_TOKEN_FILE": {
+        "label": "Jeton du ServiceAccount",
+        "hint": "Lié à la ClusterRole view et à la règle list supplémentaire sur les liaisons"
+      },
       "TAILSCALE_CLIENT_ID": {
+        "label": "ID client OAuth",
         "hint": "Depuis Settings > Trust credentials > Credential > OAuth"
       },
       "TAILSCALE_CLIENT_SECRET_FILE": {
+        "label": "Secret client OAuth",
         "hint": "Affiché une fois ; donnez seulement Devices: Core en Read"
       }
     },
@@ -3219,6 +3367,7 @@
       "verificationStoppedBeforeRecordingChangesReconnectDigitalOceanTo": "La vérification s’est arrêtée avant l’enregistrement des modifications. Reconnectez DigitalOcean pour changer de compte."
     },
     "emailDomains": {
+      "exampleRun": "Exécution d’exemple sur des données synthétiques.",
       "actionsForOn": "Actions pour {{v0}} sur {{v1}}",
       "addADomainFirst": "Ajoutez d’abord un domaine.",
       "addADomainToCheckItsPublicDNS": "Ajoutez un domaine pour vérifier ses enregistrements DNS publics. Aucun identifiant requis.",
@@ -4120,6 +4269,10 @@
       "value2StepVerification": "Validation en deux étapes",
       "value2StepVerificationEnforced": "Validation en deux étapes imposée",
       "wasAlreadyAnAdministratorWhenThisInstallFirst": "Était déjà administrateur lors de la première lecture des rôles par cette installation, mais ne figure pas dans la liste.",
+      "runDetails": "Détails de l’exécution",
+      "allPermissionsGranted_one": "{{amount}} autorisation accordée",
+      "allPermissionsGranted_other": "Les {{amount}} autorisations sont accordées",
+      "allPermissionsGranted_many": "Les {{amount}} autorisations sont accordées",
       "signInAndRun": "Se connecter à Google et lancer"
     },
     "heroku": {
@@ -6093,6 +6246,10 @@
       "peopleRecordedAsHavingLeftInHRAre": "Les personnes dont les RH ont enregistré le départ sont retirées de l’organisation Supabase",
       "pointInTimeRecoveryPITRIsActiveAnd": "La restauration à un instant donné (PITR) est active et fonctionne sur les projets provisionnés",
       "postgresSSLTLSEnforcementIsEnabledAndApplied": "Postgres impose et applique SSL/TLS",
+      "authLeakedPasswords": "La protection contre les mots de passe divulgués est activée",
+      "authPasswordLength": "La longueur minimale du mot de passe est d’au moins huit caractères",
+      "authEmailConfirmation": "La confirmation automatique des e-mails est désactivée",
+      "authRefreshRotation": "La rotation des jetons d’actualisation est activée",
       "projectSupabaseAuthEnablesMFAEnrollmentAndVerification": "Supabase Auth permet l’inscription et la vérification MFA dans le projet",
       "rowLevelSecurityAndDataAPIExposureChecks": "Les vérifications de Row Level Security et de l’exposition de la Data API ne signalent aucun constat de niveau ERROR",
       "scheduledRunsAreStoppedAndEarlierResultsStay11": "Les exécutions planifiées sont arrêtées et les résultats précédents sont conservés. Reconnectez Supabase dans",
@@ -6239,6 +6396,7 @@
     "people": "Personnes",
     "peopleCount_one": "{{amount}} personne",
     "peopleCount_other": "{{amount}} personnes",
+    "peopleCount_many": "{{amount}} personnes",
     "noPeople": "Personne n'est encore associé",
     "noPeopleHint": "La synchronisation commence dès qu'un utilisateur {{name}} est associé à un membre.",
     "noPeopleHintSlack": "Une personne peut utiliser la commande dès que son utilisateur Slack est associé à un membre.",
@@ -6248,6 +6406,7 @@
     "linkedRecords": "Enregistrements liés",
     "linkCount_one": "{{amount}} enregistrement",
     "linkCount_other": "{{amount}} enregistrements",
+    "linkCount_many": "{{amount}} enregistrements",
     "noLinks": "Aucun enregistrement lié",
     "noLinksHint": "Liez une tâche ou une action corrective à un enregistrement {{name}} pour garder les deux alignés.",
     "removeLink": "Supprimer le lien",

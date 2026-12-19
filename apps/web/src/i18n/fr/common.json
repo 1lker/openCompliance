@@ -54,7 +54,8 @@
   },
   "files": {
     "count_one": "{{value}} fichier",
-    "count_other": "{{value}} fichiers"
+    "count_other": "{{value}} fichiers",
+    "count_many": "{{value}} fichiers"
   },
   "overview": {
     "noChecks": "Aucun contrôle pour l’instant",

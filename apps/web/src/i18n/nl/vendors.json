@@ -1,4 +1,6 @@
 {
+  "threadProperty": "Opmerkingen",
+  "signalProperty": "Openbare signalen",
   "records": {
     "agreements": {
       "title": "Overeenkomsten",
@@ -137,6 +139,11 @@
   "tier": "Klasse",
   "dataShared": "Gedeelde gegevens",
   "processingRole": "Rol bij verwerking",
+  "processingRoleHint": {
+    "none": "Geen persoonsgegevens, bijv. kantoorartikelen",
+    "processor": "Gegevens van personeel of leads voor eigen gebruik",
+    "subprocessor": "Klantgegevens om je dienst te leveren"
+  },
   "country": "Land",
   "legalEntity": "Rechtspersoon",
   "website": "Website",

@@ -1,4 +1,5 @@
 {
+  "searchUpdates": "Buscar en las actualizaciones cargadas",
   "uploads": "Cuestionarios de seguridad",
   "uploadsHint": "Permita que los visitantes envíen archivos CSV o XLSX. El equipo recibe cada cuestionario en la bandeja de entrada.",
   "uploadsAdmin": "Solo los administradores del espacio de trabajo pueden cambiar quién puede enviar cuestionarios.",

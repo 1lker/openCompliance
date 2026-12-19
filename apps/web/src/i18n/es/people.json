@@ -311,6 +311,29 @@
     "couldNotArchiveTheSystemTryAgain": "No se pudo archivar el sistema. Inténtelo de nuevo."
   },
   "orgChart": {
+    "view": "Vista del organigrama",
+    "tree": "Árbol",
+    "groups": "Lista agrupada",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "fit": "Ajustar a la pantalla",
+    "expand": "Expandir todo",
+    "collapse": "Contraer todo",
+    "unassigned": "Sin asignar",
+    "actions": "Acciones para {{name}}",
+    "show": "Mostrar el equipo de {{name}}",
+    "hide": "Ocultar el equipo de {{name}}",
+    "count_one": "{{value}} persona",
+    "count_other": "{{value}} personas",
+    "next": "Siguiente coincidencia",
+    "match": "{{index}} de {{total}}",
+    "executive": "Dirección general",
+    "manager": "Superior",
+    "teamMember": "Miembro del equipo",
+    "contact": "Contacto del directorio",
+    "start": "Asigne un responsable desde el menú de una persona para empezar el árbol.",
+    "zoom": "{{value}} %",
+    "count_many": "{{value}} personas",
     "filterOrganisationChart": "Filtrar organigrama",
     "onPage_one": "{{value}} persona en esta página",
     "onPage_many": "{{value}} personas en esta página",
@@ -446,6 +469,32 @@
     "textHint": "Las personas leen la lección directamente en «Mi trabajo».",
     "complete": "Lea la lección y reflexione sobre el ejemplo antes de marcar la formación como completada."
   },
+  "trainingLessons": {
+    "phishing": {
+      "title": "Phishing e ingeniería social",
+      "body": "Un compañero le escribe desde un número nuevo. Necesita el archivo de nóminas antes de una reunión y le pide que use un enlace que le ha enviado. Su nombre y su foto parecen correctos. ¿Qué comprobaría?\n\nHaga una pausa antes de abrir el enlace. Un nombre conocido, una voz convincente o detalles sobre su equipo se pueden copiar. La urgencia y la petición de saltarse el proceso habitual son motivos para ir más despacio.\n\nLlame al compañero usando el directorio de la empresa o inicie una conversación nueva en el chat de trabajo. Pregúntele qué necesita y por qué. Aunque la solicitud sea auténtica, comparta el archivo solo mediante un servicio aprobado y con destinatarios autorizados.\n\nSi el compañero no sabe nada de la solicitud, notifique el mensaje por su canal de seguridad. Si ya introdujo datos, indique al equipo qué compartió y cuándo."
+    },
+    "passwords": {
+      "title": "Contraseñas e inicio de sesión multifactor",
+      "body": "Mientras almuerza, su teléfono le pide que apruebe un inicio de sesión. Usted no ha intentado iniciar sesión. ¿Debería aprobarlo para que dejen de llegar avisos?\n\nRechace la solicitud. Notifique los avisos inesperados a su equipo de seguridad y siga su proceso de recuperación de cuentas. Abra el servicio desde un marcador de confianza. Nunca dé un código de un solo uso a quien le llame ni apruebe un aviso en su nombre.\n\nUse una contraseña larga y distinta para cada cuenta. Deje que un gestor de contraseñas aprobado la genere y la guarde. Reutilizar una contraseña permite que una filtración en un servicio ponga en riesgo otra cuenta.\n\nConfigure una llave de acceso o una llave de seguridad cuando sea posible. Mantenga los códigos de recuperación en privado y separados del dispositivo que quizá tenga que reemplazar."
+    },
+    "devices": {
+      "title": "Seguridad de los dispositivos y trabajo remoto",
+      "body": "Está a punto de unirse a una llamada con un cliente desde un espacio de trabajo compartido. Mire primero a su alrededor. ¿Quién podría leer su pantalla u oír la conversación?\n\nLleve las conversaciones confidenciales a una sala privada. Use auriculares, revise el fondo de la cámara y comparta solo la ventana necesaria. Cierre los archivos que no tengan relación y oculte las notificaciones antes de compartir.\n\nTrabaje en un dispositivo gestionado. Instale las actualizaciones cuando el sistema lo indique y use la conexión que su organización exige para el acceso remoto. Evite las redes desconocidas y las solicitudes inesperadas de instalación de software.\n\nBloquee la pantalla siempre que se aleje. Llévese el dispositivo. Si lo pierde, notifique la pérdida de inmediato con la última ubicación y hora conocidas, aunque la pantalla estuviera bloqueada."
+    },
+    "data": {
+      "title": "Clasificar y compartir datos",
+      "body": "Un socio pide el número de solicitudes de soporte. Su hoja de cálculo también contiene nombres, correos electrónicos y notas privadas. ¿Qué debería salir de su espacio de trabajo?\n\nRevise la clasificación y las reglas para compartir los datos de origen. Si falta la etiqueta o no está clara, consulte al responsable de los datos antes de enviar nada.\n\nCree un resumen nuevo que contenga solo los totales aprobados. Las columnas ocultas, los comentarios y las versiones anteriores pueden exponer información en un libro compartido. Compruebe que los grupos pequeños no permitan identificar a una persona.\n\nConfirme el destinatario y su necesidad de acceso. Use un almacenamiento aprobado, limite el acceso a destinatarios concretos y establezca una caducidad cuando proceda. Revise los permisos después de compartir y retire el acceso cuando termine el trabajo."
+    },
+    "incident": {
+      "title": "Notificar un incidente de seguridad",
+      "body": "Ha enviado un archivo adjunto confidencial a una dirección equivocada. El destinatario no ha respondido. ¿Debería esperar a saber si lo abrió?\n\nNotifique el error ahora por el canal de incidentes que ofrece su organización. Si el canal habitual podría estar comprometido, use la alternativa designada. Un aviso temprano da tiempo al equipo de respuesta para limitar el impacto.\n\nIndique la hora, la cuenta afectada, el destinatario y el tipo de información. Separe lo que vio de lo que sospecha. Haga referencia al mensaje original sin reenviar material confidencial a un grupo más amplio.\n\nSiga el procedimiento de respuesta para restringir el acceso si es posible. Conserve el mensaje original y cualquier alerta. Diga al equipo lo que ya ha hecho y permanezca disponible para el seguimiento."
+    },
+    "use": {
+      "title": "Uso aceptable de las herramientas de trabajo",
+      "body": "Un servicio en línea gratuito ofrece resumir notas de reuniones. Las notas incluyen un plan de producto sin publicar. ¿Es seguro pegarlas en el servicio desde un portátil de trabajo?\n\nCompruebe si la herramienta está aprobada para ese tipo de información. Usar un dispositivo de trabajo no controla lo que un servicio externo guarda o comparte. Si la aprobación no está clara, mantenga las notas en el espacio de trabajo y pida al responsable de la herramienta una opción aprobada.\n\nUse su propia cuenta de trabajo. Revise con atención las solicitudes de permisos. Una herramienta que necesita un documento no debería acceder a toda su unidad sin un motivo claro y sin aprobación.\n\nMantenga los archivos de trabajo fuera del correo y el almacenamiento personales. Cuando ya no necesite una herramienta, siga el proceso de retirada y revoque su acceso."
+    }
+  },
   "trainingDrawer": {
     "addressPlaceholder": "https://",
     "thisFileIsEmpty": "El archivo está vacío.",
@@ -503,6 +552,14 @@
     "everyoneInTheGroupNowAndLater": "Todos los miembros actuales y futuros del grupo."
   },
   "trainingList": {
+    "assigned": "Formaciones asignadas",
+    "search": "Buscar formaciones",
+    "noSearchMatch": "Ninguna formación coincide con su búsqueda.",
+    "assignedGroup": "Grupo asignado",
+    "noGroupMatch": "No hay formaciones asignadas a este grupo.",
+    "unmatched": "Cuentas de formación sin vincular",
+    "unmatchedHint": "Estas cuentas no se pudieron vincular a una sola persona activa por correo de trabajo o alias. Los registros son de solo lectura.",
+    "noEnrolment": "Sin inscripciones",
     "everyone": "Todos",
     "peopleCount_one": "{{value}} persona",
     "peopleCount_many": "{{value}} personas",
@@ -796,6 +853,12 @@
     "upTo1000": "201–1000"
   },
   "recordComments": {
+    "total_one": "{{value}} comentario",
+    "total_other": "{{value}} comentarios",
+    "withOpen_one": "{{total}} · {{value}} hilo abierto",
+    "withOpen_other": "{{total}} · {{value}} hilos abiertos",
+    "withOpen_many": "{{total}} · {{value}} hilos abiertos",
+    "total_many": "{{value}} comentarios",
     "files_one": "{{value}} archivo",
     "files_many": "{{value}} archivos",
     "files_other": "{{value}} archivos",

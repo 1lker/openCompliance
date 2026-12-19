@@ -1,4 +1,9 @@
 {
+  "exerciseProperty": "Soort oefening",
+  "endProperty": "Inbreuk of goedkeuring",
+  "openAtExport": "Open bij export",
+  "completedAtExport": "Afgerond bij export",
+  "revokedAtExport": "Ingetrokken bij export",
   "kib": "{{value}} KiB",
   "mib": "{{value}} MiB",
   "changesAndViewedEvents": "Wijzigingen en weergaven",

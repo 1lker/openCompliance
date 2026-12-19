@@ -1,4 +1,8 @@
 {
+  "byNeed": "Handlungsbedarf",
+  "changeSchedule": "Zeitplan",
+  "changeNumber": "Änderungsnummer",
+  "deadlineProperty": "Frist",
   "remediation": {
     "enterNote": "Geben Sie einen Abschlussvermerk ein.",
     "maxCharacters": "Verwenden Sie höchstens {{limit}} Zeichen.",
@@ -235,6 +239,11 @@
     "dateTime": "{{day}}, {{time}}"
   },
   "tests": {
+    "catalogOrder": "Katalogreihenfolge",
+    "testNameAscending": "Testname (A–Z)",
+    "testNameDescending": "Testname (Z–A)",
+    "providerDescending": "Anbieter (Z–A)",
+    "requirements": "Anforderungen",
     "countRule": "Ganze Zahl ab 0.",
     "count": "Anzahl",
     "invalidCount": "Geben Sie eine ganze Zahl ab 0 ein.",
@@ -472,6 +481,7 @@
       "label": "nicht leere Bezeichnung ohne Steuerzeichen"
     },
     "versionLabel": "Version",
+    "openConnector": "Konnektor öffnen",
     "notNeeded": "Von Ihren Frameworks nicht benötigt",
     "notCounted": "Zählt nicht"
   },
