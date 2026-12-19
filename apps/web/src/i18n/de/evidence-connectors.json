@@ -6124,7 +6124,7 @@
     "rowWritesOnly": "Schreibt nur Verantwortliche und Abschluss"
   },
   "setupSteps": {
-    "askOperator": "Bitten Sie einen Operator, die Verbindung herzustellen.",
+    "intro": "Verbinden Sie {{name}}, um Nachweise zu sammeln und Tests auszuführen.",
     "title": "So verbinden Sie",
     "openSetupGuide": "Einrichtungsanleitung öffnen"
   }

@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ConnectionSkeletonBody } from "../ui/states/PageSkeleton";
+import { setupGuide } from "../connector-coverage/display";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { ContentStack, FoldedRows } from "../ui/layout";
+import { ConnectionSkeletonBody } from "../ui/states/PageSkeleton";
+import { NotSetUp } from "../ui/NotSetUp";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { ConnectorConnect } from "./ConnectorConnect";
 import { ConnectorSetupSteps } from "./ConnectorSetupSteps";
@@ -35,17 +37,24 @@ export function ConnectorNotSetUp({
   const isOperator = access !== undefined && access.workspaceId !== "demo" && !isRoleRestricted(access, "setup-check");
   return (
     <>
-      <ContentStack role="group" aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : providerDisplay[provider].label}>
-        <ConnectorSetupSteps provider={provider} consequence={consequence} isReadOnly={!isOperator} />
-        {isOperator && (
-          <>
-            <ConnectorConnect provider={provider} access={access} />
-            <FoldedRows label={t("connectors.setItUpOnTheServerInstead")}>
-              <ConnectorTurnOnSteps provider={provider} access={access} />
-            </FoldedRows>
-          </>
-        )}
-      </ContentStack>
+      {isOperator ? (
+        <ContentStack role="group" aria-label={providerDisplay[provider].label}>
+          <ConnectorSetupSteps provider={provider} consequence={consequence} />
+          <ConnectorConnect provider={provider} access={access} />
+          <FoldedRows label={t("connectors.setItUpOnTheServerInstead")}>
+            <ConnectorTurnOnSteps provider={provider} access={access} />
+          </FoldedRows>
+        </ContentStack>
+      ) : (
+        <NotSetUp
+          capability={providerDisplay[provider].label}
+          labelledBy={labelledBy}
+          access={access}
+          consequence={consequence}
+          setupGuide={setupGuide(provider)}
+          guideAdvice={t("connectors.adminConnect")}
+        />
+      )}
       {permissions && (
         <FoldedRows label={t("connectors.permissionsItNeeds")}>
           <ContentStack>{permissions}</ContentStack>

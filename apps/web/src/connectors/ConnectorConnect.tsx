@@ -13,7 +13,6 @@ import type { WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
-import { PageHeaderMenu } from "../ui/PageHeader";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
@@ -243,7 +242,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   });
 
   const setActions = useContext(SetupActionsContext);
-  const { mutate: switchOn, isPending: switching } = turn;
+  const { mutate: switchConnectorState, isPending: switching } = turn;
   const fields = settings.status === "success" ? settings.data.fields : undefined;
   const turnedOff = settings.data?.turnedOff;
   useLayoutEffect(() => {
@@ -258,15 +257,12 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
     }
     setActions(
       <>
-        <PageHeaderMenu
-          label={t("workspace-admin:connections.actions", { label })}
-          items={[{ label: t("connectors.turnOff"), isDisabled: switching, onClick: () => switchOn(false) }]}
-        />
         <Button data-connector-connect="true" label={t("connectors.connect", { name: label })} variant="primary" onClick={open} isDisabled={switching} />
+        <Button label={t("connectors.turnOff")} variant="secondary" isLoading={switching} onClick={() => switchConnectorState(false)} />
       </>,
     );
     return () => setActions(null);
-  }, [fields, label, replacing, setActions, switchOn, switching, t, turnedOff]);
+  }, [fields, label, replacing, setActions, switchConnectorState, switching, t, turnedOff]);
 
   if (settings.status !== "success") return null;
   // Keep target identifiers and authentication modes fixed during replacement.

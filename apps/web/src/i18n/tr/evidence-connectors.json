@@ -6124,7 +6124,7 @@
     "rowWritesOnly": "Yalnızca sahip ve tamamlanma yazılır"
   },
   "setupSteps": {
-    "askOperator": "Bir operatörden bağlantıyı kurmasını isteyin.",
+    "intro": "Kanıt toplamak ve testleri çalıştırmak için {{name}} bağlantısını kurun.",
     "title": "Nasıl bağlanır",
     "openSetupGuide": "Kurulum kılavuzunu aç"
   }

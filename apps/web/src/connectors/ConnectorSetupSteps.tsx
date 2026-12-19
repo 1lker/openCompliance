@@ -17,7 +17,7 @@ export function hasSetupSteps(provider: ConnectorProvider): boolean {
 
 /**
  * What a person does in the provider's console before choosing Connect (DESIGN.md pattern 18, the not-connected
- * state of a connection page): a short numbered list with the commands to copy, above the Connect action.
+ * state of a connection page): a short numbered list with the commands to copy, with the actions above the list.
  */
 export function ConnectorSetupSteps({ provider, consequence }: { provider: ConnectorProvider; consequence: string }) {
   const { t } = useTranslation("evidence-connectors");
@@ -30,13 +30,15 @@ export function ConnectorSetupSteps({ provider, consequence }: { provider: Conne
   return (
     <Region
       title={t("setupSteps.title")}
-      description={`${consequence} ${t("connectors.adminConnect")}`}
+      description={consequence}
+      isDescriptionShown
+      help={t("connectors.adminConnect")}
     >
       <PageSlot name="status"><ConnectorHealthText state="not_configured" /></PageSlot>
       <Text>{t("setupSteps.intro", { name })}</Text>
-      {!hasGuide && <ActionLink href={guide} label={t("setupSteps.openSetupGuide")} isExternal isFlush />}
+      {!hasGuide && <ActionLink tone="accent" href={guide} label={t("setupSteps.openSetupGuide")} isExternal isFlush />}
       {steps.length > 0 && (
-        <Rows listStyle="decimal" aria-label={t("connectors.stepsFor", { name })}>
+        <Rows kind="instructions" listStyle="decimal" aria-label={t("connectors.stepsFor", { name })}>
           {steps.map((step) => (
             <ListItem
               key={step.text}
@@ -45,7 +47,7 @@ export function ConnectorSetupSteps({ provider, consequence }: { provider: Conne
               description={(step.code || step.link) ? (
                 <TightStack>
                   {step.code && <CodeBlock code={step.code} />}
-                  {step.link && <ActionLink href={step.link.href} label={step.link.label} isExternal isFlush />}
+                  {step.link && <ActionLink tone="accent" href={step.link.href} label={step.link.label} isExternal isFlush />}
                 </TightStack>
               ) : undefined}
             />

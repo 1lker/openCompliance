@@ -29,6 +29,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
+  Actions,
   ContentStack,
   Facts,
   InlineFacts,
@@ -421,11 +422,13 @@ function ConnectionContent({ provider, health, healthReason, status, denied, fai
   return (
     <Page
       {...page}
-      actions={setupActions ? <>{setupActions}{page.actions}</> : page.actions}
+      actions={setupActions && !page.actions ? setupActions : page.actions}
       type="connection"
       mark={mark}
       status={health === undefined ? status : <ConnectorHealthText state={health} reason={healthReason} />}
     >
+      {/* A provider with its own primary keeps it in the header. The header would fold a second primary into its menu. */}
+      {page.actions && setupActions && <Actions>{setupActions}</Actions>}
       <SetupActionsContext.Provider value={setSetupActions}>{page.children}</SetupActionsContext.Provider>
     </Page>
   );
