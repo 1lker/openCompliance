@@ -66,6 +66,17 @@ SELECT kept.workspace_id, kept.check_id, kept.provider, statement_timestamp(),
 FROM connector_check_records kept
 JOIN removed_heroku_checks r ON (r.workspace_id, r.check_id) = (kept.workspace_id, kept.check_id);
 
+-- A Heroku task whose failing check evidence retention already tombstoned has no connector record
+-- left; list that check too, so the task can still be closed without proof.
+INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at, record)
+SELECT DISTINCT t.workspace_id, t.failure_check_id, 'heroku', statement_timestamp(), NULL::jsonb
+FROM remediation_tasks t
+JOIN checks c ON (c.workspace_id, c.id) = (t.workspace_id, t.failure_check_id)
+WHERE t.source_kind = 'connector_check'
+  AND t.failure_run_id IS NULL
+  AND starts_with(t.source_id, '["heroku", ')
+ON CONFLICT (workspace_id, check_id) DO NOTHING;
+
 -- A task a later passing Heroku run already closed keeps that proof on the task, as evidence
 -- retention does before it deletes a connector record (`connector_check_fixed_by` reads the
 -- records deleted below).
