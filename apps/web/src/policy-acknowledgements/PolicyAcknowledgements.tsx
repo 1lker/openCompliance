@@ -2031,9 +2031,8 @@ export default function PolicyAcknowledgements({
           <ConfirmDialog
             isOpen={confirmRenewal}
             title={t("ack.confirmRenewal", {
-              policy: inForceRevision ? t("ack.distributesRevision", {
-                policy: policy.title, revision: formatInlineCount(inForceRevision.revision),
-              }) : policy.title,
+              policy: policy.title,
+              revision: inForceRevision && formatInlineCount(inForceRevision.revision),
             })}
             description={t("ack.renewalDescription")}
             actionLabel={t("ack.startRenewal")}
