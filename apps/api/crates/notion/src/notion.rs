@@ -11,12 +11,11 @@ pub mod store;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::secret_file;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use self::{
-    client::{AuthToken, Notion},
+    client::Notion,
     rules::{Inputs, Parameters, Receipt, SourceError},
 };
 pub use self::{
@@ -220,7 +219,7 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
 }
 
 /// Reads Notion for one run with no database: loads the integration token through
-/// `secret_file::read`, pages the user listing, and evaluates the rule under the resolved settings.
+/// the active credential reader, pages the user listing, and evaluates the rule under the resolved settings.
 pub async fn observe(
     config: &Config,
     settings: &Settings,
@@ -235,10 +234,7 @@ pub async fn observe(
         source_error: None,
     };
 
-    let token = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|secret| AuthToken::new(secret.as_str()));
+    let token = config.active_credential().await;
 
     let failure = match token {
         None => {

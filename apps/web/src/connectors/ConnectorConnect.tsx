@@ -242,12 +242,14 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const pinned = zendeskSetup && settings.data.fields.find((field) =>
     field.key !== "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN" && field.source !== "unset");
   const method = pinned ? (pinned.key.includes("_CLIENT_") ? "oauth" : "token") : zendeskMethod;
+  const replacePair = replacing && (provider === "datadog" || provider === "tenable_vm" || provider === "qualys_vmdr");
   const current = replacing ? {
     ...settings.data,
     fields: settings.data.fields.filter((field) => field.source === "app"
       && field.key !== "OPEN_COMPLIANCE_KUBERNETES_CA_FILE"
       && (field.secret || field.key === "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID"
-        || field.key === "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID" || field.key === "OPEN_COMPLIANCE_OCI_FINGERPRINT")),
+        || field.key === "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID" || field.key === "OPEN_COMPLIANCE_OCI_FINGERPRINT"))
+      .map((field) => replacePair ? { ...field, source: "unset" as const } : field),
   } : zendeskSetup ? {
     ...settings.data,
     fields: settings.data.fields.filter((field) => field.key === "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN"

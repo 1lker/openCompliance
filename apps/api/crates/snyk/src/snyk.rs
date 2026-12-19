@@ -87,17 +87,15 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
-    pub async fn accepts_replacement(&self, value: &str) -> bool {
-        let Some(org) = self.org_id.as_deref() else {
+    pub async fn accepts_replacement(
+        &self,
+        candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        expected: &str,
+    ) -> bool {
+        let Some(token) = candidate.get(API_TOKEN_FILE).and_then(ApiToken::new) else {
             return false;
         };
-        let Some(token) = ApiToken::new(value) else {
-            return false;
-        };
-        self.snyk
-            .get_org(org, &token, deadline())
-            .await
-            .is_ok_and(|found| found.id == org)
+        self.account_for(token).await.as_deref() == Some(expected)
     }
 
     pub fn workspace(&self) -> &str {
@@ -125,6 +123,10 @@ impl Config {
             ApiToken::new,
         )
         .await?;
+        self.account_for(token).await
+    }
+
+    async fn account_for(&self, token: ApiToken) -> Option<String> {
         if let Some(org) = self.org_id() {
             let target = self.snyk.get_org(org, &token, deadline()).await.ok()?;
             return (target.id == org).then_some(target.id);

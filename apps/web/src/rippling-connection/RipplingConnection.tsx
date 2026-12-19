@@ -14,7 +14,8 @@ import { useCallback, useId, useState, type FormEvent, type ReactNode } from "re
 import type { WorkspaceAccess } from "../api";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { isControlDate } from "../controls/transport";
@@ -566,6 +567,7 @@ export default function RipplingConnection({ access }: {
 
   const queryClient = useQueryClient();
   const query = useQuery(ripplingConnectionQuery(access));
+  const credentials = useCredentialChange(access, "rippling", Boolean(query.data?.configured && !query.data.disconnected));
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
@@ -729,7 +731,7 @@ export default function RipplingConnection({ access }: {
           },
           { type: "divider" as const },
         ] : []),
-        ...connectionHeaderLinks,
+        ...credentials.items,
         { type: "divider" as const },
         ...(disconnected
           ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -794,6 +796,7 @@ export default function RipplingConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="rippling" access={access} onReplacementClose={credentials.close} />}
       {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}

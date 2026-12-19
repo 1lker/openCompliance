@@ -8,8 +8,7 @@ pub mod qualys_vmdr;
 mod routes;
 
 use open_compliance_connectors::{
-    connector_contract, connector_inventory, http_support, secret_file, test_settings,
-    vulnerability_feed,
+    connector_contract, connector_inventory, http_support, test_settings, vulnerability_feed,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, limits, valid_id,

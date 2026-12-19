@@ -28,6 +28,7 @@ export type ConnectorSettings = {
   turnedOff: boolean;
   refusal?: string;
   canSaveSecrets: boolean;
+  verifiedAccount: boolean;
   unreadable: string[];
   /** When the server last loaded its connectors; null before it reports one. */
   loadedAt: string | null;
@@ -133,6 +134,7 @@ export function decodeConnectorSettings(payload: unknown): ConnectorSettings {
     turnedOff: payload.turnedOff,
     ...(payload.refusal === undefined ? {} : { refusal: payload.refusal }),
     canSaveSecrets: payload.canSaveSecrets,
+    verifiedAccount: payload.verifiedAccount === true,
     unreadable: payload.unreadable,
     loadedAt: payload.loadedAt,
   };

@@ -146,10 +146,33 @@ impl fmt::Debug for Notion {
 impl super::Config {
     /// Best-effort account metadata only. Provider responses and credentials stay local.
     pub async fn verified_account(&self) -> Option<String> {
-        use open_compliance_connectors::secret_file::read;
-        let until = super::deadline();
+        self.account_for(self.active_credential().await?).await
+    }
 
-        let token = AuthToken::new(read(&self.token_file).await.ok()?.as_str())?;
+    pub(super) async fn active_credential(&self) -> Option<AuthToken> {
+        open_compliance_connectors::saved_settings::credential(
+            open_compliance_connectors::connector_contract::Provider::Notion,
+            super::TOKEN_FILE,
+            &self.token_file,
+            AuthToken::new,
+        )
+        .await
+    }
+
+    pub async fn accepts_replacement(
+        &self,
+        candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        expected: &str,
+    ) -> bool {
+        let parse = || Some(AuthToken::new(candidate.get(super::TOKEN_FILE)?)?);
+        let Some(value) = parse() else {
+            return false;
+        };
+        self.account_for(value).await.as_deref() == Some(expected)
+    }
+
+    async fn account_for(&self, token: AuthToken) -> Option<String> {
+        let until = super::deadline();
         let mut url = self.notion.page_url(None);
         url.set_path("/v1/users/me");
         url.set_query(None);

@@ -78,6 +78,8 @@ pub struct Settings {
     refusal: Option<String>,
     /// The server can seal secrets (it has an encryption secret).
     can_save_secrets: bool,
+    /// The current connection has a verified account identifier.
+    verified_account: bool,
     /// Saved secrets of this connector that the server could not open at its last start.
     unreadable: Vec<String>,
     /// When the server last loaded its connectors. A save answers before the server loads them
@@ -164,7 +166,17 @@ async fn view(
         .into_iter()
         .filter(|key| connection.keys().any(|own| own == key))
         .collect();
+    let verified_account = open_compliance_connectors::account_identity::verified(
+        tx,
+        &member.workspace_id,
+        connection.provider,
+        false,
+    )
+    .await
+    .map_err(errors::database_unavailable)?
+    .is_some();
     Ok(Settings {
+        verified_account,
         access: member,
         provider: connection.provider,
         fields,
@@ -549,6 +561,11 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_input)?;
+    if let Some(fence) = &live {
+        fence
+            .confirm_identity(&mut tx, &member.workspace_id, connection.provider)
+            .await?;
+    }
     // The connector reads as soon as the server has loaded it again with these settings.
     if sets_a_value && initial {
         schedule::read_after_save(

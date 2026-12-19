@@ -55,3 +55,46 @@ pub async fn finish(
         .bind(workspace).bind(provider.as_str()).bind(request).bind(account).execute(pool).await?;
     Ok(result.rows_affected() == 1)
 }
+
+pub fn tracked(provider: Provider) -> bool {
+    matches!(
+        provider,
+        Provider::Datadog
+            | Provider::TenableVm
+            | Provider::QualysVmdr
+            | Provider::Rippling
+            | Provider::Deel
+            | Provider::Knowbe4
+            | Provider::Notion
+            | Provider::Pagerduty
+            | Provider::Snyk
+    )
+}
+
+/// The request number also changes on a new setup, even if the account is the same.
+pub async fn verified(
+    conn: &mut sqlx::PgConnection,
+    workspace: &str,
+    provider: Provider,
+    lock: bool,
+) -> Result<Option<(i64, String)>, sqlx::Error> {
+    if !tracked(provider) {
+        return Ok(None);
+    }
+    let sql = "SELECT a.request_id,a.account_id FROM connector_account_identities a
+               LEFT JOIN connector_inventory i USING(workspace_id,provider)
+               WHERE a.workspace_id=$1 AND a.provider=$2 AND NOT a.conflicted
+               AND a.account_id IS NOT NULL AND a.verified_at IS NOT NULL
+               AND i.disconnected_at IS NULL AND a.generation=coalesce(i.connection_generation,0)
+               AND a.settings_at IS NOT DISTINCT FROM (SELECT max(updated_at) FROM connector_settings WHERE provider=$2)";
+    let query = if lock {
+        format!("{sql} FOR UPDATE OF a")
+    } else {
+        sql.to_owned()
+    };
+    sqlx::query_as(sqlx::AssertSqlSafe(query))
+        .bind(workspace)
+        .bind(provider.as_str())
+        .fetch_optional(conn)
+        .await
+}

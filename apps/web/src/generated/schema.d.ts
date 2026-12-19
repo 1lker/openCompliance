@@ -19900,6 +19900,8 @@ export interface components {
             turnedOff: boolean;
             /** @description Saved secrets of this connector that the server could not open at its last start. */
             unreadable: string[];
+            /** @description The current connection has a verified account identifier. */
+            verifiedAccount: boolean;
         };
         ConnectorSettingsSave: {
             changes: components["schemas"]["ConnectorSettingChange"][];
