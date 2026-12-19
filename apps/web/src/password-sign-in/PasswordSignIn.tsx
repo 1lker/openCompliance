@@ -2,7 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../shared/apiError";
 import { Actions, ContentStack, Region, TightStack } from "../ui/layout";
@@ -10,9 +10,9 @@ import { Notice } from "../ui/states";
 import { SignInBlocked } from "../workspace-session/SignInBlocked";
 import { signInErrorNotice, type SignInErrorNotice } from "../workspace-session/signInError";
 import { PasskeyDismissed, signInWithPasskey } from "./passkeys";
-import { finishPasswordSignIn, signInWithPassword } from "./transport";
+import { finishPasswordSignIn, requestPasswordReset, signInWithPassword } from "./transport";
 
-type Step = "password" | "code" | "recovery";
+type Step = "password" | "code" | "recovery" | "forgot" | "sent";
 
 /**
  * A wrong password, code or email reads the same from the server; the text names what was just typed. Any other
@@ -29,9 +29,11 @@ function failureNotice(failure: unknown, wrong: string, refused: string): SignIn
  * Sign-in with the member's own password, then the required second step: a code from their authenticator app
  * or one of their recovery codes. The password alone opens no session, so the form stays on this page until the
  * second step is accepted. Nothing typed here is kept after it is sent. A passkey signs in from the same form in
- * one step: the device finds it and checks who is holding it, so no email, password or code is typed.
+ * one step: the device finds it and checks who is holding it, so no email, password or code is typed. Where the
+ * server can send email, a member who forgot the password asks here for a reset link; the page says the same
+ * whether the email is a member's or not.
  */
-export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, passkey }: {
+export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, passkey, reset, forgot = false, takesFocus = false }: {
   headingLevel: 2 | 3;
   onSuccess: () => void;
   /** Shows the sign-in link form in this one's place. */
@@ -40,9 +42,15 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
   secondary: boolean;
   /** The server signs in with passkeys and this browser can use one. */
   passkey: boolean;
+  /** The server emails a reset link for a forgotten password. */
+  reset: boolean;
+  /** Opens on asking for a reset link, for a person whose link no longer works. */
+  forgot?: boolean;
+  /** The form takes the place of one the person just left, and takes the keyboard focus with it. */
+  takesFocus?: boolean;
 }) {
   const { t } = useTranslation();
-  const [step, setStep] = useState<Step>("password");
+  const [step, setStep] = useState<Step>(forgot && reset ? "forgot" : "password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -51,12 +59,17 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
   // The device's own prompt is open, or its answer is on the way.
   const [askingDevice, setAskingDevice] = useState(false);
   // Coming back from the second step, the form takes the focus the pressed button had.
-  const [returned, setReturned] = useState(false);
+  const [returned, setReturned] = useState(takesFocus);
   const submitting = useRef(false);
   const blockedId = useId();
   const throttled = error?.kind === "throttled";
+  // Once the link is asked for, the form is gone; the one button left takes the focus it had.
+  const sentAction = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (step === "sent") sentAction.current?.focus();
+  }, [step]);
 
-  async function run(work: () => Promise<void>, wrong: string, refused = t("signIn.passwordRefused")) {
+  async function run(work: () => Promise<void>, wrong: string, refused = t("signIn.passwordRefused"), failed?: string) {
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
@@ -64,7 +77,8 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
     try {
       await work();
     } catch (failure) {
-      setError(failureNotice(failure, wrong, refused));
+      const notice = failureNotice(failure, wrong, refused);
+      setError(failed && notice.kind === "error" ? { kind: "error", title: failed } : notice);
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -113,7 +127,18 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
     }, t(step === "recovery" ? "signIn.wrongRecoveryCode" : "signIn.wrongCode"));
   }
 
+  function submitForgot(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const failed = t("signIn.resetFailed");
+    void run(async () => {
+      await requestPasswordReset({ email: email.trim() });
+      setStep("sent");
+    }, failed, failed, failed);
+  }
+
   function show(next: Step) {
+    // A password typed before asking for a reset link is not kept.
+    if (next === "forgot") setPassword("");
     setReturned(next === "password");
     setStep(next);
     setCode("");
@@ -172,6 +197,58 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
                     isDisabled={busy && !askingDevice} onClick={submitPasskey} />
                 )}
                 <Button variant="secondary" label={t("signIn.useLink")} isDisabled={busy} onClick={onUseLink} />
+                {reset && (
+                  <Button variant="secondary" label={t("signIn.forgotPassword")} isDisabled={busy} onClick={() => show("forgot")} />
+                )}
+              </Actions>
+            </TightStack>
+          </ContentStack>
+        </form>
+      </Region>
+    );
+  }
+
+  if (step === "sent") {
+    return (
+      <Region title={t("signIn.resetTitle")} level={headingLevel}>
+        <ContentStack>
+          <Notice status="info" title={t("signIn.resetSent", { email: email.trim() })} description={t("signIn.resetSentNext")} />
+          <Actions>
+            <Button ref={sentAction} variant="secondary" label={t("signIn.backToSignIn")} onClick={() => show("password")} />
+          </Actions>
+        </ContentStack>
+      </Region>
+    );
+  }
+
+  if (step === "forgot") {
+    const blocked = !email.trim() && !busy && !throttled;
+    return (
+      <Region title={t("signIn.resetTitle")} level={headingLevel}>
+        <form onSubmit={submitForgot}>
+          <ContentStack>
+            <Text as="p" color="secondary">{t("signIn.resetHelp")}</Text>
+            <FormLayout defaultOptionality="required">
+              <TextInput
+                label={t("signIn.email")}
+                type="email"
+                htmlName="email"
+                autoComplete="username"
+                hasSpellCheck={false}
+                hasAutoFocus
+                isRequired
+                isDisabled={busy}
+                value={email}
+                onChange={setEmail}
+              />
+            </FormLayout>
+            {notice}
+            <TightStack>
+              {blocked && <SignInBlocked id={blockedId}>{t("signIn.resetBlocked")}</SignInBlocked>}
+              <Actions>
+                <Button type="submit" variant={primary} label={t("signIn.sendResetLink")} isLoading={busy}
+                  isDisabled={!email.trim()} aria-describedby={blocked ? blockedId : undefined} />
+                <Button variant="secondary" label={t("signIn.backToSignIn")} isDisabled={busy} onClick={() => show("password")} />
               </Actions>
             </TightStack>
           </ContentStack>

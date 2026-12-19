@@ -1723,6 +1723,10 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("POST", "/sign-in/passkey"),
     // The device's answer, for the browser the challenge gave its cookie to; it opens the session.
     ("POST", "/sign-in/passkey/finish"),
+    // Asks for a password reset link by email; the answer is the same for every address.
+    ("POST", "/sign-in/reset"),
+    // A reset link with the member's second step sets a new password and opens the session.
+    ("POST", "/sign-in/reset/password"),
     // Sign-in checks for the synthetic roster before a session exists.
     ("GET", "/example/roster"),
     // The approval example switches between its synthetic members, only in example mode.

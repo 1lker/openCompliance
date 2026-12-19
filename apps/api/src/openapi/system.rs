@@ -67,6 +67,8 @@ define_openapi! {
         password_sign_in::passkeys::start,
         password_sign_in::passkeys::confirm,
         password_sign_in::passkeys::remove,
+        password_sign_in::reset::request,
+        password_sign_in::reset::finish,
         my_name::set_mine,
         workspace_name::rename,
         website_profile::read,
