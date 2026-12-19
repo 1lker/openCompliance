@@ -137,11 +137,11 @@ function ScopeFact({ token, onInspect }: { token: ApiTokenRow; onInspect: (token
     const label = apiTokenScopes[scope].label;
     if (scope === "push_results" && token.customRules.length > LISTED_TARGETS_MAX) {
       const rules = translate("targetRules", { count: token.customRules.length, total: formatCount(token.customRules.length) });
-      return <Trans key={scope} ns="activity-tokens" i18nKey="scopeRulesLink" values={{ label, rules }} components={{ link }} />;
+      return <Trans key={scope} ns="activity-tokens" i18nKey="scopeRulesLink" values={{ label, rules }} components={{ count: link }} />;
     }
     if (scope === "upload_evidence" && token.controls.length + token.evidenceRequests.length > LISTED_TARGETS_MAX) {
       const targets = listed(uploadTargetCounts(token));
-      return <Trans key={scope} ns="activity-tokens" i18nKey="scopeTargetsLink" values={{ label, targets }} components={{ link }} />;
+      return <Trans key={scope} ns="activity-tokens" i18nKey="scopeTargetsLink" values={{ label, targets }} components={{ count: link }} />;
     }
     return <Fragment key={scope}>{scopeLabels({ ...token, scopes: [scope] })}</Fragment>;
   });
