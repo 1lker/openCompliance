@@ -2014,7 +2014,7 @@ The **Connect Supabase** form asks for **Organization slug** and **Scoped access
 
 1. **Organization slug:** open your organization in the [Supabase Dashboard](https://supabase.com/dashboard). The slug is the part after `/org/` in the address.
 2. Open **Account Settings** > **Access Tokens** and create a [scoped personal access token](https://supabase.com/docs/guides/platform/personal-access-tokens) (`sbp_fc…`). Select only this organization and all its projects. Set an expiry. The token cannot extend the [member’s access](https://supabase.com/docs/guides/platform/access-control). A project subset can leave projects outside the connector’s view.
-3. Select **Read only** for the nine entries in [Supabase permissions](#supabase-permissions). Leave everything else unchecked, including secret permissions and every **Read and write** option. Never use a legacy full-access token.
+3. Start with **No access**. The [**Read-only** preset includes secrets](https://supabase.com/blog/scope-your-personal-access-tokens). Select **Read only** individually for the nine entries in [Supabase permissions](#supabase-permissions). Leave everything else unchecked, including secret permissions and every **Read and write** option. Never use a legacy full-access token.
 4. Copy the token into **Connectors** > **Supabase** > **Connect Supabase** along with the organization slug. Choose **Save and connect**. Confirm the project scope, permissions and results after the first run.
 5. For server configuration instead, put the token in a file outside the checkout readable only by the application user (for example mode `0400`). The connector reads this file at the start of each run.
 

@@ -78,7 +78,7 @@
     "openDashboard": "Open Supabase dashboard",
     "createToken": "In Access Tokens, create a scoped token for this organization and all its projects. Set an expiry date.",
     "openTokens": "Open access tokens",
-    "permissions": "Select Read only for these nine permissions. Leave everything else unchecked, including Project settings, Logs and all secret and write permissions.",
+    "permissions": "Start with the No access preset. The Read-only preset includes secrets. Set only these nine permissions to Read only. Leave Project settings, Logs and all secret and write permissions off.",
     "connect": "Choose Connect Supabase, enter the slug and scoped token (sbp_fc…), then save."
   },
   "mongodbAtlas": {
