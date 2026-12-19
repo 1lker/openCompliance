@@ -759,20 +759,31 @@ pub(crate) struct Budget {
 impl Budget {
     pub(crate) fn headers(self, headers: &mut HeaderMap) {
         headers.insert("ratelimit-limit", HeaderValue::from(self.ceiling));
-        headers.insert("ratelimit-remaining", HeaderValue::from(self.remaining.max(0)));
+        headers.insert(
+            "ratelimit-remaining",
+            HeaderValue::from(self.remaining.max(0)),
+        );
         headers.insert("ratelimit-reset", HeaderValue::from(self.reset));
     }
 
     // Report the tighter constraint. If both are exhausted, wait for both to reset.
     fn tighter(self, other: Self) -> Self {
         let priority = |b: Self| (b.remaining.max(-1), std::cmp::Reverse(b.reset));
-        if priority(self) <= priority(other) { self } else { other }
+        if priority(self) <= priority(other) {
+            self
+        } else {
+            other
+        }
     }
 }
 
 // One statement charges the shared window and UTC day together. Concurrent servers
 // serialize on this workspace's window, independently of every other workspace.
-async fn charge_workspace(connection: &mut PgConnection, workspace: &str, default: i32) -> Result<Budget, AppError> {
+async fn charge_workspace(
+    connection: &mut PgConnection,
+    workspace: &str,
+    default: i32,
+) -> Result<Budget, AppError> {
     sqlx::query_as(
         "WITH charged AS (
             INSERT INTO workspace_request_windows AS w(workspace_id, started_at, requests)
@@ -918,7 +929,14 @@ pub(crate) async fn admit(
             .map_err(token_unavailable)?;
     }
     let effective = if state.access.multi_workspace {
-        token_budget.tighter(charge_workspace(&mut connection, &token.workspace_id, state.access.workspace_requests_per_minute).await?)
+        token_budget.tighter(
+            charge_workspace(
+                &mut connection,
+                &token.workspace_id,
+                state.access.workspace_requests_per_minute,
+            )
+            .await?,
+        )
     } else {
         token_budget
     };

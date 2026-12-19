@@ -543,7 +543,9 @@ pub(super) async fn start_and_layer(
     });
     let notifier_config = notifications::config::configure_runtime(state.access.origin())?;
     let usage_worker = state.access.multi_workspace.then(|| {
-        tokio::spawn(open_compliance_identity::platform::usage::run(state.pool.clone()))
+        tokio::spawn(open_compliance_identity::platform::usage::run(
+            state.clone(),
+        ))
     });
     let signup_worker = state.access.multi_workspace.then(|| {
         tokio::spawn(open_compliance_identity::platform::signup::run(

@@ -36,16 +36,7 @@ SELECT l.workspace_id,
     ) providers WHERE NOT EXISTS (
         SELECT FROM connector_inventory i WHERE i.workspace_id=l.workspace_id
             AND i.provider=providers.provider AND i.disconnected_at IS NOT NULL
-    )) AS connected_connectors,
-    (SELECT coalesce(sum(size_bytes),0)::bigint FROM (
-        SELECT content_digest, size_bytes FROM evidence_document_versions
-            WHERE workspace_id=l.workspace_id AND tombstoned_at IS NULL
-        UNION SELECT redacted_content_digest, redacted_size_bytes FROM evidence_redactions
-            WHERE workspace_id=l.workspace_id AND tombstoned_at IS NULL
-        UNION SELECT content_digest, size_bytes FROM external_finding_report_files WHERE workspace_id=l.workspace_id
-        UNION SELECT content_digest, size_bytes FROM training_material_files WHERE workspace_id=l.workspace_id
-        UNION SELECT content_digest, size_bytes FROM record_comment_files WHERE workspace_id=l.workspace_id
-    ) files) AS stored_evidence_bytes
+    )) AS connected_connectors
 FROM workspace_lifecycle l
 WHERE l.workspace_id NOT IN ('demo','approval-example')
   AND (l.workspace_id <> 'default' OR EXISTS(SELECT FROM workspace_members m WHERE m.workspace_id=l.workspace_id));

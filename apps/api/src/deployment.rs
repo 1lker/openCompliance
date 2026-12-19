@@ -58,10 +58,15 @@ impl Settings {
         if self.mode != "multi" {
             return Ok(None);
         }
-        config::environment_os(KEY).map(|value| {
-            value.to_str().and_then(|s| s.parse().ok()).filter(|n| *n > 0)
-                .ok_or_else(|| config::invalid(KEY))
-        }).transpose()
+        config::environment_os(KEY)
+            .map(|value| {
+                value
+                    .to_str()
+                    .and_then(|s| s.parse().ok())
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| config::invalid(KEY))
+            })
+            .transpose()
     }
 
     pub(crate) fn validate(&self) -> io::Result<Option<open_compliance_core::platform::Platform>> {

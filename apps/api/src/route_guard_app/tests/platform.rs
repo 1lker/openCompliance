@@ -274,6 +274,53 @@ pub(super) async fn exercise(pool: &PgPool) {
     )
     .await;
     send(&app, "GET", "/api/v1/status", token, Value::Null, S::OK).await;
+    let usage_path = format!("{path}/usage");
+    let budget_path = format!("{path}/budget");
+    send(
+        &app,
+        "GET",
+        &usage_path,
+        token,
+        Value::Null,
+        S::UNAUTHORIZED,
+    )
+    .await;
+    send(
+        &app,
+        "PUT",
+        &budget_path,
+        &key,
+        json!({"requestsPerMinute":1}),
+        S::NO_CONTENT,
+    )
+    .await;
+    let refused = send(
+        &app,
+        "GET",
+        "/api/v1/status",
+        token,
+        Value::Null,
+        S::TOO_MANY_REQUESTS,
+    )
+    .await;
+    assert_eq!(refused["error"], "rate_limited");
+    let counts = send(&app, "GET", &usage_path, &key, Value::Null, S::OK).await;
+    assert_eq!(
+        counts,
+        json!({
+            "activeMembers": 2, "connectedConnectors": 0, "apiRequests": 2,
+            "storedEvidenceBytes": format!("agreement-{id}completion-{id}").len(), "requestsPerMinute": 1
+        })
+    );
+    send(
+        &app,
+        "PUT",
+        &budget_path,
+        &key,
+        json!({"requestsPerMinute":null}),
+        S::NO_CONTENT,
+    )
+    .await;
     send(&app, "DELETE", &path, &key, Value::Null, S::CONFLICT).await;
     send(
         &app,
