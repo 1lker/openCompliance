@@ -694,14 +694,22 @@ pub async fn summaries(
         "NULL::jsonb"
     };
     let finding = if include_findings {
-        // Existing records can name the failed resources without a population count.
+        // One legacy resource can fail several requirements. Count its source ID
+        // once and keep its first label, as CheckFinding::resources does.
         "CASE WHEN checks.status IN ('failed', 'insufficient_evidence') THEN
              COALESCE(record.record->'finding',
-                 CASE WHEN checks.status = 'failed' AND jsonb_array_length(record.record->'failingResources') > 0
-                      THEN jsonb_build_object('unit', 'resource',
-                          'failing', jsonb_array_length(record.record->'failingResources'),
-                          'itemLabels', jsonb_path_query_array(record.record, '$.failingResources[*].name'))
-                 END)
+                 CASE WHEN checks.status = 'failed'
+                       AND jsonb_typeof(record.record->'failingResources') = 'array' THEN (
+                     SELECT jsonb_build_object('unit', 'resource', 'failing', count(*),
+                                               'itemLabels', jsonb_agg(name ORDER BY source_id))
+                     FROM (
+                         SELECT DISTINCT ON (item->>'id') item->>'id' AS source_id, item->>'name' AS name
+                         FROM jsonb_array_elements(record.record->'failingResources') WITH ORDINALITY AS r(item, position)
+                         WHERE item->>'id' <> '' AND item->>'name' <> ''
+                         ORDER BY item->>'id', position
+                     ) resources
+                     HAVING count(*) > 0
+                 ) END)
          END"
     } else {
         "NULL::jsonb"

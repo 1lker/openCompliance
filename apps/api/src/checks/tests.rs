@@ -393,6 +393,23 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         assert!(!response.to_string().contains("Only in evidence"));
     }
 
+    sqlx::query(
+        "UPDATE connector_check_records SET record = $2
+         WHERE workspace_id = $1 AND check_id = 'recent-a'",
+    )
+    .bind(&workspace)
+    .bind(json!({"failingResources": [
+        {"id":"db-a","name":"orders"}, {"id":"db-a","name":"orders"},
+        {"id":"db-b","name":"archive"}
+    ]}))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        get(&app, list, Some(&operator)).await.1["checks"][0]["finding"],
+        json!({"unit":"resource","failing":2,"itemLabels":["orders","archive"]})
+    );
+
     seed_demo(&pool).await.unwrap();
     let demo = crate::app(
         AppState {
