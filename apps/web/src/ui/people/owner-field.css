@@ -16,3 +16,12 @@
 .astryx-table-cell .oc-owner-field {
   outline-offset: -2px;
 }
+
+/* Keep the trigger and its chevron inside the holder column, including the negative start inset. */
+.astryx-table-cell .oc-owner-field-bounded {
+  max-inline-size: calc(100% + var(--spacing-3));
+}
+
+.oc-owner-field-bounded .oc-person-name {
+  text-overflow: ellipsis;
+}

@@ -83,8 +83,12 @@ type ListSource = {
   pageKey?: never;
 };
 
+export type ReadRoleLabels = (search: string, signal: AbortSignal) => Promise<ReadonlyMap<string, string>>;
+
 export type PersonPickerProps = (RoleSource | PageSource | ListSource) & {
   label: string;
+  /** Permission labels for views that can read the member directory. */
+  readRoleLabels?: ReadRoleLabels;
   /** The chosen member ID, or an empty string. */
   value: string;
   onChange: (memberId: string) => void;
@@ -262,20 +266,23 @@ export function PersonPicker(props: PersonPickerProps) {
       const search = prefix.trim();
       try {
         const currentAccess = current.access;
-        const pages: Array<{ role: AssignmentRole | undefined; page: MemberPage }> = readPage
-          ? [{ role: undefined, page: await readPage(search, withRequestTimeout(own.signal)) }]
-          : await Promise.all(rolesToRead.map(async (targetRole) => ({
-            role: targetRole,
-            page: await listAssignmentMembers({
-              workspaceId: currentAccess.workspaceId,
-              memberId: currentAccess.memberId,
+        const [labels, pages] = await Promise.all([
+          current.readRoleLabels?.(search, withRequestTimeout(own.signal)),
+          readPage
+            ? [{ role: undefined, page: await readPage(search, withRequestTimeout(own.signal)) }]
+            : Promise.all(rolesToRead.map(async (targetRole) => ({
               role: targetRole,
-              ...(targetRole === "operator" && current.capability !== undefined
-                ? { capability: current.capability, ...(current.reach !== undefined ? { reach: current.reach } : {}) }
-                : {}),
-              ...(search !== "" ? { prefix: search } : {}),
-            }, withRequestTimeout(own.signal)),
-          })));
+              page: await listAssignmentMembers({
+                workspaceId: currentAccess.workspaceId,
+                memberId: currentAccess.memberId,
+                role: targetRole,
+                ...(targetRole === "operator" && current.capability !== undefined
+                  ? { capability: current.capability, ...(current.reach !== undefined ? { reach: current.reach } : {}) }
+                  : {}),
+                ...(search !== "" ? { prefix: search } : {}),
+              }, withRequestTimeout(own.signal)),
+            }))),
+        ]);
         if (own.signal.aborted) return [];
         if (pages.some(({ page }) => !sameMemberScope(page.access, currentAccess))) {
           current.onAuthFailure?.();
@@ -316,7 +323,7 @@ export function PersonPicker(props: PersonPickerProps) {
         for (const entry of merged) returned.current.add(entry.memberId);
         if (returned.current.size !== before) current.onReturnedIdsChange?.(new Set(returned.current));
         return merged.map((entry) => {
-          const roleLabel = entry.role ? t(`translation:example.role.${entry.role}`) : "";
+          const roleLabel = labels?.get(entry.memberId) ?? (entry.role ? t(`translation:example.role.${entry.role}`) : "");
           const disabledReason = latest.current.disabledMemberReason?.(entry.memberId);
           return toItem({
             memberId: entry.memberId,

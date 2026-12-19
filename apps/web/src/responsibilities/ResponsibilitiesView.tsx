@@ -11,15 +11,16 @@ import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { AssignmentRole } from "../assignment-members/transport";
 import { setupChecklistKeys } from "../home/setupChecklist";
-import { handOverWork } from "../members/transport";
+import { handOverWork, listMembers, memberRoleLabel } from "../members/transport";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { RESPONSIBILITY_NAME_MAX, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { EmptyState, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions } from "../ui/layout";
+import { EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -193,6 +194,16 @@ export default function ResponsibilitiesView({
   const { responsibilities, history } = query.data;
   const names = new Map(responsibilities.map((entry) => [entry.key, entry.name]));
 
+  // Assignment eligibility stays with the picker. Only administrators can read other members’ presets.
+  async function holderLabels(search: string, signal: AbortSignal) {
+    const labels = new Map([[access.memberId, memberRoleLabel(access)]]);
+    if (canMove) {
+      const { members } = await listMembers(access, null, signal, search);
+      for (const member of members) labels.set(member.memberId, memberRoleLabel(member));
+    }
+    return labels;
+  }
+
   const holder = (entry: ProgramResponsibility) => (
     <OwnerField
       access={access}
@@ -207,6 +218,8 @@ export default function ResponsibilitiesView({
         current: t("responsibilities.holderMessages.current"),
       }}
       roles={HOLDER_ROLES}
+      fitCell
+      readRoleLabels={holderLabels}
       onSave={(memberId, requestId) => saveHolder(entry, memberId, requestId)}
       onReload={() => void query.refetch()}
       onAuthFailure={onAccessChange}
@@ -237,8 +250,8 @@ export default function ResponsibilitiesView({
     <Text>{t("responsibilities.controls", { count: entry.controls, value: formatInlineCount(entry.controls) })}</Text>
   );
   const columns: TableColumn<ProgramResponsibility>[] = [
-    { key: "name", header: t("responsibilities.responsibility"), width: proportional(3, { minWidth: 0 }), renderCell: identity },
-    { key: "holder", header: t("responsibilities.holder"), width: proportional(1.5, { minWidth: 0 }), renderCell: holder },
+    { key: "name", header: t("responsibilities.responsibility"), width: proportional(2.6, { minWidth: 0 }), renderCell: identity },
+    { key: "holder", header: t("responsibilities.holder"), width: proportional(1.9, { minWidth: 0 }), renderCell: holder },
     { key: "since", header: t("responsibilities.since"), width: proportional(1, { minWidth: 0 }), renderCell: since },
     { key: "controls", header: t("responsibilities.starterControls"), width: proportional(1, { minWidth: 0 }), renderCell: controls },
     { key: "actions", header: <VisuallyHidden>{t("responsibilities.actions")}</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
@@ -251,7 +264,13 @@ export default function ResponsibilitiesView({
       <InlineRow vAlign="start" wrap="nowrap" fill="start" justify="between">
         <ItemLines
           lead={<WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>}
-          supporting={holder(entry)}
+          supporting={entry.description}
+          body={(
+            <InlineRow>
+              {holder(entry)}
+              <InlineFacts items={[entry.heldSince && since(entry), controls(entry)]} />
+            </InlineRow>
+          )}
         />
         {menu(entry)}
       </InlineRow>
@@ -357,11 +376,13 @@ export default function ResponsibilitiesView({
   );
 
   return (
-    <Page type="settings" overlays={overlays} isBusy={query.isFetching}>
-      <Region
-        title={t("responsibilities.accountable")}
-        description={t("responsibilities.accountableHint")}
-      >
+    <Page
+      type="settings"
+      overlays={overlays}
+      isBusy={query.isFetching}
+      status={<DescriptionTip title={t("responsibilities.title")} description={t("responsibilities.accountableHint")} />}
+    >
+      <Region title={t("responsibilities.accountable")} isTitleHidden>
         <RegisterTable
           kind="records"
           aria-label={t("responsibilities.title")}

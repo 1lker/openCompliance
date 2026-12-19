@@ -10,7 +10,7 @@ import type { WorkspaceAccess } from "../api";
 import { meets } from "../workspace-session/capabilities";
 import ScopeEntryControlEvidence from "../scoped-control-evidence/ScopeEntryControlEvidence";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, InlineFact, InlineFacts, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -73,29 +73,40 @@ function PeriodItem({ period }: { period: ScopePeriod }) {
   );
 }
 
-function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections }, revisions } }: {
+function Loaded({ access, onLink, state: { detail: { entry, periods, firstDayCorrections }, revisions } }: {
   access: WorkspaceAccess;
+  onLink: () => void;
   state: Extract<DetailState, { status: "ready" }>;
 }) {
   const { t } = useTranslation("workspace-admin");
   useRecordTitle(entry.name);
+  const controls = entry.linkedControls ? t("scope.controls", { count: entry.linkedControls, value: formatInlineCount(entry.linkedControls) }) : "";
+  const risks = entry.linkedRisks ? t("scope.risks", { count: entry.linkedRisks, value: formatInlineCount(entry.linkedRisks) }) : "";
+  const canLink = (entry.status === "active" || entry.status === "retiring") && meets(access, "program_management:workspace");
+  const revisionShown = revisions.length > 1 || periods.some((period) =>
+    period.enteredByMemberId === entry.revisedByMemberId && period.enteredAt === entry.revisedAt);
+
   const { t: tRoot } = useTranslation();
   return (
     <>
       <ContentStack>
         <Facts placement="peek">
-          <MetadataListItem label={t("scope.inScope")}>
-            <InScope entry={entry} periods={periods} />
-          </MetadataListItem>
+          {periods.length !== 1 && (
+            <MetadataListItem label={t("scope.inScope")}>
+              <InScope entry={entry} periods={periods} />
+            </MetadataListItem>
+          )}
           <MetadataListItem label={t("scope.linked")}>
-            {t("scope.linkedCounts", {
-              controls: t("scope.controls", { count: entry.linkedControls, value: formatInlineCount(entry.linkedControls) }),
-              risks: t("scope.risks", { count: entry.linkedRisks, value: formatInlineCount(entry.linkedRisks) }),
-            })}
+            <InlineRow>
+              <Text>{controls && risks ? t("scope.linkedCounts", { controls, risks }) : controls || risks || t("scope.unlinked")}</Text>
+              {canLink && <Button variant="secondary" label={t("scope.link")} onClick={onLink} />}
+            </InlineRow>
           </MetadataListItem>
           <MetadataListItem label={t("scope.revision")}>
-            {t("scope.revisionNumber", { value: formatInlineCount(entry.revision) })} · <bdi>{personInSentence(entry.revisedBy ?? entry.revisedByMemberId)}</bdi> ·{" "}
-            <CheckTimestamp value={entry.revisedAt} />
+            {formatInlineCount(entry.revision)}
+            {!revisionShown && (
+              <> · <bdi>{personInSentence(entry.revisedBy ?? entry.revisedByMemberId)}</bdi> · <CheckTimestamp value={entry.revisedAt} /></>
+            )}
           </MetadataListItem>
         </Facts>
         <PeekBlock title={tRoot("scopeReturn.descriptionTitle")}>
@@ -166,7 +177,7 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
 
 /** Light-record peek holding the entire scope entry: lifecycle, facts, in-scope periods, history, control evidence and actions. */
 export default function ScopeEntryDetail({
-  access, isOpen, focusKey, state, preview, busy, onClose, onPrevious, onNext, hasNavigation, onEdit, onCorrectFirstDay, onReenter, onRetire, onRetry,
+  access, isOpen, focusKey, state, preview, busy, onClose, onPrevious, onNext, hasNavigation, onLink, onEdit, onCorrectFirstDay, onReenter, onRetire, onRetry,
 }: {
   access: WorkspaceAccess;
   isOpen: boolean;
@@ -178,6 +189,7 @@ export default function ScopeEntryDetail({
   onPrevious?: () => void;
   onNext?: () => void;
   hasNavigation?: boolean;
+  onLink: () => void;
   onEdit: () => void;
   onCorrectFirstDay: () => void;
   onReenter: () => void;
@@ -256,7 +268,7 @@ export default function ScopeEntryDetail({
       {isOpen && state.status === "missing" && (
         <PeekNotFound title={t("scope.notFound")} description={t("scope.notFoundHint")} />
       )}
-      {isOpen && ready && <Loaded access={access} state={ready} />}
+      {isOpen && ready && <Loaded access={access} onLink={onLink} state={ready} />}
     </PeekPanel>
   );
 }

@@ -104,6 +104,7 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
     || (editing === undefined && inScopeFrom !== today);
   return (
     <FormDrawer
+      frameless={!editing}
       cancelLabel={t("cancel")}
       title={title}
       subtitle={editing

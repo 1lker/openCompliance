@@ -1,3 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { scopedEvidenceKeys } from "../scoped-control-evidence/queries";
+import type { Control } from "../controls/transport";
+import LinkScopeControl from "./LinkScopeControl";
 import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -26,7 +30,7 @@ import ScopeEntryDetail, { type DetailState } from "./ScopeEntryDetail";
 import ScopeEntryForm from "./ScopeEntryForm";
 import ScopeTable from "./ScopeTable";
 import {
-  correctScopeFirstDay, createScopeEntry, listScopeRegister, listScopeRevisions, readScopeEntry, readScopeOpenWork, reenterScopeEntry, retireScopeEntry,
+  assignScopeEntry, correctScopeFirstDay, createScopeEntry, listScopeRegister, listScopeRevisions, readScopeEntry, readScopeOpenWork, reenterScopeEntry, retireScopeEntry,
   reviseScopeEntry, type ScopeDefinition, type ScopeFilter, type ScopeOpenWork, type ScopeRegisterEntry,
 } from "./transport";
 import { usePagedScopeRecords } from "./useScopeRecords";
@@ -50,6 +54,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("workspace-admin");
+  const queryClient = useQueryClient();
   const filterOptions = [
     { value: "active", label: t("scope.activeUpcoming") },
     { value: "retired", label: t("scope.retired") },
@@ -84,7 +89,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   }, [onAccessChange]);
   const records = usePagedScopeRecords(read, accessFailure);
   const [detail, setDetail] = useState<DetailState>({ status: "loading" });
-  const [form, setForm] = useState<"create" | "edit" | null>(null);
+  const [form, setForm] = useState<"create" | "edit" | "link" | null>(null);
   const [dayAction, setDayAction] = useState<"correct" | "reenter" | null>(null);
   const [retiring, setRetiring] = useState(false);
   const [openWork, setOpenWork] = useState<ScopeOpenWork | "loading" | "error">("loading");
@@ -98,7 +103,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     setDayAction(null);
     setRetiring(false);
     setErrorKey("");
-    if (form === "edit") setForm(null);
+    if (form === "edit" || form === "link") setForm(null);
   }
   const toast = useActionToast();
   const busyRef = useRef(false);
@@ -217,6 +222,19 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
 
   const selected = detail.status === "ready" && detail.detail.entry.id === selectedId ? detail.detail.entry : undefined;
   const firstPeriod = detail.status === "ready" && detail.detail.entry.id === selectedId ? detail.detail.firstPeriod : undefined;
+
+  function linkControl(control: Control) {
+    if (!selected) return;
+    const entry = selected;
+    void write(`link:${entry.id}:${control.id}:${control.revision}`,
+      (_, signal) => assignScopeEntry(access, control.id, control.revision, entry, signal),
+      () => {
+        void queryClient.invalidateQueries({ queryKey: scopedEvidenceKeys.entry(access, entry.id), exact: true });
+        setForm(null);
+        toast.done(t("scope.controlLinked", { title: control.title }));
+        void loadDetail(entry.id);
+      });
+  }
 
   function save(input: ScopeDefinition, inScopeFrom?: string) {
     if (form === "edit" && selected) {
@@ -435,12 +453,26 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         onNext={nextId ? () => stepEntry(nextId) : undefined}
         hasNavigation={peekIndex >= 0 && items.length > 1}
         onRetry={() => { if (selectedId) void loadDetail(selectedId); }}
+        onLink={() => { setErrorKey(""); setForm("link"); }}
         onEdit={() => { setErrorKey(""); setForm("edit"); }}
         onCorrectFirstDay={() => openDayDialog("correct")}
         onReenter={() => openDayDialog("reenter")}
         onRetire={openRetire}
       />
-      <OverlayPresence value={form ? { form, editing: form === "edit" ? selected : undefined } : null}>
+      <OverlayPresence value={form === "link" ? selected : undefined}>
+        {(entry) => (
+          <LinkScopeControl
+            access={access}
+            entry={entry}
+            busy={busy}
+            error={error}
+            onAccessError={records.rejectScope}
+            save={linkControl}
+            close={() => setForm(null)}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={form && form !== "link" ? { form, editing: form === "edit" ? selected : undefined } : null}>
         {(active) => (
           <ScopeEntryForm key={active.form === "edit" ? `edit-${active.editing?.id}` : "create"} editing={active.editing}
             busy={busy} error={error} save={save} close={() => setForm(null)} />
