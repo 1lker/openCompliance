@@ -23,8 +23,7 @@ const ASSERTION_TYPE: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-be
 const ASSERTION_LIFETIME_SECONDS: i64 = 3600;
 /// The response header that tells when Okta's rate limit window resets, in Unix seconds.
 const RATE_LIMIT_RESET: &str = "x-rate-limit-reset";
-/// Maximum pages followed for one paginated Okta listing before failing closed as a pagination gap.
-const MAX_PAGES: usize = 500;
+use open_compliance_connectors::http_support::MAX_PAGES;
 
 /// The service app's private key. Its value never prints.
 pub struct PrivateKey(String);
@@ -136,8 +135,8 @@ impl Okta {
         let client = Client::builder()
             .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
-            .timeout(open_compliance_google_workspace::REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .timeout(open_compliance_core::http_defaults::REQUEST_TIMEOUT)
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {

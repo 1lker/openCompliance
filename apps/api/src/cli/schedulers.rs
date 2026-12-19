@@ -118,7 +118,7 @@ pub(super) async fn start_and_layer(
 ) -> Result<(Router, BackgroundTasks), Box<dyn Error>> {
     // Read before any background task starts, so a refused value stops the server cleanly.
     let breach_notices = breaches::enabled(
-        std::env::var_os(breaches::SETTING)
+        crate::config::environment_os(breaches::SETTING)
             .map(|value| value.to_string_lossy().into_owned())
             .as_deref(),
     )?;
@@ -542,6 +542,10 @@ pub(super) async fn start_and_layer(
         })
     });
     let notifier_config = notifications::config::configure_runtime(state.access.origin())?;
+    let usage_worker = state
+        .access
+        .multi_workspace
+        .then(|| tokio::spawn(open_compliance_views::workspace_usage::run(state.clone())));
     let signup_worker = state.access.multi_workspace.then(|| {
         tokio::spawn(open_compliance_identity::platform::signup::run(
             state.clone(),
@@ -782,6 +786,7 @@ pub(super) async fn start_and_layer(
         background.then(|| tokio::spawn(audit_engagement::phases::schedule(state.pool.clone())));
     let handles = [
         identity_worker,
+        usage_worker,
         signup_worker,
         audit_phases,
         task_sync,

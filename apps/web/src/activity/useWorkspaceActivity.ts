@@ -22,6 +22,7 @@ import {
   type ActivityRecordType,
 } from "./filters";
 import { ActivityScopeError, listActivity, type ActivityEvent } from "./transport";
+import { STALE_TIME } from "../shared/queryTiming";
 
 export type ActivityPageData = {
   events: ActivityEvent[];
@@ -170,7 +171,7 @@ export function useActivityActors(
     queryKey: activityKeys.actors(access),
     enabled: enabled && canReadMembers,
     retry: false,
-    staleTime: 60_000,
+    staleTime: STALE_TIME.standard,
     queryFn: async ({ signal }) => {
       try {
         // Every page: the list is ordered by standing, so the first page alone would leave out

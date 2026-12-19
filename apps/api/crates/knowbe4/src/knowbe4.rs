@@ -422,6 +422,7 @@ pub(crate) fn training_snapshot_from_run(
         as_of: inputs.observed_at,
         complete: false,
         records: Vec::new(),
+        users: Vec::new(),
     };
     if collected.failure.is_some() || inputs.source_error.is_some() {
         return incomplete();
@@ -570,6 +571,15 @@ pub(crate) fn training_snapshot_from_run(
     TrainingSnapshot {
         as_of: inputs.observed_at,
         complete: true,
+        users: active_users
+            .into_iter()
+            .map(|user| {
+                let primary = &user_emails[&user.id];
+                let mut addresses = rules::user_addresses(user);
+                addresses.remove(primary);
+                std::iter::once(primary.clone()).chain(addresses).collect()
+            })
+            .collect(),
         records,
     }
 }
@@ -858,17 +868,11 @@ pub(crate) async fn claim_now_with_fence(
     workspace: &str,
     inventory_fence: Option<DateTime<Utc>>,
 ) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO knowbe4_check_schedules (workspace_id, lease_until, claim_fence)
-         VALUES ($2, statement_timestamp() + make_interval(secs => $1), 1)
-         ON CONFLICT (workspace_id) DO UPDATE SET {TAKE}
-         WHERE knowbe4_check_schedules.lease_until IS NULL
-            OR knowbe4_check_schedules.lease_until <= statement_timestamp()
-         RETURNING claim_fence"
-    )))
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(workspace)
-    .fetch_optional(connection)
+    Ok(crate::connector_contract::schedule::claim_manual(
+        connection,
+        crate::connector_contract::Provider::Knowbe4,
+        workspace,
+    )
     .await?
     .map(|fence| Claim {
         workspace: workspace.to_owned(),

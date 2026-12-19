@@ -303,12 +303,30 @@ pub enum LocalMethod {
     /// A password and a second step: a code from the member's authenticator app or one of their
     /// one-time recovery codes.
     Password,
+    /// A passkey: the member's device signed the server's challenge after checking it is them
+    /// (a fingerprint, a face or the device's PIN), so one step holds both factors.
+    Passkey,
+    /// An identity provider a workspace administrator connected in Settings (Google, or any
+    /// OpenID Connect provider). It carries what the provider said about a second factor:
+    /// whether one was used, or nothing when it did not say.
+    Provider(Option<bool>),
 }
 
 impl LocalMethod {
     const fn as_str(self) -> &'static str {
         match self {
             Self::Password => "password",
+            Self::Passkey => "passkey",
+            Self::Provider(_) => "provider",
+        }
+    }
+
+    /// Whether the sign-in had a second factor. A password sign-in always owes a second step
+    /// and a passkey holds both; a provider keeps its own, and says so or does not.
+    const fn second_factor(self) -> Option<bool> {
+        match self {
+            Self::Password | Self::Passkey => Some(true),
+            Self::Provider(second_factor) => second_factor,
         }
     }
 }
@@ -363,6 +381,32 @@ pub async fn opened_by_link_within(
     sqlx::query_scalar::<_, bool>(
         "SELECT authentication_method = 'preview' AND local_method IS NULL
                 AND embedded_origin IS NULL
+                AND started_at > statement_timestamp() - make_interval(mins => $2)
+         FROM sessions WHERE digest = $1",
+    )
+    .bind(digest.as_slice())
+    .bind(minutes)
+    .fetch_optional(connection)
+    .await
+    .map(|fresh| fresh.unwrap_or(false))
+    .map_err(errors::database_unavailable)
+}
+
+/// Whether the browser's session is the member's own sign-in on this server (a link, a code, a
+/// password or a passkey; not an identity provider, SAML or another site's frame) and no older
+/// than `minutes`. A session's start never moves once it is opened.
+pub async fn signed_in_within(
+    connection: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    minutes: i32,
+) -> Result<bool, AppError> {
+    let Some(digest) = state.access.session_digest(headers) else {
+        return Ok(false);
+    };
+    sqlx::query_scalar::<_, bool>(
+        "SELECT authentication_method = 'preview' AND embedded_origin IS NULL
+                AND local_method IS DISTINCT FROM 'provider'
                 AND started_at > statement_timestamp() - make_interval(mins => $2)
          FROM sessions WHERE digest = $1",
     )
@@ -438,15 +482,16 @@ pub async fn open_local_session(
     event(connection, workspace, member, "signed_in", None)
         .await
         .map_err(errors::database_unavailable)?;
-    // Both steps were proved here, so the member's latest sign-in had a second factor.
+    // What is known of the second factor of the member's latest sign-in.
     sqlx::query(
         "INSERT INTO member_sign_in_factors (workspace_id, member_id, second_factor)
-         VALUES ($1, $2, true)
+         VALUES ($1, $2, $3)
          ON CONFLICT (workspace_id, member_id) DO UPDATE
-         SET second_factor = true, signed_in_at = statement_timestamp()",
+         SET second_factor = EXCLUDED.second_factor, signed_in_at = statement_timestamp()",
     )
     .bind(workspace)
     .bind(member)
+    .bind(method.second_factor())
     .execute(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;

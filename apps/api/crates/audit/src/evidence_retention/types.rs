@@ -19,8 +19,7 @@ use crate::{
 
 /// Minimum retention period an operator may configure.
 pub const MIN_RETENTION_DAYS: i32 = 1;
-/// Standard cursor page size matching `workspace_activity` and `control_register::PAGE_SIZE`.
-pub const PAGE_SIZE: usize = 30;
+pub use open_compliance_core::limits::PAGE_SIZE;
 /// Default number of preview rows returned per bucket.
 pub const DEFAULT_PREVIEW_LIMIT: usize = 30;
 /// Maximum preview rows per bucket (matching `checks::MAX_PAGE_SIZE`).

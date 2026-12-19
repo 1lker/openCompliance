@@ -1,8 +1,11 @@
 // The framework packs Open Compliance ships (apps/api/framework-packs), as the website lists them.
 // `page` names the website page that explains the framework, when there is one.
 // `requirements` counts the mappable requirements in the pack (sections excluded).
+// `since` names the release that first ships a pack merged after the last release; the site lists
+// it only once that release is out, so it never offers a pack the install commands do not install.
+import { released } from "./release.mjs";
 
-export const frameworks = [
+const all = [
   { name: "SOC 2", detail: "Security (Common Criteria), 2017 criteria", region: "Global", requirements: 33, page: "/soc-2" },
   { name: "ISO/IEC 27001", detail: "2022 edition, clauses 4 to 10 and all 93 Annex A controls", region: "Global", requirements: 100, page: "/iso-27001" },
   { name: "GDPR", detail: "Regulation (EU) 2016/679", region: "EU", requirements: 43, page: "/gdpr" },
@@ -27,10 +30,12 @@ export const frameworks = [
   { name: "BİG Rehberi", detail: "Türkiye's Information and Communication Security Guide 1.1", region: "Türkiye", requirements: 661 },
   { name: "PCI DSS", detail: "Version 4.0.1", region: "Global", requirements: 279 },
   { name: "ISO/IEC 27701", detail: "2025 edition, privacy information management", region: "Global", requirements: 85 },
-  { name: "ISO 22301", detail: "2019 edition with Amendment 1:2024, business continuity", region: "Global", requirements: 36 },
+  { name: "ISO 22301", detail: "2019 edition with Amendment 1:2024, business continuity", region: "Global", requirements: 36 , since: "0.1.4" },
   { name: "ISO/IEC 42001", detail: "2023 edition, AI management system", region: "Global", requirements: 45 },
   { name: "PIPEDA", detail: "Canada's federal privacy law, as of March 2025", region: "Canada", requirements: 29 },
   { name: "HDS", detail: "Version 2.0, French health data hosting", region: "France", requirements: 31 },
   { name: "FERPA", detail: "US student record privacy", region: "US", requirements: 21 },
   { name: "21 CFR Part 11", detail: "FDA electronic records and signatures", region: "US", requirements: 26 },
 ];
+
+export const frameworks = all.filter((f) => !f.since || released(f.since));

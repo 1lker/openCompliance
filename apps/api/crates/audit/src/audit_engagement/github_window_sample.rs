@@ -30,7 +30,7 @@ use crate::{
 mod population;
 
 const MAX_POPULATION: usize = 50;
-const PAGE_SIZE: usize = 30;
+use open_compliance_core::limits::PAGE_SIZE;
 const WINDOW_FIELDS: &str = "id::text AS collection_run_id,installation_id::text AS installation_id,
     repository_id::text AS repository_id,window_from,window_until,recorded_at,captured AS population_count";
 

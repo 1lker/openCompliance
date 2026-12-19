@@ -844,7 +844,7 @@ mod microsoft {
     impl Microsoft {
         pub(super) fn client(&self) -> reqwest::Client {
             let mut builder = reqwest::Client::builder()
-                .timeout(open_compliance_google_workspace::REQUEST_TIMEOUT)
+                .timeout(open_compliance_core::http_defaults::REQUEST_TIMEOUT)
                 .redirect(reqwest::redirect::Policy::none())
                 .add_root_certificate(reqwest::Certificate::from_der(&self.authority).unwrap());
             for host in HOSTS {

@@ -22,6 +22,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { vendorKeys } from "./queries";
 import { loadTransfers, recordTransfer, type Transfer, type TransferInput, type Vendor } from "./transport";
 import { EmptyState } from "../ui/states";
+import { TEXT_MAX } from "../shared/limits";
 
 const narratives = ["description", "mechanism", "risks", "safeguards", "residualRisk"] as const;
 type Props = {
@@ -167,7 +168,7 @@ function TransferForm({ access, vendor, onAccessChange, destinations, onClose, o
 
   const narrativeField = (field: typeof narratives[number]) => (
     <TextArea key={field} label={t(`impact.${field}`)} labelTooltip={t(`impact.${field}Hint`)}
-      value={draft[field] ?? ""} rows={3} maxLength={2000} isDisabled={busy}
+      value={draft[field] ?? ""} rows={3} maxLength={TEXT_MAX} isDisabled={busy}
       onChange={value => change({ [field]: value })} status={status(draft[field])} />
   );
 

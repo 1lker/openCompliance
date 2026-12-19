@@ -1,6 +1,6 @@
 //! HTTP server startup, listener binding, evidence verification, and graceful shutdown.
 
-use std::{any::Any, env, error::Error, io, path::Path, sync::Arc};
+use std::{any::Any, error::Error, io, path::Path, sync::Arc};
 
 use axum::Router;
 use open_compliance_audit::trust_center::custom_domain;
@@ -11,7 +11,7 @@ use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
 use super::schedulers;
 use crate::{
     AppState, approval_example, audit_engagement, checks,
-    config::DueSoonWindow,
+    config::{self, DueSoonWindow},
     connector_contract, control_register, evidence_documents,
     evidence_store::EvidenceStore,
     first_setup, github_inventory, github_routes, handoff_package, installation_identity, my_work,
@@ -57,6 +57,9 @@ impl StartupConfig {
         open_compliance_controls::framework_packs::crosswalks::require_valid()?;
         let mut runtime_access = runtime_access_configuration()?;
         runtime_access.policy.platform = platform;
+        if let Some(limit) = deployment.workspace_budget()? {
+            runtime_access.policy.workspace_requests_per_minute = limit;
+        }
         runtime_access.policy.signup_approval = deployment.signup == "approval";
         runtime_access.policy.signup_open = deployment.signup == "open";
         runtime_access.policy.signup_mail_per_hour = deployment.signup_mail_limit()?;
@@ -158,8 +161,8 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
     }
     connector_contract::google::record_stored_runs(&pool).await?;
 
-    let bind = env::var("APP_BIND").unwrap_or_else(|_| DEFAULT_BIND.into());
-    let web_dist = env::var("WEB_DIST").unwrap_or_else(|_| "apps/web/dist".into());
+    let bind = config::environment("APP_BIND").unwrap_or_else(|| DEFAULT_BIND.into());
+    let web_dist = config::environment("WEB_DIST").unwrap_or_else(|| "apps/web/dist".into());
     let listener = TcpListener::bind(bind).await?;
     tracing::info!(address = %listener.local_addr()?, "Listening");
     let metrics_listener = match startup.metrics_settings.bind {

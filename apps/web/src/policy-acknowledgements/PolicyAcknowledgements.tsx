@@ -14,13 +14,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { MemberPerson } from "../people/useMemberPeople";
-import {
-  triggerBlobDownload,
-  type Policy,
-  type PolicyRecipientState,
-  type PolicyRevision,
-  type PolicyRosterCounts,
-} from "../policies/transport";
+import { type Policy, type PolicyRecipientState, type PolicyRevision, type PolicyRosterCounts } from "../policies/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
@@ -71,6 +65,7 @@ import {
   type PolicyDistributionTrigger,
 } from "./transport";
 import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
+import { saveBlob } from "../shared/download";
 
 type StatusFilter = "all" | PolicyRecipientState;
 
@@ -1028,7 +1023,7 @@ export default function PolicyAcknowledgements({
         withRequestTimeout(controller.signal),
       );
       if (controller.signal.aborted) return;
-      triggerBlobDownload(exported.blob, exported.filename);
+      saveBlob(exported.blob, exported.filename);
       toast.done(t("ack.exported", { round: formatInlineCount(activeRound.roundNumber), format: format.toUpperCase() }));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;

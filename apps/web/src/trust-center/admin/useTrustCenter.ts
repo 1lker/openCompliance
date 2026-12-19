@@ -25,6 +25,7 @@ import type {
   UpdatePublishedDocumentInput,
   UpdateSettingsInput,
 } from "../types";
+import { REVALIDATE_INTERVAL_MS } from "../../shared/queryTiming";
 
 const translate = i18n.getFixedT(null, "trust-center");
 
@@ -205,7 +206,7 @@ export function useTrustCenter(access: WorkspaceAccess) {
     queryFn: ({ signal }) => loadTrustCenter(access, signal),
     enabled: !unavailable,
     // The server gets the address's certificate on its own; read again until it says how that went.
-    refetchInterval: (current) => (certificateUnsettled(current.state.data?.settings.customDomain) ? 15_000 : false),
+    refetchInterval: (current) => (certificateUnsettled(current.state.data?.settings.customDomain) ? REVALIDATE_INTERVAL_MS : false),
   });
 
   const queryError = query.error;

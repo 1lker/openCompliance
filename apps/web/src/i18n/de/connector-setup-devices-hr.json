@@ -68,12 +68,15 @@
     "renew": "Sophos entfernt abgelaufene Zugangsdaten ohne Warnung; ersetzen Sie sie also vor dem Ablauf."
   },
   "qualysVmdr": {
+    "registration": "Anleitung für die erste Anmeldung bei Qualys",
     "admin": "Sie brauchen einen Manager in Qualys, um Benutzer hinzuzufügen, und Ihr Abonnement muss API-Zugriff enthalten.",
     "user": "Öffnen Sie in Qualys Users > New User. Geben Sie die Rolle Reader, schalten Sie API access ein und geben Sie jeden Host oder Tag im Umfang. Verwenden Sie nie Auditor: Diese Rolle sieht keine gescannten Hosts.",
     "password": "Melden Sie sich einmal als dieser Benutzer an, um sein Passwort festzulegen.",
     "connect": "Wählen Sie Qualys VMDR verbinden, wählen Sie Ihre Plattform anhand der Anmeldeadresse (qualysguard.qualys.com ist US1, qualysguard.qg2.apps.qualys.com ist US2, qualysguard.qualys.eu ist EU1 und so weiter), geben Sie Benutzername und Passwort ein und wählen Sie Speichern und verbinden."
   },
   "tenableVm": {
+    "govCloud": "In FedRAMP GovCloud (fedcloud) erfordern Asset-Exporte die Rolle Administrator. Ohne sie zeigen Prüfungen, die den Export brauchen, unzureichende Nachweise.",
+    "govCloudLink": "Tenable-Exportregeln",
     "admin": "Sie brauchen einen Administrator in Tenable Vulnerability Management, um den Benutzer anzulegen.",
     "user": "Legen Sie in Tenable Vulnerability Management einen eigenen Benutzer mit der Rolle Basic, Can View auf All Assets und Can View auf Scans an.",
     "userLink": "Engste Leserolle",

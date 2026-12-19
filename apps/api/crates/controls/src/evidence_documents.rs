@@ -49,7 +49,7 @@ pub(crate) use storage::{discard_unreferenced, record};
 use settings::DocumentLimits;
 use storage::workspace_document;
 
-const PAGE_SIZE: usize = 30;
+use open_compliance_core::limits::PAGE_SIZE;
 const DIGEST_PREFIX: &str = "sha256:";
 /// Longest document title, in characters.
 pub const TITLE_LIMIT: usize = crate::limits::TITLE_MAX;

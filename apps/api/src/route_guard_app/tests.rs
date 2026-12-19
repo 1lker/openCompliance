@@ -1719,6 +1719,18 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("POST", "/sign-in/password"),
     // The second step, for the browser the first step gave its cookie to; it opens the session.
     ("POST", "/sign-in/code"),
+    // A passkey sign-in: the challenge for the device, before any session.
+    ("POST", "/sign-in/passkey"),
+    // The device's answer, for the browser the challenge gave its cookie to; it opens the session.
+    ("POST", "/sign-in/passkey/finish"),
+    // Asks for a password reset link by email; the answer is the same for every address.
+    ("POST", "/sign-in/reset"),
+    // A reset link with the member's second step sets a new password and opens the session.
+    ("POST", "/sign-in/reset/password"),
+    // Starts a sign-in at a provider a workspace connected; the answer is the provider's address.
+    ("POST", "/sign-in/provider"),
+    // The provider sends the browser back here; only the browser that started it opens a session.
+    ("GET", "/sign-in/provider/callback"),
     // Sign-in checks for the synthetic roster before a session exists.
     ("GET", "/example/roster"),
     // The approval example switches between its synthetic members, only in example mode.

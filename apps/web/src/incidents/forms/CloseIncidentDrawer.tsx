@@ -417,6 +417,8 @@ export function CloseIncidentDrawer({
 
           <DateTimeField
             label={t("resolved")}
+            dateLabel={t("resolvedDateLabel")}
+            timeLabel={t("resolvedTimeLabel")}
             description={t("whenServiceImpactEndedUTC")}
             value={resolvedAt}
             onChange={(value) => { setResolvedAt(value); setDateProblem(null); }}

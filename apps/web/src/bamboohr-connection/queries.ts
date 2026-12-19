@@ -1,11 +1,11 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
-import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { loadBamboohrConnection } from "./transport";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 export type TestsCatalogResult =
   | { status: "ready"; entries: TestCatalogEntry[] }

@@ -1,6 +1,6 @@
 //! Jamf Pro connector: an OAuth2 client-credentials API client holding only the `Read Computers`
 //! privilege reads managed Mac inventory for FileVault disk encryption and approved anti-malware
-//! or EDR application presence. It uses `core`, `connectors`, and `google-workspace`.
+//! or EDR application presence. It uses `core` and `connectors`.
 
 pub mod jamf_pro;
 mod routes;

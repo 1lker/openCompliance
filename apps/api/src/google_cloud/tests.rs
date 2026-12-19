@@ -2314,8 +2314,8 @@ fn setup_script_and_connector_doc_list_critical_apis_role_and_settings() {
         .expect("workspace root");
     let script = std::fs::read_to_string(repo_root.join("deploy/gcp/setup-read-only.sh"))
         .expect("read deploy/gcp/setup-read-only.sh");
-    let doc = std::fs::read_to_string(repo_root.join("docs/connector-setup.md"))
-        .expect("read docs/connector-setup.md");
+    let doc = std::fs::read_to_string(repo_root.join("docs/connectors/google-cloud-setup.md"))
+        .expect("read docs/connectors/google-cloud-setup.md");
 
     for required in [
         "roles/bigquery.metadataViewer",
@@ -2332,7 +2332,7 @@ fn setup_script_and_connector_doc_list_critical_apis_role_and_settings() {
         );
         assert!(
             doc.contains(required),
-            "docs/connector-setup.md must list {required}"
+            "docs/connectors/google-cloud-setup.md must list {required}"
         );
     }
 
@@ -2348,7 +2348,7 @@ fn setup_script_and_connector_doc_list_critical_apis_role_and_settings() {
     ] {
         assert!(
             doc.contains(setting),
-            "docs/connector-setup.md must document {setting}"
+            "docs/connectors/google-cloud-setup.md must document {setting}"
         );
     }
 }
@@ -2449,7 +2449,7 @@ mod fake_google {
 
         pub(super) fn client(&self) -> reqwest::Client {
             let mut builder = reqwest::Client::builder()
-                .timeout(open_compliance_google_workspace::REQUEST_TIMEOUT)
+                .timeout(open_compliance_core::http_defaults::REQUEST_TIMEOUT)
                 .redirect(reqwest::redirect::Policy::none())
                 .add_root_certificate(reqwest::Certificate::from_der(&self.authority).unwrap());
             for host in HOSTS {

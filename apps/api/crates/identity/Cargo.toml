@@ -28,6 +28,7 @@ nornir-auth-saml.workspace = true
 roxmltree.workspace = true
 argon2.workspace = true
 qrcode.workspace = true
+webauthn-rs.workspace = true
 ring.workspace = true
 
 [dev-dependencies]

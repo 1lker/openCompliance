@@ -132,6 +132,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts adding a passkey: answers what the member's device needs and keeps the challenge for
+         *     five minutes. Nothing signs in until `confirm` has checked the device's answer.
+         */
+        post: operations["startPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/passkeys/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finishes adding a passkey: checks the device's answer against the challenge kept by `start`
+         *     and keeps the public key.
+         */
+        post: operations["confirmPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/passkeys/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Removes one of the member's passkeys. Whoever signed in with it may still hold a session, so
+         *     the member's other sessions end.
+         */
+        post: operations["removePasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/account/password": {
         parameters: {
             query?: never;
@@ -7079,6 +7139,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/email-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readEmailSettings"];
+        put: operations["saveEmailSettings"];
+        post?: never;
+        delete: operations["removeEmailSettings"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/email-settings/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["testEmailSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/embed/finish": {
         parameters: {
             query?: never;
@@ -9406,6 +9498,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/v1/workspaces/{id}/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setWorkspaceBudget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/v1/workspaces/{id}/resume": {
         parameters: {
             query?: never;
@@ -9448,6 +9556,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["suspendPlatformWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/v1/workspaces/{id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["workspaceUsage"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12191,6 +12315,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/security-questionnaires/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewSecurityQuestionnaire"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/security-questionnaires/{id}": {
         parameters: {
             query?: never;
@@ -12427,6 +12567,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sign-in/passkey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts a passkey sign-in: answers the challenge for the device to sign and names it in the
+         *     browser's sign-in step cookie for five minutes.
+         */
+        post: operations["startPasskeySignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sign-in/passkey/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finishes a passkey sign-in: the device's signature over the challenge of this browser's
+         *     step, by a passkey the server keeps. Opens the session.
+         */
+        post: operations["finishPasskeySignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sign-in/password": {
         parameters: {
             query?: never;
@@ -12443,6 +12623,91 @@ export interface paths {
          *     email signs in the one member who has it; wrong passwords are counted under the email.
          */
         post: operations["signInWithPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sign-in/provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts a sign-in at a connected provider: answers the provider's address for it and binds
+         *     it to this browser for five minutes.
+         */
+        post: operations["startProviderSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sign-in/provider/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where the provider sends the browser back to. Checks what the provider says with the
+         *     provider itself, finds the member the account belongs to, and opens their session.
+         */
+        get: operations["finishProviderSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sign-in/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks for a reset link. The answer is the same, after the same work, whether a member signs
+         *     in with the email or not: the link is looked up and sent after the answer has gone. One
+         *     address asks for a few links in a quarter of an hour. A member is sent a few in a quarter of
+         *     an hour and in a day, whoever asks: past that nothing more is sent and the last link stays,
+         *     so nobody fills a member's mailbox or keeps replacing the link before the member uses it.
+         */
+        post: operations["requestPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sign-in/reset/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sets a new password for the member a reset link belongs to, once they have also given their
+         *     second step, and signs them in. The authenticator app, the recovery codes and the passkeys
+         *     stay; every other session of the member ends. Five wrong second steps end the link, and they
+         *     are counted per member across links, apart from the second steps of the member's sign-ins.
+         */
+        post: operations["resetPassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14801,6 +15066,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/sign-in-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSignInProviders"];
+        /**
+         * Connects a provider or changes its connection. The provider is read at its issuer before
+         *     anything is saved, so a connection that is kept has answered once. Changing the issuer or
+         *     the client ends the sessions that were opened through a provider.
+         */
+        put: operations["saveSignInProvider"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace/sign-in-providers/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Removes a provider's connection: its button leaves the sign-in page and the sessions opened
+         *     through a provider end. Which account belongs to which member is kept, so connecting the
+         *     same provider again signs the same members in.
+         */
+        delete: operations["removeSignInProvider"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/website": {
         parameters: {
             query?: never;
@@ -15125,6 +15432,11 @@ export interface components {
         AccountSignIn: {
             access: components["schemas"]["Member"];
             /**
+             * @description Whether the member may add a passkey now. One who already has a password or a passkey
+             *     adds another only within ten minutes of signing in.
+             */
+            canAddPasskey: boolean;
+            /**
              * @description Whether this session may replace a password the member no longer knows: it was opened
              *     by an administrator's link a moment ago.
              */
@@ -15133,6 +15445,10 @@ export interface components {
             email?: string | null;
             /** @description Whether this server signs members in by password at all. */
             offered: boolean;
+            /** @description The member's passkeys, oldest first. */
+            passkeys: components["schemas"]["PasskeyView"][];
+            /** @description Whether this server signs members in by passkey, and this member among them. */
+            passkeysOffered: boolean;
             password?: components["schemas"]["PasswordState"] | null;
         };
         AccountSource: {
@@ -19872,6 +20188,7 @@ export interface components {
             frameworks: components["schemas"]["ConnectorCoverageViewFramework"][];
         };
         ConnectorCoverageViewConnector: {
+            health: components["schemas"]["ConnectorHealth"];
             /**
              * Format: date-time
              * @description The newest complete run of any of the connector's tests.
@@ -21548,6 +21865,12 @@ export interface components {
             requestId: string;
             /** @description The customer or prospect who sent it. */
             requester: string;
+            /**
+             * @description The sheets to read and where their questions are, as a preview found them or the person
+             *     changed them. Absent reads every sheet with a question header (or, when none has one,
+             *     every plain list of questions).
+             */
+            sheets?: components["schemas"]["QuestionnaireSheetChoice"][] | null;
             title: string;
             workspaceId: string;
         };
@@ -22112,6 +22435,18 @@ export interface components {
          * @enum {string}
          */
         CustomRuleState: "reported" | "not_reported" | "retired";
+        DailyWorkspaceUsage: {
+            /** Format: int64 */
+            activeMembers?: number | null;
+            /** Format: int64 */
+            apiRequests: number;
+            /** Format: int64 */
+            connectedConnectors?: number | null;
+            /** Format: int32 */
+            requestsPerMinute: number;
+            /** Format: int64 */
+            storedEvidenceBytes?: number | null;
+        };
         /** @enum {string} */
         DataDisposition: "returned" | "deleted";
         /**
@@ -24201,6 +24536,50 @@ export interface components {
             running: boolean;
             schedule?: components["schemas"]["EmailDomainSchedule"] | null;
         };
+        /** @description The relay as Settings shows it, without its password. */
+        EmailRelay: {
+            /** @description The sender address, as `Name <address>` or a bare address. */
+            from: string;
+            hasPassword: boolean;
+            host: string;
+            /**
+             * @description False when a saved password no longer opens (the encryption secret changed): it has to
+             *     be entered again.
+             */
+            passwordOpens: boolean;
+            /** Format: int32 */
+            port: number;
+            /** @description tls, starttls or none. */
+            security: string;
+            username: string | null;
+        };
+        /**
+         * @description A relay to save or try. Omit `password` to keep the saved one, which is kept only while the
+         *     host and user name stay the same.
+         */
+        EmailRelayInput: {
+            from: string;
+            host: string;
+            password?: string | null;
+            /**
+             * Format: int32
+             * @description 465 (TLS), 587 or 2525 (STARTTLS).
+             */
+            port: number;
+            username?: string | null;
+        };
+        EmailSettings: {
+            access: components["schemas"]["Member"];
+            /**
+             * @description An administrator can change the relay here: the environment does not set it and this is
+             *     not an example or read-only server.
+             */
+            canChange: boolean;
+            /** @description The server can seal a password (it has an encryption secret). */
+            canSaveSecrets: boolean;
+            relay: components["schemas"]["EmailRelay"] | null;
+            source: components["schemas"]["EmailSource"];
+        };
         /**
          * @description Email-domain protection: SPF published and failing unapproved senders, and a DMARC record
          *     with a reject policy.
@@ -24208,6 +24587,26 @@ export interface components {
         EmailSignal: {
             checks: components["schemas"]["EmailCheck"][];
             state: components["schemas"]["SignalState"];
+        };
+        /**
+         * @description Where the server's email settings come from.
+         * @enum {string}
+         */
+        EmailSource: "environment" | "app" | "none";
+        /** @description What happened to a test email, and what the sender's domain publishes. */
+        EmailTestResult: {
+            access: components["schemas"]["Member"];
+            /** @description The domain of the sender address. */
+            domain: string;
+            /**
+             * @description Why it was not sent: unreachable, rejected, timeout, blocked_destination,
+             *     not_configured or no_contact_address.
+             */
+            failure: string | null;
+            /** @description The signed-in administrator's address the test went to. */
+            recipient: string | null;
+            records: components["schemas"]["SenderDomainRecord"][];
+            sent: boolean;
         };
         EmbedLink: {
             secret: string;
@@ -24675,7 +25074,7 @@ export interface components {
          * @description Every machine-readable error code returned by the Open Compliance API.
          * @enum {string}
          */
-        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_request_decided" | "access_review_account_not_revoked" | "access_review_completed" | "access_review_not_ready" | "access_review_own_account" | "access_review_removal_recorded" | "access_review_reviewer_not_eligible" | "access_review_signer_decided" | "access_review_signer_is_reviewer" | "access_unavailable" | "access_window_too_long" | "ai_assistant_access_off" | "ai_assistant_token_limit" | "already_accepted" | "already_anonymised" | "answer_sender_is_preparer" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assessment_version_completed" | "assessment_version_open" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_request_closed" | "audit_request_limit_reached" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "comment_thread_resolved" | "conflict" | "confluence_run_in_progress" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_setting_set_by_environment" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_not_in_engagement" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "credentials_invalid" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "custom_rule_retired" | "custom_rule_unchanged" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_changed" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_already_exists" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_covered" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_requests_changed" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_read_only" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exclusion_rationale_required" | "exercise_already_approved" | "exercise_approver_is_owner" | "exercise_flag_immutable" | "exercise_not_closed" | "exercise_results_required" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "fleet_run_in_progress" | "personio_run_in_progress" | "auth0_run_in_progress" | "tailscale_run_in_progress" | "sentinelone_run_in_progress" | "follow_up_already_completed" | "follow_up_resolved" | "framework_id_taken" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_policy_owner" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "invitation_email_failed" | "isms_register_empty" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_no_decisions" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_busy" | "member_email_missing" | "member_email_shared" | "member_exists" | "mention_not_readable" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "name_managed_by_directory" | "nda_acceptance_required" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_an_exercise" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "notion_run_in_progress" | "oauth_client_unknown" | "oauth_redirect_unregistered" | "offboarding_already_confirmed" | "offboarding_period_invalid" | "offboarding_removal_date_invalid" | "offboarding_removal_days_invalid" | "offboarding_self_confirmation" | "offboarding_system_limit" | "offboarding_system_name_taken" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pack_superseded" | "pagerduty_run_in_progress" | "password_already_set" | "password_too_short" | "pause_interval_overlaps" | "payload_too_large" | "pdf_encrypted" | "pdf_insufficient_memory" | "pdf_too_large" | "pdf_unreadable" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "population_period_not_started" | "population_too_large" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "qualys_vmdr_run_in_progress" | "questionnaire_completed" | "questionnaire_file_unreadable" | "questionnaire_has_no_questions" | "questionnaire_not_ready" | "questionnaire_text_too_long" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "sample_too_large" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "oci_run_in_progress" | "anthropic_run_in_progress" | "openai_run_in_progress" | "clerk_run_in_progress" | "kubernetes_run_in_progress" | "sentry_run_in_progress" | "posthog_run_in_progress" | "service_account_responsible_not_eligible" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snowflake_run_in_progress" | "snyk_run_in_progress" | "sophos_central_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenable_vm_run_in_progress" | "tenant_and_client_required" | "text_required" | "threat_not_applicable" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "training_audience_empty" | "training_audience_unknown" | "training_completion_date_invalid" | "training_completion_exists" | "training_limit" | "training_material_file_unknown" | "training_material_url_invalid" | "training_title_taken" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "trust_center_access_expired" | "trust_center_access_revoked" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_domain_limit" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open" | "zendesk_run_in_progress";
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_request_decided" | "access_review_account_not_revoked" | "access_review_completed" | "access_review_not_ready" | "access_review_own_account" | "access_review_removal_recorded" | "access_review_reviewer_not_eligible" | "access_review_signer_decided" | "access_review_signer_is_reviewer" | "access_unavailable" | "access_window_too_long" | "ai_assistant_access_off" | "ai_assistant_token_limit" | "already_accepted" | "already_anonymised" | "answer_sender_is_preparer" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assessment_version_completed" | "assessment_version_open" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_request_closed" | "audit_request_limit_reached" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "comment_thread_resolved" | "conflict" | "confluence_run_in_progress" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_setting_set_by_environment" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_not_in_engagement" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "credentials_invalid" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "custom_rule_retired" | "custom_rule_unchanged" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_changed" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_already_exists" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_covered" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_requests_changed" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_read_only" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exclusion_rationale_required" | "exercise_already_approved" | "exercise_approver_is_owner" | "exercise_flag_immutable" | "exercise_not_closed" | "exercise_results_required" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "fleet_run_in_progress" | "personio_run_in_progress" | "auth0_run_in_progress" | "tailscale_run_in_progress" | "sentinelone_run_in_progress" | "follow_up_already_completed" | "follow_up_resolved" | "framework_id_taken" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_policy_owner" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "invitation_email_failed" | "isms_register_empty" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_no_decisions" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_busy" | "member_email_missing" | "member_email_shared" | "member_exists" | "mention_not_readable" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "name_managed_by_directory" | "nda_acceptance_required" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_an_exercise" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "notion_run_in_progress" | "oauth_client_unknown" | "oauth_redirect_unregistered" | "offboarding_already_confirmed" | "offboarding_period_invalid" | "offboarding_removal_date_invalid" | "offboarding_removal_days_invalid" | "offboarding_self_confirmation" | "offboarding_system_limit" | "offboarding_system_name_taken" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pack_superseded" | "pagerduty_run_in_progress" | "passkey_already_added" | "passkey_limit_reached" | "password_already_set" | "password_too_short" | "pause_interval_overlaps" | "payload_too_large" | "pdf_encrypted" | "pdf_insufficient_memory" | "pdf_too_large" | "pdf_unreadable" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "population_period_not_started" | "population_too_large" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "qualys_vmdr_run_in_progress" | "questionnaire_completed" | "questionnaire_file_unreadable" | "questionnaire_has_no_questions" | "questionnaire_not_ready" | "questionnaire_text_too_long" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "sample_too_large" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "oci_run_in_progress" | "anthropic_run_in_progress" | "openai_run_in_progress" | "clerk_run_in_progress" | "kubernetes_run_in_progress" | "sentry_run_in_progress" | "posthog_run_in_progress" | "service_account_responsible_not_eligible" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_again_required" | "sign_in_method_unavailable" | "sign_in_provider_unreachable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snowflake_run_in_progress" | "snyk_run_in_progress" | "sophos_central_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenable_vm_run_in_progress" | "tenant_and_client_required" | "text_required" | "threat_not_applicable" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "training_audience_empty" | "training_audience_unknown" | "training_completion_date_invalid" | "training_completion_exists" | "training_limit" | "training_material_file_unknown" | "training_material_url_invalid" | "training_title_taken" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "trust_center_access_expired" | "trust_center_access_revoked" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_domain_limit" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open" | "zendesk_run_in_progress";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -32617,6 +33016,12 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        NewPasskey: {
+            /** @description What `navigator.credentials.create` answered, with every binary value in base64url. */
+            credential: Record<string, never>;
+            /** @description The member's own name for the passkey, such as the device it is on. */
+            name: string;
+        };
         NewPassword: {
             /** @description At least 12 characters. Any characters; length is what counts. */
             password: string;
@@ -33909,23 +34314,19 @@ export interface components {
             id: string;
             prompt: string;
         };
-        /** @description How many threads on one record are not resolved. */
+        /** @description Visible comments including replies, and threads still open, on one record. */
         OpenThreadCount: {
             /** Format: int64 */
             openThreads: number;
             recordId: string;
+            /** Format: int64 */
+            total: number;
         };
-        /**
-         * @description The records of one kind that have threads that are not resolved, among those the signed-in
-         *     member may read.
-         */
+        /** @description Comment counts for records the signed-in member may read. */
         OpenThreadCounts: {
             access: components["schemas"]["Member"];
             recordKind: components["schemas"]["RecordKind"];
-            /**
-             * @description Every record of the kind with at least one open thread that the member may read, by ID; a
-             *     record that is not listed has none.
-             */
+            /** @description Records with open threads, plus resolved-only discussions when includeResolved is true. */
             records: components["schemas"]["OpenThreadCount"][];
         };
         OpenaiAssessment: {
@@ -34539,9 +34940,60 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        PasskeyAdded: {
+            access: components["schemas"]["Member"];
+            passkey: components["schemas"]["PasskeyView"];
+        };
+        PasskeyAnswer: {
+            /** @description What `navigator.credentials.get` answered, with every binary value in base64url. */
+            credential: Record<string, never>;
+        };
+        /**
+         * @description What the member's device needs to make a passkey: the options of
+         *     `navigator.credentials.create`, with every binary value in base64url.
+         */
+        PasskeyCreation: {
+            access: components["schemas"]["Member"];
+            publicKey: Record<string, never>;
+        };
+        PasskeyRemoval: {
+            id: string;
+        };
+        /**
+         * @description What the browser asks a device with: the options of `navigator.credentials.get`, with every
+         *     binary value in base64url. It names no passkey, so the device offers the ones it holds for
+         *     this site.
+         */
+        PasskeyRequest: {
+            publicKey: Record<string, never>;
+        };
+        /** @description One of the member's passkeys, as their account page lists it. */
+        PasskeyView: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            /** Format: date-time */
+            lastUsedAt?: string | null;
+            /** @description The member's own name for it. */
+            name: string;
+        };
         PasswordChange: {
             currentPassword: string;
             newPassword: string;
+        };
+        PasswordReset: {
+            /** @description The six digits the authenticator app shows now. */
+            code?: string | null;
+            /** @description The new password. At least 12 characters. */
+            password: string;
+            /** @description One of the member's unused recovery codes, in place of `code`. */
+            recoveryCode?: string | null;
+            /** @description The one-time code of the reset link. */
+            token: string;
+        };
+        PasswordResetRequest: {
+            /** @description The work email the member signs in with. */
+            email: string;
         };
         PasswordSignIn: {
             /** @description The member's work email. */
@@ -36434,6 +36886,13 @@ export interface components {
             parent: string | null;
             title: string;
         };
+        /** @description Reads a questionnaire file and shows its sheets before anything is stored. */
+        PreviewSecurityQuestionnaire: {
+            /** @description The file, base64-encoded: an Excel workbook (.xlsx) or CSV text. */
+            file: string;
+            memberId: string;
+            workspaceId: string;
+        };
         PreviewVulnerabilityImport: {
             csv: string;
             defaultOwnerMemberId?: string | null;
@@ -36860,6 +37319,18 @@ export interface components {
             resource: string;
             resource_name: string;
             scopes_supported: string[];
+        };
+        ProviderSignInRedirect: {
+            /** @description The provider's sign-in address for this sign-in. The page sends the browser there. */
+            url: string;
+        };
+        ProviderSignInStart: {
+            kind: components["schemas"]["SignInProviderKind"];
+            /**
+             * @description Same-origin workspace path to open after sign-in; anything else falls back to the
+             *     member's start screen.
+             */
+            returnTo?: string | null;
         };
         /**
          * @description Where the workspace's expected AWS account for Prowler imports comes from.
@@ -37669,11 +38140,69 @@ export interface components {
             access: components["schemas"]["Member"];
             answer: components["schemas"]["QuestionnaireAnswer"];
         };
+        /** @description A column of a sheet: its header and the first value below it. */
+        QuestionnaireColumnPreview: {
+            /**
+             * Format: int32
+             * @description The column, from 0.
+             */
+            column: number;
+            header: string | null;
+            sample: string | null;
+        };
         /**
          * @description One saved answer in a vendor review questionnaire draft: a string for scalar questions or a
          *     list of option IDs for multi-choice questions.
          */
         QuestionnaireDraftAnswer: string | string[];
+        /** @description A sheet to read and where its questions are. */
+        QuestionnaireSheetChoice: {
+            /**
+             * Format: int32
+             * @description The header row's number (from 1); the rows below it are read. Absent reads every row.
+             */
+            headerRow?: number | null;
+            /** @description The sheet's name as the preview gave it; empty for CSV text. */
+            name: string;
+            /**
+             * Format: int32
+             * @description The question column, from 0.
+             */
+            questionColumn: number;
+            /**
+             * Format: int32
+             * @description The section column, from 0.
+             */
+            sectionColumn?: number | null;
+        };
+        /** @description One sheet of a questionnaire file, as an upload would read it. */
+        QuestionnaireSheetPreview: {
+            columns: components["schemas"]["QuestionnaireColumnPreview"][];
+            /**
+             * Format: int32
+             * @description The header row's number (from 1), found or suggested. Null reads every row.
+             */
+            headerRow: number | null;
+            /** @description The sheet's name; empty for CSV text. */
+            name: string;
+            problem: components["schemas"]["QuestionnaireSheetProblem"] | null;
+            /**
+             * Format: int32
+             * @description The question column, when one was found.
+             */
+            questionColumn: number | null;
+            /** @description How many questions the found columns read. */
+            questionCount: number;
+            /** @description Whether an upload with no sheets chosen reads this sheet. */
+            readByDefault: boolean;
+            /** Format: int32 */
+            sectionColumn: number | null;
+        };
+        /**
+         * @description Why a sheet gives no questions.
+         * @enum {string}
+         */
+        QuestionnaireSheetProblem: "unreadable" | "no_questions" | "text_too_long";
         RateHipaaThreat: {
             applicable: boolean;
             /**
@@ -41153,6 +41682,11 @@ export interface components {
             nextBefore: string | null;
             questionnaires: components["schemas"]["SecurityQuestionnaire"][];
         };
+        /** @description The sheets of a questionnaire file. */
+        SecurityQuestionnairePreview: {
+            access: components["schemas"]["Member"];
+            sheets: components["schemas"]["QuestionnaireSheetPreview"][];
+        };
         /**
          * @description Whether a questionnaire is still being answered or was completed and sent.
          * @enum {string}
@@ -41542,6 +42076,13 @@ export interface components {
         SendInvitationEmail: {
             /** @description The one-time code of the invitation or sign-in link just issued. */
             code: string;
+        };
+        /** @description One DNS record of the sender's domain that receiving servers check. */
+        SenderDomainRecord: {
+            /** @description passed, failed or insufficient_evidence. */
+            outcome: string;
+            /** @description spf, dmarc or dkim. */
+            record: string;
         };
         /** @description Per-agent receipt record. */
         SentineloneAgentResult: {
@@ -41993,8 +42534,65 @@ export interface components {
         SignInMethod: "accessCode" | "oidc";
         /** @description What the sign-in page offers besides what the deployment's mode already says. */
         SignInOptions: {
+            /**
+             * @description Whether members can sign in with a passkey here: wherever they can with a password, when
+             *     the server's address is one a browser makes passkeys for.
+             */
+            passkey: boolean;
             /** @description Whether members can sign in with their email and password here. */
             password: boolean;
+            /**
+             * @description Whether a member who forgot their password can ask for a reset link by email: wherever
+             *     they sign in with a password, when the server can send email.
+             */
+            passwordReset: boolean;
+            /**
+             * @description The identity providers a workspace administrator connected in Settings, each with a
+             *     button on the sign-in page.
+             */
+            providers: components["schemas"]["SignInProviderOption"][];
+        };
+        /**
+         * @description A kind of provider a workspace connects. One connection of each.
+         * @enum {string}
+         */
+        SignInProviderKind: "google" | "oidc";
+        /** @description A provider on the sign-in page. */
+        SignInProviderOption: {
+            kind: components["schemas"]["SignInProviderKind"];
+            /** @description The name on its button, for a provider that is not Google. */
+            label: string | null;
+        };
+        SignInProviderSettings: {
+            access: components["schemas"]["Member"];
+            /**
+             * @description Whether this server signs members in through providers connected here at all: not with
+             *     shared sign-in, and not on a server that hosts several companies.
+             */
+            offered: boolean;
+            providers: components["schemas"]["SignInProviderView"][];
+            /** @description The address to register with the provider as the redirect address of its client. */
+            redirectUrl: string;
+        };
+        SignInProviderUpdate: {
+            clientId: string;
+            /** @description Left out to keep the saved secret, which only a connection to the same issuer may. */
+            clientSecret?: string | null;
+            /** @description The provider's issuer address, exactly as the provider states it. Left out for Google. */
+            issuer?: string | null;
+            kind: components["schemas"]["SignInProviderKind"];
+            /** @description The name on the sign-in button. Left out for Google. */
+            label?: string | null;
+        };
+        /** @description A connected provider, as Settings shows it. The client secret is never read back. */
+        SignInProviderView: {
+            clientId: string;
+            issuer: string;
+            kind: components["schemas"]["SignInProviderKind"];
+            /** @description The name on its sign-in button, for a provider that is not Google. */
+            label: string | null;
+            /** Format: date-time */
+            updatedAt: string;
         };
         /** @description What the browser does after the password was right. */
         SignInStep: {
@@ -44676,7 +45274,10 @@ export interface components {
         TrainingList: {
             access: components["schemas"]["Member"];
             fileLimits: components["schemas"]["DocumentLimits"] | null;
+            /** Format: int64 */
+            pageSize: number;
             trainings: components["schemas"]["Training"][];
+            unmatched: components["schemas"]["UnmatchedTraining"][];
         };
         /** @description A training material file stored in private document storage. */
         TrainingMaterialFile: {
@@ -45087,6 +45688,12 @@ export interface components {
             referenceCode: string;
             /** @description The pack requirement whose identifier matches the citation, if any. */
             requirementIdentifier: string | null;
+        };
+        /** @description An account with no unique active directory match. An account may have no enrollments. */
+        UnmatchedTraining: {
+            email: string;
+            records: components["schemas"]["ConnectorTraining"][];
+            source: string;
         };
         /** @description The kind of email an unsubscribe link turns off. */
         Unsubscribe: {
@@ -46711,6 +47318,13 @@ export interface components {
             access: components["schemas"]["Member"];
             brand: components["schemas"]["WorkspaceBrand"];
         };
+        WorkspaceBudget: {
+            /**
+             * Format: int32
+             * @description A positive override, or null to restore the deployment default.
+             */
+            requestsPerMinute: number | null;
+        };
         WorkspaceIdentity: {
             /** @description One of the workspace's paired light and dark palettes. Empty restores personal preferences. */
             brandAccent: string;
@@ -47642,6 +48256,216 @@ export interface operations {
                 };
             };
             /** @description Sign-off could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    startPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The options the device makes the passkey with */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyCreation"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description `sign_in_method_unavailable`: this server signs in another way, or its address is one browsers make no passkeys for. `sign_in_again_required`: the member already has a password or a passkey and signed in more than ten minutes ago. `passkey_limit_reached`: the member has ten passkeys */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The passkey could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPasskey"];
+            };
+        };
+        responses: {
+            /** @description The passkey is added */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyAdded"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No passkey is waiting for its device; start again */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description `sign_in_method_unavailable`: this server signs in another way. `passkey_already_added`: this passkey is already on an account. `passkey_limit_reached`: the member has ten passkeys */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description `credentials_invalid`: the device's answer does not match what was asked */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The passkey could not be kept */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removePasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyRemoval"];
+            };
+        };
+        responses: {
+            /** @description The passkey is removed and the member's other sessions are ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The member has no such passkey */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The passkey could not be removed */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -58366,6 +59190,8 @@ export interface operations {
             query: {
                 /** @description Kind of the records */
                 recordKind: components["schemas"]["RecordKind"];
+                /** @description Include records with only resolved threads */
+                includeResolved?: boolean;
             };
             header?: never;
             path?: never;
@@ -58373,7 +59199,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The records of the kind with threads that are not resolved, among those the member may read, with how many each has */
+            /** @description Comment totals and open thread counts for readable records */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -72336,7 +73162,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description A run is already in progress (run_in_progress); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -82002,6 +82828,256 @@ export interface operations {
             };
             /** @description The domain could not be removed */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where the server's email settings come from and the relay without its password */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable on a server that hosts several workspaces */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    saveEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRelayInput"];
+            };
+        };
+        responses: {
+            /** @description Saved; the server sends email through this relay from now on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            /** @description A value is missing or invalid, the relay is not TLS on 465, 587 or 2525 at a public address, or a password is needed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable on a server that hosts several workspaces */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The environment sets email, the server has no encryption secret, or this server cannot change it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed; the server sends no email until a relay is set up again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable on a server that hosts several workspaces */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The environment sets email, or this server cannot change it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    testEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRelayInput"];
+            };
+        };
+        responses: {
+            /** @description Whether a test email reached the relay for the signed-in administrator's address, and the SPF, DMARC and DKIM records of the sender's domain. Nothing is saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailTestResult"];
+                };
+            };
+            /** @description A value is missing or invalid, or a password is needed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable on a server that hosts several workspaces */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The environment sets email, or this server cannot change it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Ten test emails were sent in the last hour */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -94809,6 +95885,64 @@ export interface operations {
             };
         };
     };
+    setWorkspaceBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceBudget"];
+            };
+        };
+        responses: {
+            /** @description Budget updated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid budget */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A platform key is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this deployment or unknown target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Platform request limit reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     resumePlatformWorkspace: {
         parameters: {
             query?: never;
@@ -94928,6 +96062,57 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description A platform key is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this deployment or unknown target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Platform request limit reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    workspaceUsage: {
+        parameters: {
+            query?: {
+                /** @description UTC days before today, default 0 */
+                daysAgo?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyWorkspaceUsage"];
+                };
             };
             /** @description A platform key is required */
             401: {
@@ -109983,7 +111168,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecurityQuestionnaireDetail"];
                 };
             };
-            /** @description Invalid fields, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long) */
+            /** @description Invalid fields or sheets, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -110038,6 +111223,84 @@ export interface operations {
                 };
             };
             /** @description Security questionnaire could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewSecurityQuestionnaire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewSecurityQuestionnaire"];
+            };
+        };
+        responses: {
+            /** @description Every sheet of the file, where its questions were found and how many there are; nothing is stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityQuestionnairePreview"];
+                };
+            };
+            /** @description Invalid fields, or a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The file is larger than an import may be (import_too_large) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The file could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -111175,6 +112438,138 @@ export interface operations {
             };
         };
     };
+    startPasskeySignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The challenge for the device; the step cookie names it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyRequest"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Passkey sign-in is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many failed sign-in attempts; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The sign-in could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    finishPasskeySignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyAnswer"];
+            };
+        };
+        responses: {
+            /** @description Session cookie issued */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description `credentials_invalid`: the server keeps no such passkey, the answer does not match the challenge, or the step has run out. `sign_in_required`: the company is suspended or signs in with SAML only. Or the reviewer's audit access has ended: then the explanation is included and no session starts */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessEndedRefusal"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Passkey sign-in is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many failed sign-in attempts; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Session could not be created */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     signInWithPassword: {
         parameters: {
             query?: never;
@@ -111243,6 +112638,250 @@ export interface operations {
                 };
             };
             /** @description The sign-in could not be checked */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    startProviderSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderSignInStart"];
+            };
+        };
+        responses: {
+            /** @description The provider's sign-in address; a cookie binds the sign-in to this browser */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderSignInRedirect"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No provider of this kind is connected, or the server signs in another way */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This address started too many sign-ins at a provider, or made too many failed sign-in attempts; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The sign-in could not be started: the provider did not answer */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    finishProviderSignIn: {
+        parameters: {
+            query?: {
+                /** @description The sign-in this answers, as the provider returns it */
+                state?: string;
+                /** @description The provider's one-time code for it */
+                code?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session opened (lands on the validated return path, or the member's start screen). An account no member has is linked to the one member whose contact email is the account's verified email. No session, and a redirect to the sign-in page that says so, when the sign-in did not finish at the provider or was not started by this browser (`signIn=provider_failed`), when the account belongs to no member (`signIn=provider_no_member`), or when the reviewer's audit access has ended (`signIn=access_ended`) */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The server signs in another way */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    requestPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Taken. A member who signs in with this email and a password is sent a link that works once, for 30 minutes, unless three were made for them in the current fifteen-minute window or ten in the current day-long one (each window starts with its first link); anybody else is sent nothing */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Password reset by email is unavailable: the server signs in another way or cannot send email */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many reset links asked for from this address; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordReset"];
+            };
+        };
+        responses: {
+            /** @description The password changed, the member's other sessions ended and a session cookie is issued */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description `credentials_invalid`: the code is wrong or was used. `sign_in_required`: the workspace no longer signs this member in by password. Or the reviewer's audit access has ended: then the explanation is included and nothing changes */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessEndedRefusal"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The link no longer works: it was used, replaced by a newer one or has run out, the password it was made for was changed, or its member no longer signs in with a password at the email it went to. Or password sign-in is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description `password_too_short` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many failed sign-in attempts, or the server is busy checking passwords; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The password could not be changed */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -124845,6 +126484,163 @@ export interface operations {
             };
             /** @description The checklist could not be read */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readSignInProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sign-in providers this workspace connected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInProviderSettings"];
+                };
+            };
+            /** @description Session is missing or expired; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only an administrator reads the sign-in providers; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    saveSignInProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignInProviderUpdate"];
+            };
+        };
+        responses: {
+            /** @description Saved. The provider's button is on the sign-in page from now on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInProviderSettings"];
+                };
+            };
+            /** @description Invalid request: a field is missing or too long, the secret was left out for a new connection or a changed issuer, or another connection already uses the issuer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Session is missing or expired; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only an administrator connects a sign-in provider; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This server does not sign members in through providers connected in Settings */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description `sign_in_provider_unreachable`: the provider did not describe itself at the issuer address, or the address is not a public https address */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeSignInProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The kind of provider to remove */
+                kind: components["schemas"]["SignInProviderKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInProviderSettings"];
+                };
+            };
+            /** @description Session is missing or expired; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only an administrator removes a sign-in provider; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The workspace has no connection of this kind */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -29,7 +29,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { RelativeTime } from "../ui/DateText";
 import { EmptyState, HomeCard, ListRow, MachineText, RowGroup, RowGroups, Rows } from "../ui/layout";
 import { formatCount, formatDate, viewerDay } from "../ui/format";
-import { Person, personName, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
+import { Person, personName, unknownMemberLabel, type PersonRecord } from "../ui/Person";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection, type Section } from "../workspace-session/capabilities";
@@ -110,7 +110,7 @@ function resolvePersonName(
   roster: ReadonlyMap<string, string>,
 ): string {
   if (typeof member !== "string") return personInSentence(member);
-  return roster.get(member) ?? UNKNOWN_MEMBER_LABEL;
+  return roster.get(member) ?? unknownMemberLabel();
 }
 
 function renderTarget(target: NamedTarget, access: WorkspaceAccess): ReactNode {
@@ -174,11 +174,11 @@ function ActivitySentence({
   const id = typeof actor === "string" ? actor : actor.id;
   const system = systemActorLabel(id);
   const person = typeof actor === "string"
-    ? { id, displayName: roster.get(id) ?? UNKNOWN_MEMBER_LABEL }
+    ? { id, displayName: roster.get(id) ?? unknownMemberLabel() }
     : actor;
   const label = system ? t(id === "system" ? "activity.system" : "activity.scheduler") : personInSentence(person);
   const sentence = activityText(group, access, roster, <bdi>{label}</bdi>);
-  if (system || label === UNKNOWN_MEMBER_LABEL) return <Text>{sentence}</Text>;
+  if (system || label === unknownMemberLabel()) return <Text>{sentence}</Text>;
   // The sentence already names departed members. Give the avatar just the name so Person
   // does not append a second status after the action or expose an ID for a blank name.
   return <Person inline person={{ id, displayName: personName(person) }} nameContent={sentence} />;

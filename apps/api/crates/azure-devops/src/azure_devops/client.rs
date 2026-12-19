@@ -35,7 +35,7 @@ use super::{
 };
 use crate::{
     evidence_store::MAX_OBJECT_BYTES as MAX_RESPONSE_BYTES,
-    oidc_provider::{CONNECT_TIMEOUT, REQUEST_TIMEOUT},
+    http_defaults::{CONNECT_TIMEOUT, REQUEST_TIMEOUT},
     test_settings::BODY_LIMIT as MAX_ERROR_SNIFF_BYTES,
 };
 

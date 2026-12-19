@@ -1,4 +1,5 @@
 import { formatDate as localizedDate, formatNumber, i18n } from "../i18n";
+import { translate as commonText } from "../i18n/common";
 
 const t = i18n.getFixedT(null, "shell-home");
 
@@ -35,7 +36,7 @@ export function formatFigure<T>(value: T): T | string {
 }
 
 /** Shown where a date cannot be read; never a guessed or raw value. */
-export const UNAVAILABLE_DATE_TEXT = "Not available";
+export const unavailableDateText = (): string => commonText("status.unknown");
 
 /**
  * Reads an ISO 8601 date or instant. A date without a time is the start of
@@ -153,13 +154,13 @@ function twoDigits(value: number): string {
  */
 export function formatDate(value: string, withTime = false): string {
   const date = parseInstant(value);
-  return date ? dayText(date, displayTimeZone(value, withTime)) : UNAVAILABLE_DATE_TEXT;
+  return date ? dayText(date, displayTimeZone(value, withTime)) : unavailableDateText();
 }
 
 /** "3 Dec 2026, 12:00 GMT+3" in the viewer's zone; a calendar date with no time reads "3 Dec 2026". */
 export function formatDateTime(value: string): string {
   const date = parseInstant(value);
-  if (!date) return UNAVAILABLE_DATE_TEXT;
+  if (!date) return unavailableDateText();
   if (isCalendarDate(value)) return dayText(date, UTC);
   const timeZone = viewerTimeZone();
   return `${dayText(date, timeZone)}, ${clockText(date, timeZone)}`;
@@ -168,7 +169,7 @@ export function formatDateTime(value: string): string {
 /** "12:00 GMT+3" in the viewer's zone; a calendar date with no time reads "3 Dec 2026". */
 export function formatTime(value: string): string {
   const date = parseInstant(value);
-  if (!date) return UNAVAILABLE_DATE_TEXT;
+  if (!date) return unavailableDateText();
   if (isCalendarDate(value)) return dayText(date, UTC);
   return clockText(date, viewerTimeZone());
 }

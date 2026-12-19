@@ -7,8 +7,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadSignInOptions, startSaml, type WorkspaceAccess } from "./api";
+import { NewPassword } from "./password-sign-in/NewPassword";
 import { PasswordSignIn } from "./password-sign-in/PasswordSignIn";
-import { loadPasswordOffered } from "./password-sign-in/transport";
+import { ProviderSignIn } from "./password-sign-in/ProviderSignIn";
+import { passkeysSupported } from "./password-sign-in/passkeys";
+import { loadOwnSignInWays, NO_OWN_SIGN_IN_WAYS, type SignInProviderOption } from "./password-sign-in/transport";
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { useActionToast } from "./ui/feedback";
@@ -18,18 +21,22 @@ import { SignInBlocked } from "./workspace-session/SignInBlocked";
 import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
 import { Notice } from "./ui/states";
 import { codeFromInput } from "./workspace-session/signInLink";
+import { saveBlob } from "./shared/download";
 
 export function EvidenceSignIn({
   onSuccess,
   showHeading = true,
   returnTo,
   invitationCode,
+  resetCode,
 }: {
   onSuccess: () => void;
   showHeading?: boolean;
   returnTo?: string;
   /** The code of the invitation or sign-in link the page was opened with. */
   invitationCode?: string;
+  /** The code of the password reset link the page was opened with. */
+  resetCode?: string;
 }) {
   const { t } = useTranslation();
   const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
@@ -37,20 +44,32 @@ export function EvidenceSignIn({
   const [knownWorkspace, setKnownWorkspace] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // A person who opened a sign-in link signs in with it; otherwise the password comes first where the server has it.
-  const [way, setWay] = useState<"password" | "link">(invitationCode ? "link" : "password");
+  // One who opened a reset link chooses the new password; that link is good for one answer.
+  const [way, setWay] = useState<"password" | "link" | "reset" | "forgot">(
+    resetCode ? "reset" : invitationCode ? "link" : "password",
+  );
   const [passwordOffered, setPasswordOffered] = useState(false);
+  const [passkeyOffered, setPasskeyOffered] = useState(false);
+  const [resetOffered, setResetOffered] = useState(false);
+  const [providers, setProviders] = useState<SignInProviderOption[]>([]);
+  // The password form took the place of the reset form the person just left.
+  const [leftReset, setLeftReset] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     const signal = withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS);
 
     // Without an answer on the password, the link alone is offered: it always signs a member in.
-    void Promise.all([loadSignInOptions(signal), loadPasswordOffered(signal).catch(() => false)]).then(
-      ([options, password]) => {
+    void Promise.all([loadSignInOptions(signal), loadOwnSignInWays(signal).catch(() => NO_OWN_SIGN_IN_WAYS)]).then(
+      ([options, own]) => {
         if (controller.signal.aborted) return;
         setSaml(options.saml);
         setKnownWorkspace(options.workspaceId);
-        setPasswordOffered(password);
+        setPasswordOffered(own.password);
+        // A browser that cannot use a passkey is not offered one.
+        setPasskeyOffered(own.passkey && passkeysSupported());
+        setResetOffered(own.passwordReset);
+        setProviders(own.providers);
         setMethod(options.oidc ? "oidc" : "code");
       },
       () => {
@@ -61,6 +80,10 @@ export function EvidenceSignIn({
   }, [attempt]);
 
   const sectionLevel = showHeading ? 3 : 2;
+  // A person who opened a reset link chooses the new password first.
+  const providersShown = method === "code" && providers.length > 0 && !(way === "reset" && resetCode && passwordOffered);
+  // One primary action on the page: SAML's, else the first provider's, else the form's own.
+  const formsSecondary = saml || providersShown;
   return (
     <ContentStack as={showHeading ? "section" : "div"}>
       {showHeading && <Heading level={2}>{t("headings.evidence")}</Heading>}
@@ -80,11 +103,22 @@ export function EvidenceSignIn({
         <OidcSignIn headingLevel={sectionLevel} returnTo={returnTo} knownWorkspace={knownWorkspace}
           invitationCode={invitationCode} secondary={saml} />
       )}
-      {method === "code" && passwordOffered && way === "password" && (
-        <PasswordSignIn headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")} secondary={saml} />
+      {providersShown && (
+        <ProviderSignIn headingLevel={sectionLevel} providers={providers} returnTo={returnTo} secondary={saml} />
       )}
-      {method === "code" && !(passwordOffered && way === "password") && (
-        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={saml}
+      {method === "code" && passwordOffered && way === "reset" && resetCode && (
+        <NewPassword headingLevel={sectionLevel} token={resetCode} secondary={saml} onSuccess={onSuccess}
+          onAskAgain={resetOffered ? () => setWay("forgot") : undefined} onSignIn={() => {
+            setLeftReset(true);
+            setWay("password");
+          }} />
+      )}
+      {method === "code" && passwordOffered && (way === "password" || way === "forgot") && (
+        <PasswordSignIn key={way} headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")}
+          secondary={formsSecondary} passkey={passkeyOffered} reset={resetOffered} forgot={way === "forgot"} takesFocus={leftReset} />
+      )}
+      {method === "code" && !(passwordOffered && way !== "link") && (
+        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={formsSecondary}
           onUsePassword={passwordOffered ? () => setWay("password") : undefined} />
       )}
     </ContentStack>
@@ -292,12 +326,7 @@ export function EvidenceExportAction({
       const fetchArtifact = bundle ? downloadVerificationBundle : exportCheck;
       const blob = await fetchArtifact(checkId, access.workspaceId, controller.signal);
       if (controller.signal.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = bundle ? "evidence-bundle.tar" : "evidence.json";
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      saveBlob(blob, bundle ? "evidence-bundle.tar" : "evidence.json");
       toast.done(bundle ? evidenceText("evidence.verificationBundleDownloaded") : evidenceText("evidence.evidenceDownloaded"));
     } catch (failure) {
       if (controller.signal.aborted) return;

@@ -40,6 +40,8 @@ import {
   type OffboardingRecord,
 } from "./offboardingTransport";
 import { peopleKeys, rememberLeaver } from "./queries";
+import { STALE_TIME } from "../shared/queryTiming";
+import { TITLE_MAX } from "../shared/limits";
 
 type Opened = { kind: "confirm"; item: OffboardingItem } | { kind: "withdraw"; item: OffboardingItem };
 
@@ -163,7 +165,7 @@ export default function LeaverPeek({
     queryKey: [...peopleKeys.all(access), "proof-storage"],
     queryFn: ({ signal }) => listDocuments({ search: "", classification: null }, null, signal),
     enabled: confirming && offersProof,
-    staleTime: 60_000,
+    staleTime: STALE_TIME.standard,
   });
   const limits = offersProof ? storage.data?.limits ?? null : null;
   const fileProblem = file && limits && file.size > limits.maxBytes
@@ -200,7 +202,7 @@ export default function LeaverPeek({
       if (file && limits) {
         if (stored.current?.file !== file) {
           if (uploadRequest.current?.file !== file) uploadRequest.current = { file, requestId: createRequestId("document") };
-          const title = t("leaverPeek.proofTitle", { person: record.person.displayName, item: itemName(item) }).slice(0, 160);
+          const title = t("leaverPeek.proofTitle", { person: record.person.displayName, item: itemName(item) }).slice(0, TITLE_MAX);
           const upload = await uploadDocument(access, file,
             { kind: "new", input: { title, classification: "confidential", ownerMemberId: access.memberId } },
             uploadRequest.current.requestId, signal);

@@ -12,6 +12,8 @@ pub(crate) mod container_health;
 mod database;
 pub(crate) mod live;
 pub(crate) mod recovery;
+pub(crate) mod rotation;
+mod sealed;
 #[cfg(test)]
 mod tests;
 
@@ -28,6 +30,8 @@ pub(crate) struct Report {
     deployment_mode: &'static str,
     workspace_signup: &'static str,
     deployment_valid: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blocked_setting: Option<&'static str>,
     access: Access,
     authentication: Authentication,
     github: OptionalConfiguration,
@@ -206,13 +210,13 @@ pub(crate) async fn inspect() -> Report {
             ),
             Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
                 Ok(mode) => {
-                    let oidc = matches!(mode, AuthenticationMode::Oidc);
+                    let oidc = live::SHARED_OIDC;
                     let implicit_preview =
                         matches!(mode, AuthenticationMode::Preview { explicit: false })
                             && !runtime.policy.public_demo;
                     (
                         Access::Valid,
-                        if oidc {
+                        if matches!(mode, AuthenticationMode::Oidc) {
                             Authentication::OidcConfigured
                         } else {
                             Authentication::Preview
@@ -251,13 +255,12 @@ pub(crate) async fn inspect() -> Report {
                 false,
             ),
         };
-    // Azure refuses to configure without shared OIDC sign-in and in public demo mode.
     let azure = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,
         Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-            Ok(mode) => OptionalConfiguration::from_result(crate::azure::Config::load(
+            Ok(_) => OptionalConfiguration::from_result(crate::azure::Config::load(
                 &runtime.policy,
-                matches!(mode, AuthenticationMode::Oidc),
+                live::SHARED_OIDC,
             )),
             Err(_) => OptionalConfiguration::NotChecked,
         },
@@ -272,9 +275,9 @@ pub(crate) async fn inspect() -> Report {
     let slack = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,
         Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-            Ok(mode) => OptionalConfiguration::from_result(crate::slack_connector::Config::load(
+            Ok(_) => OptionalConfiguration::from_result(crate::slack_connector::Config::load(
                 &runtime.policy,
-                matches!(mode, AuthenticationMode::Oidc),
+                live::SHARED_OIDC,
             )),
             Err(_) => OptionalConfiguration::NotChecked,
         },
@@ -331,8 +334,8 @@ pub(crate) async fn inspect() -> Report {
             OptionalConfiguration::Disabled,
         ),
         Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-            Ok(mode) => {
-                let oidc = matches!(mode, AuthenticationMode::Oidc);
+            Ok(_) => {
+                let oidc = live::SHARED_OIDC;
                 (
                     OptionalConfiguration::from_result(crate::heroku_connector::Config::load(
                         &runtime.policy,
@@ -373,8 +376,8 @@ pub(crate) async fn inspect() -> Report {
             OptionalConfiguration::Disabled,
         ),
         Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-            Ok(mode) => {
-                let oidc = matches!(mode, AuthenticationMode::Oidc);
+            Ok(_) => {
+                let oidc = live::SHARED_OIDC;
                 (
                     OptionalConfiguration::from_result(crate::azure_devops::Config::load(
                         &runtime.policy,
@@ -404,19 +407,25 @@ pub(crate) async fn inspect() -> Report {
     };
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let deployment = crate::deployment::Settings::read();
-    let (database, preview_blocked, has_global_settings) = tokio::time::timeout(
+    let (database, preview_blocked, saved_setting) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
         inspect_database(check_preview_policy, deployment.mode == "multi"),
     )
     .await
-    .unwrap_or((Database::Unavailable, false, false));
+    .unwrap_or((Database::Unavailable, false, None));
+    let blocked_setting = if deployment.mode == "multi" {
+        crate::deployment::bound_connector_setting().or(saved_setting)
+    } else {
+        None
+    };
     if preview_blocked {
         authentication = Authentication::Invalid;
     }
     Report {
         deployment_mode: deployment.mode,
         workspace_signup: deployment.signup,
-        deployment_valid: deployment.validate().is_ok() && !has_global_settings,
+        deployment_valid: blocked_setting.is_none() && deployment.validate().is_ok(),
+        blocked_setting,
         access,
         authentication,
         github,

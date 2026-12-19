@@ -10,6 +10,7 @@ pub mod collection_catch_up;
 pub mod connector_contract;
 pub mod connector_inventory;
 pub mod device_roster;
+pub mod email;
 pub mod hr_roster;
 pub mod http;
 pub mod http_support;

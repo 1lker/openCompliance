@@ -31,6 +31,7 @@ pub mod test_owners;
 pub mod test_selection_routes;
 pub mod test_settings_routes;
 pub mod workspace_activity;
+pub mod workspace_usage;
 
 use open_compliance_anthropic::anthropic;
 use open_compliance_audit::{audit_engagement, vendors};
@@ -51,8 +52,8 @@ use open_compliance_controls::{
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, api_tokens, canonical_json, capabilities,
-    config, errors, limits, net_guard, notification_events, oidc_provider, page_cursor, people,
-    route_guard, secret_wipe, server_secret, valid_id, validation,
+    config, errors, limits, net_guard, notification_events, page_cursor, people, route_guard,
+    secret_wipe, server_secret, valid_id, validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_datadog::datadog;
@@ -102,7 +103,7 @@ use open_compliance_tenable_vm::tenable_vm;
 use open_compliance_vercel::vercel;
 use open_compliance_zendesk::zendesk;
 
-pub use routes::routes;
+pub use routes::{platform_routes, routes};
 
 // These short-lived reads combine many work sources or catalog expressions.
 // Compiling them can take seconds per request. Keep the setting inside the

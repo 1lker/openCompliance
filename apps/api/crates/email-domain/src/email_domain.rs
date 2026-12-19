@@ -14,6 +14,14 @@ pub mod schedule;
 mod store;
 pub mod walk;
 
+/// The connection signal used by the Email domains row before any DNS run.
+pub async fn has_domains(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+) -> Result<bool, sqlx::Error> {
+    Ok(!store::domains(connection, workspace).await?.is_empty())
+}
+
 pub use catalog::CATALOG;
 pub use resolver::system_resolver;
 pub use schedule::run as run_scheduled;

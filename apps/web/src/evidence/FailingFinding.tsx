@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { checkDetailQuery, failingFinding } from "./checkFinding";
+import { STALE_TIME } from "../shared/queryTiming";
 
 /** Whether this member may read a check's own record, so a screen may read and link it beside a test. */
 export function readsChecks(access: WorkspaceAccess): boolean {
@@ -24,7 +25,7 @@ export function FailingFinding({ access, checkId, fallback = null }: {
   const check = useQuery({
     ...checkDetailQuery(access, checkId),
     enabled: readable,
-    staleTime: 60_000,
+    staleTime: STALE_TIME.standard,
     meta: { shellBackground: true },
   });
   if (readable && check.isPending) return null;

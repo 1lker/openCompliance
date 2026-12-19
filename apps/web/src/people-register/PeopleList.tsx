@@ -1,3 +1,4 @@
+import { ConnectorTrainingState } from "./ConnectorTrainingState";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
@@ -44,22 +45,12 @@ import { DeviceStandingMark, deviceName, osText } from "./DeviceList";
 import { deviceKey } from "./devicesTransport";
 import { devicesPageQuery, peopleKeys, peoplePageQuery, personTrainingRecordsQuery } from "./queries";
 import { isPeopleStatus, peopleHref, type PeopleRoute } from "./route";
-import { PEOPLE_SECTIONS, type ConnectorTraining, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
+import { PEOPLE_SECTIONS, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { STALE_TIME } from "../shared/queryTiming";
 
 const FIRST_PAGE = { page: 1, peek: null } as const;
 const ANY_GROUP = "any";
-
-/** How a training tool's record stands, in the shared status forms. */
-function ConnectorTrainingState({ record }: { record: ConnectorTraining }) {
-  const label = translate(`peopleList.connectorTraining.${record.status}`);
-  switch (record.status) {
-    case "completed": return <StatusMark form="done" label={label} />;
-    case "past_due": return <StatusMark form="attention" label={label} />;
-    case "incomplete": return <StatusMark form="progress" label={label} />;
-    default: return <StatusMark form="badge" tone="neutral" label={label} />;
-  }
-}
 
 const STATUS_OPTIONS = [
   { value: "active", get label() { return translate("peopleList.active"); } },
@@ -162,7 +153,7 @@ export default function PeopleList({
   const groupsQuery = useQuery({
     queryKey: [...peopleKeys.all(access), "filter-groups"],
     queryFn: ({ signal }) => listAudienceGroupsPage(access, {}, signal),
-    staleTime: 60_000,
+    staleTime: STALE_TIME.standard,
   });
   const listedGroups = (groupsQuery.data?.groups ?? []).map((group) => ({ value: group.id, label: group.name }));
   const chosenGroup = route.group && !listedGroups.some((group) => group.value === route.group)

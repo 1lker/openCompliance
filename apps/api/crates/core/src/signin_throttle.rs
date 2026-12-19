@@ -47,8 +47,21 @@ const SIGNUP_CONFIRMATION_LIMIT: u32 = 20;
 const SIGNUP_DOMAIN_LIMIT: u32 = 20;
 const SIGNUP_MAILBOX_LIMIT: u32 = 3;
 const SIGNUP_IPV6_PREFIX: u32 = 64;
+/// Password reset links one address may ask for in a window, and how many one member is sent
+/// in that window and in a day.
+const RESET_WINDOW: Duration = Duration::from_secs(15 * 60);
+const RESET_SOURCE_LIMIT: u32 = 8;
+const RESET_MEMBER_LIMIT: u32 = 3;
+const RESET_DAY: Duration = Duration::from_secs(24 * 60 * 60);
+const RESET_MEMBER_DAY_LIMIT: u32 = 10;
+/// Sign-ins one address may start at a connected provider in a window. Starting one proves
+/// nothing and costs a kept row, so it is counted for itself, apart from wrong passwords.
+/// A whole office behind one address signs in through it, so the number is generous: it stops
+/// one address from starting sign-ins without end, not people from signing in.
+const PROVIDER_START_LIMIT: u32 = 300;
 
-/// Prefix grouping applies only to registration. Preserve IPv4-mapped address handling.
+/// Prefix grouping applies to registration and to asking for password reset links. Preserve
+/// IPv4-mapped address handling.
 fn signup_source(source: IpAddr) -> IpAddr {
     match canonical_ip(source) {
         IpAddr::V6(ip) => {
@@ -56,6 +69,12 @@ fn signup_source(source: IpAddr) -> IpAddr {
         }
         v4 => v4,
     }
+}
+
+/// The address a count that is kept per address goes under: an IPv6 address stands for its /64,
+/// which is what one subscriber is given, so one subscriber is one address.
+pub fn counted_source(source: IpAddr) -> IpAddr {
+    signup_source(source)
 }
 
 /// Alias handling is for rate accounting only. Never change the verified recipient.
@@ -462,6 +481,10 @@ struct State {
     signup_domains: BucketTable<(IpAddr, String)>,
     confirmation_domains: BucketTable<(IpAddr, String)>,
     signup_mailboxes: BucketTable<String>,
+    reset_sources: BucketTable<IpAddr>,
+    reset_members: BucketTable<MemberTarget>,
+    reset_member_days: BucketTable<MemberTarget>,
+    provider_sources: BucketTable<IpAddr>,
     saml_starts: BucketTable<IpAddr>,
     saml_callbacks: BucketTable<IpAddr>,
     members: BucketTable<MemberTarget>,
@@ -592,6 +615,63 @@ impl SignInThrottle {
             ));
         }
         Ok(())
+    }
+
+    /// Counts one request for a password reset link, and refuses it once the address that asks
+    /// has had its share for the window. Counted before anything is read, and the same whether a
+    /// member has the email or not, so the refusal says nothing about who is a member.
+    pub fn admit_password_reset(&self, source: IpAddr) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = RESET_WINDOW;
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let bucket = state.reset_sources.bump(signup_source(source), window, now);
+        if bucket.failures > RESET_SOURCE_LIMIT {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Counts one sign-in started at a connected provider, and refuses it once the address that
+    /// asks has had its share for the window (an IPv6 /64 counts as one address).
+    pub fn admit_provider_start(&self, source: IpAddr) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = RESET_WINDOW;
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let bucket = state
+            .provider_sources
+            .bump(signup_source(source), window, now);
+        if bucket.failures > PROVIDER_START_LIMIT {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Counts one password reset link about to be made for `member`, and answers whether it may
+    /// go: a member is sent a few in a quarter of an hour and in a day, whoever asks, so nobody
+    /// fills their mailbox. Each window starts with its first link. Counted per member, not per
+    /// email asked about, so what is kept is bounded by the members there are. The link is
+    /// counted before it is kept and mailed, so one that fails on the way still uses its place.
+    /// One refused for the quarter of an hour is not counted against the day.
+    pub fn admit_password_reset_mail(&self, member: &MemberTarget) -> bool {
+        let now = (self.clock)();
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        if state
+            .reset_members
+            .bump(member.clone(), RESET_WINDOW, now)
+            .failures
+            > RESET_MEMBER_LIMIT
+        {
+            return false;
+        }
+        state
+            .reset_member_days
+            .bump(member.clone(), RESET_DAY, now)
+            .failures
+            <= RESET_MEMBER_DAY_LIMIT
     }
 
     pub(crate) fn admit_platform(&self, source: IpAddr) -> Result<(), crate::AppError> {

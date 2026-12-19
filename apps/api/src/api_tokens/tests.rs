@@ -606,9 +606,18 @@ async fn a_token_over_its_rate_limit_is_refused_with_429_until_its_minute_ends()
     let (_, value) = create(&app, &admin, "Busy").await;
     let (_, other) = create(&app, &admin, "Quiet").await;
     assert_eq!(register(&app, &admin).await.body["requestsPerMinute"], 2);
+    let unchanged_headers = |answer: &Answer| {
+        assert!(
+            !answer
+                .headers
+                .keys()
+                .any(|name| name.as_str().starts_with("ratelimit-"))
+        );
+    };
     for _ in 0..2 {
         let answer = send(&app, Method::GET, STATUS, Credentials::Token(&value), None).await;
         assert_eq!(answer.status, StatusCode::OK);
+        unchanged_headers(&answer);
     }
     let limited = send(&app, Method::GET, STATUS, Credentials::Token(&value), None).await;
     assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
@@ -616,6 +625,7 @@ async fn a_token_over_its_rate_limit_is_refused_with_429_until_its_minute_ends()
     let unaffected = send(&app, Method::GET, STATUS, Credentials::Token(&other), None).await;
     assert_eq!(unaffected.status, StatusCode::OK, "{}", unaffected.text);
     assert_eq!(limited.error(), "rate_limited");
+    unchanged_headers(&limited);
     let retry_after: i64 = limited.headers[header::RETRY_AFTER]
         .to_str()
         .unwrap()
@@ -643,6 +653,92 @@ async fn a_token_over_its_rate_limit_is_refused_with_429_until_its_minute_ends()
             "api_token_created",
             "api_token_created"
         ]
+    );
+
+    // Both independently valid credentials now compete for one shared slot.
+    let elsewhere = access::random_token().unwrap();
+    let owner = sign_in(&pool, &app, &elsewhere, "admin").await;
+    let (_, separate) = create(&app, &owner, "Independent").await;
+    let mut deployment = state(&pool, false);
+    deployment.access.multi_workspace = true;
+    deployment.access.workspace_requests_per_minute = 1;
+    let token_limited =
+        crate::app(deployment.clone(), Path::new("unused")).layer(Extension(Settings {
+            requests_per_minute: 1,
+            ..Settings::default()
+        }));
+    // The single-mode request above already used this token's slot. Neither that
+    // request nor a rejection at the token limit may create workspace counters.
+    let rejected = send(
+        &token_limited,
+        Method::GET,
+        STATUS,
+        Credentials::Token(&value),
+        None,
+    )
+    .await;
+    assert_eq!(rejected.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(rejected.error(), "rate_limited");
+    assert_eq!(rejected.text, limited.text);
+    assert_eq!(rejected.headers["ratelimit-limit"], "1");
+    assert_eq!(rejected.headers["ratelimit-remaining"], "0");
+    assert_eq!(
+        rejected.headers["ratelimit-reset"],
+        rejected.headers[header::RETRY_AFTER]
+    );
+    assert!(
+        sqlx::query_scalar::<_, bool>(
+            "SELECT NOT EXISTS(SELECT FROM workspace_request_windows WHERE workspace_id=$1)
+            AND NOT EXISTS(SELECT FROM workspace_daily_usage WHERE workspace_id=$1)"
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    );
+    let shared = crate::app(deployment, Path::new("unused"));
+    let (first, second) = tokio::join!(
+        send(
+            &shared,
+            Method::GET,
+            STATUS,
+            Credentials::Token(&value),
+            None
+        ),
+        send(
+            &shared,
+            Method::GET,
+            STATUS,
+            Credentials::Token(&other),
+            None
+        )
+    );
+    let (allowed, denied) = if first.status == StatusCode::OK {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    assert_eq!(allowed.status, StatusCode::OK);
+    assert_eq!(allowed.headers["ratelimit-limit"], "1");
+    assert_eq!(allowed.headers["ratelimit-remaining"], "0");
+    assert!(allowed.headers.contains_key("ratelimit-reset"));
+    assert_eq!(denied.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(denied.error(), "rate_limited");
+    assert_eq!(
+        denied.headers["ratelimit-reset"],
+        denied.headers[header::RETRY_AFTER]
+    );
+    assert_eq!(
+        send(
+            &shared,
+            Method::GET,
+            STATUS,
+            Credentials::Token(&separate),
+            None
+        )
+        .await
+        .status,
+        StatusCode::OK
     );
 }
 

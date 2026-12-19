@@ -2,6 +2,8 @@
 
 Everything you need to run Open Compliance on your own server: local and demo installs, deployment checks, external PostgreSQL, HTTPS, the Trust Center on its own address and optional settings. To try role-by-role sign-in with synthetic data, see the [change approval example](approval-example.md).
 
+Choose [where to keep the server encryption secret](server-encryption.md) and plan [offline rotation and recovery](encryption-rotation.md).
+
 ## Install on a cloud
 
 Google Cloud, AWS and Oracle Cloud each have a one-step install that creates a server with HTTPS, a separate data disk and nightly backups to a bucket. You enter where to install, a domain and an email. See [deploy/cloud](../deploy/cloud/README.md). To run the published image with Compose on your own server, add `-f compose.image.yaml` to the commands below and drop `--build`. `OPEN_COMPLIANCE_VERSION` chooses the image tag: `latest` (the default) is the newest release, `main` follows the main branch, and a release such as `1.2.3` stays on that release. `OPEN_COMPLIANCE_IMAGE` names another image, for example your own build.
@@ -49,7 +51,7 @@ For a shared installation set `OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`. Generate 
 
 Shared installations disable demo and example data, the first setup link and implicit workspace creation by access commands. Workspace administrators cannot read, save or switch installation-wide connector settings in the app. They can see the installation status without the confirming member’s ID. Only the server operator can confirm the installation identity with the `confirm-instance` command. Sign-in links identify the workspace. For identity sign-in without an invitation, give members their workspace ID.
 
-Before starting in `multi`, remove [installation-wide connector settings](connector-settings-inventory.md), including Prowler and task sync, and leave `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE`, `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` and `OPEN_COMPLIANCE_TRUST_CENTER_BIND` unset. Omit the separate Trust Center site overlay. Even one nonempty setting stops startup and the error names the setting. Turning a connector off does not clear its settings. If the database already contains installation-wide connector settings, keep that installation in `single` and use a fresh database for shared hosting until workspace migration is available.
+Before starting in `multi`, remove [installation-wide connector settings](multi-workspace-connectors.md), including Prowler and task sync, and leave `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE`, `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` and `OPEN_COMPLIANCE_TRUST_CENTER_BIND` unset. Omit the separate Trust Center site overlay. Even one nonempty setting stops startup and the error names the setting. `check-deployment` reports the same name in `blockedSetting` without the value. Turning a connector off does not clear its settings. If the database already contains installation-wide connector settings, keep that installation in `single` and use a fresh database for shared hosting until workspace migration is available.
 
 In `multi`, `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` defaults to `invite`. The `approval` and `open` settings both require [outgoing email](notifications.md). Use the [platform API](api.md#platform-api) to provision companies. For public [company sign-up](api.md#company-sign-up), link to `/signup` on the app origin. Choose `approval` for operator review or `open` for automatic creation after email verification. Run `check-deployment` before starting. It reports `deploymentMode`, `workspaceSignup` and `deploymentValid`. An invalid setting, missing or invalid required key, or missing required SMTP configuration fails the check and stops startup.
 
@@ -216,14 +218,14 @@ These are optional and set up after the server runs over HTTPS:
 
 - [SAML single sign-on](saml.md) lets one workspace trust its own identity provider. A workspace administrator sets it up in **Settings → Workspace**; the server needs only its external HTTPS origin.
 - [SCIM 2.0 provisioning](api.md#scim-20-provisioning) lets the identity provider create and deactivate members and map groups to access, with a token created in **Settings → SCIM provisioning**.
-- [Outgoing email](notifications.md) sends digests, invitations and Trust Center update emails. Without it, visitors can read Trust Center updates but cannot subscribe to them.
+- [Outgoing email](notifications.md) sends digests, invitations, password reset links and Trust Center update emails. Without it, visitors can read Trust Center updates but cannot subscribe to them.
 - [Languages](languages.md): each member picks an interface language, and a workspace administrator sets the default.
 
 ## Connector credentials
 
 See the [self-hosted connector setup guide](connector-setup.md) for bring-your-own Google credentials and optional Doppler injection. Google Workspace collects on a schedule from an operator's one-time consent: Open Compliance keeps an encrypted refresh token, never the token in clear, and disconnecting revokes it at Google.
 
-The GitHub connector collects the repositories an operator selects in the app, not a configured one. `OPEN_COMPLIANCE_GITHUB_REPOSITORY` is read only to upgrade a deployment that collected one repository: the first verification or scheduled job selects that repository by its ID, and collection no longer reads the variable after that. See [Select repositories](connector-setup.md#select-repositories).
+The GitHub connector collects the repositories an operator selects in the app, not a configured one. `OPEN_COMPLIANCE_GITHUB_REPOSITORY` is read only to upgrade a deployment that collected one repository: the first verification or scheduled job selects that repository by its ID, and collection no longer reads the variable after that. See [Select repositories](connectors/github-app-setup.md#select-repositories).
 
 To get a first GitHub check and a first Google Workspace run from a fresh clone, follow [First result from a clean install](connector-setup.md#first-result-from-a-clean-install). `deploy/compose/github.yaml` mounts the GitHub App's private key, `deploy/compose/google-workspace.yaml` the Google OAuth client secret and `compose.encryption-secret.yaml` the server encryption secret, each read-only as a Compose secret.
 

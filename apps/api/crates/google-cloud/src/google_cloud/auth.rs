@@ -5,7 +5,7 @@
 //! one account. Also supported: a service account key file. Tokens live in memory for one
 //! run and are never stored.
 
-use std::{env, path::PathBuf};
+use std::path::PathBuf;
 
 use base64::{
     Engine,
@@ -347,10 +347,10 @@ fn adc_path() -> Option<PathBuf> {
     if let Ok(path) = TEST_ADC_PATH.try_with(Clone::clone) {
         return path;
     }
-    if let Some(path) = env::var_os(ADC_ENV).filter(|path| !path.is_empty()) {
+    if let Some(path) = crate::config::environment_os(ADC_ENV) {
         return Some(path.into());
     }
-    env::var_os("HOME").map(|home| PathBuf::from(home).join(ADC_WELL_KNOWN))
+    crate::config::environment_os("HOME").map(|home| PathBuf::from(home).join(ADC_WELL_KNOWN))
 }
 
 async fn adc_token_with_identity(

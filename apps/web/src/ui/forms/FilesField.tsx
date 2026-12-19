@@ -1,5 +1,7 @@
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../format";
 import "./fields.css";
 
 /**
@@ -23,9 +25,10 @@ export function FilesField({
   isDisabled?: boolean;
   onChange: (files: File[]) => void;
 }) {
+  const { t } = useTranslation("common");
   const count = useMemo(
-    () => (files.length === 0 ? [] : [new File([], files.length === 1 ? "1 file" : `${files.length} files`)]),
-    [files],
+    () => (files.length === 0 ? [] : [new File([], t("files.count", { count: files.length, value: formatCount(files.length) }))]),
+    [files, t],
   );
   return (
     <FileInput

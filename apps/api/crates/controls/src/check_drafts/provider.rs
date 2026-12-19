@@ -1,9 +1,13 @@
-use std::{env, net::IpAddr, time::Duration};
+use std::{net::IpAddr, time::Duration};
 
 use reqwest::{Client, Url, redirect::Policy};
 use serde::{Deserialize, Serialize};
 
-use crate::oidc_provider::{CONNECT_TIMEOUT, MAX_RESPONSE_BYTES, REQUEST_TIMEOUT};
+use crate::{
+    config,
+    http_defaults::{CONNECT_TIMEOUT, REQUEST_TIMEOUT},
+    oidc_provider::MAX_RESPONSE_BYTES,
+};
 
 const URL_VARIABLE: &str = "OPEN_COMPLIANCE_DRAFT_MODEL_URL";
 const MODEL_VARIABLE: &str = "OPEN_COMPLIANCE_DRAFT_MODEL";
@@ -92,10 +96,10 @@ impl Provider {
     /// Reads the provider from the process environment. Unset means disabled;
     /// a partial or unsafe configuration is an error the caller logs.
     pub fn from_env() -> Result<Option<Self>, ConfigurationError> {
-        let url = env::var(URL_VARIABLE).ok();
-        let model = env::var(MODEL_VARIABLE).ok();
-        let token = env::var(TOKEN_VARIABLE).ok();
-        let timeout = env::var(TIMEOUT_VARIABLE).ok();
+        let url = config::environment(URL_VARIABLE);
+        let model = config::environment(MODEL_VARIABLE);
+        let token = config::environment(TOKEN_VARIABLE);
+        let timeout = config::environment(TIMEOUT_VARIABLE);
         match (url, model) {
             (None, None) if token.is_none() && timeout.is_none() => Ok(None),
             (Some(url), Some(model)) => HttpProvider::new(Settings {

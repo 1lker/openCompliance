@@ -1,4 +1,5 @@
 import { analyticsEnabled, site, vercelInsightsEnabled } from "../site.config.mjs";
+import { facts } from "./facts.mjs";
 import { icon, logo, markup, raw } from "./html.mjs";
 import { t } from "./docs-i18n.mjs";
 import { directories, route } from "./paths.mjs";
@@ -49,7 +50,7 @@ function footer() {
         <li><a href="/gdpr">GDPR</a></li>
         <li><a href="/hipaa">HIPAA</a></li>
         <li><a href="/ai-compliance">EU AI Act and NIST AI RMF</a></li>
-        <li><a href="/frameworks">All 30 frameworks</a></li>
+        <li><a href="/frameworks">All ${facts.frameworks} frameworks</a></li>
       </ul>
     </div>
     <div>

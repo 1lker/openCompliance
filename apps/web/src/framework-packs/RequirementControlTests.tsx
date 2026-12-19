@@ -4,7 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { CONNECTOR_STATES, coverageHref } from "../connector-coverage/display";
+import { connectionStatus, coverageHref } from "../connector-coverage/display";
 import { useConnectorCoverage } from "../connector-coverage/useConnectorCoverage";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { controlRecordHref } from "../controls/links";
@@ -55,7 +55,7 @@ export default function RequirementControlTests({
   }, [onAccessChange]);
   const { coverage } = useConnectorCoverage(access, coverageAccessFailure);
   const connectorStateByProvider = new Map(
-    (coverage?.connectors ?? []).map((connector) => [connector.provider, connector.state]),
+    (coverage?.connectors ?? []).map((connector) => [connector.provider, connectionStatus(connector)]),
   );
 
   const failure = query.error;
@@ -100,8 +100,7 @@ export default function RequirementControlTests({
       {tests && (
         <DividerRows>
           {tests.map((test) => {
-            const state = connectorStateByProvider.get(test.provider);
-            const connection = state ? CONNECTOR_STATES[state] : undefined;
+            const connection = connectorStateByProvider.get(test.provider);
             return (
               <TightStack key={test.ruleId}>
                 <Mark kind="connector" id={test.provider}>

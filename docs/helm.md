@@ -11,6 +11,10 @@ It serves the React app and API on port 3000 and applies database migrations at 
 
 ## Prepare storage and credentials
 
+Review [server encryption on Kubernetes](server-encryption.md#kubernetes) before creating
+the Secret. The packaged chart expects a file. A direct external mount or managed key
+service needs deployment changes.
+
 Use a private PostgreSQL database reachable from the cluster. Give the app's role permission
 to create and alter objects in its schema. Save the connection URL on one line in a private
 file called `database-url`. Use `sslmode=verify-full` and a hostname matching the certificate

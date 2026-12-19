@@ -1,0 +1,35 @@
+{
+  "$comment": "Words that name a questionnaire column, for every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Case is ignored. A word written in a script with upper and lower case (Latin, Cyrillic) must be a whole word of the header cell, so list its plural too; a word in a script without case (Chinese, Japanese, Korean) may sit anywhere in the cell. `pnpm --dir apps/web i18n:missing` fails when a language has no words here.",
+  "question": {
+    "de": ["frage", "fragen", "fragestellung"],
+    "en": ["question", "questions"],
+    "es": ["pregunta", "preguntas"],
+    "fr": ["question", "questions"],
+    "id": ["pertanyaan"],
+    "it": ["domanda", "domande"],
+    "ja": ["質問", "設問"],
+    "ko": ["질문", "문항"],
+    "nl": ["vraag", "vragen"],
+    "pl": ["pytanie", "pytania"],
+    "pt-BR": ["pergunta", "perguntas", "questão", "questões"],
+    "tr": ["soru", "sorular", "sorusu"],
+    "uk": ["питання", "запитання"],
+    "zh-CN": ["问题", "题目"]
+  },
+  "section": {
+    "de": ["abschnitt", "abschnitte", "kategorie", "kategorien", "bereich", "bereiche", "domäne"],
+    "en": ["section", "sections", "category", "categories", "domain", "domains"],
+    "es": ["sección", "secciones", "categoría", "categorías", "dominio", "dominios"],
+    "fr": ["section", "sections", "catégorie", "catégories", "domaine", "domaines"],
+    "id": ["bagian", "kategori", "domain"],
+    "it": ["sezione", "sezioni", "categoria", "categorie", "dominio", "domini"],
+    "ja": ["セクション", "カテゴリ", "分野"],
+    "ko": ["섹션", "범주", "카테고리", "영역"],
+    "nl": ["sectie", "secties", "categorie", "categorieën", "domein", "domeinen"],
+    "pl": ["sekcja", "sekcje", "kategoria", "kategorie", "domena", "domeny"],
+    "pt-BR": ["seção", "seções", "categoria", "categorias", "domínio", "domínios"],
+    "tr": ["bölüm", "bölümler", "kategori", "kategoriler"],
+    "uk": ["розділ", "розділи", "категорія", "категорії", "домен"],
+    "zh-CN": ["章节", "类别", "分类", "领域"]
+  }
+}

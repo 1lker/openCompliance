@@ -311,6 +311,29 @@
     "couldNotArchiveTheSystemTryAgain": "Impossibile archiviare il sistema. Riprovare."
   },
   "orgChart": {
+    "view": "Vista dell’organigramma",
+    "tree": "Albero",
+    "groups": "Elenco raggruppato",
+    "zoomIn": "Ingrandisci",
+    "zoomOut": "Riduci",
+    "fit": "Adatta allo schermo",
+    "expand": "Espandi tutto",
+    "collapse": "Comprimi tutto",
+    "unassigned": "Non assegnata",
+    "actions": "Azioni per {{name}}",
+    "show": "Mostra il team di {{name}}",
+    "hide": "Nascondi il team di {{name}}",
+    "count_one": "{{value}} persona",
+    "count_other": "{{value}} persone",
+    "next": "Risultato successivo",
+    "match": "{{index}} di {{total}}",
+    "executive": "Amministratore delegato",
+    "manager": "Superiore",
+    "teamMember": "Membro del team",
+    "contact": "Contatto della rubrica",
+    "start": "Impostare un responsabile dal menu di una persona per avviare l’albero.",
+    "zoom": "{{value}}%",
+    "count_many": "{{value}} persone",
     "filterOrganisationChart": "Filtra organigramma",
     "onPage_one": "{{value}} persona in questa pagina",
     "onPage_many": "{{value}} persone in questa pagina",
@@ -446,6 +469,32 @@
     "textHint": "Le persone leggono la lezione direttamente in «Il mio lavoro».",
     "complete": "Leggere la lezione e riflettere sull’esempio prima di contrassegnare il corso come completato."
   },
+  "trainingLessons": {
+    "phishing": {
+      "title": "Phishing e ingegneria sociale",
+      "body": "Un collega scrive da un numero nuovo. Ha bisogno del file delle buste paga prima di una riunione e chiede di usare un link che ha inviato. Nome e foto sembrano corretti. Che cosa si dovrebbe verificare?\n\nFermarsi prima di aprire il link. Un nome familiare, una voce convincente o dettagli sul team possono essere copiati. L’urgenza e la richiesta di aggirare la procedura abituale sono motivi per rallentare.\n\nChiamare il collega usando la rubrica aziendale o avviare una nuova conversazione nella chat di lavoro. Chiedere che cosa serve e perché. Anche se la richiesta è autentica, condividere il file solo tramite un servizio approvato e con destinatari autorizzati.\n\nSe il collega non sa nulla della richiesta, segnalare il messaggio tramite il canale di sicurezza. Se sono già stati inseriti dati, comunicare al team che cosa è stato condiviso e quando."
+    },
+    "passwords": {
+      "title": "Password e accesso a più fattori",
+      "body": "Durante la pausa pranzo il telefono chiede di approvare un accesso. Non è stato tentato alcun accesso. Conviene approvare per far cessare gli avvisi ripetuti?\n\nRifiutare la richiesta. Segnalare le richieste inattese al team di sicurezza e seguirne la procedura di recupero dell’account. Aprire il servizio da un segnalibro attendibile. Non fornire mai un codice monouso a chi chiama e non approvare mai una richiesta per conto suo.\n\nUsare una password lunga e diversa per ogni account. Lasciare che un password manager approvato la generi e la conservi. Riutilizzare una password permette a una violazione di un servizio di mettere a rischio un altro account.\n\nConfigurare una passkey o una chiave di sicurezza dove disponibile. Tenere riservati i codici di recupero e separati dal dispositivo che potrebbe dover essere sostituito."
+    },
+    "devices": {
+      "title": "Sicurezza dei dispositivi e lavoro da remoto",
+      "body": "Si sta per partecipare a una chiamata con un cliente da uno spazio di lavoro condiviso. Guardarsi prima intorno: chi potrebbe leggere lo schermo o ascoltare la conversazione?\n\nSpostare le conversazioni riservate in una stanza chiusa. Usare le cuffie, controllare lo sfondo della videocamera e condividere solo la finestra necessaria. Chiudere i file non pertinenti e nascondere le notifiche prima di condividere.\n\nLavorare su un dispositivo gestito. Installare gli aggiornamenti quando il sistema lo richiede e usare la connessione prevista dall’organizzazione per l’accesso remoto. Evitare reti sconosciute e richieste inattese di installazione di software.\n\nBloccare lo schermo ogni volta che ci si allontana e portare con sé il dispositivo. In caso di smarrimento, segnalarlo subito indicando l’ultimo luogo e l’ora noti, anche se lo schermo era bloccato."
+    },
+    "data": {
+      "title": "Classificare e condividere i dati",
+      "body": "Un partner chiede il numero delle richieste di assistenza. Il foglio di calcolo contiene anche nomi, indirizzi email e note private. Che cosa può uscire dall’area di lavoro?\n\nVerificare la classificazione e le regole di condivisione dei dati di origine. Se l’etichetta manca o non è chiara, chiedere al responsabile dei dati prima di inviare qualsiasi cosa.\n\nCreare un nuovo riepilogo che contenga solo i totali approvati. Colonne nascoste, commenti e versioni precedenti possono esporre informazioni in una cartella di lavoro condivisa. Verificare che gruppi piccoli non rendano identificabile una persona.\n\nConfermare il destinatario e la sua necessità di accesso. Usare uno storage approvato, limitare l’accesso ai destinatari indicati e impostare una scadenza quando opportuno. Rivedere i permessi dopo la condivisione e revocare l’accesso al termine del lavoro."
+    },
+    "incident": {
+      "title": "Segnalare un incidente di sicurezza",
+      "body": "Un allegato riservato è stato inviato all’indirizzo sbagliato. Il destinatario non ha risposto. Conviene aspettare di sapere se lo ha aperto?\n\nSegnalare subito l’errore tramite il canale per gli incidenti previsto dall’organizzazione. Se il canale abituale potrebbe essere compromesso, usare l’alternativa designata. Una segnalazione tempestiva dà al team di risposta il tempo di limitare l’impatto.\n\nIndicare l’ora, l’account coinvolto, il destinatario e il tipo di informazioni. Distinguere ciò che si è visto da ciò che si sospetta. Fare riferimento al messaggio originale senza inoltrare materiale riservato a un gruppo più ampio.\n\nSeguire la procedura di risposta per limitare l’accesso, se possibile. Conservare il messaggio originale e gli eventuali avvisi. Comunicare al team che cosa è già stato fatto e restare disponibili per gli approfondimenti."
+    },
+    "use": {
+      "title": "Uso accettabile degli strumenti di lavoro",
+      "body": "Un servizio online gratuito offre di riassumere gli appunti delle riunioni. Gli appunti contengono un piano di prodotto non ancora annunciato. È sicuro incollarli nel servizio da un portatile aziendale?\n\nVerificare se lo strumento è approvato per quel tipo di informazioni. Usare un dispositivo aziendale non controlla ciò che un servizio esterno conserva o condivide. Se l’approvazione non è chiara, tenere gli appunti nell’area di lavoro e chiedere al responsabile dello strumento un’alternativa approvata.\n\nUsare il proprio account di lavoro. Esaminare con attenzione le richieste di autorizzazione. Uno strumento che ha bisogno di un documento non dovrebbe accedere all’intero drive senza un motivo chiaro e senza approvazione.\n\nTenere i file di lavoro fuori dalla posta e dallo storage personali. Quando uno strumento non serve più, seguire la procedura di rimozione e revocarne l’accesso."
+    }
+  },
   "trainingDrawer": {
     "addressPlaceholder": "https://",
     "thisFileIsEmpty": "File vuoto.",
@@ -503,6 +552,14 @@
     "everyoneInTheGroupNowAndLater": "Tutti i membri del gruppo, attuali e futuri."
   },
   "trainingList": {
+    "assigned": "Corsi assegnati",
+    "search": "Cerca corsi",
+    "noSearchMatch": "Nessun corso corrisponde alla ricerca.",
+    "assignedGroup": "Gruppo assegnato",
+    "noGroupMatch": "Nessun corso è assegnato a questo gruppo.",
+    "unmatched": "Account di formazione non associati",
+    "unmatchedHint": "Questi account non sono stati collegati a un’unica persona attiva tramite email di lavoro o alias. I record sono di sola lettura.",
+    "noEnrolment": "Nessuna iscrizione",
     "everyone": "Tutti",
     "peopleCount_one": "{{value}} persona",
     "peopleCount_many": "{{value}} persone",
@@ -796,6 +853,12 @@
     "upTo1000": "201–1.000"
   },
   "recordComments": {
+    "total_one": "{{value}} commento",
+    "total_other": "{{value}} commenti",
+    "withOpen_one": "{{total}} · {{value}} discussione aperta",
+    "withOpen_other": "{{total}} · {{value}} discussioni aperte",
+    "withOpen_many": "{{total}} · {{value}} discussioni aperte",
+    "total_many": "{{value}} commenti",
     "files_one": "{{value}} file",
     "files_many": "{{value}} file",
     "files_other": "{{value}} file",

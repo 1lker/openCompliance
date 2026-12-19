@@ -1,5 +1,7 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { FileInput } from "@astryxdesign/core/FileInput";
+import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,8 +15,11 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { base64Of, createQuestionnaire, type QuestionnaireDetail } from "./transport";
+import {
+  base64Of, createQuestionnaire, previewQuestionnaire, type QuestionnaireDetail, type SheetChoice, type SheetPreview,
+} from "./transport";
 
 type Field = "title" | "requester" | "file" | "dueOn";
 
@@ -31,9 +36,23 @@ function fileProblem(code: string) {
   return Object.hasOwn(FILE_PROBLEMS, code) ? FILE_PROBLEMS[code as keyof typeof FILE_PROBLEMS] : undefined;
 }
 
+/** A sheet of the chosen file: whether to read it and its question and section columns, as found or changed. */
+type Sheet = { preview: SheetPreview; read: boolean; questionColumn?: string; sectionColumn: string | null };
+
+/** The spreadsheet letter of a 0-based column: 0 is A, 26 is AA. */
+function columnLetter(column: number): string {
+  return (column >= 26 ? columnLetter(Math.floor(column / 26) - 1) : "") + String.fromCharCode(65 + (column % 26));
+}
+
+function isAsFound(sheet: Sheet) {
+  return sheet.questionColumn === sheet.preview.questionColumn?.toString()
+    && sheet.sectionColumn === (sheet.preview.sectionColumn?.toString() ?? null);
+}
+
 /**
- * DESIGN.md pattern 2 (create form): uploads a questionnaire a customer sent. The server splits the file into
- * questions; the drawer only names it, who sent it and when it is due.
+ * DESIGN.md pattern 2 (create form): uploads a questionnaire a customer sent. Once a file is chosen the server reads
+ * its sheets without storing anything, and each sheet gets a card: whether to read it, its question column and its
+ * section column, as found by the column headers in any app language, which the person may change.
  */
 export default function UploadQuestionnaireDrawer({
   access,
@@ -58,8 +77,52 @@ export default function UploadQuestionnaireDrawer({
   const toast = useActionToast();
   const mutation = useRef<AbortController | null>(null);
   const requestKey = useRef<{ key: string; id: string } | undefined>(undefined);
+  const [sheets, setSheets] = useState<Sheet[] | null>(null);
+  const [sheetProblems, setSheetProblems] = useState<Record<number, string>>({});
+  const reading = useRef<AbortController | null>(null);
+  const [previewing, setPreviewing] = useState(false);
 
-  useEffect(() => () => mutation.current?.abort(), []);
+  useEffect(() => () => { mutation.current?.abort(); reading.current?.abort(); }, []);
+
+  async function readSheets(chosen: File) {
+    reading.current?.abort();
+    const controller = new AbortController();
+    reading.current = controller;
+    setPreviewing(true);
+    try {
+      const found = await previewQuestionnaire(access, await base64Of(chosen), withRequestTimeout(controller.signal));
+      if (controller.signal.aborted) return;
+      setSheets(found.map((preview) => ({
+        preview,
+        read: preview.readByDefault,
+        questionColumn: preview.questionColumn?.toString(),
+        sectionColumn: preview.sectionColumn?.toString() ?? null,
+      })));
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      const problem = fileProblem(apiErrorCode(failure) ?? "");
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        onAuthFailure(failure);
+        onClose();
+      } else if (failure instanceof ControlScopeError) {
+        onAuthFailure();
+        onClose();
+      } else if (problem || (failure instanceof ApiError && failure.status === 413)) {
+        setProblems((shown) => ({ ...shown, file: problem ?? FILE_PROBLEMS.payload_too_large }));
+      }
+      // Any other failure leaves no sheet cards: the upload then reads the sheets as the server finds them.
+    } finally {
+      if (reading.current === controller) {
+        reading.current = null;
+        setPreviewing(false);
+      }
+    }
+  }
+
+  function changeSheet(index: number, change: Partial<Sheet>) {
+    setSheets((current) => current && current.map((sheet, at) => at === index ? { ...sheet, ...change } : sheet));
+    setSheetProblems(({ [index]: _changed, ...rest }) => rest);
+  }
 
   async function submit() {
     if (mutation.current) return;
@@ -69,8 +132,21 @@ export default function UploadQuestionnaireDrawer({
     if (!isValidText(input.requester, TITLE_MAX) || input.requester.includes("\n")) next.requester = "questionnaires.invalidSender";
     if (!file) next.file = "questionnaires.chooseFile";
     if (dueOn && !isControlDate(dueOn)) next.dueOn = "questionnaires.invalidDue";
+    const chosen = sheets?.filter((sheet) => sheet.read);
+    if (file && chosen && !chosen.length) next.file = "questionnaires.chooseSheet";
+    const columnMissing: Record<number, string> = {};
+    sheets?.forEach((sheet, index) => {
+      if (sheet.read && sheet.questionColumn === undefined) columnMissing[index] = "questionnaires.chooseQuestionColumn";
+    });
     setProblems(next);
-    if (Object.keys(next).length || !file) return;
+    setSheetProblems(columnMissing);
+    if (Object.keys(next).length || Object.keys(columnMissing).length || !file) return;
+    const choices: SheetChoice[] | undefined = chosen?.map((sheet) => ({
+      name: sheet.preview.name,
+      ...(sheet.preview.headerRow === null ? {} : { headerRow: sheet.preview.headerRow }),
+      questionColumn: Number(sheet.questionColumn),
+      ...(sheet.sectionColumn === null ? {} : { sectionColumn: Number(sheet.sectionColumn) }),
+    }));
 
     const controller = new AbortController();
     mutation.current = controller;
@@ -78,7 +154,7 @@ export default function UploadQuestionnaireDrawer({
     setError("");
     serverError.submitted();
     try {
-      const body = { ...input, ...(dueOn ? { dueOn } : {}), file: await base64Of(file) };
+      const body = { ...input, ...(dueOn ? { dueOn } : {}), file: await base64Of(file), ...(choices ? { sheets: choices } : {}) };
       const key = JSON.stringify(body);
       if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
       const detail = await createQuestionnaire(access, body, requestKey.current.id, withRequestTimeout(controller.signal));
@@ -113,41 +189,109 @@ export default function UploadQuestionnaireDrawer({
   }
 
   const status = (field: Field) => problems[field] ? { type: "error" as const, message: t(problems[field]) } : undefined;
+  const sheetSummary = (sheet: Sheet) => {
+    if (sheet.preview.problem === "unreadable") return t("questionnaires.sheetUnreadable");
+    if (sheet.questionColumn === undefined) return t("questionnaires.sheetNoColumn");
+    if (!isAsFound(sheet)) return undefined;
+    if (sheet.preview.problem === "text_too_long") return t("questionnaires.fileTooLong");
+    const count = sheet.preview.questionCount;
+    return count ? t("questionnaires.sheetQuestions", { count, value: formatInlineCount(count) }) : t("questionnaires.sheetEmpty");
+  };
+  const columnOptions = (preview: SheetPreview) => preview.columns.map(({ column, header, sample }) => ({
+    value: column.toString(),
+    label: header ?? t("questionnaires.column", { letter: columnLetter(column) }),
+    ...(sample ? { description: sample } : {}),
+  }));
   return (
     <FormDrawer
       title={t("questionnaires.uploadQuestionnaire")}
+      size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
       onSubmit={() => void submit()}
       cancelLabel={t("actions.cancel")}
       submitLabel={t("questionnaires.upload")}
       isSubmitting={busy}
+      isSubmitDisabled={previewing}
       isDirty={Boolean(title || requester || file || dueOn)}
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
-      <FileInput
-        label={t("questionnaires.file")}
-        labelTooltip={t("questionnaires.fileHint")}
-        accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        value={file}
-        status={status("file")}
-        isDisabled={busy}
-        onChange={(value) => {
-          const chosen = Array.isArray(value) ? value[0] ?? null : value;
-          setFile(chosen);
-          if (chosen && !title) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
-        }}
-      />
-      <TextInput label={t("questionnaires.name")} value={title} onChange={setTitle} status={status("title")} isDisabled={busy} />
-      <TextInput
-        label={t("questionnaires.sender")}
-        labelTooltip={t("questionnaires.senderHint")}
-        value={requester}
-        onChange={setRequester}
-        status={status("requester")}
-        isDisabled={busy}
-      />
-      <DateField label={t("questionnaires.dueDate")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
+      <FormSection title={t("questionnaires.details")}>
+        <FileInput
+          label={t("questionnaires.file")}
+          labelTooltip={t("questionnaires.fileHint")}
+          accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          value={file}
+          status={status("file")}
+          isDisabled={busy}
+          onChange={(value) => {
+            const chosen = Array.isArray(value) ? value[0] ?? null : value;
+            setFile(chosen);
+            setSheets(null);
+            setSheetProblems({});
+            setProblems(({ file: _replaced, ...rest }) => rest);
+            if (chosen) void readSheets(chosen);
+            else {
+              reading.current?.abort();
+              reading.current = null;
+              setPreviewing(false);
+            }
+            if (chosen && !title) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
+          }}
+        />
+        <TextInput label={t("questionnaires.name")} value={title} onChange={setTitle} status={status("title")} isDisabled={busy} />
+        <TextInput
+          label={t("questionnaires.sender")}
+          labelTooltip={t("questionnaires.senderHint")}
+          value={requester}
+          onChange={setRequester}
+          status={status("requester")}
+          isDisabled={busy}
+        />
+        <DateField label={t("questionnaires.dueDate")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
+      </FormSection>
+      {sheets?.map((sheet, index) => {
+        const options = columnOptions(sheet.preview);
+        const problem = sheetProblems[index];
+        return (
+          <FormSection key={`${index}:${sheet.preview.name}`} title={sheet.preview.name || file?.name || t("questionnaires.file")}>
+            <CheckboxInput
+              label={t("questionnaires.readSheet")}
+              description={sheetSummary(sheet)}
+              value={sheet.read}
+              isDisabled={busy || sheet.preview.problem === "unreadable"}
+              onChange={(read) => changeSheet(index, { read })}
+            />
+            {sheet.read && (
+              <FieldPair>
+                <Selector
+                  label={t("questionnaires.questionColumn")}
+                  options={options}
+                  value={sheet.questionColumn}
+                  placeholder={t("questionnaires.chooseColumn")}
+                  status={problem ? { type: "error", message: t(problem) } : undefined}
+                  isDisabled={busy}
+                  onChange={(questionColumn) => changeSheet(index, {
+                    questionColumn,
+                    ...(sheet.sectionColumn === questionColumn ? { sectionColumn: null } : {}),
+                  })}
+                />
+                <Selector
+                  label={t("questionnaires.sectionColumn")}
+                  labelTooltip={t("questionnaires.sectionColumnHint")}
+                  isOptional
+                  hasClear
+                  options={options.filter((option) => option.value !== sheet.questionColumn)}
+                  value={sheet.sectionColumn}
+                  placeholder={t("questionnaires.noSectionColumn")}
+                  isDisabled={busy}
+                  onChange={(sectionColumn) => changeSheet(index, { sectionColumn })}
+                />
+              </FieldPair>
+            )}
+          </FormSection>
+        );
+      })}
     </FormDrawer>
   );
 }

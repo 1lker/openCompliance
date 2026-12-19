@@ -5,7 +5,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { Actions, PageFailure } from "../ui/layout";
 import { memberLabel } from "../members/memberText";
-import { personStatus, type PersonRecord, INACTIVE_PERSON_LABEL } from "../ui/Person";
+import { personStatus, type PersonRecord, inactivePersonLabel } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckTimestamp } from "../WorkspaceOverview";
 
@@ -18,7 +18,7 @@ export function personInSentence(member: PersonRecord | string, operator?: boole
   const status = personStatus(member, operator);
   const name = memberLabel(member);
   if (!status) return name;
-  return translate(status === INACTIVE_PERSON_LABEL ? "scope.former" : "scope.formerOperator", { name });
+  return translate(status === inactivePersonLabel() ? "scope.former" : "scope.formerOperator", { name });
 }
 
 /** Who recorded something and when, by name. */

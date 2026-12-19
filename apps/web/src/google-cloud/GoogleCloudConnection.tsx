@@ -1,3 +1,5 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -5,7 +7,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
@@ -23,16 +25,13 @@ import {
   EmptyState,
   Facts,
   MachineText,
-  Page,
   PageFailure,
-  PageHeaderMenu,
   Region,
   RegisterTable,
   TightStack,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { serverHealthHref } from "../settings/links";
@@ -44,11 +43,8 @@ import type {
   GoogleCloudVerification,
 } from "./transport";
 import { useGoogleCloudConnection } from "./useGoogleCloudConnection";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
-
-const GCP_MARK = { kind: "connector", id: "google_cloud" } as const;
 
 const consequenceText = () => connectorText("providers.googleCloud.googleCloudTestsCannotRunUntilAnAdministrator");
 const scheduleSubtitleText = () => connectorText("providers.googleCloud.eachScheduledRunReadsEveryProjectWithThe");
@@ -383,7 +379,6 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   const { t } = useTranslation("evidence-connectors");
   const { state, action, verification, scheduleError, refresh, verify, run, changeSchedule } =
     useGoogleCloudConnection(access, onAccessChange);
-  const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
 
@@ -396,28 +391,23 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   if (state.kind === "loading") return <WorkspacePending view="google-cloud" />;
   if (state.kind === "error") {
     return (
-      <Page type="connection" mark={GCP_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.googleCloud.couldNotLoadGoogleCloud")}
-          description={t("providers.googleCloud.theConnectionCouldNotBeReadTryAgain")}
-          onRetry={() => void refresh()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="google_cloud"
+        failure={{
+          title: t("providers.googleCloud.couldNotLoadGoogleCloud"),
+          description: t("providers.googleCloud.theConnectionCouldNotBeReadTryAgain"),
+          onRetry: () => void refresh(),
+        }}
+      />
     );
   }
   const { connection } = state;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={GCP_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="google_cloud"
-          labelledBy={headingId}
-          consequence={consequenceText()}
-          access={access}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="google_cloud"
+        setup={{ access, consequence: consequenceText() }}
+      />
     );
   }
 
@@ -428,36 +418,26 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   const disconnected = connection.disconnected;
   const runLabel = connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={busy || disconnected} onClick={openSchedule} />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={action === "running"}
-        isDisabled={busy || disconnected}
-        onClick={() => void run()}
-      />
-      <PageHeaderMenu
-        label={t("providers.googleCloud.googleCloudActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: busy || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: busy,
-              onClick: () => void changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          ...removal.items(disconnected, true),
-        ]}
-      />
-    </>
-  );
+  const headerActions = scheduledHeader({
+    label: t("providers.googleCloud.googleCloudActions"),
+    run: {
+      label: runLabel,
+      loading: action === "running",
+      disabled: busy || disconnected,
+      start: () => void run(),
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: busy || disconnected,
+      disableDisabled: busy,
+      edit: openSchedule,
+      disable: () => void changeSchedule({ intervalHours, enabled: false }, false),
+    },
+    items: [
+      ...credentials.items,
+      ...removal.items(disconnected, true),
+    ],
+  });
 
   const facts = (
     <Facts placement="page">
@@ -496,10 +476,9 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   );
 
   return (
-    <Page
-      type="connection"
-      mark={GCP_MARK}
-      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="google_cloud"
+      health={disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={(
         <PageNotice
@@ -580,6 +559,6 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
         </Facts>
         {verification && <VerificationAccess verification={verification} />}
       </Region>
-    </Page>
+    </ConnectorScreen>
   );
 }

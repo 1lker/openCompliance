@@ -26,7 +26,8 @@ use super::constants::{
     SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ, WORKSPACE_MEMBERS_EMAIL_BATCH_MAX, normalize_id,
     valid_branch_name, valid_email, valid_repo_slug, valid_workspace_slug,
 };
-use crate::{connector_contract::CoverageReason, oidc_provider::REQUEST_TIMEOUT, secret_file};
+use crate::{connector_contract::CoverageReason, secret_file};
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 /// A Bitbucket Cloud scoped API token. Its value never prints or serializes, and its bytes are
 /// wiped with volatile zeroing on drop.
@@ -840,7 +841,7 @@ impl BitbucketClient {
             .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
             .timeout(REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self { http, origin })

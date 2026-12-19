@@ -7,7 +7,8 @@ import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
-import { openThreadsFact } from "../comments/transport";
+import { commentColumn } from "../comments/CommentCount";
+import { type CommentCounts, commentFact } from "../comments/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsNarrow } from "../ui/breakpoints";
 import {
@@ -65,8 +66,8 @@ const REVIEW_OPTIONS: { value: PolicyReviewFilter; label: string }[] = [
 ];
 
 type Props = {
-  /** Open comment threads by policy ID; a policy not listed has none. */
-  openThreads?: ReadonlyMap<string, number>;
+  /** Comment counts by policy ID; a policy not listed has none. */
+  commentCounts?: ReadonlyMap<string, CommentCounts>;
   policies: Policy[];
   /** True when at least one page has loaded for the current query. */
   hasPage: boolean;
@@ -165,8 +166,8 @@ function inForceText(policy: Policy) {
 /** The state a group's heading already names, so its rows in that state show no status of their own. */
 const GROUP_STATE: Partial<Record<PolicySectionKey, PolicyState>> = { drafts: "draft", in_force: "in_force", retired: "retired" };
 
-function PolicyRow({ policy, openThreads, hasThreadsColumn, disabled, isCurrent, onSelect, linkRef, groupState }: {
-  openThreads: number | undefined;
+function PolicyRow({ policy, commentCounts, hasThreadsColumn, disabled, isCurrent, onSelect, linkRef, groupState }: {
+  commentCounts: CommentCounts | undefined;
   /** The state the row's group heading names: a row in that state shows no status. */
   groupState?: PolicyState;
   /** Whether a policy of the list has an open thread: the place for it exists only then. */
@@ -190,7 +191,7 @@ function PolicyRow({ policy, openThreads, hasThreadsColumn, disabled, isCurrent,
         ? <PolicyNextReview policy={policy} prefix={t("policies.nextReview")} size="supporting" />
         : undefined,
     },
-    ...(hasThreadsColumn ? [{ key: "threads", size: "short" as const, content: openThreadsFact(openThreads) }] : []),
+    ...(hasThreadsColumn ? [commentColumn(commentCounts, "short")] : []),
   ];
   return (
     <RowSummary
@@ -221,7 +222,7 @@ function PolicyRow({ policy, openThreads, hasThreadsColumn, disabled, isCurrent,
       // A draft's status names its revision beside the chip.
       statusSize="long"
       // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
-      date={openThreadsFact(openThreads)}
+      date={commentFact(commentCounts)}
     />
   );
 }
@@ -253,7 +254,7 @@ export default function PolicyRegister({
   sections,
   selectAll,
   sectionsBusy = false,
-  openThreads,
+  commentCounts,
 }: Props) {
   const { t } = useTranslation("policies-risks-checks");
   const narrow = useIsNarrow();
@@ -265,8 +266,8 @@ export default function PolicyRegister({
       renderCell: (policy) => (
         <PolicyRow
           groupState={section === undefined ? undefined : GROUP_STATE[section]}
-          openThreads={openThreads?.get(policy.id)}
-          hasThreadsColumn={Boolean(openThreads && openThreads.size > 0)}
+          commentCounts={commentCounts?.get(policy.id)}
+          hasThreadsColumn={Boolean(commentCounts && commentCounts.size > 0)}
           policy={policy}
           disabled={!canOpen}
           isCurrent={peekId === policy.id}

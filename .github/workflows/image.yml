@@ -60,7 +60,7 @@ jobs:
       # heap on a small runner, it runs out of memory.
       # It stays in this job's builder only; no cache outlives the job.
       - name: Build the web bundle
-        run: docker buildx build --platform "$PLATFORM" --target web --build-arg NODE_OPTIONS=--max-old-space-size=4096 .
+        run: docker buildx build --platform "$PLATFORM" --target web --build-arg NODE_OPTIONS=--max-old-space-size=6144 .
         env:
           PLATFORM: ${{ matrix.platform }}
       # The release the server reports: the tag without its v, main-<commit>, or <branch>-<commit>.
@@ -84,7 +84,7 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           build-args: |
-            NODE_OPTIONS=--max-old-space-size=4096
+            NODE_OPTIONS=--max-old-space-size=6144
             OPEN_COMPLIANCE_RELEASE=${{ steps.release.outputs.name }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { RecordPropertiesContext } from "./Facts";
 import "./record-page.css";
+import { translate as commonText } from "../../i18n/common";
 
 export type DetailPaneProps = {
   /** A pane that other views link to by fragment keeps a stable ID. */
@@ -59,7 +60,7 @@ export function PaneHeader({ title, status, actions, wayfinding, children }: Pan
  */
 export function PaneProperties({ children }: { children: ReactNode }) {
   return (
-    <section className="oc-record-properties" aria-label="Properties">
+    <section className="oc-record-properties" aria-label={commonText("record.properties")}>
       <RecordPropertiesContext.Provider value={true}>{children}</RecordPropertiesContext.Provider>
     </section>
   );

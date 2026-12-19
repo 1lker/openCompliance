@@ -3,6 +3,7 @@
     "atlassianTokens": "Ouvrir les jetons d’API Atlassian",
     "azureDevOps": "Ouvrir Azure DevOps",
     "gitlabTokens": "Ouvrir les jetons d’accès personnels GitLab.com",
+    "linearOAuth": "Créer une application OAuth dans Linear",
     "linearApi": "Ouvrir les réglages d’API de Linear",
     "notionIntegrations": "Ouvrir les intégrations Notion",
     "slackApps": "Ouvrir les apps Slack"
@@ -61,8 +62,45 @@
     "admin": "Il vous faut le rôle Admin dans Zendesk : seul le jeton d’un administrateur montre l’état à deux facteurs des autres membres.",
     "subdomain": "Sous-domaine : la première partie de votre adresse Zendesk, example pour https://example.zendesk.com.",
     "turnOn": "Dans Admin Center > Apps and integrations > APIs > Zendesk API, activez Token access.",
+    "guide": "Guide OAuth Zendesk",
     "token": "Choisissez Add API token et copiez-le (affiché une fois).",
-    "connect": "Choisissez « Connecter Zendesk », remplissez le sous-domaine, votre e-mail d’administrateur et le jeton, et enregistrez."
+    "connect": "Choisissez « Connecter Zendesk », remplissez le sous-domaine, votre e-mail d’administrateur et le jeton, et enregistrez.",
+    "legacy": "Vous avez déjà un jeton API ? Utilisez-le plutôt avec l’adresse e-mail de l’administrateur. Zendesk a bloqué les nouveaux jetons le 27 octobre 2026. Les jetons actifs cessent de fonctionner le 30 avril 2027 et peuvent expirer plus tôt après 30 jours d’inactivité."
+  },
+  "posthog": {
+    "role": "Utilisez un compte d’administrateur ou de propriétaire de l’organisation ayant accès au projet choisi et à ses paramètres de confidentialité. Définir l’accès par défaut au projet et imposer le SSO sur un domaine cloud vérifié nécessitent Boost, Scale ou Enterprise. Vérifiez que votre offre permet aussi d’imposer l’authentification à deux facteurs.",
+    "create": "Dans PostHog, ouvrez les paramètres du compte, sélectionnez Personal API keys, choisissez Create a personal API Key et saisissez un libellé.",
+    "permissions": "Limitez l’accès à l’organisation propriétaire du projet. Sélectionnez uniquement organization:read, organization_member:read, project:read et access_control:read. Copiez la clé immédiatement.",
+    "ids": "Copiez l’UUID de l’organisation depuis les paramètres de l’organisation et l’ID numérique du projet depuis les paramètres du projet.",
+    "connect": "Choisissez Connecter PostHog. Laissez l’adresse vide pour US Cloud, utilisez https://eu.posthog.com pour EU Cloud ou saisissez l’origine HTTPS publique de votre propre serveur. Saisissez les deux ID et la clé, puis enregistrez."
+  },
+  "anthropic": {
+    "role": "Connectez-vous en tant qu’administrateur d’une organisation Claude Console. Les comptes individuels ne peuvent pas créer de clés Admin API.",
+    "create": "Sur platform.claude.com/keys/admin-keys, choisissez Create admin key. Nommez-la, sélectionnez une expiration et choisissez Add. Copiez la clé maintenant : elle n’apparaît qu’une fois.",
+    "permissions": "Il n’y a aucune portée à sélectionner. Une clé Admin API de la Claude Console peut effectuer des modifications dans toute l’organisation. Ce connecteur n’envoie que des requêtes GET.",
+    "organization": "Copiez l’ID de l’organisation depuis Settings > Organization dans la même organisation Console.",
+    "connect": "Choisissez Connecter Anthropic et saisissez l’ID de l’organisation et la clé. Dans Tests, définissez la limite d’âge des clés, le délai de grâce après un départ et l’âge maximal de la liste du personnel en jours."
+  },
+  "openai": {
+    "role": "Connectez-vous en tant que propriétaire de l’organisation sur l’API Platform. Une clé d’espace de travail ChatGPT ne peut pas être utilisée ici.",
+    "create": "Dans les paramètres de l’organisation, ouvrez Admin keys et choisissez Create new admin key.",
+    "permissions": "Réglez Organization Administration sur Read. Laissez toutes les autres autorisations désactivées, y compris Audit Logs. Créez la clé et copiez-la.",
+    "slug": "Ouvrez General et copiez l’ID de l’organisation commençant par org- pour la même organisation.",
+    "connect": "Choisissez Connecter OpenAI, saisissez l’ID de l’organisation et la clé d’administration, puis enregistrez. Dans les paramètres du test, définissez les jours de grâce après un départ, l’âge maximal des clés et le nombre maximal de propriétaires."
+  },
+  "clerk": {
+    "role": "Sélectionnez l’application et l’environnement dans le Clerk Dashboard. Utilisez le rôle Owner ou, avec Business, Admin. Cette vérification ne couvre que les utilisateurs org:admin dans Clerk Organizations.",
+    "create": "Ouvrez Configure → API keys. Ajoutez une clé secrète pour Open Compliance et copiez-la lorsqu’elle apparaît.",
+    "permissions": "Clerk ne propose pas de clé d’instance en lecture seule. La clé secrète permet aussi d’écrire. Open Compliance n’envoie que des requêtes GET.",
+    "instance": "Copiez l’ID d’instance commençant par ins_ depuis le champ id de GET /v1/instance sur votre serveur.",
+    "connect": "Choisissez Connecter Clerk, saisissez l’ID d’instance et la clé secrète, puis enregistrez et exécutez le test."
+  },
+  "kubernetes": {
+    "role": "Demandez à un administrateur du cluster de créer un ServiceAccount dédié dans un namespace que vous gérez.",
+    "create": "Utilisez un ClusterRoleBinding pour accorder la ClusterRole intégrée view dans tous les namespaces. Le connecteur liste les namespaces, les pods et les NetworkPolicies.",
+    "permissions": "Pour les liaisons cluster-admin, liez une ClusterRole supplémentaire n’accordant que list sur clusterrolebindings dans rbac.authorization.k8s.io. Aucun accès aux Secrets n’est nécessaire.",
+    "slug": "À partir de l’entrée cluster de confiance du kubeconfig, prenez l’adresse HTTPS du serveur et le certificat CA PEM. Décodez certificate-authority-data depuis base64 s’il est intégré.",
+    "connect": "Exécutez kubectl -n NAMESPACE create token NAME pour le compte. Choisissez Connecter Kubernetes et saisissez le serveur, la CA et le jeton. Remplacez le jeton avant son expiration."
   },
   "sentry": {
     "role": "Il vous faut le rôle Manager ou Owner dans l’organisation Sentry pour créer une intégration interne.",
@@ -81,6 +119,7 @@
   "datadog": {
     "admin": "Connectez-vous à Datadog en administrateur : seuls eux peuvent créer comptes de service et rôles.",
     "plan": "Les contrôles de logs exigent Log Management. Sans lui, ils lisent des preuves insuffisantes ; Cloud SIEM est facultatif.",
+    "role": "Dans Organization Settings > Roles > New Role, accordez uniquement logs_read_config, logs_read_archives, security_monitoring_rules_read et monitors_read. Ajoutez ce rôle aux archives restreintes que vous devez vérifier.",
     "serviceAccount": "Dans Organization Settings > Service Accounts, créez open-compliance-read-only avec un rôle personnalisé qui n’a que logs_read_config, logs_read_archives, security_monitoring_rules_read et monitors_read.",
     "appKey": "Sur ce compte de service, ouvrez Application Keys > New Key, limitez-la à ces quatre autorisations et copiez-la. Une clé non limitée avec le Datadog Read Only Role peut lire les logs bruts.",
     "apiKey": "Dans Organization Settings > API Keys, choisissez New Key et copiez-la.",
@@ -89,7 +128,9 @@
   "linear": {
     "create": "Dans Linear, ouvrez Settings > Account > Security & access (les réglages de votre propre compte, en bas de la liste des réglages ; pas Administration de l’espace de travail) et, sous Personal API keys, choisissez New API key. Nommez-la Open Compliance. Si vous ne pouvez pas en créer, un administrateur Linear l’autorise dans Settings > Administration > API > Member API keys.",
     "scope": "Donnez-lui seulement l’autorisation Read, pas l’accès complet, et limitez-la si vous le souhaitez aux équipes dont les tests lisent les tickets. Créez la clé et copiez-la. Elle lit en votre nom et cesse de fonctionner si votre compte Linear est supprimé.",
-    "connect": "Choisissez « Connecter Linear ». L’organisation est la partie après linear.app/ dans votre adresse Linear. Collez la clé dans Clé d’API, laissez les champs OAuth vides et enregistrez."
+    "oauth": "Pour utiliser plutôt une application OAuth, demandez à un administrateur de l’espace de travail d’ouvrir Settings > Administration > API, de créer une application OAuth et d’activer Client credentials. Open Compliance ne demande que la portée de lecture.",
+    "connect": "Choisissez « Connecter Linear ». L’organisation est la partie après linear.app/ dans votre adresse Linear. Collez la clé dans Clé d’API, laissez les champs OAuth vides et enregistrez.",
+    "teams": "Avec OAuth, l’application a d’abord accès aux équipes publiques. Après l’émission du premier jeton, accordez l’accès aux équipes privées nécessaires sur la page de détails de l’application."
   },
   "confluence": {
     "site": "Site : la première partie de votre adresse Confluence, example pour https://example.atlassian.net.",

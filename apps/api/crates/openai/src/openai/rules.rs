@@ -449,7 +449,7 @@ impl Evidence {
     }
 }
 fn valid_email(e: &str) -> bool {
-    e.len() <= 254
+    e.len() <= open_compliance_core::limits::EMAIL_MAX
         && !e.contains(char::is_whitespace)
         && !e.contains(char::is_control)
         && e.split_once('@')

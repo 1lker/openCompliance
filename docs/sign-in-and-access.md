@@ -42,17 +42,70 @@ The server keeps none of it as given: the password as an Argon2id hash with its 
 
 Passwords stay in the database when the server moves to shared sign-in, where nobody can use them, and work again if it moves back.
 
+### Reset a forgotten password by email
+
+Where the server has [outgoing email](notifications.md), the sign-in page shows **Forgot password?** beside the password form (`passwordReset` in `GET /api/sign-in`). The member enters their email and is sent a link that works once, for 30 minutes. The page says the same whether a member signs in with that email or not, and answers before it looks the email up, so it tells nobody who is a member. Without outgoing email the page does not offer it, and an administrator's link is the way back in, as above.
+
+The link alone changes nothing. The page it opens asks for the new password and for the member's second step: a code from their authenticator app or one of their recovery codes. So a mailbox somebody else reads is not enough to take the account, and a reset never skips the second step. With both, the password changes, every other session of the member ends, and the member is signed in. The authenticator app, the remaining recovery codes and the passkeys stay. A member who has lost the app and the recovery codes as well asks an administrator for a sign-in link, which replaces all of it.
+
+- One link per member: a newer one takes the place of the one before. A link stops working once it is used, after five wrong second steps, and when the password it was made for is changed, removed or replaced. It does not work while the member's email is another than the one it went to, while the member is deactivated, or while their company requires SAML.
+- Wrong second steps on reset links are limited per member with the same number as every other sign-in attempt (`OPEN_COMPLIANCE_SIGN_IN_MEMBER_MAX_ATTEMPTS`), across links, and counted apart from the second steps of the member's sign-ins. So somebody who reads a member's mailbox but does not know the password cannot use up the member's own sign-in, and gets no more guesses at the code than somebody who knows the password. Somebody with both the password and the mailbox gets at most five more guesses for each link.
+- One address (an IPv6 /64 counts as one) asks for at most eight links in fifteen minutes; past that the answer is 429 with `Retry-After`, for every email alike. A member is sent at most three links in a fifteen-minute window and ten in a day-long one, whoever asks; each window starts with its first link, and a link counts once it is about to be made, also when keeping or mailing it then fails. Past that the page answers as it always does, nothing more is sent, and the last link sent keeps working for its thirty minutes. Somebody who knows a member's email can therefore use up the member's links, a day at a time; an administrator's link always signs the member in.
+- Only the link's digest is kept. Links not yet used (`password_resets`) are left out of backups. The email greets the member by name, names the workspace, and has the link and how long it works.
+- Activity records each link made for a member and each password reset. A request past the member's limit makes no link and is not recorded. A successful reset also clears the count of wrong passwords tried for that email.
+
+### Passkeys
+
+Where the server offers passwords and its address is an HTTPS host name (or `localhost`), a member can also add passkeys under **Settings**, **Account**, **Passkeys**, and then sign in with **Use a passkey** on the sign-in page: the device finds the passkey for this site and checks the member with a fingerprint, a face or the screen lock, and no email, password or code is typed. A browser makes no passkey for a bare IP address, so a server reached by one offers none. A passkey needs no password first, and a password needs no passkey.
+
+- The device must check who is holding it (user verification) on every sign-in; a passkey that only proves the device is present signs nobody in. That check is the second step, so no authenticator code is asked for.
+- A member keeps at most ten passkeys, each with a name of their choosing; the list shows when each was added and last used.
+- A member who already signs in with a password or a passkey adds another passkey only within ten minutes of signing in, and the device's answer must arrive within those ten minutes too. A first passkey needs no more than the member's own session, as a first password does.
+- Removing a passkey ends the member's other sessions, and needs no more than the member's own session: it takes a way in away and adds none. Replacing a forgotten password after an administrator's link removes every passkey too, so an account with a password that is taken back that way is taken back whole. Changing the password leaves the passkeys, and a member without a password removes passkeys one by one, so a member who thinks somebody else got in looks at the passkey list as well.
+- The server keeps the passkey's public key and use counter, never a secret, and passes a counter that goes backwards as a refused sign-in. A sign-in challenge lasts five minutes, is bound to the browser that asked for it, and is used up by the first answer, right or wrong. Wrong answers count against the address they come from, with every other sign-in attempt, and one address (an IPv6 /64 counts as one) keeps at most twenty sign-ins open at a time: a twenty-first takes the place of its oldest, and past 2,000 on the whole server a new one takes the place of the server's oldest, so nobody is kept from starting by what others left open. A member whose sign-in was replaced that way, which takes a flood from many addresses or from their own, is refused once and starts again. Behind a reverse proxy, set `OPEN_COMPLIANCE_TRUSTED_PROXY_IPS` as [Operations](operations.md) says, or every member counts as the proxy's one address.
+- Activity records each passkey added and each removal (one entry when a replaced password removes them all). The answers still open while a backup is taken (`passkey_registrations`, `passkey_sign_ins`) are left out of it.
+
+The passkey must be made for the address members use: the relying party ID is the host name of `OPEN_COMPLIANCE_ORIGIN`, so passkeys stop working if the server moves to another host name, and members add new ones after signing in another way.
+
 These are the routes.
 
 | Route | What it does |
 |---|---|
-| `GET /api/sign-in` | Whether this server offers password sign-in |
+| `GET /api/sign-in` | Whether this server offers password sign-in, passkeys and a password reset by email, and which [providers](#sign-in-with-google-or-another-provider) |
 | `POST /api/sign-in/password` | First step: email and password. Answers `{"step":"code"}` and no session |
 | `POST /api/sign-in/code` | Second step: `code` or `recoveryCode`. Opens the session |
-| `GET /api/account/sign-in` | The member's own state: email, when the password changed, recovery codes left, whether a new password may replace it now |
+| `GET /api/account/sign-in` | The member's own state: email, when the password changed, recovery codes left, whether a new password may replace it now, their passkeys and whether one may be added now |
 | `POST /api/account/password`, `POST /api/account/password/confirm` | Set a password, then confirm it with a first authenticator code |
 | `PUT /api/account/password`, `POST /api/account/password/remove` | Change or remove it, with the current password |
 | `POST /api/account/recovery-codes` | Replace the recovery codes, with the current password |
+| `POST /api/sign-in/reset` | Ask for a reset link at an email. Answers 202 for every email |
+| `POST /api/sign-in/reset/password` | The link's `token`, the new `password`, and `code` or `recoveryCode`. Sets the password and opens the session |
+| `POST /api/sign-in/passkey`, `POST /api/sign-in/passkey/finish` | Passkey sign-in: the challenge for the device, then its signed answer, which opens the session |
+| `POST /api/account/passkeys`, `POST /api/account/passkeys/confirm` | Add a passkey: the options for the device, then the new public key with its name |
+| `POST /api/account/passkeys/remove` | Remove one of the member's own passkeys |
+
+## Sign in with Google or another provider
+
+On a server without shared sign-in, a workspace administrator can connect Google, another OpenID Connect provider (Keycloak, Okta, Auth0 and the like), or both, under **Settings > Workspace**. The sign-in page then shows **Continue with Google**, or the name the administrator gave the other provider, beside the other ways to sign in. This is apart from [shared sign-in with OIDC](#shared-sign-in-with-oidc), which sets one provider for the whole deployment in the server's environment and replaces every other way in; a provider connected here adds a way in and takes none away.
+
+To connect one, create an OAuth client of the type "web application" at the provider (a confidential client with the authorization code flow), register the redirect address the drawer shows (`<OPEN_COMPLIANCE_ORIGIN>/api/sign-in/provider/callback`), and enter the client ID and client secret. Another provider than Google also needs its issuer address, exactly as the provider states it (for Keycloak, `https://<host>/realms/<realm>`), and the name for its button. The server reads the provider's description at the issuer before it saves, so a connection that is kept has answered once.
+
+- **Who gets in.** Only people who are already members. An account is matched to a member the first time by its email: the provider must say the email is verified, and it must be the contact email of exactly one active member. For Google that statement counts only where Google itself runs the mailbox, which is a `gmail.com` address or an address in the Google Workspace domain that manages the account (the `hd` claim): Google checks any other address once, when the account is made, and the address may belong to somebody else by now. A Google Workspace account whose email is in another domain than the one that manages it (a secondary domain) is therefore matched to nobody either. From then on that account belongs to that member, whatever happens to either email. Nobody becomes a member by signing in, a member's link never moves to another account of the same provider, and a member whose company requires SAML signs in there. Everybody else is sent back to the sign-in page, which says the account belongs to no member.
+- **No code from this server.** A password here always needs an authenticator code; a provider sign-in does not, as with SAML. Whoever can sign in to the provider as a member's email address signs in as that member, so require two-step sign-in at the provider, and connect only a provider whose statement that an email is verified you trust. Microsoft Entra ID does not state that an email is verified, so a connection to it saves but matches nobody; use [SAML](saml.md) for it. A member's link to an account is removed with the member; there is no way yet to unlink an account alone, so a provider that gives its accounts new identifiers (a realm that was imported again, for example) needs the members added again.
+- **The issuer** must be a public HTTPS address, and so must every address the provider's own description names (its token, key and user information addresses). Names are checked each time the server connects, not only when the connection is saved, so a name that is later pointed at a private address is not followed there. The one exception is a loopback HTTP issuer on a server that itself runs on plain HTTP on the same machine (a local try-out); the addresses that provider's description names are not checked there either.
+- **The client secret** is sealed with the server's encryption secret where one is set, bound to its workspace, kind and issuer, is never read back, and is kept when a connection is saved again without it, but only for the same issuer.
+- **Changing or removing.** Changing the issuer or the client ID, or removing the connection, ends the sessions that were opened through a provider (with two providers connected, those of both). Which account belongs to which member is kept, so connecting the same provider again signs the same members in. A password or passkey a member set up stays theirs after the connection is removed, and a member who already has a password or a passkey adds another passkey only after signing in with a link, a code, a password or a passkey, never right after a provider sign-in. Activity records each change.
+- **One workspace per kind.** A sign-in starts before anybody says which workspace they mean, so the page offers a kind of provider only while exactly one workspace on the server has connected it: when a second workspace connects the same kind, the button leaves the page for both. It is not offered with shared sign-in, on a server that hosts several companies, or on the public example.
+- A sign-in at the provider lasts five minutes, is bound to the browser that started it and is used up by the first answer. One address (an IPv6 /64 counts as one) starts at most 300 in fifteen minutes (429 with `Retry-After` past that; behind a reverse proxy, set `OPEN_COMPLIANCE_TRUSTED_PROXY_IPS` as [Operations](operations.md) says, or every member counts as the proxy's one address) and keeps at most 100 open at a time, and the server keeps 2,000; past either of the last two, a new one takes the place of the oldest. A provider that does not answer is asked again at most every thirty seconds. Sign-ins still open while a backup is taken (`provider_sign_ins`) are left out of it.
+
+| Route | What it does |
+|---|---|
+| `GET /api/sign-in` | Also lists the providers the sign-in page offers (`providers`) |
+| `POST /api/sign-in/provider` | Starts a sign-in at a provider of a `kind` (`google` or `oidc`). Answers the provider's address for the browser to open |
+| `GET /api/sign-in/provider/callback` | Where the provider sends the browser back. Opens the session, or returns to the sign-in page with the reason |
+| `GET /api/workspace/sign-in-providers` | The connections of the workspace and the redirect address to register. Administrators only |
+| `PUT /api/workspace/sign-in-providers` | Connect a provider or change its connection |
+| `DELETE /api/workspace/sign-in-providers/{kind}` | Remove a connection |
 
 ## How long a session lasts
 

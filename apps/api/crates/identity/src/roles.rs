@@ -78,7 +78,7 @@ pub enum CustomRoleChange {
 }
 
 const MAX_ROLES: i64 = 50;
-const PAGE_SIZE: usize = 30;
+use open_compliance_core::limits::PAGE_SIZE;
 
 async fn catalog(
     conn: &mut PgConnection,

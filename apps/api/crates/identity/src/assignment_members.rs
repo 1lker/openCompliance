@@ -16,7 +16,7 @@ use crate::{
     valid_id,
 };
 
-pub const PAGE_SIZE: usize = 30;
+pub use open_compliance_core::limits::PAGE_SIZE;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

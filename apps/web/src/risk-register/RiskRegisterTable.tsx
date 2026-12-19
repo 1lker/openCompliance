@@ -3,14 +3,15 @@ import { visibleProperties } from "../ui/listDisplay";
 import { GroupedRegister, type PageGroups } from "../ui/layout/GroupedRegister";
 import type { SelectAllState } from "../ui/layout/useBulkSelection";
 import { useTranslation } from "react-i18next";
-import { formatNumber } from "../i18n";
+import { commentColumn } from "../comments/CommentCount";
+import { type CommentCounts, commentFact } from "../comments/transport";
 import { translate } from "../i18n/policiesRisksChecks";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import type { ReactNode, Ref } from "react";
 import { useIsNarrow } from "../ui/breakpoints";
 import { InlineFacts, RowSummary, type RowColumn } from "../ui/layout";
-import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { personName, personStatus, unknownMemberLabel } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { riskPeekHref, riskRecordHref, type RiskFacets, type RiskList } from "./route";
 import { riskRatingCompact, RiskStatusCell, riskTreatmentLabel, treatmentActivitySummary } from "./riskStatus";
@@ -18,7 +19,7 @@ import { riskRating, riskRatingLabel, withMatrix, type MatrixCell } from "./Risk
 import type { Risk, RiskLevel } from "./transport";
 
 function ownerFact(risk: Risk): string {
-  const name = risk.owner ? personName(risk.owner) : UNKNOWN_MEMBER_LABEL;
+  const name = risk.owner ? personName(risk.owner) : unknownMemberLabel();
   const status = personStatus(risk.owner, risk.ownerActive);
   return status ? translate("risks.ownerWithStatus", { name, status }) : name;
 }
@@ -61,10 +62,10 @@ export default function RiskRegisterTable({
   page,
   matrix,
   facets,
-  openThreads,
+  commentCounts,
 }: {
-  /** Open comment threads by risk ID; a risk not listed has none. */
-  openThreads?: ReadonlyMap<string, number>;
+  /** Comment counts by risk ID; a risk not listed has none. */
+  commentCounts?: ReadonlyMap<string, CommentCounts>;
   sortHeaders: RegisterSort;
   groups: PageGroups<Risk>;
   onAddRating?: (rating: RiskLevel, openerId: string) => void;
@@ -96,9 +97,6 @@ export default function RiskRegisterTable({
     return [shown("owner") && facts.owner, shown("rating") && facts.rating, shown("treatment") && facts.treatment];
   };
   const narrow = useIsNarrow();
-  const openThreadsFact = (count?: number) => count
-    ? t("risks.openThreads", { count, value: formatNumber(count) })
-    : null;
   const titleLink = (risk: Risk) => (narrow ? (
     <Link id={`risk-row-${risk.id}`} href={riskRecordHref(risk.id, undefined, searchQuery, list)} aria-current={currentId === risk.id ? "true" : undefined}>
       {risk.title}
@@ -124,9 +122,9 @@ export default function RiskRegisterTable({
       { key: "rating", size: "text", content: facts.rating },
       { key: "treatment", size: "text", content: facts.treatment },
       { key: "owner", size: "person", content: facts.owner },
-      // A place for open threads only while a row of the list has one, so no register carries an empty column.
-      ...(openThreads && openThreads.size > 0
-        ? [{ key: "threads", size: "text" as const, content: openThreadsFact(openThreads.get(risk.id)) }]
+      // A place for comments only while a row of the list has one, so no register carries an empty column.
+      ...(commentCounts && commentCounts.size > 0
+        ? [commentColumn(commentCounts.get(risk.id))]
         : []),
     ];
   };
@@ -145,7 +143,7 @@ export default function RiskRegisterTable({
         meta={<InlineFacts items={riskMetaFacts(risk)} />}
         columns={rowColumns(risk).filter(({ key }) => shown(key))}
         // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
-        date={shown("threads") && openThreadsFact(openThreads?.get(risk.id))}
+        date={shown("threads") && commentFact(commentCounts?.get(risk.id))}
       />
     ),
   }];

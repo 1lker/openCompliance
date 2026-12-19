@@ -9,7 +9,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { useOpenThreadCounts } from "../comments/queries";
+import { useCommentCounts } from "../comments/queries";
 import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import { SECTION_PREVIEW_ROWS } from "../controls/controlSections";
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem } from "../controls/ownerBatch";
@@ -71,14 +71,9 @@ import RequiredPolicies, { requiredCounts, type CreatedFromRow, type RequiredPol
 import TemplateDrawer from "./TemplateDrawer";
 import { entryOfControl, templateForEntry } from "./templatePlan";
 import { listPolicyTemplates } from "./templatesTransport";
-import {
-  downloadPoliciesInForce,
-  reassignPolicyOwners,
-  triggerBlobDownload,
-  type BulkPolicyOwnerOutcome,
-  type Policy,
-} from "./transport";
+import { downloadPoliciesInForce, reassignPolicyOwners, type BulkPolicyOwnerOutcome, type Policy } from "./transport";
 import { usePolicyLibrary } from "./usePolicyLibrary";
+import { saveBlob } from "../shared/download";
 
 type BulkTarget = { id: string; title: string };
 
@@ -111,7 +106,7 @@ export default function PolicyLibrary({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
-  const openThreads = useOpenThreadCounts(access, "policy").data;
+  const commentCounts = useCommentCounts(access, "policy").data;
   const route = useMemo(() => parsePoliciesRoute(search), [search]);
   const routeQuery = route.kind === "list" ? route.q : "";
   const routeTab: PolicyListTab = route.kind === "list" ? route.tab : "all";
@@ -570,7 +565,7 @@ export default function PolicyLibrary({
     setDownloading(true);
     try {
       const file = await downloadPoliciesInForce(withRequestTimeout());
-      if (file) triggerBlobDownload(file.blob, file.filename);
+      if (file) saveBlob(file.blob, file.filename);
       // The last policy in force was retired since the library was read: read it again, and the item turns off.
       else vm.refreshAfterBulk();
     } catch (failure: unknown) {
@@ -984,7 +979,7 @@ export default function PolicyLibrary({
         <>
           {(records.page || hasAnyFilter || hasLoadedOnce) && (
             <PolicyRegister
-              openThreads={openThreads}
+              commentCounts={commentCounts}
               policies={policies}
               hasPage={records.page !== undefined}
               searching={records.status === "loading" && !records.page}

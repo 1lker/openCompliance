@@ -1,4 +1,4 @@
-//! The server encryption secret: one file the operator provides, from which each use derives its
+//! The server encryption secret comes from a file or key service. Each use derives its
 //! own AES-256-GCM or HMAC-SHA256 key with HKDF-SHA256 and an info string of its own. A key
 //! derived for one use never opens or verifies another use's output. A new use adds a [`Purpose`]
 //! and its info string.
@@ -64,12 +64,13 @@ pub enum Purpose {
     ConnectorSetting,
     /// The members' authenticator app secrets, the second step of a password sign-in.
     MemberTotpSecret,
+    /// The client secrets of the sign-in providers an administrator connected in Settings.
+    SignInProviderSecret,
 }
 
 impl Purpose {
     /// Every AEAD sealing purpose.
-    #[cfg(test)]
-    const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::DocumentSealKey,
         Self::HandoffSigningKey,
         Self::GoogleRefreshToken,
@@ -87,6 +88,7 @@ impl Purpose {
         Self::NotificationWebhookSecret,
         Self::ConnectorSetting,
         Self::MemberTotpSecret,
+        Self::SignInProviderSecret,
     ];
 
     /// The HKDF info string that binds a derived AES-256-GCM key to this use.
@@ -109,6 +111,7 @@ impl Purpose {
             Self::NotificationWebhookSecret => b"open-compliance/notification-webhook-secret/v1",
             Self::ConnectorSetting => b"open-compliance/connector-setting/v1",
             Self::MemberTotpSecret => b"open-compliance/member-totp-secret/v1",
+            Self::SignInProviderSecret => b"open-compliance/sign-in-provider-secret/v1",
         }
     }
 }
@@ -150,6 +153,7 @@ fn signing_key_matches(pkcs8: &[u8], public_key: &[u8]) -> bool {
 }
 
 /// The extracted secret. Its bytes never leave this value.
+#[derive(Clone)]
 pub struct EncryptionSecret(Prk);
 
 impl std::fmt::Debug for EncryptionSecret {
@@ -216,7 +220,8 @@ impl EncryptionSecret {
             | Purpose::NotificationDestinationUrl
             | Purpose::NotificationWebhookSecret
             | Purpose::ConnectorSetting
-            | Purpose::MemberTotpSecret => (!plain.is_empty()).then_some(()),
+            | Purpose::MemberTotpSecret
+            | Purpose::SignInProviderSecret => (!plain.is_empty()).then_some(()),
         })
         .is_some()
     }
@@ -306,9 +311,61 @@ fn open_with_buffer<T>(
         .and_then(|plain| read(plain))
 }
 
+/// Cloud sources are resolved once before loading connector or request configuration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyService {
+    Aws,
+    Google,
+    Azure,
+    Oracle,
+}
+
+const SOURCE: &str = "OPEN_COMPLIANCE_ENCRYPTION_SOURCE";
+static UNWRAPPED: std::sync::OnceLock<EncryptionSecret> = std::sync::OnceLock::new();
+
+fn source(lookup: Lookup<'_>) -> io::Result<Option<KeyService>> {
+    let service = match lookup(SOURCE).as_deref() {
+        None | Some("file") => return Ok(None),
+        Some("aws-kms") => KeyService::Aws,
+        Some("google-kms") => KeyService::Google,
+        Some("azure-vault") => KeyService::Azure,
+        Some("oracle-vault") => KeyService::Oracle,
+        _ => return Err(invalid_setting(SOURCE, "unknown encryption source")),
+    };
+    if lookup(SETTING).is_some() {
+        return Err(invalid_setting(
+            SOURCE,
+            "cannot combine a key service with a secret file",
+        ));
+    }
+    Ok(Some(service))
+}
+
+pub async fn initialize_service(
+    unwrap: impl AsyncFnOnce(KeyService) -> Option<WipedBytes>,
+) -> io::Result<()> {
+    let Some(service) = source(&crate::config::environment)? else {
+        return Ok(());
+    };
+    let bytes = unwrap(service)
+        .await
+        .filter(|v| v.len() >= SHA256_OUTPUT_LEN)
+        .ok_or_else(|| invalid_setting(SOURCE, "could not unwrap the server secret"))?;
+    UNWRAPPED
+        .set(EncryptionSecret::from_bytes(bytes.as_slice()))
+        .map_err(|_| invalid_setting(SOURCE, "encryption source already initialized"))
+}
+
 /// Reads the secret at startup. `None` when unset: what needs it then answers that it is not set
 /// up. A missing, unreadable, empty or short secret stops the server.
 pub fn configure() -> io::Result<Option<EncryptionSecret>> {
+    if source(&crate::config::environment)?.is_some() {
+        return UNWRAPPED
+            .get()
+            .cloned()
+            .map(Some)
+            .ok_or_else(|| invalid_setting(SOURCE, "key service unavailable"));
+    }
     configure_with(&setting)
 }
 
@@ -316,15 +373,24 @@ pub(crate) fn configure_with(lookup: Lookup<'_>) -> io::Result<Option<Encryption
     if lookup(SETTING).is_none() {
         return Ok(None);
     }
-    let secret = secret_file_wiped(lookup, SETTING)?;
+    read_file(lookup, SETTING).map(Some)
+}
+
+/// Read a separately staged replacement without opening either file for writing.
+pub fn replacement() -> io::Result<EncryptionSecret> {
+    read_file(&setting, "OPEN_COMPLIANCE_NEW_ENCRYPTION_SECRET_FILE")
+}
+
+fn read_file(lookup: Lookup<'_>, name: &str) -> io::Result<EncryptionSecret> {
+    let secret = secret_file_wiped(lookup, name)?;
     // HKDF-SHA256 needs input keying material at least as long as its output to give a full-strength key.
     if secret.len() < SHA256_OUTPUT_LEN {
         return Err(invalid_setting(
-            SETTING,
+            name,
             &format!("must name a file holding at least {SHA256_OUTPUT_LEN} bytes"),
         ));
     }
-    Ok(Some(EncryptionSecret::from_bytes(secret.as_bytes())))
+    Ok(EncryptionSecret::from_bytes(secret.as_bytes()))
 }
 
 /// A one-use Ed25519 seal. The retained workspace certificate anchors the public key.
@@ -351,6 +417,20 @@ mod tests {
         let long = directory.path().join("long");
         std::fs::write(&long, format!("{}\n", "k".repeat(SHA256_OUTPUT_LEN))).unwrap();
         let path = |file: &std::path::Path| file.to_str().unwrap().to_owned();
+        assert_eq!(source(&|_| None).unwrap(), None);
+        for (name, service) in [
+            ("aws-kms", KeyService::Aws),
+            ("google-kms", KeyService::Google),
+            ("azure-vault", KeyService::Azure),
+            ("oracle-vault", KeyService::Oracle),
+        ] {
+            assert_eq!(
+                source(&|key| (key == SOURCE).then(|| name.to_owned())).unwrap(),
+                Some(service)
+            );
+            assert!(source(&|_| Some(name.to_owned())).is_err());
+        }
+        assert!(source(&|_| Some("unknown".into())).is_err());
         assert!(configure_with(&|_| None).unwrap().is_none());
         assert!(configure_with(&|_| Some(path(&short))).is_err());
         assert!(configure_with(&|_| Some(path(&directory.path().join("missing")))).is_err());

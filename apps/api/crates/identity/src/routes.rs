@@ -152,8 +152,81 @@ pub fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/sign-in/reset",
+            route_guard::post(
+                Public("asks for a password reset link by email, before any session exists"),
+                password_sign_in::reset::request,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/sign-in/reset/password",
+            route_guard::post(
+                Public("a reset link with the second step sets a new password and opens the session"),
+                password_sign_in::reset::finish,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/sign-in/provider",
+            route_guard::post(
+                Public("the start of a sign-in at a connected provider, before any session exists"),
+                password_sign_in::providers::start,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/sign-in/provider/callback",
+            route_guard::get(
+                Public("the provider sends the browser back here, before any session exists"),
+                password_sign_in::providers::callback,
+            )
+            .layer(axum::middleware::from_fn(oidc_routes::no_referrer)),
+        )
+        .route(
+            "/workspace/sign-in-providers",
+            route_guard::get(Members(ADMINISTER), password_sign_in::providers::read)
+                .put(DirectMembers(ADMINISTER), password_sign_in::providers::save)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/workspace/sign-in-providers/{kind}",
+            route_guard::delete(DirectMembers(ADMINISTER), password_sign_in::providers::remove),
+        )
+        .route(
+            "/sign-in/passkey",
+            route_guard::post(
+                Public("the start of a passkey sign-in, before any session exists"),
+                password_sign_in::passkeys::sign_in,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/sign-in/passkey/finish",
+            route_guard::post(
+                Public("the device's answer to a passkey sign-in, which opens the session"),
+                password_sign_in::passkeys::finish,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
             "/account/sign-in",
             route_guard::get(Members(ANY_MEMBER), password_sign_in::show),
+        )
+        .route(
+            "/account/passkeys",
+            route_guard::post(DirectMembers(ANY_MEMBER), password_sign_in::passkeys::start)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/account/passkeys/confirm",
+            route_guard::post(DirectMembers(ANY_MEMBER), password_sign_in::passkeys::confirm)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/account/passkeys/remove",
+            route_guard::post(DirectMembers(ANY_MEMBER), password_sign_in::passkeys::remove)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/account/password",
@@ -383,6 +456,11 @@ pub fn platform_routes() -> ApiRoutes {
             "/platform/v1/workspaces",
             route_guard::get(Platform("list"), platform::list)
                 .post(Platform("create"), platform::create)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/platform/v1/workspaces/{id}/budget",
+            route_guard::put(Platform("budget"), platform::usage::set_budget)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(

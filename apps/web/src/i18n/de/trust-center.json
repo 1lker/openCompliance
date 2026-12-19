@@ -1,4 +1,9 @@
 {
+  "searchDocuments": "Dokumente suchen",
+  "searchRequests": "Zugriffsanfragen durchsuchen",
+  "searchVendors": "Weitere Auftragsverarbeiter durchsuchen",
+  "searchFaqs": "Fragen und Antworten durchsuchen",
+  "searchFrameworks": "Regelwerke suchen",
   "embed": {
     "title": "Veröffentlichte Dokumente einbetten",
     "hint": "Kopieren Sie das Snippet in Ihre Website, um öffentliche Titel und Zusammenfassungen aufzulisten.",

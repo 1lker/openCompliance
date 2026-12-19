@@ -1,10 +1,11 @@
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
@@ -17,7 +18,7 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineRow, Page, PageFailure, PageHeaderMenu, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, PageFailure, PageHeaderMenu, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -35,10 +36,7 @@ import { Notice } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
 import type { GoogleReadRefusal, GoogleWorkspaceStatus, NarrowedGoogleRecordedRun } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { PageUnavailable } from "../routes/ViewUnavailable";
 
-const GWS_MARK = { kind: "connector", id: "google_workspace" } as const;
 const scheduleSubtitleText = () => connectorText("providers.googleWorkspace.scheduledRunsCollectWithTheStoredRefreshToken");
 
 /** The drawer's account as the latest status shows it, so a refreshed roster replaces what the drawer opened with. */
@@ -208,7 +206,6 @@ export default function GoogleWorkspaceConnector({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const {
     viewState,
     consentState,
@@ -254,41 +251,29 @@ export default function GoogleWorkspaceConnector({
 
   if (viewState.kind === "demo_disabled") {
     return (
-      <Page
-        type="connection"
-        mark={GWS_MARK}
-        headingId={headingId}
-        actions={null}
-      >
-        <ConnectorNotSetUp
-          provider="google_workspace"
-          labelledBy={headingId}
-          consequence={t("providers.googleWorkspace.googleWorkspaceCollectionsAndScheduledCollectionAreNot")}
-          access={access}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="google_workspace"
+        setup={{ access, consequence: t("providers.googleWorkspace.googleWorkspaceCollectionsAndScheduledCollectionAreNot") }}
+      />
     );
   }
 
   if (viewState.kind === "scope_unavailable") {
     return (
-      <Page type="connection" mark={GWS_MARK} actions={null}>
-        <PageUnavailable />
-      </Page>
+      <ConnectorScreen provider="google_workspace" denied="scope" />
     );
   }
 
   if (viewState.kind === "error") {
     return (
-      <Page type="connection" mark={GWS_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.googleWorkspace.couldNotLoadGoogleWorkspace")}
-          description={t("providers.googleWorkspace.theLatestCollectionCouldNotBeRetrievedTry")}
-          onRetry={refresh}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="google_workspace"
+        failure={{
+          title: t("providers.googleWorkspace.couldNotLoadGoogleWorkspace"),
+          description: t("providers.googleWorkspace.theLatestCollectionCouldNotBeRetrievedTry"),
+          onRetry: refresh,
+        }}
+      />
     );
   }
 
@@ -300,11 +285,9 @@ export default function GoogleWorkspaceConnector({
   if (notSetUp && !hasLatest) {
     const consequence = t("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilTheServer");
     return (
-      <Page
-        type="connection"
-        mark={GWS_MARK}
-        headingId={headingId}
-        actions={null}
+      <ConnectorScreen
+        provider="google_workspace"
+        setup={{ access, consequence }}
         notice={viewState.refreshFailed ? (
           <PageFailure
             kind="refresh"
@@ -313,14 +296,7 @@ export default function GoogleWorkspaceConnector({
             onRetry={refresh}
           />
         ) : undefined}
-      >
-        <ConnectorNotSetUp
-          provider="google_workspace"
-          labelledBy={headingId}
-          consequence={consequence}
-          access={access}
-        />
-      </Page>
+      />
     );
   }
 
@@ -504,9 +480,8 @@ export default function GoogleWorkspaceConnector({
   );
 
   return (
-    <Page
-      type="connection"
-      mark={GWS_MARK}
+    <ConnectorScreen
+      provider="google_workspace"
       status={viewState.connector
         ? runIncomplete
           // The Latest run fact names the incomplete run: the chip keeps to the connection's health.
@@ -570,6 +545,6 @@ export default function GoogleWorkspaceConnector({
           showScheduledNotSetUp={canStartConsent && status.unattended === "not_set_up"}
         />
       )}
-    </Page>
+    </ConnectorScreen>
   );
 }

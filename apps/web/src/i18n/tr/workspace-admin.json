@@ -17,7 +17,7 @@
   "settings": {
     "drafting": "Yapay zekâ ile taslak oluşturma",
     "loadingDraft": "Taslak ayarları yükleniyor",
-    "unavailable": "Kullanılamıyor",
+    "unavailable": "Bilgi yok",
     "connected": "Model bağlandı",
     "testFailed": "Bağlantı kurulamadı. Kayıtlı uç noktayı, modeli ve anahtarı kontrol edin.",
     "removedKey": "Anahtar kaldırıldı",
@@ -37,7 +37,7 @@
     "checkModel": "Uç noktayı, ağı, modeli ve anahtarı kontrol edin. Herkese açık uç noktalar HTTPS gerektirir.",
     "save": "Değişiklikleri kaydet",
     "enable": "Taslakları yapay zekâ ile oluştur",
-    "disclosure": "Çalışma alanı bilgileri, şablonlar, sorular, eşleşen kayıtlar ve bir kontrol takibi için o kontrolün kanıt özeti modele gönderilir.",
+    "disclosure": "Çalışma alanı bilgileri, şablonlar, sorular, eşleşen kayıtlar ve bir doğrulama takibi için o doğrulamanın kanıt özeti modele gönderilir.",
     "provider": "Sağlayıcı",
     "chooseProvider": "Sağlayıcı seçin",
     "otherProvider": "Diğer veya kendi sunucunuzdaki model",
@@ -144,14 +144,14 @@
     "brandPart": "web sitesi ve logo",
     "rolesPart": "özel roller",
     "draftPart": "taslak ayarları",
-    "setupPart": "kurulum kontrolü",
+    "setupPart": "kurulum doğrulaması",
     "keysPart": "imzalama anahtarları",
     "drillsPart": "geri yükleme tatbikatları",
     "draftLoad": "Taslak ayarları yüklenemedi",
     "methodLoad": "Giriş yöntemi yüklenemedi",
     "brandLoad": "Web sitesi ve logo yüklenemedi",
     "rolesLoad": "Özel roller yüklenemedi",
-    "setupLoad": "Kurulum kontrolü çalıştırılamadı",
+    "setupLoad": "Kurulum doğrulaması çalıştırılamadı",
     "keysLoad": "İmzalama anahtarları yüklenemedi",
     "drillsLoad": "Geri yükleme tatbikatları yüklenemedi",
     "retry": "Üyelerin bu çalışma alanına nasıl giriş yaptığını kontrol etmek için tekrar deneyin.",
@@ -159,7 +159,7 @@
     "methodRefresh": "Giriş yöntemi yenilenemedi",
     "brandRefresh": "Web sitesi ve logo yenilenemedi",
     "rolesRefresh": "Özel roller yenilenemedi",
-    "setupRefresh": "Kurulum kontrolü yenilenemedi",
+    "setupRefresh": "Kurulum doğrulaması yenilenemedi",
     "previousPage": "Son yüklenen sayfa gösteriliyor.",
     "logoLimit": "En fazla 256 KB boyutunda PNG, JPEG veya WebP.",
     "tooLarge": "Dosya çok büyük. En fazla 256 KB boyutunda bir PNG, JPEG veya WebP dosyası seçin.",
@@ -220,8 +220,8 @@
       "approvals": "Onaylar",
       "due_reminders": "Hatırlatmalar",
       "auditor_follow_ups": "Denetçi takip soruları",
-      "failed_checks": "Başarısız kontroller",
-      "connector_health": "Bağlayıcı durumu",
+      "failed_checks": "Başarısız doğrulamalar",
+      "connector_health": "Entegrasyon durumu",
       "engagement_access": "Denetim erişimi"
     },
     "settings": "bildirim ayarlarından"
@@ -536,12 +536,12 @@
         "missing_policy_control_expand": "Politika, kontrol bağlantıları genişletilmeden dışa aktarıldı",
         "unmigrated_monitoring_test_link": "Kontrol, kaynaktaki bir izleme testine başvuruyor. Canlı kontrol bağlantısı oluşturulmadı",
         "outside_observation_period": "Kanıt tarihi seçilen gözlem döneminin dışında",
-        "source_assessment_status_not_imported": "Kaynaktaki uyum değerlendirmesinin durumu yalnızca kaynak bilgisi olarak saklandı. Bu durumdan başarılı bir kontrol sonucu oluşturulmaz",
-        "source_assessment_verdict_not_imported": "Kaynaktaki değerlendirme kararı yalnızca kaynak bilgisi olarak saklandı. Bu karardan başarılı bir kontrol sonucu oluşturulmaz",
-        "source_task_result_not_imported": "Kaynaktaki görev tamamlama bilgisi yalnızca kaynak bilgisi olarak saklandı. Bu bilgiden başarılı bir kontrol sonucu oluşturulmaz",
-        "source_monitoring_test_not_imported": "Kaynaktaki izleme testi kararı yalnızca kaynak bilgisi olarak saklandı. Bu karardan başarılı bir kontrol sonucu oluşturulmaz",
-        "source_readiness_flag_not_imported": "Kaynaktaki hazırlık işareti yalnızca kaynak bilgisi olarak saklandı. Bu işaretten başarılı bir kontrol sonucu oluşturulmaz",
-        "source_audit_status_not_imported": "Kaynaktaki denetim durumu yalnızca kaynak bilgisi olarak saklandı. Bu durumdan başarılı bir kontrol sonucu oluşturulmaz"
+        "source_assessment_status_not_imported": "Kaynaktaki uyum değerlendirmesinin durumu yalnızca kaynak bilgisi olarak saklandı. Bu durumdan başarılı bir doğrulama sonucu oluşturulmaz",
+        "source_assessment_verdict_not_imported": "Kaynaktaki değerlendirme kararı yalnızca kaynak bilgisi olarak saklandı. Bu karardan başarılı bir doğrulama sonucu oluşturulmaz",
+        "source_task_result_not_imported": "Kaynaktaki görev tamamlama bilgisi yalnızca kaynak bilgisi olarak saklandı. Bu bilgiden başarılı bir doğrulama sonucu oluşturulmaz",
+        "source_monitoring_test_not_imported": "Kaynaktaki izleme testi kararı yalnızca kaynak bilgisi olarak saklandı. Bu karardan başarılı bir doğrulama sonucu oluşturulmaz",
+        "source_readiness_flag_not_imported": "Kaynaktaki hazırlık işareti yalnızca kaynak bilgisi olarak saklandı. Bu işaretten başarılı bir doğrulama sonucu oluşturulmaz",
+        "source_audit_status_not_imported": "Kaynaktaki denetim durumu yalnızca kaynak bilgisi olarak saklandı. Bu durumdan başarılı bir doğrulama sonucu oluşturulmaz"
       },
       "category": {
         "missing_link": "Eksik bağlantı",
@@ -636,17 +636,17 @@
         "externalPolicy": "Drata’daki EXTERNAL türündeki politikalar harici bağlantılara başvurur ve içe aktarılabilecek düz metin içermez.",
         "invalidEncoding": "Paketteki HTML politika dosyasında geçersiz UTF-8 kodlaması var.",
         "archiveStatus": "Gereksinim düzeyindeki arşiv durumu ve gerekçesi Open Compliance’ta saklanmaz.",
-        "testLinks": "Drata izleme testi bağlantıları Open Compliance’ta canlı kontrol kanıtı oluşturamaz. Yerleşik bir bağlayıcı veya özel bir kural bağlayın.",
+        "testLinks": "Drata izleme testi bağlantıları Open Compliance’ta canlı doğrulama kanıtı oluşturamaz. Yerleşik bir entegrasyon veya özel bir kural bağlayın.",
         "frameworkFlag": "Drata çerçevesinin hazırlık işareti (isReady) yalnızca kaynak bilgisi olarak saklanır.",
         "controlFlag": "Drata kontrolünün hazırlık işareti (flags.isReady) yalnızca kaynak bilgisi olarak saklanır.",
         "duplicateAudit": "Drata denetimi anlık görüntüde tekrar yer aldı."
       }
     },
-    "boundary": "Kaynaktaki başarılı testler, olumlu uyum değerlendirmeleri ve hazırlık işaretleri yalnızca kaynak bilgisi olarak kaydedilir. Bunlardan başarılı kontrol sonuçları veya kontrole bağlı kanıtlar oluşturulmaz."
+    "boundary": "Kaynaktaki başarılı testler, olumlu uyum değerlendirmeleri ve hazırlık işaretleri yalnızca kaynak bilgisi olarak kaydedilir. Bunlardan başarılı doğrulama sonuçları veya doğrulamaya bağlı kanıtlar oluşturulmaz."
   },
   "connections": {
-    "unavailable": "Kullanılamıyor",
-    "openCheck": "Kontrolü aç",
+    "unavailable": "Bilgi yok",
+    "openCheck": "Doğrulamayı aç",
     "notRun": "Henüz çalıştırılmadı",
     "test": "Test",
     "result": "Sonuç",
@@ -675,7 +675,7 @@
     "next": "Sonraki çalıştırma",
     "stopped": "Durduruldu",
     "unscheduled": "Zamanlanmadı",
-    "disconnectHint": "Zamanlanmış olanlar dahil hiçbir yeni çalıştırma başlatılmaz. Önceki tüm çalıştırmalar, kontroller ve makbuzlar okunabilir ve dışa aktarılabilir. Daha sonra yeniden bağlayabilirsiniz.",
+    "disconnectHint": "Zamanlanmış olanlar dahil hiçbir yeni çalıştırma başlatılmaz. Önceki tüm çalıştırmalar, doğrulamalar ve makbuzlar okunabilir ve dışa aktarılabilir. Daha sonra yeniden bağlayabilirsiniz.",
     "tests": "Testler",
     "retry": "Tekrar deneyin.",
     "refreshTests": "Test kataloğu yenilenemedi",
@@ -706,7 +706,7 @@
     "fleetSetup": "Genel düzeyde veya bu bağlantının okuduğu tek ekipte Observer rolüyle yalnızca API’ye özel bir kullanıcı oluşturun. Kullanıcının belirteci yalnızca ana makineleri okur. Yazma veya disk şifreleme anahtarlarını okuma yetkisi olan bir rol vermeyin.",
     "fleetAccess": "Yalnızca API’ye özel kullanıcı belirtecinin okuyabilmesi gereken veriler ve son çalıştırmada her biri için erişim izni verilip verilmediği.",
     "fleetRefused": "Yalnızca API’ye özel kullanıcı bu bağlantının okuduğu ana makinelerde Observer rolünü alana kadar disk şifreleme testi yetersiz kanıt kaydeder.",
-    "fleetRequired": "Bir yönetici salt okunur API belirteciyle bir Fleet sunucusu bağlayana kadar disk şifreleme kontrolleri ve paylaşılan Fleet cihaz listesi çalıştırılamaz.",
+    "fleetRequired": "Bir yönetici salt okunur API belirteciyle bir Fleet sunucusu bağlayana kadar disk şifreleme doğrulamaları ve paylaşılan Fleet cihaz listesi çalıştırılamaz.",
     "tokenUnreadable": "API belirteci dosyası okunamadı",
     "tokenHint": "Hiçbir veri okunamadı. Sunucudaki belirteç dosyasının okunabilir, normal bir dosya olduğunu ve yalnızca API’ye özel kullanıcının belirtecini içerdiğini kontrol edip tekrar çalıştırın.",
     "fleetDenied": "Fleet API belirtecini reddetti",
@@ -737,7 +737,7 @@
     "sentineloneSetup": "Hesapta veya bu bağlantının okuduğu tek sitede Viewer rolüyle ayrı bir hizmet kullanıcısı oluşturun ve onun API belirtecini kullanın. Belirteç yalnızca ajanları okur. İlkeleri değiştirebilen veya uç noktalarda işlem çalıştırabilen bir rol asla vermeyin.",
     "sentineloneAccess": "Hizmet kullanıcısının belirtecinin okuyabilmesi gereken veriler ve son çalıştırmada her biri için erişim izni verilip verilmediği.",
     "sentineloneRefused": "Hizmet kullanıcısı bu bağlantının okuduğu ajanlarda Viewer rolünü alana kadar ajan koruması testi yetersiz kanıt kaydeder.",
-    "sentineloneRequired": "Bir yönetici salt okunur API belirteciyle bir SentinelOne konsolu bağlayana kadar ajan koruması kontrolleri çalıştırılamaz.",
+    "sentineloneRequired": "Bir yönetici salt okunur API belirteciyle bir SentinelOne konsolu bağlayana kadar ajan koruması doğrulamaları çalıştırılamaz.",
     "sentineloneTokenHint": "Hiçbir veri okunamadı. Sunucudaki belirteç dosyasının, hizmet kullanıcısının API belirtecini içeren okunabilir normal bir dosya olduğunu doğrulayıp tekrar çalıştırın.",
     "sentineloneDenied": "SentinelOne API belirtecini reddetti",
     "sentineloneDeniedHint": "Hiçbir veri okunamadı. Hizmet kullanıcısı kaldırılmış veya belirtecinin süresi dolmuş olabilir. Yeni bir belirteç oluşturun, belirteç dosyasını güncelleyin ve tekrar çalıştırın.",
@@ -764,7 +764,7 @@
     "tailscaleSetup": "Tailscale yönetim konsolunda Settings > OAuth clients altında yalnızca cihazlar için okuma kapsamı (devices:core:read) olan bir OAuth istemcisi oluşturun ve istemci kimliği ile gizli anahtarını buraya girin. İstemci yalnızca cihazları listeler. Yazma kapsamı asla vermeyin.",
     "tailscaleAccess": "OAuth istemcisinin okuyabilmesi gereken veriler ve son çalıştırmada her biri için erişim izni verilip verilmediği.",
     "tailscaleRefused": "OAuth istemcisi devices:core:read kapsamını alana kadar anahtar süresi testi yetersiz kanıt kaydeder.",
-    "tailscaleRequired": "Bir yönetici salt okunur bir OAuth istemcisiyle bir tailnet bağlayana kadar anahtar süresi kontrolleri çalıştırılamaz.",
+    "tailscaleRequired": "Bir yönetici salt okunur bir OAuth istemcisiyle bir tailnet bağlayana kadar anahtar süresi doğrulamaları çalıştırılamaz.",
     "tailscaleSecretUnreadable": "İstemci gizli anahtarı dosyası okunamadı",
     "tailscaleSecretHint": "Hiçbir veri okunamadı. Sunucudaki dosyanın, OAuth istemci gizli anahtarını içeren okunabilir normal bir dosya olduğunu doğrulayıp tekrar çalıştırın.",
     "tailscaleDenied": "Tailscale OAuth istemcisini reddetti",
@@ -792,7 +792,7 @@
     "auth0Setup": "Auth0 panosunda makineden makineye (M2M) bir uygulama oluşturun ve Auth0 Management API için yalnızca read:mfa_policies ve read:guardian_factors kapsamlarıyla yetkilendirin. İstemci kimliğini ve gizli anahtarını buraya girin. Kiracıyı değiştirebilen veya kullanıcıları okuyabilen bir kapsam asla vermeyin.",
     "auth0Access": "Uygulamanın okuyabilmesi gereken veriler ve son çalıştırmada her biri için erişim izni verilip verilmediği.",
     "auth0Refused": "Uygulama Auth0 Management API üzerinde iki okuma kapsamını da alana kadar MFA testi yetersiz kanıt kaydeder.",
-    "auth0Required": "Bir yönetici salt okunur bir M2M uygulamasıyla bir Auth0 kiracısı bağlayana kadar MFA kontrolü çalıştırılamaz.",
+    "auth0Required": "Bir yönetici salt okunur bir M2M uygulamasıyla bir Auth0 kiracısı bağlayana kadar MFA doğrulaması çalıştırılamaz.",
     "auth0SecretHint": "Hiçbir veri okunamadı. Sunucudaki dosyanın, uygulamanın istemci gizli anahtarını içeren okunabilir normal bir dosya olduğunu doğrulayıp tekrar çalıştırın.",
     "auth0Denied": "Auth0 uygulamayı reddetti",
     "auth0DeniedHint": "Hiçbir veri okunamadı. Uygulama silinmiş veya gizli anahtarı yenilenmiş olabilir. İstemci kimliğini kontrol edin, gizli anahtarı güncelleyin ve tekrar çalıştırın.",
@@ -819,7 +819,7 @@
     "personioSetup": "Personio’da Ayarlar > Entegrasyonlar > API kimlik bilgileri sayfasını açın ve yalnızca Kişiler (Persons) için okuma erişimi olan bir kimlik bilgisi oluşturun. İstemci kimliğini ve gizli anahtarını buraya girin. Yazma erişimi veya maaş, izin ya da belge erişimi asla vermeyin.",
     "personioAccess": "API kimlik bilgisinin okuyabilmesi gereken veriler ve son çalıştırmada erişim izni verilip verilmediği.",
     "personioRefused": "API kimlik bilgisi Kişiler (Persons) için okuma erişimi alana kadar liste testi yetersiz kanıt kaydeder.",
-    "personioRequired": "Bir yönetici salt okunur bir API kimlik bilgisiyle Personio’yu bağlayana kadar liste kontrolü çalıştırılamaz.",
+    "personioRequired": "Bir yönetici salt okunur bir API kimlik bilgisiyle Personio’yu bağlayana kadar liste doğrulaması çalıştırılamaz.",
     "personioSecretHint": "Hiçbir veri okunamadı. Sunucudaki dosyanın, API kimlik bilgisinin istemci gizli anahtarını içeren okunabilir normal bir dosya olduğunu doğrulayıp tekrar çalıştırın.",
     "personioDenied": "Personio API kimlik bilgisini reddetti",
     "personioDeniedHint": "Hiçbir veri okunamadı. Kimlik bilgisi silinmiş veya gizli anahtarı yeniden oluşturulmuş olabilir. İstemci kimliğini kontrol edin, gizli anahtarı güncelleyin ve tekrar çalıştırın.",
@@ -896,7 +896,7 @@
     "anthropic": "Anthropic",
     "anthropicLeavers": "İşten ayrılanların erişimi",
     "anthropicKeys": "API anahtarlarının yaşı ve sahipliği",
-    "anthropicSetup": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu bağlayıcı yalnızca GET istekleri gönderir.",
+    "anthropicSetup": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu entegrasyon yalnızca GET istekleri gönderir.",
     "anthropicRefused": "Yönetici API anahtarının seçilen kuruluşa ait olduğunu doğrulayın.",
     "anthropicRequired": "Erişimi ve etkin API anahtarlarını kontrol etmek için Anthropic bağlantısını kurun.",
     "anthropicGrace": "İşten ayrılma sonrası ek süre (gün)",
@@ -909,7 +909,7 @@
     "openaiOwners": "OpenAI kuruluş sahibi sayısı",
     "openaiSetup": "OpenAI kullanıcılarını, davetleri, projeleri ve etkin API anahtarlarının bilgilerini okumak için salt okunur bir kuruluş yönetici anahtarı kullanın.",
     "openaiRefused": "Yönetici anahtarına Organization Administration için Read izni verin.",
-    "openaiRequired": "Kuruluşu bağlayana kadar OpenAI erişim ve anahtar kontrolleri çalışmaz.",
+    "openaiRequired": "Kuruluşu bağlayana kadar OpenAI erişim ve anahtar doğrulamaları çalışmaz.",
     "openaiAge": "En yüksek anahtar yaşı (gün)",
     "openaiCount": "En fazla kuruluş sahibi sayısı",
     "openaiGrace": "İşten ayrılma sonrası ek süre (gün)",
@@ -934,20 +934,20 @@
     "sentryRule": "Sentry üyelerinde iki adımlı doğrulama",
     "sentrySetup": "Sentry'de yalnızca Member: Read izniyle bir dahili entegrasyon oluşturun. Belirteci yalnızca üyeleri listeler; yazma veya yönetici izni vermeyin.",
     "sentryRefused": "Belirteç member:read kapsamına sahip olana kadar iki adımlı doğrulama testi yetersiz kanıt kaydeder.",
-    "sentryRequired": "Bir yönetici salt okunur bir belirteçle bir Sentry kuruluşu bağlayana kadar üyelerin iki adımlı doğrulama denetimi çalışamaz.",
+    "sentryRequired": "Bir yönetici salt okunur bir belirteçle bir Sentry kuruluşu bağlayana kadar üye 2FA doğrulaması çalışamaz.",
     "notionRule": "Şirket e-posta alan adlarındaki Notion üyeleri",
     "notionSetup": "Notion'da tek yetkisi e-posta adresleri dahil kullanıcı bilgilerini okumak olan bir dahili entegrasyon oluşturun. Onunla sayfa paylaşmanız gerekmez.",
     "notionRefused": "Entegrasyon e-posta adresleri dahil kullanıcı bilgilerini okuyabilene kadar e-posta alan adı testi yetersiz kanıt kaydeder.",
-    "notionRequired": "Bir yönetici entegrasyon belirteciyle bir Notion çalışma alanı bağlayana kadar üye e-posta alan adı denetimi çalışamaz.",
+    "notionRequired": "Bir yönetici entegrasyon belirteciyle bir Notion çalışma alanı bağlayana kadar üye e-posta alan adı doğrulaması çalışamaz.",
     "confluenceRule": "Anonim ziyaretçilere açık Confluence alanı yok",
     "confluenceSetup": "Tüm alanları görebilen ayrı bir Atlassian hesabı kullanın ve onun için bir API belirteci oluşturun. Belirteç yalnızca alanları ve izinlerini okur; hesabın göremediği bir alan denetlenmez.",
     "confluenceRefused": "Hesap alanları ve izinlerini görebilene kadar anonim erişim testi yetersiz kanıt kaydeder.",
-    "confluenceRequired": "Bir yönetici API belirteciyle bir Confluence Cloud sitesi bağlayana kadar anonim erişim denetimi çalışamaz.",
+    "confluenceRequired": "Bir yönetici API belirteciyle bir Confluence Cloud sitesi bağlayana kadar anonim erişim doğrulaması çalışamaz.",
     "zendeskRule": "Zendesk ekip üyelerinde iki adımlı doğrulama",
     "zendeskSetup": "Bir yöneticinin oluşturduğu, yalnızca users:read izni olan gizli OAuth istemcisini veya mevcut bir yönetici API belirtecini kullanın.",
     "zendeskRefused": "Ekip üyelerinin iki adımlı doğrulama durumunu okumak için yönetici yetkisi gerekir.",
     "zendeskRequired": "Ekip üyelerinin iki adımlı doğrulama durumunu denetlemek için Zendesk’e OAuth veya mevcut bir yönetici API belirteciyle bağlanın.",
-    "zendeskAccess": "Bağlayıcı, users:read izniyle veya mevcut bir yönetici API belirteciyle yöneticileri ve temsilcileri okur.",
+    "zendeskAccess": "Entegrasyon, users:read izniyle veya mevcut bir yönetici API belirteciyle yöneticileri ve temsilcileri okur.",
     "zendeskUnreadable": "Zendesk kimlik bilgileri dosyası okunamadı",
     "zendeskRetry": "OAuth istemcisinin gizli anahtarını ve users:read iznini ya da mevcut yönetici API belirtecini kontrol edin. Gizli anahtarı veya belirteci değiştirmek için bağlantı bilgilerini güncelleyin.",
     "notSet": "Ayarlanmadı",
@@ -961,7 +961,7 @@
     "qualysSetup": "Reader rolü ve API erişimi olan özel bir kullanıcı oluşturun. Kapsamdaki tüm varlık gruplarına veya etiketlere erişim verin. Taranan ana makineleri göremeyen Auditor rolünü veya Scanner, Unit Manager ya da Manager rollerini kullanmayın.",
     "qualysAccess": "Reader rolündeki API kullanıcısının okuyabilmesi gereken veriler ve son çalıştırmada her biri için erişim izni verilip verilmediği. Auditor, Scanner, Unit Manager veya Manager rollerini kullanmayın.",
     "qualysRefused": "API kullanıcısı, API erişimi olan Reader rolünü alana kadar her iki test de yetersiz kanıt kaydeder. Auditor rolündeki kullanıcılar taranan ana makineleri göremez.",
-    "qualysRequired": "Bir yönetici salt okunur Reader kimlik bilgileriyle bir Qualys platformu bağlayana kadar tarama kapsamı ve düzeltme süresi kontrolleri çalıştırılamaz. Qualys VMDR bulguları da güvenlik açığı kayıtlarına eklenmez.",
+    "qualysRequired": "Bir yönetici salt okunur Reader kimlik bilgileriyle bir Qualys platformu bağlayana kadar tarama kapsamı ve düzeltme süresi doğrulamaları çalıştırılamaz. Qualys VMDR bulguları da güvenlik açığı kayıtlarına eklenmez.",
     "qualysFiles": "Qualys kimlik bilgisi dosyaları okunamadı",
     "qualysFilesHint": "Hiçbir veri okunamadı. Sunucudaki kullanıcı adı ve parola dosyalarının okunabilir, normal dosyalar olduğunu kontrol edip tekrar çalıştırın.",
     "qualysDenied": "Qualys kimlik bilgilerini reddetti",
@@ -1026,7 +1026,7 @@
     "snowflakeSetup": "Aşağıdaki üç SNOWFLAKE veritabanı rolüne ve bir veri ambarında USAGE iznine sahip, salt okunur rolü olan bir hizmet kullanıcısı oluşturun. ACCOUNTADMIN rolünü, veri ambarında MODIFY veya OPERATE izinlerini ya da herhangi bir tabloda SELECT iznini vermeyin.",
     "snowflakeAccess": "Hizmet kullanıcısının rolünde bulunması gereken yetkiler ve son çalıştırmada her birinin bulunup bulunmadığı. Yalnızca hesap kullanım görünümleri okunur. Tablolarınız okunmaz.",
     "snowflakeRefused": "Hizmet kullanıcısının rolü Erişim altında listelenen tüm veritabanı rollerini alana kadar her iki test de yetersiz kanıt kaydeder.",
-    "snowflakeRequired": "Bir yönetici salt okunur ve anahtar çifti kullanan bir hizmet kullanıcısıyla Snowflake hesabı bağlayana kadar giriş koruması ve işten ayrılma kontrolleri çalıştırılamaz.",
+    "snowflakeRequired": "Bir yönetici salt okunur ve anahtar çifti kullanan bir hizmet kullanıcısıyla Snowflake hesabı bağlayana kadar giriş koruması ve işten ayrılma doğrulamaları çalıştırılamaz.",
     "privateKey": "Özel anahtar dosyası okunamadı",
     "privateKeyHint": "Hiçbir veri okunamadı. Sunucudaki özel anahtar dosyasının okunabilir bir PEM dosyası olduğunu kontrol edip tekrar çalıştırın.",
     "snowflakeDenied": "Snowflake anahtar çiftini reddetti",
@@ -1058,7 +1058,7 @@
     "noSerialAllowed": "Seri numarası olmayan bilgisayarlara izin veriliyor",
     "excludedSerial": "Hariç tutulan seri numaraları",
     "endpointsFailed": "Son çalıştırmada Sophos Central uç noktaları okunamadı.",
-    "incomplete": "Yönetilen cihaz listesi eksik olduğu için hiçbir bilgisayar eşleştirilemedi. Önce bir cihaz bağlayıcısı ekleyip çalıştırın.",
+    "incomplete": "Yönetilen cihaz listesi eksik olduğu için hiçbir bilgisayar eşleştirilemedi. Önce bir cihaz entegrasyonu ekleyip çalıştırın.",
     "protectionLatest": "Son çalıştırmada uç nokta koruması",
     "covered": "Korunuyor",
     "noEndpoint": "Uç nokta yok",
@@ -1092,7 +1092,7 @@
     "tenableSetup": "Basic rolüne, All Assets ve kapsamdaki taramalar için Can View iznine sahip özel bir hizmet kullanıcısı oluşturun. Ardından API anahtarlarını oluşturun. Ticari bulutta Scan Operator, Standard, Scan Manager veya Administrator rolünü vermeyin.",
     "tenableAccess": "Salt okunur API anahtarlarıyla okunabilmesi gereken veriler ve son çalıştırmada her biri için erişim izni verilip verilmediği.",
     "tenableRefused": "API kullanıcısı Basic rolünü ve All Assets ile kapsamdaki taramalar için Can View iznini alana kadar ilgili test yetersiz kanıt kaydeder.",
-    "tenableRequired": "Bir yönetici salt okunur API anahtarlarıyla Tenable Vulnerability Management bağlantısı kurana kadar tarama kapsamı ve düzeltme süresi kontrolleri çalıştırılamaz. Tenable VM bulguları da güvenlik açığı kayıtlarına eklenmez.",
+    "tenableRequired": "Bir yönetici salt okunur API anahtarlarıyla Tenable Vulnerability Management bağlantısı kurana kadar tarama kapsamı ve düzeltme süresi doğrulamaları çalıştırılamaz. Tenable VM bulguları da güvenlik açığı kayıtlarına eklenmez.",
     "tenableKeys": "Tenable API anahtarı dosyaları okunamadı",
     "tenableKeysHint": "Hiçbir veri okunamadı. Sunucudaki erişim anahtarı ve gizli anahtar dosyalarının okunabilir, normal dosyalar olduğunu kontrol edip tekrar çalıştırın.",
     "tenableDenied": "Tenable API anahtarlarını reddetti",
@@ -1127,12 +1127,12 @@
     "confirmDisconnect": "{{label}} bağlantısı kesilsin mi?",
     "remove": "Bağlantıyı kaldır",
     "confirmRemove": "{{label}} bağlantısı kaldırılsın mı?",
-    "removeHint": "Kayıtlı anahtarlar ve hesap bilgileri bu sunucudan silinir, testleri çalışmayı bırakır. Önceki tüm çalıştırmalar, kontroller ve makbuzlar okunabilir ve dışa aktarılabilir kalır. Testlerini yeniden çalıştırmak için yeniden bağlayın.",
+    "removeHint": "Kayıtlı anahtarlar ve hesap bilgileri bu sunucudan silinir, testleri çalışmayı bırakır. Önceki tüm çalıştırmalar, doğrulamalar ve makbuzlar okunabilir ve dışa aktarılabilir kalır. Testlerini yeniden çalıştırmak için yeniden bağlayın.",
     "removed": "{{label}} bağlantısı kaldırıldı.",
     "removeFailed": "{{label}} bağlantısı kaldırılamadı. Tekrar deneyin.",
     "removeServerSet": "{{label}} sunucunun ortam ayarlarında kurulmuş, buradan kaldırılamaz.",
     "refreshFailed": "{{label}} verileri yenilenemedi",
-    "testHint": "{{label}} testlerine ait kontrol bağlantıları ve katalog sonuçları yüklenemedi. Tekrar deneyin.",
+    "testHint": "{{label}} testlerine ait doğrulama bağlantıları ve katalog sonuçları yüklenemedi. Tekrar deneyin.",
     "reconnectHint": "Zamanlanmış çalıştırmalar durduruldu. Önceki sonuçlar korunuyor. Testleri tekrar çalıştırmak için {{label}} bağlantısını buradan veya <linkTo/> sayfasından yeniden kurun.",
     "secretRetry": "{{diagnostic}} <setting/> ayarını kontrol edip tekrar çalıştırın.",
     "readFailed": "{{label}} okunamadı",
@@ -1183,7 +1183,7 @@
     "sensorDate": "Sensörün son görülme tarihi: <date/>",
     "loginDate": "Giriş tarihi: <date/>",
     "scanDate": "Tarama tarihi: <date/>",
-    "connectorLink": "Bağlayıcılar",
+    "connectorLink": "Entegrasyonlar",
     "settingsLink": "test ayarlarından",
     "allGranted": {
       "permission_one": "{{number}} izin verildi",
@@ -1223,7 +1223,7 @@
     "connector_scope": {
       "granted": "İzin verildi",
       "missing": "Eksik",
-      "unchecked": "Henüz kontrol edilmedi"
+      "unchecked": "Henüz doğrulanmadı"
     },
     "connector_run": {
       "running": "Çalıştırılıyor"
@@ -1367,7 +1367,7 @@
     },
     "clerk": {
       "label": "Clerk örneğinin gizli anahtarı",
-      "purpose": "Örnek kimliğini, kuruluş üyeliklerini ve yöneticilerin çok faktörlü kimlik doğrulama durumunu okur. Clerk salt okunur bir örnek anahtarı sunmaz. Bağlayıcı yalnızca GET istekleri gönderir."
+      "purpose": "Örnek kimliğini, kuruluş üyeliklerini ve yöneticilerin çok faktörlü kimlik doğrulama durumunu okur. Clerk salt okunur bir örnek anahtarı sunmaz. Entegrasyon yalnızca GET istekleri gönderir."
     },
     "fleet": {
       "label": "Observer",
@@ -1756,7 +1756,7 @@
         "engagement": "Denetim çalışması oluştur",
         "auditor_invited": "Denetçi davet et",
         "connect": "Kaynak bağla",
-        "connectors_working": "Bağlayıcıları kontrol et"
+        "connectors_working": "Entegrasyonları kontrol et"
       },
       "detail": {
         "frameworks_active": "{{total}} çerçeveden {{done}} tanesi etkin",
@@ -1776,8 +1776,8 @@
         "risks": "Henüz risk kaydedilmedi",
         "engagement": "Henüz denetim çalışması yok",
         "auditor_invited": "{{total}} denetim çalışmasından {{done}} tanesine denetçi atandı",
-        "connect": "Henüz bağlayıcı kurulmadı",
-        "connectors_working": "{{total}} bağlayıcıdan {{done}} tanesi çalışıyor"
+        "connect": "Henüz entegrasyon kurulmadı",
+        "connectors_working": "{{total}} entegrasyondan {{done}} tanesi çalışıyor"
       }
     },
     "overdueOffboardingItems_one": "{{value}} gecikmiş işlem",
@@ -1929,7 +1929,7 @@
     "presets": {
       "administrator": {
         "label": "Yönetici",
-        "description": "Üyeler, bağlayıcılar, yasal saklama kararları ve çalışma alanı ayarları."
+        "description": "Üyeler, entegrasyonlar, yasal saklama kararları ve çalışma alanı ayarları."
       },
       "compliance_manager": {
         "label": "Uyum yöneticisi",
@@ -1945,7 +1945,7 @@
       },
       "approver": {
         "label": "Onaylayan",
-        "description": "Politikaları, tedarikçileri, kontrol istisnalarını ve risk kabullerini onaylar."
+        "description": "Politikaları, tedarikçileri, doğrulama istisnalarını ve risk kabullerini onaylar."
       }
     },
     "customRole": "Özel rol · {{name}}",
@@ -2134,7 +2134,7 @@
     "moreActions": "{{name}} için diğer işlemler",
     "self": "{{name}} (Siz)",
     "expires": "Son geçerlilik tarihi: <date/>",
-    "notAvailable": "Kullanılamıyor",
+    "notAvailable": "Geçerli değil",
     "exampleRoster": "Örnek üye listesi",
     "linked": "Kimlik sağlayıcısı, hesap bağlı",
     "sent": "Kimlik sağlayıcısı, davet gönderildi",
@@ -2442,7 +2442,7 @@
     "digest": "Yedeğin özeti",
     "digestLabel": "kaynak yedeğin özeti",
     "recorded": "Kayıt tarihi",
-    "checks": "Verify-recovery kontrolleri",
+    "checks": "Verify-recovery doğrulamaları",
     "database": "Veritabanı",
     "signIn": "Giriş verileri",
     "evidence": "Kanıt",
@@ -2452,7 +2452,7 @@
       "attached": "Geri yükleme tatbikatı eklendi",
       "pages": "Geri yükleme tatbikatı sayfaları",
       "loading": "Geri yükleme tatbikatları yükleniyor",
-      "unavailable": "Kullanılamıyor",
+      "unavailable": "Bilgi yok",
       "empty": "Henüz geri yükleme tatbikatı yok",
       "emptyHint": "Kaydedilen geri yükleme tatbikatları burada görünür ve kontrollere kanıt olarak eklenebilir.",
       "emptyPage": "Bu sayfada geri yükleme tatbikatı yok",
@@ -2493,17 +2493,17 @@
       "digestExample": "sha256:...",
       "seconds": "Geçen süre (saniye)",
       "secondsExample": "ör. 240",
-      "database": "Veritabanı kontrolü",
+      "database": "Veritabanı doğrulaması",
       "transient": "Geçici giriş verileri",
-      "privateEvidence": "Özel kanıt kontrolü",
-      "encryption": "Gizli şifreleme anahtarı kontrolü",
+      "privateEvidence": "Özel kanıt doğrulaması",
+      "encryption": "Gizli şifreleme anahtarı doğrulaması",
       "performedDate": "Tatbikat tarihi (UTC)",
       "performedTime": "Tatbikat saati (UTC)",
       "dateMissing": "Tatbikat tarihini UTC olarak girin.",
       "dateInvalid": "Tatbikat için geçerli bir UTC tarihi girin.",
       "timeInvalid": "Tatbikat için UTC saatini 24 saat biçiminde (SS:DD) girin.",
       "restoreSection": "Geri yükleme",
-      "checksSection": "Kontroller ve notlar"
+      "checksSection": "Doğrulamalar ve notlar"
     },
     "install": {
       "drillFailureTime": "Bu kopya <date/> tarihinde alınan yedekten geri yükleme tatbikatı için oluşturulduğundan veri toplama duraklatıldı. Kurulum durumu yüklenemedi.",
@@ -2576,14 +2576,14 @@
     "title": "Kanıt saklama",
     "evidenceClass": "Kanıt sınıfı",
     "classes": {
-      "connector_receipts": "Bağlayıcı makbuzları",
+      "connector_receipts": "Entegrasyon makbuzları",
       "uploaded_documents": "Yüklenen belgeler",
       "people_records": "Kişi kayıtları",
       "activity_log": "Etkinlik kaydı",
       "all": "Tüm sınıflar"
     },
     "classesHint": {
-      "connector_receipts": "Otomatik kontrol sonuçları, bağlayıcı kayıtları ve inceleme makbuzları.",
+      "connector_receipts": "Otomatik doğrulama sonuçları, entegrasyon kayıtları ve inceleme makbuzları.",
       "uploaded_documents": "Yüklenen kanıt belgeleri ve dosya sürümleri.",
       "people_records": "Kaldırma veya işten ayrılma sonrasında devre dışı bırakılan üye profilleri, dizin hesapları, İK listeleri, kod barındırma platformlarındaki kimlikler ve tedarikçi irtibat kişileri.",
       "activity_log": "Çalışma alanındaki etkinlikler."

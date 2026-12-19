@@ -1,4 +1,8 @@
 {
+  "byNeed": "Actie nodig",
+  "changeSchedule": "Planning",
+  "changeNumber": "Wijzigingsnummer",
+  "deadlineProperty": "Deadline",
   "remediation": {
     "enterNote": "Vul een afsluitnotitie in.",
     "maxCharacters": "Gebruik maximaal {{limit}} tekens.",
@@ -235,6 +239,11 @@
     "dateTime": "{{day}}, {{time}}"
   },
   "tests": {
+    "catalogOrder": "Catalogusvolgorde",
+    "testNameAscending": "Testnaam (A–Z)",
+    "testNameDescending": "Testnaam (Z–A)",
+    "providerDescending": "Provider (Z–A)",
+    "requirements": "Eisen",
     "countRule": "Een geheel getal van 0 of meer.",
     "count": "Aantal",
     "invalidCount": "Vul een geheel getal van 0 of meer in.",
@@ -472,6 +481,7 @@
       "label": "niet-leeg label zonder stuurtekens"
     },
     "versionLabel": "Versie",
+    "openConnector": "Connector openen",
     "notNeeded": "Niet nodig voor je frameworks",
     "notCounted": "Telt niet"
   },

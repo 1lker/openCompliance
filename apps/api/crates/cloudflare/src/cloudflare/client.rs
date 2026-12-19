@@ -5,7 +5,7 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use open_compliance_connectors::http::retry_after_header;
-use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
+use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect};
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use tokio::time::Instant;
@@ -537,8 +537,8 @@ impl Cloudflare {
         let client = Client::builder()
             .https_only(origin.scheme() == "https")
             .redirect(redirect::Policy::none())
-            .timeout(open_compliance_google_workspace::REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .timeout(open_compliance_core::http_defaults::REQUEST_TIMEOUT)
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {

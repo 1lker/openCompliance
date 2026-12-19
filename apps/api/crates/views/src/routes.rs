@@ -17,6 +17,16 @@ use crate::{
     test_selection_routes, test_settings, test_settings_routes, workspace_activity,
 };
 
+pub fn platform_routes() -> ApiRoutes {
+    ApiRoutes::new().route(
+        "/platform/v1/workspaces/{id}/usage",
+        route_guard::get(
+            route_guard::Requirement::Platform("usage"),
+            crate::workspace_usage::read,
+        ),
+    )
+}
+
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .merge(check_routes::routes())
@@ -392,6 +402,18 @@ pub fn routes() -> ApiRoutes {
             "/notifications/test",
             route_guard::post_collecting(DirectMembers(ADMINISTER), notifications::routes::send_test)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/email-settings",
+            route_guard::get(Members(ADMINISTER), notifications::email_settings::read)
+                .put(DirectMembers(ADMINISTER), notifications::email_settings::save)
+                .delete(DirectMembers(ADMINISTER), notifications::email_settings::remove)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/email-settings/test",
+            route_guard::post(DirectMembers(ADMINISTER), notifications::email_settings::test)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
             "/notifications/deliveries/{id}",

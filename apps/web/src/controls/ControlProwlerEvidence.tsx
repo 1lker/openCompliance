@@ -67,6 +67,7 @@ import {
 } from "./useControlProwlerEvidence";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { saveBlob } from "../shared/download";
 
 function serializeFilter(filter: ProwlerRevisionFilter): string {
   if (filter === "all") return "all";
@@ -125,12 +126,7 @@ function scopeCountFacts(item: ProwlerScopeAssessmentView): string[] {
 
 function downloadVerificationReceipt(receipt: FindingVerificationReceipt, finding: ProwlerFindingView) {
   const blob = new Blob([`${JSON.stringify(receipt, null, 2)}\n`], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = `prowler-scan-${finding.scanId}-finding-${finding.id}-receipt.json`;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveBlob(blob, `prowler-scan-${finding.scanId}-finding-${finding.id}-receipt.json`);
 }
 
 export default function ControlProwlerEvidence({

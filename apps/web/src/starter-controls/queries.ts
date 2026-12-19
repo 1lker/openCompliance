@@ -4,6 +4,7 @@ import { listAssignmentMembers } from "../assignment-members/transport";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { readLibrary } from "./transport";
+import { STALE_TIME } from "../shared/queryTiming";
 
 /** Query keys of the starter controls, all scoped to the signed-in session. */
 export const starterKeys = {
@@ -17,7 +18,7 @@ export function libraryQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: starterKeys.library(access),
     queryFn: ({ signal }) => readLibrary(access, withRequestTimeout(signal)),
-    staleTime: 30_000,
+    staleTime: STALE_TIME.short,
     refetchOnWindowFocus: "always",
   });
 }

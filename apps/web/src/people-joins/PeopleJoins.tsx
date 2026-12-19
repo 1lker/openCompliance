@@ -1,3 +1,4 @@
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/people";
 import { i18n } from "../i18n";
@@ -21,7 +22,6 @@ import {
   Facts,
   InlineFacts,
   ListRow,
-  Page,
   PageFailure,
   PageHeaderMenu,
   Region,
@@ -52,13 +52,10 @@ import type {
   PeopleJoinsTrainingImportSummary,
 } from "./transport";
 import { usePeopleJoins } from "./usePeopleJoins";
-import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { setupGuide } from "../connector-coverage/display";
 import { SetupGuideLinks } from "../ui/GuideLinks";
-
-const PEOPLE_JOINS_MARK = { kind: "connector", id: "people_joins" } as const;
 
 const COVERAGES: Record<"complete" | "partial" | "unknown", Coverage> = {
   complete: "covered",
@@ -260,23 +257,17 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
   const failure = status.error;
   if (failure instanceof ControlScopeError || (failure instanceof ApiError && failure.status === 403)) {
     return (
-      <Page type="connection" mark={PEOPLE_JOINS_MARK} actions={null}>
-        <PageUnavailable reason="role" />
-      </Page>
+      <ConnectorScreen provider="people_joins" denied />
     );
   }
   if (!status.data) {
     // A 401 is the session ending: the shell takes the person to sign in, so the page only waits.
     if (!status.isError || (failure instanceof ApiError && failure.status === 401)) return <WorkspacePending view="people-joins" />;
     return (
-      <Page type="connection" mark={PEOPLE_JOINS_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("peopleJoins.peopleJoinsCouldNotBeLoaded")}
-          onRetry={() => void status.refetch()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="people_joins"
+        failure={{ title: t("peopleJoins.peopleJoinsCouldNotBeLoaded"), onRetry: () => void status.refetch() }}
+      />
     );
   }
 
@@ -328,10 +319,9 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
     && !latestRun;
 
   return (
-    <Page
-      type="connection"
-      mark={PEOPLE_JOINS_MARK}
-      status={<ConnectorHealthText state={hasNothingToRead ? "not_configured" : state.health} />}
+    <ConnectorScreen
+      provider="people_joins"
+      health={hasNothingToRead ? "not_configured" : state.health}
       primaryAction={!latestRun ? runButton : undefined}
       secondaryActions={!latestRun ? menu : undefined}
       actions={latestRun ? <>{runButton}{menu}</> : undefined}
@@ -432,6 +422,6 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
           <EmptyState variant="first-use" placement="region">{t("peopleJoins.noTrainingFileImportedYet")}</EmptyState>
         )}
       </Region>
-    </Page>
+    </ConnectorScreen>
   );
 }

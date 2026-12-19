@@ -1090,6 +1090,36 @@ async fn verify_recovery_verifies_notification_sealed_secrets_and_detects_tamper
             .await
             .unwrap();
             check_verify(Some(&good_secret_file), "verified", false);
+            let rotate = |old: &std::path::Path, new: &std::path::Path, success: bool| {
+                let (code, stdout, stderr) = run_api_cli(
+                    &db_url,
+                    &["rotate-encryption-secret"],
+                    &[
+                        (
+                            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+                            old.to_str().unwrap(),
+                        ),
+                        (
+                            "OPEN_COMPLIANCE_NEW_ENCRYPTION_SECRET_FILE",
+                            new.to_str().unwrap(),
+                        ),
+                    ],
+                );
+                for marker in sentinels {
+                    assert!(!stdout.contains(marker) && !stderr.contains(marker));
+                }
+                assert_eq!(code == 0, success);
+            };
+            // The scratch pool itself must block rotation.
+            rotate(&good_secret_file, &wrong_secret_file, false);
+            pool.close().await;
+            rotate(&wrong_secret_file, &good_secret_file, false);
+            check_verify(Some(&good_secret_file), "verified", false);
+            rotate(&good_secret_file, &wrong_secret_file, true);
+            check_verify(Some(&wrong_secret_file), "verified", false);
+            rotate(&good_secret_file, &wrong_secret_file, false);
+            rotate(&wrong_secret_file, &good_secret_file, true);
+            check_verify(Some(&good_secret_file), "verified", false);
         },
     )
     .await;

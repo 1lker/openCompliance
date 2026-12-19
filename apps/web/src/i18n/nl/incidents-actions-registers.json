@@ -1,4 +1,9 @@
 {
+  "exerciseProperty": "Soort oefening",
+  "endProperty": "Inbreuk of goedkeuring",
+  "openAtExport": "Open bij export",
+  "completedAtExport": "Afgerond bij export",
+  "revokedAtExport": "Ingetrokken bij export",
   "kib": "{{value}} KiB",
   "mib": "{{value}} MiB",
   "changesAndViewedEvents": "Wijzigingen en weergaven",
@@ -783,6 +788,8 @@
   "cannotClosePersonalDataBreachUntilNotification": "Kan het datalek pas sluiten als de meldingsdocumentatie compleet is: {{value}}",
   "addAtMostFollowUpItemsWhen": "Voeg bij het sluiten van een incident maximaal {{limit}} vervolgacties toe.",
   "resolvedTime": "Tijdstip van oplossing",
+  "resolvedDateLabel": "Datum van oplossing (UTC)",
+  "resolvedTimeLabel": "Tijd van oplossing (UTC)",
   "incidentClosed": "{{reference}} gesloten.",
   "recordRootCauseCorrectiveActionsAndFollow": "{{reference}} · Leg de grondoorzaak, corrigerende maatregelen en vervolgacties vast.",
   "openBreachAssessment": "Datalekbeoordeling openen",

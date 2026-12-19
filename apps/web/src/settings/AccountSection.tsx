@@ -12,6 +12,7 @@ import { LanguagePicker } from "./LanguagePicker";
 import { useSessionNames } from "../workspace-session/sessionNames";
 import { languageMember, languageQuery, type LanguageScope } from "./language";
 import MyNameDialog from "./MyNameDialog";
+import { Passkeys } from "./Passkeys";
 import { PasswordRow } from "./PasswordRow";
 
 /** The member's own name, which they set themselves: a member an operator created on the host starts without one. */
@@ -81,6 +82,8 @@ export default function AccountSection({ access }: { access: LanguageScope }) {
           />
         </SettingRows>
       )}
+      {/* As with the password, only the member's own session adds or removes a passkey. */}
+      {(data || !isError) && member && !member.embeddedOrigin && <Passkeys access={member} />}
     </Page>
   );
 }

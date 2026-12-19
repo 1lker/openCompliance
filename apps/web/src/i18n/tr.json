@@ -48,7 +48,7 @@
     "savingFailed": "Değerlendirme kaydedilemedi. Tekrar deneyin.",
     "stale": "Tedarikçi bilgileri değişti. Onaylamadan önce güncel kaydı yeniden açın.",
     "signer": "Kaydeden",
-    "revision": "Tedarikçi sürümü {{number}}",
+    "revision": "Tedarikçi revizyonu {{number}}",
     "loading": "Aktarım değerlendirmeleri yükleniyor",
     "missing": "Bu sürümde kaydedilmedi",
     "signHint": "Adınız ve tarih bu kararla birlikte kaydedilecek.",
@@ -60,15 +60,15 @@
     "scopes": "Yalnızca betiğin ihtiyaç duyduğu izinleri seçin. Dakikada en fazla {{count}} istek gönderilebilir. Anahtar bir kez gösterilir.",
     "read_records": {
       "label": "Kayıtları oku",
-      "description": "Kontrol sonuçlarındaki kanıtlar dahil, erişebildiğiniz kayıtları listeler ve açar."
+      "description": "Doğrulama sonuçlarındaki kanıtlar dahil, erişebildiğiniz kayıtları listeler ve açar."
     },
     "create_evidence": {
       "label": "Kanıt oluştur",
       "description": "Güncelleyebildiğiniz kontrollere belge referansları ekler."
     },
     "run_connector_check": {
-      "label": "Bağlantı kontrollerini çalıştır",
-      "description": "Yapılandırılmış bağlantılarda kontrolleri başlatır. Sonuçlar için ayrı okuma izni gerekir."
+      "label": "Entegrasyon doğrulamalarını çalıştır",
+      "description": "Yapılandırılmış bağlantılarda doğrulamaları başlatır. Sonuçlar için ayrı okuma izni gerekir."
     },
     "export_audit_handoff": {
       "label": "Denetim paketlerini dışa aktar",
@@ -77,7 +77,7 @@
     "events": {
       "api_token_records_read": "API anahtarıyla kayıtlar istendi",
       "api_token_evidence_requested": "API anahtarıyla kanıt gönderimi istendi",
-      "api_token_connector_requested": "API anahtarıyla bağlantı kontrolü istendi",
+      "api_token_connector_requested": "API anahtarıyla entegrasyon çalıştırması istendi",
       "api_token_handoff_requested": "API anahtarıyla denetim paketi istendi"
     }
   },
@@ -157,6 +157,34 @@
     "codesStored": "Kodları kaydettim",
     "done": "Tamam",
     "codesLabel_one": "{{count}} kod",
+    "passkeys": "Geçiş anahtarları",
+    "passkeysHelp": "Geçiş anahtarı; parmak iziniz, yüzünüz veya ekran kilidinizle giriş yapmanızı sağlar. E-posta, şifre veya kod yazmazsınız.",
+    "passkeysEmpty": "Geçiş anahtarı eklenmedi",
+    "passkeysUnsupported": "Bu tarayıcı geçiş anahtarı kullanamıyor.",
+    "addPasskey": "Geçiş anahtarı ekle",
+    "passkeyName": "Ad",
+    "passkeyNameHelp": "Geçiş anahtarlarınızı birbirinden ayırmanızı sağlar; örneğin her birini tutan cihazın adını verin.",
+    "passkeyNameNeeded": "Devam etmek için bir ad girin.",
+    "passkeyNameTooLong_one": "En fazla {{count}} karakter kullanın.",
+    "passkeyNameTooLong_other": "En fazla {{count}} karakter kullanın.",
+    "passkeyUsed": "<added/> tarihinde eklendi · en son <used/> tarihinde kullanıldı",
+    "passkeyUnused": "<added/> tarihinde eklendi · kullanılmadı",
+    "remove": "Kaldır",
+    "removePasskeyNamed": "{{name}} geçiş anahtarını kaldır",
+    "removePasskeyTitle": "Geçiş anahtarı kaldırılsın mı?",
+    "removePasskey": "Geçiş anahtarını kaldır",
+    "removePasskeyEffect": "“{{name}}” artık giriş yapmanızı sağlamaz ve diğer oturumlarınız kapatılır.",
+    "passkeyAddedToast": "Geçiş anahtarı eklendi",
+    "passkeyRemovedToast": "Geçiş anahtarı kaldırıldı",
+    "passkeySignInAgain_one": "Geçiş anahtarı eklemek için çıkış yapıp yeniden giriş yapın. Giriş yaptıktan sonraki ilk dakika içinde eklenebilir.",
+    "passkeySignInAgain_other": "Geçiş anahtarı eklemek için çıkış yapıp yeniden giriş yapın. Giriş yaptıktan sonraki ilk {{count}} dakika içinde eklenebilir.",
+    "passkeyLimit_one": "{{count}} geçiş anahtarınız var; bir hesap en fazla bu kadar tutar. Yenisini eklemek için onu kaldırın.",
+    "passkeyLimit_other": "{{count}} geçiş anahtarınız var; bir hesap en fazla bu kadar tutar. Yenisini eklemek için birini kaldırın.",
+    "passkeyAlreadyAdded": "Bu geçiş anahtarı zaten bir hesaba ekli.",
+    "passkeyOnDevice": "Bu cihazda hesabınız için zaten bir geçiş anahtarı var.",
+    "passkeyTooSlow": "Cihazın yanıtı çok uzun sürdü. Yeniden deneyin.",
+    "passkeyFailed": "Kaydedilemedi. Yeniden deneyin.",
+    "passkeyRemoveFailed": "Kaldırılamadı. Yeniden deneyin.",
     "codesLabel_other": "{{count}} kod"
   },
   "workspaceLanguage": {
@@ -164,7 +192,7 @@
     "hint": "Otomatik seçiliyken tarayıcı dili desteklenmiyorsa bu dil kullanılır.",
     "part": "varsayılan dil",
     "loading": "Varsayılan dil yükleniyor",
-    "unavailable": "Kullanılamıyor",
+    "unavailable": "Bilgi yok",
     "loadError": "Varsayılan dil yüklenemedi",
     "refreshError": "Varsayılan dil yenilenemedi",
     "saved": "Varsayılan dil kaydedildi",
@@ -184,8 +212,8 @@
     "descriptionTitle": "Açıklama"
   },
   "setupCheck": {
-    "result": "Sunucu ve bağlayıcı kontrolleri",
-    "coverage": "Bu listede sunucu kontrolleri bağlayıcıya göre gruplandırılır. Slack, e-posta alan adları ve kişi eşleştirmeleri için sunucu kurulum kontrolü yoktur. Prowler, içe aktarma için bir çalışma alanı gerektiğinden burada yer alır."
+    "result": "Sunucu ve entegrasyon doğrulamaları",
+    "coverage": "Bu listede sunucu doğrulamaları entegrasyona göre gruplandırılır. Slack, e-posta alan adları ve kişi eşleştirmeleri için sunucu kurulum doğrulaması yoktur. Prowler, içe aktarma için bir çalışma alanı gerektiğinden burada yer alır."
   },
   "headings": {
     "overview": "Open Compliance’a giriş yapın",
@@ -421,7 +449,31 @@
     "wrongRecoveryCode": "Bu kurtarma kodu kabul edilmedi.",
     "passwordBlocked": "Devam etmek için e-postanızı ve şifrenizi girin.",
     "codeBlocked": "Devam etmek için kodu girin.",
-    "passwordRefused": "Şu anda şifreyle giriş yapamazsınız."
+    "usePasskey": "Geçiş anahtarı kullan",
+    "wrongPasskey": "Bu geçiş anahtarıyla giriş yapılamadı.",
+    "passkeyRefused": "Şu anda geçiş anahtarıyla giriş yapamazsınız.",
+    "passkeyNotUsed": "Geçiş anahtarı kullanılmadı. Yeniden deneyin veya başka bir yolla giriş yapın.",
+    "passwordRefused": "Şu anda şifreyle giriş yapamazsınız.",
+    "forgotPassword": "Şifremi unuttum",
+    "resetTitle": "Şifrenizi sıfırlayın",
+    "resetHelp": "Yeni şifre seçmeniz için size e-postayla bir bağlantı göndeririz. Doğrulama uygulamanızdaki kod veya kurtarma kodlarınızdan biri de gerekir.",
+    "resetBlocked": "Devam etmek için e-postanızı girin.",
+    "sendResetLink": "Sıfırlama bağlantısı gönder",
+    "resetSent": "{{email}} burada şifreyle giriş yapıyorsa sıfırlama bağlantısı için o posta kutusuna bakın.",
+    "resetSentNext": "Bağlantı bir kez ve 30 dakika boyunca çalışır. Birden fazla kez istediyseniz size ulaşan en yeni bağlantıyı kullanın. Hiçbiri gelmezse gereksiz e-posta klasörünüze bakın.",
+    "resetFailed": "Sıfırlama bağlantısı gönderilemedi. Tekrar deneyin.",
+    "backToSignIn": "Girişe dön",
+    "newPasswordTitle": "Yeni şifre seçin",
+    "setNewPassword": "Şifreyi kaydet ve giriş yap",
+    "wrongResetCode": "Bu kod kabul edilmedi. Bir sonraki kodu bekleyin veya kurtarma kodu kullanın.",
+    "newPasswordFailed": "Şifre kaydedilemedi. Tekrar deneyin.",
+    "resetLinkGone": "Bu sıfırlama bağlantısı artık çalışmıyor.",
+    "resetLinkGoneNext": "Bağlantı bir kez ve 30 dakika boyunca çalışır; yenisi gönderilince eskisi geçersiz olur.",
+    "sendNewLink": "Yeni bağlantı gönder",
+    "withProvider": "Mevcut bir hesabınızla girin",
+    "continueWith": "{{name}} ile devam et",
+    "google": "Google",
+    "providerFailed": "Bu giriş başlatılamadı. Tekrar deneyin veya başka bir yolla giriş yapın."
   },
   "example": {
     "title": "Örnek çalışma alanı",
@@ -451,6 +503,14 @@
     "invitation_invalid": {
       "title": "Bu davet bağlantısı artık geçerli değil",
       "description": "Bağlantının süresi dolmuş, bağlantı kullanılmış veya yenilenmiş olabilir. Yöneticinizden yeni bir davet isteyin."
+    },
+    "provider_failed": {
+      "title": "Bu giriş tamamlanmadı",
+      "description": "Hiçbir şey değişmedi. Tekrar deneyin veya başka bir yolla giriş yapın."
+    },
+    "provider_no_member": {
+      "title": "Bu hesap buradaki bir üyeye ait değil",
+      "description": "Yöneticinizden sizi bu hesabın e-posta adresiyle eklemesini isteyin veya başka bir yolla giriş yapın."
     }
   },
   "session": {
@@ -516,7 +576,7 @@
     "unreadable": "Sahip etiketi okunamadı",
     "untagged": "Sahip etiketi yok",
     "partial": "Bazı AWS listeleri eksik.",
-    "retry": "Bağlayıcının okuma izinlerini kontrol edip tekrar çalıştırın. Etkilenen kaynaklar için son tam liste gösteriliyor.",
+    "retry": "Entegrasyonun okuma izinlerini kontrol edip tekrar çalıştırın. Etkilenen kaynaklar için son tam liste gösteriliyor.",
     "empty": "Varlıkları keşfetmek için bir kaynak bağlayın veya elle bir sistem ekleyin."
   },
   "riskHistory": {
@@ -541,7 +601,7 @@
     "inherent": "Doğal",
     "residual": "Artık",
     "unrated": "Değerlendirilmedi",
-    "revision": "Sürüm {{number}}",
+    "revision": "Revizyon {{number}}",
     "empty": "Bu tarihe kadar kaydedilmiş risk yok",
     "failed": "Geçmiş puanlar yüklenemedi.",
     "pages": "Puan sayfaları",
@@ -687,5 +747,54 @@
     "choicesError": "Denetim çalışmaları yüklenemedi.",
     "period": "Denetim dönemi",
     "status": "Durum"
-  }
+  },
+  "signInProviders": {
+    "google": "Google",
+    "oidc": "OpenID Connect",
+    "googleTitle": "Google ile giriş",
+    "oidcTitle": "OpenID Connect ile giriş",
+    "googleHelp": "Üyeler Google hesaplarıyla giriş yapar.",
+    "oidcHelp": "Üyeler Keycloak, Okta, Auth0 veya başka bir OpenID Connect sağlayıcısıyla giriş yapar.",
+    "connected": "Giriş sayfasında “{{name}} ile devam et” olarak görünür.",
+    "loading": "Giriş sağlayıcıları yükleniyor",
+    "loadFailed": "Yüklenemedi",
+    "retry": "Tekrar dene",
+    "connect": "Bağla",
+    "manage": "Yönet",
+    "connectNamed": "{{name}} bağla",
+    "manageNamed": "{{name}} ayarlarını yönet",
+    "actions": "{{name}} işlemleri",
+    "remove": "Kaldır",
+    "cancel": "Vazgeç",
+    "save": "Değişiklikleri kaydet",
+    "redirect": "Yönlendirme adresi",
+    "copyRedirect": "Yönlendirme adresini kopyala",
+    "googleSteps": "Google Cloud'da Web uygulaması türünde bir OAuth istemcisi oluşturun ve bu adresi yetkili yönlendirme URI'lerine ekleyin. Ardından istemcinin kimliğini ve gizli anahtarını buraya girin.",
+    "oidcSteps": "Sağlayıcıda bu yönlendirme adresiyle gizli (confidential) bir istemci kaydedin. Ardından bilgilerini buraya girin.",
+    "name": "Düğmedeki ad",
+    "nameHelp": "Giriş sayfası bu adı “ile devam et” ifadesiyle gösterir.",
+    "issuer": "Issuer adresi",
+    "issuerHelp": "Sağlayıcının issuer adresi, sağlayıcının belirttiği biçimde. Keycloak için https://sunucunuz/realms/realm-adiniz.",
+    "clientId": "İstemci kimliği (Client ID)",
+    "clientSecret": "İstemci gizli anahtarı (Client secret)",
+    "secretKept": "Kayıtlı gizli anahtarı korumak için boş bırakın.",
+    "who": "Sağlayıcı hesabın e-posta adresini doğruladığında ve bu adres üyenin buradaki e-postasıyla aynı olduğunda üye giriş yapar. Giriş yapmak kimseyi üye yapmaz.",
+    "nameNeeded": "Devam etmek için düğmedeki adı girin.",
+    "issuerNeeded": "Devam etmek için https:// ile başlayan issuer adresini girin.",
+    "clientIdNeeded": "Devam etmek için istemci kimliğini girin.",
+    "secretNeeded": "Devam etmek için istemci gizli anahtarını girin.",
+    "secretAgain": "İstemci gizli anahtarını yeniden girin: kayıtlı anahtar yalnızca kaydedildiği issuer için kullanılır.",
+    "unreachable": "Sağlayıcı bu issuer adresinde yanıt vermedi. Adresi kontrol edin; herkese açık bir https adresi olmalı.",
+    "googleUnreachable": "Google'a ulaşılamadı. Tekrar deneyin.",
+    "refused": "Kaydedilemedi. Alanları kontrol edin; bu issuer başka bir bağlantıda kullanılıyor olabilir.",
+    "unavailable": "Bu sunucu başka bir yolla giriş yaptırıyor; burada sağlayıcı bağlanamaz.",
+    "saveFailed": "Bağlantı kaydedilemedi. Tekrar deneyin.",
+    "connectedToast": "Giriş sağlayıcısı bağlandı",
+    "saved": "Giriş sağlayıcısı kaydedildi",
+    "removed": "Giriş sağlayıcısı kaldırıldı",
+    "removeTitle": "{{name}} ile giriş kaldırılsın mı?",
+    "removeEffect": "Düğmesi giriş sayfasından kalkar ve bir sağlayıcıyla giriş yapmış herkesin oturumu kapanır. Üyeler bağlantıyla, şifreyle veya geçiş anahtarıyla giriş yapmaya devam edebilir.",
+    "removeFailed": "Bağlantı kaldırılamadı. Tekrar deneyin."
+  },
+  "setupHeading": "Open Compliance'ı kurun"
 }

@@ -31,9 +31,8 @@ import type {
 } from "./types";
 import { useActionToast } from "../ui/feedback";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
-
-/** How often a connector screen reads its state again while it is open. */
-export const REVALIDATE_INTERVAL_MS = 15_000;
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { saveBlob } from "../shared/download";
 
 /** The server refused a roster decision because the roster changed after the drawer opened. */
 class RosterChangedError extends Error {
@@ -69,18 +68,6 @@ async function loadGoogleConnector(
   } catch (failure) {
     if (isAuthError(failure)) throw failure;
     return { connector: lastKnown, listed: undefined };
-  }
-}
-
-function triggerBrowserDownload(blob: Blob, filename: string) {
-  const objectUrl = URL.createObjectURL(blob);
-  try {
-    const anchor = document.createElement("a");
-    anchor.href = objectUrl;
-    anchor.download = filename;
-    anchor.click();
-  } finally {
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1_000);
   }
 }
 
@@ -302,7 +289,7 @@ export function useGoogleWorkspaceConnector(
       try {
         const verified = await exportGoogleDirectoryRun(access, targetRun, signal);
         if (signal.aborted) return;
-        triggerBrowserDownload(verified.blob, verified.filename);
+        saveBlob(verified.blob, verified.filename);
         setExportState({
           kind: "verified",
           runId: verified.runId,

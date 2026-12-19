@@ -8,7 +8,7 @@ pub use open_compliance_core::connector_response_limit::{
     BodyReadError, CheckedResponseBody, RESPONSE_TOO_LARGE_PHRASE, RESPONSE_TOO_LARGE_REASON,
     read_error_body, read_response_body, read_response_prefix, read_response_status_first,
 };
-pub use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
+pub use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{
     Client, Response,
     header::{HeaderMap, HeaderValue},
@@ -23,9 +23,8 @@ use crate::secret_file;
 /// shared evidence object cap (`open_compliance_core::evidence_store::MAX_OBJECT_BYTES`, 8 MiB).
 pub const MAX_RESPONSE_BODY_BYTES: usize = open_compliance_core::evidence_store::MAX_OBJECT_BYTES;
 
-/// Bounded per-listing pagination cap matching sibling paginated connectors
-/// (`apps/api/crates/okta/src/okta_connector/client.rs:27` and
-/// `apps/api/crates/datadog/src/datadog/client.rs:66`).
+/// Most pages one connector listing follows before it stops and reports a pagination gap. A
+/// connector whose API pages differently names its own cap next to its client and says why.
 pub const MAX_PAGES: usize = 500;
 
 /// Minimum integer treated as a Unix epoch timestamp rather than relative delta seconds
@@ -106,7 +105,7 @@ pub fn build_hardened_client(
         .https_only(https_only)
         .redirect(Policy::none())
         .timeout(timeout)
-        .user_agent("Open Compliance")
+        .user_agent(open_compliance_core::http_defaults::USER_AGENT)
         .build()
 }
 

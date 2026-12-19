@@ -31,7 +31,8 @@ use super::rules::{
     RoleAssignment, ServiceAccount, ServiceAccountSecret, SessionTimeouts, SourceError,
     SupportGrant, TRACKED_WEAKENING_PAIRS, X509Cert,
 };
-use crate::{hr_roster, oidc_provider::REQUEST_TIMEOUT};
+use crate::hr_roster;
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 pub(crate) const API_ORIGIN: &str = "https://cloud.mongodb.com/";
 const TOKEN_PATH: &str = "/api/oauth/token";
@@ -39,7 +40,6 @@ const ITEMS_PER_PAGE: usize = 500;
 const MAX_PAGES: usize = 200;
 const MAX_SECRET_LENGTH: usize = 8192;
 const MAX_RATE_LIMIT_RETRIES: usize = 4;
-const DEFAULT_BACKOFF_UNIT: Duration = Duration::from_secs(1);
 
 pub(crate) const ACCEPT_2023_01_01: &str = "application/vnd.atlas.2023-01-01+json";
 pub(crate) const ACCEPT_2024_08_05: &str = "application/vnd.atlas.2024-08-05+json";
@@ -170,13 +170,13 @@ impl MongodbAtlas {
             .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
             .timeout(REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
             origin,
-            backoff_unit: DEFAULT_BACKOFF_UNIT,
+            backoff_unit: open_compliance_core::http_defaults::BACKOFF_UNIT,
         })
     }
 

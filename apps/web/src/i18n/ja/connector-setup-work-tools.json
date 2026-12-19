@@ -3,6 +3,7 @@
     "atlassianTokens": "Atlassian の API トークンを開く",
     "azureDevOps": "Azure DevOps を開く",
     "gitlabTokens": "GitLab.com の個人用アクセストークンを開く",
+    "linearOAuth": "LinearでOAuthアプリを作成",
     "linearApi": "Linear の API 設定を開く",
     "notionIntegrations": "Notion のインテグレーションを開く",
     "slackApps": "Slack のアプリを開く"
@@ -61,8 +62,45 @@
     "admin": "Zendesk の Admin ロールが必要です。ほかのメンバーの二要素認証の状態は管理者のトークンでしか見えません。",
     "subdomain": "サブドメイン：Zendesk のアドレスの最初の部分です。https://example.zendesk.com なら example。",
     "turnOn": "Admin Center > Apps and integrations > APIs > Zendesk API で Token access をオンにします。",
+    "guide": "Zendesk OAuthガイド",
     "token": "Add API token を選んでコピーします（一度だけ表示）。",
-    "connect": "「Zendeskに接続」を選び、サブドメイン、管理者のメール、トークンを入力して保存します。"
+    "connect": "「Zendeskに接続」を選び、サブドメイン、管理者のメール、トークンを入力して保存します。",
+    "legacy": "すでにAPIトークンをお持ちの場合は、管理者のメールアドレスとあわせてそちらを使ってください。Zendeskは2026年10月27日に新しいトークンの発行を停止しました。有効なトークンは2027年4月30日に使えなくなり、30日間使われないとそれより前に失効することがあります。"
+  },
+  "posthog": {
+    "role": "選択したプロジェクトとそのプライバシー設定にアクセスできる、組織の管理者またはオーナーのアカウントを使ってください。プロジェクトの既定のアクセス権の設定や、検証済みクラウドドメインでのSSOの強制には、Boost、Scale、Enterpriseのいずれかが必要です。ご利用のプランで2要素認証の強制も使えるか確認してください。",
+    "create": "PostHogでアカウント設定を開き、Personal API keys を選んで Create a personal API Key をクリックし、ラベルを入力します。",
+    "permissions": "アクセスはプロジェクトを所有する組織に限定してください。organization:read、organization_member:read、project:read、access_control:read のみを選択します。キーはすぐにコピーしてください。",
+    "ids": "組織設定から組織のUUIDを、プロジェクト設定から数値のプロジェクトIDをコピーします。",
+    "connect": "「PostHogを接続」を選択します。US Cloudの場合はアドレスを空欄のままにし、EU Cloudの場合は https://eu.posthog.com を、独自サーバーの場合はその公開HTTPSオリジンを入力します。両方のIDとキーを入力して保存してください。"
+  },
+  "anthropic": {
+    "role": "Claude Consoleの組織の管理者としてサインインしてください。個人アカウントではAdmin APIキーを作成できません。",
+    "create": "platform.claude.com/keys/admin-keys で Create admin key を選択します。名前を付け、有効期限を選んで Add をクリックします。キーは一度しか表示されないので、今すぐコピーしてください。",
+    "permissions": "選択するスコープはありません。Claude ConsoleのAdmin APIキーは組織全体を変更できます。このコネクタはGETリクエストのみを送信します。",
+    "organization": "同じConsoleの組織の Settings > Organization から組織IDをコピーします。",
+    "connect": "「Anthropicを接続」を選択し、組織IDとキーを入力します。「テスト」で、キーの経過日数の上限、退職後の猶予期間、人事名簿の最大経過日数を日単位で設定してください。"
+  },
+  "openai": {
+    "role": "API Platformに組織のオーナーとしてサインインしてください。ChatGPTワークスペースのキーはここでは使えません。",
+    "create": "組織設定で Admin keys を開き、Create new admin key を選択します。",
+    "permissions": "Organization Administration を Read に設定します。Audit Logs を含め、ほかの権限はすべてオフのままにしてください。キーを作成してコピーします。",
+    "slug": "General を開き、同じ組織の org- で始まる組織IDをコピーします。",
+    "connect": "「OpenAIを接続」を選択し、組織IDと管理キーを入力して保存します。テスト設定で、退職後の猶予日数、キーの最大経過日数、オーナーの上限数を設定してください。"
+  },
+  "clerk": {
+    "role": "Clerk Dashboardでアプリケーションと環境を選択します。Ownerロール、またはBusinessプランではAdminロールを使ってください。このチェックの対象はClerk Organizationsのorg:adminユーザーのみです。",
+    "create": "Configure → API keys を開きます。Open Compliance用のシークレットキーを追加し、表示されたらコピーしてください。",
+    "permissions": "Clerkには読み取り専用のインスタンスキーがありません。シークレットキーでは書き込みも可能です。Open ComplianceはGETリクエストのみを送信します。",
+    "instance": "サーバーで GET /v1/instance を実行し、id フィールドにある ins_ で始まるインスタンスIDをコピーします。",
+    "connect": "「Clerkを接続」を選択し、インスタンスIDとシークレットキーを入力して保存し、テストを実行します。"
+  },
+  "kubernetes": {
+    "role": "クラスター管理者に依頼して、あなたが管理する名前空間に専用のServiceAccountを作成してもらってください。",
+    "create": "ClusterRoleBindingを使って、組み込みのClusterRole viewをすべての名前空間に付与します。コネクタは名前空間、Pod、NetworkPolicyを一覧します。",
+    "permissions": "cluster-adminのバインディングを確認するには、rbac.authorization.k8s.io の clusterrolebindings に対する list のみを許可するClusterRoleを1つ追加でバインドします。Secretへのアクセスは不要です。",
+    "slug": "信頼できるkubeconfigのクラスターエントリから、HTTPSのサーバーアドレスとPEM形式のCA証明書を取得します。certificate-authority-data が埋め込まれている場合はbase64からデコードしてください。",
+    "connect": "アカウントに対して kubectl -n NAMESPACE create token NAME を実行します。「Kubernetesを接続」を選択し、サーバー、CA、トークンを入力します。トークンは期限が切れる前に置き換えてください。"
   },
   "sentry": {
     "role": "内部インテグレーションを作成するには、Sentry 組織の Manager または Owner ロールが必要です。",
@@ -81,6 +119,7 @@
   "datadog": {
     "admin": "Datadog に管理者としてサインインします。サービスアカウントとロールを作成できるのは管理者だけです。",
     "plan": "ログのチェックには Log Management が必要です。ない場合は証拠不十分になります。Cloud SIEM は任意です。",
+    "role": "Organization Settings > Roles > New Role で、logs_read_config、logs_read_archives、security_monitoring_rules_read、monitors_read のみを付与します。確認が必要な制限付きアーカイブにもこのロールを含めてください。",
     "serviceAccount": "Organization Settings > Service Accounts で open-compliance-read-only を作成し、logs_read_config、logs_read_archives、security_monitoring_rules_read、monitors_read だけを持つカスタムロールを付けます。",
     "appKey": "そのサービスアカウントで Application Keys > New Key を開き、この 4 つの権限に絞ってコピーします。Datadog Read Only Role を持ち、権限を絞っていないキーは生のログを読めます。",
     "apiKey": "Organization Settings > API Keys で New Key を選び、コピーします。",
@@ -89,7 +128,9 @@
   "linear": {
     "create": "Linear で Settings > Account > Security & access（自分のアカウントの設定で、設定一覧のいちばん下にあります。ワークスペースの Administration ではありません） を開き、Personal API keys の New API key を選びます。名前を Open Compliance にします。作成できない場合は、Linear の管理者が Settings > Administration > API > Member API keys で許可します。",
     "scope": "フルアクセスではなく Read 権限だけを与え、必要ならテストが読み取るチームに限定します。キーを作成してコピーします。キーはあなたとして読み取るため、Linear アカウントが削除されると使えなくなります。",
-    "connect": "「Linearに接続」を選びます。組織は Linear のアドレスの linear.app/ の後ろの部分です。キーを APIキー に貼り付け、OAuth の欄は空のままにして保存します。"
+    "oauth": "代わりにOAuthアプリを使う場合は、ワークスペースの管理者に Settings > Administration > API を開いてOAuthアプリを作成し、Client credentials を有効にしてもらってください。Open Complianceが要求するのは読み取りスコープのみです。",
+    "connect": "「Linearに接続」を選びます。組織は Linear のアドレスの linear.app/ の後ろの部分です。キーを APIキー に貼り付け、OAuth の欄は空のままにして保存します。",
+    "teams": "OAuthの場合、アプリは最初は公開チームにのみアクセスできます。最初のトークンが発行されたら、アプリの詳細ページで必要な非公開チームへのアクセスを付与してください。"
   },
   "confluence": {
     "site": "サイト：Confluence のアドレスの最初の部分です。https://example.atlassian.net なら example。",

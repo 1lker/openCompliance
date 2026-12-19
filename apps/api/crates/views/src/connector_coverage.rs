@@ -170,6 +170,7 @@ pub struct Test {
 pub struct Connector {
     pub provider: Provider,
     pub state: ConnectorState,
+    pub health: HealthState,
     /// The newest complete run of any of the connector's tests.
     #[schema(required = true)]
     last_complete_run_at: Option<DateTime<Utc>>,
@@ -308,7 +309,7 @@ pub struct Assembled {
 }
 
 /// Every connector the catalog's rules name, in catalog order.
-fn providers(rules: &[CatalogRule]) -> Vec<Provider> {
+pub(crate) fn providers(rules: &[CatalogRule]) -> Vec<Provider> {
     let mut providers: Vec<Provider> = Vec::new();
     for rule in rules {
         if !providers.contains(&rule.rule.provider) {
@@ -318,17 +319,21 @@ fn providers(rules: &[CatalogRule]) -> Vec<Provider> {
     providers
 }
 
-/// Where one connector stands: the health its inventory records, and whether any of its tests
-/// completed a run.
+// Coverage and setup progress also need a completed run. Connection health
+// itself is the recorded fact, even after a reconnect or before a first run.
+fn health_of(progress: &[Progress], provider: Provider) -> HealthState {
+    progress
+        .iter()
+        .find(|item| item.provider == provider)
+        .map_or(HealthState::NotConfigured, |item| item.health)
+}
+
 fn state_of(progress: &[Progress], provider: Provider) -> ConnectorState {
-    let of_provider = || progress.iter().filter(|item| item.provider == provider);
-    let health = of_provider()
-        .map(|item| item.health)
-        .next()
-        .unwrap_or(HealthState::NotConfigured);
     ConnectorState::of(
-        health,
-        of_provider().any(|item| item.last_complete_run_at.is_some()),
+        health_of(progress, provider),
+        progress
+            .iter()
+            .any(|item| item.provider == provider && item.last_complete_run_at.is_some()),
     )
 }
 
@@ -415,6 +420,7 @@ pub fn assemble(
         connectors.push(Connector {
             provider: *provider,
             state,
+            health: health_of(progress, *provider),
             last_complete_run_at,
             tests,
             manual_without: Vec::new(),

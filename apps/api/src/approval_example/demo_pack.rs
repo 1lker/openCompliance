@@ -2,7 +2,6 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    env,
     error::Error,
     fs::File,
     io::{self, Read},
@@ -67,9 +66,8 @@ fn invalid(message: &str) -> io::Error {
 }
 
 pub(super) fn configured() -> io::Result<Option<Pack>> {
-    match env::var_os(DIRECTORY) {
+    match crate::config::environment_os(DIRECTORY) {
         None => Ok(None),
-        Some(value) if value.is_empty() => Ok(None),
         Some(value) => load(
             Path::new(&value),
             &evidence_documents::settings::configure()?,
@@ -185,7 +183,7 @@ pub(super) fn load(directory: &Path, limits: &DocumentLimits) -> io::Result<Pack
             || !relative_source(&entry.source)
             || entry.title.trim() != entry.title
             || entry.title.is_empty()
-            || entry.title.chars().count() > 160
+            || entry.title.chars().count() > open_compliance_core::limits::TITLE_MAX
             || entry
                 .title
                 .chars()

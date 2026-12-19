@@ -318,7 +318,7 @@ pub const CATALOG: [CatalogRule; 10] = [
 fn valid_email_like(value: &str) -> bool {
     let value = value.trim();
     if value.is_empty()
-        || value.len() > 254
+        || value.len() > open_compliance_core::limits::EMAIL_MAX
         || value.chars().any(|c| c.is_whitespace() || c.is_control())
     {
         return false;

@@ -21,6 +21,7 @@ import { dsrErrorKey, exportDataSubjectRequests } from "./api";
 import { currentQuarterUtc, requestCountLabel } from "./format";
 import type { DsrPeriodExport } from "./types";
 import { Notice } from "../ui/states";
+import { saveBlob } from "../shared/download";
 
 type DateValue = ComponentProps<typeof DateField>["value"];
 
@@ -38,14 +39,7 @@ async function computeSha256(text: string): Promise<string | null> {
 
 function triggerJsonDownload(rawJson: string, fileName: string) {
   const blob = new Blob([rawJson], { type: "application/json;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveBlob(blob, fileName);
 }
 
 type DsrExportDialogProps = {

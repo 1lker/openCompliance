@@ -25,6 +25,7 @@ pub struct AccessPolicy {
     pub signup_open: bool,
     pub signup_mail_per_hour: u32,
     pub multi_workspace: bool,
+    pub workspace_requests_per_minute: i32,
     pub public_demo: bool,
     pub approval_example: bool,
     /// The approval example served to the public (`PUBLIC_EXAMPLE`): every route that changes
@@ -109,6 +110,7 @@ impl AccessPolicy {
             signup_open: false,
             signup_mail_per_hour: crate::signin_throttle::DEFAULT_SIGNUP_MAIL_PER_HOUR,
             multi_workspace: false,
+            workspace_requests_per_minute: 1200,
             public_demo,
             approval_example: false,
             read_only: false,

@@ -12,6 +12,33 @@ With neither server settings nor workspace destinations configured, nothing is s
 
 When `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` is set, workspace administrators can also manage workspace-scoped destinations through `/api/notifications/destinations` — Slack Incoming Webhooks (Block Kit with a plain-text fallback, paced to at most one request per second per destination), Microsoft Teams Workflows (Adaptive Card v1.4; retired `*.webhook.office.com` Office 365 Connectors are rejected), and signed custom HTTPS webhooks — and override workspace reminder defaults (`PUT /api/notifications/settings`). Destination URLs and custom webhook signing secrets are sealed at rest and never returned by `GET` endpoints (which show only redacted host hints). Workspace alerts deliver once per enabled subscribed destination, never once per member.
 
+## Set up email in Settings
+
+On a server that hosts one workspace, an administrator sets up email under **Settings → Notifications → Channels → Email** instead of the server's settings. Pick a provider and the host, port and user name fill in; paste the provider's key and the sender address, then **Send test email** sends a message to your own address with those values (nothing is saved) and reads the sender domain's public DNS records. **Save** starts sending at once: digests, alerts, invitations and password reset links all use it. The password is sealed with `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` and never sent back; it is kept only while the host and user name stay the same. Saving and removing are listed in the Activity log.
+
+When any `OPEN_COMPLIANCE_SMTP_*` setting below is set, the server's settings win: Settings shows the relay read-only and cannot change it. A relay saved in Settings must use TLS on port 465 or STARTTLS on 587 or 2525, and must answer on a public address: every message resolves the host again and dials only the addresses it checked. A relay on a private network, or one without encryption, stays a server setting.
+
+| Provider | Host | User name | Password |
+| --- | --- | --- | --- |
+| Resend (recommended: the free plan sends 3,000 emails a month, 100 a day) | `smtp.resend.com` | `resend` | An API key |
+| Amazon SES | `email-smtp.<region>.amazonaws.com` | SMTP user name from the SES console | SMTP password from the SES console (not your AWS access keys) |
+| Postmark | `smtp.postmarkapp.com` | SMTP token access key | SMTP token secret key |
+| SendGrid | `smtp.sendgrid.net` | `apikey` | An API key |
+| Mailgun | `smtp.mailgun.org` (`smtp.eu.mailgun.org` in the EU) | SMTP user | SMTP password |
+| Brevo | `smtp-relay.brevo.com` | Your SMTP login | An SMTP key |
+| Google Workspace | `smtp.gmail.com` | Your full address | An app password (needs 2-Step Verification) |
+| Microsoft 365 | `smtp.office365.com` | Your full address | Your password; Microsoft turns off password sign-in for SMTP by default from the end of December 2026, so an administrator must allow SMTP AUTH for the mailbox |
+
+Receiving servers trust mail from your domain only when its DNS says the provider may send for it. The test lists what the sender's domain publishes:
+
+- **SPF**: a `TXT` record on the domain starting `v=spf1` that includes your provider (for example `include:_spf.google.com` for Google, `include:spf.protection.outlook.com` for Microsoft 365). Resend and SES put theirs on a sending subdomain (such as `send.<domain>`), so the domain itself may show none while mail still passes on DKIM.
+- **DKIM**: the signing key records your provider shows when you verify the domain with it. The test checks them for Resend (`resend._domainkey`), Google (`google._domainkey`), Microsoft 365 (`selector1._domainkey`) and SendGrid (`s1`, `s2`); for other providers, check them in the provider's dashboard.
+- **DMARC**: a `TXT` record at `_dmarc.<domain>`, such as `v=DMARC1; p=none; rua=mailto:dmarc@<domain>` to start, moving to `p=quarantine` or `p=reject` once mail passes.
+
+The server never sends straight to recipients' mail servers: cloud providers block outbound port 25, and mail from a server without a sending reputation lands in spam.
+
+## Server settings
+
 | Setting | Effect |
 | --- | --- |
 | `OPEN_COMPLIANCE_SMTP_HOST`, `OPEN_COMPLIANCE_SMTP_PORT` | SMTP relay for email. Setting any SMTP value requires host, port, security and sender |

@@ -1,7 +1,7 @@
 //! Fleet connector: a Bearer API token of a read-only (Observer) API-only user lists hosts on a
 //! self-hosted or Fleet-hosted server, records the shared device roster, evaluates disk
 //! encryption on Mac, Windows, and Linux computers, and stores a receipt that replays offline.
-//! It uses `core`, `connectors`, and `google-workspace`.
+//! It uses `core` and `connectors`.
 
 pub mod fleet;
 mod routes;

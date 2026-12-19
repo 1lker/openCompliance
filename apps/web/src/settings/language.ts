@@ -6,6 +6,7 @@ import type { components, paths } from "../generated/schema";
 import { applyLanguage, fallbackLanguage, isLanguage, type Language, type Preference } from "../i18n";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
+import { STALE_TIME } from "../shared/queryTiming";
 
 export type LanguageScope = WorkspaceAccess | "demo";
 export type LanguageSettings = Omit<components["schemas"]["LanguageSettings"], "access"> & { temporary?: boolean };
@@ -65,7 +66,7 @@ export function languageQuery(scope?: LanguageScope) {
       ? ({ signal }) => requestLanguages(member, "/api/language-settings", { signal: withRequestTimeout(signal) })
       : local ? readDemoLanguage : skipToken,
     initialData: local ? readDemoLanguage : undefined,
-    staleTime: local ? Infinity : 30_000,
+    staleTime: local ? STALE_TIME.never : STALE_TIME.short,
   });
 }
 

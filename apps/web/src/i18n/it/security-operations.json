@@ -1,4 +1,8 @@
 {
+  "byNeed": "Azione richiesta",
+  "changeSchedule": "Pianificazione",
+  "changeNumber": "Numero della modifica",
+  "deadlineProperty": "Scadenza",
   "remediation": {
     "enterNote": "Inserire una nota di chiusura.",
     "maxCharacters": "Usare al massimo {{limit}} caratteri.",
@@ -235,6 +239,11 @@
     "dateTime": "{{day}}, {{time}}"
   },
   "tests": {
+    "catalogOrder": "Ordine del catalogo",
+    "testNameAscending": "Nome del test (A–Z)",
+    "testNameDescending": "Nome del test (Z–A)",
+    "providerDescending": "Provider (Z–A)",
+    "requirements": "Requisiti",
     "countRule": "Numero intero maggiore o uguale a 0.",
     "count": "Conteggio",
     "invalidCount": "Inserire un numero intero maggiore o uguale a 0.",
@@ -481,7 +490,8 @@
       "label": "etichetta non vuota senza caratteri di controllo"
     },
     "versionLabel": "Versione",
-    "notNeeded": "Non richiesti dai tuoi framework",
+    "openConnector": "Apri connettore",
+    "notNeeded": "Non richiesti dai framework adottati",
     "notCounted": "Non conta"
   },
   "scope": {

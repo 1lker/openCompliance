@@ -23,6 +23,10 @@ async fn a_reviewer_reads_comments_only_on_vendors_their_open_engagement_selects
         ),
         ("/api/comments/open-threads?recordKind=test", None),
         (
+            "/api/comments/open-threads?recordKind=test&includeResolved=true",
+            None,
+        ),
+        (
             COMMENTS,
             Some(json!({
                 "workspaceId":fx.workspace,"memberId":"priya","requestId":"test-comment",
@@ -169,8 +173,75 @@ async fn a_reviewer_reads_comments_only_on_vendors_their_open_engagement_selects
     assert_eq!(status, StatusCode::OK, "{counts}");
     assert_eq!(
         counts["records"],
-        json!([{"recordId":selected["id"],"openThreads":1}])
+        json!([{"recordId":selected["id"],"openThreads":1,"total":1}])
     );
+
+    // Replies count even after resolution. The optional totals stay within the same
+    // engagement and workspace boundaries as reading the discussion.
+    let root = thread["threads"][0]["comment"]["id"].as_str().unwrap();
+    let (status, reply) = call(
+        &fx.app,
+        COMMENTS,
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId":fx.workspace,"memberId":"priya","requestId":"vendor-reply",
+            "recordKind":"vendor","recordId":selected["id"],"replyToId":root,
+            "body":"The report is available.","mentionMemberIds":[]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reply}");
+    let totals = "/api/comments/open-threads?recordKind=vendor&includeResolved=true";
+    for (action, open) in [("resolve", 0), ("reopen", 1)] {
+        let path = format!("{COMMENTS}/{root}/{action}");
+        let body = |workspace: &str| Some(json!({"workspaceId":workspace,"memberId":"priya"}));
+        assert_eq!(
+            call(&fx.app, &path, Some(&foreign), body(&foreign_workspace)).await,
+            not_found
+        );
+        let (status, changed) = call(&fx.app, &path, Some(&fx.operator), body(&fx.workspace)).await;
+        assert_eq!(status, StatusCode::OK, "{changed}");
+        assert_eq!(changed["resolution"].is_null(), open == 1);
+        let (status, counts) = call(&fx.app, totals, Some(&reviewer), None).await;
+        assert_eq!(status, StatusCode::OK, "{counts}");
+        assert_eq!(
+            counts["records"],
+            json!([{"recordId":selected["id"],"total":2,"openThreads":open}])
+        );
+        for token in [&other_reviewer, &foreign] {
+            let (status, counts) = call(&fx.app, totals, Some(token), None).await;
+            assert_eq!(status, StatusCode::OK, "{counts}");
+            assert_eq!(counts["records"], json!([]));
+        }
+        if open == 0 {
+            let (status, counts) = call(
+                &fx.app,
+                "/api/comments/open-threads?recordKind=vendor",
+                Some(&reviewer),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{counts}");
+            assert_eq!(counts["records"], json!([]));
+        }
+    }
+    for kind in [
+        "record_comment_added",
+        "record_comment_thread_resolved",
+        "record_comment_thread_reopened",
+    ] {
+        let (status, activity) = call(
+            &fx.app,
+            &format!("/api/workspace/activity?kind={kind}"),
+            Some(&fx.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{activity}");
+        let record = &activity["events"][0]["recordComment"];
+        assert_eq!(record["recordKind"], "vendor");
+        assert_eq!(record["recordId"], selected["id"]);
+    }
 
     // A reviewer takes no part in the discussion.
     let (status, _) = call(

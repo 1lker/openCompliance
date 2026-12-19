@@ -63,7 +63,7 @@ use super::{
         UserCredentials, Volume, Workgroup,
     },
 };
-use crate::oidc_provider::REQUEST_TIMEOUT;
+use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 mod account;
 mod cloudwatch_server_logs;

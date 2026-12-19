@@ -7,6 +7,7 @@ import { EXTENDED_REQUEST_TIMEOUT_MS, withRequestTimeout } from "../shared/timeo
 import {
   exportHandoffPackage, loadHandoffExports, PACKAGE_FILE_NAME, type HandoffExports,
 } from "./transport";
+import { saveBlob } from "../shared/download";
 
 export type HistoryStatus = "loading" | "ready" | "error";
 
@@ -172,12 +173,7 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
         withRequestTimeout(signal, EXTENDED_REQUEST_TIMEOUT_MS),
       );
       if (signal.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = PACKAGE_FILE_NAME;
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      saveBlob(blob, PACKAGE_FILE_NAME);
       onExported();
       void load();
     } catch (failure) {

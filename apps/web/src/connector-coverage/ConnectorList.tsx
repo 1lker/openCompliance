@@ -13,7 +13,7 @@ import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import type { StatusTextSize } from "../ui/status/StatusMark";
-import { CONNECTOR_STATES, connectorPeekHref } from "./display";
+import { connectionStatus, connectorPeekHref } from "./display";
 import {
   coverageSummaryLabel,
   formatFrameworkSummary,
@@ -23,7 +23,7 @@ import {
 import type { CoverageConnector } from "./transport";
 
 function Connection({ connector, size }: { connector: CoverageConnector; size?: StatusTextSize }) {
-  const { health, detail } = CONNECTOR_STATES[connector.state];
+  const { health, detail } = connectionStatus(connector);
   return <ConnectorHealthText state={health} reason={detail} size={size} />;
 }
 

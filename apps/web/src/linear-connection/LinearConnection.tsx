@@ -1,49 +1,34 @@
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
+import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import {
-  hasCompleteCollection,
-  resolveRunOverlappingSettings,
-  resolveRunUnsetSettings,
-} from "../connectors/runCoverage";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
-import { useCredentialChange } from "../connectors/connectionMenu";
-import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { setConnected } from "../connectors/transport";
-import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { hasCompleteCollection, resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { intervalText } from "../connectors/ScheduleDialog";
 import { evidenceHref } from "../overview-workflow/workflowState";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
   InlineFacts,
   InlineRow,
   MachineText,
-  Page,
-  PageFailure,
-  PageHeaderMenu,
   Region,
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { coverageBesideResult, CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -59,12 +44,8 @@ import {
   type LinearConnection as Connection,
   type LinearRun,
 } from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
-
-const LINEAR_MARK = { kind: "connector", id: "linear" } as const;
 
 type Load =
   | { kind: "loading" }
@@ -72,7 +53,6 @@ type Load =
   | { kind: "error" }
   | { kind: "ready"; connection: Connection };
 
-type ScheduleChange = { intervalHours: number; enabled: boolean };
 type CatalogLoadState = "loading" | "error" | "ready";
 
 const SHIPPED_TESTS = [
@@ -367,14 +347,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
 export default function LinearConnection({ access }: {
   access: WorkspaceAccess;
 }) {
-  const removal = useConnectionRemoval(access, "linear");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
-  const toast = useActionToast();
-  const [editingSchedule, setEditingSchedule] = useState(false);
-  const [scheduleError, setScheduleError] = useState("");
-  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
-  const [disconnectError, setDisconnectError] = useState("");
 
   const queryClient = useQueryClient();
   const query = useQuery(linearConnectionQuery(access));
@@ -388,7 +361,6 @@ export default function LinearConnection({ access }: {
           : { kind: "error" }
       : { kind: "loading" };
 
-  const credentials = useCredentialChange(access, "linear", Boolean(query.data?.configured && !query.data.disconnected));
   const configured = load.kind === "ready" && load.connection.configured;
   const testsQuery = useQuery(linearTestsQuery(access, configured));
   const catalogState: CatalogLoadState = testsQuery.data
@@ -420,94 +392,33 @@ export default function LinearConnection({ access }: {
     void queryClient.invalidateQueries({ queryKey: linearConnectionKeys.tests(access), exact: true });
   }, [access, queryClient]);
 
-  const { mutate: startRun, isPending: starting } = useMutation({
-    mutationFn: () => runLinearCheck(access),
-    onSuccess: (next) => writeConnection(next),
+  const { headerActions, overlays } = useScheduledActions({
+    provider: "linear",
+    access,
+    connection: query.data,
+    run: runLinearCheck,
+    schedule: scheduleLinearCheck,
+    writeConnection,
+    refresh,
+    scheduleErrorMessage,
+    text: {
+      started: t("providers.linear.linearCheckStarted"),
+      busy: t("providers.linear.aLinearRunIsAlreadyInProgress"),
+      disconnected: t("providers.linear.linearIsDisconnected"),
+      paused: t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis"),
+      conflict: t("providers.linear.theLinearCheckCouldNotStartRightNow"),
+      missing: t("providers.linear.linearIsNotConfiguredForThisWorkspace"),
+      failed: t("providers.linear.theLinearCheckCouldNotRun"),
+      disconnectFailed: t("providers.linear.linearCouldNotBeDisconnectedTryAgain"),
+      connected: t("providers.linear.linearIsConnectedAgain"),
+      reconnectFailed: t("providers.linear.linearCouldNotBeReconnectedTryAgain"),
+      menu: t("providers.linear.linearConnectionActions"),
+      subtitle: t("providers.linear.scheduledRunsReadLinearAtThisIntervalIn"),
+      confirm: t("providers.linear.disconnectLinear"),
+      hint: t("providers.common.noNewRunStartsIncludingScheduledRunsEvery"),
+      runAgain: t("providers.common.runAgain2"),
+    },
   });
-
-  const { mutate: saveSchedule, isPending: savingSchedule } = useMutation({
-    mutationFn: ({ intervalHours, enabled }: ScheduleChange) =>
-      scheduleLinearCheck(access, intervalHours, enabled),
-    onSuccess: (next) => writeConnection(next),
-  });
-
-  const { mutate: mutateConnection, isPending: togglingConnection } = useMutation({
-    mutationFn: (connected: boolean) => setConnected(access, "linear", connected),
-    onSuccess: () => refresh(),
-  });
-
-  const runNow = useCallback(() => {
-    toast.clearFailures();
-    startRun(undefined, {
-      onSuccess: () => toast.done(t("providers.linear.linearCheckStarted")),
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        if (error instanceof ApiError && error.status === 409) {
-          const message = error.code === "linear_run_in_progress"
-            ? t("providers.linear.aLinearRunIsAlreadyInProgress")
-            : error.code === "connector_disconnected"
-              ? t("providers.linear.linearIsDisconnected")
-              : error.code === "collection_paused"
-                ? t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis")
-                : t("providers.linear.theLinearCheckCouldNotStartRightNow");
-          toast.failed(message);
-          refresh();
-        } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed(t("providers.linear.linearIsNotConfiguredForThisWorkspace"));
-          refresh();
-        } else {
-          toast.failed(t("providers.linear.theLinearCheckCouldNotRun"), { retry: runNow });
-        }
-      },
-    });
-  }, [startRun, refresh, toast]);
-
-  const openSchedule = useCallback(() => {
-    toast.clearFailures();
-    setScheduleError("");
-    setEditingSchedule(true);
-  }, [toast]);
-
-  const changeSchedule = useCallback((change: ScheduleChange, fromDialog: boolean) => {
-    setScheduleError("");
-    saveSchedule(change, {
-      onSuccess: () => {
-        setEditingSchedule(false);
-        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
-      },
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        const message = scheduleErrorMessage(error, change.enabled);
-        if (fromDialog) setScheduleError(message);
-        else toast.failed(message);
-        refresh();
-      },
-    });
-  }, [saveSchedule, toast, refresh]);
-
-  const confirmDisconnect = useCallback(() => {
-    setDisconnectError("");
-    mutateConnection(false, {
-      onSuccess: () => {
-        setConfirmingDisconnect(false);
-        toast.done(t("providers.linear.linearIsDisconnected"));
-      },
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        setDisconnectError(t("providers.linear.linearCouldNotBeDisconnectedTryAgain"));
-      },
-    });
-  }, [mutateConnection, toast]);
-
-  const reconnect = useCallback(() => {
-    mutateConnection(true, {
-      onSuccess: () => toast.done(t("providers.linear.linearIsConnectedAgain")),
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        toast.failed(t("providers.linear.linearCouldNotBeReconnectedTryAgain"));
-      },
-    });
-  }, [mutateConnection, toast]);
 
   const testRows = load.kind === "ready" && load.connection.configured
     ? buildTestRows(load.connection, testsQuery.data?.entries, catalogState)
@@ -517,100 +428,45 @@ export default function LinearConnection({ access }: {
 
   if (load.kind === "unavailable") {
     return (
-      <Page type="connection" mark={LINEAR_MARK} actions={null}>
-        <PageUnavailable reason="role" />
-      </Page>
+      <ConnectorScreen provider="linear" denied />
     );
   }
 
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={LINEAR_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.linear.couldNotLoadTheLinearConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
-          onRetry={() => void query.refetch()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="linear"
+        failure={{
+          title: t("providers.linear.couldNotLoadTheLinearConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultsCouldNot"),
+          onRetry: () => void query.refetch(),
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={LINEAR_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="linear"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.linear.changeAndAccessApprovalChecksCannotRunUntil2")}
-          permissions={(
+      <ConnectorScreen
+        provider="linear"
+        setup={{
+          access,
+          consequence: t("providers.linear.changeAndAccessApprovalChecksCannotRunUntil2"),
+          permissions: (
             <LinearAccessRegion
               scopes={connection.scopes}
               configured={false}
               authMode={null}
               description={t("providers.linear.readOnlyGraphQLScopeRequiredToReadLinear")}
             />
-          )}
-        />
-      </Page>
+          ),
+        }}
+      />
     );
   }
 
   const { running, disconnected, schedule } = connection;
-  const scheduleOn = schedule?.enabled ?? false;
-  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
-
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={savingSchedule || disconnected}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={starting || running}
-        isDisabled={starting || running || disconnected}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.linear.linearConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: savingSchedule,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: togglingConnection,
-              onClick: () => {
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = testsQuery.isRefetchError;
@@ -655,41 +511,10 @@ export default function LinearConnection({ access }: {
     </ContentStack>
   );
 
-  const overlays = (
-    <>
-      {credentials.isOpen && <ConnectorConnect provider="linear" access={access} onReplacementClose={credentials.close} />}
-      {removal.dialog}
-      <OverlayPresence value={editingSchedule}>
-        <ScheduleDialog
-          enabled={scheduleOn}
-          intervalHours={intervalHours}
-          busy={savingSchedule}
-          error={scheduleError}
-          subtitle={t("providers.linear.scheduledRunsReadLinearAtThisIntervalIn")}
-          onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
-          onClose={() => setEditingSchedule(false)}
-        />
-      </OverlayPresence>
-
-      <OverlayPresence value={confirmingDisconnect}>
-        <ConfirmDialog
-          onClose={() => setConfirmingDisconnect(false)}
-          title={t("providers.linear.disconnectLinear")}
-          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
-          actionLabel={t("providers.common.disconnect")}
-          isBusy={togglingConnection}
-          error={disconnectError || undefined}
-          onConfirm={confirmDisconnect}
-        />
-      </OverlayPresence>
-    </>
-  );
-
   return (
-    <Page
-      type="connection"
-      mark={LINEAR_MARK}
-      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="linear"
+      health={disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={<LinearNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
@@ -713,6 +538,6 @@ export default function LinearConnection({ access }: {
         authMode={connection.authMode}
         description={t("providers.linear.readOnlyGraphQLScopeUsedOnEachRun")}
       />
-    </Page>
+    </ConnectorScreen>
   );
 }

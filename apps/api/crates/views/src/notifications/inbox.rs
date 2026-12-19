@@ -18,8 +18,8 @@ use crate::{
     errors, validation,
 };
 
-/// Items listed per page.
-const PAGE_SIZE: i64 = 30;
+/// Items listed per page, as the SQL `LIMIT` type.
+const PAGE_SIZE: i64 = open_compliance_core::limits::PAGE_SIZE as i64;
 /// Ids one request may mark as read.
 const MARK_LIMIT: usize = 100;
 /// Days an item stays in the inbox.

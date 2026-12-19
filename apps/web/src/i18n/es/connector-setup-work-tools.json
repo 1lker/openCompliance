@@ -3,6 +3,7 @@
     "atlassianTokens": "Abrir los tokens de API de Atlassian",
     "azureDevOps": "Abrir Azure DevOps",
     "gitlabTokens": "Abrir los tokens de acceso personal de GitLab.com",
+    "linearOAuth": "Crear una aplicación OAuth en Linear",
     "linearApi": "Abrir la configuración de API de Linear",
     "notionIntegrations": "Abrir las integraciones de Notion",
     "slackApps": "Abrir las apps de Slack"
@@ -61,8 +62,45 @@
     "admin": "Necesita el rol Admin en Zendesk: solo el token de un administrador muestra el estado de doble factor de los demás miembros.",
     "subdomain": "Subdominio: la primera parte de su dirección de Zendesk, example para https://example.zendesk.com.",
     "turnOn": "En Admin Center > Apps and integrations > APIs > Zendesk API, active Token access.",
+    "guide": "Guía de OAuth de Zendesk",
     "token": "Elija Add API token y cópielo (se muestra una vez).",
-    "connect": "Elija «Conectar Zendesk», complete el subdominio, su correo de administrador y el token, y guarde."
+    "connect": "Elija «Conectar Zendesk», complete el subdominio, su correo de administrador y el token, y guarde.",
+    "legacy": "¿Ya tiene un token de API? Úselo en su lugar con el correo electrónico del administrador. Zendesk bloqueó los tokens nuevos el 27 de octubre de 2026. Los tokens activos dejan de funcionar el 30 de abril de 2027 y pueden caducar antes tras 30 días de inactividad."
+  },
+  "posthog": {
+    "role": "Use una cuenta de administrador o propietario de la organización con acceso al proyecto seleccionado y a su configuración de privacidad. Definir el acceso predeterminado al proyecto y exigir SSO en un dominio de nube verificado requieren Boost, Scale o Enterprise. Compruebe que su plan también permita exigir la autenticación de dos factores.",
+    "create": "En PostHog, abra la configuración de la cuenta, seleccione Personal API keys, elija Create a personal API Key y escriba una etiqueta.",
+    "permissions": "Limite el acceso a la organización propietaria del proyecto. Seleccione solo organization:read, organization_member:read, project:read y access_control:read. Copie la clave de inmediato.",
+    "ids": "Copie el UUID de la organización desde su configuración y el ID numérico del proyecto desde la configuración del proyecto.",
+    "connect": "Elija Conectar PostHog. Deje la dirección vacía para US Cloud, use https://eu.posthog.com para EU Cloud o introduzca el origen HTTPS público de su propio servidor. Introduzca ambos ID y la clave y guarde."
+  },
+  "anthropic": {
+    "role": "Inicie sesión como administrador de una organización de Claude Console. Las cuentas individuales no pueden crear claves Admin API.",
+    "create": "En platform.claude.com/keys/admin-keys elija Create admin key. Póngale un nombre, seleccione una caducidad y elija Add. Copie la clave ahora. Solo aparece una vez.",
+    "permissions": "No hay ámbitos que seleccionar. Una clave Admin API de Claude Console puede hacer cambios en toda la organización. Este conector solo envía solicitudes GET.",
+    "organization": "Copie el ID de la organización desde Settings > Organization en la misma organización de Console.",
+    "connect": "Elija Conectar Anthropic e introduzca el ID de la organización y la clave. En Pruebas, defina en días la antigüedad máxima de la clave, el período de gracia tras una salida y la antigüedad máxima de la lista de RR. HH."
+  },
+  "openai": {
+    "role": "Inicie sesión como propietario de la organización en API Platform. Aquí no se puede usar una clave de un espacio de trabajo de ChatGPT.",
+    "create": "En la configuración de la organización, abra Admin keys y elija Create new admin key.",
+    "permissions": "Establezca Organization Administration en Read. Deje desactivados todos los demás permisos, incluido Audit Logs. Cree la clave y cópiela.",
+    "slug": "Abra General y copie el ID de la organización que empieza por org- de la misma organización.",
+    "connect": "Elija Conectar OpenAI, introduzca el ID de la organización y la clave de administración y guarde. En la configuración de la prueba, defina los días de gracia tras una salida, la antigüedad máxima de la clave y el número máximo de propietarios."
+  },
+  "clerk": {
+    "role": "Seleccione la aplicación y el entorno en Clerk Dashboard. Use el rol Owner o, en Business, Admin. Esta comprobación solo cubre los usuarios org:admin de Clerk Organizations.",
+    "create": "Abra Configure → API keys. Añada una clave secreta para Open Compliance y cópiela cuando aparezca.",
+    "permissions": "Clerk no tiene una clave de instancia de solo lectura. La clave secreta también permite escribir. Open Compliance solo envía solicitudes GET.",
+    "instance": "Copie el ID de instancia que empieza por ins_ del campo id de GET /v1/instance en su servidor.",
+    "connect": "Elija Conectar Clerk, introduzca el ID de instancia y la clave secreta, guarde y ejecute la prueba."
+  },
+  "kubernetes": {
+    "role": "Pida a un administrador del clúster que cree una ServiceAccount dedicada en un namespace que usted gestione.",
+    "create": "Use una ClusterRoleBinding para conceder la ClusterRole integrada view en todos los namespaces. El conector lista namespaces, pods y NetworkPolicies.",
+    "permissions": "Para las vinculaciones de cluster-admin, vincule una ClusterRole adicional que solo conceda list sobre clusterrolebindings en rbac.authorization.k8s.io. No se necesita acceso a Secrets.",
+    "slug": "De la entrada de clúster de confianza del kubeconfig, tome la dirección HTTPS del servidor y el certificado CA en PEM. Decodifique certificate-authority-data de base64 si está incrustado.",
+    "connect": "Ejecute kubectl -n NAMESPACE create token NAME para la cuenta. Elija Conectar Kubernetes e introduzca el servidor, la CA y el token. Reemplace el token antes de que caduque."
   },
   "sentry": {
     "role": "Necesita el rol Manager u Owner en la organización de Sentry para crear una integración interna.",
@@ -81,6 +119,7 @@
   "datadog": {
     "admin": "Inicie sesión en Datadog como administrador: solo ellos pueden crear cuentas de servicio y roles.",
     "plan": "Las comprobaciones de logs requieren Log Management. Sin él leen evidencia insuficiente; Cloud SIEM es opcional.",
+    "role": "En Organization Settings > Roles > New Role, conceda solo logs_read_config, logs_read_archives, security_monitoring_rules_read y monitors_read. Incluya este rol en los archivos restringidos que deba comprobar.",
     "serviceAccount": "En Organization Settings > Service Accounts, cree open-compliance-read-only con un rol propio que tenga solo logs_read_config, logs_read_archives, security_monitoring_rules_read y monitors_read.",
     "appKey": "En esa cuenta de servicio, abra Application Keys > New Key, limítela a esos cuatro permisos y cópiela. Una clave sin límites con el Datadog Read Only Role puede leer logs en bruto.",
     "apiKey": "En Organization Settings > API Keys, elija New Key y cópiela.",
@@ -89,7 +128,9 @@
   "linear": {
     "create": "En Linear, abra Settings > Account > Security & access (los ajustes de su propia cuenta, al final de la lista de ajustes; no Administration del espacio de trabajo) y, en Personal API keys, elija New API key. Llámela Open Compliance. Si no puede crearla, un administrador de Linear lo permite en Settings > Administration > API > Member API keys.",
     "scope": "Dele solo el permiso Read, no acceso completo, y limítela si quiere a los equipos cuyas incidencias leen las pruebas. Cree la clave y cópiela. Lee en su nombre, así que deja de funcionar si se elimina su cuenta de Linear.",
-    "connect": "Elija «Conectar Linear». La organización es lo que sigue a linear.app/ en su dirección de Linear. Pegue la clave en Clave de API, deje vacíos los campos de OAuth y guarde."
+    "oauth": "Para usar una aplicación OAuth, pida a un administrador del espacio de trabajo que abra Settings > Administration > API, cree una aplicación OAuth y active Client credentials. Open Compliance solo solicita el ámbito de lectura.",
+    "connect": "Elija «Conectar Linear». La organización es lo que sigue a linear.app/ en su dirección de Linear. Pegue la clave en Clave de API, deje vacíos los campos de OAuth y guarde.",
+    "teams": "Con OAuth, la aplicación tiene acceso inicialmente a los equipos públicos. Después de emitir el primer token, conceda acceso a los equipos privados necesarios en la página de detalles de la aplicación."
   },
   "confluence": {
     "site": "Sitio: la primera parte de su dirección de Confluence, example para https://example.atlassian.net.",

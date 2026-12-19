@@ -1,4 +1,9 @@
 {
+  "exerciseProperty": "Tipo de ejercicio",
+  "endProperty": "Incumplimiento o aprobación",
+  "openAtExport": "Abierto al exportar",
+  "completedAtExport": "Completado al exportar",
+  "revokedAtExport": "Revocado al exportar",
   "kib": "{{value}} KiB",
   "mib": "{{value}} MiB",
   "changesAndViewedEvents": "Cambios y eventos de visualización",
@@ -799,6 +804,8 @@
   "cannotClosePersonalDataBreachUntilNotification": "No se puede cerrar la violación de la seguridad de los datos personales hasta completar la documentación de notificación: {{value}}",
   "addAtMostFollowUpItemsWhen": "Añada como máximo {{limit}} acciones de seguimiento al cerrar un incidente.",
   "resolvedTime": "Fecha y hora de resolución",
+  "resolvedDateLabel": "Fecha de resolución (UTC)",
+  "resolvedTimeLabel": "Hora de resolución (UTC)",
   "incidentClosed": "Se ha cerrado {{reference}}.",
   "recordRootCauseCorrectiveActionsAndFollow": "{{reference}} · Registre la causa raíz, las acciones correctivas y las acciones de seguimiento.",
   "openBreachAssessment": "Abrir evaluación de la violación de seguridad",

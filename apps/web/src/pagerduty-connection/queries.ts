@@ -1,8 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
-import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { sessionScopeKey } from "../shared/access";
 import { loadPagerDutyConnection } from "./transport";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 /** Query keys of the PagerDuty connection, scoped to the signed-in session. */
 export const pagerDutyConnectionKeys = {

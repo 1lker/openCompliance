@@ -1,4 +1,5 @@
 {
+  "searchUpdates": "Rechercher dans les mises à jour chargées",
   "uploads": "Téléversements de preuves",
   "uploadsHint": "Autorisez les visiteurs à téléverser des fichiers de preuve dans cet espace de travail.",
   "uploadsAdmin": "Seul un administrateur de l’espace de travail peut autoriser ou empêcher les visiteurs de téléverser des preuves.",

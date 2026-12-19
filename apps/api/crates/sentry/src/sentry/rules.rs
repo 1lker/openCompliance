@@ -5,6 +5,7 @@
 //! exact same outcome. Recorded checks carry compact judged inputs so portable connector-check
 //! exports replay offline and reject tampering.
 
+use open_compliance_connectors::email::valid_listed_email;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
@@ -64,16 +65,6 @@ pub const CATALOG: [CatalogRule; 1] = [CHECK_CATALOG];
 pub(crate) const SOURCE: &str = "Sentry Web API";
 pub(crate) const COLLECTOR_VERSION: &str = "sentry-collector@1";
 
-/// An email address, as far as an exclusion needs: one `@` with text on both sides and no spaces.
-fn valid_email(name: &str) -> bool {
-    let name = name.trim();
-    name.len() <= 254
-        && !name.contains(char::is_whitespace)
-        && name
-            .split_once('@')
-            .is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.'))
-}
-
 /// Accounts left out of scope, such as a shared mailbox that owns integrations. Starts unset;
 /// unset means no exclusions.
 pub const EXCLUDED_MEMBERS: Parameter = Parameter {
@@ -82,7 +73,7 @@ pub const EXCLUDED_MEMBERS: Parameter = Parameter {
     description: "Email addresses of Sentry members left out of scope, such as a shared account that owns integrations.",
     kind: Kind::Names,
     default: None,
-    valid_name: valid_email,
+    valid_name: valid_listed_email,
     name_hint: "an email address",
     ignore_case: true,
 };
@@ -195,7 +186,7 @@ fn normalize_emails(values: Vec<String>) -> Vec<String> {
     values
         .into_iter()
         .map(|name| name.trim().to_ascii_lowercase())
-        .filter(|name| valid_email(name))
+        .filter(|name| valid_listed_email(name))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect()
@@ -599,7 +590,10 @@ impl CheckJudged {
 
     fn consistent(&self, expected_excluded: &[String]) -> bool {
         self.excluded_members == expected_excluded
-            && self.excluded_members.iter().all(|name| valid_email(name))
+            && self
+                .excluded_members
+                .iter()
+                .all(|name| valid_listed_email(name))
             && self
                 .excluded_members
                 .windows(2)

@@ -38,8 +38,8 @@ use std::{
 use chrono::Utc;
 use flate2::{Compression, write::GzEncoder};
 use open_compliance_connectors::test_settings::BODY_LIMIT as MAX_ERROR_BODY_BYTES;
+use open_compliance_core::http_defaults::{CONNECT_TIMEOUT, REQUEST_TIMEOUT};
 use open_compliance_core::net_guard;
-use open_compliance_core::oidc_provider::{CONNECT_TIMEOUT, REQUEST_TIMEOUT};
 use reqwest::{Client, Response, StatusCode, header, redirect::Policy};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, de::DeserializeOwned};
@@ -544,7 +544,7 @@ impl<'a> DrataClient<'a> {
             .redirect(Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
-            .user_agent("Open Compliance")
+            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
             .build()
             .map_err(|_| DrataFetchError::InvalidConfig("HTTP client could not be created"))?;
         let allow_loopback_downloads = net_guard::is_loopback_host(&config.base_url);

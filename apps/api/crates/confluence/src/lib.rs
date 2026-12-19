@@ -1,7 +1,7 @@
 //! Confluence connector: an API token of an Atlassian account lists the spaces of one
 //! Confluence Cloud site and each space's permission assignments, evaluates that no space is
 //! open to anonymous visitors, and stores a receipt that replays offline.
-//! It uses `core`, `connectors`, and `google-workspace` (its request timeout).
+//! It uses `core` and `connectors`.
 
 pub mod confluence;
 mod routes;

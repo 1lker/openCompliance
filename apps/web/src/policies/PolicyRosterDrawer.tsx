@@ -23,10 +23,10 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   exportPolicyRevisionRoster,
   readPolicyRevisionRoster,
-  triggerBlobDownload,
   type PolicyRosterResponse,
   type PolicyRosterRow,
 } from "./transport";
+import { saveBlob } from "../shared/download";
 
 function todayUtcIso(): ISODateString {
   return new Date().toISOString().slice(0, 10) as ISODateString;
@@ -163,7 +163,7 @@ export default function PolicyRosterDrawer({
         withRequestTimeout(controller.signal),
       );
       if (controller.signal.aborted) return;
-      triggerBlobDownload(exported.blob, exported.filename);
+      saveBlob(exported.blob, exported.filename);
       toast.done(t("policies.exported", { revision: formatInlineCount(revision), fileType: format.toUpperCase() }));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;

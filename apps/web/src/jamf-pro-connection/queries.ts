@@ -1,9 +1,9 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
-import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { readCatalog } from "../test-catalog/transport";
 import { loadJamfProConnection } from "./transport";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 /** Query keys of the Jamf Pro connection, all scoped to the signed-in session. */
 export const jamfProConnectionKeys = {

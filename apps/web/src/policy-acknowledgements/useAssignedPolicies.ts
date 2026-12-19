@@ -9,6 +9,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { acknowledgePolicy, listAssignedPolicies, readAssignedPolicy, type AssignedPolicy, type Assignment } from "./transport";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 /** One numbered page of assignments; `number` is its place in the list, from 1. */
 type Page = ScopePage<Assignment> & { number: number };
@@ -249,7 +250,7 @@ export function useAssignedPolicies(
 
   useLayoutEffect(() => {
     refresh();
-    const interval = window.setInterval(revalidate, 15_000);
+    const interval = window.setInterval(revalidate, REVALIDATE_INTERVAL_MS);
     window.addEventListener("focus", revalidate);
     document.addEventListener("visibilitychange", revalidate);
     return () => {

@@ -813,6 +813,245 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/account/passkeys": {
+      "post": {
+        "tags": [
+          "password_sign_in::passkeys"
+        ],
+        "summary": "Starts adding a passkey: answers what the member's device needs and keeps the challenge for\nfive minutes. Nothing signs in until `confirm` has checked the device's answer.",
+        "operationId": "startPasskey",
+        "responses": {
+          "200": {
+            "description": "The options the device makes the passkey with",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyCreation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sign_in_method_unavailable`: this server signs in another way, or its address is one browsers make no passkeys for. `sign_in_again_required`: the member already has a password or a passkey and signed in more than ten minutes ago. `passkey_limit_reached`: the member has ten passkeys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The passkey could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/account/passkeys/confirm": {
+      "post": {
+        "tags": [
+          "password_sign_in::passkeys"
+        ],
+        "summary": "Finishes adding a passkey: checks the device's answer against the challenge kept by `start`\nand keeps the public key.",
+        "operationId": "confirmPasskey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPasskey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The passkey is added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyAdded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No passkey is waiting for its device; start again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sign_in_method_unavailable`: this server signs in another way. `passkey_already_added`: this passkey is already on an account. `passkey_limit_reached`: the member has ten passkeys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`credentials_invalid`: the device's answer does not match what was asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The passkey could not be kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/account/passkeys/remove": {
+      "post": {
+        "tags": [
+          "password_sign_in::passkeys"
+        ],
+        "summary": "Removes one of the member's passkeys. Whoever signed in with it may still hold a session, so\nthe member's other sessions end.",
+        "operationId": "removePasskey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyRemoval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The passkey is removed and the member's other sessions are ended"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The member has no such passkey",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The passkey could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/account/password": {
       "put": {
         "tags": [
@@ -14658,11 +14897,20 @@
             "schema": {
               "$ref": "#/components/schemas/RecordKind"
             }
+          },
+          {
+            "name": "includeResolved",
+            "in": "query",
+            "description": "Include records with only resolved threads",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "The records of the kind with threads that are not resolved, among those the member may read, with how many each has",
+            "description": "Comment totals and open thread counts for readable records",
             "content": {
               "application/json": {
                 "schema": {
@@ -30683,7 +30931,7 @@
             "description": "No Slack connection in this workspace, or it changed during the run"
           },
           "409": {
-            "description": "Collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "A run is already in progress (run_in_progress); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -42853,6 +43101,286 @@
           },
           "500": {
             "description": "The domain could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/email-settings": {
+      "get": {
+        "tags": [
+          "notifications::email_settings"
+        ],
+        "operationId": "readEmailSettings",
+        "responses": {
+          "200": {
+            "description": "Where the server's email settings come from and the relay without its password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable on a server that hosts several workspaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "notifications::email_settings"
+        ],
+        "operationId": "saveEmailSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRelayInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; the server sends email through this relay from now on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value is missing or invalid, the relay is not TLS on 465, 587 or 2525 at a public address, or a password is needed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable on a server that hosts several workspaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The environment sets email, the server has no encryption secret, or this server cannot change it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "delete": {
+        "tags": [
+          "notifications::email_settings"
+        ],
+        "operationId": "removeEmailSettings",
+        "responses": {
+          "200": {
+            "description": "Removed; the server sends no email until a relay is set up again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable on a server that hosts several workspaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The environment sets email, or this server cannot change it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/email-settings/test": {
+      "post": {
+        "tags": [
+          "notifications::email_settings"
+        ],
+        "operationId": "testEmailSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRelayInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whether a test email reached the relay for the signed-in administrator's address, and the SPF, DMARC and DKIM records of the sender's domain. Nothing is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailTestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value is missing or invalid, or a password is needed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable on a server that hosts several workspaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The environment sets email, or this server cannot change it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Ten test emails were sent in the last hour",
             "content": {
               "application/json": {
                 "schema": {
@@ -59194,6 +59722,78 @@
         "x-required-capability": "platform_key"
       }
     },
+    "/api/platform/v1/workspaces/{id}/budget": {
+      "put": {
+        "tags": [
+          "platform::usage"
+        ],
+        "operationId": "setWorkspaceBudget",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceBudget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Budget updated"
+          },
+          "400": {
+            "description": "Invalid budget"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
     "/api/platform/v1/workspaces/{id}/resume": {
       "post": {
         "tags": [
@@ -59340,6 +59940,82 @@
         "responses": {
           "204": {
             "description": "Suspended"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/workspaces/{id}/usage": {
+      "get": {
+        "tags": [
+          "platform::usage"
+        ],
+        "operationId": "workspaceUsage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "daysAgo",
+            "in": "query",
+            "description": "UTC days before today, default 0",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyWorkspaceUsage"
+                }
+              }
+            }
           },
           "401": {
             "description": "A platform key is required",
@@ -78753,7 +79429,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
+            "description": "Invalid fields or sheets, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
             "content": {
               "application/json": {
                 "schema": {
@@ -78814,6 +79490,97 @@
           },
           "500": {
             "description": "Security questionnaire could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/security-questionnaires/preview": {
+      "post": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "previewSecurityQuestionnaire",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewSecurityQuestionnaire"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every sheet of the file, where its questions were found and how many there are; nothing is stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnairePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, or a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than an import may be (import_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The file could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -80163,6 +80930,153 @@
         "x-required-capability": "public"
       }
     },
+    "/api/sign-in/passkey": {
+      "post": {
+        "tags": [
+          "password_sign_in::passkeys"
+        ],
+        "summary": "Starts a passkey sign-in: answers the challenge for the device to sign and names it in the\nbrowser's sign-in step cookie for five minutes.",
+        "operationId": "startPasskeySignIn",
+        "responses": {
+          "200": {
+            "description": "The challenge for the device; the step cookie names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyRequest"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Passkey sign-in is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed sign-in attempts; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The sign-in could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/sign-in/passkey/finish": {
+      "post": {
+        "tags": [
+          "password_sign_in::passkeys"
+        ],
+        "summary": "Finishes a passkey sign-in: the device's signature over the challenge of this browser's\nstep, by a passkey the server keeps. Opens the session.",
+        "operationId": "finishPasskeySignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Session cookie issued"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`credentials_invalid`: the server keeps no such passkey, the answer does not match the challenge, or the step has run out. `sign_in_required`: the company is suspended or signs in with SAML only. Or the reviewer's audit access has ended: then the explanation is included and no session starts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessEndedRefusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Passkey sign-in is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed sign-in attempts; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Session could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/sign-in/password": {
       "post": {
         "tags": [
@@ -80243,6 +81157,293 @@
           },
           "500": {
             "description": "The sign-in could not be checked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/sign-in/provider": {
+      "post": {
+        "tags": [
+          "password_sign_in::providers"
+        ],
+        "summary": "Starts a sign-in at a connected provider: answers the provider's address for it and binds\nit to this browser for five minutes.",
+        "operationId": "startProviderSignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderSignInStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The provider's sign-in address; a cookie binds the sign-in to this browser",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSignInRedirect"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No provider of this kind is connected, or the server signs in another way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This address started too many sign-ins at a provider, or made too many failed sign-in attempts; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The sign-in could not be started: the provider did not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/sign-in/provider/callback": {
+      "get": {
+        "tags": [
+          "password_sign_in::providers"
+        ],
+        "summary": "Where the provider sends the browser back to. Checks what the provider says with the\nprovider itself, finds the member the account belongs to, and opens their session.",
+        "operationId": "finishProviderSignIn",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "The sign-in this answers, as the provider returns it",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "description": "The provider's one-time code for it",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Session opened (lands on the validated return path, or the member's start screen). An account no member has is linked to the one member whose contact email is the account's verified email. No session, and a redirect to the sign-in page that says so, when the sign-in did not finish at the provider or was not started by this browser (`signIn=provider_failed`), when the account belongs to no member (`signIn=provider_no_member`), or when the reviewer's audit access has ended (`signIn=access_ended`)"
+          },
+          "404": {
+            "description": "The server signs in another way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/sign-in/reset": {
+      "post": {
+        "tags": [
+          "password_sign_in::reset"
+        ],
+        "summary": "Asks for a reset link. The answer is the same, after the same work, whether a member signs\nin with the email or not: the link is looked up and sent after the answer has gone. One\naddress asks for a few links in a quarter of an hour. A member is sent a few in a quarter of\nan hour and in a day, whoever asks: past that nothing more is sent and the last link stays,\nso nobody fills a member's mailbox or keeps replacing the link before the member uses it.",
+        "operationId": "requestPasswordReset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Taken. A member who signs in with this email and a password is sent a link that works once, for 30 minutes, unless three were made for them in the current fifteen-minute window or ten in the current day-long one (each window starts with its first link); anybody else is sent nothing"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Password reset by email is unavailable: the server signs in another way or cannot send email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many reset links asked for from this address; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/sign-in/reset/password": {
+      "post": {
+        "tags": [
+          "password_sign_in::reset"
+        ],
+        "summary": "Sets a new password for the member a reset link belongs to, once they have also given their\nsecond step, and signs them in. The authenticator app, the recovery codes and the passkeys\nstay; every other session of the member ends. Five wrong second steps end the link, and they\nare counted per member across links, apart from the second steps of the member's sign-ins.",
+        "operationId": "resetPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The password changed, the member's other sessions ended and a session cookie is issued"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`credentials_invalid`: the code is wrong or was used. `sign_in_required`: the workspace no longer signs this member in by password. Or the reviewer's audit access has ended: then the explanation is included and nothing changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessEndedRefusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link no longer works: it was used, replaced by a newer one or has run out, the password it was made for was changed, or its member no longer signs in with a password at the email it went to. Or password sign-in is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`password_too_short`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed sign-in attempts, or the server is busy checking passwords; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The password could not be changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -97527,6 +98728,190 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/workspace/sign-in-providers": {
+      "get": {
+        "tags": [
+          "password_sign_in::providers"
+        ],
+        "operationId": "readSignInProviders",
+        "responses": {
+          "200": {
+            "description": "The sign-in providers this workspace connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInProviderSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session is missing or expired; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an administrator reads the sign-in providers; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "password_sign_in::providers"
+        ],
+        "summary": "Connects a provider or changes its connection. The provider is read at its issuer before\nanything is saved, so a connection that is kept has answered once. Changing the issuer or\nthe client ends the sessions that were opened through a provider.",
+        "operationId": "saveSignInProvider",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInProviderUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved. The provider's button is on the sign-in page from now on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInProviderSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request: a field is missing or too long, the secret was left out for a new connection or a changed issuer, or another connection already uses the issuer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session is missing or expired; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an administrator connects a sign-in provider; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This server does not sign members in through providers connected in Settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`sign_in_provider_unreachable`: the provider did not describe itself at the issuer address, or the address is not a public https address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/workspace/sign-in-providers/{kind}": {
+      "delete": {
+        "tags": [
+          "password_sign_in::providers"
+        ],
+        "summary": "Removes a provider's connection: its button leaves the sign-in page and the sessions opened\nthrough a provider end. Which account belongs to which member is kept, so connecting the\nsame provider again signs the same members in.",
+        "operationId": "removeSignInProvider",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "The kind of provider to remove",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SignInProviderKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInProviderSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session is missing or expired; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an administrator removes a sign-in provider; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace has no connection of this kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/workspace/website": {
       "put": {
         "tags": [
@@ -98537,11 +99922,18 @@
         "required": [
           "access",
           "offered",
-          "canReplace"
+          "canReplace",
+          "passkeysOffered",
+          "passkeys",
+          "canAddPasskey"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "canAddPasskey": {
+            "type": "boolean",
+            "description": "Whether the member may add a passkey now. One who already has a password or a passkey\nadds another only within ten minutes of signing in."
           },
           "canReplace": {
             "type": "boolean",
@@ -98557,6 +99949,17 @@
           "offered": {
             "type": "boolean",
             "description": "Whether this server signs members in by password at all."
+          },
+          "passkeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PasskeyView"
+            },
+            "description": "The member's passkeys, oldest first."
+          },
+          "passkeysOffered": {
+            "type": "boolean",
+            "description": "Whether this server signs members in by passkey, and this member among them."
           },
           "password": {
             "oneOf": [
@@ -114641,11 +116044,15 @@
         "required": [
           "provider",
           "state",
+          "health",
           "lastCompleteRunAt",
           "tests",
           "manualWithout"
         ],
         "properties": {
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
           "lastCompleteRunAt": {
             "type": [
               "string",
@@ -120081,6 +121488,16 @@
             "type": "string",
             "description": "The customer or prospect who sent it."
           },
+          "sheets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/QuestionnaireSheetChoice"
+            },
+            "description": "The sheets to read and where their questions are, as a preview found them or the person\nchanged them. Absent reads every sheet with a question header (or, when none has one,\nevery plain list of questions)."
+          },
           "title": {
             "type": "string"
           },
@@ -121861,6 +123278,44 @@
           "not_reported",
           "retired"
         ]
+      },
+      "DailyWorkspaceUsage": {
+        "type": "object",
+        "required": [
+          "apiRequests",
+          "requestsPerMinute"
+        ],
+        "properties": {
+          "activeMembers": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "apiRequests": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "connectedConnectors": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "requestsPerMinute": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "storedEvidenceBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
       },
       "DataDisposition": {
         "type": "string",
@@ -129736,6 +131191,123 @@
           }
         }
       },
+      "EmailRelay": {
+        "type": "object",
+        "description": "The relay as Settings shows it, without its password.",
+        "required": [
+          "host",
+          "port",
+          "security",
+          "from",
+          "username",
+          "hasPassword",
+          "passwordOpens"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The sender address, as `Name <address>` or a bare address."
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string"
+          },
+          "passwordOpens": {
+            "type": "boolean",
+            "description": "False when a saved password no longer opens (the encryption secret changed): it has to\nbe entered again."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "security": {
+            "type": "string",
+            "description": "tls, starttls or none."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EmailRelayInput": {
+        "type": "object",
+        "description": "A relay to save or try. Omit `password` to keep the saved one, which is kept only while the\nhost and user name stay the same.",
+        "required": [
+          "host",
+          "port",
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "465 (TLS), 587 or 2525 (STARTTLS).",
+            "minimum": 0
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "EmailSettings": {
+        "type": "object",
+        "required": [
+          "access",
+          "source",
+          "canChange",
+          "canSaveSecrets",
+          "relay"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canChange": {
+            "type": "boolean",
+            "description": "An administrator can change the relay here: the environment does not set it and this is\nnot an example or read-only server."
+          },
+          "canSaveSecrets": {
+            "type": "boolean",
+            "description": "The server can seal a password (it has an encryption secret)."
+          },
+          "relay": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EmailRelay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/EmailSource"
+          }
+        }
+      },
       "EmailSignal": {
         "type": "object",
         "description": "Email-domain protection: SPF published and failing unapproved senders, and a DMARC record\nwith a reject policy.",
@@ -129752,6 +131324,59 @@
           },
           "state": {
             "$ref": "#/components/schemas/SignalState"
+          }
+        }
+      },
+      "EmailSource": {
+        "type": "string",
+        "description": "Where the server's email settings come from.",
+        "enum": [
+          "environment",
+          "app",
+          "none"
+        ]
+      },
+      "EmailTestResult": {
+        "type": "object",
+        "description": "What happened to a test email, and what the sender's domain publishes.",
+        "required": [
+          "access",
+          "sent",
+          "failure",
+          "recipient",
+          "domain",
+          "records"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "domain": {
+            "type": "string",
+            "description": "The domain of the sender address."
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was not sent: unreachable, rejected, timeout, blocked_destination,\nnot_configured or no_contact_address."
+          },
+          "recipient": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The signed-in administrator's address the test went to."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SenderDomainRecord"
+            }
+          },
+          "sent": {
+            "type": "boolean"
           }
         }
       },
@@ -131819,6 +133444,8 @@
           "pack_inactive",
           "pack_superseded",
           "pagerduty_run_in_progress",
+          "passkey_already_added",
+          "passkey_limit_reached",
           "password_already_set",
           "password_too_short",
           "pause_interval_overlaps",
@@ -131972,7 +133599,9 @@
           "session_changed",
           "session_ended",
           "severity_fixed",
+          "sign_in_again_required",
           "sign_in_method_unavailable",
+          "sign_in_provider_unreachable",
           "sign_in_required",
           "slack_connection_changed",
           "slack_enterprise_install_unavailable",
@@ -160184,6 +161813,26 @@
         },
         "additionalProperties": false
       },
+      "NewPasskey": {
+        "type": "object",
+        "required": [
+          "name",
+          "credential"
+        ],
+        "properties": {
+          "credential": {
+            "type": "object",
+            "description": "What `navigator.credentials.create` answered, with every binary value in base64url."
+          },
+          "name": {
+            "type": "string",
+            "description": "The member's own name for the passkey, such as the device it is on.",
+            "maxLength": 80,
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
       "NewPassword": {
         "type": "object",
         "required": [
@@ -164567,9 +166216,10 @@
       },
       "OpenThreadCount": {
         "type": "object",
-        "description": "How many threads on one record are not resolved.",
+        "description": "Visible comments including replies, and threads still open, on one record.",
         "required": [
           "recordId",
+          "total",
           "openThreads"
         ],
         "properties": {
@@ -164579,12 +166229,16 @@
           },
           "recordId": {
             "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
       "OpenThreadCounts": {
         "type": "object",
-        "description": "The records of one kind that have threads that are not resolved, among those the signed-in\nmember may read.",
+        "description": "Comment counts for records the signed-in member may read.",
         "required": [
           "access",
           "recordKind",
@@ -164602,7 +166256,7 @@
             "items": {
               "$ref": "#/components/schemas/OpenThreadCount"
             },
-            "description": "Every record of the kind with at least one open thread that the member may read, by ID; a\nrecord that is not listed has none."
+            "description": "Records with open threads, plus resolved-only discussions when includeResolved is true."
           }
         }
       },
@@ -166645,6 +168299,105 @@
           }
         }
       },
+      "PasskeyAdded": {
+        "type": "object",
+        "required": [
+          "access",
+          "passkey"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "passkey": {
+            "$ref": "#/components/schemas/PasskeyView"
+          }
+        }
+      },
+      "PasskeyAnswer": {
+        "type": "object",
+        "required": [
+          "credential"
+        ],
+        "properties": {
+          "credential": {
+            "type": "object",
+            "description": "What `navigator.credentials.get` answered, with every binary value in base64url."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasskeyCreation": {
+        "type": "object",
+        "description": "What the member's device needs to make a passkey: the options of\n`navigator.credentials.create`, with every binary value in base64url.",
+        "required": [
+          "access",
+          "publicKey"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "publicKey": {
+            "type": "object"
+          }
+        }
+      },
+      "PasskeyRemoval": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 32
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasskeyRequest": {
+        "type": "object",
+        "description": "What the browser asks a device with: the options of `navigator.credentials.get`, with every\nbinary value in base64url. It names no passkey, so the device offers the ones it holds for\nthis site.",
+        "required": [
+          "publicKey"
+        ],
+        "properties": {
+          "publicKey": {
+            "type": "object"
+          }
+        }
+      },
+      "PasskeyView": {
+        "type": "object",
+        "description": "One of the member's passkeys, as their account page lists it.",
+        "required": [
+          "id",
+          "name",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string",
+            "description": "The member's own name for it."
+          }
+        }
+      },
       "PasswordChange": {
         "type": "object",
         "required": [
@@ -166660,6 +168413,60 @@
             "type": "string",
             "maxLength": 256,
             "minLength": 12
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordReset": {
+        "type": "object",
+        "required": [
+          "token",
+          "password"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The six digits the authenticator app shows now.",
+            "maxLength": 6,
+            "minLength": 6
+          },
+          "password": {
+            "type": "string",
+            "description": "The new password. At least 12 characters.",
+            "maxLength": 256,
+            "minLength": 12
+          },
+          "recoveryCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the member's unused recovery codes, in place of `code`.",
+            "maxLength": 32
+          },
+          "token": {
+            "type": "string",
+            "description": "The one-time code of the reset link.",
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordResetRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "The work email the member signs in with.",
+            "maxLength": 254
           }
         },
         "additionalProperties": false
@@ -173045,6 +174852,28 @@
           }
         }
       },
+      "PreviewSecurityQuestionnaire": {
+        "type": "object",
+        "description": "Reads a questionnaire file and shows its sheets before anything is stored.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The file, base64-encoded: an Excel workbook (.xlsx) or CSV text."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "PreviewVulnerabilityImport": {
         "type": "object",
         "required": [
@@ -174659,6 +176488,38 @@
             }
           }
         }
+      },
+      "ProviderSignInRedirect": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The provider's sign-in address for this sign-in. The page sends the browser there."
+          }
+        }
+      },
+      "ProviderSignInStart": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SignInProviderKind"
+          },
+          "returnTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Same-origin workspace path to open after sign-in; anything else falls back to the\nmember's start screen.",
+            "maxLength": 2048
+          }
+        },
+        "additionalProperties": false
       },
       "ProwlerAccountSource": {
         "type": "string",
@@ -177519,6 +179380,35 @@
           }
         }
       },
+      "QuestionnaireColumnPreview": {
+        "type": "object",
+        "description": "A column of a sheet: its header and the first value below it.",
+        "required": [
+          "column",
+          "header",
+          "sample"
+        ],
+        "properties": {
+          "column": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The column, from 0.",
+            "minimum": 0
+          },
+          "header": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "QuestionnaireDraftAnswer": {
         "oneOf": [
           {
@@ -177532,6 +179422,126 @@
           }
         ],
         "description": "One saved answer in a vendor review questionnaire draft: a string for scalar questions or a\nlist of option IDs for multi-choice questions."
+      },
+      "QuestionnaireSheetChoice": {
+        "type": "object",
+        "description": "A sheet to read and where its questions are.",
+        "required": [
+          "name",
+          "questionColumn"
+        ],
+        "properties": {
+          "headerRow": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The header row's number (from 1); the rows below it are read. Absent reads every row.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "The sheet's name as the preview gave it; empty for CSV text."
+          },
+          "questionColumn": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The question column, from 0.",
+            "minimum": 0
+          },
+          "sectionColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The section column, from 0.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuestionnaireSheetPreview": {
+        "type": "object",
+        "description": "One sheet of a questionnaire file, as an upload would read it.",
+        "required": [
+          "name",
+          "headerRow",
+          "questionColumn",
+          "sectionColumn",
+          "columns",
+          "questionCount",
+          "problem",
+          "readByDefault"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionnaireColumnPreview"
+            }
+          },
+          "headerRow": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The header row's number (from 1), found or suggested. Null reads every row.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "The sheet's name; empty for CSV text."
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireSheetProblem",
+                "description": "Why the sheet reads no questions."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "questionColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The question column, when one was found.",
+            "minimum": 0
+          },
+          "questionCount": {
+            "type": "integer",
+            "description": "How many questions the found columns read.",
+            "minimum": 0
+          },
+          "readByDefault": {
+            "type": "boolean",
+            "description": "Whether an upload with no sheets chosen reads this sheet."
+          },
+          "sectionColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "QuestionnaireSheetProblem": {
+        "type": "string",
+        "description": "Why a sheet gives no questions.",
+        "enum": [
+          "unreadable",
+          "no_questions",
+          "text_too_long"
+        ]
       },
       "RateHipaaThreat": {
         "type": "object",
@@ -189647,6 +191657,25 @@
           }
         }
       },
+      "SecurityQuestionnairePreview": {
+        "type": "object",
+        "description": "The sheets of a questionnaire file.",
+        "required": [
+          "access",
+          "sheets"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionnaireSheetPreview"
+            }
+          }
+        }
+      },
       "SecurityQuestionnaireStatus": {
         "type": "string",
         "description": "Whether a questionnaire is still being answered or was completed and sent.",
@@ -191050,6 +193079,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "SenderDomainRecord": {
+        "type": "object",
+        "description": "One DNS record of the sender's domain that receiving servers check.",
+        "required": [
+          "record",
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "description": "passed, failed or insufficient_evidence."
+          },
+          "record": {
+            "type": "string",
+            "description": "spf, dmarc or dkim."
+          }
+        }
       },
       "SentineloneAgentResult": {
         "type": "object",
@@ -192505,12 +194552,160 @@
         "type": "object",
         "description": "What the sign-in page offers besides what the deployment's mode already says.",
         "required": [
-          "password"
+          "password",
+          "passkey",
+          "passwordReset",
+          "providers"
         ],
         "properties": {
+          "passkey": {
+            "type": "boolean",
+            "description": "Whether members can sign in with a passkey here: wherever they can with a password, when\nthe server's address is one a browser makes passkeys for."
+          },
           "password": {
             "type": "boolean",
             "description": "Whether members can sign in with their email and password here."
+          },
+          "passwordReset": {
+            "type": "boolean",
+            "description": "Whether a member who forgot their password can ask for a reset link by email: wherever\nthey sign in with a password, when the server can send email."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignInProviderOption"
+            },
+            "description": "The identity providers a workspace administrator connected in Settings, each with a\nbutton on the sign-in page."
+          }
+        }
+      },
+      "SignInProviderKind": {
+        "type": "string",
+        "description": "A kind of provider a workspace connects. One connection of each.",
+        "enum": [
+          "google",
+          "oidc"
+        ]
+      },
+      "SignInProviderOption": {
+        "type": "object",
+        "description": "A provider on the sign-in page.",
+        "required": [
+          "kind",
+          "label"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SignInProviderKind"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name on its button, for a provider that is not Google."
+          }
+        }
+      },
+      "SignInProviderSettings": {
+        "type": "object",
+        "required": [
+          "access",
+          "offered",
+          "redirectUrl",
+          "providers"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "offered": {
+            "type": "boolean",
+            "description": "Whether this server signs members in through providers connected here at all: not with\nshared sign-in, and not on a server that hosts several companies."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignInProviderView"
+            }
+          },
+          "redirectUrl": {
+            "type": "string",
+            "description": "The address to register with the provider as the redirect address of its client."
+          }
+        }
+      },
+      "SignInProviderUpdate": {
+        "type": "object",
+        "required": [
+          "kind",
+          "clientId"
+        ],
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "clientSecret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Left out to keep the saved secret, which only a connection to the same issuer may.",
+            "maxLength": 1024
+          },
+          "issuer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's issuer address, exactly as the provider states it. Left out for Google.",
+            "maxLength": 2048
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SignInProviderKind"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name on the sign-in button. Left out for Google.",
+            "maxLength": 60
+          }
+        },
+        "additionalProperties": false
+      },
+      "SignInProviderView": {
+        "type": "object",
+        "description": "A connected provider, as Settings shows it. The client secret is never read back.",
+        "required": [
+          "kind",
+          "issuer",
+          "clientId",
+          "label",
+          "updatedAt"
+        ],
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SignInProviderKind"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name on its sign-in button, for a provider that is not Google."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -201950,6 +204145,8 @@
         "required": [
           "access",
           "trainings",
+          "unmatched",
+          "pageSize",
           "fileLimits"
         ],
         "properties": {
@@ -201967,10 +204164,20 @@
               }
             ]
           },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
+          },
           "trainings": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Training"
+            }
+          },
+          "unmatched": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnmatchedTraining"
             }
           }
         }
@@ -203302,6 +205509,29 @@
               "null"
             ],
             "description": "The pack requirement whose identifier matches the citation, if any."
+          }
+        }
+      },
+      "UnmatchedTraining": {
+        "type": "object",
+        "description": "An account with no unique active directory match. An account may have no enrollments.",
+        "required": [
+          "email",
+          "source",
+          "records"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorTraining"
+            }
+          },
+          "source": {
+            "type": "string"
           }
         }
       },
@@ -209337,6 +211567,23 @@
             "$ref": "#/components/schemas/WorkspaceBrand"
           }
         }
+      },
+      "WorkspaceBudget": {
+        "type": "object",
+        "required": [
+          "requestsPerMinute"
+        ],
+        "properties": {
+          "requestsPerMinute": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A positive override, or null to restore the deployment default."
+          }
+        },
+        "additionalProperties": false
       },
       "WorkspaceIdentity": {
         "type": "object",

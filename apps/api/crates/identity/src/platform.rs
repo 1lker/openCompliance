@@ -1,6 +1,7 @@
 //! Installation operations. No route here accepts a member, session or workspace token.
 pub mod delivery;
 pub mod signup;
+pub mod usage;
 use axum::{
     Extension, Json,
     extract::{Path, Query, State, rejection::QueryRejection},

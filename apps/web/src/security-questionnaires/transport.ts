@@ -15,6 +15,8 @@ export type SecurityQuestionState = Schemas["SecurityQuestionState"];
 export type QuestionnaireAnswer = Schemas["QuestionnaireAnswer"];
 export type NewQuestionnaire = Omit<Schemas["CreateSecurityQuestionnaire"], "workspaceId" | "memberId" | "requestId">;
 export type QuestionAnswerInput = Omit<Schemas["AnswerSecurityQuestion"], "workspaceId" | "memberId">;
+export type SheetPreview = Schemas["QuestionnaireSheetPreview"];
+export type SheetChoice = Schemas["QuestionnaireSheetChoice"];
 
 export type QuestionnaireDetail = { questionnaire: SecurityQuestionnaire; questions: SecurityQuestion[] };
 export type QuestionnairePage = { items: SecurityQuestionnaire[]; nextBefore: string | null };
@@ -24,6 +26,7 @@ const questionnairesPath = "/api/security-questionnaires";
 const answersPath = "/api/questionnaire-answers";
 const STATUSES = ["open", "completed"] as const satisfies readonly SecurityQuestionnaireStatus[];
 const STATES = ["open", "suggested", "drafted", "approved"] as const satisfies readonly SecurityQuestionState[];
+const SHEET_PROBLEMS = ["unreadable", "no_questions", "text_too_long"] as const satisfies readonly NonNullable<SheetPreview["problem"]>[];
 const SOURCES = ["library", "policy"] as const satisfies readonly NonNullable<SecurityQuestion["source"]>[];
 
 function isId(value: unknown): value is string {
@@ -71,6 +74,26 @@ function isAnswer(value: unknown): value is QuestionnaireAnswer {
     && isNonNegativeSafeInteger(value.revision) && isPerson(value.updatedBy) && isTimestamp(value.updatedAt);
 }
 
+function isColumn(value: unknown): value is number {
+  return isNonNegativeSafeInteger(value) && value < 100;
+}
+
+function isOptionalText(value: unknown) {
+  return value === null || isNonBlankString(value);
+}
+
+function isSheetPreview(value: unknown): value is SheetPreview {
+  return isRecord(value) && typeof value.name === "string"
+    && (value.headerRow === null || isPositiveSafeInteger(value.headerRow))
+    && (value.questionColumn === null || isColumn(value.questionColumn))
+    && (value.sectionColumn === null || isColumn(value.sectionColumn))
+    && Array.isArray(value.columns) && value.columns.every((column) => isRecord(column) && isColumn(column.column)
+      && isOptionalText(column.header) && isOptionalText(column.sample))
+    && isNonNegativeSafeInteger(value.questionCount)
+    && (value.problem === null || isOneOf(SHEET_PROBLEMS, value.problem))
+    && typeof value.readByDefault === "boolean";
+}
+
 function decodeDetail(payload: Record<string, unknown>): QuestionnaireDetail {
   const { questionnaire, questions } = payload;
   if (!isQuestionnaire(questionnaire) || !Array.isArray(questions) || !questions.every(isQuestion)) {
@@ -106,6 +129,13 @@ export async function readQuestionnaire(access: WorkspaceAccess, id: string, sig
 export async function createQuestionnaire(access: WorkspaceAccess, input: NewQuestionnaire, requestId: string,
   signal: AbortSignal): Promise<QuestionnaireDetail> {
   return decodeDetail(await requestControlPayload(questionnairesPath, access, body(access, "POST", { ...input, requestId }, signal)));
+}
+
+/** Reads a file's sheets and where their questions are; nothing is stored. */
+export async function previewQuestionnaire(access: WorkspaceAccess, file: string, signal: AbortSignal): Promise<SheetPreview[]> {
+  const { sheets } = await requestControlPayload(`${questionnairesPath}/preview`, access, body(access, "POST", { file }, signal));
+  if (!Array.isArray(sheets) || !sheets.every(isSheetPreview)) throw new Error("Invalid questionnaire preview");
+  return sheets;
 }
 
 export async function answerQuestion(access: WorkspaceAccess, id: string, position: number, input: QuestionAnswerInput,

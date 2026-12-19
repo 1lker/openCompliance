@@ -47,6 +47,7 @@ export {
   RowSection,
   RowSections,
   RowSummary,
+  useRowColumns,
   Rows,
   type ListRowProps,
   type RowColumn,

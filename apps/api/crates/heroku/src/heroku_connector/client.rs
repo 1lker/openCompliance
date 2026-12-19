@@ -9,7 +9,8 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
-use open_compliance_connectors::http::retry_after_header;
+use open_compliance_connectors::{http::retry_after_header, http_support::MAX_PAGES};
+use open_compliance_core::http_defaults::{BACKOFF_UNIT, REQUEST_TIMEOUT, USER_AGENT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::time::Instant;
@@ -21,16 +22,8 @@ pub(crate) const API_ORIGIN: &str = "https://api.heroku.com/";
 /// Required media type for Heroku Platform API v3.
 /// Reference: https://devcenter.heroku.com/articles/platform-api-reference#clients
 pub(crate) const HEROKU_ACCEPT: &str = "application/vnd.heroku+json; version=3";
-/// User-Agent sent on every Heroku API call.
-const USER_AGENT: &str = "Open Compliance";
-/// Per-request timeout shared with the rest of the API.
-pub(crate) const REQUEST_TIMEOUT: Duration = crate::oidc_provider::REQUEST_TIMEOUT;
-/// Maximum pages followed on one `Range` / `Next-Range` listing.
-const MAX_PAGES: usize = 500;
 /// Maximum retries on HTTP 429 before stopping as rate limited.
 const MAX_RATE_LIMIT_RETRIES: u32 = 3;
-/// Initial fallback backoff when `Retry-After` is zero or already past.
-const DEFAULT_BACKOFF_UNIT: Duration = Duration::from_secs(1);
 /// Maximum accepted OAuth token length.
 const MAX_TOKEN_LENGTH: usize = 8192;
 
@@ -1375,7 +1368,7 @@ impl Heroku {
         Ok(Self {
             client,
             origin,
-            backoff_unit: DEFAULT_BACKOFF_UNIT,
+            backoff_unit: BACKOFF_UNIT,
         })
     }
 

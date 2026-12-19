@@ -1,4 +1,6 @@
-use std::{fmt, future::Future, pin::Pin, time::Duration};
+use std::{fmt, future::Future, net::SocketAddr, pin::Pin, sync::Arc};
+
+use base64::Engine as _;
 
 use openidconnect::{
     AsyncHttpClient, AuthenticationContextClass, AuthorizationCode, ClientId, ClientSecret,
@@ -15,11 +17,12 @@ use openidconnect::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{limits, validation};
+use crate::{
+    http_defaults::{CONNECT_TIMEOUT, REQUEST_TIMEOUT},
+    limits, net_guard, validation,
+};
 
 pub const MAX_RESPONSE_BYTES: usize = 256 * 1024;
-pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
-pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Maximum byte length of a post-sign-in return address, matching the `/api/oidc/start` form limit.
 const MAX_RETURN_TO_BYTES: usize = 1024;
 
@@ -222,6 +225,55 @@ pub struct Identity {
     /// Whether the sign-in used a second factor, by the authentication context the deployment
     /// requires or by the ID token's `amr` claim (RFC 8176). `None` when neither settles it.
     pub second_factor: Option<bool>,
+    /// The ID token's `hd` claim, lower case: the Google Workspace domain that manages the
+    /// account, which Google states for no other account.
+    pub hosted_domain: Option<String>,
+}
+
+/// The `hd` claim of an ID token whose signature and claims were already checked.
+fn hosted_domain(id_token: &str) -> Option<String> {
+    let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(id_token.split('.').nth(1)?)
+        .ok()?;
+    let claims: serde_json::Value = serde_json::from_slice(&payload).ok()?;
+    let domain = claims.get("hd")?.as_str()?.trim().to_ascii_lowercase();
+    (!domain.is_empty() && domain.len() <= 253).then_some(domain)
+}
+
+/// Whether Google itself runs the mailbox of `email`, so that its statement that the address is
+/// verified holds today: a gmail.com address, or an address in the Google Workspace domain
+/// that manages the account (the `hd` claim). Any other address was checked once, when the
+/// Google account was made, and may belong to somebody else by now.
+pub fn google_runs_mailbox(email: &str, hosted_domain: Option<&str>) -> bool {
+    let Some((_, domain)) = email.rsplit_once('@') else {
+        return false;
+    };
+    let domain = domain.to_ascii_lowercase();
+    domain == "gmail.com"
+        || domain == "googlemail.com"
+        || hosted_domain.is_some_and(|hosted| hosted == domain)
+}
+
+/// Resolves names for a client that may reach public addresses only. A name with an address
+/// that is not public resolves to nothing, each time a connection is made: a name that pointed
+/// somewhere public when it was saved cannot be turned inward later.
+struct PublicNames;
+
+impl reqwest::dns::Resolve for PublicNames {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let found: Vec<SocketAddr> =
+                tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+            if found.is_empty()
+                || found
+                    .iter()
+                    .any(|address| net_guard::is_non_public_ip(address.ip()))
+            {
+                return Err("the name does not resolve to public addresses only".into());
+            }
+            Ok(Box::new(found.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
 }
 
 /// The kind of factor an `amr` value (RFC 8176) names: something the person knows, has, or is.
@@ -388,19 +440,33 @@ impl std::error::Error for Error {}
 
 impl Provider {
     pub async fn discover(config: Config<'_>) -> Result<Self, Error> {
+        Self::discover_within(config, false).await
+    }
+
+    /// Like [`Provider::discover`], for an issuer somebody typed into the app: the provider is
+    /// read, and later asked, at public addresses only. That holds for every address its own
+    /// description names (token, keys, user information), whenever a connection is made.
+    pub async fn discover_public(config: Config<'_>) -> Result<Self, Error> {
+        Self::discover_within(config, true).await
+    }
+
+    async fn discover_within(config: Config<'_>, public_only: bool) -> Result<Self, Error> {
         let (issuer, redirect) = config.validated_urls()?;
 
         let loopback_origin = (issuer.url().scheme() == "http").then(|| issuer.url().origin());
+        let mut client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .https_only(loopback_origin.is_none())
+            .connect_timeout(CONNECT_TIMEOUT)
+            .timeout(REQUEST_TIMEOUT);
+        if public_only {
+            client = client.dns_resolver(Arc::new(PublicNames));
+        }
         let http = BoundedHttp {
-            client: reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .no_proxy()
-                .https_only(loopback_origin.is_none())
-                .connect_timeout(CONNECT_TIMEOUT)
-                .timeout(REQUEST_TIMEOUT)
-                .build()
-                .map_err(|_| Error::Transport)?,
+            client: client.build().map_err(|_| Error::Transport)?,
             loopback_origin,
+            public_only,
         };
         let metadata = CoreProviderMetadata::discover_async(issuer.clone(), &http)
             .await
@@ -513,6 +579,9 @@ impl Provider {
             .ok_or(Error::InvalidIdentity)?
             .claims(&verifier, &pending.nonce)
             .map_err(|_| Error::InvalidIdentity)?;
+        let hosted_domain = token
+            .id_token()
+            .and_then(|id_token| hosted_domain(&id_token.to_string()));
         let subject = claims.subject().as_str();
         if subject.is_empty()
             || subject.len() > 255
@@ -560,6 +629,7 @@ impl Provider {
             display_name,
             email,
             second_factor,
+            hosted_domain,
         })
     }
 }
@@ -567,6 +637,9 @@ impl Provider {
 struct BoundedHttp {
     client: reqwest::Client,
     loopback_origin: Option<Origin>,
+    /// Whether only public addresses are reached. Names are checked as they resolve; an address
+    /// written out in a URL is checked here.
+    public_only: bool,
 }
 
 impl BoundedHttp {
@@ -575,6 +648,16 @@ impl BoundedHttp {
             .loopback_origin
             .as_ref()
             .is_some_and(|origin| *origin == url.origin());
+        let written_address = match url.host() {
+            Some(Host::Ipv4(address)) => Some(std::net::IpAddr::V4(address)),
+            Some(Host::Ipv6(address)) => Some(std::net::IpAddr::V6(address)),
+            _ => None,
+        };
+        if self.public_only
+            && (own_loopback || written_address.is_some_and(net_guard::is_non_public_ip))
+        {
+            return false;
+        }
         configured_url(url, own_loopback)
     }
 
@@ -974,7 +1057,36 @@ mod tests {
 
     #[tokio::test]
     async fn completes_a_pkce_code_exchange_for_the_exact_configured_redirect_and_identity() {
+        // The Google Workspace domain of an ID token, and when Google's word on an email holds.
+        let token = |claims: &str| {
+            let part = |text: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text);
+            format!("{}.{}.signature", part("{}"), part(claims))
+        };
+        assert_eq!(
+            hosted_domain(&token(r#"{"sub":"1","hd":"Acme.Example"}"#)).as_deref(),
+            Some("acme.example")
+        );
+        assert_eq!(hosted_domain(&token(r#"{"sub":"1"}"#)), None);
+        assert_eq!(hosted_domain(&token(r#"{"sub":"1","hd":7}"#)), None);
+        assert_eq!(hosted_domain("not a token"), None);
+        assert!(google_runs_mailbox("pat@gmail.com", None));
+        assert!(google_runs_mailbox(
+            "pat@Acme.Example",
+            Some("acme.example")
+        ));
+        assert!(!google_runs_mailbox("pat@acme.example", None));
+        assert!(!google_runs_mailbox(
+            "pat@acme.example",
+            Some("other.example")
+        ));
+        assert!(!google_runs_mailbox("pat@gmail.com.acme.example", None));
+        // An issuer somebody typed into the app is not read at an address that is not public.
         let fixture = Fixture::start(Discovery::Valid).await;
+        assert!(
+            Provider::discover_public(fixture.config(Some(ACR)))
+                .await
+                .is_err()
+        );
         let provider = Provider::discover(fixture.config(Some(ACR))).await.unwrap();
         let attempt = provider.begin();
         let query = attempt

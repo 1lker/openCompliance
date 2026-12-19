@@ -1,6 +1,7 @@
 import { i18n } from "../i18n";
 import { ApiError } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
+import { STALE_TIME } from "../shared/queryTiming";
 
 const RELEASE_NAME = /^[A-Za-z0-9._+-]{1,64}$/;
 
@@ -25,7 +26,7 @@ export function releaseLabel(release: string): string {
 export const releaseQuery = {
   queryKey: ["server-release"],
   queryFn: ({ signal }: { signal: AbortSignal }) => loadRelease(signal),
-  staleTime: Infinity,
+  staleTime: STALE_TIME.never,
   gcTime: Infinity,
   retry: false,
 } as const;
