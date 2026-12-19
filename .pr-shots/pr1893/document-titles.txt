@@ -1,0 +1,3 @@
+/frameworks?tab=applicability, document.title (same at 1440 and 360)
+before (main bcf4103): Applicability statements · Frameworks · Frameworks · Open Compliance
+after  (PR 1893 8e29f59): Applicability statements · Frameworks · Open Compliance
