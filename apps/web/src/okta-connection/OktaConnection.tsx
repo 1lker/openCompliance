@@ -24,7 +24,7 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { RosterIdentity } from "../ui/layout/RosterIdentity";
 import { Icon } from "@astryxdesign/core/Icon";
 import { DescriptionTip } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
@@ -325,14 +325,12 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
       items={decisionItems(entries.get(account.userId), (change) => onDecide(account, change))} />
   );
   const name = (account: Account, narrow = false) => (
-    <TightStack>
-      <InlineRow justify="between" wrap="nowrap">
-        <Text weight="medium"><BreakAtSeparators value={accountName(account)} /></Text>
-        <InlineRow wrap="nowrap">
-          {account.standing === "evaluated" && (account.outcome ? <CheckResultBadge result={account.outcome} /> : <NotEvaluated />)}
-          {narrow && menu(account)}
-        </InlineRow>
-      </InlineRow>
+    <RosterIdentity name={accountName(account)} end={(
+      <>
+        {account.standing === "evaluated" && (account.outcome ? <CheckResultBadge result={account.outcome} /> : <NotEvaluated />)}
+        {narrow && menu(account)}
+      </>
+    )}>
       <InlineFacts items={[roleNames(account) || (holdsNoRole.has(account.userId) && t("providers.okta.noAdminRole")), pendingDecision(account, entries.get(account.userId))]} />
       {account.standing === "evaluated" && <EvaluationFacts account={account} />}
       {account.standing === "excluded" && account.exclusion && (
@@ -340,7 +338,7 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
           {t("providers.okta.until")} <DateText value={account.exclusion.expiresOn} />: {account.exclusion.reason}
         </Text>
       )}
-    </TightStack>
+    </RosterIdentity>
   );
   const identity: TableColumn<Account> = {
     key: "userId", header: t("providers.common.administrator"), width: proportional(1, { minWidth: 0 }),

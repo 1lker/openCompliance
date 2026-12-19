@@ -1959,3 +1959,30 @@ button.oc-list-row-trigger {
   outline-offset: calc(-1 * var(--focus-outline-width));
   border-radius: var(--radius-element);
 }
+
+/* Keep the control centred on the title without adding its hit area to the line height. */
+.oc-roster-end {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  block-size: var(--spacing-5);
+}
+
+.oc-register-table[data-oc-kind="log"] tbody tr > td:has(.oc-roster-identity .oc-row-hover-actions) {
+  padding-block: var(--spacing-2);
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  .oc-roster-end .oc-row-hover-actions button {
+    position: relative;
+    min-block-size: var(--spacing-8);
+    overflow: visible;
+  }
+
+  .oc-roster-end .oc-row-hover-actions button::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block: calc((var(--spacing-8) - var(--spacing-11)) / 2);
+  }
+}

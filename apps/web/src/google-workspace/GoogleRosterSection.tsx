@@ -6,11 +6,12 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { RosterIdentity } from "../ui/layout/RosterIdentity";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DescriptionTip } from "../ui/DescriptionTip";
 import { truncateMiddle } from "../ui/truncate";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, EmptyState, InlineFacts, Region, RegisterTable, RowHoverActions, RowSummary, TightStack } from "../ui/layout";
+import { Actions, ContentStack, EmptyState, InlineFacts, Region, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import GoogleAccountName from "./GoogleAccountName";
@@ -60,20 +61,21 @@ function Differences({
     header: t("providers.common.administrator"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (row) => (
-      <RowSummary
-        title={<Text weight="medium"><BreakAtSeparators value={row.name ?? row.email ?? t("providers.common.id2", { v0: truncateMiddle(row.userId) })} /></Text>}
-        action={(
+      <RosterIdentity
+        name={row.name ?? row.email ?? t("providers.common.id2", { v0: truncateMiddle(row.userId) })}
+        end={(
           <RowHoverActions>
-            <Button label={t("providers.googleWorkspace.review")} variant="ghost" size="sm"
+            <Button label={t("providers.googleWorkspace.review")} variant="ghost"
               isDisabled={busy} onClick={() => onReview(row)} />
           </RowHoverActions>
         )}
-        meta={<InlineFacts items={[
+      >
+        <InlineFacts items={[
           row.name && row.email && <BreakAtSeparators value={row.email} />,
           row.administrator && administratorRoles(row.administrator),
-        ]} />}
-        note={row.exclusion && <ReopenedExclusion difference={row} exclusion={row.exclusion} />}
-      />
+        ]} />
+        {row.exclusion && <ReopenedExclusion difference={row} exclusion={row.exclusion} />}
+      </RosterIdentity>
     ),
   }];
   return (

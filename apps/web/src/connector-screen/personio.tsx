@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import type { components } from "../generated/schema";
 import { Identifier } from "../ui/Identifier";
-import { InlineRow, MachineText, RegisterTable, TightStack } from "../ui/layout";
+import { InlineRow, MachineText, RegisterTable } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { ConnectorScreenDefinition } from "./definition";
 import { NamedCell, Quiet, RunFigures, RunRegion } from "./parts";
@@ -40,10 +40,10 @@ function PeopleTable({ people }: { people: readonly Person[] }) {
   const narrowColumns: TableColumn<Person>[] = [{
     key: "personId", header: t("connections.personioPerson"), width: proportional(1),
     renderCell: (person) => (
-      <TightStack>
+      <InlineRow justify="between" wrap="nowrap" fill="start">
         {identity(person)}
         {status(person)}
-      </TightStack>
+      </InlineRow>
     ),
   }];
   return (
