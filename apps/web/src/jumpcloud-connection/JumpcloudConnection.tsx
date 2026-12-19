@@ -1,4 +1,4 @@
-import { ScheduledHeader } from "../connector-screen/ScheduledHeader";
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -567,47 +567,45 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
         ]}
       />
     </>
-  ) : (
-    <ScheduledHeader
-      label={t("providers.jumpcloud.jumpcloudConnectionActions")}
-      run={{
-        label: runLabel,
-        loading: startingRun || running,
-        disabled: busy || running || disconnected,
-        start: runNow,
-      }}
-      schedule={{
-        enabled: scheduleOn,
-        editDisabled: busy || disconnected,
-        disableDisabled: busy,
-        edit: openSchedule,
-        disable: () => changeSchedule({ intervalHours, enabled: false }, false),
-      }}
-      divideSchedule={false}
-      beforeSchedule={[
-        { label: t("providers.common.verifyConnection"), isDisabled: busy || disconnected, onClick: verifyNow },
-        { label: t("providers.common.editConnection"), isDisabled: busy || disconnected, onClick: () => openConnect("update") },
-        ...(scheduleOn ? [{ type: "divider" as const }] : []),
-      ]}
-      items={[
-        { type: "divider" as const },
-        ...credentials.items,
-        { type: "divider" as const },
-        ...(disconnected
-          ? [{ label: t("providers.common.reconnect"), isDisabled: busy, onClick: reconnect }]
-          : [{
-            label: t("providers.common.disconnect"),
-            variant: "destructive" as const,
-            isDisabled: busy,
-            onClick: () => {
-              setDisconnectError("");
-              setConfirmingDisconnect(true);
-            },
-          }]),
-        ...removal.items(disconnected),
-      ]}
-    />
-  );
+  ) : scheduledHeader({
+    label: t("providers.jumpcloud.jumpcloudConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: startingRun || running,
+      disabled: busy || running || disconnected,
+      start: runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: busy || disconnected,
+      disableDisabled: busy,
+      edit: openSchedule,
+      disable: () => changeSchedule({ intervalHours, enabled: false }, false),
+    },
+    divideSchedule: false,
+    beforeSchedule: [
+      { label: t("providers.common.verifyConnection"), isDisabled: busy || disconnected, onClick: verifyNow },
+      { label: t("providers.common.editConnection"), isDisabled: busy || disconnected, onClick: () => openConnect("update") },
+      ...(scheduleOn ? [{ type: "divider" as const }] : []),
+    ],
+    items: [
+      { type: "divider" as const },
+      ...credentials.items,
+      { type: "divider" as const },
+      ...(disconnected
+        ? [{ label: t("providers.common.reconnect"), isDisabled: busy, onClick: reconnect }]
+        : [{
+          label: t("providers.common.disconnect"),
+          variant: "destructive" as const,
+          isDisabled: busy,
+          onClick: () => {
+            setDisconnectError("");
+            setConfirmingDisconnect(true);
+          },
+        }]),
+      ...removal.items(disconnected),
+    ],
+  });
 
   const notice = (
     <PageNotice

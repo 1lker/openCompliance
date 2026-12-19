@@ -1,4 +1,4 @@
-import { ScheduledHeader } from "../connector-screen/ScheduledHeader";
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
@@ -705,38 +705,36 @@ export default function RipplingConnection({ access }: {
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = (
-    <ScheduledHeader
-      label={t("providers.rippling.ripplingConnectionActions")}
-      run={{
-        label: runLabel,
-        loading: starting || running,
-        disabled: starting || running || disconnected,
-        start: runNow,
-      }}
-      schedule={{
-        enabled: scheduleOn,
-        editDisabled: savingSchedule || disconnected,
-        disableDisabled: savingSchedule,
-        edit: openSchedule,
-        disable: () => changeSchedule({ intervalHours, enabled: false }, false),
-      }}
-      items={[
-        ...credentials.items,
-        { type: "divider" as const },
-        ...(disconnected
-          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-          : [{
-            label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
-            onClick: () => {
-              setDisconnectError("");
-              setConfirmingDisconnect(true);
-            },
-          }]),
-        ...removal.items(disconnected),
-      ]}
-    />
-  );
+  const headerActions = scheduledHeader({
+    label: t("providers.rippling.ripplingConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: starting || running,
+      disabled: starting || running || disconnected,
+      start: runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: savingSchedule || disconnected,
+      disableDisabled: savingSchedule,
+      edit: openSchedule,
+      disable: () => changeSchedule({ intervalHours, enabled: false }, false),
+    },
+    items: [
+      ...credentials.items,
+      { type: "divider" as const },
+      ...(disconnected
+        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
+        : [{
+          label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
+          onClick: () => {
+            setDisconnectError("");
+            setConfirmingDisconnect(true);
+          },
+        }]),
+      ...removal.items(disconnected),
+    ],
+  });
 
   const run = connection.latestRun;
   const assessment = run && !run.failure ? run.assessment : null;

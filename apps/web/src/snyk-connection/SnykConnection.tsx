@@ -1,4 +1,4 @@
-import { ScheduledHeader } from "../connector-screen/ScheduledHeader";
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -343,40 +343,38 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = (
-    <ScheduledHeader
-      label={t("providers.snyk.snykConnectionActions")}
-      run={{
-        label: runLabel,
-        loading: starting || running,
-        disabled: starting || running || disconnected,
-        start: runNow,
-      }}
-      schedule={{
-        enabled: scheduleOn,
-        editDisabled: savingSchedule || disconnected,
-        disableDisabled: savingSchedule,
-        edit: openSchedule,
-        disable: () => changeSchedule({ intervalHours, enabled: false }, false),
-      }}
-      items={[
-        ...credentials.items,
-        { type: "divider" as const },
-        ...(disconnected
-          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-          : [{
-            label: t("providers.common.disconnect"),
-            variant: "destructive" as const,
-            isDisabled: togglingConnection,
-            onClick: () => {
-              setDisconnectError("");
-              setConfirmingDisconnect(true);
-            },
-          }]),
-        ...removal.items(disconnected),
-      ]}
-    />
-  );
+  const headerActions = scheduledHeader({
+    label: t("providers.snyk.snykConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: starting || running,
+      disabled: starting || running || disconnected,
+      start: runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: savingSchedule || disconnected,
+      disableDisabled: savingSchedule,
+      edit: openSchedule,
+      disable: () => changeSchedule({ intervalHours, enabled: false }, false),
+    },
+    items: [
+      ...credentials.items,
+      { type: "divider" as const },
+      ...(disconnected
+        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
+        : [{
+          label: t("providers.common.disconnect"),
+          variant: "destructive" as const,
+          isDisabled: togglingConnection,
+          onClick: () => {
+            setDisconnectError("");
+            setConfirmingDisconnect(true);
+          },
+        }]),
+      ...removal.items(disconnected),
+    ],
+  });
 
   const run = connection.latestRun;
   const observedRun = run && (!run.failure || hasObservedOrgData(run)) ? run : null;

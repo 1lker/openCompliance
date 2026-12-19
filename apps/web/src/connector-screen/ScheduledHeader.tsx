@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
-import { useTranslation } from "react-i18next";
+import { connectorText as t } from "../connectors/connectorText";
 import { PageHeaderMenu } from "../ui/layout";
 
 type ScheduledHeaderProps = {
@@ -18,9 +18,8 @@ type ScheduledHeaderProps = {
   divideSchedule?: boolean;
 };
 
-/** Keep custom actions on their original side of the schedule commands. */
-export function ScheduledHeader({ run, schedule, label, beforeSchedule = [], items, divideSchedule = true }: ScheduledHeaderProps) {
-  const { t } = useTranslation("evidence-connectors");
+/** Return a fragment so PageHeader can find the buttons and fold them into the menu on narrow screens. */
+export function scheduledHeader({ run, schedule, label, beforeSchedule = [], items, divideSchedule = true }: ScheduledHeaderProps) {
   return (
     <>
       {!schedule.enabled && (
