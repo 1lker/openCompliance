@@ -2430,9 +2430,9 @@ treat the workspace API key as carrying webhook-secret read authority.
 
 The **Connect Render** form asks for **API key**, and optionally **Organization ID** with an **Audit log API key** (Scale and Enterprise plans).
 
-1. In the Render Dashboard, open **Account Settings** > **API Keys** > **Create API Key**.
+1. In the Render Dashboard, open **Account Settings** > **API Keys** > **Create API key** and name the key.
 2. Choose fine-grained permissions for your workspace. Choose **Clear all** first. Never choose the **Read only** preset: it can read secrets. Then grant only the rows in [1. Create a fine-grained workspace-scoped API key](#1-create-a-fine-grained-workspace-scoped-api-key).
-3. Copy the key.
+3. Select **Generate API key** and copy the key. Render shows the full value only once.
 4. Optional, on Scale or Enterprise: create an organization audit log key as in [2. Optional: Organization Audit log API key (Scale / Enterprise)](#2-optional-organization-audit-log-api-key-scale--enterprise), and copy your organization ID.
 5. In Open Compliance, open **Connectors** > **Render**, choose **Connect Render**, fill the values and choose **Save and connect**.
 6. On the **Render** page, choose **Connect Render** once more and pick the workspace. Then run the tests.
@@ -2498,7 +2498,8 @@ Leave all secret-, credential-, and data-exposing `Read` rows unset:
 
 For `render-org-audit-logs-active`, an **Org Owner** on a Scale or Enterprise organization can
 create a dedicated read-only **Audit log API key** under
-**Organization Settings → Audit Logs → Audit Log API Keys → Create API key**, place it in an
+**Settings → Audit Logs → Audit Log API Keys → Create API key** after selecting the organization
+from the workspace menu. Copy the key while it is visible, place it in an
 operator-managed regular file on the server, and configure both `OPEN_COMPLIANCE_RENDER_ORG_ID`
 and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` below. Render does not expose an organization
 discovery endpoint, so `OPEN_COMPLIANCE_RENDER_ORG_ID` must be provided explicitly.
@@ -2581,9 +2582,9 @@ The DigitalOcean connector runs **32 automated, strictly read-only** security po
 The **Connect DigitalOcean** form asks for one value: **Read-only token**.
 
 1. In the DigitalOcean Control Panel, switch to the team you want to read.
-2. Go to **API** > **Tokens** > **Generate New Token**, set an expiry, and choose **Custom Scopes**.
+2. Open **Account** > **API**. On **Tokens**, under **Personal access tokens**, select **Generate New Token**. Enter a name, set an expiry and choose **Custom Scopes**. Your team role limits the available scopes.
 3. Start with `account:read` and `firewall:read`, and add only the `…:read` scopes in [2. Custom Read-Only Token Scopes & Mandatory Companion Scopes](#2-custom-read-only-token-scopes--mandatory-companion-scopes). Never choose **Read Only** (`api:read`) or `secret:read`: they can read secret values.
-4. Copy the token (`dop_v1_…`). Scopes cannot be changed later.
+4. Select **Generate Token** and copy the token (`dop_v1_…`) while it is visible. Scopes cannot be changed later.
 5. In Open Compliance, open **Connectors** > **DigitalOcean**, choose **Connect DigitalOcean**, paste the token and choose **Save and connect**.
 6. On the **DigitalOcean** page, choose **Connect DigitalOcean** once more. Then run the checks.
 
@@ -2617,7 +2618,7 @@ Token scopes cannot be edited after creation, and narrowing the creator's team r
 | `ssh_key:read` | None | Reads team SSH public keys and fingerprints (`digitalocean-ssh-keys-strong-algorithms`, `digitalocean-ssh-keys-approved-inventory`; 10 GET req/60s limit). |
 | `tag:read` | None | Reads resource tags across Droplets, Firewalls, Databases, DOKS, Volumes, and Snapshots. |
 | `project:read` | None | Reads project IDs for production database scope matching (`digitalocean-database-high-availability`). |
-| `actions:read`, `regions:read`, `sizes:read` | `sizes:read` requires `regions:read` | Mandatory companion scopes required by DigitalOcean whenever granting resource `:read` scopes below. |
+| `actions:read`, `regions:read`, `sizes:read` | None for `sizes:read` itself | Mandatory companion scopes required by DigitalOcean whenever granting resource `:read` scopes below. |
 | `spaces_key:read` | `spaces:read`, `regions:read`, `sizes:read`, `actions:read` | Reads Spaces key metadata and bucket grants (`digitalocean-spaces-keys-least-privilege`, `digitalocean-spaces-keys-rotated`). Never returns secret keys. |
 | `droplet:read` | `regions:read`, `sizes:read`, `actions:read`, `image:read`, `snapshot:read` | Reads standard & GPU Droplets, backup policies, backups, and firewall attachments (`digitalocean-droplets-have-firewall`, `digitalocean-droplet-backups-enabled`, `digitalocean-monitoring-alert-policies-active`). |
 | `block_storage:read` | `droplet:read`, `regions:read`, `sizes:read`, `actions:read`, `image:read`, `snapshot:read` | Reads Block Storage Volumes (`digitalocean-volume-snapshots-recent`). |
@@ -2817,10 +2818,10 @@ The Jamf Pro connector reads one Jamf Pro 11.30.0+ server's managed Mac inventor
 The **Connect Jamf Pro** form asks for **Server address**, **API client ID** and **API client secret**. Jamf Pro 11.30 or later is needed.
 
 1. **Server address:** the address you open Jamf Pro at, such as `https://example.jamfcloud.com`.
-2. In Jamf Pro, go to **Settings** > **System** > **API roles and clients**.
+2. In Jamf Pro, go to **Settings** > **System** > **API Roles and Clients**.
 3. On **API Roles**, choose **New**, name it `Open Compliance read-only`, add only the privilege **Read Computers**, and save.
-4. On **API Clients**, choose **New**, name it `Open Compliance`, pick that role, turn on **Enable API client**, and save.
-5. Choose **Generate client secret**. Copy the **Client ID** and **Client Secret** (shown once).
+4. On **API Clients**, choose **New**, name it `Open Compliance`, select that role, set **Access Token Lifetime** in seconds and choose **Save**. Choose **Edit** > **Enable API Client** > **Save**.
+5. Choose **Generate Client Secret** > **Create Secret**. Copy the **Client ID** and the **Client Secret** (shown only once).
 6. In Open Compliance, open **Connectors** > **Jamf Pro**, choose **Connect Jamf Pro**, fill the values and choose **Save and connect**.
 
 Connected looks like this: the **Jamf Pro** row on **Connectors** reads **Connected** and the two checks show results.
@@ -2858,9 +2859,9 @@ The Kandji (Iru Endpoint Management) connector reads managed device inventory (`
 The **Connect Kandji (Iru)** form asks for **API address** and **API token**.
 
 1. Sign in to Kandji (Iru) as a dedicated service admin: deleting an admin deletes their tokens.
-2. Go to **Settings** > **Access**. Copy **Your organization's API URL**, such as `https://example.api.kandji.io`.
-3. Under **API Token**, choose **Add Token**, name it `Open Compliance`, and copy the token (shown once).
-4. Choose **Manage API Permissions** and grant only the read-only **Device information** and **FileVault** permissions. Never grant recovery key, bypass code or write permissions.
+2. Go to **Settings** > **Access**. Under **API Token**, choose **Add API Token** for the first token or **Add Token** for another.
+3. Name it `Open Compliance`, enter a description and choose **Create**. Choose **Copy Token** while the token is visible (shown once).
+4. Choose **Next**, then **Configure** in **Manage API Permissions**. Grant only the Prism read permissions for **Device information** and **FileVault**. Never grant recovery key, bypass code or write permissions. Choose **Save**. Copy **Your organization's API URL**, such as `https://example.api.kandji.io`. It appears after you create the first token.
 5. In Open Compliance, open **Connectors** > **Kandji (Iru)**, choose **Connect Kandji (Iru)**, fill both values and choose **Save and connect**.
 
 Connected looks like this: the **Kandji (Iru)** row on **Connectors** reads **Connected** and its checks show results. If the reads answer `404`, ask Kandji support to turn on API access.

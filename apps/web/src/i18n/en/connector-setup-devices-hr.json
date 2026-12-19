@@ -31,15 +31,15 @@
   },
   "jamfPro": {
     "prereq": "You need Jamf Pro 11.30 or later and an account that may manage API roles and clients.",
-    "role": "Open Settings > System > API roles and clients. On API Roles, choose New, name it Open Compliance read-only and add only the privilege Read Computers.",
-    "client": "On API Clients, choose New, name it Open Compliance, pick that role, turn on Enable API client and save. Then choose Generate client secret.",
-    "connect": "Choose Connect Jamf Pro, enter the address you open Jamf Pro at, paste the Client ID and Client Secret (shown once) and choose Save and connect."
+    "role": "Open Settings > System > API Roles and Clients. On API Roles, choose New, name it Open Compliance read-only, add only Read Computers and choose Save.",
+    "client": "On API Clients, choose New, name it Open Compliance, select that role and set Access Token Lifetime in seconds. Choose Save, then Edit > Enable API Client > Save. Choose Generate Client Secret > Create Secret.",
+    "connect": "Choose Connect Jamf Pro, enter the HTTPS server address, paste the Client ID and the Client Secret (shown once) and choose Save and connect."
   },
   "kandji": {
     "admin": "Sign in to Kandji (Iru) as a dedicated service admin: deleting an admin deletes their tokens.",
     "api": "API access must be on for your tenant. If the first read answers 404, ask Kandji (Iru) support to turn it on.",
-    "token": "Open Settings > Access. Copy Your organization's API URL, then under API Token choose Add Token, name it Open Compliance and copy the token (shown once).",
-    "permissions": "Choose Manage API Permissions and grant only the read permissions Device information and FileVault. Never grant recovery key, bypass code or write permissions.",
+    "token": "Open Settings > Access. Choose Add API Token for your first token or Add Token for another. Name it Open Compliance, enter a description and choose Create. Choose Copy Token now. You can only see it once.",
+    "permissions": "Choose Next, then Configure under Manage API Permissions. Under Prism, grant only read access to Device information and FileVault. Never grant recovery key, bypass code or write permissions. Choose Save, then copy your organization’s API URL.",
     "connect": "Choose Connect Kandji (Iru), paste the API URL and the token and choose Save and connect."
   },
   "fleet": {
