@@ -932,21 +932,17 @@ pub(crate) async fn admit(
     if !within_limit {
         return Err(token_rate_limited(counted.retry_after));
     }
-    let effective = if state.access.multi_workspace {
-        token_budget.tighter(
-            charge_workspace(
-                &mut connection,
-                &token.workspace_id,
-                state.access.workspace_requests_per_minute,
-            )
-            .await?,
+    if state.access.multi_workspace {
+        let shared = charge_workspace(
+            &mut connection,
+            &token.workspace_id,
+            state.access.workspace_requests_per_minute,
         )
-    } else {
-        token_budget
-    };
-    *budget = Some(effective);
-    if effective.remaining < 0 {
-        return Err(token_rate_limited(effective.reset));
+        .await?;
+        *budget = Some(token_budget.tighter(shared));
+        if shared.remaining < 0 {
+            return Err(token_rate_limited(shared.reset));
+        }
     }
     if !token.scopes.contains(&scope) {
         record_refusal(&mut connection, &token, Lapse::OutOfScope).await;
