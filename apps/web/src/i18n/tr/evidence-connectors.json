@@ -1351,7 +1351,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Ekip kimliği",
-        "hint": "Ekip sayfasının adresinde team_id='den sonraki sayı. Boşsa tüm ana makineler kontrol edilir"
+        "hint": "Fleet 4 ekip numarası. Fleet 5’te boş bırakın ve kullanıcının erişimini ilgili filoyla sınırlayın."
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API belirteci",
