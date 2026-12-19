@@ -97,8 +97,8 @@ export type ConnectorScreenDefinition<C extends BaseConnection> = {
    */
   advisory?: (connection: C) => RunFailureText | null;
   /** The regions under Tests that show what the latest run read; omitted when the tests are all the connector records. */
-  /** `settingsNamedFor`: the test whose unset settings the page's one notice names, so the details do not say it again. */
-  Details?: (props: { connection: C; run: NonNullable<C["latestRun"]> | null; settingsNamedFor: string | null }) => ReactNode;
+  /** `settingsNamedFor`: the tests whose unset settings the page's one notice names, so the details do not say it again. */
+  Details?: (props: { connection: C; run: NonNullable<C["latestRun"]> | null; settingsNamedFor: ReadonlySet<string> }) => ReactNode;
 };
 
 const healthStates: ReadonlySet<string> = new Set(["not_configured", "configured", "verified", "degraded", "revoked"]);

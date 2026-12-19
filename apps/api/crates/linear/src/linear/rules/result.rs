@@ -116,8 +116,13 @@ fn ticket_observation(
                 }
                 _ => String::new(),
             };
+            let assignee_text = ticket
+                .assignee
+                .as_ref()
+                .map(|assignee| format!("; assignee {}", format_actor(Some(assignee))))
+                .unwrap_or_default();
             format!(
-                "Requester {}; approver {}; approved {}; implemented {}{emergency_text}; {} state transitions; linked PRs: {pr_text}. {}",
+                "Requester {}{assignee_text}; approver {}; approved {}; implemented {}{emergency_text}; {} state transitions; linked PRs: {pr_text}. {}",
                 format_actor(ticket.requester.as_ref()),
                 format_actor(ticket.approver.as_ref()),
                 when(ticket.approval_at),

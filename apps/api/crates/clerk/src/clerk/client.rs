@@ -206,15 +206,18 @@ impl Clerk {
         serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)
     }
 
+    /// Verifies the instance, then lists the administrators of the staff organizations. `None`
+    /// or an empty list reads the instance only: no organization holds staff to judge.
     pub async fn list_members(
         &self,
         token: &AuthToken,
         instance_id: &str,
+        organizations: &[String],
         deadline: Instant,
     ) -> Listing {
         let mut members = Vec::new();
         let error = self
-            .collect(token, instance_id, deadline, &mut members)
+            .collect(token, instance_id, organizations, deadline, &mut members)
             .await
             .err();
         Listing { members, error }
@@ -224,6 +227,7 @@ impl Clerk {
         &self,
         token: &AuthToken,
         instance_id: &str,
+        organizations: &[String],
         deadline: Instant,
         members: &mut Vec<Member>,
     ) -> Result<(), SourceError> {
@@ -231,17 +235,56 @@ impl Clerk {
         if instance.id != instance_id {
             return Err(SourceError::InvalidResponse);
         }
-        let mut seen = BTreeSet::new();
         let mut admins = BTreeSet::new();
+        for organization in organizations {
+            if !valid_clerk_id(organization, "org_") {
+                return Err(SourceError::InvalidResponse);
+            }
+            self.organization_admins(token, organization, deadline, &mut admins)
+                .await?;
+        }
+        let admins: Vec<String> = admins.into_iter().collect();
+        for batch in admins.chunks(USERS_PER_REQUEST) {
+            let query: String = batch.iter().map(|id| format!("user_id={id}&")).collect();
+            let users: Vec<User> = self
+                .get(
+                    &format!("users?{query}limit={USERS_PER_REQUEST}"),
+                    token,
+                    deadline,
+                )
+                .await?;
+            if users.len() != batch.len() {
+                return Err(SourceError::NotFound);
+            }
+            for user in users {
+                if !batch.contains(&user.id) {
+                    return Err(SourceError::InvalidResponse);
+                }
+                members.push(member(user, token));
+            }
+        }
+        members.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(())
+    }
+
+    /// Adds the distinct `org:admin` users of one organization, paging its memberships.
+    async fn organization_admins(
+        &self,
+        token: &AuthToken,
+        organization: &str,
+        deadline: Instant,
+        admins: &mut BTreeSet<String>,
+    ) -> Result<(), SourceError> {
+        let mut seen = BTreeSet::new();
         let mut total = None;
         loop {
             let path = format!(
-                "organization_memberships?limit=100&offset={}&order_by=created_at",
+                "organizations/{organization}/memberships?limit={MEMBERSHIPS_PER_PAGE}&offset={}&order_by=created_at",
                 seen.len()
             );
             let page: Memberships = self.get(&path, token, deadline).await?;
             if *total.get_or_insert(page.total_count) != page.total_count
-                || page.data.len() > 100
+                || page.data.len() > MEMBERSHIPS_PER_PAGE
                 || (page.data.is_empty() && seen.len() != page.total_count)
             {
                 return Err(SourceError::PaginationGap);
@@ -265,7 +308,7 @@ impl Clerk {
                 {
                     return Err(SourceError::InvalidResponse);
                 }
-                if membership.organization_role != "org:admin" {
+                if membership.organization_role != ADMIN_ROLE {
                     continue;
                 }
                 let id = membership
@@ -275,36 +318,44 @@ impl Clerk {
                 if !valid_clerk_id(&id, "user_") {
                     return Err(SourceError::InvalidResponse);
                 }
-                if !admins.insert(id.clone()) {
-                    continue;
-                }
-                let user: User = self.get(&format!("users/{id}"), token, deadline).await?;
-                if user.id != id {
-                    return Err(SourceError::InvalidResponse);
-                }
-                let name = [user.first_name, user.last_name]
-                    .into_iter()
-                    .flatten()
-                    .map(|part| part.trim().to_owned())
-                    .filter(|part| !part.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                let secret = token.0.trim_start_matches("Bearer ");
-                let displayable = !name.is_empty()
-                    && name.len() <= 200
-                    && !name.contains(char::is_control)
-                    && !name.contains(secret)
-                    && !name.contains("sk_live_")
-                    && !name.contains("sk_test_");
-                members.push(Member {
-                    id,
-                    name: displayable.then_some(name),
-                    two_factor: user.two_factor_enabled,
-                });
+                admins.insert(id);
             }
             if seen.len() == page.total_count {
                 return Ok(());
             }
         }
+    }
+}
+
+/// The built-in Clerk role the check judges.
+pub(crate) const ADMIN_ROLE: &str = "org:admin";
+
+/// Clerk's largest page of organization memberships.
+const MEMBERSHIPS_PER_PAGE: usize = 100;
+
+/// Users read in one `GET /users?user_id=...` request; Clerk's list limit is 500, and a hundred
+/// IDs keep the address short.
+const USERS_PER_REQUEST: usize = 100;
+
+/// One administrator as the receipt keeps them: a display name only when it is safe to show.
+fn member(user: User, token: &AuthToken) -> Member {
+    let name = [user.first_name, user.last_name]
+        .into_iter()
+        .flatten()
+        .map(|part| part.trim().to_owned())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let secret = token.0.trim_start_matches("Bearer ");
+    let displayable = !name.is_empty()
+        && name.len() <= 200
+        && !name.contains(char::is_control)
+        && !name.contains(secret)
+        && !name.contains("sk_live_")
+        && !name.contains("sk_test_");
+    Member {
+        id: user.id,
+        name: displayable.then_some(name),
+        two_factor: user.two_factor_enabled,
     }
 }

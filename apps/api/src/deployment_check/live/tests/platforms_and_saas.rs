@@ -434,7 +434,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
                     assert!(req.headers().contains_key("authorization"));
                     match path {
                         "/v1/instance" => Json(json!({"id":"ins_Test"})).into_response(),
-                        "/v1/organization_memberships" => {
+                        "/v1/organizations/org_Staff/memberships" => {
                             let first = req.uri().query().unwrap().contains("offset=0");
                             let id = if first { "First" } else { "Second" };
                             Json(json!({"total_count":2,"data":[{
@@ -442,8 +442,10 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
                                 "public_user_data":{"user_id":format!("user_{id}")}
                             }]})).into_response()
                         }
-                        "/v1/users/user_First" => Json(json!({"id":"user_First","two_factor_enabled":true})).into_response(),
-                        "/v1/users/user_Second" => Json(json!({"id":"user_Second","two_factor_enabled":false,"private_metadata":{"ignored":"discard-me"}})).into_response(),
+                        "/v1/users" => Json(json!([
+                            {"id":"user_First","two_factor_enabled":true},
+                            {"id":"user_Second","two_factor_enabled":false,"private_metadata":{"ignored":"discard-me"}}
+                        ])).into_response(),
                         _ => StatusCode::NOT_FOUND.into_response(),
                     }
                 }
@@ -495,14 +497,16 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         let sentinel = format!("synthetic-{}", origin.port().unwrap());
         let key = AuthToken::new(&sentinel).unwrap();
         let until = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
-        let wrong = client.list_members(&key, "ins_Other", until).await;
+        let staff = vec!["org_Staff".to_owned()];
+        let wrong = client.list_members(&key, "ins_Other", &staff, until).await;
         assert_eq!(wrong.error, Some(SourceError::InvalidResponse));
         assert!(wrong.members.is_empty());
-        let listing = client.list_members(&key, "ins_Test", until).await;
+        let listing = client.list_members(&key, "ins_Test", &staff, until).await;
         assert_eq!(listing.error, None);
         let mut inputs = Inputs {
             target: "ins_Test".into(),
             observed_at: Utc::now(),
+            staff_organizations: Some(staff),
             members: listing.members,
             source_error: listing.error,
         };

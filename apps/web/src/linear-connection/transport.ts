@@ -203,7 +203,10 @@ function decodeConnection(payload: unknown): LinearConnection {
   ) {
     throw new Error("Invalid Linear connection");
   }
-  const connection = payload as unknown as LinearConnection;
+  const connection: LinearConnection = {
+    ...(payload as unknown as LinearConnection),
+    healthReason: isCoverageReasons([payload.healthReason]) ? payload.healthReason as LinearConnection["healthReason"] : null,
+  };
   if (!connection.latestRun) return connection;
   return {
     ...connection,

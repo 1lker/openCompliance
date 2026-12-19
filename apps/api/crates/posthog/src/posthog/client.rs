@@ -187,6 +187,13 @@ impl Posthog {
             "Organization",
             ["enforce_2fa", "members_can_invite"],
         );
+        // PostHog stores enforce_2fa as a nullable flag and enforces only `true`; null is off.
+        let two_factor = match &org_data {
+            Ok(v) if v.get("enforce_2fa") == Some(&Value::Null) => {
+                Source::single(org, &format!("Organization {org}"), Some(false))
+            }
+            _ => two_factor,
+        };
         // A non-admin can see just a project-scoped subset, even with a successful list.
         let members = match org_data.as_ref() {
             Ok(v) if matches!(v["membership_level"].as_u64(), Some(8 | 15)) => {
@@ -234,13 +241,7 @@ impl Posthog {
                     .get(&format!("/api/projects/{project}/events_retention/"))
                     .await
                 {
-                    Ok(v) => match v.get("retention_months") {
-                        Some(Value::Null) => Source::single(&id, &label, Some(false)),
-                        Some(months) if months.as_u64().is_some_and(|n| n > 0) => {
-                            Source::single(&id, &format!("{label} ({months} months)"), Some(true))
-                        }
-                        _ => Source::gap(SourceError::InvalidResponse),
-                    },
+                    Ok(v) => retention_source(&v, &id, &label),
                     Err(e) => Source::gap(e),
                 };
                 let access = match api
@@ -301,6 +302,43 @@ impl Posthog {
             .build()
             .map(|client| Session { client })
             .map_err(|_| SourceError::Unavailable)
+    }
+}
+/// The period that deletes the project's events: the queryable window when PostHog enforces one,
+/// else the period set for the project or organization once a cleanup is scheduled by it, else
+/// PostHog's default period when its cleanup deletes past it. Passes with the months, fails when
+/// PostHog reports that no period deletes the project's events.
+fn retention_source(v: &Value, id: &str, label: &str) -> Source {
+    let months = |key: &str| match v.get(key) {
+        Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_u64()
+            .filter(|months| *months > 0)
+            .map(Some)
+            .ok_or(SourceError::InvalidResponse),
+        None => Err(SourceError::InvalidResponse),
+    };
+    let found = (|| {
+        if let Some(months) = months("retention_months")? {
+            return Ok(Some((months, "")));
+        }
+        let set = months("project_retention_months")?.or(months("organization_retention_months")?);
+        let scheduled = !matches!(v.get("next_deletion_on"), None | Some(Value::Null));
+        if let Some(months) = set.filter(|_| scheduled) {
+            return Ok(Some((months, "")));
+        }
+        match v.get("default_period_deletes").and_then(Value::as_bool) {
+            Some(true) => Ok(months("default_retention_months")?.map(|m| (m, ", PostHog default"))),
+            Some(false) => Ok(None),
+            None => Err(SourceError::InvalidResponse),
+        }
+    })();
+    match found {
+        Ok(Some((months, note))) => {
+            Source::single(id, &format!("{label} ({months} months{note})"), Some(true))
+        }
+        Ok(None) => Source::single(id, label, Some(false)),
+        Err(error) => Source::gap(error),
     }
 }
 fn settings(

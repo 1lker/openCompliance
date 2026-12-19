@@ -1497,7 +1497,7 @@
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
-        "hint": "The first part of your atlassian.net address, such as example"
+        "hint": "The first part of your Confluence address, such as example for example.atlassian.net. A pasted address works too."
       },
       "CONFLUENCE_EMAIL": {
         "label": "Account email",
@@ -1951,7 +1951,10 @@
       "coverageHint": "Collection status describes source coverage. Check outcomes are evaluated separately.",
       "useCheckpoint": "Use checkpoint as start"
     },
-    "whichTestsCount": "Which tests count"
+    "whichTestsCount": "Which tests count",
+    "editConnection": "Edit connection",
+    "connectionSaved": "Saved. {{name}} reads the account again.",
+    "saveConnection": "Save connection"
   },
   "providers": {
     "aws": {
@@ -4464,7 +4467,9 @@
       "theRunStoppedBeforeEveryTicketChangelogAnd": "The run stopped before every ticket, changelog, and approval record could be read and recorded insufficient evidence. Run again later.",
       "ticket": "Ticket",
       "updateJiraCloudChangeAndAccessRequestTest": "Update Jira Cloud change and access-request test settings",
-      "workflowTransition": "Workflow transition"
+      "workflowTransition": "Workflow transition",
+      "jiraCloudSiteDidNotAnswer": "Jira Cloud did not answer",
+      "jiraCloudSiteDidNotAnswerDescription": "The connection check read nothing from this site. If Jira opens with \"Product has been deactivated\", reactivate it in Atlassian Administration > Apps, then run again."
     },
     "jumpcloud": {
       "activeUsersHaveMFAConfigured": "Active users have MFA configured",
@@ -4768,6 +4773,8 @@
       "creator": "Creator {{v0}}",
       "creator2": "Creator",
       "creatorMissing": "Creator missing",
+      "assignee": "Assignee",
+      "assigneeNamed": "Assignee {{v0}}",
       "disconnectLinear": "Disconnect Linear?",
       "everyLinearPlanIncludingFree": "Every Linear plan, including Free",
       "grantTheOAuthAppAccessToEachConfigured": "Grant the OAuth app access to each configured private team on its Linear app settings page.",
@@ -6121,6 +6128,7 @@
     "rowWritesOnly": "Writes owner and completion only"
   },
   "setupSteps": {
+    "intro": "Connect {{name}} to collect evidence and run tests.",
     "title": "How to connect",
     "openSetupGuide": "Open setup guide"
   }

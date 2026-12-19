@@ -113828,7 +113828,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Always empty: the rule has no required parameter."
+            "description": "`staff_organizations` until the operator sets it."
           },
           "outcome": {
             "$ref": "#/components/schemas/ClerkOutcome"
@@ -114010,7 +114010,8 @@
         "enum": [
           "passed",
           "failed",
-          "insufficient_evidence"
+          "insufficient_evidence",
+          "not_applicable"
         ]
       },
       "ClerkPermission": {
@@ -153729,6 +153730,7 @@
           "authMode",
           "credentialSource",
           "health",
+          "healthReason",
           "disconnected",
           "schedule",
           "nextRunAt",
@@ -153774,6 +153776,17 @@
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason",
+                "description": "Why the latest run left the connection degraded or refused, when it recorded a reason."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "latestRun": {
             "oneOf": [
@@ -154166,6 +154179,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/LinearActor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assignee": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinearActor",
+                "description": "Who the issue is assigned to, when Linear named one."
               },
               {
                 "type": "null"

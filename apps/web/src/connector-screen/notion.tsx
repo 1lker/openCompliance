@@ -88,7 +88,7 @@ function UseDomain({ domain }: { domain: string }) {
 function Details({ connection, run, settingsNamedFor }: {
   connection: Connection;
   run: NonNullable<Connection["latestRun"]> | null;
-  settingsNamedFor: string | null;
+  settingsNamedFor: ReadonlySet<string>;
 }) {
   const { t } = useTranslation("workspace-admin");
   const assessment = run?.assessment ?? null;
@@ -106,7 +106,7 @@ function Details({ connection, run, settingsNamedFor }: {
           isUnset: connection.parameters.allowedEmailDomains.length === 0,
         },
       ]}
-      unsetNamed={settingsNamedFor === RULE_ID}
+      unsetNamed={settingsNamedFor.has(RULE_ID)}
       assessment={assessment}
       rows={(assessment?.members ?? []).map(row)}
       figuresLabel={t("connections.domainsLatest")}
