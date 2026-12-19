@@ -1,7 +1,8 @@
+import { ScheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -20,21 +21,10 @@ import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-c
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import {
-  ContentStack,
-  Facts,
-  MachineText,
-  Page,
-  PageFailure,
-  PageHeaderMenu,
-  Region,
-  Rows,
-  TightStack,
-} from "../ui/layout";
+import { ContentStack, Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -50,9 +40,6 @@ import {
   type KandjiRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { PageUnavailable } from "../routes/ViewUnavailable";
-
-const KANDJI_MARK = { kind: "connector", id: "kandji" } as const;
 
 type Load =
   | { kind: "loading" }
@@ -414,29 +401,26 @@ export default function KandjiConnection({ access }: {
   if (load.kind === "loading") return <WorkspacePending view="kandji" />;
   if (load.kind === "unavailable") {
     return (
-      <Page type="connection" mark={KANDJI_MARK} actions={null}>
-        <PageUnavailable reason="role" />
-      </Page>
+      <ConnectorScreen provider="kandji" denied />
     );
   }
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={KANDJI_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.kandji.couldNotLoadTheKandjiIruConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultCouldNot")}
-          onRetry={() => refresh()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="kandji"
+        failure={{
+          title: t("providers.kandji.couldNotLoadTheKandjiIruConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultCouldNot"),
+          onRetry: () => refresh(),
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={KANDJI_MARK} headingId={headingId} actions={null}>
+      <ConnectorScreen provider="kandji" headingId={headingId} actions={null}>
         <ConnectorNotSetUp
           provider="kandji"
           labelledBy={headingId}
@@ -449,7 +433,7 @@ export default function KandjiConnection({ access }: {
             />
           )}
         />
-      </Page>
+      </ConnectorScreen>
     );
   }
 
@@ -459,46 +443,38 @@ export default function KandjiConnection({ access }: {
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={starting || running}
-        isDisabled={starting || running || disconnected}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.kandji.kandjiIruConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: savingSchedule,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
+    <ScheduledHeader
+      label={t("providers.kandji.kandjiIruConnectionActions")}
+      run={{
+        label: runLabel,
+        loading: starting || running,
+        disabled: starting || running || disconnected,
+        start: runNow,
+      }}
+      schedule={{
+        enabled: scheduleOn,
+        editDisabled: savingSchedule || disconnected,
+        disableDisabled: savingSchedule,
+        edit: openSchedule,
+        disable: () => changeSchedule({ intervalHours, enabled: false }, false),
+      }}
+      items={[
+        ...credentials.items,
+        { type: "divider" as const },
+        ...(disconnected
+          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
+          : [{
+            label: t("providers.common.disconnect"),
+            variant: "destructive" as const,
+            isDisabled: togglingConnection,
+            onClick: () => {
+              setDisconnectError("");
+              setConfirmingDisconnect(true);
             },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: togglingConnection,
-              onClick: () => {
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
+          }]),
+        ...removal.items(disconnected),
+      ]}
+    />
   );
 
   const run = connection.latestRun;
@@ -570,10 +546,9 @@ export default function KandjiConnection({ access }: {
   );
 
   return (
-    <Page
-      type="connection"
-      mark={KANDJI_MARK}
-      status={<ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="kandji"
+      health={connection.disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={<KandjiNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
@@ -598,6 +573,6 @@ export default function KandjiConnection({ access }: {
         permissions={connection.permissions}
         description={t("providers.kandji.theReadOnlyGETPermissionsTheBearerAPI")}
       />
-    </Page>
+    </ConnectorScreen>
   );
 }
