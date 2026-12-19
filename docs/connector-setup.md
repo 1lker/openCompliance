@@ -1228,13 +1228,13 @@ Google Cloud holds provider credentials, so the server refuses its settings in p
 
 ### Connect Google Cloud step by step
 
-The **Connect Google Cloud** form asks for three values: **Organization ID** or **Projects** (fill exactly one), and **Service account key**. This takes about ten minutes. You need a Google account that may change IAM on the projects, or on the organization.
+In **Connect Google Cloud**, choose the scope with **Organization ID** or **Projects** and provide a **Service account key**. This takes about ten minutes. You need a Google account that may change IAM on the projects, or on the organization.
 
 **1. Choose what Open Compliance reads**
 
 - **A few projects:** you fill **Projects**. In the [Google Cloud console](https://console.cloud.google.com), open the project picker at the top of the page. Copy the value in the **ID** column, such as `my-app-prod`. Do not use the project name or the project number.
 - **Every project of an organization:** you fill **Organization ID**. Open the project picker, select the organization (the row with the building icon) and copy its **ID**, a number such as `123456789012`. `gcloud organizations list` shows it too.
-- Fill one of the two, never both. With both, or neither, the server refuses the settings and the form says so.
+- Enter at most one of these two fields. If you leave both blank, the server uses the valid `project_id` in the service account key. Enter the scope explicitly when the key belongs to a different project.
 
 **2. Create the read-only service account and its key**
 
