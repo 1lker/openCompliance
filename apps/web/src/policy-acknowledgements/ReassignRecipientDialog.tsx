@@ -204,6 +204,9 @@ export default function ReassignRecipientDialog({
       disabledReason={disabledReason}
       error={error || undefined}
     >
+      <Text color="secondary">
+        {t("ack.reassignHint")}
+      </Text>
       <DateField
         label={t("ack.dueDateUtc")}
         presentation="popover"
@@ -229,7 +232,7 @@ export default function ReassignRecipientDialog({
         <Selector
           label={t("ack.reassign")}
           isOptional
-          labelTooltip={replacementPersonId ? undefined : t("ack.reassignDescription")}
+          labelTooltip={t("ack.reassignDescription")}
           placeholder={!peoplePicker.hasLoaded && peoplePicker.loading ? t("ack.loadingActive") : t("ack.keepRecipient")}
           options={replacementOptions}
           value={replacementPersonId}

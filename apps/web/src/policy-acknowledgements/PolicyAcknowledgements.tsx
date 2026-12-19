@@ -1,5 +1,5 @@
 import { Trans, useTranslation } from "react-i18next";
-import { formatInlineCount, translate } from "../i18n/policiesRisksChecks";
+import { formatInlineCount, formatInlineDate, translate } from "../i18n/policiesRisksChecks";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -20,7 +20,6 @@ import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
-import { DescriptionTip } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -161,14 +160,14 @@ function reminderSummaryMessage(reminded: number, alreadyToday: number, suppress
   return parts.length > 0 ? translate("ack.reminderSummary", { summary: parts.join(" · ") }) : translate("ack.noReminders");
 }
 
-function RecipientStatusCell({ recipient, roundDue }: { recipient: PolicyDistributionRecipient; roundDue?: string }) {
-  if (recipient.state === "overdue" && recipient.dueOn !== roundDue) {
+function RecipientStatusCell({ recipient }: { recipient: PolicyDistributionRecipient }) {
+  if (recipient.state === "overdue") {
     return <DueText date={recipient.dueOn} state="overdue" />;
   }
   return <LifecycleText kind="policy_acknowledgement" state={recipient.state} />;
 }
 
-function RecipientDetailCell({ recipient, roundDue }: { recipient: PolicyDistributionRecipient; roundDue?: string }) {
+function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecipient }) {
   const { t } = useTranslation("policies-risks-checks");
   if (recipient.state === "acknowledged") {
     return (
@@ -214,7 +213,7 @@ function RecipientDetailCell({ recipient, roundDue }: { recipient: PolicyDistrib
       />
     );
   }
-  if (recipient.state === "overdue" || recipient.dueOn === roundDue) {
+  if (recipient.state === "overdue") {
     return (
       <ItemLines
         lead={
@@ -314,7 +313,6 @@ export default function PolicyAcknowledgements({
   const { t } = useTranslation("policies-risks-checks");
   const toast = useActionToast();
   const retired = policy.retiredAt !== null;
-  const narrow = useIsNarrow();
 
   const [overview, setOverview] = useState<PolicyDistributionOverview | null>(null);
   const [overviewStatus, setOverviewStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -1237,22 +1235,12 @@ export default function PolicyAcknowledgements({
     }
   }
 
+  const narrow = useIsNarrow();
   const { copy, copying } = useCopyAcknowledgementLink({
     access, onScopeError, onRefresh: () => { if (activeRound) loadRound(activeRound.id); },
   });
-  const showSendReminders = Boolean(canManage && activeRound && !isLegacyView && !isRoundClosed && !retired);
-  function openRenewal() {
-    const opener = narrow ? sectionMenuRef.current : renewalButtonRef.current;
-    opener?.focus();
-    dialogOpenerRef.current = opener;
-    setRenewalErrorKey("");
-    setConfirmRenewal(true);
-  }
+
   const menuItems: DropdownMenuOption[] = [];
-  if (narrow && showSendReminders) {
-    menuItems.push({ label: t("ack.sendReminders"), isDisabled: reminding, onClick: () => void handleRemind() });
-  }
-  if (narrow && canStartRenewal) menuItems.push({ label: t("ack.startRenewal"), onClick: openRenewal });
   if (activeRound && !isLegacyView) {
     menuItems.push(
       { label: t("ack.exportCsv"), isDisabled: exporting, onClick: () => void handleExport("csv") },
@@ -1263,16 +1251,33 @@ export default function PolicyAcknowledgements({
     }
   }
 
-  const regionActions = !narrow && (showSendReminders || canStartRenewal) ? (
-    <>
-      {showSendReminders && (
-        <Button label={t("ack.sendReminders")} variant="secondary" isLoading={reminding} onClick={() => void handleRemind()} />
-      )}
-      {canStartRenewal && (
-        <Button ref={renewalButtonRef} label={t("ack.startRenewal")} variant="secondary" onClick={openRenewal} />
-      )}
-    </>
-  ) : undefined;
+  const showSendReminders = Boolean(canManage && activeRound && !isLegacyView && !isRoundClosed && !retired);
+  const regionActions =
+    showSendReminders || canStartRenewal ? (
+      <>
+        {showSendReminders && (
+          <Button
+            label={t("ack.sendReminders")}
+            variant="secondary"
+            isLoading={reminding}
+            onClick={() => void handleRemind()}
+          />
+        )}
+        {canStartRenewal && (
+          <Button
+            ref={renewalButtonRef}
+            label={t("ack.startRenewal")}
+            variant="secondary"
+            onClick={(event) => {
+              event.currentTarget.focus();
+              dialogOpenerRef.current = event.currentTarget;
+              setRenewalErrorKey("");
+              setConfirmRenewal(true);
+            }}
+          />
+        )}
+      </>
+    ) : undefined;
 
   const recipientRowMenu = (recipient: PolicyDistributionRecipient) => {
     const canAct =
@@ -1357,13 +1362,13 @@ export default function PolicyAcknowledgements({
       key: "status",
       header: t("ack.status"),
       width: proportional(1.45, { minWidth: 136 }),
-      renderCell: (recipient) => <RecipientStatusCell recipient={recipient} roundDue={activeRound?.dueOn} />,
+      renderCell: (recipient) => <RecipientStatusCell recipient={recipient} />,
     },
     {
       key: "detail",
       header: t("ack.dueOrRecorded"),
       width: proportional(1.55, { minWidth: 144 }),
-      renderCell: (recipient) => <RecipientDetailCell recipient={recipient} roundDue={activeRound?.dueOn} />,
+      renderCell: (recipient) => <RecipientDetailCell recipient={recipient} />,
     },
     ...(canManage
       ? [
@@ -1382,44 +1387,31 @@ export default function PolicyAcknowledgements({
       key: "recipient",
       header: t("ack.recipient"),
       width: proportional(1),
-      renderCell: (recipient) => {
-        const open = recipient.state === "pending" || recipient.state === "overdue";
-        const source = recipient.sourceKind === "group" && recipient.sourceGroupName
-          ? t("ack.groupNameLabel", { name: recipient.sourceGroupName }) : t("ack.direct");
-        return (
-          <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
-            <ItemLines
-              lead={(
-                <InlineRow>
-                  <Person inline hideAvatar={narrow} person={{ id: recipient.memberId ?? recipient.personId, displayName: recipient.displayName }}
-                    nameContent={recipient.email ? (
-                      <>{recipient.displayName}<DescriptionTip inline title={recipient.displayName} description={recipient.email} /></>
-                    ) : undefined} />
-                  <LifecycleText kind="policy_acknowledgement" state={recipient.state} />
-                </InlineRow>
-              )}
-              supporting={(
-                <InlineFacts>
-                  {source}
-                  {open && <Trans ns="policies-risks-checks" i18nKey="ack.addedDate"
-                    components={{ date: <DateText value={recipient.addedAt} /> }} />}
-                  {open && recipient.dueOn !== activeRound?.dueOn && (
-                    <Trans ns="policies-risks-checks" i18nKey="ack.dueOn"
-                      components={{ date: <DateText value={recipient.dueOn} /> }} />
-                  )}
-                  {open && recipient.lastRemindedAt && (
-                    <Trans ns="policies-risks-checks" i18nKey="ack.remindedDate"
-                      values={{ value: formatInlineCount(recipient.reminderCount) }}
-                      components={{ date: <DateText value={recipient.lastRemindedAt} /> }} />
-                  )}
-                </InlineFacts>
-              )}
-              body={!open && <RecipientDetailCell recipient={recipient} />}
-            />
-            {canManage && recipientRowMenu(recipient)}
-          </InlineRow>
-        );
-      },
+      renderCell: (recipient) => (
+        <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
+          <ItemLines
+            lead={
+              <Person
+                person={{ id: recipient.memberId ?? recipient.personId, displayName: recipient.displayName }}
+                secondary={recipient.email ?? undefined}
+              />
+            }
+            supporting={
+              <InlineFacts
+                tone="body"
+                items={[
+                  recipient.sourceKind === "group" && recipient.sourceGroupName
+                    ? t("ack.groupNameLabel", { name: recipient.sourceGroupName })
+                    : t("ack.direct"),
+                  <RecipientStatusCell key="status" recipient={recipient} />,
+                ]}
+              />
+            }
+            body={<RecipientDetailCell recipient={recipient} />}
+          />
+          {canManage && recipientRowMenu(recipient)}
+        </InlineRow>
+      ),
     },
   ];
 
@@ -1642,13 +1634,14 @@ export default function PolicyAcknowledgements({
       <Region
         title={t("ack.distribution")}
         headingId="policy-acknowledgements-heading"
-        actions={regionActions}
+        actions={narrow ? undefined : regionActions}
         menu={
           menuItems.length > 0 ? (
             <MoreMenu ref={sectionMenuRef} label={t("ack.moreActions")} alignment="end" items={menuItems} />
           ) : undefined
         }
       >
+        {narrow && regionActions && <Actions stretchBelow="narrow">{regionActions}</Actions>}
         {overviewStatus === "loading" && !overview && (
           <RegionSkeleton label={t("ack.loadingAcknowledgements")} rows={4} />
         )}
@@ -1666,7 +1659,11 @@ export default function PolicyAcknowledgements({
             status="warning"
             role="status"
             title={t("ack.renewalNeeded")}
-            description={overview.renewalDueOn ? <DateText value={overview.renewalDueOn} /> : undefined}
+            description={
+              overview.renewalDueOn
+                ? t("ack.renewalDateReached", { date: formatInlineDate(overview.renewalDueOn) })
+                : t("ack.renewalHint")
+            }
             endContent={
               <Button
                 label={t("ack.startRenewal")}
@@ -1690,8 +1687,8 @@ export default function PolicyAcknowledgements({
             description={
               inForceRevision && !retired
                 ? canManage
-                  ? t("ack.assignHint", { action: t("policies.assignPolicy") })
-                  : undefined
+                  ? t("ack.assignHint")
+                  : t("ack.noPolicyRounds")
                 : t("ack.acknowledgementsOpen")
             }
           />
@@ -1800,9 +1797,6 @@ export default function PolicyAcknowledgements({
                   isScope
                   isLabelHidden
                   options={roundSelectorOptions}
-                  renderValue={narrow && activeRound && !isLegacyView ? () => (
-                    <Text>{t("ack.round", { number: formatInlineCount(activeRound.roundNumber) })} · {t("ack.revision", { number: formatInlineCount(activeRound.revision) })}{isRoundClosed && ` · ${t("ack.closed")}`}</Text>
-                  ) : undefined}
                   value={selectedRoundId ?? undefined}
                   onChange={(value) => setSelectedRoundId(value)}
                 />
@@ -1852,7 +1846,12 @@ export default function PolicyAcknowledgements({
                   <EmptyState
                     isCompact
                     headingLevel={3}
-                    title={t(statusFilter !== "all" || searchQuery.trim() ? "ack.noMatchingRecipients" : "ack.noRecipients")}
+                    title={t("ack.noMatchingRecipients")}
+                    description={
+                      statusFilter !== "all" || searchQuery.trim()
+                        ? t("ack.clearRecipientsHint")
+                        : t("ack.noRecipients")
+                    }
                     actions={
                       statusFilter !== "all" || searchQuery.trim() ? (
                         <Button
@@ -2011,12 +2010,7 @@ export default function PolicyAcknowledgements({
           <ReasonDialog
             title={excludeTarget ? t("ack.excludeNamed", { name: excludeTarget.displayName }) : t("ack.confirmExclusion")}
             subtitle={policy.title}
-            consequence={(
-              <InlineRow wrap="nowrap">
-                <Text color="secondary">{t("ack.exclusionConsequence")}</Text>
-                <DescriptionTip title={t("ack.excludePerson")} description={t("ack.exclusionConsequenceDetail")} />
-              </InlineRow>
-            )}
+            consequence={t("ack.exclusionConsequence")}
             reasonLabel={t("ack.exclusionReason")}
             reasonPlaceholder={t("ack.policyExclusionPlaceholder")}
             reasonValue={excludeReason}
@@ -2043,10 +2037,7 @@ export default function PolicyAcknowledgements({
 
           <ConfirmDialog
             isOpen={confirmRenewal}
-            title={t("ack.confirmRenewal", {
-              policy: policy.title,
-              revision: inForceRevision && formatInlineCount(inForceRevision.revision),
-            })}
+            title={t("ack.confirmRenewal", { policy: policy.title })}
             description={t("ack.renewalDescription")}
             actionLabel={t("ack.startRenewal")}
             actionVariant="primary"

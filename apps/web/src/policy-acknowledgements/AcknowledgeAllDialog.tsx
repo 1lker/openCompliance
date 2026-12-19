@@ -99,7 +99,7 @@ export default function AcknowledgeAllDialog({
                   count: total - count,
                   selected: formatInlineCount(count),
                   total: formatInlineCount(total),
-                  remaining: formatInlineCount(total - count),
+                  remaining: policyCount(total - count),
                 })
               : t("ack.acknowledgeAllSelected", { selected: policyCount(count) })}
           </Text>

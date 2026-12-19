@@ -201,13 +201,10 @@ export function tokenPattern(tokens: readonly string[]): RegExp | undefined {
   return new RegExp(ordered.map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
 }
 
-/**
- * Omit a repeated title, whether a Markdown H1 or the standalone title line
- * of a shipped template. Never discard a different heading or body text.
- */
-export function withoutTitleHeading(content: string, title: string): string {
-  const match = /^\s*#[ \t]+(.+?)[ \t]*#*[ \t]*(?:\r?\n|$)/.exec(content)
-    ?? /^\s*([^\r\n]+)\r?\n[ \t]*\r?\n/.exec(content);
+/** The record removes only a matching Markdown H1. The public reader also recognises a template's plain title. */
+export function withoutTitleHeading(content: string, title: string, options?: { plainTemplateTitle: boolean }): string {
+  const match = /^\s*#\s+(.+?)\s*#*\s*(?:\r?\n|$)/.exec(content)
+    ?? (options?.plainTemplateTitle ? /^\s*([^\r\n]+)\r?\n[ \t]*\r?\n/.exec(content) : null);
   if (!match || match[1]!.trim().toLocaleLowerCase() !== title.trim().toLocaleLowerCase()) return content;
   return content.slice(match[0].length).replace(/^\s*\n/, "");
 }

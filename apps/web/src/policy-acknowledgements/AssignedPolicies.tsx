@@ -451,6 +451,7 @@ export default function AssignedPolicies({
               <EmptyState
                 headingLevel={2}
                 variant="first-use"
+                hint={t("ack.noAssignedHint")}
               >
                 {t("ack.noAssigned")}
               </EmptyState>
