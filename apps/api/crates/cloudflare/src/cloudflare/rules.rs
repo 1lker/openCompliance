@@ -2478,7 +2478,10 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
             ),
         };
         return not_judged(
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(
+                false,
+                crate::connector_contract::leavers::roster_gap_reason(inputs.roster.is_some()),
+            ),
             Observation {
                 key: "evidence-gap-roster".to_owned(),
                 label: "Evidence gap".to_owned(),

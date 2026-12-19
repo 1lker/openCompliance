@@ -20250,7 +20250,7 @@ export interface components {
         /** @enum {string} */
         ConnectorCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
-        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence" | "unconfirmed_roster" | "setting_not_set" | "overlapping_settings";
+        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence" | "unconfirmed_roster" | "setting_not_set" | "overlapping_settings" | "no_people_roster";
         ConnectorCoverageView: {
             access: components["schemas"]["Member"];
             /** @description Every connector the release supports, in catalog order. */

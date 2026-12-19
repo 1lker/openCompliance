@@ -54,6 +54,7 @@ const validCoverageReasons: Record<CheckSource["coverageReasons"][number], true>
   unconfirmed_roster: true,
   setting_not_set: true,
   overlapping_settings: true,
+  no_people_roster: true,
 };
 const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
 type Grant = components["schemas"]["Grant"];
