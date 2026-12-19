@@ -11,7 +11,6 @@ pub mod store;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::secret_file;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -63,6 +62,15 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    /// Read from the connected target without recording evidence or changing health.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = ClientSecret::new(value) else {
+            return false;
+        };
+        let listing = self.personio.list_people(&token, deadline()).await;
+        listing.error.is_none() && listing.employments_error.is_none()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -218,8 +226,8 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads Personio for one run with no database: loads the client secret through
-/// `secret_file::read`, lists `GET /v2/persons`, and evaluates `personio.roster-complete@1`.
+/// Reads Personio for one run without holding a transaction: loads the client secret through
+/// the active credential source, lists `GET /v2/persons`, and evaluates `personio.roster-complete@1`.
 pub async fn observe(
     config: &Config,
     settings: &Settings,
@@ -235,10 +243,13 @@ pub async fn observe(
         employments_error: None,
     };
 
-    let token = secret_file::read(&config.secret_file)
-        .await
-        .ok()
-        .and_then(|secret| ClientSecret::new(secret.as_str()));
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Personio,
+        CLIENT_SECRET_FILE,
+        &config.secret_file,
+        ClientSecret::new,
+    )
+    .await;
 
     let failure = match token {
         None => {
