@@ -8,7 +8,6 @@ pub mod store;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::secret_file;
 use serde::{Deserialize, Serialize};
 use url::Url;
 use utoipa::ToSchema;
@@ -62,6 +61,22 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    /// Read from the connected target without recording evidence or changing health.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = AuthToken::new(value) else {
+            return false;
+        };
+        self.anthropic
+            .collect(
+                &token,
+                self.target(),
+                deadline(),
+                &mut client::Data::default(),
+            )
+            .await
+            .is_ok()
+    }
+
     #[cfg(feature = "test-support")]
     pub fn fixture(workspace: &str, address: std::net::SocketAddr, token_file: PathBuf) -> Self {
         assert!(address.ip().is_loopback());
@@ -217,7 +232,7 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads Anthropic for one run with no database: loads the Admin API key through `secret_file::read`,
+/// Reads Anthropic for one run without holding a transaction: loads the Admin API key through the active credential source,
 /// reads the organization and evaluates its checks under the resolved settings.
 pub async fn observe(
     config: &Config,
@@ -249,10 +264,13 @@ pub async fn observe(
         source_error: None,
     };
 
-    let token = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|secret| AuthToken::new(secret.as_str()));
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Anthropic,
+        AUTH_TOKEN_FILE,
+        &config.token_file,
+        AuthToken::new,
+    )
+    .await;
 
     let failure = match token {
         None => {

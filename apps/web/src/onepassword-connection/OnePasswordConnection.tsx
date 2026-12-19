@@ -8,8 +8,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -394,6 +395,7 @@ export default function OnePasswordConnection({ access }: {
       : { kind: "loading" };
 
   const configured = load.kind === "ready" && load.connection.configured;
+  const credentials = useCredentialChange(access, "onepassword", configured && !query.data?.disconnected);
   const testsQuery = useQuery(onePasswordTestsQuery(access, configured));
   const catalogState: CatalogLoadState = testsQuery.data
     ? "ready"
@@ -596,7 +598,7 @@ export default function OnePasswordConnection({ access }: {
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -661,6 +663,7 @@ export default function OnePasswordConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="onepassword" access={access} onReplacementClose={credentials.close} />}
       {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog

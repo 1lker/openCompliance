@@ -99,6 +99,22 @@ fn valid_client_id(value: &str) -> bool {
 }
 
 impl Config {
+    /// Read from the connected target without recording evidence or changing health.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = ClientSecret::new(value) else {
+            return false;
+        };
+        let until = deadline();
+        let Ok(access) = self.client.token(&self.client_id, &token, until).await else {
+            return false;
+        };
+        self.client
+            .users(&self.account_id, &access, until)
+            .await
+            .error
+            .is_none()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -388,10 +404,13 @@ pub async fn observe_latest(
         missing_scopes: Vec::new(),
     };
 
-    let secret = tokio::fs::read_to_string(&config.client_secret_file)
-        .await
-        .ok()
-        .and_then(|value| ClientSecret::new(&value));
+    let secret = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Onepassword,
+        CLIENT_SECRET_FILE,
+        &config.client_secret_file,
+        ClientSecret::new,
+    )
+    .await;
 
     let failure = match secret {
         None => {
