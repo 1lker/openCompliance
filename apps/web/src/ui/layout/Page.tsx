@@ -50,6 +50,9 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
+/** A length expression keeps Astryx's header and scrollable content aligned to the same CSS token. */
+const CENTERED_COLUMN = "calc(var(--oc-page-column))";
+
 /** Page kinds select a frame. An area and its siblings always share the register frame. */
 const FRAME_BY_TYPE = {
   form: "form",
@@ -328,7 +331,7 @@ export function Page(props: PageProps | StandaloneProps) {
         <Layout
           height="fill"
           className="oc-page-width-form"
-          contentWidth="calc(var(--oc-page-column))"
+          contentWidth={CENTERED_COLUMN}
           header={props.banner}
           content={(
             <LayoutContent role="main" padding={6} id={props.id} tabIndex={props.id ? -1 : undefined}>
@@ -686,8 +689,8 @@ function WorkspacePage({
   const layout = (
     <Layout
       height={isAutoHeight ? "auto" : "fill"}
-      // Astryx centres this outer frame and keeps the scrollbar on the panel edge. The stacks share its start.
-      contentWidth="calc(var(--oc-page-wide))"
+      // Headerless whole-page states stay centred (§4.5). Otherwise the two stacks share the wide frame's start.
+      contentWidth={hideHeader && frame === "form" ? CENTERED_COLUMN : "calc(var(--oc-page-wide))"}
       // The page type names the frame's section style (`page.css`): a connection page's regions are cards, as a record's.
       className={[
         "oc-page-layout",
