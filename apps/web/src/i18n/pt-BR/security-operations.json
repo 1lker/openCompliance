@@ -2121,8 +2121,6 @@
     "essentialcontactsContactsList": "Listar contatos do Essential Contacts",
     "monitoringAlertPoliciesList": "Listar políticas de alerta do Monitoring",
     "securitycentermanagementSecurityCenterServicesList": "Listar serviços do Security Center no Security Center Management",
-    "readAccountIdentity": "Ler identidade da conta",
-    "readAccountTeamsAndApps": "Ler conta, equipes e aplicativos",
     "readWorkspaceIssuesAndProjects": "Ler issues e projetos do espaço de trabalho",
     "readEmployeeDirectory": "Ler diretório de funcionários",
     "readDeviceInformation": "Ler informações de dispositivos",

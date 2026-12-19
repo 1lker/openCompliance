@@ -48,7 +48,6 @@ pub const READERS: &[Provider] = &[
     Provider::Bitbucket,
     Provider::Cloudflare,
     Provider::Gitlab,
-    Provider::Heroku,
     Provider::Jumpcloud,
     Provider::Knowbe4,
     Provider::MongodbAtlas,
@@ -292,7 +291,7 @@ async fn binding(
     let column = match provider {
         Slack => "team_id",
         Jumpcloud => "org_id",
-        Render | Heroku | MongodbAtlas => "target_id",
+        Render | MongodbAtlas => "target_id",
         AzureDevops => "organization",
         Gitlab => "base_url",
         Bitbucket => "bb_workspace",

@@ -144,31 +144,32 @@ async fn a_refused_connector_setting_leaves_the_server_running_and_names_the_con
             );
             assert!(!supabase.log.contains(sentinel), "{}", supabase.log);
 
-            // Heroku reads its token file when the server starts: a file it cannot use turns
-            // Heroku off, the log names the setting, never the file, and the server stays up.
-            let heroku_token = secrets.join("heroku-token");
-            let heroku = boot(
+            // DigitalOcean reads its token file when the server starts: a file it cannot use
+            // turns DigitalOcean off, the log names the setting, never the file, and the server
+            // stays up.
+            let digitalocean_token = secrets.join("digitalocean-token");
+            let digitalocean = boot(
                 &database,
                 temp.path(),
-                "heroku",
+                "digitalocean",
                 &[
-                    ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE", "northwind"),
                     (
-                        "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
-                        heroku_token.to_str().unwrap(),
+                        "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE",
+                        digitalocean_token.to_str().unwrap(),
                     ),
                 ],
             )
             .await;
-            heroku.assert_stayed_up();
-            let refusal = heroku.refusal();
+            digitalocean.assert_stayed_up();
+            let refusal = digitalocean.refusal();
             assert!(refusal.contains("WARN"), "{refusal}");
-            assert!(refusal.contains("connector=Heroku "), "{refusal}");
+            assert!(refusal.contains("connector=DigitalOcean "), "{refusal}");
             assert!(
-                refusal.contains("OPEN_COMPLIANCE_HEROKU_TOKEN_FILE"),
+                refusal.contains("OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE"),
                 "{refusal}"
             );
-            assert!(!heroku.log.contains(sentinel), "{}", heroku.log);
+            assert!(!digitalocean.log.contains(sentinel), "{}", digitalocean.log);
             shared_installation_controls(&pool).await;
         },
     )
@@ -449,17 +450,13 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
         );
         if !multi {
             use open_compliance_digitalocean::digitalocean_connector as ocean;
-            use open_compliance_heroku::heroku_connector as heroku;
 
             use open_compliance_render::render_connector::{
                 self as render, test_support as render_test,
             };
             let render_api = render_test::FakeRender::start().await;
             let ocean_api = ocean::test_support::FakeDigitalocean::start().await;
-            let heroku_api = heroku::test_support::FakeHeroku::start_northwind().await;
             let (dir, pat) = ocean::test_support::token_file();
-            let oauth =
-                heroku::test_support::write_token_file(dir.path(), heroku::test_support::TOKEN);
             let secret = std::sync::Arc::new(EncryptionSecret::from_bytes(&[7; 32]));
             let router = app
                 .clone()
@@ -467,11 +464,6 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                     "acme",
                     ocean_api.origin.clone(),
                     pat,
-                )))
-                .layer(axum::Extension(heroku::Config::fixture(
-                    "acme",
-                    heroku_api.origin.clone(),
-                    oauth,
                 )))
                 .layer(axum::Extension(render::Config::fixture(
                     "acme",
@@ -491,7 +483,6 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                 .layer(axum::Extension(secret.clone()));
             for (provider, old) in [
                 ("digitalocean", ocean::test_support::TOKEN),
-                ("heroku", heroku::test_support::TOKEN),
                 ("render", render_test::WORKSPACE_TOKEN),
             ] {
                 let new = format!("{old}-{}", access::random_token().unwrap());
@@ -565,10 +556,7 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                             },
                         );
                     } else if accepted {
-                        match provider {
-                            "digitalocean" => ocean_api.accept_only(&new),
-                            _ => heroku_api.accept_only(&new),
-                        }
+                        ocean_api.accept_only(&new);
                     }
                     let response = request("settings", setting(&new, true)).await.unwrap();
                     assert_eq!(

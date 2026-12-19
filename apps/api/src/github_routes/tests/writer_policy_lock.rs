@@ -65,7 +65,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 258] {
+fn writers() -> [Writer; 253] {
     [
         Writer {
             name: "queue workspace recovery export",
@@ -1609,41 +1609,6 @@ fn writers() -> [Writer; 258] {
             path: "/api/controls/1/restore-drills",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "restoreDrillId": "1"}),
             event: None,
-        },
-        Writer {
-            name: "connect Heroku",
-            method: Method::POST,
-            path: "/api/connectors/heroku/connect",
-            body: |_, _| json!({}),
-            event: Some("heroku_connected"),
-        },
-        Writer {
-            name: "verify the Heroku connection",
-            method: Method::POST,
-            path: "/api/connectors/heroku/verify",
-            body: |_, _| json!({}),
-            event: None,
-        },
-        Writer {
-            name: "run the Heroku checks",
-            method: Method::POST,
-            path: "/api/connectors/heroku/runs",
-            body: |_, _| json!({}),
-            event: Some("heroku_collected"),
-        },
-        Writer {
-            name: "configure the Heroku schedule",
-            method: Method::POST,
-            path: "/api/connectors/heroku/schedule",
-            body: |_, _| json!({"intervalHours": 24, "enabled": true}),
-            event: Some("heroku_schedule_configured"),
-        },
-        Writer {
-            name: "disconnect Heroku",
-            method: Method::POST,
-            path: "/api/connectors/heroku/disconnect",
-            body: |_, _| json!({}),
-            event: Some("heroku_disconnected"),
         },
         Writer {
             name: "connect Render",
@@ -3308,7 +3273,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         }
     }
 
-    // Platform connectors (Heroku, Render, DigitalOcean, MongoDB Atlas) call their upstream APIs
+    // Platform connectors (Render, DigitalOcean, MongoDB Atlas) call their upstream APIs
     // outside any database transaction during connect, verify, and runs. A sign-in mode change
     // while that upstream call is in flight must be caught when the post-HTTP write transaction
     // calls `require_same_member`.
@@ -3348,37 +3313,12 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         }
 
         let dir = tempfile::tempdir().unwrap();
-        let heroku_token = dir.path().join("heroku-token");
         let render_token = dir.path().join("render-token");
         let do_token = dir.path().join("do-token");
         let atlas_secret = dir.path().join("atlas-secret");
-        std::fs::write(&heroku_token, "heroku-lock-token\n").unwrap();
         std::fs::write(&render_token, "rnd_lock_token\n").unwrap();
         std::fs::write(&do_token, "dop_v1_lock_token\n").unwrap();
         std::fs::write(&atlas_secret, "atlas-lock-secret\n").unwrap();
-
-        let heroku_gate = Gate::new();
-        let (heroku_origin, heroku_srv) = {
-            let gate = heroku_gate.clone();
-            start_mock(
-                axum::Router::new().fallback(move |req: axum::extract::Request| {
-                    let gate = gate.clone();
-                    async move {
-                        gate.maybe_pause().await;
-                        match req.uri().path() {
-                            "/account" => axum::Json(json!({
-                                "id": "acc-lock-1",
-                                "email": "ops@example.test",
-                                "name": "Lock Org"
-                            }))
-                            .into_response(),
-                            _ => axum::Json(json!([])).into_response(),
-                        }
-                    }
-                }),
-            )
-            .await
-        };
 
         let render_gate = Gate::new();
         let (render_origin, render_srv) = {
@@ -3481,27 +3421,6 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
 
         let platform_cases = [
             (
-                "heroku",
-                "/api/connectors/heroku/connect",
-                false,
-                Some("heroku_connected"),
-                &heroku_gate,
-            ),
-            (
-                "heroku",
-                "/api/connectors/heroku/verify",
-                true,
-                None,
-                &heroku_gate,
-            ),
-            (
-                "heroku",
-                "/api/connectors/heroku/runs",
-                true,
-                Some("heroku_collected"),
-                &heroku_gate,
-            ),
-            (
                 "render",
                 "/api/connectors/render/connect",
                 false,
@@ -3572,11 +3491,6 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                 .unwrap();
             let (workspace, _, cookie) = signed_in_operator(&pool, &router(&pool, None)).await;
             let app = router(&pool, None)
-                .layer(Extension(crate::heroku_connector::Config::fixture(
-                    &workspace,
-                    heroku_origin.clone(),
-                    heroku_token.clone(),
-                )))
                 .layer(Extension(crate::render_connector::Config::fixture(
                     &workspace,
                     render_origin.clone(),
@@ -3599,7 +3513,6 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
 
             if pre_connect {
                 let connect_path = match provider {
-                    "heroku" => "/api/connectors/heroku/connect",
                     "render" => "/api/connectors/render/connect",
                     "digitalocean" => "/api/connectors/digitalocean/connect",
                     "mongodb_atlas" => "/api/connectors/mongodb-atlas/connect",
@@ -3663,7 +3576,6 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             }
         }
 
-        heroku_srv.abort();
         render_srv.abort();
         do_srv.abort();
         atlas_srv.abort();

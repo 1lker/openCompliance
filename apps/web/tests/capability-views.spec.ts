@@ -76,7 +76,6 @@ test("every view hides by the capability its route requires in the contract", ()
     }
   }
   for (const [view, prefix] of [
-    ["heroku", "/api/connectors/heroku"],
     ["render", "/api/connectors/render"],
     ["digitalocean", "/api/connectors/digitalocean"],
     ["mongodb-atlas", "/api/connectors/mongodb-atlas"],
@@ -212,7 +211,6 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "entra")).toBe(true);
   expect(lacksViewCapability(controlOwner, "okta")).toBe(true);
   expect(lacksViewCapability(controlOwner, "jumpcloud")).toBe(true);
-  expect(lacksViewCapability(controlOwner, "heroku")).toBe(true);
   expect(lacksViewCapability(controlOwner, "render")).toBe(true);
   expect(lacksViewCapability(controlOwner, "digitalocean")).toBe(true);
   expect(lacksViewCapability(controlOwner, "mongodb-atlas")).toBe(true);
