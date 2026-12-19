@@ -14,7 +14,7 @@ import { setupChecklistKeys } from "../home/setupChecklist";
 import { handOverWork, listMembers, memberRoleLabel } from "../members/transport";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
-import { RESPONSIBILITY_NAME_MAX, TEXT_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, RESPONSIBILITY_NAME_MAX, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DescriptionTip } from "../ui/DescriptionTip";
@@ -195,17 +195,21 @@ export default function ResponsibilitiesView({
   const names = new Map(responsibilities.map((entry) => [entry.key, entry.name]));
 
   // Assignment eligibility stays with the picker. Only administrators can read other members’ presets.
-  async function holderLabels(search: string, signal: AbortSignal) {
+  async function holderLabels(ids: readonly string[], signal: AbortSignal) {
     const labels = new Map([[access.memberId, memberRoleLabel(access)]]);
     if (!canReadMembers) return labels;
     try {
-      const { members } = await listMembers(access, null, signal, search);
-      for (const member of members) labels.set(member.memberId, memberRoleLabel(member));
+      // Each eligible role can contribute a full page. Resolve the union in bounded directory reads.
+      for (let start = 0; start < ids.length; start += REGISTER_PAGE_SIZE) {
+        const batch = ids.slice(start, start + REGISTER_PAGE_SIZE);
+        const { members } = await listMembers(access, null, signal, undefined, batch);
+        for (const member of members) labels.set(member.memberId, memberRoleLabel(member));
+      }
     } catch (failure) {
       // A directory outage must not block assignment. Access failures still close the picker.
       if (signal.aborted || isScopeFailure(failure)) throw failure;
     }
-    return labels;
+    return ids.every((id) => labels.has(id)) ? labels : new Map<string, string>();
   }
 
   const holder = (entry: ProgramResponsibility) => (

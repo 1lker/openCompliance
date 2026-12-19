@@ -30,6 +30,7 @@ use crate::{
 pub struct DirectoryQuery {
     after: Option<String>,
     search: Option<String>,
+    ids: Option<String>,
 }
 
 fn body<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, AppError> {
@@ -108,7 +109,8 @@ async fn finish(
     get, path = "/api/members", operation_id = "listWorkspaceMembers",
     params(
         ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page"),
-        ("search" = Option<String>, Query, description = "Text the display name or contact email contains, ignoring case; at most 254 characters")
+        ("search" = Option<String>, Query, description = "Text the display name or contact email contains, ignoring case; at most 254 characters"),
+        ("ids" = Option<String>, Query, description = "Comma-separated member IDs, up to one directory page")
     ),
     responses(
         (status = 200, description = "Up to 30 active and deactivated members of the operator workspace: those who were invited and have not signed in yet, then the active ones, then the deactivated ones, each in member ID order, with the totals of each group", body = MemberDirectory),
@@ -140,11 +142,17 @@ pub async fn list(
         return Err(errors::invalid());
     }
     let page_size = assignment_members::PAGE_SIZE;
+    let ids = query.ids.as_deref().map(|ids| ids.split(',').collect::<Vec<_>>());
+    if ids.as_ref().is_some_and(|ids| {
+        ids.len() > page_size || ids.iter().any(|id| !valid_id(id))
+    }) {
+        return Err(errors::invalid());
+    }
     let mut members = store::page(
         &mut tx,
         &actor.workspace_id,
         after,
-        None,
+        ids.as_deref(),
         search,
         &roster::roster_member_ids(&state.access, &actor.workspace_id),
         (page_size + 1) as i64,

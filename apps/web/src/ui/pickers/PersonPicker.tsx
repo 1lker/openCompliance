@@ -83,7 +83,7 @@ type ListSource = {
   pageKey?: never;
 };
 
-export type ReadRoleLabels = (search: string, signal: AbortSignal) => Promise<ReadonlyMap<string, string>>;
+export type ReadRoleLabels = (ids: readonly string[], signal: AbortSignal) => Promise<ReadonlyMap<string, string>>;
 
 export type PersonPickerProps = (RoleSource | PageSource | ListSource) & {
   label: string;
@@ -266,23 +266,20 @@ export function PersonPicker(props: PersonPickerProps) {
       const search = prefix.trim();
       try {
         const currentAccess = current.access;
-        const [labels, pages] = await Promise.all([
-          current.readRoleLabels?.(search, withRequestTimeout(own.signal)),
-          readPage
-            ? readPage(search, withRequestTimeout(own.signal)).then((page) => [{ role: undefined, page }])
-            : Promise.all(rolesToRead.map(async (targetRole) => ({
+        const pages = readPage
+          ? await readPage(search, withRequestTimeout(own.signal)).then((page) => [{ role: undefined, page }])
+          : await Promise.all(rolesToRead.map(async (targetRole) => ({
+            role: targetRole,
+            page: await listAssignmentMembers({
+              workspaceId: currentAccess.workspaceId,
+              memberId: currentAccess.memberId,
               role: targetRole,
-              page: await listAssignmentMembers({
-                workspaceId: currentAccess.workspaceId,
-                memberId: currentAccess.memberId,
-                role: targetRole,
-                ...(targetRole === "operator" && current.capability !== undefined
-                  ? { capability: current.capability, ...(current.reach !== undefined ? { reach: current.reach } : {}) }
-                  : {}),
-                ...(search !== "" ? { prefix: search } : {}),
-              }, withRequestTimeout(own.signal)),
-            }))),
-        ]);
+              ...(targetRole === "operator" && current.capability !== undefined
+                ? { capability: current.capability, ...(current.reach !== undefined ? { reach: current.reach } : {}) }
+                : {}),
+              ...(search !== "" ? { prefix: search } : {}),
+            }, withRequestTimeout(own.signal)),
+          })));
         if (own.signal.aborted) return [];
         if (pages.some(({ page }) => !sameMemberScope(page.access, currentAccess))) {
           current.onAuthFailure?.();
@@ -310,6 +307,8 @@ export function PersonPicker(props: PersonPickerProps) {
             });
           }
         }
+        const labels = seen.size ? await current.readRoleLabels?.([...seen], withRequestTimeout(own.signal)) : undefined;
+        if (own.signal.aborted) return [];
         if (rolesToRead.length > 1) {
           const unknown = t("assignment.unknown");
           merged.sort((left, right) =>
