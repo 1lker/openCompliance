@@ -478,6 +478,8 @@ function LoadedQuestionnairePage({
   }, [overlay]);
 
   const scopeKey = `${vendor.id}:${vendor.revision}`;
+  const documentActionName = tVendor(vm.attachedDocument ? "changeCompleted" : "addCompleted");
+  const documentIcon = vm.attachedDocument ? FilePenLine : FilePlus;
   const readOnly = vm.effectivelyEnded;
   const actionsBlocked = vm.isUpdating || vm.refreshFailed || vm.isPlaceholderData;
   const staleReason = vm.refreshFailed
@@ -915,9 +917,9 @@ function LoadedQuestionnairePage({
                       button={{
                         id: QUESTIONNAIRE_DOCUMENT_FIELD_ID,
                         label: vm.attachedDocument ? tVendor("changeDocument") : tVendor("addDocument"),
-                        "aria-label": tVendor(vm.attachedDocument ? "changeCompleted" : "addCompleted"),
+                        "aria-label": documentActionName,
                         variant: "secondary",
-                        ...rowActionProps(narrow ? vm.attachedDocument ? FilePenLine : FilePlus : undefined, tVendor(vm.attachedDocument ? "changeCompleted" : "addCompleted")),
+                        ...rowActionProps(narrow ? documentIcon : undefined, documentActionName),
                       }}
                       alignment="end"
                       items={[

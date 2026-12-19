@@ -65,6 +65,8 @@ export function DocumentField({ id, label, description, isOptional = true, value
 }) {
   const { t: tVendor } = useTranslation("vendors");
   const narrow = useIsNarrow();
+  const documentActionName = tVendor(value ? "changeFor" : "addFor", { label: label.toLocaleLowerCase(i18n.language) });
+  const documentIcon = value ? FilePenLine : FilePlus;
   const labelId = `${id}-label`;
   const describedBy = [description && `${id}-desc`, status?.message && `${id}-status`].filter(Boolean).join(" ");
   return (
@@ -81,10 +83,10 @@ export function DocumentField({ id, label, description, isOptional = true, value
                   button={{
                     id,
                     label: value ? tVendor("changeDocument") : tVendor("addDocument"),
-                    "aria-label": tVendor(value ? "changeFor" : "addFor", { label: label.toLocaleLowerCase(i18n.language) }),
+                    "aria-label": documentActionName,
                     variant: "secondary",
                     isDisabled,
-                    ...rowActionProps(narrow ? value ? FilePenLine : FilePlus : undefined, tVendor(value ? "changeFor" : "addFor", { label: label.toLocaleLowerCase(i18n.language) })),
+                    ...rowActionProps(narrow ? documentIcon : undefined, documentActionName),
                   }}
                   alignment="end"
                   items={[
@@ -93,7 +95,7 @@ export function DocumentField({ id, label, description, isOptional = true, value
                   ]}
                 />
               ) : (
-                <RowActionButton rowIcon={value ? FilePenLine : FilePlus} id={id} label={value ? tVendor("changeDocument") : tVendor("chooseDocument")}
+                <RowActionButton rowIcon={documentIcon} id={id} label={value ? tVendor("changeDocument") : tVendor("chooseDocument")}
                   aria-label={tVendor(value ? "changeFor" : "chooseFor", { label: label.toLocaleLowerCase(i18n.language) })}
                   variant="secondary" onClick={onChoose} isDisabled={isDisabled} />
               )}

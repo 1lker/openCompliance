@@ -1,4 +1,4 @@
-import { FilePlus, FilePlus2, Link2, Plus } from "lucide-react";
+import { FilePlus, LayoutTemplate, Link2, Plus } from "lucide-react";
 import { RowActionButton } from "../ui/RowAction";
 import { useTranslation } from "react-i18next";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
@@ -107,12 +107,14 @@ function rowAction(item: ListedRow, templateId: string | undefined, { hasPolicie
 }) {
   if (item.kind === "adopted" && item.row.status !== "missing") return undefined;
   const fromTemplate = item.kind === "adopted" && templateId !== undefined;
-  const label = item.kind === "not_adopted"
-    ? translate("policies.addControl")
-    : fromTemplate ? translate("policies.startFromTemplate") : translate(hasPolicies ? "policies.linkPolicy" : "policies.newPolicy");
+  const { label, icon } = item.kind === "not_adopted"
+    ? { label: translate("policies.addControl"), icon: Plus }
+    : fromTemplate
+      ? { label: translate("policies.startFromTemplate"), icon: LayoutTemplate }
+      : { label: translate(hasPolicies ? "policies.linkPolicy" : "policies.newPolicy"), icon: hasPolicies ? Link2 : FilePlus };
   return (
     <RowActionButton
-      rowIcon={item.kind === "not_adopted" ? Plus : fromTemplate ? FilePlus2 : hasPolicies ? Link2 : FilePlus}
+      rowIcon={icon}
       label={label}
       aria-label={translate("policies.actionLabel", { action: label, title: rowTitleOf(item) })}
       variant="ghost"

@@ -1,5 +1,5 @@
 import { History } from "lucide-react";
-import { RowActionButton } from "ui/RowAction";
+import { RowActionButton } from "./ui/RowAction";
 import { Trans, useTranslation } from "react-i18next";
 import { connectorCount } from "./connectors/connectorText";
 import { Banner } from "@astryxdesign/core/Banner";
