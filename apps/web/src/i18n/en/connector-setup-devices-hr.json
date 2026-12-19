@@ -81,8 +81,8 @@
     "connect": "Choose Connect Tenable VM, paste both keys, leave Deployment empty for cloud.tenable.com (or enter fedcloud) and choose Save and connect."
   },
   "snyk": {
-    "plan": "The Snyk API and service accounts need Snyk Enterprise, and you need the Group Admin role (or Org Admin for one organization).",
-    "account": "In Snyk, open your group's Settings > Service accounts and create one with the Group Viewer role (or, in one organization's settings, one with a read-only custom role). Copy the token (shown once).",
+    "plan": "Service accounts require Snyk Enterprise. A Group Admin can create one for a group or organization. A Group Member who is also an Org Admin can create one for that organization.",
+    "account": "In the group or organization, go to Settings > Service accounts > Create a service account. Enter a unique name. For a group, choose Group Viewer. For one organization, use a custom role with only View Organization, View Projects and View Project history. Choose Create and copy the API token before closing. Snyk shows it only once.",
     "connect": "Choose Connect Snyk, pick your region (SNYK-US-01 for app.snyk.io, SNYK-US-02, SNYK-EU-01 or SNYK-AU-01), paste the token and choose Save and connect. To read one organization only, add its Organization ID from its Settings > General."
   }
 }
