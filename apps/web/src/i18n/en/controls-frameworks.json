@@ -311,7 +311,7 @@
   "existingEvidenceForThisRevision": "Existing evidence for this revision",
   "evidence1Chosen": "Evidence {{value}} chosen",
   "chooseEvidence1": "Choose evidence {{value}}",
-  "noEvidenceForThisRevisionOnThisPage": "No match here. Load older records.",
+  "noEvidenceForThisRevisionOnThisPage": "No match on this page.",
   "noEvidenceIsRecordedOnThisControlYet": "No evidence. Upload or link a file.",
   "existingEvidence": "existing evidence",
   "chooseTheEvidenceToSubmit": "Choose evidence.",

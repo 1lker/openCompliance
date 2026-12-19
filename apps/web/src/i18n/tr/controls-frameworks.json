@@ -311,7 +311,7 @@
   "existingEvidenceForThisRevision": "Bu revizyonun mevcut kanıtları",
   "evidence1Chosen": "{{value}} numaralı kanıt seçildi",
   "chooseEvidence1": "{{value}} numaralı kanıtı seç",
-  "noEvidenceForThisRevisionOnThisPage": "Eşleşme yok. Eski kayıtları yükleyin.",
+  "noEvidenceForThisRevisionOnThisPage": "Bu sayfada eşleşme yok.",
   "noEvidenceIsRecordedOnThisControlYet": "Kanıt yok. Dosya veya bağlantı ekleyin.",
   "existingEvidence": "mevcut kanıt",
   "chooseTheEvidenceToSubmit": "Kanıt seçin.",
