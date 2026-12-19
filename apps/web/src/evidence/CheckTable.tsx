@@ -234,10 +234,10 @@ export function CheckTable({
       <ListRow
         key={check.id}
         // One line, as in Linear: the source's logo leads the title; what was checked, when, and the result end the
-        // line. Below 640 px the row's end slot drops under the title by itself, so a phone keeps two lines.
+        // line. Below 640 px the row's end slot drops under the title by itself, and the badge can wrap in full.
         title={check.provider ? <Mark kind="connector" id={check.provider} label={providerDisplay[check.provider].label}>{check.title}</Mark> : check.title}
         status={(
-          <InlineRow wrap="nowrap">
+          <InlineRow>
             <InlineFacts
               items={[
                 <bdi key="subject">{check.repository}</bdi>,
@@ -322,25 +322,22 @@ export function CheckTable({
         />
       ) : (
         <ContentStack>
-          <div role="list" aria-label={t("evidence.checks")}>
-            <RowSections>
-              {groups.sections.map(({ key, rows, open }) => {
-                const result = rows[0]!.status;
-                return (
-                  <div key={key} role="listitem">
-                    <RowSection
-                      label={<CheckResultText result={result} />}
-                      count={resultCounts?.[result]}
-                      isOpen={open}
-                      onOpenChange={(isOpen) => groups.toggle(key, isOpen)}
-                    >
-                      <Rows aria-label={CHECK_RESULT_FORMS[result].label}>{rows.map(renderRow)}</Rows>
-                    </RowSection>
-                  </div>
-                );
-              })}
-            </RowSections>
-          </div>
+          <RowSections aria-label={t("evidence.checks")}>
+            {groups.sections.map(({ key, rows, open }) => {
+              const result = rows[0]!.status;
+              return (
+                <RowSection
+                  key={key}
+                  label={<CheckResultText result={result} />}
+                  count={resultCounts?.[result]}
+                  isOpen={open}
+                  onOpenChange={(isOpen) => groups.toggle(key, isOpen)}
+                >
+                  <Rows aria-label={CHECK_RESULT_FORMS[result].label}>{rows.map(renderRow)}</Rows>
+                </RowSection>
+              );
+            })}
+          </RowSections>
           {footer}
         </ContentStack>
       )}
