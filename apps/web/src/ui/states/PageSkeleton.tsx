@@ -384,7 +384,7 @@ export function HomeSetupSkeleton({ phases }: { phases: readonly number[] }) {
     <section className="oc-home-card" aria-busy="true" aria-label={t("setup.loadingTheSetupChecklist")}>
       <HomeCardHead width="7.5rem" />
       <div className="oc-home-card-body">
-        <VStack gap={1}>
+        <VStack gap={narrow ? 2 : 0}>
           <Line width="8rem" />
           <Skeleton width="100%" height="var(--spacing-2)" radius="rounded" />
         </VStack>
