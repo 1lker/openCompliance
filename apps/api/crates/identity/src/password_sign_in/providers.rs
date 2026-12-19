@@ -973,8 +973,10 @@ pub async fn callback(
         .await
         {
             Ok(()) => {
-                // The member's row is held now. An email changed, or a member deactivated,
-                // while the provider was answering links nobody.
+                // The member's row is held now, so a deactivation waits or went first. An email
+                // changed, or SAML required, while the provider was answering links nobody when
+                // that change is committed by now; a directory change still on its way is not
+                // waited for.
                 if member_with_email(&mut tx, workspace, email)
                     .await?
                     .as_deref()
