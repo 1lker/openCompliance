@@ -1628,7 +1628,9 @@ The Azure connector reads the subscriptions you list with a read-only identity a
 
 ### Connect Azure step by step
 
-The **Connect Azure** form asks for **Tenant ID**, **Subscriptions**, **Client ID**, and a **Client secret** (or a **Client certificate**). You need an account that may create app registrations and assign roles on the subscriptions (Owner or User Access Administrator). A Global Administrator or Privileged Role Administrator grants the Microsoft Graph consent.
+The **Connect Azure** form asks for **Tenant ID**, **Subscriptions**, **Client ID**, and a **Client secret** (or a **Client certificate**). Use subscriptions in the same tenant. You need permission to register apps (for example, Application Developer) and assign roles on each subscription (Role Based Access Control Administrator, Owner or User Access Administrator). The CLI consent command requires a Global Administrator. If consent fails, a Privileged Role Administrator can grant it in the Microsoft Entra admin center under **App registrations** > the app > **API permissions** > **Grant admin consent**.
+
+If a VM references a data collection rule outside the subscriptions covered by Reader, grant the app `Microsoft.Insights/dataCollectionRules/read` on that rule so the server log checks can read it.
 
 **1. Run the setup script**
 
@@ -1644,7 +1646,7 @@ The **Connect Azure** form asks for **Tenant ID**, **Subscriptions**, **Client I
    It creates the app registration `open-compliance-read-only`, gives it **Reader** on each subscription, adds the read-only Microsoft Graph permission `User.Read.All` with admin consent, and writes a new client secret to `open-compliance-azure-client-secret`. It prints the tenant ID and client ID.
 4. Show the secret: `cat open-compliance-azure-client-secret`. Delete the file once it is saved in Open Compliance.
 
-By hand in the portal: **Microsoft Entra ID** > **App registrations** > **New registration** (single tenant). Copy **Application (client) ID** and **Directory (tenant) ID** from **Overview**. In **API permissions** add **Microsoft Graph** > **Application permissions** > `User.Read.All` and choose **Grant admin consent**. In **Certificates & secrets** create a client secret and copy its **Value**. Then in each subscription, open **Access control (IAM)** > **Add role assignment** > **Reader**, and assign it to the app.
+By hand in the portal: **Microsoft Entra ID** > **App registrations** > **New registration** (single tenant). Copy **Application (client) ID** and **Directory (tenant) ID** from **Overview**. Under **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**, select `User.Read.All`, choose **Add permissions** and grant admin consent. Under **Certificates & secrets** > **Client secrets** > **New client secret**, create a secret and copy its **Value**. In each subscription, open **Access control (IAM)** > **Add** > **Add role assignment**, select **Reader** and assign it to the app.
 
 **2. Connect it in Open Compliance**
 
