@@ -38,10 +38,10 @@
     "connect": "{{button}} düğmesini seçin; -admin olmadan Okta adresinizi, istemci kimliğini ve PEM anahtarını girip kaydedin. Sonra çalıştırın ve her yöneticiyi onaylayın veya hariç tutun."
   },
   "auth0": {
-    "app": "Auth0 panosunda Applications > Create Application'a gidin ve Machine to Machine Applications'ı seçin.",
+    "app": "Auth0 panosunda Applications > Applications > Create Application yolunu izleyin. Uygulamaya ad verin, Machine to Machine Applications seçeneğini seçin ve Create düğmesine basın.",
     "openDashboard": "Auth0 panosunu aç",
-    "scopes": "Uygulamayı Auth0 Management API için yalnızca bu iki izinle yetkilendirin.",
-    "values": "Uygulamanın Settings sekmesinden Domain, Client ID ve Client Secret'ı kopyalayın. Özel alan adını değil, kiracının kendi alan adını kullanın.",
+    "scopes": "Auth0 Management API seçeneğini seçin. Permissions bölümünde yalnızca aşağıdaki iki izni işaretleyip Authorize düğmesine basın.",
+    "values": "Uygulamanın Settings sekmesinden Domain ve Client ID değerlerini kopyalayın. Reveal Client Secret kutusunu işaretleyip Client Secret değerini kopyalayın. Kiracının alan adını https:// ve yol eklemeden girin.",
     "connect": "{{button}} düğmesini seçin, değerleri girip kaydedin."
   },
   "jumpcloud": {
