@@ -228,6 +228,14 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
   const isAccess = kind === "access";
   const completionLabel = isAccess ? t("providers.common.granted") : t("providers.common.implemented");
 
+  // Keep the current assignee column intact. A fifth column can force the table
+  // into its stacked layout, losing the original column headers at tablet widths.
+  const approvalOwner = (item: LinearTicketResult) => {
+    const snapshot = item.approvalAssignment;
+    if (isAccess || !snapshot) return null;
+    return <>{t("providers.linear.assigneeAtApproval")} {actorText(snapshot.assignee) ?? t("providers.linear.unassigned")}</>;
+  };
+
   const ticketCell = (item: LinearTicketResult) => (
     <TightStack>
       <InlineRow>
@@ -235,18 +243,15 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
         <Text weight="semibold">{item.title || item.identifier}</Text>
       </InlineRow>
       <InlineFacts items={[item.teamKey, item.currentState, item.labels.length > 0 ? item.labels.join(", ") : null]} />
+      {item.approvalAssignment && !isAccess && (
+        <Text type="supporting" color="secondary">{approvalOwner(item)}</Text>
+      )}
       <LinkedPullRequests links={item.linkedPullRequests} />
     </TightStack>
   );
 
   // Preserve the current assignment and creator fallback even when the approval predates a transfer.
   const assigneeOf = (item: LinearTicketResult) => (isAccess ? null : actorText(item.assignee ?? null));
-
-  const approvalOwner = (item: LinearTicketResult) => {
-    const snapshot = item.approvalAssignment;
-    if (isAccess || !snapshot) return null;
-    return actorText(snapshot.assignee) ?? t("providers.linear.unassigned");
-  };
 
   const requesterCell = (item: LinearTicketResult) => {
     const assignee = assigneeOf(item);
@@ -303,7 +308,6 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
     width: proportional(1),
     renderCell: (item) => {
       const requester = actorText(item.requester);
-      const atApproval = approvalOwner(item);
       const approver = actorText(item.approver);
       const safeLinks = item.linkedPullRequests.filter((pr) => isHttpsLink(pr.url));
       const showDeadline = !isAccess
@@ -334,7 +338,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
               assigneeOf(item)
                 ? t("providers.linear.assigneeNamed", { v0: assigneeOf(item) })
                 : requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing"),
-              atApproval && <>{t("providers.linear.assigneeAtApproval")} {atApproval}</>,
+              approvalOwner(item),
               approvalFact,
               deadlineFact,
               item.implementedAt ? <>{completionLabel} <DateText value={item.implementedAt} withTime /></> : null,
@@ -352,19 +356,10 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
     },
   }];
 
-  const showApprovalOwner = !isAccess && tickets.some((item) => item.approvalAssignment);
   const columns: TableColumn<LinearTicketResult>[] = [
-    { key: "ticket", header: t("providers.linear.issue"), width: proportional(showApprovalOwner ? 1.15 : 1.5, { minWidth: 0 }), renderCell: ticketCell },
+    { key: "ticket", header: t("providers.linear.issue"), width: proportional(1.5, { minWidth: 0 }), renderCell: ticketCell },
     { key: "requester", header: isAccess ? t("providers.linear.creator2") : t("providers.linear.assignee"), width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
-    ...(showApprovalOwner ? [{
-      key: "approvalOwner",
-      header: t("providers.linear.assigneeAtApproval"),
-      width: proportional(1.5, { minWidth: 0 }),
-      renderCell: (item: LinearTicketResult) => (
-        <Text color="secondary">{approvalOwner(item) ?? t("providers.common.notRecorded")}</Text>
-      ),
-    }] : []),
-    { key: "approval", header: t("providers.common.approval"), width: proportional(showApprovalOwner ? 1.5 : 1.15, { minWidth: 0 }), renderCell: approvalCell },
+    { key: "approval", header: t("providers.common.approval"), width: proportional(1.15, { minWidth: 0 }), renderCell: approvalCell },
     { key: "implemented", header: completionLabel, width: proportional(0.9, { minWidth: 0 }), renderCell: completionCell },
   ];
 
