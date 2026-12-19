@@ -1423,7 +1423,7 @@
       },
       "CONFLUENCE_SITE": {
         "label": "Sitio",
-        "hint": "La primera parte de su dirección atlassian.net, como example"
+        "hint": "La primera parte de tu dirección de Confluence, como example para example.atlassian.net. También sirve pegar la dirección."
       },
       "CONFLUENCE_EMAIL": {
         "label": "Correo de la cuenta",
@@ -1984,7 +1984,10 @@
       "coverageHint": "El estado de recopilación indica la cobertura de la fuente. Los resultados de las comprobaciones se evalúan por separado.",
       "useCheckpoint": "Usar punto de control como inicio"
     },
-    "whichTestsCount": "Qué pruebas cuentan"
+    "whichTestsCount": "Qué pruebas cuentan",
+    "editConnection": "Editar conexión",
+    "connectionSaved": "Guardado. {{name}} vuelve a leer la cuenta.",
+    "saveConnection": "Guardar conexión"
   },
   "providers": {
     "aws": {
@@ -4543,7 +4546,9 @@
       "theRunStoppedBeforeEveryTicketChangelogAnd": "La ejecución se detuvo antes de leer todos los tickets, registros de cambios y aprobaciones y registró evidencia insuficiente. Repita la ejecución más tarde.",
       "ticket": "Ticket",
       "updateJiraCloudChangeAndAccessRequestTest": "Actualizar la configuración de las pruebas de cambios y solicitudes de acceso de Jira Cloud",
-      "workflowTransition": "Transición del flujo de trabajo"
+      "workflowTransition": "Transición del flujo de trabajo",
+      "jiraCloudSiteDidNotAnswer": "Jira Cloud no respondió",
+      "jiraCloudSiteDidNotAnswerDescription": "La comprobación de conexión no pudo leer nada de este sitio. Si Jira se abre con \"Product has been deactivated\", reactívelo en Atlassian Administration > Apps y vuelva a ejecutar."
     },
     "jumpcloud": {
       "activeUsersHaveMFAConfigured": "Los usuarios activos tienen configurada la MFA",
@@ -6233,6 +6238,7 @@
     "rowWritesOnly": "Solo escribe responsable y finalización"
   },
   "setupSteps": {
+    "intro": "Conecta {{name}} para recopilar evidencias y ejecutar pruebas.",
     "title": "Cómo conectar",
     "openSetupGuide": "Abrir la guía de configuración"
   }

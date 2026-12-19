@@ -423,7 +423,7 @@
     "paginationGap": "Tüm sayfalar okunamadı",
     "rateLimit": "Sağlayıcı istekleri sınırladı",
     "sourceUnavailable": "Kaynak kullanılamıyordu",
-    "licence": "Sağlayıcının lisans kapsamı dışında",
+    "licence": "Sağlayıcıda ücretli plan veya eklenti gerekiyor",
     "unconfirmedRoster": "Personel listesindeki bir fark henüz karara bağlanmadı",
     "missingSetting": "Bir test ayarı yapılmadı",
     "overlappingSettings": "Test ayarları çakışıyor",

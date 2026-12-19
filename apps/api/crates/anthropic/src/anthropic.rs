@@ -74,7 +74,7 @@ impl Config {
                 &mut client::Data::default(),
             )
             .await
-            .is_ok()
+            .is_ok_and(|keys_error| keys_error.is_none())
     }
 
     #[cfg(feature = "test-support")]
@@ -200,8 +200,8 @@ pub struct Collected {
 }
 
 /// Connection health after a run: a refused token revokes the connection; an unreadable token
-/// file, a missing scope (403), a rate limit (429), a pagination gap, or unavailability degrades
-/// it.
+/// file, a missing scope (403) on any read, the API key read included, a rate limit (429), a
+/// pagination gap, or unavailability degrades it.
 fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     if failure == Some(Failure::TokenRefused)
         || inputs.source_error == Some(SourceError::Authentication)
@@ -262,6 +262,7 @@ pub async fn observe(
         }),
         data: Default::default(),
         source_error: None,
+        keys_source_error: None,
     };
 
     let token = open_compliance_connectors::saved_settings::credential(
@@ -278,11 +279,14 @@ pub async fn observe(
             Some(Failure::SecretUnreadable)
         }
         Some(token) => {
-            inputs.source_error = config
+            match config
                 .anthropic
                 .collect(&token, config.target(), deadline, &mut inputs.data)
                 .await
-                .err();
+            {
+                Ok(keys_error) => inputs.keys_source_error = keys_error,
+                Err(error) => inputs.source_error = Some(error),
+            }
             match inputs.source_error {
                 Some(SourceError::Authentication) => Some(Failure::TokenRefused),
                 Some(SourceError::Unavailable) => Some(Failure::Unavailable),

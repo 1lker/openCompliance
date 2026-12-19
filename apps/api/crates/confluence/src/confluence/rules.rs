@@ -114,6 +114,9 @@ pub enum SourceError {
     PermissionDenied,
     /// Confluence returned HTTP 404: no site has the configured name.
     NotFound,
+    /// Atlassian answered HTTP 503 with a `SUSPENDED_*` code: Confluence is deactivated on the
+    /// site, for example after a period without use.
+    Suspended,
     /// Confluence returned HTTP 429 and retries within the run deadline did not succeed.
     RateLimited,
     /// A later page failed, pagination stalled, or the run's time ended before every space's
@@ -135,6 +138,7 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::SecretUnreadable
         | SourceError::Authentication
         | SourceError::NotFound
+        | SourceError::Suspended
         | SourceError::Unavailable
         | SourceError::InvalidResponse
         | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
@@ -374,7 +378,14 @@ pub(crate) fn source_error_reason(error: SourceError) -> String {
             "Confluence denied the space listing: the Atlassian account may not use Confluence on this site."
                 .to_owned()
         }
-        SourceError::NotFound => "No Confluence Cloud site has the configured name.".to_owned(),
+        SourceError::NotFound => {
+            "No Confluence Cloud site answers at this address. Set Site to the first part of the address Confluence opens at, such as example for example.atlassian.net; Atlassian Administration > Apps lists it."
+                .to_owned()
+        }
+        SourceError::Suspended => {
+            "Atlassian has deactivated Confluence on this site. Reactivate it in Atlassian Administration > Apps, then run again."
+                .to_owned()
+        }
         SourceError::RateLimited => {
             "Confluence rate limited API requests before every space was read.".to_owned()
         }

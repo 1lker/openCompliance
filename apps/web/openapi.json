@@ -113746,7 +113746,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Always empty: the rule has no required parameter."
+            "description": "`staff_organizations` until the operator sets it."
           },
           "outcome": {
             "$ref": "#/components/schemas/ClerkOutcome"
@@ -113928,7 +113928,8 @@
         "enum": [
           "passed",
           "failed",
-          "insufficient_evidence"
+          "insufficient_evidence",
+          "not_applicable"
         ]
       },
       "ClerkPermission": {

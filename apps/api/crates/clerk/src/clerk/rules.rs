@@ -1,4 +1,4 @@
-//! Clerk member two-factor check (`clerk.admin-mfa@1`), implemented as pure functions
+//! Clerk member two-factor check (`clerk.admin-mfa@2`), implemented as pure functions
 //! of what one run observed.
 //!
 //! A stored receipt holds every observed member (never the secret key) and replays offline to the
@@ -17,14 +17,14 @@ use crate::{
         portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
-    test_settings::{RuleParameters, Settings},
+    test_settings::{Kind, Parameter, RuleParameters, Settings},
 };
 
 /// Describes the credential, since Clerk instance keys do not have selectable read scopes.
 pub(crate) const READ_PERMISSION: &str = "Clerk instance secret key";
 pub const PERMISSIONS: [&str; 1] = [READ_PERMISSION];
 
-pub const CHECK_RULE_VERSION: &str = "clerk.admin-mfa@1";
+pub const CHECK_RULE_VERSION: &str = "clerk.admin-mfa@2";
 
 pub const CHECK_RULE: RuleIdentity = RuleIdentity {
     id: "clerk.admin-mfa",
@@ -34,23 +34,31 @@ pub const CHECK_RULE: RuleIdentity = RuleIdentity {
     check_prefix: "clerk-admin-mfa",
     record_addressed: true,
     title: "Clerk organization administrator MFA",
-    statement: "Every user with the org:admin role in this instance has two-factor authentication enabled.",
+    statement: "Every user with the org:admin role in the organizations that hold your own staff has two-factor authentication enabled.",
 };
 
 pub const RULES: [RuleIdentity; 1] = [CHECK_RULE];
 
 pub const CHECK_CATALOG: CatalogRule = CatalogRule {
     rule: CHECK_RULE,
-    resource_scope: "Distinct users with the built-in org:admin role in any organization in one instance. Excludes custom roles and Clerk Dashboard staff.",
-    how_to_fix: "Enable MFA methods in Clerk and ask the listed administrators to enroll a second factor, or remove unneeded administrator roles. For missing evidence, verify the instance ID and key and rerun the check.",
-    versions: &[RuleVersion {
-        version: CHECK_RULE_VERSION,
-        why_it_matters: None,
-        checks: "Verify GET /instance, page through GET /organization_memberships and read two_factor_enabled with GET /users/{user_id} for each distinct org:admin.",
-        passes_when: "All pages and administrator records were read, at least one administrator exists and every administrator has MFA enabled.",
-        fails_when: "Clerk reports two_factor_enabled as false for any organization administrator.",
-        insufficient_when: "No administrator was found, the instance did not match, collection was incomplete or a user's MFA state is missing, with no confirmed failure.",
-    }],
+    resource_scope: "Distinct users with the built-in org:admin role in the Clerk organizations named in Staff organizations. Organizations of your customers, custom roles and Clerk Dashboard staff are out of scope.",
+    how_to_fix: "Enable MFA methods in Clerk and ask the listed administrators to enroll a second factor, or remove unneeded administrator roles. For missing evidence, verify the instance ID, the key and the staff organizations and rerun the check.",
+    versions: &[
+        RuleVersion {
+            version: CHECK_RULE_VERSION,
+            checks: "Verify GET /instance, page through GET /organizations/{id}/memberships of each staff organization and read two_factor_enabled for each distinct org:admin with GET /users?user_id=...",
+            passes_when: "Staff organizations are set, every page and administrator record was read, at least one administrator exists and every administrator has MFA enabled.",
+            fails_when: "Clerk reports two_factor_enabled as false for an administrator of a staff organization.",
+            insufficient_when: "Staff organizations are not set, no administrator was found, the instance did not match, collection was incomplete or a user's MFA state is missing, with no confirmed failure. Staff organizations set to None (the instance signs in only customers) is not applicable.",
+        },
+        RuleVersion {
+            version: "clerk.admin-mfa@1",
+            checks: "Verify GET /instance, page through GET /organization_memberships and read two_factor_enabled with GET /users/{user_id} for each distinct org:admin.",
+            passes_when: "All pages and administrator records were read, at least one administrator exists and every administrator has MFA enabled.",
+            fails_when: "Clerk reports two_factor_enabled as false for any organization administrator.",
+            insufficient_when: "No administrator was found, the instance did not match, collection was incomplete or a user's MFA state is missing, with no confirmed failure.",
+        },
+    ],
 };
 
 pub const CATALOG: [CatalogRule; 1] = [CHECK_CATALOG];
@@ -58,10 +66,28 @@ pub const CATALOG: [CatalogRule; 1] = [CHECK_CATALOG];
 pub(crate) const SOURCE: &str = "Clerk Backend API";
 pub(crate) const COLLECTOR_VERSION: &str = "clerk-collector@1";
 
+/// The setting that names the Clerk organizations holding the company's own staff. A Clerk
+/// instance that signs in a product's customers holds their organizations too; their
+/// administrators are not the company's people.
+pub const STAFF_ORGANIZATIONS: &str = "staff_organizations";
+
 pub const CHECK_PARAMETERS: RuleParameters = RuleParameters {
     rule_id: CHECK_RULE.id,
-    parameters: &[],
+    parameters: &[Parameter {
+        key: STAFF_ORGANIZATIONS,
+        label: "Staff organizations",
+        description: "Clerk organization IDs whose administrators are your own staff. Choose None when this Clerk instance signs in only your customers.",
+        kind: Kind::Names,
+        default: None,
+        valid_name: valid_organization_id,
+        name_hint: "Clerk organization ID, such as org_2abc",
+        ignore_case: false,
+    }],
 };
+
+fn valid_organization_id(name: &str) -> bool {
+    super::client::valid_clerk_id(name, "org_")
+}
 pub const PARAMETERS: [RuleParameters; 1] = [CHECK_PARAMETERS];
 
 pub const CHECK_JUDGE: Judge = Judge {
@@ -70,7 +96,14 @@ pub const CHECK_JUDGE: Judge = Judge {
     judge: judge_check,
 };
 
-pub const JUDGES: [Judge; 1] = [CHECK_JUDGE];
+/// Results recorded under `@1` judged every `org:admin` of the instance and had no setting.
+const CHECK_JUDGE_V1: Judge = Judge {
+    rule_id: CHECK_RULE.id,
+    rule_version: "clerk.admin-mfa@1",
+    judge: judge_counts,
+};
+
+pub const JUDGES: [Judge; 2] = [CHECK_JUDGE, CHECK_JUDGE_V1];
 
 /// Why the Clerk member listing did not finish cleanly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -133,6 +166,11 @@ pub struct Inputs {
     /// The expected instance ID.
     pub target: String,
     pub observed_at: DateTime<Utc>,
+    /// The staff organizations the run read: `None` when the setting was not set, empty when it
+    /// was set to None because the instance signs in only customers.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub staff_organizations: Option<Vec<String>>,
     pub members: Vec<Member>,
     #[schema(required = true)]
     pub source_error: Option<SourceError>,
@@ -145,6 +183,7 @@ pub enum Outcome {
     Passed,
     Failed,
     InsufficientEvidence,
+    NotApplicable,
 }
 
 impl Outcome {
@@ -153,6 +192,7 @@ impl Outcome {
             Self::Passed => ContractOutcome::Passed,
             Self::Failed => ContractOutcome::Failed,
             Self::InsufficientEvidence => ContractOutcome::InsufficientEvidence,
+            Self::NotApplicable => ContractOutcome::NotApplicable,
         }
     }
 
@@ -220,7 +260,7 @@ pub struct Assessment {
     pub reason: String,
     pub coverage: CoverageState,
     pub coverage_reasons: Vec<CoverageReason>,
-    /// Always empty: the rule has no required parameter.
+    /// `staff_organizations` until the operator sets it.
     pub missing_parameters: Vec<String>,
     pub in_scope: u32,
     pub passing: u32,
@@ -234,7 +274,19 @@ fn coverage(inputs: &Inputs) -> Coverage {
     if let Some(error) = inputs.source_error {
         coverage = coverage.and(!inputs.members.is_empty(), coverage_reason(error));
     }
+    if inputs.staff_organizations.is_none() {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
+    }
     coverage
+}
+
+/// The settings the run needed and did not have.
+fn missing_parameters(inputs: &Inputs) -> Vec<String> {
+    if inputs.staff_organizations.is_none() {
+        vec![STAFF_ORGANIZATIONS.to_owned()]
+    } else {
+        Vec::new()
+    }
 }
 
 fn checked_count<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
@@ -322,6 +374,21 @@ pub fn assess(inputs: &Inputs) -> Assessment {
         )
     } else if let Some(error) = primary_source_error(inputs) {
         (Outcome::InsufficientEvidence, source_error_reason(error))
+    } else if inputs.staff_organizations.is_none() {
+        (
+            Outcome::InsufficientEvidence,
+            "Staff organizations is not set: name the Clerk organizations that hold your own staff, or None when this instance signs in only customers.".to_owned(),
+        )
+    } else if inputs
+        .staff_organizations
+        .as_ref()
+        .is_some_and(Vec::is_empty)
+    {
+        (
+            Outcome::NotApplicable,
+            "This Clerk instance signs in only customers: no organization holds your own staff."
+                .to_owned(),
+        )
     } else if coverage.state() != CoverageState::Complete {
         (
             Outcome::InsufficientEvidence,
@@ -351,7 +418,7 @@ pub fn assess(inputs: &Inputs) -> Assessment {
         reason,
         coverage: coverage.state(),
         coverage_reasons: coverage.reasons().to_vec(),
-        missing_parameters: Vec::new(),
+        missing_parameters: missing_parameters(inputs),
         in_scope,
         passing,
         failing,
@@ -400,6 +467,17 @@ fn judge_check(judged: &Judged<'_>) -> Option<ContractOutcome> {
     if !judged.settings.conforms(CHECK_PARAMETERS.parameters) {
         return None;
     }
+    match judged.settings.names(STAFF_ORGANIZATIONS) {
+        None => return Some(ContractOutcome::InsufficientEvidence),
+        Some(organizations) if organizations.is_empty() => {
+            return Some(ContractOutcome::NotApplicable);
+        }
+        Some(_) => {}
+    }
+    judge_counts(judged)
+}
+
+fn judge_counts(judged: &Judged<'_>) -> Option<ContractOutcome> {
     let counts: CheckJudged = serde_json::from_value(judged.judged.clone()).ok()?;
     counts
         .passing
@@ -508,7 +586,7 @@ pub fn check_result(
                     name: format!("Clerk {}", inputs.target),
                 },
                 run: CollectionRun {
-                    requested_scope: vec!["org:admin".to_owned()],
+                    requested_scope: inputs.staff_organizations.clone().unwrap_or_default(),
                     window_from: None,
                     as_of: finished_at,
                     collector_version: COLLECTOR_VERSION,
@@ -526,6 +604,7 @@ pub fn check_result(
         )
         .with_judged(judged.clone())
         .with_settings(settings.clone())
+        .with_blocking_settings(assessment.missing_parameters.clone())
     };
     let resources = (assessment.coverage == CoverageState::Complete && assessment.undecided == 0)
         .then(|| {

@@ -423,7 +423,7 @@
     "paginationGap": "Nicht alle Seiten konnten gelesen werden",
     "rateLimit": "Der Anbieter hat die Anfragen begrenzt",
     "sourceUnavailable": "Die Quelle war nicht verfügbar",
-    "licence": "Nicht von der Anbieterlizenz abgedeckt",
+    "licence": "Erfordert beim Anbieter einen kostenpflichtigen Tarif oder ein Add-on",
     "unconfirmedRoster": "Über eine Abweichung in der Liste wurde noch nicht entschieden",
     "missingSetting": "Testeinstellung fehlt",
     "overlappingSettings": "Testeinstellungen überschneiden sich",
