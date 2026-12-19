@@ -1366,8 +1366,8 @@
         "hint": "Of a service user with the Viewer role"
       },
       "TAILSCALE_TAILNET": {
-        "label": "Tailnet name",
-        "hint": "Such as example.com, from Settings > General"
+        "label": "Tailnet ID",
+        "hint": "Copy Tailnet ID from Settings > General in Tailscale"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth client ID",

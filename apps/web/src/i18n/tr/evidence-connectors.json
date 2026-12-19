@@ -1366,8 +1366,8 @@
         "hint": "Viewer rolüne sahip bir hizmet kullanıcısına ait olmalıdır"
       },
       "TAILSCALE_TAILNET": {
-        "label": "Tailnet adı",
-        "hint": "Örneğin example.com. Settings > General sayfasında yazar"
+        "label": "Tailnet kimliği",
+        "hint": "Tailscale’de Settings > General bölümündeki Tailnet ID değerini kopyalayın"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",

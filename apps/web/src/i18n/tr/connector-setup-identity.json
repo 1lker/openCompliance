@@ -58,9 +58,9 @@
     "connect": "{{button}} düğmesini seçin, değerleri girip kaydedin."
   },
   "tailscale": {
-    "tailnet": "Tailscale yönetim konsolunda Settings > General'dan tailnet adını (örneğin example.com) kopyalayın.",
+    "tailnet": "Tailscale yönetim konsolunda Settings > General bölümünü açın. Görünen ad veya Legacy ID yerine Tailnet ID değerini kopyalayın.",
     "openGeneral": "Settings > General'ı aç",
-    "credential": "Settings > Trust credentials altında Credential > OAuth'u seçin, yalnızca Devices: Core için Read'i işaretleyip oluşturun. İstemci kimliğini ve gizli anahtarı kopyalayın: gizli anahtar bir kez gösterilir.",
+    "credential": "Owner, Admin veya IT admin rolüyle Settings > Trust credentials bölümünü açıp Credential > OAuth yolunu izleyin. Yalnızca Devices: Core için Read iznini seçin ve Generate credential ile istemciyi oluşturun. İstemci kimliğini ve yalnızca bir kez gösterilen gizli anahtarı kopyalayın.",
     "openTrustCredentials": "Trust credentials'ı aç",
     "connect": "{{button}} düğmesini seçin, değerleri girip kaydedin."
   }
