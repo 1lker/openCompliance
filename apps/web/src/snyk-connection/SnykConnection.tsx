@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection } from "../connectors/runCoverage";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
@@ -187,6 +188,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
 
 /** The Snyk Enterprise connection this workspace reads: its two checks, scanned repositories, findings, and read-only access. */
 export default function SnykConnection({ access }: { access: WorkspaceAccess }) {
+  const removal = useConnectionRemoval(access, "snyk");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -393,6 +395,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
                 setConfirmingDisconnect(true);
               },
             }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -448,6 +451,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
 
   const overlays = (
     <>
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

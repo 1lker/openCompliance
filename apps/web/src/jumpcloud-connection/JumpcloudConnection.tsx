@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
@@ -303,6 +304,7 @@ function PageNotice({
 
 /** The JumpCloud connection: its state, organization, tests, provider administrators and access. */
 export default function JumpcloudConnection({ access }: { access: WorkspaceAccess }) {
+  const removal = useConnectionRemoval(access, "jumpcloud");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const narrow = useIsNarrow();
@@ -567,6 +569,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
             { type: "divider" as const },
             { label: t("providers.common.reconnect"), isDisabled: busy, onClick: reconnect },
           ] : []),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -615,6 +618,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
                 setConfirmingDisconnect(true);
               },
             }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -657,6 +661,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
 
   const overlays = (
     <>
+      {removal.dialog}
       {credentials.isOpen && <ConnectorConnect provider="jumpcloud" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={connectDrawer}>
         {(activeMode) => (

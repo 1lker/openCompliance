@@ -5,6 +5,7 @@ import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -81,6 +82,7 @@ function isSessionFailure(error: unknown): boolean {
 export default function AzureDevOpsConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "azure_devops");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -370,7 +372,7 @@ export default function AzureDevOpsConnection({ access }: {
         <Button label={t("providers.azureDevops.connectAzureDevOps")} variant="primary" onClick={openConnect} />
         <PageHeaderMenu
           label={t("providers.azureDevops.azureDevOpsConnectionActions")}
-          items={connectionHeaderLinks}
+          items={[...connectionHeaderLinks, ...removal.items(true, true)]}
         />
       </>
     );
@@ -408,7 +410,7 @@ export default function AzureDevOpsConnection({ access }: {
         status={<ConnectorHealthText state="not_configured" />}
         actions={unconnectedActions}
         facts={unconnectedFacts}
-        overlays={connectOverlay}
+        overlays={<>{connectOverlay}{removal.dialog}</>}
       >
         <Region
           title={t("providers.common.tests")}
@@ -487,6 +489,7 @@ export default function AzureDevOpsConnection({ access }: {
                 setConfirmingDisconnect(true);
               },
             }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -539,6 +542,7 @@ export default function AzureDevOpsConnection({ access }: {
 
   const overlays = (
     <>
+      {removal.dialog}
       {credentials.isOpen && <ConnectorConnect provider="azure_devops" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={connecting ? details : null}>
         {(activeDetails) => (

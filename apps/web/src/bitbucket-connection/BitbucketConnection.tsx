@@ -10,6 +10,7 @@ import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -122,6 +123,7 @@ function PageNotice({
  * evidence, tests, and required API scopes.
  */
 export default function BitbucketConnection({ access }: { access: WorkspaceAccess }) {
+  const removal = useConnectionRemoval(access, "bitbucket");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -413,6 +415,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
               },
             ]
             : []),
+          ...removal.items(isDisconnected, true),
         ]}
       />
     </>
@@ -443,6 +446,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
 
   const overlays = (
     <>
+      {removal.dialog}
       {credentials.isOpen && <ConnectorConnect provider="bitbucket" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={connecting && canAdminister}>
         <ConnectWorkspaceDrawer

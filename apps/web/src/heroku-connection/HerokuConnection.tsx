@@ -9,6 +9,7 @@ import { useId } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
@@ -120,6 +121,7 @@ function PageNotice({
 
 /** The Heroku account this workspace reads through a read-only OAuth token file, its tests, parameters and access. */
 export default function HerokuConnection({ access }: { access: WorkspaceAccess }) {
+  const removal = useConnectionRemoval(access, "heroku");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const vm = useHerokuConnection(access);
@@ -174,7 +176,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
         isDisabled={busy !== ""}
         onClick={vm.openConnect}
       />
-      <PageHeaderMenu label={t("providers.heroku.herokuConnectionActions")} items={connectionHeaderLinks} />
+      <PageHeaderMenu label={t("providers.heroku.herokuConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
     </>
   ) : (
     <>
@@ -219,6 +221,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
               isDisabled: busy !== "",
               onClick: vm.openDisconnect,
             }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -256,6 +259,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
 
   const overlays = (
     <>
+      {removal.dialog}
       {credentials.isOpen && <ConnectorConnect provider="heroku" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={vm.connectOpen ? connectMode : null}>
         {(activeMode) => (

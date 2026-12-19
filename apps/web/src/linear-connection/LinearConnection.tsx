@@ -13,6 +13,7 @@ import {
   resolveRunOverlappingSettings,
   resolveRunUnsetSettings,
 } from "../connectors/runCoverage";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
@@ -365,6 +366,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
 export default function LinearConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "linear");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -602,6 +604,7 @@ export default function LinearConnection({ access }: {
                 setConfirmingDisconnect(true);
               },
             }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -652,6 +655,7 @@ export default function LinearConnection({ access }: {
 
   const overlays = (
     <>
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

@@ -7,6 +7,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useCallback, useId, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -214,6 +215,7 @@ function PageNotice({
 
 /** GitLab connection page: server-file token connection, project scope, emergency settings, retrospective approvals, schedule, and access. */
 export default function GitLabConnection({ access }: { access: WorkspaceAccess }) {
+  const removal = useConnectionRemoval(access, "gitlab");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -552,7 +554,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
         isDisabled={anyMutating}
         onClick={() => openConnectDrawer(connection ? "reconnect" : "connect")}
       />
-      <PageHeaderMenu label={t("providers.gitlab.gitlabConnectionActions")} items={connectionHeaderLinks} />
+      <PageHeaderMenu label={t("providers.gitlab.gitlabConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
     </>
   ) : (
     <>
@@ -604,6 +606,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
               setConfirmingDisconnect(true);
             },
           },
+          ...removal.items(!connected),
         ]}
       />
     </>
@@ -645,6 +648,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
 
   const overlays = (
     <>
+      {removal.dialog}
       {credentials.isOpen && <ConnectorConnect provider="gitlab" access={access} onReplacementClose={credentials.close} />}
       <GitlabConnectDrawer
         mode={connectMode}
