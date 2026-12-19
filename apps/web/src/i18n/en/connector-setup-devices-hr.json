@@ -44,9 +44,9 @@
   },
   "fleet": {
     "admin": "You need the Admin role in Fleet to create users.",
-    "user": "Create an API-only user with the Observer role. With fleetctl it prints the token; in the Fleet UI add the user under Settings > Users.",
-    "team": "To read one team only, give the user Observer on that team instead and copy the team's number from its page address (team_id=…).",
-    "connect": "Choose Connect Fleet, enter the address you open Fleet at, the team number if any, paste the token and choose Save and connect."
+    "user": "For all hosts, use the command below as an admin and copy the token. In the UI, open Settings > Users, add an API-only user and select Observer.",
+    "team": "For one fleet (called a team in Fleet 4), use Fleet Premium and assign Observer only on that fleet instead of running the global command. Copy its numeric ID.",
+    "connect": "Choose Connect Fleet. Enter the HTTPS server address and paste the token. For Fleet 4, enter the team number in Team ID to filter by team. For Fleet 5, leave Team ID empty and rely on the user’s fleet access. Choose Save and connect."
   },
   "crowdstrikeFalcon": {
     "admin": "You need the Falcon Administrator role to create API clients.",
