@@ -5,7 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import type { components } from "../generated/schema";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -14,7 +14,11 @@ import { ContentStack, PageFailure } from "../ui/layout";
 import { PublicDocument } from "../ui/layout/StandalonePage";
 import { PageHeader } from "../ui/PageHeader";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
-import { WrittenText } from "../ui/WrittenText";
+import { DateText } from "../ui/DateText";
+import { InlineFacts } from "../ui/layout";
+import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
+import { withoutTitleHeading } from "../ui/forms/markdownSource";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 
 type Proof = components["schemas"]["LinkProof"];
 type PublicPolicy = components["schemas"]["PublicPolicy"];
@@ -55,9 +59,10 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
     },
   });
   const accept = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (): Promise<components["schemas"]["PolicyLinkReceipt"]> => {
       const response = await submit("accept", { proof, typedName: name.trim() });
       if (!response.ok) throw new Error(String(response.status));
+      return response.json();
     },
   });
   const icon = useLogo(policy.data?.workspaceLogo);
@@ -74,12 +79,29 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
           <ContentStack>
             <Icon icon={refused ? "oc:locked" : "check"} />
             <PageHeader title={t(refused ? "ack.linkUnavailable" : "ack.acceptedByLink")} />
-            <Text color="secondary" role="status">{t(refused ? "ack.askForLink" : "ack.closePage")}</Text>
+            {accept.data && policy.data && (
+              <Text role="status">
+                <Trans ns="policies-risks-checks" i18nKey="ack.linkReceipt"
+                  values={{ policy: policy.data.title, revision: formatInlineCount(policy.data.revision) }}
+                  components={{ date: <DateText value={accept.data.acknowledgedAt} withTime /> }} />
+              </Text>
+            )}
+            <Text color="secondary">{t(refused ? "ack.askForLink" : "ack.closePage")}</Text>
           </ContentStack>
         ) : !policy.data ? (
           <PageFailure kind="load" title={t("ack.linkReadFailed")} onRetry={() => void policy.refetch()} />
         ) : (
           <PublicDocument
+            title={<PageHeader title={policy.data.title} />}
+            facts={(
+              <InlineFacts>
+                {t("ack.revision", { number: formatInlineCount(policy.data.revision) })}
+                {t("ack.requestedBy", { workspace: brand.name })}
+                <Trans ns="policies-risks-checks" i18nKey="ack.dueOn" components={{ date: <DateText value={policy.data.dueOn} /> }} />
+              </InlineFacts>
+            )}
+            consent={t("ack.linkConsent", { revision: formatInlineCount(policy.data.revision) })}
+            error={accept.isError && !invalid && <Banner status="error" role="alert" title={t("ack.linkFailed")} />}
             onSubmit={() => {
               setSubmitted(true);
               if (!invalid && !accept.isPending) accept.mutate();
@@ -92,13 +114,7 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
             )}
             action={<Button type="submit" variant="primary" label={t("ack.acceptLink")} isLoading={accept.isPending} isDisabled={accept.isPending} />}
           >
-            <PageHeader title={policy.data.title} />
-            <ContentStack>
-              {policy.data.content.split(/\r?\n/).map((line, index) => (
-                <WrittenText key={index} as="p" dir="auto">{line}</WrittenText>
-              ))}
-            </ContentStack>
-            {accept.isError && !invalid && <Banner status="error" role="alert" title={t("ack.linkFailed")} />}
+            <MarkdownText text={withoutTitleHeading(policy.data.content, policy.data.title)} />
           </PublicDocument>
         )}
     </PublicTrustCenterShell>

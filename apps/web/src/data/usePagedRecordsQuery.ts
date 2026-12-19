@@ -31,7 +31,8 @@ export function usePagedRecordsQuery<T extends { id: string }>(
   queryKey: QueryKey,
   read: (before: string | null, signal: AbortSignal) => Promise<RecordsPage<T>>,
   onAccessError?: (failure: unknown) => void,
-  { serverOrder = false, numbered = false, page: askedPage, onPageChange }: {
+  { enabled = true, serverOrder = false, numbered = false, page: askedPage, onPageChange }: {
+    enabled?: boolean;
     serverOrder?: boolean;
     numbered?: boolean;
     /** For a numbered list that keeps its page in the URL: the page the URL names, 1-based. */
@@ -66,7 +67,7 @@ export function usePagedRecordsQuery<T extends { id: string }>(
     queryFn: ({ pageParam, signal }) => read(pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextBefore,
-    enabled: !outOfScope,
+    enabled: enabled && !outOfScope,
   });
 
   const rejectScope = useCallback((failure: unknown) => {

@@ -213,8 +213,10 @@ export function RowSections({ children, "aria-label": label }: { children?: Reac
 /**
  * Keep the optional create action outside the fold button so it works even on a folded group.
  */
-export function RowSection({ label, count, meta, add, help, defaultIsOpen = true, isOpen, onOpenChange, children }: {
+export function RowSection({ label, count, meta, add, help, compact, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
+  /** One-line group band with a full title on hover. */
+  compact?: boolean;
   /** How many rows the group holds; left out when that is not known (a group cut short under a filter that no count follows). */
   count?: number;
   /** Muted facts after the label, for a section that is not a group of rows (the risk register's "Risk matrix  3 high"). */
@@ -237,8 +239,8 @@ export function RowSection({ label, count, meta, add, help, defaultIsOpen = true
       chevronPosition="start"
       trigger={(
         // One row, so a label drawn as a status badge keeps its count beside it.
-        <HStack as="span" gap={2} vAlign="center">
-          <Text weight="medium">{label}</Text>
+        <HStack as="span" gap={2} vAlign="center" className={compact ? "oc-compact-group" : undefined}>
+          <Text weight="medium" maxLines={compact ? 1 : undefined} title={compact && typeof label === "string" ? label : undefined}>{label}</Text>
           {count === undefined ? null : (
             <>
               {" "}

@@ -151,6 +151,11 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
  */
 export function policyListSearch(q?: string, tab: PolicyListTab = "all", page = 1, facets: PolicyFacets = NO_POLICY_FACETS): string {
   const params = new URLSearchParams({ view: "policies" });
+  if (tab === "acknowledgements") {
+    params.set("tab", tab);
+    if (page > 1) params.set("page", String(page));
+    return `?${params}`;
+  }
   const trimmed = q?.trim() ?? "";
   if (trimmed) params.set("q", trimmed);
   if (tab !== "all") params.set("tab", tab);

@@ -1,15 +1,14 @@
-import { Text } from "@astryxdesign/core/Text";
 import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import type { components } from "../generated/schema";
-import { viewerDay } from "../ui/format";
+import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { sessionScopeKey } from "../shared/access";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { EmptyState, InlineFacts, ListRow, PageFailure, RecordPages, Rows, RowSection, RowSections, TightStack } from "../ui/layout";
+import { EmptyState, ListRow, PageFailure, RecordPages, Rows, RowSection, RowSections, TightStack } from "../ui/layout";
 import { CopyAcknowledgementLink } from "./CopyAcknowledgementLink";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -40,37 +39,34 @@ export default function OutstandingPolicies({ access, onScopeError, page, onPage
   if (!list.page) return failure;
   if (!list.page.items.length) return failure ?? <EmptyState variant="first-use">{t("ack.noneOutstanding")}</EmptyState>;
 
-  // People added later get their own dated group under the same policy title.
   const byPolicy = new Map<string, [Pending, ...Pending[]]>();
   for (const item of list.page.items) {
-    const day = viewerDay(item.assignedAt);
-    const key = item.policyId + "." + day;
-    const group = byPolicy.get(key);
+    const group = byPolicy.get(item.policyId);
     if (group) group.push(item);
-    else byPolicy.set(key, [item]);
+    else byPolicy.set(item.policyId, [item]);
   }
-  const assigned = (row: Pending) => (
-    <Text type="supporting" color="secondary">
-      <Trans ns="policies-risks-checks" i18nKey="ack.assignedDate" components={{ date: <DateText value={row.assignedAt} /> }} />
-    </Text>
-  );
+
+  function delivery(row: Pending) {
+    if (!row.directoryOnly) return t("ack.hasAccount");
+    if (!row.hasEmail) return t("ack.copyWithoutEmail");
+    if (row.emailedAt) return <Trans ns="policies-risks-checks" i18nKey="ack.emailedOn"
+      components={{ date: <DateText value={row.emailedAt} /> }} />;
+    return t(row.mailPending ? "ack.mailPending" : "ack.notEmailed");
+  }
+
   return (
     <TightStack>
       {failure}
-      <Text type="supporting" color="secondary">{t("ack.person")}</Text>
       <RowSections aria-label={t("ack.outstanding")}>
         {Array.from(byPolicy, ([key, rows]) => (
-          <RowSection key={key} label={(
-            <InlineFacts tone="body">
-              {rows[0].title}
-              {assigned(rows[0])}
-            </InlineFacts>
-          )}>
+          <RowSection key={key} label={rows[0].title} count={rows[0].policyCount} compact>
             <Rows kind="assignments" aria-label={rows[0].title}>
               {rows.map((row) => (
                 <ListRow key={row.id}
                   title={<Person inline person={{ id: row.id, displayName: row.displayName }} />}
-                  status={row.overdue && <LifecycleText kind="policy_acknowledgement" state="overdue" />}
+                  status={row.dueOn && row.dueOn < row.asOf && <LifecycleText kind="policy_acknowledgement" state="overdue" />}
+                  meta={delivery(row)}
+                  date={<DueText date={row.dueOn} state="due_soon" asOf={row.asOf} assignmentDate={row.assignedAt} size="supporting" />}
                   menu={row.directoryOnly && (
                     <CopyAcknowledgementLink access={access} id={row.id} onScopeError={list.rejectScope} onRefresh={() => list.load()} />
                   )}

@@ -200,3 +200,13 @@ export function tokenPattern(tokens: readonly string[]): RegExp | undefined {
   if (ordered.length === 0) return undefined;
   return new RegExp(ordered.map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
 }
+
+/**
+ * The policy text without a leading level-one heading that only repeats the policy's title: the page title already
+ * says it. Any other first heading stays.
+ */
+export function withoutTitleHeading(content: string, title: string): string {
+  const match = /^\s*#\s+(.+?)\s*#*\s*(?:\r?\n|$)/.exec(content);
+  if (!match || match[1]!.trim().toLocaleLowerCase() !== title.trim().toLocaleLowerCase()) return content;
+  return content.slice(match[0].length).replace(/^\s*\n/, "");
+}

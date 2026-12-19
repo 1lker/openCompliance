@@ -172,7 +172,7 @@ export default function PolicyLibrary({
     state: stateFilter,
     owner: ownerFilter,
     review: reviewFilter,
-  }, pending ? undefined : paging);
+  }, pending ? undefined : paging, !pending);
   const { records } = vm;
   // The editor is closed and its name has left the address (Back with unsaved text leaves the address first, and the
   // editor then puts it back): the held list address is written now.

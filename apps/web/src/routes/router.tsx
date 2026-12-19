@@ -376,7 +376,9 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const policiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.policies,
-    validateSearch: searchParams("q", "policy", "tab", "status", "state", "owner", "review", "page", "new"),
+    validateSearch: (search) => search.tab === "acknowledgements" && search.policy === undefined
+      ? searchParams("tab", "page", "new")(search)
+      : searchParams("q", "policy", "tab", "status", "state", "owner", "review", "page", "new")(search),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
   });
   const policyRecordRoute = createRoute({

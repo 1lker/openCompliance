@@ -432,12 +432,11 @@
 
 /* Reading and signing a single public document. Keep the issuer, text and form on one measure. */
 .oc-portal[data-document] {
-  --oc-portal-column: 42rem;
-  background: var(--color-background-surface);
+  --oc-portal-column: 44rem;
 }
 
 .oc-portal[data-document] .oc-portal-body {
-  padding-block-start: var(--spacing-12);
+  padding-block-start: var(--spacing-10);
 }
 
 .oc-public-document {
@@ -446,20 +445,27 @@
   gap: var(--spacing-6);
 }
 
-.oc-public-document .oc-written-text {
-  font-size: var(--text-large-size);
-  line-height: var(--spacing-6);
+.oc-document-reading {
+  min-inline-size: 0;
   overflow-wrap: anywhere;
+  padding: var(--spacing-6);
+  border-radius: var(--radius-card, var(--radius-container));
+  background: var(--color-background-surface);
+}
+
+.oc-document-reading .oc-markdown-text {
+  line-height: var(--spacing-6);
 }
 
 .oc-document-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
   gap: var(--spacing-4);
-  margin-block-start: var(--spacing-2);
-  padding-block-start: var(--spacing-6);
-  border-block-start: var(--border-width) solid var(--color-border);
+}
+
+.oc-document-form > :first-child {
+  inline-size: 100%;
 }
 
 .oc-document-form > button {
@@ -471,6 +477,6 @@
     padding-block-start: var(--spacing-6);
   }
   .oc-document-form {
-    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
   }
 }

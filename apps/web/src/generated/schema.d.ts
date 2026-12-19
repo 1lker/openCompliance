@@ -34316,12 +34316,21 @@ export interface components {
         /** @enum {string} */
         Outcome: "passed" | "failed" | "insufficient_evidence";
         Outstanding: {
+            /** Format: date */
+            asOf: string;
             /** Format: date-time */
             assignedAt: string;
             directoryOnly: boolean;
             displayName: string;
+            /** Format: date */
+            dueOn: string | null;
+            /** Format: date-time */
+            emailedAt: string | null;
+            hasEmail: boolean;
             id: string;
-            overdue: boolean;
+            mailPending: boolean;
+            /** Format: int64 */
+            policyCount: number;
             policyId: string;
             title: string;
         };
@@ -36152,6 +36161,10 @@ export interface components {
          * @enum {string}
          */
         PolicyLifecycleState: "draft" | "in_review" | "changes_requested" | "approved" | "in_force" | "superseded" | "retired";
+        PolicyLinkReceipt: {
+            /** Format: date-time */
+            acknowledgedAt: string;
+        };
         /**
          * @description Why a framework lists a policy.
          * @enum {string}
@@ -37552,6 +37565,10 @@ export interface components {
         };
         PublicPolicy: {
             content: string;
+            /** Format: date */
+            dueOn: string;
+            /** Format: int32 */
+            revision: number;
             title: string;
             /** @description Re-encoded PNG icon, never the original uploaded file. */
             workspaceLogo?: string | null;
@@ -107813,12 +107830,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Acknowledged once */
-            204: {
+            /** @description Time of the recorded acknowledgement */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PolicyLinkReceipt"];
+                };
             };
             /** @description Invalid name */
             400: {

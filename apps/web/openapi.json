@@ -75339,8 +75339,15 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "Acknowledged once"
+          "200": {
+            "description": "Time of the recorded acknowledgement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyLinkReceipt"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid name",
@@ -166181,9 +166188,18 @@
           "title",
           "assignedAt",
           "directoryOnly",
-          "overdue"
+          "hasEmail",
+          "mailPending",
+          "emailedAt",
+          "dueOn",
+          "asOf",
+          "policyCount"
         ],
         "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date"
+          },
           "assignedAt": {
             "type": "string",
             "format": "date-time"
@@ -166194,11 +166210,32 @@
           "displayName": {
             "type": "string"
           },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "emailedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "hasEmail": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
-          "overdue": {
+          "mailPending": {
             "type": "boolean"
+          },
+          "policyCount": {
+            "type": "integer",
+            "format": "int64"
           },
           "policyId": {
             "type": "string"
@@ -172462,6 +172499,18 @@
           "retired"
         ]
       },
+      "PolicyLinkReceipt": {
+        "type": "object",
+        "required": [
+          "acknowledgedAt"
+        ],
+        "properties": {
+          "acknowledgedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PolicyNeed": {
         "type": "string",
         "description": "Why a framework lists a policy.",
@@ -177385,12 +177434,22 @@
       "PublicPolicy": {
         "type": "object",
         "required": [
+          "revision",
+          "dueOn",
           "title",
           "content"
         ],
         "properties": {
           "content": {
             "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
           },
           "title": {
             "type": "string"

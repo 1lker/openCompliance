@@ -46,7 +46,8 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
-import { CopyAcknowledgementLink } from "./CopyAcknowledgementLink";
+import { useIsNarrow } from "../ui/breakpoints";
+import { useCopyAcknowledgementLink } from "./CopyAcknowledgementLink";
 import ReassignRecipientDialog from "./ReassignRecipientDialog";
 import {
   addPolicyRoundRecipients,
@@ -160,14 +161,14 @@ function reminderSummaryMessage(reminded: number, alreadyToday: number, suppress
   return parts.length > 0 ? translate("ack.reminderSummary", { summary: parts.join(" · ") }) : translate("ack.noReminders");
 }
 
-function RecipientStatusCell({ recipient }: { recipient: PolicyDistributionRecipient }) {
-  if (recipient.state === "overdue") {
+function RecipientStatusCell({ recipient, roundDue }: { recipient: PolicyDistributionRecipient; roundDue?: string }) {
+  if (recipient.state === "overdue" && recipient.dueOn !== roundDue) {
     return <DueText date={recipient.dueOn} state="overdue" />;
   }
   return <LifecycleText kind="policy_acknowledgement" state={recipient.state} />;
 }
 
-function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecipient }) {
+function RecipientDetailCell({ recipient, roundDue }: { recipient: PolicyDistributionRecipient; roundDue?: string }) {
   const { t } = useTranslation("policies-risks-checks");
   if (recipient.state === "acknowledged") {
     return (
@@ -213,7 +214,7 @@ function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecip
       />
     );
   }
-  if (recipient.state === "overdue") {
+  if (recipient.state === "overdue" || recipient.dueOn === roundDue) {
     return (
       <ItemLines
         lead={
@@ -313,6 +314,7 @@ export default function PolicyAcknowledgements({
   const { t } = useTranslation("policies-risks-checks");
   const toast = useActionToast();
   const retired = policy.retiredAt !== null;
+  const narrow = useIsNarrow();
 
   const [overview, setOverview] = useState<PolicyDistributionOverview | null>(null);
   const [overviewStatus, setOverviewStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -1235,7 +1237,22 @@ export default function PolicyAcknowledgements({
     }
   }
 
+  const { copy, copying } = useCopyAcknowledgementLink({
+    access, onScopeError, onRefresh: () => { if (activeRound) loadRound(activeRound.id); },
+  });
+  const showSendReminders = Boolean(canManage && activeRound && !isLegacyView && !isRoundClosed && !retired);
+  function openRenewal() {
+    const opener = narrow ? sectionMenuRef.current : renewalButtonRef.current;
+    opener?.focus();
+    dialogOpenerRef.current = opener;
+    setRenewalErrorKey("");
+    setConfirmRenewal(true);
+  }
   const menuItems: DropdownMenuOption[] = [];
+  if (narrow && showSendReminders) {
+    menuItems.push({ label: t("ack.sendReminders"), isDisabled: reminding, onClick: () => void handleRemind() });
+  }
+  if (narrow && canStartRenewal) menuItems.push({ label: t("ack.startRenewal"), onClick: openRenewal });
   if (activeRound && !isLegacyView) {
     menuItems.push(
       { label: t("ack.exportCsv"), isDisabled: exporting, onClick: () => void handleExport("csv") },
@@ -1246,33 +1263,16 @@ export default function PolicyAcknowledgements({
     }
   }
 
-  const showSendReminders = Boolean(canManage && activeRound && !isLegacyView && !isRoundClosed && !retired);
-  const regionActions =
-    showSendReminders || canStartRenewal ? (
-      <>
-        {showSendReminders && (
-          <Button
-            label={t("ack.sendReminders")}
-            variant="secondary"
-            isLoading={reminding}
-            onClick={() => void handleRemind()}
-          />
-        )}
-        {canStartRenewal && (
-          <Button
-            ref={renewalButtonRef}
-            label={t("ack.startRenewal")}
-            variant="secondary"
-            onClick={(event) => {
-              event.currentTarget.focus();
-              dialogOpenerRef.current = event.currentTarget;
-              setRenewalErrorKey("");
-              setConfirmRenewal(true);
-            }}
-          />
-        )}
-      </>
-    ) : undefined;
+  const regionActions = !narrow && (showSendReminders || canStartRenewal) ? (
+    <>
+      {showSendReminders && (
+        <Button label={t("ack.sendReminders")} variant="secondary" isLoading={reminding} onClick={() => void handleRemind()} />
+      )}
+      {canStartRenewal && (
+        <Button ref={renewalButtonRef} label={t("ack.startRenewal")} variant="secondary" onClick={openRenewal} />
+      )}
+    </>
+  ) : undefined;
 
   const recipientRowMenu = (recipient: PolicyDistributionRecipient) => {
     const canAct =
@@ -1286,12 +1286,17 @@ export default function PolicyAcknowledgements({
         </Text>
       );
     }
-    const menu = (
+    return (
       <MoreMenu
         ref={bindRowMenuRef(recipient.id)}
         label={t("ack.actionsFor", { name: recipient.displayName })}
         alignment="end"
         items={[
+          ...(!recipient.memberId && activeRound ? [{
+            label: t("ack.copyLink"),
+            isDisabled: Boolean(copying),
+            onClick: () => void copy(recipient.id),
+          }] : []),
           {
             label: t("ack.reassignOrChange"),
             onClick: () => {
@@ -1321,14 +1326,6 @@ export default function PolicyAcknowledgements({
           },
         ]}
       />
-    );
-    if (recipient.memberId || !activeRound) return menu;
-    return (
-      <InlineRow wrap="nowrap">
-        <CopyAcknowledgementLink access={access} id={recipient.id} iconOnly onScopeError={onScopeError}
-          onRefresh={() => loadRound(activeRound.id)} />
-        {menu}
-      </InlineRow>
     );
   };
 
@@ -1360,13 +1357,13 @@ export default function PolicyAcknowledgements({
       key: "status",
       header: t("ack.status"),
       width: proportional(1.45, { minWidth: 136 }),
-      renderCell: (recipient) => <RecipientStatusCell recipient={recipient} />,
+      renderCell: (recipient) => <RecipientStatusCell recipient={recipient} roundDue={activeRound?.dueOn} />,
     },
     {
       key: "detail",
       header: t("ack.dueOrRecorded"),
       width: proportional(1.55, { minWidth: 144 }),
-      renderCell: (recipient) => <RecipientDetailCell recipient={recipient} />,
+      renderCell: (recipient) => <RecipientDetailCell recipient={recipient} roundDue={activeRound?.dueOn} />,
     },
     ...(canManage
       ? [
@@ -1385,31 +1382,42 @@ export default function PolicyAcknowledgements({
       key: "recipient",
       header: t("ack.recipient"),
       width: proportional(1),
-      renderCell: (recipient) => (
-        <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
-          <ItemLines
-            lead={
-              <Person
-                person={{ id: recipient.memberId ?? recipient.personId, displayName: recipient.displayName }}
-                secondary={recipient.email ?? undefined}
-              />
-            }
-            supporting={
-              <InlineFacts
-                tone="body"
-                items={[
-                  recipient.sourceKind === "group" && recipient.sourceGroupName
-                    ? t("ack.groupNameLabel", { name: recipient.sourceGroupName })
-                    : t("ack.direct"),
-                  <RecipientStatusCell key="status" recipient={recipient} />,
-                ]}
-              />
-            }
-            body={<RecipientDetailCell recipient={recipient} />}
-          />
-          {canManage && recipientRowMenu(recipient)}
-        </InlineRow>
-      ),
+      renderCell: (recipient) => {
+        const open = recipient.state === "pending" || recipient.state === "overdue";
+        const source = recipient.sourceKind === "group" && recipient.sourceGroupName
+          ? t("ack.groupNameLabel", { name: recipient.sourceGroupName }) : t("ack.direct");
+        return (
+          <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
+            <ItemLines
+              lead={(
+                <InlineRow>
+                  <Person inline person={{ id: recipient.memberId ?? recipient.personId, displayName: recipient.displayName }}
+                    secondary={recipient.email ?? undefined} />
+                  <RecipientStatusCell recipient={recipient} roundDue={activeRound?.dueOn} />
+                </InlineRow>
+              )}
+              supporting={(
+                <InlineFacts>
+                  {source}
+                  {open && <Trans ns="policies-risks-checks" i18nKey="ack.addedDate"
+                    components={{ date: <DateText value={recipient.addedAt} /> }} />}
+                  {recipient.state === "pending" && recipient.dueOn !== activeRound?.dueOn && (
+                    <Trans ns="policies-risks-checks" i18nKey="ack.dueOn"
+                      components={{ date: <DateText value={recipient.dueOn} /> }} />
+                  )}
+                  {open && recipient.lastRemindedAt && (
+                    <Trans ns="policies-risks-checks" i18nKey="ack.remindedDate"
+                      values={{ value: formatInlineCount(recipient.reminderCount) }}
+                      components={{ date: <DateText value={recipient.lastRemindedAt} /> }} />
+                  )}
+                </InlineFacts>
+              )}
+              body={!open && <RecipientDetailCell recipient={recipient} />}
+            />
+            {canManage && recipientRowMenu(recipient)}
+          </InlineRow>
+        );
+      },
     },
   ];
 
@@ -1790,6 +1798,9 @@ export default function PolicyAcknowledgements({
                   isScope
                   isLabelHidden
                   options={roundSelectorOptions}
+                  renderValue={narrow && activeRound && !isLegacyView ? () => (
+                    <Text>{t("ack.round", { number: formatInlineCount(activeRound.roundNumber) })} · {t("ack.revision", { number: formatInlineCount(activeRound.revision) })}{isRoundClosed && ` · ${t("ack.closed")}`}</Text>
+                  ) : undefined}
                   value={selectedRoundId ?? undefined}
                   onChange={(value) => setSelectedRoundId(value)}
                 />
