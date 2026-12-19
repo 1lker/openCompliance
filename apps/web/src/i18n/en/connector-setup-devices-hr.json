@@ -3,8 +3,8 @@
     "admin": "You need a BambooHR full admin to create an access level and a user.",
     "user": "Create a dedicated user with a custom View-only access level that can see status, work email, hire and termination dates, department, job title and manager of every employee.",
     "fieldsLink": "Fields it must see",
-    "key": "Signed in as that user, open the account menu at the top right > API Keys > Add New Key. Name it Open Compliance and copy the key (shown once).",
-    "connect": "Choose Connect BambooHR, enter your company subdomain (the part before .bamboohr.com), paste the key and choose Save and connect."
+    "key": "Sign in as that user. Click your name in the lower left, then choose API Keys > Add New Key. Name it Open Compliance and copy the key (shown once).",
+    "connect": "Choose Connect BambooHR and enter your company subdomain (the part before .bamboohr.com). Paste either the API key or an existing OAuth access token with the employee scope. Leave the other field blank and choose Save and connect."
   },
   "deel": {
     "prereq": "Your organization's Customer Due Diligence check must be complete, and you need the developer_center.manage permission.",

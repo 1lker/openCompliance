@@ -3429,8 +3429,8 @@ The **Connect BambooHR** form asks for **Company subdomain** and an **API key** 
 
 1. **Company subdomain:** the part before `.bamboohr.com` in your BambooHR address.
 2. Create a dedicated BambooHR user with a custom **View-only** access level that can see every field in [Credentials, scopes, and read-only verification](#credentials-scopes-and-read-only-verification).
-3. Signed in as that user, open the account menu at the top right > **API Keys** > **Add New Key**. Name it `Open Compliance` and copy the key (shown once).
-4. In Open Compliance, open **Connectors** > **BambooHR**, choose **Connect BambooHR**, fill both values and choose **Save and connect**.
+3. For an API key, sign in as that user, [click your name in the lower left](https://documentation.bamboohr.com/docs/getting-started) and choose **API Keys** > **Add New Key**. Name it `Open Compliance` and copy the key (shown once). Skip key creation if you already have an OAuth access token for that user with the [`employee` scope](https://documentation.bamboohr.com/reference/list-employees).
+4. In Open Compliance, open **Connectors** > **BambooHR**, choose **Connect BambooHR** and enter the company subdomain. Fill in only one of **API key** and **OAuth access token**, then choose **Save and connect**.
 
 Connected looks like this: the **BambooHR** row on **Connectors** reads **Connected**, and the roster check shows a result. The roster then feeds the leaver checks of other connectors.
 
@@ -3456,11 +3456,9 @@ Setting both credential file variables at the same time is refused at startup an
 
 | Scope | Status | What it lets the connector read |
 | --- | --- | --- |
-| `employee` | Required today | Each employee's ID, status, hire date, termination date, work email, department, job title, and manager (`GET /api/v1/employees`). |
-| `offline_access` | Optional (OAuth refresh only) | Keeps OAuth authorization renewable without manual re-consent; not used with an API key. |
-| `training` | Optional (future) | Employee training completion records; not requested by the people roster check today. |
-| `onboarding` | Optional (future) | New-hire packet and onboarding status; not requested by the people roster check today. |
-| `user` | Optional (future) | BambooHR user accounts; not requested by the people roster check today. |
+| `employee` | OAuth only | Each employee's ID, status, hire date, termination date, work email, department, job title, and manager ([GET /api/v1/employees](https://documentation.bamboohr.com/reference/list-employees)). |
+
+The API key inherits the user's access. The connector reads no training, onboarding or user account endpoints and does not refresh OAuth tokens. It needs no additional scopes for those operations.
 
 - **Read-only access-level caveat:** BambooHR's API documentation still lists plain `employee` on write endpoints (`POST /api/v1/employees/{id}`), and an API key inherits its BambooHR user's access level. Create a **dedicated BambooHR service user** with a **custom View-only access level** granting view access to every required roster field (`status`, `hireDate`, `terminationDate`, `workEmail`, `departmentName`, `jobTitleName`, `reportsToId`) and **no Edit permissions** on any employee field. Before production use, verify in your BambooHR tenant that employee update requests using this credential return HTTP `403` while `GET /api/v1/employees` succeeds.
 - **Plan note:** BambooHR offers `Core`, `Pro`, and `Elite` plans; BambooHR does not publish a minimum plan tier for Open API access. Confirm Open API entitlement with BambooHR if your tenant returns HTTP `403` or `404`.
