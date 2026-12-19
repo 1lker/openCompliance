@@ -3441,6 +3441,7 @@
       "thisDomainNeverSendsMail": "Ce domaine n’envoie jamais d’e-mails",
       "thisIsNotAPassALookupFailed": "La vérification n’a pas réussi. Une recherche a échoué ou expiré, ou il faudra lire tous les enregistrements lors d’une prochaine exécution pour pouvoir statuer.",
       "validated": "Validé",
+      "dnsRecords": "Enregistrements DNS",
       "viewRecords": "Voir les enregistrements"
     },
     "entra": {

@@ -9,13 +9,13 @@
       "resourceUnknownTotal": "{{failing}} failed: {{items}}.",
       "region": "The check failed in {{failing}} of {{total}} regions: {{items}}.",
       "unreadRegions": "Evidence is incomplete in {{failing}} of {{total}} regions: {{items}}.",
-      "more": "+{{amount}} more",
       "consoleUser_one": "{{failing}} of {{total}} IAM users with a console password has no MFA: {{items}}.",
       "consoleUser_other": "{{failing}} of {{total}} IAM users with a console password have no MFA: {{items}}.",
       "administrator_one": "{{failing}} of {{total}} IAM administrators has no MFA: {{items}}.",
       "administrator_other": "{{failing}} of {{total}} IAM administrators have no MFA: {{items}}.",
       "policy_one": "{{failing}} of {{total}} policies allows all actions on every resource: {{items}}.",
-      "policy_other": "{{failing}} of {{total}} policies allow all actions on every resource: {{items}}."
+      "policy_other": "{{failing}} of {{total}} policies allow all actions on every resource: {{items}}.",
+      "more": "+{{amount}} more"
     },
     "checks_one": "{{total}} check",
     "checks_other": "{{total}} checks",
@@ -3377,6 +3377,7 @@
       "thisDomainNeverSendsMail": "This domain never sends mail",
       "thisIsNotAPassALookupFailed": "This is not a pass. A lookup failed or timed out, or the records could not be decided until a later run reads every record.",
       "validated": "Validated",
+      "dnsRecords": "DNS records",
       "viewRecords": "View records"
     },
     "entra": {

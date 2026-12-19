@@ -3377,6 +3377,7 @@
       "thisDomainNeverSendsMail": "Dit domein verstuurt nooit e-mail",
       "thisIsNotAPassALookupFailed": "Deze controle is niet geslaagd. Een opvraging is mislukt of verlopen, of de records kunnen pas worden beoordeeld als ze bij een latere uitvoering allemaal zijn uitgelezen.",
       "validated": "Gevalideerd",
+      "dnsRecords": "DNS-records",
       "viewRecords": "Records bekijken"
     },
     "entra": {

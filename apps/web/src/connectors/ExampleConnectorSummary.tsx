@@ -194,7 +194,7 @@ export function ExampleConnectorSummary({ provider, access }: {
         ruleId: entry.ruleId,
         title: titleWithoutProvider(entry.title, display.label),
         result,
-        checkedAt: scope?.checkedAt ?? latestCheckedAt([entry]),
+        checkedAt: latestCheckedAt([entry]),
         checkId: scope?.checkId ?? null,
         coverageReasons: scope?.coverageReasons,
         coverage: scope?.coverage === "partial" ? "partial" as const : null,
@@ -246,7 +246,7 @@ export function ExampleConnectorSummary({ provider, access }: {
                 .filter((segment) => segment.count > 0)}
             />
             {sharedTable ? (
-              <ConnectorTestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} running={false} />
+              <ConnectorTestsTable relativeTime checkAction="date" rows={rows} label={t("connectors.providerTests", { provider: display.label })} running={false} />
             ) : (
               <TestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} />
             )}

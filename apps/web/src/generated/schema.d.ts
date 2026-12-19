@@ -19450,6 +19450,7 @@ export interface components {
         CheckSummary: {
             /** Format: date-time */
             checkedAt: string;
+            explanation?: components["schemas"]["RowExplanation"] | null;
             finding?: components["schemas"]["CheckFinding"] | null;
             id: string;
             provider?: components["schemas"]["ConnectorProvider"] | null;
@@ -40917,6 +40918,16 @@ export interface components {
              *     `X-Open-Compliance-Event`).
              */
             signingSecret: string;
+        };
+        /** @description Text used by a failed AWS row, without unrelated check metadata or identifiers. */
+        RowExplanation: {
+            description: string;
+            observations: components["schemas"]["RowObservation"][];
+            rule: string;
+        };
+        RowObservation: {
+            detail: string;
+            label: string;
         };
         RunGitHubSettingsTestsRequest: {
             memberId: string;

@@ -666,6 +666,14 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       >
         <ConnectorTestsTable
           label={t("connections.testList", { label })}
+          labels={{
+            test: t("connections.test"),
+            result: t("connections.result"),
+            checked: t("connections.checked"),
+            openCheck: t("connections.openCheck"),
+            unavailable: t("connections.unavailable"),
+            notRun: t("connections.notRun"),
+          }}
           rows={testRows}
           running={false}
           reasonOf={(row) => rowReason(row, settingsNamedFor.has(row.ruleId), sourceNamed)}

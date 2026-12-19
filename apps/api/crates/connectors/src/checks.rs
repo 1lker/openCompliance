@@ -346,6 +346,26 @@ pub struct Overview {
     pub access: Option<Member>,
 }
 
+/// Text used by a failed AWS row, without unrelated check metadata or identifiers.
+#[derive(Deserialize, Serialize, ToSchema)]
+struct RowExplanation {
+    description: String,
+    rule: String,
+    observations: Vec<RowObservation>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct RowObservation {
+    label: String,
+    detail: String,
+}
+
+impl std::fmt::Debug for RowExplanation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RowExplanation").finish_non_exhaustive()
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckSummary {
@@ -358,6 +378,9 @@ pub struct CheckSummary {
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     finding: Option<crate::connector_contract::CheckFinding>,
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    explanation: Option<RowExplanation>,
     /// Connector provider of the check's source; absent for checks recorded before the contract.
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -655,8 +678,44 @@ pub async fn summaries(
     } else {
         "0".to_owned()
     };
-    let finding = if filters.finding_ids.is_some() && member.is_some_and(Member::is_operator) {
-        "CASE WHEN checks.status IN ('failed', 'insufficient_evidence') THEN record.record->'finding' END"
+    let include_findings = filters.finding_ids.is_some() && member.is_some_and(Member::is_operator);
+    // AWS has always shown the check's own explanation when available. Read only the
+    // failing parts or the single observation used by the row, in check detail order.
+    let explanation = if include_findings {
+        "CASE WHEN checks.status = 'failed' AND record.provider = 'aws' THEN
+            jsonb_build_object('description', checks.description, 'rule', checks.rule,
+                'observations', COALESCE((
+                    SELECT jsonb_agg(jsonb_build_object('label', label, 'detail', detail)
+                                     ORDER BY recorded_at, id)
+                    FROM (
+                        SELECT label, detail, recorded_at, id, count(*) OVER () AS total
+                        FROM observations
+                        WHERE workspace_id = checks.workspace_id AND check_id = checks.id
+                    ) parts
+                    WHERE total = 1 OR rtrim(detail) LIKE '%This part did not pass.'
+                ), '[]'::jsonb))
+         END"
+    } else {
+        "NULL::jsonb"
+    };
+    let finding = if include_findings {
+        // One legacy resource can fail several requirements. Count its source ID
+        // once and keep its first label, as CheckFinding::resources does.
+        "CASE WHEN checks.status IN ('failed', 'insufficient_evidence') THEN
+             COALESCE(record.record->'finding',
+                 CASE WHEN checks.status = 'failed'
+                       AND jsonb_typeof(record.record->'failingResources') = 'array' THEN (
+                     SELECT jsonb_build_object('unit', 'resource', 'failing', count(*),
+                                               'itemLabels', jsonb_agg(name ORDER BY source_id))
+                     FROM (
+                         SELECT DISTINCT ON (item->>'id') item->>'id' AS source_id, item->>'name' AS name
+                         FROM jsonb_array_elements(record.record->'failingResources') WITH ORDINALITY AS r(item, position)
+                         WHERE item->>'id' <> '' AND item->>'name' <> ''
+                         ORDER BY item->>'id', position
+                     ) resources
+                     HAVING count(*) > 0
+                 ) END)
+         END"
     } else {
         "NULL::jsonb"
     };
@@ -681,7 +740,8 @@ pub async fn summaries(
     let sql = format!(
         "WITH {latest_runs}, filtered AS (
          SELECT checks.workspace_id, checks.id, checks.title, checks.repository, checks.checked_at,
-                checks.status, checks.retention_due_at, record.provider, {band} AS band, {finding} AS finding
+                checks.status, checks.retention_due_at, record.provider, {band} AS band, {finding} AS finding,
+                {explanation} AS explanation
          FROM checks
          LEFT JOIN connector_check_records record
            ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
@@ -717,7 +777,8 @@ pub async fn summaries(
          SELECT coalesce(jsonb_agg(jsonb_build_object(
                     'id', checks.id, 'title', checks.title, 'repository', checks.repository,
                     'checkedAt', checks.checked_at, 'status', checks.status,
-                    'provider', checks.provider, 'finding', checks.finding, 'selfReported', {self_reported},
+                    'provider', checks.provider, 'finding', checks.finding,
+                    'explanation', checks.explanation, 'selfReported', {self_reported},
                     'retentionDueAt', checks.retention_due_at
                 ) ORDER BY band, checked_at DESC, id), '[]'::jsonb), {counts}
          FROM page checks",

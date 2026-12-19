@@ -3245,54 +3245,82 @@ th[aria-sort] .oc-register-sort > button {
   width: 55%;
 }
 
-/* A connector test has one line of metadata. Only the title and the fact may shrink. */
-.oc-test-stacked {
+/* Compact register titles keep the available line. Supporting text wraps instead of clipping. */
+.oc-compact-row {
   display: grid;
+  inline-size: 100%;
   grid-template-columns: minmax(0, 1fr);
-  row-gap: var(--spacing-0-5);
+  row-gap: var(--spacing-1);
 }
-
-.oc-test-line {
+.oc-compact-line {
   display: flex;
+  flex-wrap: wrap;
+  inline-size: 100%;
   align-items: center;
-  gap: var(--spacing-2);
-  white-space: nowrap;
+  gap: var(--spacing-1) var(--spacing-2);
+  min-inline-size: 0;
+  min-block-size: var(--spacing-5);
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--text-body-leading);
+}
+.oc-compact-line > :first-child {
   min-inline-size: 0;
 }
-
-.oc-test-heading,
-.oc-test-heading > a,
-.oc-test-heading > a > span,
-.oc-test-fact {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.oc-compact-line:has(~ .oc-compact-meta) {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  min-block-size: var(--spacing-6);
 }
-
-.oc-test-heading > a {
+.oc-compact-status {
   display: flex;
-  inline-size: fit-content;
+  min-block-size: var(--spacing-5);
+  flex: none;
+  align-items: center;
+  inline-size: max-content;
+  max-inline-size: 100%;
 }
-
-.oc-test-fact,
-.oc-test-time {
-  color: var(--oc-gray-11, var(--color-text-secondary));
+.oc-compact-date,
+.oc-compact-fact {
   font-size: var(--text-supporting-size);
   line-height: var(--text-supporting-leading);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
 }
-
-.oc-test-heading + .oc-test-fact::before {
-  content: "·";
-  margin-inline-end: var(--spacing-2);
+.oc-compact-date {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--spacing-5);
+  max-inline-size: 100%;
 }
-
-.oc-test-time {
-  margin-inline-start: auto;
+.oc-compact-date > :is(a, button) {
+  min-block-size: 0;
+}
+.oc-compact-date time {
+  color: var(--color-text-secondary);
+}
+.oc-compact-fact {
+  min-inline-size: 0;
+  flex-shrink: 10;
+  overflow-wrap: anywhere;
+}
+.oc-compact-line > :is(a, button):first-child {
+  flex: 0 1 auto;
+  display: block;
+  min-block-size: 0;
+  font-weight: var(--font-weight-medium);
+  line-height: var(--text-body-leading);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.oc-compact-line:has(~ .oc-compact-meta) > a:first-child {
+  inline-size: 100%;
+}
+.oc-compact-line > .oc-row-hover-actions {
+  display: flex;
   flex: none;
+  align-items: center;
+  block-size: var(--spacing-6);
 }
-
-.oc-test-line > :not(.oc-test-heading, .oc-test-fact) {
-  flex-shrink: 0;
+.oc-register-table[data-oc-kind] tr:has(.oc-compact-row) > td:not(:first-child):has([aria-haspopup="menu"]) {
+  padding-block: var(--spacing-2);
 }

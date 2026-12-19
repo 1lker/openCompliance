@@ -113553,6 +113553,16 @@
             "type": "string",
             "format": "date-time"
           },
+          "explanation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RowExplanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "finding": {
             "oneOf": [
               {
@@ -188964,6 +188974,44 @@
           "signingSecret": {
             "type": "string",
             "description": "Replacement `whsec_`-prefixed HMAC-SHA256 signing secret taking effect immediately\n(immediate cutover with no dual-signature overlap). Returned once and never again.\nReceivers verify `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over\n`<X-Open-Compliance-Timestamp>.<raw body>`) in constant time, reject timestamps outside a\nreceiver-chosen replay window, and deduplicate by `X-Open-Compliance-Delivery` (paired with\n`X-Open-Compliance-Event`)."
+          }
+        }
+      },
+      "RowExplanation": {
+        "type": "object",
+        "description": "Text used by a failed AWS row, without unrelated check metadata or identifiers.",
+        "required": [
+          "description",
+          "rule",
+          "observations"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RowObservation"
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      },
+      "RowObservation": {
+        "type": "object",
+        "required": [
+          "label",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
           }
         }
       },

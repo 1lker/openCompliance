@@ -569,7 +569,7 @@ export function Page({
   const headerClassName = [
     "oc-layout-header",
     isFullBleedTabs ? "oc-page-header-bleed" : undefined,
-    isScrolled ? "oc-layout-header-scrolled" : undefined,
+    isScrolled && !isConnector ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
   const headerRef = useRef<HTMLDivElement>(null);

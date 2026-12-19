@@ -145,6 +145,7 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     repository: value.repository,
     checkedAt: value.checkedAt,
     status: value.status as CheckStatus,
+    ...(value.explanation != null ? { explanation: decodeRowExplanation(value.explanation) } : {}),
     ...(value.finding != null ? { finding: decodeFinding(value.finding) } : {}),
     ...(isConnectorProvider(value.provider) ? { provider: value.provider } : {}),
     ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
@@ -265,7 +266,19 @@ export function isOptionalSelfReported(value: unknown): boolean {
   }
 }
 
-type CheckFinding = NonNullable<Check["finding"]>;
+function decodeRowExplanation(value: unknown): NonNullable<CheckSummary["explanation"]> {
+  if (!isRecord(value) || typeof value.description !== "string" || typeof value.rule !== "string"
+    || !Array.isArray(value.observations)) throw new Error("Invalid check explanation");
+  const observations = value.observations.map((item: unknown) => {
+    if (!isRecord(item) || typeof item.label !== "string" || typeof item.detail !== "string") {
+      throw new Error("Invalid check observation");
+    }
+    return { label: item.label, detail: item.detail };
+  });
+  return { description: value.description, rule: value.rule, observations };
+}
+
+type CheckFinding = NonNullable<CheckSummary["finding"]>;
 
 export function decodeFinding(value: unknown): CheckFinding {
   if (!isRecord(value)

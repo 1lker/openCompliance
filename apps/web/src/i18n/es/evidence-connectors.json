@@ -3441,6 +3441,7 @@
       "thisDomainNeverSendsMail": "Este dominio nunca envía correo",
       "thisIsNotAPassALookupFailed": "La comprobación no se ha superado. Una consulta falló o agotó el tiempo de espera, o no se pudo determinar el resultado hasta que otra ejecución lea todos los registros.",
       "validated": "Validado",
+      "dnsRecords": "Registros DNS",
       "viewRecords": "Ver registros"
     },
     "entra": {

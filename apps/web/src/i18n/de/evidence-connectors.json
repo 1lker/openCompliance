@@ -3377,6 +3377,7 @@
       "thisDomainNeverSendsMail": "Diese Domain sendet nie E-Mails",
       "thisIsNotAPassALookupFailed": "Diese Prüfung gilt nicht als bestanden. Eine Abfrage ist fehlgeschlagen, hat das Zeitlimit überschritten oder die Einträge lassen sich erst bewerten, wenn ein späterer Lauf sie vollständig ausgelesen hat.",
       "validated": "Validiert",
+      "dnsRecords": "DNS-Einträge",
       "viewRecords": "Einträge anzeigen"
     },
     "entra": {

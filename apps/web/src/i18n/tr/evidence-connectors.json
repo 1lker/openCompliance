@@ -3377,6 +3377,7 @@
       "thisDomainNeverSendsMail": "Bu alan adı hiç e-posta göndermiyor",
       "thisIsNotAPassALookupFailed": "Test geçilemedi. Bir sorgu başarısız oldu veya zaman aşımına uğradı ya da sonraki bir çalıştırmada tüm kayıtlar okunana kadar karar verilemiyor.",
       "validated": "Doğrulandı",
+      "dnsRecords": "DNS kayıtları",
       "viewRecords": "Kayıtları görüntüle"
     },
     "entra": {
