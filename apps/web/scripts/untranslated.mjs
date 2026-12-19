@@ -46,10 +46,7 @@ for (const path of en.keys()) {
 const headerWords = JSON.parse(
   readFileSync("../api/crates/controls/src/security_questionnaires/header-words.json", "utf8"),
 );
-const shownLanguages = [
-  ...Object.keys(JSON.parse(readFileSync("src/languages.json", "utf8"))),
-  ...Object.keys(JSON.parse(readFileSync("src/visitor-languages.json", "utf8"))),
-];
+const shownLanguages = [...appLanguages, ...Object.keys(JSON.parse(readFileSync("src/visitor-languages.json", "utf8")))];
 for (const column of ["question", "section"]) {
   for (const locale of shownLanguages) {
     const words = headerWords[column]?.[locale];
