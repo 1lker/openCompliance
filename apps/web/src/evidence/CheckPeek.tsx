@@ -10,9 +10,9 @@ import AssignTaskDrawer from "../connector-remediation/AssignTaskDrawer";
 import type { RemediationTask } from "../connector-remediation/transport";
 import { useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
-import { additionalObservations, ResultPeek } from "../test-catalog/ResultPeek";
+import { ResultPeek } from "../test-catalog/ResultPeek";
 import { DateText } from "../ui/DateText";
-import { Facts, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -74,7 +74,6 @@ export default function CheckPeek({
   onClose,
 }: CheckPeekProps) {
   const { t } = useTranslation("evidence-connectors");
-  const { t: sourceText } = useTranslation("controls-frameworks");
   const [assignOpen, setAssignOpen] = useState(false);
 
   useEffect(() => {
@@ -102,11 +101,10 @@ export default function CheckPeek({
       : checkSubjectText({ repository: check.repository, selfReported: check.selfReported }))
     : fallbackSubtitle;
 
-  const observations = check && omitRowFacts ? additionalObservations(check) : check?.observations;
-
   const mayAssignRemediation = Boolean(
     check?.status === "failed"
     && check.source
+    && access.role === "operator"
     && access.workspaceId !== "demo"
     && reachesSection(access, "assignRemediation"),
   );
@@ -159,7 +157,7 @@ export default function CheckPeek({
       <PeekPanel
         title={title}
         subtitle={subtitle}
-        status={check && !omitRowFacts ? <CheckResultBadge result={check.status} /> : undefined}
+        status={check ? <CheckResultBadge result={check.status} /> : undefined}
         isOpen={!assignOpen}
         wholeTimes
         onClose={onClose}
@@ -190,48 +188,43 @@ export default function CheckPeek({
       ) : (
         <>
           {omitRowFacts && <ResultPeek access={access} result={check.status} check={check} openHref={openHref} />}
-          {refreshFailed && (
-            <PageFailure
-              kind="refresh"
-              title={t("evidence.couldNotRefreshTheCheck")}
-              description={query.dataUpdatedAt > 0 ? undefined : t("evidence.showingTheLastLoadedCheck")}
-              loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
-              isRetrying={query.isRefetching}
-              onRetry={() => void query.refetch()}
-            />
-          )}
-          {!omitRowFacts ? (
+          <ContentStack>
+            {refreshFailed && (
+              <PageFailure
+                kind="refresh"
+                title={t("evidence.couldNotRefreshTheCheck")}
+                description={query.dataUpdatedAt > 0 ? undefined : t("evidence.showingTheLastLoadedCheck")}
+                loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
+                isRetrying={query.isRefetching}
+                onRetry={() => void query.refetch()}
+              />
+            )}
             <OriginScope origin={originLabel}>
               <Facts placement="peek">
                 <CheckSourceFacts check={check} access={access} omitSubject />
-                <MetadataListItem label={t("evidence.checked")}>
-                  <DateText value={check.checkedAt} withTime />
-                </MetadataListItem>
+                {!omitRowFacts && (
+                  <MetadataListItem label={t("evidence.checked")}>
+                    <DateText value={check.checkedAt} withTime />
+                  </MetadataListItem>
+                )}
               </Facts>
             </OriginScope>
-          ) : check.selfReported && (
-            <Facts placement="peek">
-              <MetadataListItem label={sourceText("source")}>
-                <Text>{sourceText("selfReportedThroughTheAPIToken")} <bdi>{check.selfReported.tokenName}</bdi></Text>
-              </MetadataListItem>
-            </Facts>
-          )}
+          </ContentStack>
 
-          {!omitRowFacts && check.description && (
+          {/* The summary is this run's finding; the test's fixed rule is on the test page, so the peek does not repeat it. */}
+          {check.description && (
             <PeekBlock isFramed>
               <WrittenText>{check.description}</WrittenText>
             </PeekBlock>
           )}
 
-          {observations && (observations.length > 0 || check.observations.length === 0) && (
-            <PeekBlock title={t("evidence.observations")}>
-              {observations.length > 0 ? (
-                <CompactObservations observations={observations} checkedAt={check.checkedAt} />
-              ) : (
-                <Text color="secondary">{t("evidence.noObservationsWereRecordedForThisCheck")}</Text>
-              )}
-            </PeekBlock>
-          )}
+          <PeekBlock title={t("evidence.observations")}>
+            {check.observations.length > 0 ? (
+              <CompactObservations observations={check.observations} checkedAt={check.checkedAt} />
+            ) : (
+              <Text color="secondary">{t("evidence.noObservationsWereRecordedForThisCheck")}</Text>
+            )}
+          </PeekBlock>
         </>
       )}
       </PeekPanel>

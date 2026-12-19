@@ -1,19 +1,31 @@
+import { formatInlineCount } from "../i18n/securityOperations";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { connectorSettingsQueryOptions } from "../connectors/connectorSettings";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
-import { InlineFacts, PageFailure, RequirementCode } from "../ui/layout";
+import { setupGuide } from "../connector-coverage/display";
+import { peopleJoinsQuery } from "../people-joins/queries";
+import { GuideLinks } from "../ui/GuideLinks";
+import { ActionLink } from "../ui/layout/ActionLink";
+import { ListRow, RowGoEnd, Rows } from "../ui/layout/Rows";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { lacksViewCapability } from "../workspace-session/capabilities";
+import { LatestFinding } from "./LatestFinding";
+import { InlineFacts, InlineRow, PageFailure, RequirementCode, TightStack } from "../ui/layout";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekBand, PeekProperties } from "../ui/overlay/ResultCard";
 import { OwnerField } from "../ui/people/OwnerField";
 import { StatusMark } from "../ui/status/StatusMark";
 import { PeekNotFound } from "../ui/states";
 import { partitionRequirementGroups } from "./activeFrameworks";
-import { cadenceText, testEntryResult, versionLabel } from "./display";
+import { cadenceText, EntryState, firstSentence, lastCompleteRun, setupActionLabel, testEntryResult, versionLabel } from "./display";
 import { ResultPeek } from "./ResultPeek";
 import { testRecordHref, type CatalogFilters } from "./route";
 import { changesSettings } from "./TestSettings";
@@ -62,6 +74,13 @@ export default function TestPeek({
   );
   const detail = useFrameworkResource<TestRuleDetail>(read, onAccessChange);
   const loaded = detail.data?.value.entry.ruleId === entry.ruleId ? detail.data.value : undefined;
+  const peopleJoinsStatus = useQuery({
+    ...peopleJoinsQuery(access),
+    enabled: entry.provider === "people_joins"
+      && !reviewer
+      && access.workspaceId !== "demo"
+      && !lacksViewCapability(access, "connectors"),
+  });
   // Disabled also covers providers that have never been connected. Only an explicit switch-off gets a chip.
   const settings = useQuery({
     ...connectorSettingsQueryOptions(access, entry.provider),
@@ -102,7 +121,12 @@ export default function TestPeek({
   const why = current.whyItMatters?.trim();
   const canChange = changesTestOwner(access);
   const owner = test.owner?.person ?? null;
-  const groups = activeFrameworks?.size ? partitionRequirementGroups(test.requirements, activeFrameworks).shown : [];
+  const groups = partitionRequirementGroups(test.requirements, activeFrameworks, filters.framework).shown;
+  const summary = firstSentence(current.checks);
+  const lastComplete = lastCompleteRun(test.scopes);
+  const provider = providerDisplay[test.provider];
+  const connects = canOpenProviderSetup(access, test.provider);
+  const disabled = !reviewer && test.state === "disabled";
   const settingsHref = changesSettings(access) && loaded?.settings.length
     ? testRecordHref(test.ruleId, "settings", filters) : undefined;
   function reload() {
@@ -113,8 +137,13 @@ export default function TestPeek({
     <PeekPanel
       title={test.title}
       mark={{ kind: "connector", id: test.provider }}
-      subtitle={t("tests.providerVersion", { provider: providerDisplay[test.provider].label, version: versionLabel(test.version) })}
-      status={!reviewer && test.state === "disabled" && settings.data ? <StatusMark form="badge" tone="neutral" label={t("tests.peekOff")} /> : undefined}
+      subtitle={t("tests.providerVersion", { provider: provider.label, version: versionLabel(test.version) })}
+      status={disabled ? (
+        <InlineRow>
+          <LifecycleText kind="test" state="disabled" />
+          {settings.data && <StatusMark form="badge" tone="neutral" label={t("tests.peekOff")} />}
+        </InlineRow>
+      ) : undefined}
       size="wide"
       isOpen
       onClose={onClose}
@@ -124,7 +153,7 @@ export default function TestPeek({
       focusKey={test.ruleId}
       footer={<Button label={t("tests.fullRecord")} variant="secondary" href={testRecordHref(test.ruleId, "runs", filters)} />}
     >
-      <ResultPeek access={access} entry={test} result={result ?? "not_run"} settingsHref={settingsHref} onReload={reload} />
+      <ResultPeek access={access} entry={test} result={result ?? "not_run"} lastComplete={lastComplete} settingsHref={settingsHref} onReload={reload} />
       {why && <PeekBand title={t("tests.whyItMatters")}>{why}</PeekBand>}
       {(result === "failed" || result === "insufficient_evidence") && test.howToFix.trim() && (
         <PeekBand title={t("tests.peekHowToFix")}>{test.howToFix}</PeekBand>
@@ -135,6 +164,27 @@ export default function TestPeek({
         </PeekBand>
       )}
       <PeekProperties rows={[
+        disabled ? {
+          label: t("tests.connection"),
+          stacked: true,
+          value: (
+            <TightStack>
+              <ConnectorHealthText state={test.connectorHealth} />
+              {connects && provider.setup.href !== null && (
+                <ActionLink isFlush href={provider.setup.href} label={setupActionLabel(test)} />
+              )}
+            </TightStack>
+          ),
+        } : {
+          label: t("tests.latestResult"),
+          stacked: true,
+          value: (
+            <TightStack>
+              <EntryState entry={test} settingsHref={settingsHref} reviewer={reviewer} />
+              <LatestFinding access={access} entry={test} />
+            </TightStack>
+          ),
+        },
         ...(!reviewer ? [{
           label: t("common.owner"),
           value: (
@@ -153,7 +203,15 @@ export default function TestPeek({
             />
           ),
         }] : []),
-        { label: t("tests.schedule"), value: cadenceText(test.cadence, reviewer) },
+        {
+          label: t("tests.schedule"),
+          value: (
+            <TightStack>
+              <Text>{cadenceText(test.cadence, reviewer)}</Text>
+              {!lastComplete && <Text type="supporting" color="secondary">{t("tests.noCompleteRun")}</Text>}
+            </TightStack>
+          ),
+        },
         ...(groups.length ? [{
           label: t("tests.supports"),
           value: <InlineFacts items={groups.map((group) => (
@@ -166,8 +224,39 @@ export default function TestPeek({
           ))} />,
         }] : []),
       ]} />
+      {summary && (
+        <PeekBlock title={t("vulnerabilities.summary")}>
+          <Text color="secondary">{summary}</Text>
+        </PeekBlock>
+      )}
       {!loaded && detail.status === "error" && (
         <PageFailure kind="load" title={t("tests.loadTestError")} onRetry={() => void detail.load()} />
+      )}
+      {loaded && loaded.runs.length === 0 && test.provider === "people_joins" && (
+        <PeekBlock title={t("tests.latestRuns")}>
+          <TightStack>
+            <Text color="secondary">
+              {peopleJoinsStatus.data?.setupNote || t("tests.rosterSetup")}
+            </Text>
+            {/* A disabled test's Connection fact already links the screen. */}
+            {connects && provider.setup.href !== null && test.state !== "disabled" ? (
+              <ActionLink isFlush href={provider.setup.href} label={provider.setup.label} />
+            ) : (
+              <GuideLinks isFlush guide={setupGuide("people_joins")} label={t("tests.setupGuide")} />
+            )}
+          </TightStack>
+        </PeekBlock>
+      )}
+      {loaded && loaded.settings.length > 0 && (
+        <PeekBlock isFramed>
+          <Rows aria-label={t("tests.testSections")}>
+            <ListRow
+              title={t("tests.settings")}
+              href={testRecordHref(test.ruleId, "settings", filters)}
+              status={<RowGoEnd count={formatInlineCount(loaded.settings.length)} />}
+            />
+          </Rows>
+        </PeekBlock>
       )}
     </PeekPanel>
   );

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { Check, WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
-import { checkDetailQuery, failingFinding, partOf } from "../evidence/checkFinding";
+import { checkDetailQuery, failingFinding } from "../evidence/checkFinding";
 import { readsChecks } from "../evidence/FailingFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { STALE_TIME } from "../shared/queryTiming";
@@ -40,34 +40,18 @@ type PeekCheck = Check & {
   finding?: { failing: number; total?: number | null; itemLabels: string[]; unit: string } | null;
 };
 
-/** Keep the underlying evidence, omitting only details already represented by the result. */
-export function additionalObservations(check: PeekCheck) {
-  const gap = check.status === "insufficient_evidence";
-  const finding = !check.finding && (check.status === "failed" || (gap && !check.source?.coverageReasons.length)) ? recordedFinding(check) : undefined;
-  const shown = finding && firstSentence(finding.text);
-  const reasons = check.source?.coverageReasons ?? [];
-  const limitation = reasons.length ? normalized(reasonText(reasons)).replace(/[.。]$/, "") : undefined;
-  return check.observations.filter(({ id, detail, label }) => {
-    const text = partOf(detail).text.trim();
-    // The example generator copies the generic rule condition into this row, even when
-    // the recorded reason is much more specific. Keep the scope and all actual observations.
-    if (gap && limitation && id === `${check.id}:example-verdict`) return false;
-    if (limitation && normalized(text).replace(/[.。]$/, "") === limitation) return false;
-    return !finding?.observations.includes(label) || !shown?.includes(text);
-  });
-}
-
 function completeSentence(text: string | undefined, language: string) {
   const value = text?.trim();
   if (!value || /[.!?。！？]$/.test(value)) return value;
   return value + (language === "ja" ? "。" : ".");
 }
 
-export function ResultPeek({ access, result, entry, check, settingsHref, openHref, onReload }: {
+export function ResultPeek({ access, result, entry, check, lastComplete, settingsHref, openHref, onReload }: {
   access: WorkspaceAccess;
   result: CheckResult;
   entry?: TestCatalogEntry;
   check?: Check;
+  lastComplete?: string;
   settingsHref?: string;
   openHref?: string;
   onReload?: () => void;
@@ -154,6 +138,7 @@ export function ResultPeek({ access, result, entry, check, settingsHref, openHre
     <ResultCard
       result={result}
       ran={result === "not_run" ? undefined : check?.checkedAt ?? primary?.checkedAt}
+      lastComplete={lastComplete}
       sentence={completeSentence(sentence, i18n.language)}
       items={items}
       remaining={finding ? finding.failing - items.length : 0}

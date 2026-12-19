@@ -8,9 +8,10 @@ import { CHECK_RESULT_FORMS, type CheckResult } from "../status/CheckResultBadge
 import { TextLink } from "../layout/TextLink";
 import "./result-card.css";
 
-export function ResultCard({ result, ran, sentence, items, remaining, href, limitation, actions }: {
+export function ResultCard({ result, ran, lastComplete, sentence, items, remaining, href, limitation, actions }: {
   result: CheckResult;
   ran?: string;
+  lastComplete?: string;
   sentence?: string;
   items?: string[];
   remaining: number;
@@ -32,6 +33,11 @@ export function ResultCard({ result, ran, sentence, items, remaining, href, limi
           </span>
         )}
       </div>
+      {lastComplete && (
+        <div className="oc-result-complete">
+          <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={lastComplete} withTime /> }} />
+        </div>
+      )}
       {sentence && <p className="oc-result-sentence">{sentence}</p>}
       {limitation && <div className="oc-result-limit">{limitation}</div>}
       {items && items.length > 0 && (
@@ -56,13 +62,13 @@ export function PeekBand({ title, children, tip }: { title: string; children: Re
   );
 }
 
-export function PeekProperties({ rows }: { rows: { label: string; value: ReactNode }[] }) {
+export function PeekProperties({ rows }: { rows: { label: string; value: ReactNode; stacked?: boolean }[] }) {
   const { t } = useTranslation("shell-home");
   return (
     <PeekBand title={t("shell.properties")}>
       <dl className="oc-test-properties">
-        {rows.map(({ label, value }) => (
-          <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+        {rows.map(({ label, value, stacked }) => (
+          <div key={label} data-stacked={stacked || undefined}><dt>{label}</dt><dd>{value}</dd></div>
         ))}
       </dl>
     </PeekBand>
