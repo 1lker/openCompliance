@@ -739,6 +739,57 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             )
             .await;
             assert!(run.failure.is_some());
+            // The active reader must see the new Fleet token without waiting for a restart.
+            use open_compliance_fleet::fleet::{self, test_support as fleet_test};
+            let fake = fleet_test::FakeFleet::start().await;
+            fake.all_passing();
+            let key = "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE";
+            let config =
+                fleet::Config::with_origin_for_test("acme", fake.origin.clone(), runtime.join(key));
+            let router = router.layer(axum::Extension(config.clone()));
+            let next = access::random_token().unwrap();
+            for (replace, accepted) in [(false, true), (true, false), (true, true)] {
+                if replace && accepted {
+                    fake.set_expected_token(&next);
+                }
+                let value = if replace {
+                    next.as_str()
+                } else {
+                    fleet_test::API_TOKEN
+                };
+                let mut changes = vec![json!({"key":key, "value":value})];
+                if !replace {
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_FLEET_URL","value":"https://fleet.northwind.example"}));
+                }
+                let response = router
+                    .clone()
+                    .oneshot(
+                        Request::put("/api/connectors/fleet/settings")
+                            .header(header::ORIGIN, ORIGIN)
+                            .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .body(Body::from(
+                                json!({"replace":replace,"changes":changes}).to_string(),
+                            ))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    response.status(),
+                    if accepted {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::CONFLICT
+                    }
+                );
+                let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+                let body = std::str::from_utf8(&bytes).unwrap();
+                assert!(!body.contains(fleet_test::API_TOKEN) && !body.contains(&next));
+                let run =
+                    fleet::observe(&config, &fleet_test::test_settings(), fleet::deadline()).await;
+                assert!(run.failure.is_none());
+            }
             open_compliance_core::config::install_saved_settings(
                 Default::default(),
                 Default::default(),

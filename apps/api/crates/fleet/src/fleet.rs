@@ -15,7 +15,6 @@ use std::time::Duration;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::secret_file;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 use utoipa::ToSchema;
@@ -108,6 +107,18 @@ pub(crate) fn team_id(value: &str) -> Option<u64> {
 }
 
 impl Config {
+    /// Read from the connected target without recording evidence or changing health.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = ApiToken::new(value) else {
+            return false;
+        };
+        self.fleet
+            .list_hosts(&token, self.team_id, deadline())
+            .await
+            .error
+            .is_none()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -301,8 +312,8 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads the Fleet server for one run with no database: loads the Bearer token through
-/// `secret_file::read`, pages `GET /api/v1/fleet/hosts`, and evaluates
+/// Reads the Fleet server for one run without holding a transaction: loads the Bearer token through
+/// the active credential source, pages `GET /api/v1/fleet/hosts`, and evaluates
 /// `fleet.disk-encryption-enabled@1` under the resolved settings.
 pub async fn observe(
     config: &Config,
@@ -319,10 +330,13 @@ pub async fn observe(
         hosts_error: None,
     };
 
-    let token = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|secret| ApiToken::new(secret.as_str()));
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Fleet,
+        API_TOKEN_FILE,
+        &config.token_file,
+        ApiToken::new,
+    )
+    .await;
 
     let failure = match token {
         None => {
