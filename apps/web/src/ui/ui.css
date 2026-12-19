@@ -353,6 +353,15 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
+/* Compact phone headers wrap the action group as a unit without stretching its buttons. */
+.oc-page-header-row[data-compact-actions] > .oc-header-title-slot {
+  flex-basis: min-content;
+}
+.oc-page-header-row[data-compact-actions] > .oc-header-actions {
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
 .oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
   min-inline-size: min(100%, min-content);
