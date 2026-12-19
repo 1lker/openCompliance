@@ -50,11 +50,11 @@
     "connect": "Choose Connect Heroku, paste the token and save. Then choose Connect Heroku once more on this page."
   },
   "render": {
-    "createKey": "In the Render Dashboard, open Account Settings > API Keys > Create API Key and pick your workspace.",
+    "createKey": "In the Render Dashboard, go to Account Settings > API Keys > Create API key. Name the key and select your workspace.",
     "openApiKeys": "Open API keys",
     "permissions": "Choose Clear all, then grant Read on only these rows. Never pick the Read only preset: it can read secrets.",
-    "plan": "The Audit logs row needs an Admin on a Pro, Scale or Enterprise workspace. On Hobby, leave it out.",
-    "auditLog": "Optional, on Scale or Enterprise: an Org Owner creates an audit log key under Organization Settings > Audit Logs > Audit Log API Keys.",
+    "plan": "Only an Admin on Pro, Scale or Enterprise should select Audit logs. Skip it on Hobby. Select Generate API key and copy the key now. Render shows it in full only once.",
+    "auditLog": "Optional on Scale or Enterprise. An Org Owner can select the organization from the workspace menu, then open Settings > Audit Logs > Audit Log API Keys > Create API key. Copy this separate key immediately.",
     "connect": "Choose Connect Render, paste the API key (and the organization ID with the audit log key, if you made one) and save. Then choose Connect Render once more on this page and pick the workspace."
   },
   "vercel": {
@@ -66,10 +66,10 @@
   },
   "netlify": {
     "teamSlug": "Copy the team slug: the part after /teams/ in your team's Netlify address.",
-    "access": "Use a dedicated Netlify account with the Owner role on the team (a Developer gets fewer checks).",
-    "createToken": "Signed in as that account, create a personal access token with an expiry. Netlify has no read-only token; Open Compliance only reads.",
+    "access": "Use a dedicated Team Owner account for all checks. Developers have limited access. Team audit logs require Pro or Enterprise. If the team requires SSO, sign in with SSO first.",
+    "createToken": "Under Applications > Personal access tokens, choose New access token and enter a name. The token inherits your permissions. Open Compliance only reads.",
     "openTokens": "Open access tokens",
-    "saml": "If the team uses SAML single sign-on, also tick Allow access to my SAML-based Netlify team on that token form. Copy the token (nfp_…).",
+    "saml": "For SAML teams, select Allow access to my SAML-based Netlify team. Set an Expiration date, select Generate token and copy the token (nfp_…) before leaving the page.",
     "connect": "Choose Connect Netlify, enter the team slug and the token, and save."
   },
   "supabase": {
