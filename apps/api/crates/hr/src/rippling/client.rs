@@ -216,8 +216,7 @@ impl super::Config {
         candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
         expected: &str,
     ) -> bool {
-        let parse = || Some(Token::new(candidate.get(super::TOKEN_FILE)?)?);
-        let Some(value) = parse() else {
+        let Some(value) = candidate.get(super::TOKEN_FILE).and_then(Token::new) else {
             return false;
         };
         self.account_for(value).await.as_deref() == Some(expected)

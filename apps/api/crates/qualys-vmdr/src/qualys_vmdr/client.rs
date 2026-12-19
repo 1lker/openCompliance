@@ -641,13 +641,11 @@ impl super::Config {
         candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
         expected: &str,
     ) -> bool {
-        let parse = || {
-            Some(BasicCredentials::new(
-                candidate.get(super::USERNAME_FILE)?,
-                candidate.get(super::PASSWORD_FILE)?,
-            )?)
-        };
-        let Some(value) = parse() else {
+        let Some(value) = candidate.pair(
+            super::USERNAME_FILE,
+            super::PASSWORD_FILE,
+            BasicCredentials::new,
+        ) else {
             return false;
         };
         self.account_for(value).await.as_deref() == Some(expected)

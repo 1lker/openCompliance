@@ -552,6 +552,15 @@ impl Candidate<'_> {
             })
     }
 
+    pub fn pair<T>(
+        &self,
+        first: &str,
+        second: &str,
+        parse: impl FnOnce(&str, &str) -> Option<T>,
+    ) -> Option<T> {
+        parse(self.get(first)?, self.get(second)?)
+    }
+
     pub fn get(&self, key: &str) -> Option<&str> {
         self.0.iter().find_map(|(name, change)| match change {
             Change::Set(value) if name == key => Some(value.trim()),

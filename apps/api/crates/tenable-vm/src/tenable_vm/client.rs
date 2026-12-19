@@ -867,13 +867,9 @@ impl super::Config {
         candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
         expected: &str,
     ) -> bool {
-        let parse = || {
-            Some(ApiKeys::new(
-                candidate.get(super::ACCESS_KEY_FILE)?,
-                candidate.get(super::SECRET_KEY_FILE)?,
-            )?)
-        };
-        let Some(value) = parse() else {
+        let Some(value) =
+            candidate.pair(super::ACCESS_KEY_FILE, super::SECRET_KEY_FILE, ApiKeys::new)
+        else {
             return false;
         };
         self.account_for(value).await.as_deref() == Some(expected)

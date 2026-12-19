@@ -34,7 +34,8 @@ export function useCredentialChange(access: WorkspaceAccess, provider: Connector
   const { settled, isExampleWorkspace } = useExampleIdentity(access);
   const enabled = (verifiedProviders.has(provider) || identityProviders.has(provider)) && connected && settled && !isExampleWorkspace && !isRoleRestricted(access, "setup-check");
   const settings = useQuery({ ...connectorSettingsQueryOptions(access, provider), enabled, refetchInterval: needsIdentity ? 30_000 : false });
-  const canChange = enabled && settings.isSuccess && (!needsIdentity || settings.data.verifiedAccount)
+  const canChange = enabled && settings.isSuccess && (!needsIdentity || (settings.data.verifiedAccount
+    && settings.data.fields.every((field) => !field.secret || field.source !== "environment")))
     && settings.data.canSaveSecrets && !settings.data.turnedOff
     && settings.data.fields.some((field) => field.secret && field.key !== "OPEN_COMPLIANCE_KUBERNETES_CA_FILE" && field.source === "app");
   const items: MoreMenuProps["items"] = canChange ? [
