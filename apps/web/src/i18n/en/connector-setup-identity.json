@@ -16,9 +16,9 @@
     "secret": "Under Certificates & secrets, create a client secret and copy its Value now, not its ID: it is shown once. Or upload an RSA certificate and use its PEM with the private key."
   },
   "entra": {
-    "register": "Under App registrations, choose New registration for this organization only. Copy the Application (client) ID and Directory (tenant) ID from Overview.",
-    "permissions": "Under API permissions, add these Microsoft Graph application permissions. The guide lists more that unlock the other checks.",
-    "connect": "Choose {{button}}, fill in the values and save. Then run it and confirm or exclude each administrator."
+    "register": "In the Microsoft Entra admin center, open Entra ID > App registrations > New registration. Name the app, select Single tenant only for your tenant and choose Register. Copy the Application (client) ID and Directory (tenant) ID from Overview.",
+    "permissions": "Choose API permissions > Add a permission > Microsoft Graph > Application permissions. Select these five for administrator MFA. For other checks, add only the permissions listed for them in the guide. Choose Add permissions.",
+    "connect": "Choose {{button}}. Enter the tenant and client IDs and either the secret value or the certificate PEM with its RSA private key. Save, run the check and confirm or exclude each administrator."
   },
   "intune": {
     "register": "Under App registrations, choose New registration for this organization only. Copy the Application (client) ID and Directory (tenant) ID from Overview.",
@@ -31,10 +31,10 @@
     "connect": "Choose {{button}}, fill in the values and save."
   },
   "okta": {
-    "app": "As a super administrator in the Okta Admin Console, go to Applications > Create App Integration and choose API Services. Copy the Client ID.",
-    "key": "Set Client authentication to Public key / Private key, add a key with Generate new key and copy it as PEM: Okta shows it once. Clear the DPoP requirement.",
+    "app": "As a Super Admin, open Applications and Resources > Applications > Create App Integration in the Okta Admin Console. Outside the Integrator Free Plan, choose Classic experience. Select API Services, choose Next, name the app and choose Save. Copy the Client ID from General.",
+    "key": "On General, under Client Credentials, choose Edit > Public key/Private key. Keep Save keys in Okta. Choose Add key > Generate new key > PEM. Copy the private key now. Okta shows it only once. Choose Done, then Save and confirm. Clear the DPoP requirement if selected.",
     "scopes": "On Okta API Scopes, grant these four. Add okta.logStreams.read for the log streaming check.",
-    "roles": "On Admin roles, assign Read-only Administrator and a custom role with View roles, resources, and admin assignments.",
+    "roles": "Under Admin Roles > Edit assignments, assign Read-only Administrator and a custom role with View roles, resources, and admin assignments. Choose Save Changes.",
     "connect": "Choose {{button}}, enter your Okta address without -admin, the client ID and the PEM key, and save. Then run it and confirm or exclude each administrator."
   },
   "auth0": {

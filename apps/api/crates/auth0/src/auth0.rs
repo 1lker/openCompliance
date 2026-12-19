@@ -11,7 +11,6 @@ pub mod store;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::secret_file;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 use utoipa::ToSchema;
@@ -95,6 +94,15 @@ pub(crate) fn tenant_origin(value: &str) -> Option<Url> {
 }
 
 impl Config {
+    /// Probe only the configured target. This read does not record a run or health event.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = ClientSecret::new(value) else {
+            return false;
+        };
+        let reading = self.auth0.read_mfa(&token, deadline()).await;
+        reading.policies.is_ok() && reading.factors.is_ok()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -249,7 +257,7 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads the tenant for one run with no database: loads the client secret through
+/// Reads the tenant for one run without holding a transaction: loads the client secret through
 /// `secret_file::read`, reads the MFA policy and factors, and evaluates `auth0.mfa-required@1`.
 pub async fn observe(
     config: &Config,
@@ -267,10 +275,13 @@ pub async fn observe(
         factors_error: None,
     };
 
-    let secret = secret_file::read(&config.secret_file)
-        .await
-        .ok()
-        .and_then(|secret| ClientSecret::new(secret.as_str()));
+    let secret = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Auth0,
+        CLIENT_SECRET_FILE,
+        &config.secret_file,
+        ClientSecret::new,
+    )
+    .await;
 
     let failure = match secret {
         None => {
