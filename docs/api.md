@@ -12,6 +12,8 @@ The `read_status` scope reads `GET /api/v1/status`: how many of the workspace's 
 
 Set `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` to the expiry the create form starts with, in days from today (30 when unset), and `OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS` to the latest expiry a new token may have (366 when unset); a later one is refused with `422 expiry_too_late`. The maximum applies separately to every replacement. A service account with `rotate_token` can renew indefinitely. A token stops working at the start of its expiry date, UTC. Set `OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE` to how many requests one token may make in a minute (60 when unset); past it the token is refused with `429 rate_limited` and a `Retry-After` header. Each is a whole number from 1 to 2147483647, the default no greater than the maximum, and the maximum short enough that today plus its days falls on or before 9999-12-31, the last date the API can write; any other value stops the server at startup. A revoked or expired token's refusals count in a minute of their own, so its first refusal is always recorded.
 
+In both deployment modes a counted token response includes `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds until reset). When two limits apply, the headers describe the tighter budget. If both limits refuse a request, wait for the longer reset. On a 429, `Retry-After` gives the same delay. Unknown credentials have no budget to report.
+
 ## Contract and client libraries
 
 Download the OpenAPI document from your installation with `GET /api/v1/openapi.json`. It is public and contains only bearer-token operations. Each operation names its required scope in `x-required-scope`. Service accounts cannot hold the `scim` or `ai_assistant` scope. Use a SCIM provisioning token for SCIM and an AI assistant token or OAuth access token for MCP. Set the server origin yourself, including the scheme and port. The paths already include `/api/v1`.
@@ -326,6 +328,8 @@ The guard accepts up to 60 calls per source address per minute on each server, a
 | --- | --- |
 | `POST /workspaces` | Creates one company and returns its ID, invitation link and expiry once (201). |
 | `GET /workspaces` | Lists IDs, active or suspended state, member, check and service account counts, and the earliest deletion time. |
+| `GET /workspaces/{id}/usage?daysAgo=0` | Returns daily counts and the current workspace request limit. The optional offset selects a UTC day, with 0 for today and 1 for yesterday. |
+| `PUT /workspaces/{id}/budget` | Send `{"requestsPerMinute":300}` to override the shared limit or `{"requestsPerMinute":null}` to restore the server default. Returns 204 and preserves the current counter. |
 | `POST /workspaces/{id}/suspend` | Ends sessions and blocks sign-in and API tokens. Repeating the request preserves the original suspension time. |
 | `POST /workspaces/{id}/resume` | Restores sign-in and valid token use. People must sign in again. The waiting period resets. |
 | `POST /workspaces/{id}/service-accounts` | Issues the first service credential once with only `read_status` and `rotate_token`. The response includes `token` and `expiresAt`. Use the standard service account rotation route. |
@@ -333,6 +337,10 @@ The guard accepts up to 60 calls per source address per minute on each server, a
 | `POST /signup-requests/{id}/approve` | Creates the company with a server-generated ID and emails its first administrator a single-use invitation. A 204 means delivery succeeded. A 202 means the workspace is committed and the invitation is queued for retry. |
 | `POST /signup-requests/{id}/reject` | Removes the application without creating a workspace or membership. |
 | `DELETE /workspaces/{id}` | Permanently removes the company after 30 continuous days of suspension. An active evidence legal hold or an incomplete wait returns 409. |
+
+**Workspace limits and usage.** Only in multi mode, `OPEN_COMPLIANCE_WORKSPACE_REQUESTS_PER_MINUTE` sets a second limit shared by all tokens of one workspace across servers. The default is 1,200 so a single SCIM token can use its usual allowance. Both the setting and overrides accept whole numbers from 1 to 2147483647. Each window starts with the first request after the previous minute ends. A workspace refusal returns `429 rate_limited` with `Retry-After`. Other workspaces keep their own budgets.
+
+The usage response includes the current `requestsPerMinute` and four counts. `apiRequests` counts token requests reaching the workspace budget, including throttled and out-of-scope calls. Browser sessions and platform calls do not spend that budget. `activeMembers` counts current memberships, including invited members. `connectedConnectors` counts distinct connected providers independently of their health. `storedEvidenceBytes` sums live evidence objects once per digest in the workspace, including objects shared with another workspace. Today’s counts are live. Earlier days use the last hourly sample for membership, connections and storage. If requests were recorded without a sample, those three fields are null. A day without any data returns 404.
 
 **Suspension scope.** Suspension blocks new sign-ins, existing sessions, API tokens, Slack commands and task tracker sync. It does not take down a published Trust Center or block public forms, cookie consent, scheduled collection, webhook deliveries, notifications or digest email. Disable those channels separately when required. A pre-existing `default` workspace with members can also be suspended and deleted in multi mode.
 
