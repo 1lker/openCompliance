@@ -46,16 +46,23 @@ async fn unwrap_key(service: KeyService) -> Option<WipedBytes> {
     let wrapped = file("CIPHERTEXT")?;
     let ciphertext = wrapped.as_str();
     if service == KeyService::Aws {
+        let region = environment("AWS_REGION")?;
+        if !segment(&region) {
+            return None;
+        }
         let config = aws_config::defaults(aws_config::BehaviorVersion::latest())
             .http_client(
                 Builder::new()
                     .tls_provider(Provider::Rustls(CryptoMode::AwsLc))
                     .build_https(),
             )
-            .ignore_configured_endpoint_urls(true)
+            .region(aws_config::Region::new(region.clone()))
             .load()
             .await;
-        let response = aws_sdk_kms::Client::new(&config)
+        let kms = aws_sdk_kms::config::Builder::from(&config)
+            .endpoint_url(format!("https://kms.{region}.amazonaws.com"))
+            .build();
+        let response = aws_sdk_kms::Client::from_conf(kms)
             .decrypt()
             .key_id(key)
             .ciphertext_blob(aws_sdk_kms::primitives::Blob::new(

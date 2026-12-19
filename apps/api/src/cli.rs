@@ -42,7 +42,15 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .build()?
         .block_on(async {
             if arguments != ["healthcheck"] {
-                key_service::initialize().await?;
+                // Diagnostics report a failed unwrap through configure() as invalid,
+                // preserving their structured output. All other commands fail closed.
+                let initialized = key_service::initialize().await;
+                if arguments
+                    .first()
+                    .is_none_or(|arg| arg != "check-deployment")
+                {
+                    initialized?;
+                }
             }
             run_command(arguments).await
         })

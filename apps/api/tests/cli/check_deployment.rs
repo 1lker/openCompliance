@@ -1364,6 +1364,28 @@ fn check_deployment_validates_encryption_secret_and_code_host_connectors() {
     fs::write(&short_enc, "too-short\n").unwrap();
     fs::write(&valid_enc, format!("{}\n", "e".repeat(48))).unwrap();
 
+    // No credentials or endpoint needed. An unavailable provider must never fall
+    // back to the local file, even when the file is valid.
+    for service in [
+        "aws-kms",
+        "google-kms",
+        "azure-vault",
+        "oracle-vault",
+        "unknown",
+    ] {
+        let source = ("OPEN_COMPLIANCE_ENCRYPTION_SOURCE", service);
+        let file = (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            valid_enc.to_str().unwrap(),
+        );
+        for settings in [vec![source], vec![source, file]] {
+            assert_eq!(check(None, &settings).1["encryptionSecret"], "invalid");
+            let (code, stdout, stderr) = run(&[], None, &settings);
+            assert_ne!(code, 0);
+            assert!(stdout.is_empty() && !stderr.contains(valid_enc.to_str().unwrap()));
+        }
+    }
+
     // Offline encryption secret validation: missing or < 32 bytes is invalid, >= 32 bytes is configured.
     assert_eq!(
         check(
