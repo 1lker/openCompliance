@@ -288,7 +288,7 @@ const SCENES = [
     await check.click();
     await page.getByRole("heading", { name: /DocumentDB clusters encrypted at rest/ }).waitFor({ state: "visible" });
     await hold(seconds(2));
-    await glideTo(page.getByText("Rule", { exact: true }).first(), seconds(1.5));
+    await glideTo(page.getByText("Observations", { exact: true }).first(), seconds(1.5));
     await hold(seconds(2.5));
   },
 
