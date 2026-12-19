@@ -100,6 +100,8 @@ pub(crate) type QualysVmdrConfig = Option<Extension<Arc<qualys_vmdr::Config>>>;
 #[derive(Clone, Default)]
 pub struct PlatformConfigs {
     pub aws: AwsConfig,
+    pub azure: AzureConfig,
+    pub entra: EntraConfig,
     pub okta: OktaConfig,
     pub google_cloud: GoogleCloudConfig,
     pub supabase: SupabaseConfig,
@@ -155,6 +157,16 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             okta: parts
                 .extensions
                 .get::<Arc<crate::okta_connector::Config>>()
+                .cloned()
+                .map(Extension),
+            azure: parts
+                .extensions
+                .get::<Arc<crate::azure::Config>>()
+                .cloned()
+                .map(Extension),
+            entra: parts
+                .extensions
+                .get::<Arc<crate::entra::Config>>()
                 .cloned()
                 .map(Extension),
             aws: parts
