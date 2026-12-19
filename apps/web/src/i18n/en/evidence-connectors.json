@@ -1718,7 +1718,7 @@
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Read-only API key",
-        "hint": "From Integrations > API Access Keys, read-only; or an OAuth app below"
+        "hint": "Use a read-only key from Integrations > Developer Tools > API Access Keys or the OAuth app below"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdomain",

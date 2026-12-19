@@ -1718,7 +1718,7 @@
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Salt okunur API anahtarı",
-        "hint": "Integrations > API Access Keys'ten, salt okunur; veya aşağıda bir OAuth uygulaması"
+        "hint": "Integrations > Developer Tools > API Access Keys bölümünden salt okunur bir anahtar veya aşağıdaki OAuth uygulamasını kullanın."
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Alt alan adı",
