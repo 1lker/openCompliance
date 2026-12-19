@@ -132,7 +132,7 @@
   },
   "confluence": {
     "site": "Site: Confluence adresinizin ilk kısmı; https://example.atlassian.net için example.",
-    "token": "Her alanı görebilen ayrı bir Atlassian hesabıyla giriş yapın ve Create API token'ı (kapsamsız, klasik olan) seçin. Kopyalayın.",
-    "connect": "“Confluence bağlantısını kur”u seçin, siteyi, hesabın e-postasını ve belirteci girip kaydedin."
+    "token": "Confluence sitesine erişebilen ve tüm alanları görebilen ayrı bir Atlassian hesabıyla oturum açın. Kapsamsız belirteç için Create API token seçeneğini seçin. Belirtece ad verin, son kullanma tarihini belirleyin ve Create düğmesine tıklayın. Belirteci daha sonra görüntüleyemeyeceğiniz için hemen Copy to clipboard ile kopyalayın.",
+    "connect": "“Confluence bağlantısını kur”u seçin. Siteyi, hesabın e-posta adresini ve API belirtecini girip “Kaydet ve bağlan”ı seçin."
   }
 }
