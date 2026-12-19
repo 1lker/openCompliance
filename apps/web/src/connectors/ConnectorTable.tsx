@@ -201,7 +201,7 @@ function FileImportStatus({ row }: { row: FileImportRow }) {
  * The row's one status, at the end of its title line: connection health as a mark, or, for a connector this server has
  * not connected, a quiet "Not connected" (a badge only for a state that needs action).
  */
-function RowStatus({ row, groupId }: { row: ConnectorListRow; groupId?: string }) {
+function RowStatus({ row }: { row: ConnectorListRow }) {
   const notConnected = <ConnectorHealthText state="not_configured" size="supporting" appearance="plain" />;
   if (row.kind === "file_import") return <FileImportStatus row={row} />;
   if (row.kind === "task_sync" && row.connected.length === 0) return notConnected;
@@ -210,11 +210,8 @@ function RowStatus({ row, groupId }: { row: ConnectorListRow; groupId?: string }
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
   if (health === "failed") return <Text type="supporting" color="secondary">{connectorText("connectors.notAvailable")}</Text>;
-  // Keep the original status chips. Rows formerly labelled only by their group or
-  // coverage get a quiet health marker alongside the full, separate run facts.
-  const added = (health === "verified" && (groupId === "connected" || (row.kind === "inventory" && lastRunIncomplete(row.connector))))
-    || (health === "not_configured" && groupId === "not_connected");
-  return <ConnectorHealthText state={health} size="supporting" appearance={added ? "plain" : undefined} />;
+  // Health stays visible even when the group names it or the last run was incomplete.
+  return <ConnectorHealthText state={health} size="supporting" />;
 }
 
 /**
@@ -522,7 +519,7 @@ export default function ConnectorTable({
     ];
   };
   const anyMenu = rows.some((row) => rowItems(row).length > 0);
-  const columnFor = (groupId?: string): TableColumn<ConnectorListRow> => ({
+  const column: TableColumn<ConnectorListRow> = {
     key: "connector",
     header: t("connectors.connector"),
     width: proportional(1, { minWidth: 0 }),
@@ -592,7 +589,7 @@ export default function ConnectorTable({
           columns={columns}
           statusOnTitleLine
           title={<ConnectorTitle row={row} />}
-          status={<RowStatus row={row} groupId={groupId} />}
+          status={<RowStatus row={row} />}
           metaTitle={[
             summaryTone ? summary : undefined,
             detailTitle,
@@ -629,7 +626,7 @@ export default function ConnectorTable({
         />
       );
     },
-  });
+  };
   if (sections && sections.length > 0) {
     return (
       <RowSections>
@@ -647,7 +644,7 @@ export default function ConnectorTable({
               data={section.rows}
               idKey="provider"
               verticalAlign="top"
-              columns={[columnFor(section.id)]}
+              columns={[column]}
               isOneColumnList
             />
           </RowSection>
@@ -662,7 +659,7 @@ export default function ConnectorTable({
       data={rows}
       idKey="provider"
       verticalAlign="top"
-      columns={[columnFor()]}
+      columns={[column]}
       isOneColumnList
       emptyState={emptyState}
     />

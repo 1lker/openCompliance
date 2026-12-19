@@ -175,7 +175,6 @@ export function PageHeader({
   const compact = narrow && compactActions;
   const stack = narrow && !compact;
   const arranged = arrangeActions(nodes, stack, title, menuTrigger, isRecord);
-  const menu = compact && arranged.menu ? cloneElement(arranged.menu, { variant: "ghost" }) : arranged.menu;
   // A narrow title line's touch targets hang over the line as everywhere (`ui.css`); the box grows only with a taller
   // control, a label that wraps onto more lines or large text, so it never spills over what follows.
   const firstLine = arranged.titlePrimary
@@ -203,12 +202,12 @@ export function PageHeader({
     >
       <StackItem size="fill" className="oc-header-title-slot">{titleRow}</StackItem>
       {hasActions && (
-        <HStack vAlign="center" className="oc-header-actions" style={firstLine}>
+        <HStack vAlign="center" className="oc-header-actions" style={compact ? undefined : firstLine}>
           <Actions align="end">
             {stack ? null : arranged.lead}
             {stack ? null : arranged.secondaries}
             {isRecord && <CopyRecordLink />}
-            {menu}
+            {arranged.menu}
             {slot}
             {stack ? arranged.titlePrimary : arranged.primary}
           </Actions>
