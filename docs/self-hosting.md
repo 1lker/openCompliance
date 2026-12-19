@@ -1,8 +1,8 @@
 # Self-hosting
 
 Everything you need to run Open Compliance on your own server: local and demo installs, deployment checks, external PostgreSQL, HTTPS, the Trust Center on its own address and optional settings. To try role-by-role sign-in with synthetic data, see the [change approval example](approval-example.md).
-See [Rotate the server encryption secret](encryption-rotation.md) for downtime, verification and rollback.
 
+Choose [where to keep the server encryption secret](server-encryption.md) and plan [offline rotation and recovery](encryption-rotation.md).
 
 ## Install on a cloud
 
