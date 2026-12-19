@@ -12283,6 +12283,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/security-questionnaires/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewSecurityQuestionnaire"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/security-questionnaires/{id}": {
         parameters: {
             query?: never;
@@ -21814,6 +21830,12 @@ export interface components {
             requestId: string;
             /** @description The customer or prospect who sent it. */
             requester: string;
+            /**
+             * @description The sheets to read and where their questions are, as a preview found them or the person
+             *     changed them. Absent reads every sheet with a question header (or, when none has one,
+             *     every plain list of questions).
+             */
+            sheets?: components["schemas"]["QuestionnaireSheetChoice"][] | null;
             title: string;
             workspaceId: string;
         };
@@ -36809,6 +36831,13 @@ export interface components {
             parent: string | null;
             title: string;
         };
+        /** @description Reads a questionnaire file and shows its sheets before anything is stored. */
+        PreviewSecurityQuestionnaire: {
+            /** @description The file, base64-encoded: an Excel workbook (.xlsx) or CSV text. */
+            file: string;
+            memberId: string;
+            workspaceId: string;
+        };
         PreviewVulnerabilityImport: {
             csv: string;
             defaultOwnerMemberId?: string | null;
@@ -38056,11 +38085,69 @@ export interface components {
             access: components["schemas"]["Member"];
             answer: components["schemas"]["QuestionnaireAnswer"];
         };
+        /** @description A column of a sheet: its header and the first value below it. */
+        QuestionnaireColumnPreview: {
+            /**
+             * Format: int32
+             * @description The column, from 0.
+             */
+            column: number;
+            header: string | null;
+            sample: string | null;
+        };
         /**
          * @description One saved answer in a vendor review questionnaire draft: a string for scalar questions or a
          *     list of option IDs for multi-choice questions.
          */
         QuestionnaireDraftAnswer: string | string[];
+        /** @description A sheet to read and where its questions are. */
+        QuestionnaireSheetChoice: {
+            /**
+             * Format: int32
+             * @description The header row's number (from 1); the rows below it are read. Absent reads every row.
+             */
+            headerRow?: number | null;
+            /** @description The sheet's name as the preview gave it; empty for CSV text. */
+            name: string;
+            /**
+             * Format: int32
+             * @description The question column, from 0.
+             */
+            questionColumn: number;
+            /**
+             * Format: int32
+             * @description The section column, from 0.
+             */
+            sectionColumn?: number | null;
+        };
+        /** @description One sheet of a questionnaire file, as an upload would read it. */
+        QuestionnaireSheetPreview: {
+            columns: components["schemas"]["QuestionnaireColumnPreview"][];
+            /**
+             * Format: int32
+             * @description The header row's number (from 1), found or suggested. Null reads every row.
+             */
+            headerRow: number | null;
+            /** @description The sheet's name; empty for CSV text. */
+            name: string;
+            problem: components["schemas"]["QuestionnaireSheetProblem"] | null;
+            /**
+             * Format: int32
+             * @description The question column, when one was found.
+             */
+            questionColumn: number | null;
+            /** @description How many questions the found columns read. */
+            questionCount: number;
+            /** @description Whether an upload with no sheets chosen reads this sheet. */
+            readByDefault: boolean;
+            /** Format: int32 */
+            sectionColumn: number | null;
+        };
+        /**
+         * @description Why a sheet gives no questions.
+         * @enum {string}
+         */
+        QuestionnaireSheetProblem: "unreadable" | "no_questions" | "text_too_long";
         RateHipaaThreat: {
             applicable: boolean;
             /**
@@ -41539,6 +41626,11 @@ export interface components {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             questionnaires: components["schemas"]["SecurityQuestionnaire"][];
+        };
+        /** @description The sheets of a questionnaire file. */
+        SecurityQuestionnairePreview: {
+            access: components["schemas"]["Member"];
+            sheets: components["schemas"]["QuestionnaireSheetPreview"][];
         };
         /**
          * @description Whether a questionnaire is still being answered or was completed and sent.
@@ -110905,7 +110997,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecurityQuestionnaireDetail"];
                 };
             };
-            /** @description Invalid fields, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long) */
+            /** @description Invalid fields or sheets, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -110960,6 +111052,84 @@ export interface operations {
                 };
             };
             /** @description Security questionnaire could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewSecurityQuestionnaire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewSecurityQuestionnaire"];
+            };
+        };
+        responses: {
+            /** @description Every sheet of the file, where its questions were found and how many there are; nothing is stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityQuestionnairePreview"];
+                };
+            };
+            /** @description Invalid fields, or a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The file is larger than an import may be (import_too_large) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The file could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

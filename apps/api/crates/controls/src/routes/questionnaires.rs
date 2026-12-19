@@ -18,6 +18,12 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(axum::middleware::from_fn(limit_body)),
         )
         .route(
+            "/security-questionnaires/preview",
+            route_guard::post(Members(MANAGE_PROGRAM), security_questionnaires::preview)
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(limit_body)),
+        )
+        .route(
             "/security-questionnaires/{id}",
             route_guard::get(Members(MANAGE_PROGRAM), security_questionnaires::read),
         )
