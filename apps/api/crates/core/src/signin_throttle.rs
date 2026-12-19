@@ -51,6 +51,9 @@ const SIGNUP_IPV6_PREFIX: u32 = 64;
 const RESET_WINDOW: Duration = Duration::from_secs(15 * 60);
 const RESET_SOURCE_LIMIT: u32 = 8;
 const RESET_MAILBOX_LIMIT: u32 = 3;
+/// And in a day, so the short window coming round again does not fill a mailbox either.
+const RESET_DAY: Duration = Duration::from_secs(24 * 60 * 60);
+const RESET_MAILBOX_DAY_LIMIT: u32 = 10;
 
 /// Prefix grouping applies only to registration. Preserve IPv4-mapped address handling.
 fn signup_source(source: IpAddr) -> IpAddr {
@@ -474,6 +477,7 @@ struct State {
     signup_mailboxes: BucketTable<String>,
     reset_sources: BucketTable<IpAddr>,
     reset_mailboxes: BucketTable<String>,
+    reset_mailbox_days: BucketTable<String>,
     saml_starts: BucketTable<IpAddr>,
     saml_callbacks: BucketTable<IpAddr>,
     members: BucketTable<MemberTarget>,
@@ -613,6 +617,7 @@ impl SignInThrottle {
     pub fn admit_password_reset(&self, source: IpAddr, email: &str) -> Result<(), crate::AppError> {
         let now = (self.clock)();
         let window = RESET_WINDOW;
+        let email = email.to_lowercase();
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
         let bucket = state.reset_sources.bump(signup_source(source), window, now);
         if bucket.failures > RESET_SOURCE_LIMIT {
@@ -620,12 +625,16 @@ impl SignInThrottle {
                 bucket.remaining_seconds(window, now).unwrap_or(1),
             ));
         }
-        let mailbox = state
-            .reset_mailboxes
-            .bump(email.to_lowercase(), window, now);
+        let mailbox = state.reset_mailboxes.bump(email.clone(), window, now);
         if mailbox.failures > RESET_MAILBOX_LIMIT {
             return Err(crate::access::ended::rate_limited_error(
                 mailbox.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        let day = state.reset_mailbox_days.bump(email, RESET_DAY, now);
+        if day.failures > RESET_MAILBOX_DAY_LIMIT {
+            return Err(crate::access::ended::rate_limited_error(
+                day.remaining_seconds(RESET_DAY, now).unwrap_or(1),
             ));
         }
         Ok(())

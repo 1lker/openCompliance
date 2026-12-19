@@ -28,7 +28,7 @@ use utoipa::ToSchema;
 
 use super::{
     Attempt, SIGN_IN_CHECKS, STEP_TRIES, acceptable_password, factors, held, in_turn,
-    member_target, offered, record_limit, refused, second_step, step_count, unavailable,
+    member_target, offered, password_count, record_limit, refused, second_step, unavailable,
 };
 
 /// How long a reset link works. The same number is in the table's default and in the email.
@@ -44,8 +44,9 @@ pub struct PasswordResetRequest {
 
 /// Asks for a reset link. The answer is the same, after the same work, whether a member signs
 /// in with the email or not: the link is looked up and sent after the answer has gone. One
-/// address asks for a few links in a quarter of an hour and one mailbox is sent a few, so nobody
-/// fills a member's mailbox; a new link takes the place of the one before.
+/// address asks for a few links in a quarter of an hour, and one mailbox is sent a few in a
+/// quarter of an hour and in a day, so nobody fills a member's mailbox; a new link takes the
+/// place of the one before.
 #[utoipa::path(
     post, path = "/api/sign-in/reset", operation_id = "requestPasswordReset",
     request_body = PasswordResetRequest,
@@ -241,17 +242,43 @@ fn reset_under_way(workspace: &str, member: &str) -> MemberTarget {
     }
 }
 
+/// Where wrong second steps on a member's reset links are counted: apart from their sign-ins,
+/// so somebody who reads the member's mailbox but does not know the password cannot use up the
+/// second steps of the member's own sign-in and keep them out.
+fn reset_step_count(workspace: &str, member: &str) -> MemberTarget {
+    MemberTarget {
+        workspace_id: workspace.to_owned(),
+        member_id: format!("reset-step:{member}"),
+    }
+}
+
+/// A link that works, for a member who still signs in with a password at the email it went to.
+/// The rest of a query on the link `r`; the profile is `p`, as `saml_only!` expects.
+macro_rules! link_works {
+    () => {
+        concat!(
+            "FROM password_resets r
+             JOIN workspace_member_profiles p USING (workspace_id, member_id)
+             JOIN effective_workspace_members m USING (workspace_id, member_id)
+             WHERE r.digest = $1 AND r.expires_at > statement_timestamp()
+               AND p.deactivated_at IS NULL AND lower(btrim(p.contact_email)) = r.email
+               AND NOT ",
+            saml_only!()
+        )
+    };
+}
+
 /// Sets a new password for the member a reset link belongs to, once they have also given their
 /// second step, and signs them in. The authenticator app, the recovery codes and the passkeys
-/// stay; every other session of the member ends. Wrong second steps are counted with those of
-/// the member's sign-ins, and five of them end the link.
+/// stay; every other session of the member ends. Five wrong second steps end the link, and they
+/// are counted per member across links, apart from the second steps of the member's sign-ins.
 #[utoipa::path(
     post, path = "/api/sign-in/reset/password", operation_id = "resetPassword",
     request_body = PasswordReset,
     responses(
         (status = 204, description = "The password changed, the member's other sessions ended and a session cookie is issued"),
         (status = 400, description = "Invalid request", body = ApiError),
-        (status = 401, description = "`credentials_invalid`: the code is wrong or was used. `sign_in_required`: the company is suspended or signs in with SAML only. Or the reviewer's audit access has ended: then the explanation is included and nothing changes", body = AccessEndedRefusal),
+        (status = 401, description = "`credentials_invalid`: the code is wrong or was used. `sign_in_required`: the workspace no longer signs this member in by password. Or the reviewer's audit access has ended: then the explanation is included and nothing changes", body = AccessEndedRefusal),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "The link no longer works: it was used, replaced by a newer one or has run out. Or password sign-in is unavailable in this mode", body = ApiError),
         (status = 422, description = "`password_too_short`", body = ApiError),
@@ -283,17 +310,18 @@ pub async fn finish(
     }
     let link = access::digest_token(&input.token).ok_or_else(link_gone)?;
 
-    // Whose link it is, read before the password work so that work holds no connection.
-    let (workspace, member) = sqlx::query_as::<_, (String, String)>(
-        "SELECT workspace_id, member_id FROM password_resets
-         WHERE digest = $1 AND expires_at > statement_timestamp()",
-    )
+    // Whose link it is, read before the password work so that work holds no connection, and
+    // only for a link that works: one that does not costs no password work.
+    let (workspace, member) = sqlx::query_as::<_, (String, String)>(concat!(
+        "SELECT r.workspace_id, r.member_id ",
+        link_works!()
+    ))
     .bind(link.as_slice())
     .fetch_optional(&state.pool)
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(link_gone)?;
-    let counted = step_count(&workspace, &member);
+    let counted = reset_step_count(&workspace, &member);
     attempt.admit(&counted)?;
     // One new password is hashed for a member at a time, in the sign-ins' line. Hashing proves
     // nothing, so nothing is counted for it: the second step below is what is counted.
@@ -325,22 +353,16 @@ pub async fn finish(
     // The link is read again under the member's row, for a member who still signs in with a
     // password at the email it went to: a second request with the same link waits here and then
     // finds it gone.
-    let pending: Option<i16> = sqlx::query_scalar(concat!(
-        "SELECT r.failures FROM password_resets r
-         JOIN workspace_member_profiles p USING (workspace_id, member_id)
-         JOIN effective_workspace_members m USING (workspace_id, member_id)
-         WHERE r.digest = $1 AND r.expires_at > statement_timestamp()
-           AND p.deactivated_at IS NULL AND lower(btrim(p.contact_email)) = r.email
-           AND NOT ",
-        saml_only!(),
-        "
-         FOR UPDATE OF r"
+    let pending: Option<(i16, String)> = sqlx::query_as(concat!(
+        "SELECT r.failures, r.email ",
+        link_works!(),
+        " FOR UPDATE OF r"
     ))
     .bind(link.as_slice())
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let (Some(kept), Some(failures)) = (kept, pending) else {
+    let (Some(kept), Some((failures, email))) = (kept, pending) else {
         return Err(link_gone());
     };
     // Asked again now that the link is held, and a wrong code is counted before it is let go:
@@ -358,6 +380,11 @@ pub async fn finish(
     )
     .await?;
     let Some(stepped) = stepped else {
+        // Counted and recorded before anything more is awaited, so a request given up now
+        // cannot lose the count.
+        if let Some(summary) = attempt.count(&counted, Some(member_target(&workspace, &member))) {
+            record_limit(&state, summary);
+        }
         // The wrong try is kept, so five of them end this link.
         let keep_the_try = if failures + 1 >= STEP_TRIES {
             "DELETE FROM password_resets WHERE digest = $1"
@@ -369,11 +396,6 @@ pub async fn finish(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
-        let limit_reached = attempt.count(&counted, Some(member_target(&workspace, &member)));
-        // Recorded before anything is awaited, so a request given up now cannot lose it.
-        if let Some(summary) = limit_reached {
-            record_limit(&state, summary);
-        }
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Err(refused());
     };
@@ -430,6 +452,8 @@ pub async fn finish(
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     attempt.succeeded(&counted);
+    // The wrong passwords tried before the reset are behind the member now.
+    attempt.succeeded(&password_count(&email));
     cookies.append(header::SET_COOKIE, state.access.sign_in_step_cookie("", 0));
     Ok((StatusCode::NO_CONTENT, cookies))
 }

@@ -2,7 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../shared/apiError";
 import { Actions, ContentStack, Region, TightStack } from "../ui/layout";
@@ -33,7 +33,7 @@ function failureNotice(failure: unknown, wrong: string, refused: string): SignIn
  * server can send email, a member who forgot the password asks here for a reset link; the page says the same
  * whether the email is a member's or not.
  */
-export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, passkey, reset, forgot = false }: {
+export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, passkey, reset, forgot = false, takesFocus = false }: {
   headingLevel: 2 | 3;
   onSuccess: () => void;
   /** Shows the sign-in link form in this one's place. */
@@ -46,6 +46,8 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
   reset: boolean;
   /** Opens on asking for a reset link, for a person whose link no longer works. */
   forgot?: boolean;
+  /** The form takes the place of one the person just left, and takes the keyboard focus with it. */
+  takesFocus?: boolean;
 }) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>(forgot && reset ? "forgot" : "password");
@@ -57,10 +59,15 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
   // The device's own prompt is open, or its answer is on the way.
   const [askingDevice, setAskingDevice] = useState(false);
   // Coming back from the second step, the form takes the focus the pressed button had.
-  const [returned, setReturned] = useState(false);
+  const [returned, setReturned] = useState(takesFocus);
   const submitting = useRef(false);
   const blockedId = useId();
   const throttled = error?.kind === "throttled";
+  // Once the link is asked for, the form is gone; the one button left takes the focus it had.
+  const sentAction = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (step === "sent") sentAction.current?.focus();
+  }, [step]);
 
   async function run(work: () => Promise<void>, wrong: string, refused = t("signIn.passwordRefused"), failed?: string) {
     if (submitting.current) return;
@@ -207,7 +214,7 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
         <ContentStack>
           <Notice status="info" title={t("signIn.resetSent", { email: email.trim() })} description={t("signIn.resetSentNext")} />
           <Actions>
-            <Button variant="secondary" label={t("signIn.backToSignIn")} onClick={() => show("password")} />
+            <Button ref={sentAction} variant="secondary" label={t("signIn.backToSignIn")} onClick={() => show("password")} />
           </Actions>
         </ContentStack>
       </Region>

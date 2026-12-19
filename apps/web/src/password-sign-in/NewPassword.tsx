@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../shared/apiError";
 import { Actions, ContentStack, Region, TightStack } from "../ui/layout";
@@ -39,6 +39,11 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
   const blockedId = useId();
   const throttled = error?.kind === "throttled";
   const primary = secondary ? "secondary" : "primary";
+  // When the link turns out not to work, the form is gone; the way on takes the focus it had.
+  const goneAction = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (gone) goneAction.current?.focus();
+  }, [gone]);
 
   function failureNotice(failure: unknown): SignInErrorNotice {
     if (failure instanceof ApiError && failure.status === 401) {
@@ -70,8 +75,9 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
       } else {
         setError(failureNotice(failure));
       }
+      // A code that was never checked (the server asked to wait) is still good to send.
+      if (!(failure instanceof ApiError && failure.status === 429)) setCode("");
     } finally {
-      setCode("");
       submitting.current = false;
       setBusy(false);
     }
@@ -83,8 +89,8 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
         <ContentStack>
           <Notice status="warning" title={t("signIn.resetLinkGone")} description={t("signIn.resetLinkGoneNext")} />
           <Actions>
-            {onAskAgain && <Button variant={primary} label={t("signIn.sendNewLink")} onClick={onAskAgain} />}
-            <Button variant="secondary" label={t("signIn.backToSignIn")} onClick={onSignIn} />
+            {onAskAgain && <Button ref={goneAction} variant={primary} label={t("signIn.sendNewLink")} onClick={onAskAgain} />}
+            <Button ref={onAskAgain ? undefined : goneAction} variant="secondary" label={t("signIn.backToSignIn")} onClick={onSignIn} />
           </Actions>
         </ContentStack>
       </Region>

@@ -1197,12 +1197,19 @@ pub async fn change(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    sqlx::query("DELETE FROM sign_in_challenges WHERE workspace_id = $1 AND member_id = $2")
-        .bind(&member.workspace_id)
-        .bind(&member.member_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+    // A second step under way and a reset link not used yet go with the password they were
+    // made for.
+    for gone in [
+        "DELETE FROM sign_in_challenges WHERE workspace_id = $1 AND member_id = $2",
+        "DELETE FROM password_resets WHERE workspace_id = $1 AND member_id = $2",
+    ] {
+        sqlx::query(gone)
+            .bind(&member.workspace_id)
+            .bind(&member.member_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
     access::end_other_sessions(
         &mut tx,
         &state,
@@ -1749,6 +1756,11 @@ pub async fn finish(
     .await?;
 
     let Some(stepped) = stepped else {
+        // Counted and recorded before anything more is awaited, so a request given up now
+        // cannot lose the count.
+        if let Some(summary) = attempt.count(&counted, Some(member_target(&workspace, &member))) {
+            record_limit(&state, summary);
+        }
         // The wrong try is kept, so five of them end this password step.
         let keep_the_try = if failures + 1 >= STEP_TRIES {
             "DELETE FROM sign_in_challenges WHERE digest = $1"
@@ -1760,11 +1772,6 @@ pub async fn finish(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
-        let limit_reached = attempt.count(&counted, Some(member_target(&workspace, &member)));
-        // Recorded before anything is awaited, so a request given up now cannot lose it.
-        if let Some(summary) = limit_reached {
-            record_limit(&state, summary);
-        }
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Err(refused());
     };

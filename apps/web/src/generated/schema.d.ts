@@ -12545,8 +12545,9 @@ export interface paths {
         /**
          * Asks for a reset link. The answer is the same, after the same work, whether a member signs
          *     in with the email or not: the link is looked up and sent after the answer has gone. One
-         *     address asks for a few links in a quarter of an hour and one mailbox is sent a few, so nobody
-         *     fills a member's mailbox; a new link takes the place of the one before.
+         *     address asks for a few links in a quarter of an hour, and one mailbox is sent a few in a
+         *     quarter of an hour and in a day, so nobody fills a member's mailbox; a new link takes the
+         *     place of the one before.
          */
         post: operations["requestPasswordReset"];
         delete?: never;
@@ -12567,8 +12568,8 @@ export interface paths {
         /**
          * Sets a new password for the member a reset link belongs to, once they have also given their
          *     second step, and signs them in. The authenticator app, the recovery codes and the passkeys
-         *     stay; every other session of the member ends. Wrong second steps are counted with those of
-         *     the member's sign-ins, and five of them end the link.
+         *     stay; every other session of the member ends. Five wrong second steps end the link, and they
+         *     are counted per member across links, apart from the second steps of the member's sign-ins.
          */
         post: operations["resetPassword"];
         delete?: never;
@@ -111752,7 +111753,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description `credentials_invalid`: the code is wrong or was used. `sign_in_required`: the company is suspended or signs in with SAML only. Or the reviewer's audit access has ended: then the explanation is included and nothing changes */
+            /** @description `credentials_invalid`: the code is wrong or was used. `sign_in_required`: the workspace no longer signs this member in by password. Or the reviewer's audit access has ended: then the explanation is included and nothing changes */
             401: {
                 headers: {
                     [name: string]: unknown;

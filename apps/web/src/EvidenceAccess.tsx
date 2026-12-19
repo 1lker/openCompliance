@@ -49,6 +49,8 @@ export function EvidenceSignIn({
   const [passwordOffered, setPasswordOffered] = useState(false);
   const [passkeyOffered, setPasskeyOffered] = useState(false);
   const [resetOffered, setResetOffered] = useState(false);
+  // The password form took the place of the reset form the person just left.
+  const [leftReset, setLeftReset] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,11 +97,14 @@ export function EvidenceSignIn({
       )}
       {method === "code" && passwordOffered && way === "reset" && resetCode && (
         <NewPassword headingLevel={sectionLevel} token={resetCode} secondary={saml} onSuccess={onSuccess}
-          onAskAgain={resetOffered ? () => setWay("forgot") : undefined} onSignIn={() => setWay("password")} />
+          onAskAgain={resetOffered ? () => setWay("forgot") : undefined} onSignIn={() => {
+            setLeftReset(true);
+            setWay("password");
+          }} />
       )}
       {method === "code" && passwordOffered && (way === "password" || way === "forgot") && (
         <PasswordSignIn key={way} headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")}
-          secondary={saml} passkey={passkeyOffered} reset={resetOffered} forgot={way === "forgot"} />
+          secondary={saml} passkey={passkeyOffered} reset={resetOffered} forgot={way === "forgot"} takesFocus={leftReset} />
       )}
       {method === "code" && !(passwordOffered && way !== "link") && (
         <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={saml}

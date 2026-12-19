@@ -2488,8 +2488,21 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
             json!({"error": "password_too_short"})
         )
     );
-    let (status, _, _) = first_step(changed).await;
+    // Wrong second steps on a reset link are counted apart from the member's sign-ins: three
+    // of them here, on top of the five wrong sign-in codes above, would have reached the limit
+    // and kept the member, who knows the password, from their own second step.
+    for _ in 1..3 {
+        let (status, _, _) = reset(
+            json!({"token": first_link, "password": reset_to, "recoveryCode": "aaaaa-aaaaa"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    let (status, cookies, _) = first_step(changed).await;
     assert_eq!(status, StatusCode::OK);
+    let step = cookies[0].split(';').next().unwrap().to_owned();
+    let (status, _, _) = second_step(Some(step), json!({"recoveryCode": "aaaaa-aaaaa"})).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     // A newer link takes the place of the one before.
     assert_eq!(ask_for_link(email.clone()).await, nobody);
     let link = link_in_mail(2).await;
