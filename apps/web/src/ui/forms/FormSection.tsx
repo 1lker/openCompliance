@@ -1,5 +1,6 @@
 import { Text } from "@astryxdesign/core/Text";
 import { useId, type ReactNode, type Ref } from "react";
+import { TabCount } from "../layout/TabCount";
 import { DescriptionTip, isTipDescription, visibleDescription } from "../DescriptionTip";
 import "../overlay/panel.css";
 
@@ -8,8 +9,10 @@ import "../overlay/panel.css";
  * ("Basics", "Ownership", "Review schedule"). A form that uses sections puts every field in one; a form without
  * sections is drawn as a single card by the drawer. Without a `title` it is a plain card (a stepped drawer's list).
  */
-export function FormSection({ title, description, isDescriptionShown = false, actions, headingRef, children }: {
+export function FormSection({ title, count, description, isDescriptionShown = false, actions, headingRef, children }: {
   title?: string;
+  /** How many items the section lists, right after its title as a group header's count. Needs a `title`. */
+  count?: number;
   /** The section's one action ("Add attendee"), at the end of the heading row. Needs a `title`. */
   actions?: ReactNode;
   /** For a stepped drawer that moves focus to the step's heading: the heading takes `tabIndex={-1}`. */
@@ -31,6 +34,7 @@ export function FormSection({ title, description, isDescriptionShown = false, ac
             <span className="oc-form-section-title">
               <Text as="h3" aria-level={2} type="label" weight="semibold" display="block" id={headingId}
                 ref={headingRef as Ref<HTMLElement>} tabIndex={headingRef ? -1 : undefined}>{title}</Text>
+              <TabCount value={count} />
               {tip && <DescriptionTip title={title} description={description} />}
             </span>
             {shown && <Text type="supporting" color="secondary" display="block">{shown}</Text>}

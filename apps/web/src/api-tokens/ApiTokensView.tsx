@@ -66,7 +66,7 @@ function focusElement(target: FocusTarget) {
 }
 
 /** The most controls, requests or rules a row names; past it the row counts them and the panel lists them. */
-const LISTED_TARGETS_MAX = 1;
+const LISTED_TARGETS_MAX = 3;
 
 /** The controls an upload token is limited to by title, then its evidence requests by their control's title. */
 function uploadTargetNames(token: ApiTokenRow) {
@@ -166,7 +166,8 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
   const isSelf = token.createdBy.id === selfId;
   const lines = (
     <ItemLines>
-      <WrittenText><bdi>{token.name}</bdi></WrittenText>
+      {/* A revoked or expired token reads quiet: its name in secondary ink, every fact still shown. */}
+      <WrittenText color={token.state === "active" ? undefined : "secondary"}><bdi>{token.name}</bdi></WrittenText>
       <InlineFacts
         items={[
           token.serviceAccountId && translate("serviceAccount"),

@@ -7,7 +7,6 @@ import { useActionToast } from "../ui/feedback";
 import { FormSection } from "../ui/forms/FormSection";
 import { Identifier } from "../ui/Identifier";
 import { InlineFacts, ListRow, Rows } from "../ui/layout";
-import { TabCount } from "../ui/layout/TabCount";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -106,8 +105,9 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
       )}
       {needle && groups.every(({ targets }) => !targets.length) && <Text as="p" color="secondary">{t("noAccessMatches")}</Text>}
       {groups.map(({ label, targets }) => targets.length > 0 && (
-        <FormSection key={label} title={label} actions={<TabCount value={targets.length} />}>
-          <Rows aria-label={label}>
+        <FormSection key={label} title={label} count={targets.length}>
+          {/* A read-only list is one compact line per target; removable grants keep their ID and action. */}
+          <Rows kind={canRemove ? "records" : "links"} aria-label={label}>
             {targets.map((item) => (
               // A grant that can be removed carries its ID; a plain token's list is one line per target.
               <ListRow key={item.id} title={<bdi>{item.title || item.context}</bdi>}
