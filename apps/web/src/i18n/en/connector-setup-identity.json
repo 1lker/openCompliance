@@ -26,8 +26,8 @@
     "connect": "Choose {{button}}, fill in the values and save."
   },
   "defender": {
-    "register": "Under App registrations, register a separate app for this organization only. Copy the Application (client) ID and Directory (tenant) ID from Overview.",
-    "permissions": "Under API permissions, add these application permissions. Find WindowsDefenderATP under APIs my organization uses. Machine.Read.All is required; each other one unlocks a check.",
+    "register": "Use an account that can register apps. In Entra ID > App registrations > New registration, name a separate app, select Single tenant only for your tenant and choose Register. Copy the Application (client) ID and Directory (tenant) ID from Overview.",
+    "permissions": "Choose API permissions > Add a permission > APIs my organization uses > WindowsDefenderATP > Application permissions. Select Machine.Read.All for machines and scans, plus Vulnerability.Read.All for vulnerability checks. Choose Add permissions. Repeat under Microsoft Graph > Application permissions for Defender XDR alerts and incidents. Add ThreatHunting.Read.All only for optional advanced hunting queries.",
     "connect": "Choose {{button}}, fill in the values and save."
   },
   "okta": {

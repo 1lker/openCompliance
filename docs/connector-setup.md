@@ -3135,18 +3135,20 @@ It calls only read endpoints and writes nothing to Microsoft Entra, Microsoft Gr
 
 The **Connect Microsoft Defender for Endpoint** form asks for **Tenant ID**, **Client ID**, and a **Client secret** (or a **Client certificate**).
 
-1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **App registrations** > **New registration**. Name it `open-compliance-defender`, keep **Accounts in this organizational directory only**, and choose **Register**. Use a separate app from the Entra ID connector.
+Use an account allowed to register applications (for example, Application Developer). Check your Defender entitlements below. For optional advanced hunting, include the Microsoft Graph application permission `ThreatHunting.Read.All`.
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **Entra ID** > **App registrations** > **New registration**. Name it `open-compliance-defender`, select **Single tenant only** for your tenant, and choose **Register**. Use a separate app from the Entra ID connector.
 2. On **Overview**, copy **Application (client) ID** and **Directory (tenant) ID**.
-3. Open **API permissions** > **Add a permission** > **APIs my organization uses**, search **WindowsDefenderATP**, choose **Application permissions**, and add the read permissions listed in [Create the app registration](#create-the-app-registration-1). Add the listed **Microsoft Graph** permissions the same way.
+3. Open **API permissions** > **Add a permission** > **APIs my organization uses**, search **WindowsDefenderATP**, choose **Application permissions**, and add the read permissions listed in [Create the app registration](#create-the-app-registration-1). Choose **Add permissions**, then use **Add a permission** > **Microsoft Graph** > **Application permissions** for the Graph reads.
 4. Choose **Grant admin consent for** your tenant.
-5. Open **Certificates & secrets** > **New client secret** and copy the **Value** (shown once).
+5. Open **Certificates & secrets** > **Client secrets** > **New client secret** and copy the **Value** (shown once).
 6. In Open Compliance, open **Connectors** > **Microsoft Defender for Endpoint**, choose **Connect Microsoft Defender for Endpoint**, fill the values and choose **Save and connect**.
 
 Connected looks like this: the row on **Connectors** reads **Connected** and the checks show results. A permission or licence that is missing reads insufficient evidence naming it.
 
 ### Create the app registration
 
-1. In the Microsoft Entra admin center, open **App registrations** and choose **New registration** for a dedicated Defender for Endpoint app (separate from any app registration used by the Microsoft Entra ID connector). Keep **Accounts in this organizational directory only** and copy the **Application (client) ID** and **Directory (tenant) ID**.
+1. In the Microsoft Entra admin center, open **App registrations** and choose **New registration** for a dedicated Defender for Endpoint app (separate from any app registration used by the Microsoft Entra ID connector). Select **Single tenant only** for your tenant and copy the **Application (client) ID** and **Directory (tenant) ID**.
 2. Open **API permissions** > **Add a permission** and grant only the following read-only **Application permissions** across **WindowsDefenderATP** (**APIs my organization uses**) and **Microsoft Graph**:
 
    | API / Permission | Token scope | Required / Optional | What it lets the connector read |
