@@ -334,7 +334,7 @@ export default function StatementControlCatalog({
         onChange={(value) => onTabChange(value === "notes" ? "notes" : "controls")}
         aria-label={t("statementControls")}
       >
-        <Tab id={controlsTabId} value="controls" label={t("controls")} panelId={controlsPanelId} />
+        <Tab id={controlsTabId} value="controls" label={t("controlSelectionTab")} panelId={controlsPanelId} />
         <Tab
           id={notesTabId}
           value="notes"
@@ -371,6 +371,7 @@ export default function StatementControlCatalog({
             search={catalog.search}
             onSearch={catalog.setSearch}
             searchLabel={t("searchControls")}
+            searchPlaceholder={t("controlSearchShort")}
             searchDescription={t("matchesControlTitleOrScopePressEnterTo")}
             filters={[{
               label: t("applicability"),

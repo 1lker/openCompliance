@@ -184,6 +184,8 @@
   "couldNotLoadControls": "No se pudieron cargar los controles.",
   "statementControls": "Controles de la declaración",
   "selectControls": "Seleccionar controles",
+  "controlSelectionTab": "Controles",
+  "controlSearchShort": "Buscar",
   "notesRevisions": "Notas y revisiones",
   "controls": "Controles",
   "control": "Control",

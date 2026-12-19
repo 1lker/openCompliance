@@ -155,6 +155,7 @@ export function RecordPicker({
   onSearch,
   liveSearch = false,
   searchLabel,
+  searchPlaceholder,
   searchDescription,
   filters = [],
   loading,
@@ -187,6 +188,7 @@ export function RecordPicker({
   /** Filter as the user types using the shared search debounce instead of waiting for Enter. */
   liveSearch?: boolean;
   searchLabel: string;
+  searchPlaceholder?: string;
   searchDescription?: string;
   filters?: readonly PickerFilter[];
   loading: boolean;
@@ -311,7 +313,7 @@ export function RecordPicker({
     <TextInput
       label={searchLabel}
       isLabelHidden={compactFilters}
-      placeholder={compactFilters ? searchLabel : undefined}
+      placeholder={compactFilters ? (isNarrow ? searchPlaceholder ?? searchLabel : searchLabel) : undefined}
       labelTooltip={searchDescription}
       type="search"
       enterKeyHint="search"

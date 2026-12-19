@@ -73,11 +73,11 @@
   background-color: var(--color-background-surface);
 }
 
-.oc-peek-block > .oc-markdown-text p {
+.oc-peek-block > .oc-markdown-text [role="paragraph"] {
   font-size: 0.9375rem;
   line-height: var(--spacing-6);
 }
 
-.oc-peek-block > .oc-markdown-text p + p {
+.oc-peek-block > .oc-markdown-text [role="paragraph"] + [role="paragraph"] {
   margin-block-start: var(--spacing-3);
 }

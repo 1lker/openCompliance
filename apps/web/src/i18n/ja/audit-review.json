@@ -168,6 +168,8 @@
   "couldNotLoadControls": "管理策を読み込めませんでした。",
   "statementControls": "宣言書の管理策",
   "selectControls": "管理策を選択",
+  "controlSelectionTab": "管理策",
+  "controlSearchShort": "検索",
   "notesRevisions": "メモと改訂",
   "controls": "管理策",
   "control": "管理策",
