@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use sqlx::{FromRow, PgConnection};
 
 use super::{
-    ActivePack, Assembled, Coverage, Framework, Progress, RuleControls, ScopeKind, SetupConnector,
-    UnreadScope, assemble, connector_states,
+    ActivePack, Assembled, ConnectorState, Coverage, Framework, Progress, RuleControls, ScopeKind,
+    SetupConnector, UnreadScope, assemble, connector_states,
     scopes::{Configured, Scopes, kind_of},
 };
 use crate::{
@@ -408,7 +408,39 @@ pub(crate) async fn states(
     .await?
     .into_iter()
     .collect();
-    Ok(connector_states(rules, &progress, &settings))
+    let mut connectors = connector_states(rules, &progress, &settings);
+    // Prefer the latest connection event over a test's potentially older partial read.
+    let affected: Vec<_> = connectors
+        .iter()
+        .filter(|item| {
+            matches!(
+                item.state,
+                ConnectorState::Degraded | ConnectorState::Failing
+            )
+        })
+        .map(|item| item.provider.as_str())
+        .collect();
+    if !affected.is_empty() {
+        let events = sqlx::query_as::<_, (String, Option<String>)>(
+            "SELECT DISTINCT ON (provider) provider, reason FROM connector_health_events
+             WHERE workspace_id = $1 AND provider = ANY($2) ORDER BY provider, id DESC",
+        )
+        .bind(workspace)
+        .bind(affected)
+        .fetch_all(connection)
+        .await?;
+        for item in &mut connectors {
+            if let Some(reason) = events
+                .iter()
+                .find(|(provider, _)| provider == item.provider.as_str())
+                .and_then(|(_, reason)| reason.as_deref())
+                .and_then(CoverageReason::parse)
+            {
+                item.reason = Some(reason);
+            }
+        }
+    }
+    Ok(connectors)
 }
 
 /// The connector coverage of one workspace: operators only, so every control is visible.

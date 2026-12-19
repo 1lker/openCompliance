@@ -377,7 +377,7 @@ pub(crate) fn connector_states(
                     })
                 })
             });
-            let reason = if needs_setting {
+            let reason = if needs_setting && state != ConnectorState::Failing {
                 Some(CoverageReason::SettingNotSet)
             } else if state == ConnectorState::Degraded {
                 tests

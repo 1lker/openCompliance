@@ -1699,6 +1699,7 @@ async fn connectors_working_counts_healthy_set_up_connectors_and_excludes_discon
         .await;
     let none = f.checklist().await;
     assert_eq!(workspace_count(&none, "connectors_working"), (0, 0));
+    assert_eq!(none["connectors"], json!([]));
     assert_eq!(step(&none, "connectors_working")["state"], "to_do");
 }
 
