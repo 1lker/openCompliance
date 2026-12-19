@@ -57,7 +57,7 @@
   },
   "sentinelone": {
     "admin": "Hizmet kullanıcısı oluşturmak için hesapta (veya sitede) Admin rolünüz olmalı.",
-    "user": "Management Console'da Settings > Users > Service Users > Create New Service User'ı açın. Hesapta (veya okunacak tek sitede) Viewer rolü verin ve bir bitiş tarihi seçin.",
+    "user": "Management Console'da Settings > Users > Service Users > Create Service User'ı açın. Hesapta (veya okunacak tek sitede) Viewer rolü verin ve bir bitiş tarihi seçin.",
     "connect": "Gösterilen API token'ı kopyalayın, SentinelOne bağlantısını kur'u seçin, konsol adresini yolsuz girin (örneğin https://usea1-example.sentinelone.net), token'ı yapıştırın ve Kaydet ve bağlan'ı seçin.",
     "renew": "Token'ı bitiş tarihinden önce yenileyin."
   },
