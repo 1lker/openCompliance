@@ -21,6 +21,7 @@ import { SignInBlocked } from "./workspace-session/SignInBlocked";
 import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
 import { Notice } from "./ui/states";
 import { codeFromInput } from "./workspace-session/signInLink";
+import { saveBlob } from "./shared/download";
 
 export function EvidenceSignIn({
   onSuccess,
@@ -325,12 +326,7 @@ export function EvidenceExportAction({
       const fetchArtifact = bundle ? downloadVerificationBundle : exportCheck;
       const blob = await fetchArtifact(checkId, access.workspaceId, controller.signal);
       if (controller.signal.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = bundle ? "evidence-bundle.tar" : "evidence.json";
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      saveBlob(blob, bundle ? "evidence-bundle.tar" : "evidence.json");
       toast.done(bundle ? evidenceText("evidence.verificationBundleDownloaded") : evidenceText("evidence.evidenceDownloaded"));
     } catch (failure) {
       if (controller.signal.aborted) return;

@@ -14,7 +14,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { inboxKeys } from "../inbox/transport";
 import { ControlScopeError } from "../controls/transport";
-import { triggerBlobDownload } from "../policies/transport";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -39,6 +38,7 @@ import { questionnairesHref } from "./route";
 import {
   completeQuestionnaire, exportQuestionnaire, manageVisitorQuestionnaire, suggestAnswers, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
+import { saveBlob } from "../shared/download";
 
 type QuestionTab = "to_review" | "unanswered" | "approved";
 /** A question as a table row, keyed by its place in the file. */
@@ -229,10 +229,10 @@ export default function QuestionnaireRecord({
       const { blob, filename } = await exportQuestionnaire(access, questionnaireId, withRequestTimeout());
       if (reply && !open && questionnaire.requesterEmail) {
         const draft = await replyDraft(questionnaire.requesterEmail, t("questionnaires.subject"), t("questionnaires.message"), blob);
-        triggerBlobDownload(draft, t("questionnaires.draftName"));
+        saveBlob(draft, t("questionnaires.draftName"));
         toast.done(t("questionnaires.verifyRecipient"));
       } else {
-        triggerBlobDownload(blob, filename);
+        saveBlob(blob, filename);
         toast.done(t("questionnaires.exported"));
       }
     } catch (error) {

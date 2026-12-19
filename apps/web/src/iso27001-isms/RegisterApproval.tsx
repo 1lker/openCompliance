@@ -38,8 +38,9 @@ import {
   type RegisterChange,
   type RegisterFormat,
 } from "./registerApprovalApi";
-import { IndependentApproverRequiredError, triggerFileDownload } from "./transport";
+import { IndependentApproverRequiredError } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { saveBlob } from "../shared/download";
 
 type Options = {
   access: WorkspaceAccess;
@@ -84,7 +85,7 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
     try {
       const file = await downloadRegister(access, kind, format, approvalId, current.signal);
       if (current.signal.aborted) return;
-      triggerFileDownload(file.blob, file.filename);
+      saveBlob(file.blob, file.filename);
       toast.done(t("downloaded", { filename: file.filename }));
     } catch (failure: unknown) {
       if (current.signal.aborted) return;

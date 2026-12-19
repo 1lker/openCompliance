@@ -10,6 +10,7 @@ import { sessionScopeKey } from "../shared/access";
 import { readApiError } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
 import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
+import { saveBlob } from "../shared/download";
 
 export type CheckRedactionListResponse = components["schemas"]["CheckRedactionListResponse"];
 
@@ -101,12 +102,7 @@ export async function downloadCheckRedactionFile(
     response.headers.get("content-disposition"),
     `check-redacted-${redactionId}.json`,
   );
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  saveBlob(blob, fileName);
 }
 
 export async function readCheckRevisionRedactions(

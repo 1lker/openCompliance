@@ -9,7 +9,6 @@ import { Page, ViewTabs } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { triggerBlobDownload } from "../policies/transport";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import DeviceList from "./DeviceList";
@@ -24,6 +23,7 @@ import TrainingCatalogue from "./TrainingCatalogue";
 import TrainingDrawer from "./TrainingDrawer";
 import type { TrainingDetail } from "./transport";
 import TrainingList from "./TrainingList";
+import { saveBlob } from "../shared/download";
 
 const TABS: readonly { id: PeopleTab; label: string }[] = [
   { id: "people", get label() { return translate("peopleView.people"); } },
@@ -74,7 +74,7 @@ export default function PeopleView({
     setExporting(true);
     const controller = new AbortController();
     void exportOffboarding(access, route.period, withRequestTimeout(controller.signal)).then(
-      ({ blob, filename }) => { triggerBlobDownload(blob, filename); toast.done(t("peopleView.leaversExportedAsCSV")); },
+      ({ blob, filename }) => { saveBlob(blob, filename); toast.done(t("peopleView.leaversExportedAsCSV")); },
       (failure: unknown) => {
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onScopeError(failure);
         else toast.failed(t("peopleView.couldNotExportLeavers"));

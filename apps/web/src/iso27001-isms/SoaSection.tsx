@@ -59,12 +59,12 @@ import {
   createIso27001SoaDraft,
   exportIso27001SoaVersion,
   seedIso27001SoaFromAdopted,
-  triggerFileDownload,
   type Iso27001SoaDetail,
   type Iso27001SoaEntry,
   type Iso27001SoaHeader,
   type Iso27001SoaSummary,
 } from "./transport";
+import { saveBlob } from "../shared/download";
 
 type EntryFilter = "all" | "applicable" | "excluded" | "needs_justification" | "suggested_exclusion";
 
@@ -427,7 +427,7 @@ export default function SoaSection({
     try {
       const downloaded = await exportIso27001SoaVersion(access, ver.id, ver.versionNumber, controller.signal);
       if (controller.signal.aborted) return;
-      triggerFileDownload(downloaded.blob, downloaded.filename);
+      saveBlob(downloaded.blob, downloaded.filename);
       toast.done(t("statementOfApplicabilityVExported", { versionNumber: formatCount(ver.versionNumber) }));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;

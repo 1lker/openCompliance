@@ -1018,15 +1018,6 @@ function parseAttachmentFilename(header: string | null, fallback: string): strin
   return match?.[1] || fallback;
 }
 
-export function triggerFileDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
-}
-
 export async function readIso27001Readiness(
   access: WorkspaceAccess,
   engagementId: string | null,

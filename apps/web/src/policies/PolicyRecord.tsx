@@ -54,12 +54,12 @@ import type { PolicyRecordTab } from "./policyRoute";
 import {
   downloadPolicyRevision,
   hasNewerTemplate,
-  triggerBlobDownload,
   type PolicyDownloadFormat,
   type PolicyDetail,
   type PolicyRecipientState,
 } from "./transport";
 import type { PolicyAction, PolicyRecordController } from "./usePolicyRecord";
+import { saveBlob } from "../shared/download";
 
 export type { PolicyRecordTab };
 type ViewModel = PolicyRecordController;
@@ -301,7 +301,7 @@ export default function PolicyRecord({
     setDownloading(true);
     try {
       const file = await downloadPolicyRevision(currentRevision, format, withRequestTimeout());
-      triggerBlobDownload(file.blob, file.filename);
+      saveBlob(file.blob, file.filename);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) vm.rejectScope(failure);
       else toast.failed(t("policies.couldNotDownloadThePolicyTryAgain"), { retry: () => void download(format) });

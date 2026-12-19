@@ -26,6 +26,7 @@ import { formatVerifyProwlerEvidenceCommand } from "./prowlerShared";
 import { useProwlerFindingVerification } from "./useProwlerScanFindings";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { saveBlob } from "../shared/download";
 
 export type ProwlerFindingVerificationDrawerProps = {
   access: WorkspaceAccess;
@@ -101,12 +102,7 @@ export function ProwlerFindingVerificationDrawer({
     if (!receipt || !findingId) return;
     const json = `${JSON.stringify(receipt, null, 2)}\n`;
     const blob = new Blob([json], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `prowler-finding-${findingId}-receipt.json`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveBlob(blob, `prowler-finding-${findingId}-receipt.json`);
     toast.done(t("prowler.verification.downloaded"));
   }, [findingId, receipt, toast, t]);
 
