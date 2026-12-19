@@ -11,7 +11,10 @@ mod factors;
 use std::{
     collections::{HashMap, HashSet},
     net::IpAddr,
-    sync::{Arc, LazyLock, Mutex},
+    sync::{
+        Arc, LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -26,7 +29,7 @@ use open_compliance_core::{
     access::{self, LocalMethod, Member, ended::AccessEndedRefusal},
     errors,
     server_secret::{EncryptionSecret, Purpose},
-    signin_throttle::{self, MemberTarget, PeerAddr, SignInThrottle},
+    signin_throttle::{self, MemberTarget, PeerAddr, SignInThrottle, ThrottledSummary},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -108,15 +111,25 @@ impl Attempt {
         }
     }
 
-    /// Counts a failure under `counted`. When that uses the limit up, Activity records it for
-    /// `member`, the member the attempt was about, when there is one.
+    /// Counts a failure under `counted`, at once and without waiting for anything. When that
+    /// uses the limit up, the answer is what Activity should record, for `member`, the member
+    /// the attempt was about, when there is one.
+    fn count(
+        &self,
+        counted: &MemberTarget,
+        member: Option<MemberTarget>,
+    ) -> Option<ThrottledSummary> {
+        let (throttle, source) = self.throttle.as_ref().zip(self.source)?;
+        let mut summary = throttle.record_failure(source, Some(counted))?;
+        if summary.target.as_ref() == Some(counted) {
+            summary.target = member;
+        }
+        Some(summary)
+    }
+
+    /// Counts a failure and records in Activity a limit it used up.
     async fn failed(&self, state: &AppState, counted: &MemberTarget, member: Option<MemberTarget>) {
-        if let Some((throttle, source)) = self.throttle.as_ref().zip(self.source)
-            && let Some(mut summary) = throttle.record_failure(source, Some(counted))
-        {
-            if summary.target.as_ref() == Some(counted) {
-                summary.target = member;
-            }
+        if let Some(summary) = self.count(counted, member) {
             signin_throttle::record_throttled_event(state, &summary).await;
         }
     }
@@ -129,8 +142,11 @@ impl Attempt {
 
     /// Starts the one password check under way for `counted`, and one of the few for this
     /// source address when `from_source`. A burst of guesses is answered one at a time, so
-    /// each wrong one is counted before the next is admitted and the limits hold.
-    fn begin(&self, counted: &MemberTarget, from_source: bool) -> Result<UnderWay, AppError> {
+    /// each wrong one is counted before the next is admitted and the limits hold. The check is
+    /// over when the request has answered and the password work has ended, whichever is later;
+    /// one whose request was given up before it answered counts as a failure, so giving up is
+    /// no way around the limits.
+    fn begin(&self, counted: &MemberTarget, from_source: bool) -> Result<Arc<UnderWay>, AppError> {
         let source = self.source.filter(|_| from_source);
         let mut under_way = UNDER_WAY
             .lock()
@@ -146,10 +162,12 @@ impl Attempt {
         if let Some(source) = source {
             *under_way.sources.entry(source).or_insert(0) += 1;
         }
-        Ok(UnderWay {
+        Ok(Arc::new(UnderWay {
             counted: counted.clone(),
             source,
-        })
+            answered: AtomicBool::new(false),
+            given_up: self.throttle.clone().zip(self.source),
+        }))
     }
 }
 
@@ -164,14 +182,39 @@ struct ChecksUnderWay {
 
 static UNDER_WAY: LazyLock<Mutex<ChecksUnderWay>> = LazyLock::new(Mutex::default);
 
-/// A password check under way; it is over when this is dropped.
+/// A password check under way. The request and the password work each hold it, and it is over
+/// when both have let go.
 struct UnderWay {
     counted: MemberTarget,
     source: Option<IpAddr>,
+    /// Whether the request got as far as its answer, which counts its own failure.
+    answered: AtomicBool,
+    /// Where a check that never answered is counted as a failure.
+    given_up: Option<(SignInThrottle, IpAddr)>,
+}
+
+impl UnderWay {
+    /// The request has its answer (or is about to count its failure itself).
+    fn answered(&self) {
+        self.answered.store(true, Ordering::Release);
+    }
 }
 
 impl Drop for UnderWay {
     fn drop(&mut self) {
+        // A request given up while its password was being checked never learned the result,
+        // but it used a check: it counts like a wrong password, before the next one is let in.
+        if !self.answered.load(Ordering::Acquire)
+            && let Some((throttle, source)) = self.given_up.as_ref()
+            && let Some(summary) = throttle.record_failure(*source, Some(&self.counted))
+        {
+            tracing::warn!(
+                scope = summary.scope.as_str(),
+                attempts = summary.attempts,
+                source = %summary.source,
+                "Sign-in attempts throttled after requests that were given up"
+            );
+        }
         let mut under_way = UNDER_WAY
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -287,14 +330,16 @@ static MEMBER_CHECKS: Semaphore = Semaphore::const_new(2);
 /// a request that has waited too long for a turn is told to come back.
 async fn in_turn<T: Send + 'static>(
     checks: &'static Semaphore,
+    under_way: Option<&Arc<UnderWay>>,
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, AppError> {
     let turn = tokio::time::timeout(TURN_WAIT, checks.acquire())
         .await
         .map_err(|_| access::ended::rate_limited_error(TURN_WAIT.as_secs()))?
         .map_err(|_| unavailable())?;
+    let under_way = under_way.cloned();
     tokio::task::spawn_blocking(move || {
-        let _turn = turn;
+        let (_turn, _under_way) = (turn, under_way);
         work()
     })
     .await
@@ -302,18 +347,27 @@ async fn in_turn<T: Send + 'static>(
 }
 
 /// Hashes a signed-in member's new password.
-async fn hashed(password: String) -> Result<PasswordHash, AppError> {
-    in_turn(&MEMBER_CHECKS, move || factors::hash_password(&password))
-        .await?
-        .ok_or_else(unavailable)
+async fn hashed(
+    under_way: Option<&Arc<UnderWay>>,
+    password: String,
+) -> Result<PasswordHash, AppError> {
+    in_turn(&MEMBER_CHECKS, under_way, move || {
+        factors::hash_password(&password)
+    })
+    .await?
+    .ok_or_else(unavailable)
 }
 
 async fn matches(
     checks: &'static Semaphore,
+    under_way: &Arc<UnderWay>,
     password: String,
     kept: PasswordHash,
 ) -> Result<bool, AppError> {
-    in_turn(checks, move || factors::password_matches(&password, &kept)).await
+    in_turn(checks, Some(under_way), move || {
+        factors::password_matches(&password, &kept)
+    })
+    .await
 }
 
 /// A member whose company signs in with SAML only, and who is not its recovery member, has no
@@ -501,9 +555,21 @@ pub async fn show(
         changed_at,
         recovery_codes_left,
     });
+    // A member whose company signs in with SAML only is not offered a password.
+    let saml_only = sqlx::query_scalar::<_, bool>(concat!(
+        "SELECT ",
+        saml_only!(),
+        " FROM workspace_member_profiles p WHERE p.workspace_id = $1 AND p.member_id = $2"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .unwrap_or(false);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(AccountSignIn {
-        offered: offered(&state),
+        offered: offered(&state) && !saml_only,
         email,
         password,
     }))
@@ -557,9 +623,10 @@ async fn sign_in_email(connection: &mut PgConnection, member: &Member) -> Result
     .bind(&email)
     .bind(&member.workspace_id)
     .bind(&member.member_id)
-    .fetch_one(&mut *connection)
+    .fetch_optional(&mut *connection)
     .await
-    .map_err(errors::database_unavailable)?;
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(|| errors::conflict(ErrorCode::MemberEmailMissing))?;
     if saml_only {
         return Err(errors::conflict(ErrorCode::SignInMethodUnavailable));
     }
@@ -612,6 +679,8 @@ async fn setup_allowed(
 pub async fn start(
     State(state): State<AppState>,
     encryption: Option<Extension<Arc<EncryptionSecret>>>,
+    throttle: Option<Extension<SignInThrottle>>,
+    peer: PeerAddr,
     headers: HeaderMap,
     payload: Result<Json<NewPassword>, JsonRejection>,
 ) -> Result<Json<AuthenticatorSetup>, AppError> {
@@ -631,8 +700,14 @@ pub async fn start(
             .map_err(errors::database_unavailable)?;
         setup_allowed(&mut connection, &state, &headers, &member).await?;
     }
-    // The slow work holds no database connection.
-    let password = hashed(input.password).await?;
+    // The slow work holds no database connection, and a member has one piece of it under way
+    // at a time, so one member's burst does not take every other member's turn. Nothing is
+    // proved here, so nothing is counted.
+    let under_way = Attempt::new(throttle, peer, &headers)
+        .begin(&proof_count(&member.workspace_id, &member.member_id), false)?;
+    under_way.answered();
+    let password = hashed(Some(&under_way), input.password).await?;
+    drop(under_way);
     let secret = factors::new_totp_secret().ok_or_else(unavailable)?;
     let (kept, sealed) = kept_secret(
         encryption.as_ref().map(|Extension(secret)| secret.as_ref()),
@@ -767,11 +842,13 @@ pub async fn confirm(
     sign_in_email(&mut tx, &member).await?;
     let attempt = Attempt::new(throttle, peer, &headers);
     let counted = proof_count(&member.workspace_id, &member.member_id);
-    attempt.admit(&counted)?;
     let kept = held(&mut tx, &member.workspace_id, &member.member_id)
         .await?
         .filter(|kept| !kept.confirmed)
         .ok_or_else(errors::not_found)?;
+    // Asked while the password row is held, and a wrong code is counted before the row is let
+    // go: codes sent side by side take turns here and cannot get ahead of the count.
+    attempt.admit(&counted)?;
     let secret = usable_secret(
         encryption.as_ref().map(|Extension(secret)| secret.as_ref()),
         &member.workspace_id,
@@ -782,9 +859,12 @@ pub async fn confirm(
     .ok_or_else(unavailable)?;
     let Some(step) = factors::accepted_totp_step(&secret, &input.code, Utc::now().timestamp(), 0)
     else {
-        drop(tx);
         let member = member_target(&member.workspace_id, &member.member_id);
-        attempt.failed(&state, &counted, Some(member)).await;
+        let limit_reached = attempt.count(&counted, Some(member));
+        drop(tx);
+        if let Some(summary) = limit_reached {
+            signin_throttle::record_throttled_event(&state, &summary).await;
+        }
         return Err(wrong_proof());
     };
     sqlx::query(
@@ -837,7 +917,33 @@ impl Proof {
         }
         let counted = proof_count(&member.workspace_id, &member.member_id);
         attempt.admit(&counted)?;
-        let _under_way = attempt.begin(&counted, false)?;
+        let under_way = attempt.begin(&counted, false)?;
+        let hash = Self::checked(
+            state,
+            &attempt,
+            &counted,
+            &under_way,
+            member,
+            current_password,
+        )
+        .await;
+        under_way.answered();
+        Ok(Self {
+            attempt,
+            counted,
+            hash: hash?,
+        })
+    }
+
+    /// The hash of the password the member proved they know.
+    async fn checked(
+        state: &AppState,
+        attempt: &Attempt,
+        counted: &MemberTarget,
+        under_way: &Arc<UnderWay>,
+        member: &Member,
+        current_password: String,
+    ) -> Result<Vec<u8>, AppError> {
         let kept = {
             let mut connection = state
                 .pool
@@ -849,16 +955,13 @@ impl Proof {
                 .filter(|kept| kept.confirmed)
                 .ok_or_else(errors::not_found)?
         };
-        if !matches(&MEMBER_CHECKS, current_password, kept.password()).await? {
+        if !matches(&MEMBER_CHECKS, under_way, current_password, kept.password()).await? {
             let member = member_target(&member.workspace_id, &member.member_id);
-            attempt.failed(state, &counted, Some(member)).await;
+            under_way.answered();
+            attempt.failed(state, counted, Some(member)).await;
             return Err(wrong_proof());
         }
-        Ok(Self {
-            attempt,
-            counted,
-            hash: kept.password_hash,
-        })
+        Ok(kept.password_hash)
     }
 
     /// Holds the member's password row until the transaction ends, and refuses when the
@@ -925,7 +1028,7 @@ pub async fn change(
     }
     let attempt = Attempt::new(throttle, peer, &headers);
     let proof = Proof::of(&state, attempt, &member, input.current_password).await?;
-    let password = hashed(input.new_password).await?;
+    let password = hashed(None, input.new_password).await?;
 
     let mut tx = state
         .pool
@@ -1169,8 +1272,30 @@ pub async fn sign_in(
     }
     let counted = password_count(&email);
     attempt.admit(&counted)?;
-    let _under_way = attempt.begin(&counted, true)?;
+    let under_way = attempt.begin(&counted, true)?;
+    let step = password_step(
+        &state,
+        &attempt,
+        &counted,
+        &under_way,
+        &email,
+        input.password,
+    )
+    .await;
+    under_way.answered();
+    step
+}
 
+/// The first step of a sign-in, once it has its turn: checks the password and starts the second
+/// step for the browser.
+async fn password_step(
+    state: &AppState,
+    attempt: &Attempt,
+    counted: &MemberTarget,
+    under_way: &Arc<UnderWay>,
+    email: &str,
+    password: String,
+) -> Result<(HeaderMap, Json<SignInStep>), AppError> {
     // Who the email names is read in a transaction that ends before the password work, so a
     // burst of sign-ins never holds the database's few connections while it hashes.
     let mut candidates = {
@@ -1194,13 +1319,14 @@ pub async fn sign_in(
             "
              ORDER BY w.workspace_id, w.member_id LIMIT 2"
         ))
-        .bind(&email)
+        .bind(email)
         .fetch_all(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?
     };
-    // An email signs in the one member who has it. One that two members have signs in neither,
-    // like one nobody has, and every case costs exactly one password check.
+    // An email signs in the one member who has a password under it. One that two such members
+    // have signs in neither, like one nobody has, and every case costs exactly one password
+    // check. (Nobody sets a password under an email another member has; see `sign_in_email`.)
     let candidate = if candidates.len() == 1 {
         candidates.pop()
     } else {
@@ -1218,20 +1344,21 @@ pub async fn sign_in(
                 passes: u32::try_from(candidate.passes).unwrap_or(u32::MAX),
                 lanes: u32::try_from(candidate.lanes).unwrap_or(u32::MAX),
             };
-            matches(&SIGN_IN_CHECKS, input.password, kept)
+            matches(&SIGN_IN_CHECKS, under_way, password, kept)
                 .await?
                 .then_some(candidate.password_hash)
         }
         None => {
-            in_turn(&SIGN_IN_CHECKS, move || {
-                factors::spend_a_check(&input.password)
+            in_turn(&SIGN_IN_CHECKS, Some(under_way), move || {
+                factors::spend_a_check(&password)
             })
             .await?;
             None
         }
     };
     let (Some(member), Some(proved)) = (member.clone(), proved) else {
-        attempt.failed(&state, &counted, member).await;
+        under_way.answered();
+        attempt.failed(state, counted, member).await;
         return Err(refused());
     };
 
@@ -1263,7 +1390,8 @@ pub async fn sign_in(
     .is_some();
     if !still_kept {
         drop(tx);
-        attempt.failed(&state, &counted, Some(member)).await;
+        under_way.answered();
+        attempt.failed(state, counted, Some(member)).await;
         return Err(refused());
     }
     // One pending step per member: a new right password replaces the one before.
@@ -1292,7 +1420,7 @@ pub async fn sign_in(
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    attempt.succeeded(&counted);
+    attempt.succeeded(counted);
 
     let mut cookies = HeaderMap::new();
     cookies.append(
@@ -1395,6 +1523,9 @@ pub async fn finish(
     let (Some(kept), Some(failures)) = (kept, pending) else {
         return Err(refused());
     };
+    // Asked again now that the step is held, and a wrong code is counted before it is let go:
+    // codes sent side by side take turns here and cannot get ahead of the count.
+    attempt.admit(&counted)?;
 
     let mut used_recovery_code = false;
     let accepted_step = if let Some(code) = input.code.as_deref() {
@@ -1442,10 +1573,11 @@ pub async fn finish(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
+        let limit_reached = attempt.count(&counted, Some(member_target(&workspace, &member)));
         tx.commit().await.map_err(errors::database_unavailable)?;
-        attempt
-            .failed(&state, &counted, Some(member_target(&workspace, &member)))
-            .await;
+        if let Some(summary) = limit_reached {
+            signin_throttle::record_throttled_event(&state, &summary).await;
+        }
         return Err(refused());
     };
 

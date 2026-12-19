@@ -2315,7 +2315,9 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     let (status, _, _) = first_step(replaced).await;
     assert_eq!(status, StatusCode::OK);
 
-    // Removing it takes the password too, and then nothing of it signs anybody in.
+    // Removing it takes the password too, ends the member's other sessions, and then nothing of
+    // it signs anybody in.
+    let elsewhere = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
     let (status, body) = call(
         &app,
         "POST",
@@ -2325,6 +2327,10 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, _) = call(&app, "GET", "/api/session/activity", &elsewhere, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = call(&app, "GET", "/api/session/activity", &relinked, None).await;
+    assert_eq!(status, StatusCode::OK);
     let (status, _, _) = first_step(replaced).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let left: i64 = sqlx::query_scalar(
@@ -2346,9 +2352,10 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         2
     );
 
-    // Wrong passwords for one email run into the limit, whatever is tried next. They are
-    // counted apart from the administrator's link, which still signs the member in.
-    let mut refused = 0;
+    // Wrong passwords for one email run into the limit, whatever is tried next: the one above
+    // was the first since the last right one. They are counted apart from the administrator's
+    // link, which still signs the member in.
+    let mut refused = 1;
     loop {
         let (status, _, _) = first_step(password).await;
         if status == StatusCode::TOO_MANY_REQUESTS {
@@ -2356,7 +2363,8 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         }
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         refused += 1;
-        assert!(refused < LIMIT, "no limit after {refused} wrong passwords");
+        assert!(refused <= LIMIT, "no limit after {refused} wrong passwords");
     }
+    assert_eq!(refused, LIMIT, "the limit came early");
     sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
 }
