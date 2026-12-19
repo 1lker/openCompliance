@@ -4,13 +4,21 @@ import type { Connector, HealthReason, SecretProblem } from "./transport";
 import type { ConnectorListRow } from "./useConnectorRows";
 
 /** A connection's state as one status and, where one applies, the supporting phrase that says which state it is. */
-export type ConnectionState = { state: ConnectionHealthState; detail?: string };
+export type ConnectionState = { state: ConnectionHealthState; cause?: string; detail?: string };
+
+/** Own-read providers may report a state without an inventory reason. */
+export function connectionCause(state: ConnectionHealthState): string | undefined {
+  if (state === "revoked") return connectorText("connectors.accessRefusedOrRevoked");
+  if (state === "degraded") return connectorText("connectors.partialRead");
+  if (state === "failing") return connectorText("connectors.connectionFailed");
+  return undefined;
+}
 
 /** Health state of one Connectors row, shared by the Health column, pin order, and Status filter. */
 export type ConnectorRowHealth = ConnectionHealthState | "loading" | "failed";
 
 /**
- * The supporting phrase of each reason category a provider can report. A credential or grant that was refused
+ * The chip label for each reason category a provider can report. A credential or grant that was refused
  * is a failing connection with a permission reason (GitHub refuses a removed installation the same way), so it
  * reads as refused there and as one missing permission when the rest of the source was read.
  */
@@ -62,7 +70,7 @@ export function connectionState({
       return { state: "not_configured", detail: connectorText("connectors.disconnected") };
     case "connected":
       if (secretProblem && health !== "disconnected") {
-        return { state: "failing", detail: secretProblemTexts[secretProblem] };
+        return { state: "failing", cause: connectorText("connectors.secretProblem"), detail: secretProblemTexts[secretProblem] };
       }
       switch (health) {
         case "disconnected":
@@ -71,11 +79,13 @@ export function connectionState({
           // The status already reads "Not checked yet": no phrase repeats it.
           return { state: "configured" };
         case "healthy":
-          return { state: "verified", detail: lastRunCoverage === "incomplete" ? connectorText("connectors.lastRunIncomplete") : connectorText("connectors.verified") };
+          return lastRunCoverage === "incomplete"
+            ? { state: "verified", cause: connectorText("connectors.lastRunIncomplete") }
+            : { state: "verified", detail: connectorText("connectors.verified") };
         case "degraded":
-          return { state: "degraded", detail: healthReason ? reasonDetails[healthReason].degraded : connectorText("connectors.partialRead") };
+          return { state: "degraded", cause: healthReason ? reasonDetails[healthReason].degraded : connectorText("connectors.partialRead") };
         case "failing":
-          return { state: "failing", detail: healthReason ? reasonDetails[healthReason].failing : connectorText("connectors.credentialsRefused") };
+          return { state: "failing", cause: healthReason ? reasonDetails[healthReason].failing : connectorText("connectors.credentialsRefused") };
       }
   }
 }

@@ -1,0 +1,53 @@
+import { Text } from "@astryxdesign/core/Text";
+import { useTranslation } from "react-i18next";
+import type { WorkspaceAccess } from "../api";
+import { viewForPath } from "../routes/paths";
+import { TextLink } from "../ui/layout/TextLink";
+import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { COVERAGE_FORMS, coverageBesideResult } from "../ui/status/CoverageText";
+import { lacksViewCapability } from "../workspace-session/capabilities";
+import { providerDisplay } from "./providerDisplay";
+import type { ConnectorProvider, HealthReason } from "./transport";
+
+/** A coverage qualifier is supporting text, never a second outcome. */
+export function ResultWithCoverage({ result, partial }: { result: CheckResult; partial: boolean }) {
+  return (
+    <>
+      <CheckResultBadge result={result} />
+      {partial && coverageBesideResult(result, "partial") && (
+        <Text type="supporting" color="secondary">{COVERAGE_FORMS.partial.label}</Text>
+      )}
+    </>
+  );
+}
+
+export function connectorFixHref(access: WorkspaceAccess, provider: ConnectorProvider) {
+  const { href } = providerDisplay[provider].setup;
+  const view = href && viewForPath(href);
+  return access.role === "operator" && view && !lacksViewCapability(access, view) ? href ?? undefined : undefined;
+}
+
+export function isSourceGap(reason: HealthReason) {
+  return reason !== "setting_not_set" && reason !== "overlapping_settings";
+}
+
+/** Use the recorded read, never today's connection health, to qualify a result. */
+export function ResultLimitation({ provider, reasons, detail, href }: {
+  provider: ConnectorProvider;
+  reasons: HealthReason[];
+  detail: string;
+  href?: string;
+}) {
+  const { t } = useTranslation("evidence-connectors");
+  const label = providerDisplay[provider].label;
+  const reason = reasons.length === 1 ? reasons[0] : undefined;
+  const message = reason === "missing_permission" ? t("connectors.permissionLimit", { provider: label })
+    : reason === "rate_limit" ? t("connectors.rateLimitResult", { provider: label })
+    : reason === "source_unavailable" ? t("connectors.unreachableResult", { provider: label })
+    : t("connectors.limitedResult", { provider: label, detail });
+  return (
+    <Text color="secondary">
+      {message}{href && <> <TextLink href={href}>{t("connectors.fix")}</TextLink></>}
+    </Text>
+  );
+}

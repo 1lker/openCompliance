@@ -4,6 +4,7 @@ import { i18n } from "../i18n";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { Check, CheckSource, SelfReportedSource, WorkspaceAccess } from "../api";
+import { connectorFixHref, isSourceGap, ResultLimitation } from "../connectors/ResultSource";
 import { testRecordHref } from "../test-catalog/route";
 import { changesSettings } from "../test-catalog/TestSettings";
 import { MachineText, TightStack } from "../ui/layout";
@@ -47,6 +48,47 @@ function formatReason(
       : translate("overlappingSettings", { value: settingListFormat.format(overlappingSettings) });
   }
   return reasons[reason];
+}
+
+function settingsLink(source: CheckSource, access?: WorkspaceAccess) {
+  const hasSettingsGap = (source.coverageReasons.includes("setting_not_set") && (source.unsetSettings?.length ?? 0) > 0)
+    || (source.coverageReasons.includes("overlapping_settings") && (source.overlappingSettings?.length ?? 0) > 0);
+  return access
+    && changesSettings(access)
+    && hasSettingsGap
+    && source.ruleId
+    ? testRecordHref(source.ruleId, "settings")
+    : undefined;
+}
+
+/** A peek omits Properties entirely when the row and result already say everything. */
+export function checkGap(check: Check, access: WorkspaceAccess) {
+  const { source, selfReported } = check;
+  if (selfReported) {
+    return selfReported.coverageReason ? (
+      <MetadataListItem label={translate("source")}><Text>{selfReported.coverageReason}</Text></MetadataListItem>
+    ) : null;
+  }
+  if (!source || source.coverage === "complete" || !source.coverageReasons.length) return null;
+  const detail = source.coverageReasons
+    .map((reason) => formatReason(reason, source.unsetSettings, source.overlappingSettings))
+    .join(", ");
+  const settingsHref = settingsLink(source, access);
+  return (
+    <MetadataListItem label={translate("source")}>
+      <TightStack>
+        {source.coverageReasons.some(isSourceGap) ? (
+          <ResultLimitation
+            provider={source.provider}
+            reasons={source.coverageReasons}
+            detail={detail}
+            href={connectorFixHref(access, source.provider)}
+          />
+        ) : <Text>{detail}</Text>}
+        {settingsHref && <ActionLink isFlush href={settingsHref} label={translate("openTestSettings")} />}
+      </TightStack>
+    </MetadataListItem>
+  );
 }
 
 const selfReportedCoverage: Record<string, Coverage> = {
@@ -199,14 +241,7 @@ export function CheckSourceFacts({
   const gaps = omitGaps ? "" : source.coverageReasons
     .map((reason) => formatReason(reason, source.unsetSettings, source.overlappingSettings))
     .join(", ");
-  const hasSettingsGap = (source.coverageReasons.includes("setting_not_set") && (source.unsetSettings?.length ?? 0) > 0)
-    || (source.coverageReasons.includes("overlapping_settings") && (source.overlappingSettings?.length ?? 0) > 0);
-  const settingsHref = access
-    && changesSettings(access)
-    && hasSettingsGap
-    && source.ruleId
-    ? testRecordHref(source.ruleId, "settings")
-    : undefined;
+  const settingsHref = settingsLink(source, access);
   return (
     <>
       {location}

@@ -18,7 +18,11 @@ import { ConnectionSetOnServerError, removeConnection } from "../connectors/conn
 import { providerDisplay } from "../connectors/providerDisplay";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { setConnected, type ConnectorProvider } from "../connectors/transport";
+import { connectionCause, connectionState } from "../connectors/connectionState";
+import { exampleInventoryQuery } from "../connectors/exampleConnector";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { isRoleRestricted } from "../workspace-session/selectors";
+import { isInventoryProvider, setConnected, type ConnectorProvider } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { PageUnavailable } from "../routes/ViewUnavailable";
@@ -385,6 +389,28 @@ export default function ConnectorScreen<C extends BaseConnection>(props: Definit
   return <ConnectionContent {...props} />;
 }
 
+/** Inventory supplies the same reason as the list, including incomplete runs on a working connection. */
+function ConnectionStatus({ provider, health }: { provider: ConnectorProvider; health: ConnectionHealthState }) {
+  const { access } = useWorkspaceRoute();
+  if (!access || access.workspaceId === "demo" || isRoleRestricted(access, "connectors")
+    || !isInventoryProvider(provider) || health === "not_configured" || health === "configured") {
+    return <ConnectorHealthText state={health} cause={connectionCause(health)} />;
+  }
+  return <InventoryStatus access={access} provider={provider} health={health} />;
+}
+
+function InventoryStatus({ access, provider, health }: {
+  access: WorkspaceAccess;
+  provider: ConnectorProvider;
+  health: ConnectionHealthState;
+}) {
+  const inventory = useQuery(exampleInventoryQuery(access, true));
+  const connector = inventory.data?.find((item) => item.provider === provider);
+  const cause = connector && connectionState(connector);
+  if (cause?.cause) return <ConnectorHealthText state={cause.state} cause={cause.cause} />;
+  return <ConnectorHealthText state={health} cause={connectionCause(health)} />;
+}
+
 function ConnectionContent({ provider, health, status, denied, failure, setup, ...page }: ConnectionPage) {
   const id = useId();
   const headingId = page.headingId ?? id;
@@ -411,7 +437,7 @@ function ConnectionContent({ provider, health, status, denied, failure, setup, .
       {...page}
       type="connection"
       mark={mark}
-      status={health === undefined ? status : <ConnectorHealthText state={health} />}
+      status={health === undefined ? status : <ConnectionStatus provider={provider} health={health} />}
     />
   );
 }

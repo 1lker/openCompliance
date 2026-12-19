@@ -23,7 +23,8 @@ import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/Co
 import { StatusMark } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionEffort } from "./connectionEffort";
-import { connectionState, connectorRowHealth, lastRunIncomplete } from "./connectionState";
+import { ConnectionStateText } from "./ConnectionStateText";
+import { connectionCause, connectionState, connectorRowHealth, lastRunIncomplete } from "./connectionState";
 import { fileImportDisplay, providerDisplay, taskSyncDisplay } from "./providerDisplay";
 import { rowActionsLabel } from "./rowFocus";
 import {
@@ -208,32 +209,20 @@ function RowStatus({ row, groupId }: { row: ConnectorListRow; groupId?: string }
   const notConnected = groupId === "not_connected" ? null : <Text type="supporting" color="secondary">{connectorText("connectors.notConnected")}</Text>;
   if (row.kind === "file_import") return <FileImportStatus row={row} />;
   if (row.kind === "task_sync" && row.connected.length === 0) return notConnected;
-  if (row.kind === "not_enabled" && row.refusal !== undefined) return <ConnectorHealthText state="failing" size="supporting" />;
+  if (row.kind === "not_enabled" && row.refusal !== undefined) return <ConnectorHealthText state="failing" cause={connectorText("connectors.settingsRefused")} size="supporting" />;
   if (row.kind === "not_enabled") return notConnected;
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
   if (health === "failed") return <Text type="supporting" color="secondary">{connectorText("connectors.notAvailable")}</Text>;
-  // A working connection whose last run did not read everything is listed under Needs attention, and the row's own
-  // fact says why ("Last run incomplete"). Its connection is healthy, so it gets no health mark: never "Connected"
-  // under Needs attention, and never a health warning for what is a coverage gap (AGENTS.md, health and coverage
-  // apart).
-  if (health === "verified" && row.kind === "inventory" && lastRunIncomplete(row.connector)) return null;
+  if (row.kind === "inventory" && lastRunIncomplete(row.connector)) return <ConnectionStateText connector={row.connector} inRow />;
   if ((health === "verified" && groupId === "connected") || (health === "not_configured" && groupId === "not_connected")) return null;
-  return <ConnectorHealthText state={health} size="supporting" />;
+  if (row.kind === "inventory") return <ConnectionStateText connector={row.connector} inRow />;
+  return <ConnectorHealthText state={health} cause={connectionCause(health)} size="supporting" />;
 }
 
-/**
- * The most pressing thing the inventory knows about a connector's state, or nothing when its last complete run says it
- * all. A verified connection with a complete run leaves the word out: the run's time says so. `attention` marks a
- * fact the badge does not carry: the connection is healthy and its last run still did not read everything. `note` is a
- * second fact the row keeps beside it.
- */
-function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string; attention?: boolean; note?: string } | undefined {
-  // The server refused the saved settings, so the connector is off: the row says so, and which setting is wrong.
-  if (row.kind === "not_enabled" && row.refusal !== undefined) {
-    const title = connectorText("connectors.settingsRefused");
-    return { fact: title, title, attention: true, note: row.refusal };
-  }
+/** Keep additional facts only. The chip already names the cause. */
+function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string } | undefined {
+  if (row.kind === "not_enabled" && row.refusal !== undefined) return { fact: row.refusal, title: row.refusal };
   if (row.kind !== "inventory") return undefined;
   const { connector } = row;
   const plain = (title: string | undefined) => (title ? { fact: title, title } : undefined);
@@ -242,10 +231,6 @@ function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string; 
   const notSelected = connector.collectedResource?.selected === false
     ? connectorText("connectors.isTheConfiguredRepositoryAndIsNot", { repository: connector.collectedResource.resource })
     : undefined;
-  // The reason that lists a row under Needs attention comes first, whatever else the row says.
-  if (lastRunIncomplete(connector)) {
-    return { fact: connectorText("connectors.lastRunIncomplete"), title: connectorText("connectors.lastRunIncomplete"), attention: true, note: notSelected };
-  }
   if (notSelected) return plain(notSelected);
   if (connector.health === "disconnected") return undefined;
   const { state, detail } = connectionState(connector);
@@ -538,7 +523,7 @@ export default function ConnectorTable({
       const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
         : row.kind === "own" && row.read.status === "ready" ? row.read.connection.lastRunAt : null;
       const lastImport = fileImport && row.read.status === "ready" ? row.read.lastImportAt : null;
-      const detailTitle = detail ? [detail.title, detail.note].filter(Boolean).join(" · ")
+      const detailTitle = detail ? detail.title
         : lastRun ? t("connectors.lastRunDate", { date: formatDate(lastRun) })
           : lastImport ? `${connectorText("connectors.lastScanLabel")} ${formatDate(lastImport)}`
             : fileImport && row.read.status === "ready" ? connectorText("connectors.noScansImported") : undefined;
@@ -563,7 +548,7 @@ export default function ConnectorTable({
       // A connected row says what needs a look, its tests and what it reads; how it was connected and the requirements
       // its tests map to stay on its page and in its tests peek (and in the two-line row's tooltip).
       const connected = row.kind !== "not_enabled";
-      const state = detail?.attention ? <AttentionFact form="attention">{detail.title}</AttentionFact> : detail?.fact;
+      const state = detail?.fact;
       const ranAt = lastRun ?? lastImport;
       const ranLabel = connectorText(fileImport ? "connectors.lastScanLabel" : row.kind === "inventory" ? "connectors.lastCompleteRun" : "connectors.lastRunLabel");
       // On a wide list the row is one line (DESIGN.md 4.3, "Columns on a wide register"; Linear's one-line rows): the
@@ -580,14 +565,13 @@ export default function ConnectorTable({
           content: <InlineFacts items={[
             summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined,
             state,
-            detail?.note,
             ran,
           ]} />,
         },
         { key: "tests", size: "short" as const, content: tests },
         { key: "reads", size: "long-time" as const, content: summaryTone ? undefined : summary },
       ] : [
-        { key: "state", size: "time" as const, content: <InlineFacts items={[state ?? lastRunFact(row), detail?.note]} /> },
+        { key: "state", size: "time" as const, content: <InlineFacts items={[state ?? lastRunFact(row)]} /> },
         { key: "tests", size: "short" as const, content: tests },
         { key: "reads", size: "long-time" as const, content: <InlineFacts items={[requirements, summary, effort]} /> },
       ];
@@ -610,7 +594,6 @@ export default function ConnectorTable({
               items={connected ? [
                 summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined,
                 state,
-                detail?.note,
                 tests,
                 summaryTone ? undefined : summary,
                 // No state to report: the row ends with how long ago it last ran, named for a screen reader; from seven
@@ -618,7 +601,6 @@ export default function ConnectorTable({
                 ran,
               ] : [
                 state ?? lastRunFact(row),
-                detail?.note,
                 tests,
                 requirements,
                 summary,

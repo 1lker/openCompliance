@@ -21,7 +21,7 @@ import { controlHref } from "../controls/links";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { peopleJoinsQuery } from "../people-joins/queries";
-import { viewForPath } from "../routes/paths";
+import { connectorFixHref } from "../connectors/ResultSource";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
@@ -51,8 +51,6 @@ import { Mark } from "../ui/marks/Mark";
 import { Pager, RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { views } from "../workspace-nav";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -65,6 +63,7 @@ import {
   lastCompleteRun,
   restOfChecks,
   runInsufficientReason,
+  disabledReason,
   setupActionLabel,
   versionLabel,
 } from "./display";
@@ -124,15 +123,6 @@ function RunLink({ run, href }: { run: TestRun; href?: string }) {
   const pullRequest = t("tests.pullRequest", { number: run.pullRequest });
   return href ? <Link href={href}>{pullRequest}</Link> : <Text>{pullRequest}</Text>;
 }
-
-/** Whether the member may open the screen where the test's provider is connected. */
-function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
-  const { href } = providerDisplay[entry.provider].setup;
-  if (href === null) return false;
-  const view = viewForPath(href);
-  return access.role === "operator" && view !== undefined && !lacksViewCapability(access, view);
-}
-
 /** One empty state for a test without runs: what happens next, and where to act when the member can. */
 function NoRuns({
   entry,
@@ -640,7 +630,8 @@ export default function TestRecord({
   const cursors = pagedRuns?.cursors ?? [null];
   const lastComplete = lastCompleteRun(entry.scopes);
   const reviewer = access.role === "reviewer";
-  const connects = opensSetup(access, entry);
+  const fixHref = connectorFixHref(access, entry.provider);
+  const connects = Boolean(fixHref);
   const setup = providerDisplay[entry.provider].setup;
   const connectorAction = (entry.state === "disabled" || entry.connectorHealth === "not_configured")
     && connects
@@ -737,12 +728,12 @@ export default function TestRecord({
     <Facts placement="page">
       {!reviewer && entry.state === "disabled" ? (
         <MetadataListItem label={t("tests.connection")}>
-          <ConnectorHealthText state={entry.connectorHealth} />
+          <Text>{t("tests.disabled")} · {disabledReason(entry)}</Text>
         </MetadataListItem>
       ) : (
         <MetadataListItem label={t("tests.latestResult")}>
           <TightStack>
-            <EntryState entry={entry} settingsHref={settingsHref} fix={connects && setup.href && !connectorAction ? { href: setup.href, label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector") } : undefined} reviewer={reviewer} />
+            <EntryState entry={entry} settingsHref={settingsHref} fixHref={connectorAction ? undefined : fixHref} reviewer={reviewer} />
             <LatestFinding access={access} entry={entry} />
           </TightStack>
         </MetadataListItem>
@@ -772,7 +763,6 @@ export default function TestRecord({
       breadcrumbs={crumbs(entry.title)}
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
-      status={reviewer ? undefined : <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
       summary={summary || undefined}
       primaryAction={connectorAction}
       headingRef={heading}

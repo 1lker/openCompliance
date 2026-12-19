@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
+import { isSourceGap, ResultLimitation, ResultWithCoverage } from "../connectors/ResultSource";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { workspaceHref } from "../routes/paths";
 import { InlineRow, MachineText, TightStack } from "../ui/layout";
@@ -130,21 +131,27 @@ function scopeReason(scope: TestScopeState, ruleId?: string) {
  * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
  * this release does not describe is said once by its caller, so its version is not repeated.
  */
-export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId }: {
+export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, provider, fixHref }: {
   scope: TestScopeState;
   showTarget: boolean;
   ruleKnown?: boolean;
+  provider?: TestCatalogEntry["provider"];
+  fixHref?: string;
   ruleId?: string;
 }) {
-  const reason = scopeReason(scope, ruleId);
+  const partial = scope.coverage === "partial";
+  const reason = partial && !scope.coverageReasons.length && !scope.runReason && scope.result !== "insufficient_evidence"
+    ? undefined : scopeReason(scope, ruleId);
   return (
     <TightStack>
       <InlineRow>
-        <CheckResultBadge result={scope.result} />
+        <ResultWithCoverage result={scope.result} partial={partial} />
         {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
       </InlineRow>
-      {reason && <Text color="secondary">{reason}</Text>}
-      {ruleKnown && !scope.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
+      {reason && (provider && scope.coverage !== "complete" && scope.coverageReasons.some(isSourceGap) ? (
+        <ResultLimitation provider={provider} reasons={scope.coverageReasons} detail={reason} href={fixHref} />
+      ) : <Text color="secondary">{reason}</Text>)}
+      {ruleKnown && !scope.versionKnown && <Text color="secondary">{LIFECYCLES.test_rule.unknown_version.label}</Text>}
     </TightStack>
   );
 }
@@ -190,13 +197,13 @@ export function undecidedReason(entry: TestCatalogEntry, reviewer = false): stri
 export function EntryState({
   entry,
   settingsHref,
-  fix,
+  fixHref,
   reviewer = false,
 }: {
   entry: TestCatalogEntry;
   settingsHref?: string;
   /** Where the source's gap is fixed (its connector screen), shown when the latest run could not read everything. */
-  fix?: { href: string; label: string };
+  fixHref?: string;
   reviewer?: boolean;
 }) {
   const { t } = useTranslation("security-operations");
@@ -219,23 +226,19 @@ export function EntryState({
     scope.coverageReasons.includes("setting_not_set") || scope.coverageReasons.includes("overlapping_settings"))
     ? settingsHref
     : undefined;
-  // A gap the connection causes (a refused permission, an unreachable source) is fixed on the connector's screen.
-  const fixLink = fix && entry.scopes.some((scope) =>
-    scope.result !== "passed" && scope.coverageReasons.some((reason) => reason !== "setting_not_set" && reason !== "overlapping_settings"))
-    ? fix
-    : undefined;
   return (
     <TightStack>
       {entry.scopes.map((scope) => (
         <ScopeResult
           key={scope.targetId}
+          provider={entry.provider}
+          fixHref={fixHref}
           scope={scope}
           showTarget={entry.scopes.length > 1 || entry.provider === "github"}
           ruleId={entry.ruleId}
         />
       ))}
       {settingsLink && <ActionLink isFlush href={settingsLink} label={t("tests.openSettings")} />}
-      {!settingsLink && fixLink && <ActionLink isFlush href={fixLink.href} label={fixLink.label} />}
     </TightStack>
   );
 }

@@ -16,10 +16,11 @@ import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { ResultWithCoverage } from "../connectors/ResultSource";
+import { InlineRow } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
-import { CheckSourceFacts, checkSubjectText } from "./CheckSourceFacts";
+import { checkGap, checkSubjectText } from "./CheckSourceFacts";
 import { checkDetailQuery, CheckScopeError } from "./checkFinding";
 import { CompactObservations } from "./CompactObservations";
 import { PeekNotFound } from "../ui/states";
@@ -94,6 +95,7 @@ export default function CheckPeek({
     ?? fallbackTitle
     ?? (loading ? t("evidence.loadingCheck") : loadFailed ? t("evidence.couldNotLoadCheck") : t("evidence.check"));
   // A summary that already names the subject (Google Workspace's) is not followed by the same name under the title.
+  const gap = check && checkGap(check, access);
   const subtitle = omitRowFacts ? undefined : check
     ? (!check.selfReported && namesSubject(check.description, check.repository)
       ? undefined
@@ -156,7 +158,11 @@ export default function CheckPeek({
       <PeekPanel
         title={title}
         subtitle={subtitle}
-        status={check ? <CheckResultBadge result={check.status} /> : undefined}
+        status={check ? (
+          <InlineRow>
+            <ResultWithCoverage result={check.status} partial={check.source?.coverage === "partial" || check.selfReported?.coverage === "incomplete"} />
+          </InlineRow>
+        ) : undefined}
         isOpen={!assignOpen}
         wholeTimes
         onClose={onClose}
@@ -197,16 +203,18 @@ export default function CheckPeek({
                 onRetry={() => void query.refetch()}
               />
             )}
-            <OriginScope origin={originLabel}>
-              <Facts placement="peek">
-                <CheckSourceFacts check={check} access={access} omitSubject />
-                {!omitRowFacts && (
-                  <MetadataListItem label={t("evidence.checked")}>
-                    <DateText value={check.checkedAt} withTime />
-                  </MetadataListItem>
-                )}
-              </Facts>
-            </OriginScope>
+            {(gap || !omitRowFacts) && (
+              <OriginScope origin={originLabel}>
+                <Facts placement="peek">
+                  {gap}
+                  {!omitRowFacts && (
+                    <MetadataListItem label={t("evidence.checked")}>
+                      <DateText value={check.checkedAt} withTime />
+                    </MetadataListItem>
+                  )}
+                </Facts>
+              </OriginScope>
+            )}
           </ContentStack>
 
           {/* The summary is this run's finding; the test's fixed rule is on the test page, so the peek does not repeat it. */}
