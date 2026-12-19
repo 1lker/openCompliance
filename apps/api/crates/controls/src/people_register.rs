@@ -267,6 +267,7 @@ async fn training_matches(
         for (address, users) in &owners {
             for &user in users {
                 if users.len() > 1 {
+                    ambiguous.insert(address.as_str());
                     ambiguous.insert(user);
                 }
                 if let Some(ids) = directory.get(address) {

@@ -78,7 +78,7 @@ pub enum TrainingMaterialKind {
     Link,
     /// A video the team hosts.
     Video,
-    /// A file uploaded here: a PDF, slides, a Word document, an image or a short MP4 video.
+    /// A file uploaded under the workspace document policy.
     File,
     /// The description contains the full lesson.
     Text,
@@ -1792,7 +1792,7 @@ fn replay_material(
         ("requestId" = String, Query, description = "Idempotency key for this upload"),
         ("fileName" = String, Query, description = "Original file name")
     ),
-    request_body(content = Vec<u8>, description = "The material's bytes: a PDF, PowerPoint slides (.pptx), a Word document (.docx), an MP4 video, or a PNG or JPEG image, up to the document size limit. The file name extension and contents must match the Content-Type. The server computes the SHA-256.", content_type = "application/octet-stream"),
+    request_body(content = Vec<u8>, description = "The same file types and size limit as evidence documents. The file name extension and contents must match the Content-Type. The server computes the SHA-256.", content_type = "application/octet-stream"),
     responses(
         (status = 200, description = "Original upload for the exact request", body = TrainingMaterialFile),
         (status = 201, description = "File stored; name it as materialFileId when creating or editing a training", body = TrainingMaterialFile),
