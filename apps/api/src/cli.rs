@@ -223,6 +223,12 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
             }
         } else {
             saved_settings::apply(&pool, encryption_secret.as_ref()).await?;
+            crate::notifications::email_settings::apply_saved(
+                &pool,
+                encryption_secret.as_ref(),
+                false,
+            )
+            .await?;
         }
         match server::serve(pool.clone(), startup).await? {
             server::Ended::Stopped => return Ok(()),

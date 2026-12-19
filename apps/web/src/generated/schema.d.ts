@@ -7139,6 +7139,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/email-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readEmailSettings"];
+        put: operations["saveEmailSettings"];
+        post?: never;
+        delete: operations["removeEmailSettings"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/email-settings/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["testEmailSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/embed/finish": {
         parameters: {
             query?: never;
@@ -24298,6 +24330,50 @@ export interface components {
             running: boolean;
             schedule?: components["schemas"]["EmailDomainSchedule"] | null;
         };
+        /** @description The relay as Settings shows it, without its password. */
+        EmailRelay: {
+            /** @description The sender address, as `Name <address>` or a bare address. */
+            from: string;
+            hasPassword: boolean;
+            host: string;
+            /**
+             * @description False when a saved password no longer opens (the encryption secret changed): it has to
+             *     be entered again.
+             */
+            passwordOpens: boolean;
+            /** Format: int32 */
+            port: number;
+            /** @description tls, starttls or none. */
+            security: string;
+            username: string | null;
+        };
+        /**
+         * @description A relay to save or try. Omit `password` to keep the saved one, which is kept only while the
+         *     host and user name stay the same.
+         */
+        EmailRelayInput: {
+            from: string;
+            host: string;
+            password?: string | null;
+            /**
+             * Format: int32
+             * @description 465 (TLS), 587 or 2525 (STARTTLS).
+             */
+            port: number;
+            username?: string | null;
+        };
+        EmailSettings: {
+            access: components["schemas"]["Member"];
+            /**
+             * @description An administrator can change the relay here: the environment does not set it and this is
+             *     not an example or read-only server.
+             */
+            canChange: boolean;
+            /** @description The server can seal a password (it has an encryption secret). */
+            canSaveSecrets: boolean;
+            relay: components["schemas"]["EmailRelay"] | null;
+            source: components["schemas"]["EmailSource"];
+        };
         /**
          * @description Email-domain protection: SPF published and failing unapproved senders, and a DMARC record
          *     with a reject policy.
@@ -24305,6 +24381,26 @@ export interface components {
         EmailSignal: {
             checks: components["schemas"]["EmailCheck"][];
             state: components["schemas"]["SignalState"];
+        };
+        /**
+         * @description Where the server's email settings come from.
+         * @enum {string}
+         */
+        EmailSource: "environment" | "app" | "none";
+        /** @description What happened to a test email, and what the sender's domain publishes. */
+        EmailTestResult: {
+            access: components["schemas"]["Member"];
+            /** @description The domain of the sender address. */
+            domain: string;
+            /**
+             * @description Why it was not sent: unreachable, rejected, timeout, blocked_destination,
+             *     not_configured or no_contact_address.
+             */
+            failure: string | null;
+            /** @description The signed-in administrator's address the test went to. */
+            recipient: string | null;
+            records: components["schemas"]["SenderDomainRecord"][];
+            sent: boolean;
         };
         EmbedLink: {
             secret: string;
@@ -41680,6 +41776,13 @@ export interface components {
         SendInvitationEmail: {
             /** @description The one-time code of the invitation or sign-in link just issued. */
             code: string;
+        };
+        /** @description One DNS record of the sender's domain that receiving servers check. */
+        SenderDomainRecord: {
+            /** @description passed, failed or insufficient_evidence. */
+            outcome: string;
+            /** @description spf, dmarc or dkim. */
+            record: string;
         };
         /** @description Per-agent receipt record. */
         SentineloneAgentResult: {
@@ -82362,6 +82465,256 @@ export interface operations {
             };
             /** @description The domain could not be removed */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where the server's email settings come from and the relay without its password */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable on a server that hosts several workspaces */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    saveEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRelayInput"];
+            };
+        };
+        responses: {
+            /** @description Saved; the server sends email through this relay from now on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            /** @description A value is missing or invalid, the relay is not TLS on 465, 587 or 2525 at a public address, or a password is needed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable on a server that hosts several workspaces */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The environment sets email, the server has no encryption secret, or this server cannot change it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed; the server sends no email until a relay is set up again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable on a server that hosts several workspaces */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The environment sets email, or this server cannot change it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    testEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRelayInput"];
+            };
+        };
+        responses: {
+            /** @description Whether a test email reached the relay for the signed-in administrator's address, and the SPF, DMARC and DKIM records of the sender's domain. Nothing is saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailTestResult"];
+                };
+            };
+            /** @description A value is missing or invalid, or a password is needed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable on a server that hosts several workspaces */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The environment sets email, or this server cannot change it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Ten test emails were sent in the last hour */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
