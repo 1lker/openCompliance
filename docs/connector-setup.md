@@ -3030,10 +3030,10 @@ An administrator can connect it from **Connectors** > **Auth0** > **Connect** in
 
 The **Connect Auth0** form asks for **Tenant domain**, **Client ID** and **Client secret**.
 
-1. **Tenant domain:** in the Auth0 dashboard, open **Settings** for the tenant. Use the tenant's own domain, such as `example.eu.auth0.com`, not a custom domain.
-2. Go to **Applications** > **Applications** > **Create Application**, name it `Open Compliance`, choose **Machine to Machine Applications** and choose **Create**.
+1. In the Auth0 dashboard, go to **Applications** > **Applications** > **Create Application**.
+2. Name it `Open Compliance`, choose **Machine to Machine Applications** and choose **Create**.
 3. Pick **Auth0 Management API**, tick only `read:mfa_policies` and `read:guardian_factors`, and choose **Authorize**.
-4. On the application's **Settings** tab, copy **Client ID** and **Client Secret**.
+4. On the application's [Settings tab](https://auth0.com/docs/get-started/applications/application-settings), copy **Domain** and **Client ID**. Check **Reveal Client Secret** and copy **Client Secret**. Use the tenant's own domain, such as `example.eu.auth0.com`.
 5. In Open Compliance, open **Connectors** > **Auth0**, choose **Connect Auth0**, fill the values and choose **Save and connect**.
 
 Connected looks like this: the **Auth0** row on **Connectors** reads **Connected** and the MFA check shows a result.
@@ -3043,7 +3043,7 @@ Connected looks like this: the **Auth0** row on **Connectors** reads **Connected
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_AUTH0_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
-| `OPEN_COMPLIANCE_AUTH0_DOMAIN` | The tenant's own Auth0 domain, such as `example.eu.auth0.com`, with no `https://` and no path. A custom domain does not work here: the Management API lives on the tenant domain |
+| `OPEN_COMPLIANCE_AUTH0_DOMAIN` | The tenant's own Auth0 domain, such as `example.eu.auth0.com`, with no `https://` and no path. Use the tenant domain because the connector also builds the Management API audience from this value |
 | `OPEN_COMPLIANCE_AUTH0_CLIENT_ID` | The client ID of the machine-to-machine application |
 | `OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE` | Path to the regular file holding the application's client secret (<= 64 KiB) |
 

@@ -38,10 +38,10 @@
     "connect": "Choose {{button}}, enter your Okta address without -admin, the client ID and the PEM key, and save. Then run it and confirm or exclude each administrator."
   },
   "auth0": {
-    "app": "In the Auth0 dashboard, go to Applications > Create Application and choose Machine to Machine Applications.",
+    "app": "In the Auth0 Dashboard, go to Applications > Applications > Create Application. Name the app, select Machine to Machine Applications and choose Create.",
     "openDashboard": "Open Auth0 dashboard",
-    "scopes": "Authorize it for the Auth0 Management API with only these two permissions.",
-    "values": "On the application's Settings tab, copy Domain, Client ID and Client Secret. Use the tenant's own domain, not a custom domain.",
+    "scopes": "Select Auth0 Management API. Under Permissions, select only the two scopes below and choose Authorize.",
+    "values": "On the application’s Settings tab, copy Domain and Client ID. Select Reveal Client Secret and copy Client Secret. Enter the tenant domain without https:// or a path.",
     "connect": "Choose {{button}}, fill in the values and save."
   },
   "jumpcloud": {
