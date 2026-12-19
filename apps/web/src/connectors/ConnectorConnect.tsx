@@ -28,6 +28,7 @@ import {
   type ConnectorSettingField,
   type ConnectorSettings,
 } from "./connectorSettings";
+import { retargetableProviders } from "./connectionMenu";
 import { providerDisplay } from "./providerDisplay";
 import { connectorRedirectPath, serverSetupQueryOptions } from "./serverSetup";
 import type { ConnectorProvider } from "./transport";
@@ -222,7 +223,8 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
         return;
       }
       setIsOpen(false);
-      toast.done(replacing ? t("connectors.credentialsChanged") : t("connectors.settingsSavedTheServerIsConnectingIt", { name: label }));
+      toast.done(retargetableProviders.has(provider) && replacing ? t("connectors.connectionSaved", { name: label })
+        : replacing ? t("connectors.credentialsChanged") : t("connectors.settingsSavedTheServerIsConnectingIt", { name: label }));
     },
     onError: (failure) => setError(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }))),
   });
@@ -243,11 +245,13 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
     field.key !== "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN" && field.source !== "unset");
   const method = pinned ? (pinned.key.includes("_CLIENT_") ? "oauth" : "token") : zendeskMethod;
   const replacePair = replacing && (provider === "datadog" || provider === "tenable_vm" || provider === "qualys_vmdr");
+  // A connector whose secret only reaches its provider's own host edits its account fields too.
+  const retargeting = replacing && retargetableProviders.has(provider);
   const current = replacing ? {
     ...settings.data,
     fields: settings.data.fields.filter((field) => field.source === "app"
       && field.key !== "OPEN_COMPLIANCE_KUBERNETES_CA_FILE"
-      && (field.secret || field.key === "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID"
+      && (field.secret || retargeting || field.key === "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID"
         || field.key === "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID" || field.key === "OPEN_COMPLIANCE_OCI_FINGERPRINT"))
       .map((field) => replacePair ? { ...field, source: "unset" as const } : field),
   } : zendeskSetup ? {
@@ -329,8 +333,8 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const drawer = (
       <FormDrawer
         isOpen={isOpen}
-        title={replacing ? t("connectors.changeCredentials") : t("connectors.connect", { name: label })}
-        submitLabel={replacing ? t("connectors.saveCredentials") : t("connectors.saveAndConnect")}
+        title={retargeting ? t("connectors.editConnection") : replacing ? t("connectors.changeCredentials") : t("connectors.connect", { name: label })}
+        submitLabel={retargeting ? t("connectors.saveConnection") : replacing ? t("connectors.saveCredentials") : t("connectors.saveAndConnect")}
         isSubmitting={save.isPending}
         isDirty={isDirty}
         error={error || undefined}

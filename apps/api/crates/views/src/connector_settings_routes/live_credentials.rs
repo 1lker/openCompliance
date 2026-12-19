@@ -73,6 +73,17 @@ impl Fence {
     }
 }
 
+/// Connectors whose non-secret settings cannot send the saved secret anywhere but the provider's
+/// own host (a fixed API origin, or a site name under `atlassian.net` or `zendesk.com`), so an
+/// administrator may change them on a connected connector without entering the secret again.
+const RETARGETABLE: [Provider; 5] = [
+    Provider::Anthropic,
+    Provider::Clerk,
+    Provider::Confluence,
+    Provider::Openai,
+    Provider::Zendesk,
+];
+
 pub(super) async fn verify(
     pool: &sqlx::PgPool,
     workspace: &str,
@@ -252,6 +263,19 @@ pub(super) async fn verify(
         if !valid {
             return Err(errors::conflict(ErrorCode::SecretReferenceUnverified));
         }
+        return Ok(Some(fence));
+    }
+    // A connector whose secret can only ever reach its provider's own host may change its account
+    // fields (a Confluence site, an organization ID) and keep, or replace, the saved secret: the
+    // next run reads the new account and says whether the secret works there.
+    if RETARGETABLE.contains(&provider)
+        && changes
+            .iter()
+            .all(|(_, change)| matches!(change, Change::Set(_)))
+        && changes
+            .iter()
+            .any(|(key, _)| connection.field(key).is_some_and(|field| !field.secret))
+    {
         return Ok(Some(fence));
     }
     let [(key, Change::Set(value))] = changes else {

@@ -976,7 +976,6 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
                         json!([{"id":"inv_1","email":"ANA@northwind.example","role":"user","status":"pending","expires_at":"2099-01-01T00:00:00Z"}]),
                     ),
                 ),
-                ("workspaces?", page(json!([{"id":"wrkspc_1"}]))),
                 (
                     "api_keys?",
                     page(

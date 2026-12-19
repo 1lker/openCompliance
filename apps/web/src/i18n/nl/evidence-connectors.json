@@ -1396,7 +1396,7 @@
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
-        "hint": "Het eerste deel van je atlassian.net-adres, zoals example"
+        "hint": "Het eerste deel van je Confluence-adres, zoals example voor example.atlassian.net. Een geplakt adres werkt ook."
       },
       "CONFLUENCE_EMAIL": {
         "label": "E-mailadres van het account",
@@ -1962,7 +1962,10 @@
       "coverageHint": "De verzamelstatus geeft de brondekking aan. De controleresultaten worden apart beoordeeld.",
       "useCheckpoint": "Hervatpunt als begin gebruiken"
     },
-    "whichTestsCount": "Welke tests tellen"
+    "whichTestsCount": "Welke tests tellen",
+    "editConnection": "Verbinding bewerken",
+    "connectionSaved": "Opgeslagen. {{name}} leest het account opnieuw.",
+    "saveConnection": "Verbinding opslaan"
   },
   "providers": {
     "aws": {
@@ -4475,7 +4478,9 @@
       "theRunStoppedBeforeEveryTicketChangelogAnd": "De uitvoering is gestopt voordat alle tickets, wijzigingslogboeken en goedkeuringsrecords konden worden gelezen. Er is onvoldoende bewijs geregistreerd. Voer de controle later opnieuw uit.",
       "ticket": "Ticket",
       "updateJiraCloudChangeAndAccessRequestTest": "Jira Cloud-testinstellingen voor wijzigingen en toegangsverzoeken bijwerken",
-      "workflowTransition": "Workflowovergang"
+      "workflowTransition": "Workflowovergang",
+      "jiraCloudSiteDidNotAnswer": "Jira Cloud gaf geen antwoord",
+      "jiraCloudSiteDidNotAnswerDescription": "De verbindingscontrole kon niets van deze site lezen. Opent Jira met \"Product has been deactivated\", activeer het dan opnieuw in Atlassian Administration > Apps en voer opnieuw uit."
     },
     "jumpcloud": {
       "activeUsersHaveMFAConfigured": "MFA is ingesteld voor actieve gebruikers",

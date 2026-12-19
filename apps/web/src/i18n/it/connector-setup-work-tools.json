@@ -141,7 +141,7 @@
     "teams": "Con OAuth, l’app ha inizialmente accesso ai team pubblici. Dopo l’emissione del primo token, concedere l’accesso ai team privati necessari nella pagina dei dettagli dell’app."
   },
   "confluence": {
-    "site": "Sito: la prima parte dell'indirizzo Confluence, example per https://example.atlassian.net.",
+    "site": "Sito: la prima parte dell'indirizzo in cui si apre Confluence, example per https://example.atlassian.net/wiki. Atlassian Home non lo mostra: Atlassian Administration > Apps elenca ogni app con il suo indirizzo.",
     "token": "Accedere con un account Atlassian dedicato che veda ogni spazio e scegliere Create API token (quello classico, senza scope). Copiarlo.",
     "connect": "Scegliere «Connetti Confluence», compilare il sito, l’email dell’account e il token, e salvare."
   }

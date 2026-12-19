@@ -141,7 +141,7 @@
     "teams": "Bij OAuth heeft de app eerst toegang tot openbare teams. Geef nadat het eerste token is uitgegeven op de detailpagina van de app toegang tot de benodigde privéteams."
   },
   "confluence": {
-    "site": "Site: het eerste deel van je Confluence-adres, example voor https://example.atlassian.net.",
+    "site": "Site: het eerste deel van het adres waarop Confluence opent, example voor https://example.atlassian.net/wiki. Atlassian Home toont het niet: Atlassian Administration > Apps toont elke app met zijn adres.",
     "token": "Meld je aan met een apart Atlassian-account dat elke ruimte kan zien, en kies Create API token (het klassieke, zonder scopes). Kopieer het.",
     "connect": "Kies „Verbinding maken met Confluence”, vul de site, het e-mailadres van het account en het token in, en sla op."
   }

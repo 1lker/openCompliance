@@ -917,7 +917,7 @@
     "clerkSetup": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir.",
     "clerkInstance": "Örnek kimliği",
     "clerkAdmins": "Kuruluş yöneticileri",
-    "clerkEmpty": "org:admin rolüne sahip kullanıcı bulunamadı.",
+    "clerkEmpty": "Personel organizasyonlarında yönetici bulunamadı.",
     "clerkRefused": "Örnek kimliğini ve gizli anahtarı kontrol edip testi yeniden çalıştırın.",
     "clerkRequired": "Kuruluş yöneticilerinin çok faktörlü kimlik doğrulama durumunu kontrol etmek için bir Clerk örneği bağlayın.",
     "dopplerMfaRule": "Doppler üye MFA'sı",
@@ -1206,7 +1206,10 @@
     },
     "useDomain": "{{domain}} kullan",
     "domainSet": "İzin verilen e-posta alan adları {{domain}} olarak ayarlandı. Üyeleri denetlemek için yeniden çalıştırın.",
-    "domainSetFailed": "İzin verilen e-posta alan adı ayarlanamadı"
+    "domainSetFailed": "İzin verilen e-posta alan adı ayarlanamadı",
+    "setMissingTests_one": "Bu test, değerler girilene kadar yetersiz kanıt kaydeder. Sayfasından girin:",
+    "setMissingTests_other": "Bu {{count}} test, değerler girilene kadar yetersiz kanıt kaydeder. Her testin sayfasından girin:",
+    "clerkStaffOrganizations": "Personel organizasyonları"
   },
   "lifecycle": {
     "scope": {
@@ -1234,7 +1237,8 @@
     "connector_scope": {
       "granted": "İzin verildi",
       "missing": "Eksik",
-      "unchecked": "Henüz doğrulanmadı"
+      "unchecked": "Henüz doğrulanmadı",
+      "unread": "Kontrol edilemedi"
     },
     "connector_run": {
       "running": "Çalıştırılıyor"

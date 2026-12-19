@@ -583,7 +583,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_CONFLUENCE_SITE",
                 "Site",
-                "The first part of your atlassian.net address, such as example"
+                "The first part of your Confluence address, such as example for example.atlassian.net. A pasted address works too."
             ),
             text(
                 "OPEN_COMPLIANCE_CONFLUENCE_EMAIL",

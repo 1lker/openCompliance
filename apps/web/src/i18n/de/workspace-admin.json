@@ -917,7 +917,7 @@
     "clerkSetup": "Clerk hat keinen Instanzschlüssel mit reinem Lesezugriff. Der geheime Schlüssel erlaubt auch Schreibzugriffe. Open Compliance sendet nur GET-Anfragen.",
     "clerkInstance": "Instanz-ID",
     "clerkAdmins": "Organisationsadministratoren",
-    "clerkEmpty": "Keine Benutzer mit der Rolle org:admin gefunden.",
+    "clerkEmpty": "In den Mitarbeiterorganisationen wurden keine Administratoren gefunden.",
     "clerkRefused": "Prüfen Sie Instanz-ID und geheimen Schlüssel und führen Sie den Test erneut aus.",
     "clerkRequired": "Verbinden Sie eine Clerk-Instanz, um MFA für Organisationsadministratoren zu prüfen.",
     "dopplerMfaRule": "Doppler-Mitglieder-MFA",
@@ -1206,7 +1206,10 @@
     },
     "useDomain": "{{domain}} verwenden",
     "domainSet": "Zulässige E-Mail-Domains auf {{domain}} gesetzt. Erneut ausführen, um die Mitglieder zu prüfen.",
-    "domainSetFailed": "Die zulässige E-Mail-Domain konnte nicht gesetzt werden"
+    "domainSetFailed": "Die zulässige E-Mail-Domain konnte nicht gesetzt werden",
+    "setMissingTests_one": "Dieser Test erfasst unzureichende Nachweise, bis die Werte festgelegt sind. Legen Sie sie auf seiner Seite fest:",
+    "setMissingTests_other": "Diese {{count}} Tests erfassen unzureichende Nachweise, bis die Werte festgelegt sind. Legen Sie sie auf der Seite jedes Tests fest:",
+    "clerkStaffOrganizations": "Mitarbeiterorganisationen"
   },
   "lifecycle": {
     "scope": {
@@ -1234,7 +1237,8 @@
     "connector_scope": {
       "granted": "Gewährt",
       "missing": "Fehlt",
-      "unchecked": "Noch nicht geprüft"
+      "unchecked": "Noch nicht geprüft",
+      "unread": "Nicht geprüft"
     },
     "connector_run": {
       "running": "Lauf aktiv"

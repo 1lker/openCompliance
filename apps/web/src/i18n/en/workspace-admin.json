@@ -917,7 +917,7 @@
     "clerkSetup": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests.",
     "clerkInstance": "Instance ID",
     "clerkAdmins": "Organization administrators",
-    "clerkEmpty": "No users with the org:admin role were found.",
+    "clerkEmpty": "No administrators were found in the staff organizations.",
     "clerkRefused": "Check the instance ID and secret key, then run the test again.",
     "clerkRequired": "Connect a Clerk instance to check MFA for organization administrators.",
     "dopplerMfaRule": "Doppler member MFA",
@@ -1206,7 +1206,10 @@
       "grant_other": "All {{number}} grants given",
       "role_one": "{{number}} role granted",
       "role_other": "All {{number}} roles granted"
-    }
+    },
+    "setMissingTests_one": "This test records insufficient evidence until they are set. Set them on its page:",
+    "setMissingTests_other": "These {{count}} tests record insufficient evidence until they are set. Set them on each test's page:",
+    "clerkStaffOrganizations": "Staff organizations"
   },
   "lifecycle": {
     "scope": {
@@ -1234,7 +1237,8 @@
     "connector_scope": {
       "granted": "Granted",
       "missing": "Missing",
-      "unchecked": "Not checked yet"
+      "unchecked": "Not checked yet",
+      "unread": "Not checked"
     },
     "connector_run": {
       "running": "Run in progress"

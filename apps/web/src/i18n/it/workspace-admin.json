@@ -928,7 +928,7 @@
     "clerkSetup": "Clerk non offre una chiave di istanza in sola lettura. La chiave segreta consente anche la scrittura. Open Compliance invia solo richieste GET.",
     "clerkInstance": "ID istanza",
     "clerkAdmins": "Amministratori dell’organizzazione",
-    "clerkEmpty": "Nessun utente con il ruolo org:admin trovato.",
+    "clerkEmpty": "Nessun amministratore trovato nelle organizzazioni del personale.",
     "clerkRefused": "Verificare l’ID istanza e la chiave segreta, poi eseguire di nuovo il test.",
     "clerkRequired": "Connettere un’istanza Clerk per verificare l’MFA degli amministratori dell’organizzazione.",
     "dopplerMfaRule": "MFA dei membri Doppler",
@@ -1228,7 +1228,10 @@
     },
     "useDomain": "Usa {{domain}}",
     "domainSet": "Domini email consentiti impostati su {{domain}}. Esegui di nuovo per controllare i membri.",
-    "domainSetFailed": "Impossibile impostare il dominio email consentito"
+    "domainSetFailed": "Impossibile impostare il dominio email consentito",
+    "setMissingTests_one": "Questo test registra prove insufficienti finché non vengono impostati. Impostarli nella sua pagina:",
+    "setMissingTests_other": "Questi {{count}} test registrano prove insufficienti finché non vengono impostati. Impostarli nella pagina di ogni test:",
+    "clerkStaffOrganizations": "Organizzazioni del personale"
   },
   "lifecycle": {
     "scope": {
@@ -1256,7 +1259,8 @@
     "connector_scope": {
       "granted": "Concessa",
       "missing": "Mancante",
-      "unchecked": "Ancora da verificare"
+      "unchecked": "Ancora da verificare",
+      "unread": "Non verificato"
     },
     "connector_run": {
       "running": "Esecuzione in corso"
