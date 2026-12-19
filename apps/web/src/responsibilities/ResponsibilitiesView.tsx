@@ -244,20 +244,19 @@ export default function ResponsibilitiesView({
     </RowHoverActions>
   );
   const identity = (entry: ProgramResponsibility) => (
-    <ItemLines
-      lead={<WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>}
-      supporting={<Text type="supporting" color="secondary">{entry.description}</Text>}
-    />
+    <InlineRow wrap="nowrap">
+      <WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>
+      <DescriptionTip title={entry.name} description={entry.description} />
+    </InlineRow>
   );
-  const since = (entry: ProgramResponsibility) => (entry.heldSince ? <DateText value={entry.heldSince} /> : <Text color="secondary">—</Text>);
-  const controls = (entry: ProgramResponsibility) => (
-    <Text>{t("responsibilities.controls", { count: entry.controls, value: formatInlineCount(entry.controls) })}</Text>
-  );
+  const since = (entry: ProgramResponsibility) => entry.heldSince ? <DateText value={entry.heldSince} /> : null;
+  const controls = (entry: ProgramResponsibility) =>
+    t("responsibilities.controls", { count: entry.controls, value: formatInlineCount(entry.controls) });
   const columns: TableColumn<ProgramResponsibility>[] = [
     { key: "name", header: t("responsibilities.responsibility"), width: proportional(2.6, { minWidth: 0 }), renderCell: identity },
     { key: "holder", header: t("responsibilities.holder"), width: proportional(1.9, { minWidth: 0 }), renderCell: holder },
-    { key: "since", header: t("responsibilities.since"), width: proportional(1, { minWidth: 0 }), renderCell: since },
-    { key: "controls", header: t("responsibilities.starterControls"), width: proportional(1, { minWidth: 0 }), renderCell: controls },
+    { key: "since", header: t("responsibilities.since"), width: proportional(1, { minWidth: 0 }), renderCell: (entry) => <Text color="secondary">{since(entry) ?? "—"}</Text> },
+    { key: "controls", header: t("responsibilities.starterControls"), width: proportional(1, { minWidth: 0 }), renderCell: (entry) => <Text color="secondary">{controls(entry)}</Text> },
     { key: "actions", header: <VisuallyHidden>{t("responsibilities.actions")}</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
   ];
   const narrowColumns: TableColumn<ProgramResponsibility>[] = [{
@@ -267,14 +266,9 @@ export default function ResponsibilitiesView({
     renderCell: (entry) => (
       <InlineRow vAlign="start" wrap="nowrap" fill="start" justify="between">
         <ItemLines
-          lead={<WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>}
-          supporting={entry.description}
-          body={(
-            <InlineRow>
-              {holder(entry)}
-              <InlineFacts items={[entry.heldSince && since(entry), controls(entry)]} />
-            </InlineRow>
-          )}
+          lead={identity(entry)}
+          supporting={holder(entry)}
+          body={<InlineFacts items={[since(entry), controls(entry)]} />}
         />
         {menu(entry)}
       </InlineRow>
