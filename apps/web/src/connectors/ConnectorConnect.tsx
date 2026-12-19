@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { connectorText } from "./connectorText";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Code } from "@astryxdesign/core/Code";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -184,6 +185,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const [draft, setDraft] = useState<Draft>(() => replacing ? draftOf(settings.data?.fields ?? []) : {});
   // Saved secrets the administrator chose to remove with this save.
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const [zendeskMethod, setZendeskMethod] = useState("oauth");
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
 
@@ -236,16 +238,26 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
 
   if (settings.status !== "success") return null;
   // Keep target identifiers and authentication modes fixed during replacement.
+  const zendeskSetup = provider === "zendesk" && !replacing;
+  const pinned = zendeskSetup && settings.data.fields.find((field) =>
+    field.key !== "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN" && field.source !== "unset");
+  const method = pinned ? (pinned.key.includes("_CLIENT_") ? "oauth" : "token") : zendeskMethod;
   const current = replacing ? {
     ...settings.data,
     fields: settings.data.fields.filter((field) => field.source === "app"
       && field.key !== "OPEN_COMPLIANCE_KUBERNETES_CA_FILE"
       && (field.secret || field.key === "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID"
         || field.key === "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID" || field.key === "OPEN_COMPLIANCE_OCI_FINGERPRINT")),
+  } : zendeskSetup ? {
+    ...settings.data,
+    fields: settings.data.fields.filter((field) => field.key === "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN"
+      || field.key.includes("_CLIENT_") === (method === "oauth"))
+      .map((field) => ({ ...field, optional: false, alternative: false })),
   } : settings.data;
 
   function open() {
-    setDraft(draftOf(current.fields));
+    setZendeskMethod("oauth");
+    setDraft(draftOf(settings.data?.fields ?? []));
     setRemoved(new Set());
     setSubmitted(false);
     setError("");
@@ -332,6 +344,23 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
           </ContentStack>
         )}
         <FormSection title={t("providers.common.credentials")} description={t("connectors.keysAreEncryptedOnTheServerAnd")}>
+        {zendeskSetup && (
+          <SegmentedControl
+            label={t("connectors.zendeskMethod")}
+            value={method}
+            isDisabled={save.isPending || Boolean(pinned)}
+            onChange={(value) => {
+              if (value !== "oauth" && value !== "token") return;
+              setZendeskMethod(value);
+              setSubmitted(false);
+              setError("");
+              setDraft((before) => ({ OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN: before.OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN ?? "" }));
+            }}
+          >
+            <SegmentedControlItem value="oauth" label={t("connectors.zendeskOAuth")} />
+            <SegmentedControlItem value="token" label={t("connectors.apiToken")} />
+          </SegmentedControl>
+        )}
         {current.fields.map((field) => {
           const name = field.key.slice("OPEN_COMPLIANCE_".length);
           const label = t(`connectors.fields.${name}.label`, { defaultValue: field.label });

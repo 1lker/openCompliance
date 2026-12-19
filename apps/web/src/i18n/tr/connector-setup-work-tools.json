@@ -59,11 +59,13 @@
     "connect": "“Notion bağlantısını kur”u seçin, Notion çalışma alanı adını ve gizli anahtarı girip kaydedin. Sonra testin Ayarlar'ında İzin verilen e-posta alan adlarını belirleyin."
   },
   "zendesk": {
-    "admin": "Zendesk'te Admin rolüne sahip olmanız gerekir: diğer üyelerin iki adımlı doğrulama durumunu yalnızca yöneticinin belirteci gösterir.",
-    "subdomain": "Alt alan adı: Zendesk adresinizin ilk kısmı; https://example.zendesk.com için example.",
-    "turnOn": "Admin Center > Apps and integrations > APIs > Zendesk API'de Token access'i açın.",
-    "token": "Add API token'ı seçip kopyalayın (bir kez gösterilir).",
-    "connect": "“Zendesk bağlantısını kur”u seçin, alt alan adını, yönetici e-postanızı ve belirteci girip kaydedin."
+    "admin": "Yöneticilerin ve temsilcilerin iki adımlı doğrulama durumunu okuyabilmek için Zendesk’e yönetici olarak giriş yapın.",
+    "subdomain": "Alt alan adı olarak Zendesk adresinizin ilk bölümünü kullanın. Örneğin northwind.zendesk.com için northwind girin.",
+    "turnOn": "Admin Center’da Apps and integrations → APIs → OAuth clients yolunu izleyin. Confidential türünde bir istemci ekleyin ve yalnızca users:read iznini verin. Yönlendirme adresi gerekmez.",
+    "guide": "Zendesk OAuth kılavuzu",
+    "token": "İstemciyi kaydedin. İstemci kimliğini ve yalnızca bir kez gösterilen gizli anahtarı kopyalayın.",
+    "connect": "“Zendesk bağlantısını kur”a tıklayıp OAuth’u seçin. Alt alan adını, istemci kimliğini ve gizli anahtarı girip “Kaydet ve bağlan”ı seçin.",
+    "legacy": "Mevcut bir API belirtecini yönetici e-postasıyla da kullanabilirsiniz. Zendesk 27 Ekim 2026’da yeni belirteç oluşturmayı durdurdu. Etkin belirteçler 30 Nisan 2027’de devre dışı kalacak. 30 gün kullanılmayan belirteçler daha önce devre dışı kalabilir."
   },
   "posthog": {
     "role": "Seçtiğiniz projeye ve gizlilik ayarlarına erişebilen bir kuruluş yöneticisi veya sahibi hesabı kullanın. Varsayılan proje erişimini ayarlamak ve bulutta doğrulanmış bir alan adı için tek oturum açmayı zorunlu tutmak üzere Boost, Scale veya Enterprise gerekir. Planınızın iki faktörlü kimlik doğrulamayı zorunlu tutmaya da izin verdiğini kontrol edin.",
