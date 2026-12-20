@@ -706,19 +706,20 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    let jumpcloud_connected =
-        if jumpcloud_connector::routes::configured_for(jumpcloud, workspace).is_some() {
-            connector_inventory::collection_state(tx, workspace, Provider::Jumpcloud, true)
-                .await
-                .map_err(errors::database_unavailable)?
-                == CollectionState::Connected
-                && jumpcloud_connector::store::connected_org(tx, workspace)
-                    .await
-                    .map_err(errors::database_unavailable)?
-                    .is_some()
-        } else {
-            false
-        };
+    let jumpcloud_configured =
+        jumpcloud_connector::routes::configured_for(jumpcloud, tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+            .is_some();
+    let jumpcloud_connected = jumpcloud_configured
+        && connector_inventory::collection_state(tx, workspace, Provider::Jumpcloud, true)
+            .await
+            .map_err(errors::database_unavailable)?
+            == CollectionState::Connected
+        && jumpcloud_connector::store::connected_org(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+            .is_some();
     let jumpcloud = if jumpcloud_connected {
         match health::current(tx, workspace, Provider::Jumpcloud)
             .await

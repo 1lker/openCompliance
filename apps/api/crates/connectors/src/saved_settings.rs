@@ -65,7 +65,7 @@ impl<'a> Scope<'a> {
 /// The connectors a workspace connects with settings of its own in `multi` mode. The connection
 /// form answers 404 there for every other one: no part of the server reads its settings by
 /// workspace yet.
-pub const WORKSPACE_PROVIDERS: &[Provider] = &[Provider::Digitalocean];
+pub const WORKSPACE_PROVIDERS: &[Provider] = &[Provider::Digitalocean, Provider::Jumpcloud];
 
 /// The first part of the additional data of a workspace's own setting. No provider has this name,
 /// so a value sealed for a workspace never opens as the installation's, or the other way round.
@@ -168,6 +168,26 @@ impl WorkspaceSecrets {
     }
 }
 
+/// The plain value `workspace` saved for itself as `key`, if it saved one. Never the
+/// installation's.
+pub async fn own_value<'e>(
+    executor: impl PgExecutor<'e>,
+    workspace: &str,
+    provider: Provider,
+    key: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    let value: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT value FROM connector_settings
+          WHERE workspace_id = $1 AND provider = $2 AND setting = $3",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(key)
+    .fetch_optional(executor)
+    .await?;
+    Ok(value.flatten())
+}
+
 /// The SQL condition that the workspace named by the expression `workspace` connects `provider`
 /// with settings of its own: it saved `key` and has not turned the connector off. `workspace` and
 /// `key` come from the source, never from a request.
@@ -194,6 +214,21 @@ pub async fn in_use<'e>(
         .bind(workspace)
         .fetch_one(executor)
         .await
+}
+
+/// Whether `workspace` has connected an account of `provider`, one of [`WORKSPACE_PROVIDERS`].
+pub async fn connected<'e>(
+    executor: impl PgExecutor<'e>,
+    workspace: &str,
+    provider: Provider,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT FROM {}_connections WHERE workspace_id = $1)",
+        provider.as_str()
+    )))
+    .bind(workspace)
+    .fetch_one(executor)
+    .await
 }
 
 /// Locks `workspace`'s saved settings of `provider` before a save writes anything else, in the

@@ -30254,7 +30254,8 @@ export interface components {
         };
         /**
          * @description Request body for `POST /api/connectors/jumpcloud/connect`. Contains no secret: the API key is
-         *     read from the server-side `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` and sealed at rest.
+         *     read from the server-side `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` or, when the server hosts
+         *     several workspaces, from the key this workspace saved. It is sealed at rest.
          */
         JumpcloudConnectRequest: {
             /** @description Whether scheduled runs start enabled (requires `intervalHours`). */
@@ -67889,7 +67890,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), or orgId is required for a multi-organisation administrator (jumpcloud_org_id_required); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), orgId is required for a multi-organisation administrator (jumpcloud_org_id_required), or the workspace's saved API key or region changed while JumpCloud answered (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
