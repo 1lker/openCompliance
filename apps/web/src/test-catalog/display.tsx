@@ -1,4 +1,6 @@
 import { formatInlineCount, translate } from "../i18n/securityOperations";
+import type { WorkspaceAccess } from "../api";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { i18n } from "../i18n";
 import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
@@ -197,6 +199,12 @@ export function undecidedReason(entry: TestCatalogEntry, reviewer = false): stri
     if (reason) return reason;
   }
   return undefined;
+}
+
+export function rosterAction(access: WorkspaceAccess | undefined) {
+  return access && !isRoleRestricted(access, "connectors")
+    ? { href: workspaceHref("connectors", { category: "people" }), label: translate("tests.connectHr") }
+    : undefined;
 }
 
 /** Disabled and never run are not outcomes: neither is shown as a pass. */

@@ -9,7 +9,7 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { ContentStack, TightStack } from "../ui/layout";
 import { ResultActions } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
-import { EntryState } from "./display";
+import { EntryState, rosterAction } from "./display";
 import type { TestCatalogEntry } from "./transport";
 
 type Destination = { href: string; label: string };
@@ -46,6 +46,9 @@ export function LatestFinding({
     ?? entry.scopes.find((item) => item.result === "insufficient_evidence" && item.checkId);
   const checkId = readsChecks(access) ? scope?.checkId : undefined;
   const mayPropose = scope?.result === "failed" && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
+  const roster = entry.state !== "never_run" && entry.scopes.some((item) =>
+    item.result !== "passed" && item.coverageReasons.includes("no_people_roster"))
+    ? rosterAction(access) : undefined;
   const settingsLink = settingsHref && entry.scopes.some((scope) =>
     scope.coverageReasons.includes("setting_not_set") || scope.coverageReasons.includes("overlapping_settings"))
     ? settingsHref
@@ -61,6 +64,7 @@ export function LatestFinding({
   const recovery = entry.state === "never_run" ? undefined
     : settingsLink ? { href: settingsLink, label: t("tests.openSettings") } : fixLink;
 
+  const rosterFirst = roster && (!checkId || scope?.result !== "failed");
   return (
     <ContentStack>
       <TightStack>
@@ -69,8 +73,10 @@ export function LatestFinding({
         {checkId && <FailingFinding access={access} checkId={checkId} />}
       </TightStack>
       <ResultActions>
-        {checkId && <FindingLink primary={primary} href={evidenceHref(checkId)} label={t("tests.openCheck")} />}
-        {recovery && <FindingLink {...recovery} primary={primary && !checkId} />}
+        {rosterFirst && roster && <FindingLink {...roster} primary={primary} />}
+        {checkId && <FindingLink primary={primary && !rosterFirst} href={evidenceHref(checkId)} label={t("tests.openCheck")} />}
+        {!rosterFirst && roster && <FindingLink {...roster} />}
+        {recovery && <FindingLink {...recovery} primary={primary && !checkId && !roster} />}
         {checkId && mayPropose && <FindingLink href={proposalHref(checkId)} label={t("tests.proposeException")} />}
       </ResultActions>
     </ContentStack>

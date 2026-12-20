@@ -3404,6 +3404,12 @@ a:has(.oc-break-at-separators) {
   font-weight: var(--font-weight-semibold);
 }
 
+/* Let a settings link wrap within the sentence instead of pushing its conjunction onto a line alone. */
+.astryx-banner-description .oc-text-link:has(> .astryx-text[data-type="inherit"]),
+.astryx-banner-description .oc-text-link > .astryx-text[data-type="inherit"] {
+  display: inline;
+}
+
 @media (forced-colors: active) {
   .astryx-link {
     text-decoration-line: underline;

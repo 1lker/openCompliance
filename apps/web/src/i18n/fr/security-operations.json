@@ -569,6 +569,7 @@
     "unconfirmedRoster": "Un écart entre les listes reste à examiner",
     "missingSetting": "Un paramètre de test n’est pas défini",
     "overlappingSettings": "Recoupement des paramètres de test",
+    "connectHr": "Connecter un système RH",
     "noPeopleRoster": "Aucune liste du personnel d’un système RH",
     "connect": "Connecter {{provider}}",
     "version": "Version {{version}}",

@@ -569,6 +569,7 @@
     "unconfirmedRoster": "Queda por resolver una discrepancia en la lista de personal",
     "missingSetting": "Falta un ajuste de la prueba",
     "overlappingSettings": "Los ajustes de la prueba se solapan",
+    "connectHr": "Conectar un sistema de RR. HH.",
     "noPeopleRoster": "Sin lista de personal de un sistema de RR. HH.",
     "connect": "Conectar {{provider}}",
     "version": "Versión {{version}}",
