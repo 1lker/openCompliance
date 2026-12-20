@@ -83,9 +83,12 @@ async fn class_stats(
 ) -> Result<ClassStatsRow, sqlx::Error> {
     let sql = match evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => {
-            "SELECT count(*)::bigint AS record_count, min(retention_due_at) AS next_due_at
+            concat!(
+                "SELECT count(*)::bigint AS record_count, min(retention_due_at) AS next_due_at
              FROM checks
-             WHERE workspace_id = $1 AND tombstoned_at IS NULL"
+             WHERE workspace_id = $1 AND ",
+                check_has_evidence!()
+            )
         }
         EvidenceRetentionClass::UploadedDocuments => {
             "SELECT count(*)::bigint AS record_count, min(retention_due_at) AS next_due_at
@@ -209,8 +212,11 @@ async fn max_class_anchor(
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
     let sql = match evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => {
-            "SELECT max(checked_at) FROM checks
-             WHERE workspace_id = $1 AND tombstoned_at IS NULL"
+            concat!(
+                "SELECT max(checked_at) FROM checks
+             WHERE workspace_id = $1 AND ",
+                check_has_evidence!()
+            )
         }
         EvidenceRetentionClass::UploadedDocuments => {
             "SELECT max(uploaded_at) FROM evidence_document_versions
@@ -317,11 +323,13 @@ async fn bulk_update_retention_due_at(
 ) -> Result<i64, sqlx::Error> {
     match evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => {
-            let checks = sqlx::query(
+            let checks = sqlx::query(concat!(
                 "WITH locked AS MATERIALIZED (
                      SELECT id
                      FROM checks
-                     WHERE workspace_id = $1 AND tombstoned_at IS NULL
+                     WHERE workspace_id = $1 AND ",
+                check_has_evidence!(),
+                "
                      ORDER BY id COLLATE \"C\" ASC
                      FOR NO KEY UPDATE
                  )
@@ -331,8 +339,8 @@ async fn bulk_update_retention_due_at(
                      ELSE c.checked_at + make_interval(days => $2)
                  END
                  FROM locked
-                 WHERE c.workspace_id = $1 AND c.id = locked.id",
-            )
+                 WHERE c.workspace_id = $1 AND c.id = locked.id"
+            ))
             .bind(workspace_id)
             .bind(retention_days)
             .execute(&mut *connection)

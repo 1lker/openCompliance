@@ -920,6 +920,24 @@
     "clerkEmpty": "Personel organizasyonlarında yönetici bulunamadı.",
     "clerkRefused": "Örnek kimliğini ve gizli anahtarı kontrol edip testi yeniden çalıştırın.",
     "clerkRequired": "Kuruluş yöneticilerinin çok faktörlü kimlik doğrulama durumunu kontrol etmek için bir Clerk örneği bağlayın.",
+    "dopplerMfaRule": "Doppler üye MFA'sı",
+    "dopplerTokensRule": "Doppler hizmet hesabı token'ları",
+    "dopplerWorkplace": "Workplace kimliği",
+    "dopplerSaml": "SAML SSO",
+    "dopplerScim": "SCIM hazırlama",
+    "dopplerOn": "Açık",
+    "dopplerSetup": "Audit token'ı salt okunurdur ve gizli değerleri göremez. İsteğe bağlı hizmet hesabı token'ı yalnızca hizmet hesaplarını ve token'larını listeler.",
+    "dopplerRefused": "Workplace kimliğini ve token'ları kontrol edin, ardından testleri yeniden çalıştırın.",
+    "dopplerRequired": "Üye MFA'sını ve hizmet hesabı token'larını doğrulamak için bir Doppler çalışma alanı bağlayın.",
+    "dopplerTokensSummary": "{{total}} token'dan {{number}} tanesi politikaya uygun",
+    "dopplerIdle": "Bir token'ın kullanılmadan kalabileceği en fazla gün",
+    "dopplerRole": {
+      "owner": "Sahip",
+      "admin": "Yönetici",
+      "collaborator": "Katılımcı",
+      "viewer": "Görüntüleyici",
+      "no_access": "Erişim yok"
+    },
     "kubernetesCluster": "Küme",
     "kubernetesBindings": "Cluster-admin rol bağlamaları",
     "kubernetesPolicies": "Her ad alanında ağ ilkesi",
@@ -1372,6 +1390,14 @@
     "clerk": {
       "label": "Clerk örneğinin gizli anahtarı",
       "purpose": "Örnek kimliğini, kuruluş üyeliklerini ve yöneticilerin çok faktörlü kimlik doğrulama durumunu okur. Clerk salt okunur bir örnek anahtarı sunmaz. Entegrasyon yalnızca GET istekleri gönderir."
+    },
+    "dopplerAudit": {
+      "label": "Doppler Audit token'ı",
+      "purpose": "Çalışma alanını ve her üyenin rolünü, MFA ve çoklu oturum açma durumunu okur. Audit token'ları salt okunurdur ve gizli değerleri göremez."
+    },
+    "dopplerServiceAccounts": {
+      "label": "Hizmet hesabı token'ı (isteğe bağlı)",
+      "purpose": "Hizmet hesaplarını ve API token'larının bitiş tarihini ve son kullanımını listeler. Gizli değerleri okuyamaması için hesaba hiçbir proje erişimi vermeyin."
     },
     "fleet": {
       "label": "Observer",
