@@ -1,3 +1,5 @@
+import { Text } from "@astryxdesign/core/Text";
+import { formatCount } from "./format";
 import { HStack } from "@astryxdesign/core/HStack";
 import { StackItem } from "@astryxdesign/core/Stack";
 import type { ReactNode } from "react";
@@ -36,6 +38,28 @@ export function RowWithAction({ summary, action }: { summary: ReactNode; action?
   );
 }
 
+/** The shared muted group band with no disclosure. All setup choices stay in view. */
+export function SetupGroupHeading({ label, count }: { label: string; count: number }) {
+  return (
+    <div className="oc-setup-group-heading">
+      <Text as="h3" weight="medium">{label}</Text>
+      <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(count)}</Text>
+    </div>
+  );
+}
+
+export function SelectionFooter({ label, names, actions }: { label: string; names: string; actions: ReactNode }) {
+  return (
+    <div className="oc-selection-footer">
+      <div aria-live="polite">
+        <Text type="label">{label}</Text>
+        {names && <Text type="supporting" color="secondary">{names}</Text>}
+      </div>
+      {actions}
+    </div>
+  );
+}
+
 /** An ordered setup step keeps its name, status and action visible even while the status loads. */
 export function SetupActionRow({ title, status, description, action }: {
   title: ReactNode;
@@ -45,7 +69,8 @@ export function SetupActionRow({ title, status, description, action }: {
 }) {
   return (
     <div className="oc-setup-action-row">
-      <div className="oc-setup-action-title">{title}{status}</div>
+      <div className="oc-setup-action-title">{title}</div>
+      {status && <div className="oc-setup-action-status">{status}</div>}
       {description && <div className="oc-setup-action-description">{description}</div>}
       <div className="oc-setup-action-end">{action}</div>
     </div>

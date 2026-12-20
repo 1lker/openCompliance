@@ -28,7 +28,7 @@ import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsCompact } from "../ui/breakpoints";
-import { SetupActionRow } from "../ui/RowWithAction";
+import { SetupActionRow, SetupGroupHeading, SelectionFooter } from "../ui/RowWithAction";
 import { useActionToast } from "../ui/feedback";
 import {
   ActionLink, Actions, ContentStack, DividerRow, DividerRows, Page, PageFailure, Region,
@@ -162,7 +162,8 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   }, [active]);
 
   const suggestions = suggestedFrameworks(answers);
-  const suggestedKeys = new Set(suggestions.map((entry) => entry.framework));
+  const reasons = new Map(suggestions.map(({ framework, reason }) => [framework, reason]));
+  const reasonFor = (pack: PackSummary) => pack.origin === "shipped" ? reasons.get(pack.framework) : undefined;
   const inactive = (packs ?? []).filter((pack) => !pack.active);
   const activeNames = (packs ?? []).filter((pack) => pack.active).map((pack) => pack.name);
   const selectedPacks = inactive.filter((pack) => selected.includes(packKey(pack)));
@@ -287,6 +288,26 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
       </FormLayout>
     );
   } else if (active === 1) {
+    const choices = (label: string, group: PackSummary[]) => {
+      if (!group.length) return null;
+      const keys = new Set(group.map(packKey));
+      return (
+        <ContentStack>
+          <SetupGroupHeading label={label} count={group.length} />
+          <CheckboxList label={label} isLabelHidden isDisabled={busy} value={selected.filter((key) => keys.has(key))}
+            onChange={(next) => setSelected((previous) => [...previous.filter((key) => !keys.has(key)), ...next])}>
+            {group.map((pack) => {
+              const reason = reasonFor(pack);
+              return (
+                <CheckboxListItem key={packKey(pack)} value={packKey(pack)}
+                  label={<Mark kind="framework" id={pack.framework} inline>{packListName(pack)}</Mark>}
+                  description={reason && <Text type="supporting" color="secondary">{reason}</Text>} />
+              );
+            })}
+          </CheckboxList>
+        </ContentStack>
+      );
+    };
     body = packsFailed ? (
       <PageFailure kind="load" headingLevel={3} title={t("programProfileView.couldNotLoadTheFrameworks")} isRetrying={false} onRetry={onRetryPacks} />
     ) : !packs ? (
@@ -296,21 +317,9 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
         {activeNames.length > 0 && (
           <Text color="secondary">{t("programProfileView.alreadyActive", { names: activeNames.join(", ") })}</Text>
         )}
-        <CheckboxList label={t("programProfileView.frameworksToActivate")} isDisabled={busy} value={selected} onChange={setSelected}>
-          {[...inactive].sort((a, b) => Number(suggestedKeys.has(b.framework)) - Number(suggestedKeys.has(a.framework)))
-            .map((pack) => {
-              const reason = pack.origin === "shipped" ? suggestions.find((entry) => entry.framework === pack.framework)?.reason : undefined;
-              return (
-                <CheckboxListItem key={packKey(pack)} value={packKey(pack)}
-                  label={<Mark kind="framework" id={pack.framework} inline>{packListName(pack)}</Mark>} description={reason} />
-              );
-            })}
-        </CheckboxList>
-        {selectedPacks.length > 0 && (
-          <Text type="supporting" color="secondary">
-            {t("programProfileView.frameworksToActivate")} · {names(selectedPacks)}
-          </Text>
-        )}
+        <Text type="label">{t("programProfileView.frameworksToActivate")}</Text>
+        {choices(connectorText("evidence.suggested"), inactive.filter(reasonFor))}
+        {choices(t("programProfileView.otherFrameworks"), inactive.filter((pack) => !reasonFor(pack)))}
       </ContentStack>
     );
   } else if (active === 2) {
@@ -372,7 +381,15 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
           <ContentStack>
             <VisuallyHidden as="h2" ref={headingRef} tabIndex={-1}>{t(STEP_LABELS[active]!)}</VisuallyHidden>
             {body}
-            {footer}
+            {active === 1 && packsReady ? (
+              <SelectionFooter
+                label={selectedPacks.length
+                  ? `${t("programProfileView.frameworksToActivate")} · ${inlineCount(selectedPacks.length)}`
+                  : t("programProfileView.noFrameworksSelected")}
+                names={names(selectedPacks)}
+                actions={footer}
+              />
+            ) : footer}
           </ContentStack>
         </form>
       ) : (
@@ -382,15 +399,21 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
               <PageFailure kind="load" headingLevel={3} title={connectorText("connectors.couldNotLoadConnectorCoverage")} isRetrying={false} onRetry={reload} />
             )}
             <DividerRows as="ol" kind="links" aria-labelledby={NEXT_STEPS_HEADING_ID}>
-              {connectors.map((provider) => {
+              {connectors.map((provider, index) => {
                 const connector = coverage?.connectors.find((item) => item.provider === provider);
                 const mark = connector
                   ? <ConnectorHealthText state={connectionStatus(connector).health} settingsMissing={settingsMissing(connector)} />
                   : status === "loading" && <InlineTextSkeleton label={t("shell-home:loading.loadingConnectors")} />;
-                return <ConnectorRow key={provider} access={access} provider={provider} fallback={askAdministrator} mark={mark} />;
+                return (
+                  <DividerRow key={provider}>
+                    {index === 0 && <SetupGroupHeading label={connectorText("connectors.connectors")} count={connectors.length} />}
+                    <ConnectorRow access={access} provider={provider} fallback={askAdministrator} mark={mark} />
+                  </DividerRow>
+                );
               })}
-              {starterRows.map((row) => (
+              {starterRows.map((row, index) => (
                 <DividerRow key={row.key}>
+                  {index === 0 && <SetupGroupHeading label={t("programProfileView.starterResources")} count={starterRows.length} />}
                   <SetupActionRow
                     title={<Text as="span" type="label">{row.lead}</Text>}
                     description={<Text type="supporting" color="secondary">{row.supporting}</Text>}
