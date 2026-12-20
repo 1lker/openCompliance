@@ -974,7 +974,8 @@ ol.oc-rows {
   padding-block-start: var(--spacing-2);
 }
 
-.oc-step-group > :not(.oc-rows) {
+.oc-step-group > :not(.oc-rows),
+.oc-step-group-title {
   margin-inline-start: calc(var(--oc-row-inset, var(--spacing-2)) + var(--spacing-4) + var(--spacing-2));
   margin-inline-end: var(--oc-row-inset, var(--spacing-2));
 }

@@ -113,7 +113,7 @@
 }
 
 .oc-home-focus-setup :is(.oc-home-card, .oc-home-card-title > h2) {
-  scroll-margin-block-start: var(--spacing-4);
+  scroll-margin-block-start: calc(var(--oc-setup-scroll-offset, 0px) + var(--spacing-4));
 }
 
 .oc-setup-phase-heading {
@@ -128,11 +128,8 @@
 @media (width < 40rem) {
   .oc-home-focus-setup {
     --oc-setup-band-height: var(--spacing-11);
-  }
-
-  /* On phones the shell scrolls underneath its sticky header. */
-  .oc-home-focus-setup :is(.oc-home-card, .oc-home-card-title > h2) {
-    scroll-margin-block-start: calc(var(--oc-inset-header-size, 0px) + var(--spacing-4));
+    /* On phones the shell scrolls underneath its sticky header. */
+    --oc-setup-scroll-offset: var(--oc-inset-header-size, 0px);
   }
 }
 
@@ -504,8 +501,10 @@
     padding-block-start: var(--spacing-1);
   }
 
+  /* Leave the trailing button inset available to longer translated labels. */
   .oc-home-summary-action {
-    padding: 0 var(--spacing-3);
+    padding: 0;
+    padding-inline-start: var(--spacing-3);
   }
 
   .oc-home-summary-action .oc-action-link {

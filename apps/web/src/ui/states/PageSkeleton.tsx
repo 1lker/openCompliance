@@ -397,7 +397,7 @@ export function HomeSetupSkeleton({ phases }: { phases: SetupPhases }) {
               <VStack key={index} gap={1}>
                 {startsGroup && (
                   <div className="oc-step-group-title">
-                    <Line width="8rem" />
+                    <Control width="min(50%, 8rem)" height="var(--spacing-3)" />
                     <Control width="5.5rem" height="var(--spacing-5)" isPill />
                   </div>
                 )}
@@ -408,7 +408,7 @@ export function HomeSetupSkeleton({ phases }: { phases: SetupPhases }) {
                     meta={<Line size="meta" width={rowWidths(index)[1]} />}
                     body={index === 0 && (
                       <VStack gap={1}>
-                        {narrow && <Line size="meta" width={rowWidths(index)[0]} />}
+                        {narrow && phase !== 0 && <Line size="meta" width={rowWidths(index)[0]} />}
                         <Control width="8rem" height={actionHeight} isPill />
                       </VStack>
                     )}
