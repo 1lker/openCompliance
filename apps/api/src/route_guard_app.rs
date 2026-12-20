@@ -23,8 +23,9 @@ pub fn app(state: AppState, web_dist: &Path) -> Router {
 }
 
 /// The public Trust Center site's router, for the workspace whose Trust Center the site serves
-/// (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`, or the address chosen in a workspace's settings): its
-/// anonymous Trust Center routes, the web app's assets and its pages, nothing else.
+/// (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`, or the address chosen in a workspace's settings; on a
+/// shared installation the workspace that verified the request's host name): its anonymous Trust
+/// Center routes, the web app's assets and its pages, nothing else.
 pub fn trust_center_site(state: AppState, web_dist: &Path) -> Router {
     open_compliance_audit::trust_center_site_routes().into_trust_center_site(
         state,

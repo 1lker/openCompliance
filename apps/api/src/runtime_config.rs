@@ -72,10 +72,11 @@ pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
         approval_example::require_local_settings()?;
     }
     // A listener without a fixed origin serves the address a workspace verifies in its Trust
-    // Center settings. Shared hosting, the demo and the public example publish no such site.
+    // Center settings, on shared hosting each workspace's own. The demo and the public example
+    // publish no such site.
     let trust_center_bind = if site_fixed {
         trust_center.bind
-    } else if policy.multi_workspace || policy.public_demo || public_example {
+    } else if policy.public_demo || public_example {
         None
     } else {
         if trust_center.bind.is_some() {

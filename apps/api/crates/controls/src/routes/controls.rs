@@ -239,6 +239,13 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/required-documents",
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                control_register::required_documents::list,
+            ),
+        )
+        .route(
             "/controls/{id}/evidence-items",
             route_guard::get(
                 Members(OWN_CONTROLS),

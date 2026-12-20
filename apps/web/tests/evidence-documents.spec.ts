@@ -86,6 +86,9 @@ function documentApi(page: Page) {
     uploads,
     versions,
     async install() {
+      await page.route("**/api/required-documents", (route) => route.fulfill({
+        json: { access: operator, items: [], nextAfter: null, counts: { missing: 0, dueOrStale: 0, collected: 0 } },
+      }));
       await page.route(documentsPath, (route) => {
         if (route.request().method() === "POST") return store(route, null);
         const search = new URL(route.request().url()).searchParams.get("search")?.toLowerCase() ?? "";

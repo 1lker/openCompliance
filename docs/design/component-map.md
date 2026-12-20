@@ -76,7 +76,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `IconButton` (A) | `@astryxdesign/core/IconButton` | Ghost, with an accessible name and tooltip. | 11 · 3 | — |
 | `PageHeaderMenu` | `ui/PageHeader.tsx` | The header's one outlined `⋯`; no `variant` (lint). Header order: `[one secondary] [⋯] [+ Primary]`. | 68 · 52 | Never a second header menu. |
 | `PageHeaderActions`, `withCreateIcon` | `ui/PageHeader.tsx`, `ui/pageHeaderActions.tsx` | Adds the plus to a primary its caller marks `data-create-action="true"` (the `C` key and its tooltip read the same mark, never the label). | 3 · controls, risk-register | Never add the icon by hand. |
-| `Actions` | `ui/layout/Actions.tsx` | One row of buttons, `gap={2}`; `isFlush` for an `ActionLink` under a list. | 158 · 48 | No `HStack` of buttons. |
+| `Actions` | `ui/layout/Actions.tsx` | One row of buttons with `gap={2}`. Use `sharePair` for two related actions on phones (DESIGN §4.4), `inlineFooterActions="share"` on form drawers, and `isFlush` for an `ActionLink` under a list. | 158 · 48 | No `HStack` of buttons. |
 | `MoreMenu` (A) | `@astryxdesign/core/MoreMenu` | Row and region overflow; destructive items last after a divider (`withDestructiveLast`, `ui/layout/menuOrder.ts`). Not inside a header `actions` slot. | 109 · 46 | Header: `PageHeaderMenu`. |
 | `DropdownMenu`, `DropdownMenuItem` (A) | `@astryxdesign/core/DropdownMenu` | Menus with a visible label (account, appearance). | 10 / 9 · 5 | — |
 | `SortMenu` | `ui/SortMenu.tsx` | Last in the `FilterBar`; one display popover for grouping, ordering and property visibility, icon-only below 640 px. | 6 · 6 registers | No separate sort row. |

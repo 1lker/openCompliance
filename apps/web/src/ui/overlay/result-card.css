@@ -364,3 +364,62 @@
   font-variant-numeric: tabular-nums;
   color: var(--color-text-primary);
 }
+
+/* A list inside a band already has the band inset. Line up its facts with the main properties. */
+.oc-peek-band .oc-list-row-body > .oc-test-properties {
+  margin-block-start: var(--spacing-2);
+  gap: var(--spacing-3);
+}
+
+.oc-panel .oc-peek-band .oc-list-row-body > .oc-test-properties > div:not([data-stacked]) {
+  padding-inline: 0;
+  align-items: baseline;
+}
+
+.oc-peek-band .oc-list-row-body > .oc-test-properties :is(dt, dd) {
+  overflow-wrap: anywhere;
+}
+
+.oc-peek-file {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-3);
+  inline-size: 100%;
+}
+
+.oc-peek-file-mark {
+  display: grid;
+  place-items: center;
+  inline-size: var(--spacing-10);
+  block-size: var(--spacing-10);
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+  color: var(--color-text-secondary);
+}
+
+.oc-peek-file-name {
+  display: grid;
+  gap: var(--spacing-1);
+  font-size: var(--text-body-size);
+  line-height: var(--peek-reading-line);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.oc-peek-file-name .oc-facts-line {
+  font-size: var(--peek-caption);
+  font-weight: var(--font-weight-normal);
+}
+
+@media (width < 40rem) {
+  .oc-peek-file {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .oc-panel .oc-peek-file > a.astryx-button[download] {
+    grid-column: 1 / -1;
+    inline-size: 100%;
+    min-block-size: var(--spacing-11);
+  }
+}

@@ -247,6 +247,7 @@ export function CreateDocumentRedactionDrawer({
 
   return (
     <FormDrawer
+      inlineFooterActions="share"
       isOpen={isOpen && activeVersion !== null}
       title={t("evidence.createRedactedCopy")}
       subtitle={activeVersion ? t("evidence.documentVersionReference", { documentTitle, version: activeVersion.version }) : undefined}

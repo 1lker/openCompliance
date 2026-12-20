@@ -10,7 +10,12 @@ pub mod test_support;
 #[cfg(test)]
 mod tests;
 
-use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    fmt, io,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use chrono::{DateTime, Utc};
 use ring::aead::LessSafeKey;
@@ -39,6 +44,7 @@ use crate::{
         self, CollectionState, SecretReference,
         secret_reference::{self, ReferenceError},
     },
+    saved_settings::{self, WorkspaceSecrets},
     server_secret::{self, EncryptionSecret, Purpose},
 };
 
@@ -96,32 +102,76 @@ impl TokenSeal {
     }
 }
 
-/// DigitalOcean connector configuration for one private workspace.
+/// Which workspaces a server collects for, and where a workspace's token is read when an
+/// administrator connects it.
+enum Serves {
+    /// `single` mode: the workspace the connector's settings name, and the file with its token.
+    Workspace { id: String, token_file: PathBuf },
+    /// `multi` mode: every workspace that saved a token of its own.
+    EachWorkspace(Box<WorkspaceSecrets>),
+}
+
+/// DigitalOcean connector configuration of this server.
 pub struct Config {
-    workspace: String,
-    token_file: PathBuf,
+    serves: Serves,
     seal: TokenSeal,
     client: DigitaloceanClient,
 }
 
 impl fmt::Debug for Config {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Config")
-            .field("workspace", &self.workspace)
-            .field("token_file", &self.token_file)
-            .finish_non_exhaustive()
+        let mut shown = formatter.debug_struct("Config");
+        if let Serves::Workspace { id, token_file } = &self.serves {
+            shown.field("workspace", id).field("token_file", token_file);
+        }
+        shown.finish_non_exhaustive()
     }
 }
 
 impl Config {
-    pub fn workspace(&self) -> &str {
-        &self.workspace
+    /// The one workspace a server in `single` mode collects for; none in `multi` mode.
+    pub fn workspace(&self) -> Option<&str> {
+        match &self.serves {
+            Serves::Workspace { id, .. } => Some(id),
+            Serves::EachWorkspace(_) => None,
+        }
     }
 
-    /// Safe metadata describing where the operator's PAT file lives; never contains a secret.
+    /// Whether `workspace` has DigitalOcean set up on this server now: it is the one the settings
+    /// name, or it saved a token of its own and did not turn the connector off.
+    pub(crate) async fn set_up_for(
+        &self,
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<bool, sqlx::Error> {
+        match &self.serves {
+            Serves::Workspace { id, .. } => Ok(id == workspace),
+            Serves::EachWorkspace(_) => {
+                saved_settings::in_use(
+                    connection,
+                    workspace,
+                    Provider::Digitalocean,
+                    TOKEN_FILE_SETTING,
+                )
+                .await
+            }
+        }
+    }
+
+    /// Safe metadata describing where the PAT is read from; never contains a secret.
     pub fn secret_reference(&self) -> SecretReference {
-        SecretReference::file(self.token_file.display().to_string())
+        match self.token_file() {
+            Some(path) => SecretReference::file(path),
+            None => SecretReference::setting(TOKEN_FILE_SETTING),
+        }
+    }
+
+    /// The path of the operator's PAT file; none when each workspace saves its own token.
+    pub(crate) fn token_file(&self) -> Option<String> {
+        match &self.serves {
+            Serves::Workspace { token_file, .. } => Some(token_file.display().to_string()),
+            Serves::EachWorkspace(_) => None,
+        }
     }
 
     pub(crate) fn seal(&self) -> &TokenSeal {
@@ -132,18 +182,55 @@ impl Config {
         &self.client
     }
 
-    /// Reads the operator-configured PAT from `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` using the
-    /// shared non-following regular-file secret reader.
-    pub(crate) async fn read_token_file(&self) -> Option<AccessToken> {
-        let raw = secret_reference::read_path(&self.token_file).await.ok()?;
-        let parsed = AccessToken::parse(&raw);
-        raw.into_bytes().fill(0);
-        parsed
+    /// The PAT to connect `workspace` with: from the operator's file, or the one the workspace
+    /// saved for itself. `None` when there is none that can be read.
+    pub(crate) async fn read_token<'e>(
+        &self,
+        executor: impl sqlx::PgExecutor<'e>,
+        workspace: &str,
+    ) -> Result<Option<AccessToken>, sqlx::Error> {
+        match &self.serves {
+            Serves::Workspace { token_file, .. } => Ok(read_token_file(token_file).await),
+            Serves::EachWorkspace(secrets) => {
+                secrets
+                    .read(
+                        executor,
+                        workspace,
+                        Provider::Digitalocean,
+                        TOKEN_FILE_SETTING,
+                        AccessToken::parse,
+                    )
+                    .await
+            }
+        }
+    }
+
+    /// Whether `token`, read before the network call, is still the one `workspace` connects with.
+    /// A token the workspace saved stays locked until the caller's transaction ends, so removing
+    /// or replacing it waits and then finds this connection.
+    pub(crate) async fn still_connects_with(
+        &self,
+        connection: &mut PgConnection,
+        workspace: &str,
+        token: &AccessToken,
+    ) -> Result<bool, sqlx::Error> {
+        if let Serves::Workspace { .. } = self.serves {
+            return Ok(true);
+        }
+        Ok(self
+            .read_token(&mut *connection, workspace)
+            .await?
+            .is_some_and(|saved| saved.sealable() == token.sealable())
+            && self.set_up_for(connection, workspace).await?)
     }
 
     /// Probes the configured PAT file and performs a read-only `GET /v2/account` identity check.
+    /// The tokens workspaces save for themselves are not the operator's to probe.
     pub async fn probe_live(&self) -> LiveProbeOutcome {
-        let Some(token) = self.read_token_file().await else {
+        let Serves::Workspace { token_file, .. } = &self.serves else {
+            return LiveProbeOutcome::Configured;
+        };
+        let Some(token) = read_token_file(token_file).await else {
             return LiveProbeOutcome::CredentialUnreadable;
         };
         match self
@@ -232,23 +319,59 @@ impl Config {
         let client = DigitaloceanClient::production()
             .map_err(|_| invalid("could not build HTTPS client for DigitalOcean"))?;
         Ok(Some(Arc::new(Self {
-            workspace,
-            token_file,
+            serves: Serves::Workspace {
+                id: workspace,
+                token_file,
+            },
             seal: TokenSeal::new(&encryption_secret),
             client,
         })))
+    }
+
+    /// The configuration of a server in `multi` mode: each workspace's administrator saves that
+    /// workspace's own token, and no environment setting or file is read.
+    pub fn for_each_workspace(secret: &EncryptionSecret) -> io::Result<Arc<Self>> {
+        let client = DigitaloceanClient::production().map_err(|_| {
+            io::Error::other("The HTTPS client for DigitalOcean could not be built")
+        })?;
+        Ok(Self::each_workspace(secret, client))
+    }
+
+    fn each_workspace(secret: &EncryptionSecret, client: DigitaloceanClient) -> Arc<Self> {
+        Arc::new(Self {
+            serves: Serves::EachWorkspace(Box::new(WorkspaceSecrets::new(secret))),
+            seal: TokenSeal::new(secret),
+            client,
+        })
     }
 
     /// Test helper: builds a [`Config`] pointing at a synthetic DigitalOcean origin.
     #[cfg(any(test, feature = "test-support"))]
     pub fn fixture(workspace: &str, origin: Url, token_file: PathBuf) -> Arc<Self> {
         Arc::new(Self {
-            workspace: workspace.to_owned(),
-            token_file,
+            serves: Serves::Workspace {
+                id: workspace.to_owned(),
+                token_file,
+            },
             seal: TokenSeal::new(&EncryptionSecret::from_bytes(&[19; 32])),
             client: DigitaloceanClient::new(origin).expect("valid fixture DigitalOcean origin"),
         })
     }
+
+    /// Test helper: [`Config::for_each_workspace`] pointing at a synthetic DigitalOcean origin.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture_for_each_workspace(origin: Url, secret: &EncryptionSecret) -> Arc<Self> {
+        let client = DigitaloceanClient::new(origin).expect("valid fixture DigitalOcean origin");
+        Self::each_workspace(secret, client)
+    }
+}
+
+/// Reads the operator-configured PAT with the shared non-following regular-file secret reader.
+async fn read_token_file(path: &Path) -> Option<AccessToken> {
+    let raw = secret_reference::read_path(path).await.ok()?;
+    let parsed = AccessToken::parse(&raw);
+    raw.into_bytes().fill(0);
+    parsed
 }
 
 /// Disconnects DigitalOcean inside an open transaction: locks `connector_inventory` before
@@ -429,13 +552,14 @@ pub(crate) fn deadline() -> Instant {
 /// so collection stops cleanly at `deadline` while preserving all partial evidence collected so far.
 pub(crate) async fn collect_for_stored(
     config: &Config,
+    workspace: &str,
     stored: &StoredConnection,
     deadline: Instant,
 ) -> Collected {
     let started_at = Utc::now();
     let Some(token) = config
         .seal
-        .open(&config.workspace, &stored.target_id, &stored.sealed_token)
+        .open(workspace, &stored.target_id, &stored.sealed_token)
     else {
         let mut inputs = Inputs::empty(&stored.target_id, &stored.target_name, Utc::now());
         inputs.parameters = stored.config_json.0.clone().normalized();
@@ -546,6 +670,7 @@ impl From<contract_store::StoreError> for RunError {
 
 /// Metadata describing a collected run being persisted.
 pub(crate) struct RunWrite<'a> {
+    pub(crate) config: &'a Config,
     pub(crate) workspace: &'a str,
     pub(crate) claim: &'a Claim,
     pub(crate) connection_fence: i64,
@@ -554,8 +679,8 @@ pub(crate) struct RunWrite<'a> {
 }
 
 /// Persists one collected run inside the caller's transaction after confirming the connector
-/// remains connected, the schedule lease claim is still current, and the connection row fence
-/// matches.
+/// remains set up and connected, the schedule lease claim is still current, and the connection row
+/// fence matches.
 ///
 /// On [`RunError::TargetChanged`], this function records `HealthState::Revoked` (with `reason: None`)
 /// and releases the schedule lease on `conn` without writing foreign checks or mutating `target_id`;
@@ -565,7 +690,9 @@ pub(crate) async fn store_collected_run(
     write: RunWrite<'_>,
     collected: &Collected,
 ) -> Result<i64, RunError> {
-    if connector_inventory::disconnected_held(conn, write.workspace, Provider::Digitalocean).await?
+    if !write.config.set_up_for(conn, write.workspace).await?
+        || connector_inventory::disconnected_held(conn, write.workspace, Provider::Digitalocean)
+            .await?
     {
         return Err(RunError::Disconnected);
     }
@@ -680,18 +807,20 @@ pub(crate) async fn store_collected_run(
 }
 
 /// Runs one scheduled collection if a due schedule is claimed, releasing the lease on every path.
+/// With several workspaces it serves the one due longest, with that workspace's own token.
 pub(crate) async fn run_scheduled_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> {
     let deadline = deadline();
     let Some(claim) = store::claim_due(pool, config.workspace()).await? else {
         return Ok(false);
     };
+    let workspace = claim.workspace.as_str();
 
     let outcome = async {
         let stored = {
             let mut conn = pool.acquire().await?;
             if connector_inventory::collection_state(
                 &mut conn,
-                config.workspace(),
+                workspace,
                 Provider::Digitalocean,
                 true,
             )
@@ -700,18 +829,19 @@ pub(crate) async fn run_scheduled_once(pool: &PgPool, config: &Config) -> Result
             {
                 return Err(RunError::Disconnected);
             }
-            store::connection(&mut conn, config.workspace(), false)
+            store::connection(&mut conn, workspace, false)
                 .await?
                 .ok_or(RunError::NotConnected)?
         };
 
-        let collected = collect_for_stored(config, &stored, deadline).await;
+        let collected = collect_for_stored(config, workspace, &stored, deadline).await;
 
         let mut tx = pool.begin().await?;
         match store_collected_run(
             &mut tx,
             RunWrite {
-                workspace: config.workspace(),
+                config,
+                workspace,
                 claim: &claim,
                 connection_fence: stored.claim_fence,
                 trigger: Trigger::Scheduled,
@@ -746,9 +876,16 @@ pub(crate) async fn run_scheduled_once(pool: &PgPool, config: &Config) -> Result
 pub async fn schedule(pool: PgPool, config: Arc<Config>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut more = false;
     loop {
-        tick.tick().await;
-        match run_scheduled_once(&pool, &config).await {
+        // A claim moves its schedule on, so every workspace that is due gets its turn before the
+        // next wait. A failure to record waits: the next claim would meet the same database.
+        if !more {
+            tick.tick().await;
+        }
+        let ran = run_scheduled_once(&pool, &config).await;
+        more = config.workspace().is_none() && !matches!(ran, Ok(false) | Err(RunError::Store));
+        match ran {
             Ok(_) | Err(RunError::NotConnected | RunError::Disconnected) => {}
             Err(RunError::Superseded | RunError::ConnectionChanged) => {
                 tracing::warn!(
