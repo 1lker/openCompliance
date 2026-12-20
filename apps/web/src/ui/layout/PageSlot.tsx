@@ -1,12 +1,13 @@
 import { createContext, useContext, useLayoutEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { RecordPropertiesContext } from "./Facts";
+import { RecordPropertiesContext, type PropertiesPlacement } from "./Facts";
 
 export type PageSlotName = "status" | "notice" | "facts";
 
 export type PageSlotsValue = {
   /** Says that a part of the content fills the slot, so `Page` draws its place; returns the release. */
   claim: (name: PageSlotName) => () => void;
+  propertiesPlacement: PropertiesPlacement;
   targets: Record<PageSlotName, HTMLElement | null>;
 };
 
@@ -27,7 +28,7 @@ export function PageSlot({ name, children }: { name: PageSlotName; children: Rea
   const target = slots?.targets[name];
   if (!target) return null;
   return createPortal(
-    name === "facts" ? <RecordPropertiesContext.Provider value={true}>{children}</RecordPropertiesContext.Provider> : children,
+    name === "facts" ? <RecordPropertiesContext.Provider value={slots.propertiesPlacement}>{children}</RecordPropertiesContext.Provider> : children,
     target,
   );
 }

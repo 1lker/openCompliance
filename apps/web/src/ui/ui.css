@@ -3330,3 +3330,13 @@ th[aria-sort] .oc-register-sort > button {
 .oc-register-table[data-oc-kind] tr:has(.oc-compact-row) > td:not(:first-child):has([aria-haspopup="menu"]) {
   padding-block: var(--spacing-2);
 }
+
+.oc-compact-footer {
+  justify-content: space-between;
+}
+.oc-compact-footer:empty {
+  display: none;
+}
+.oc-register-table[data-oc-kind] tr:has(.oc-compact-row) > td:last-child:has(> .oc-action-link) {
+  padding-block: var(--spacing-2);
+}

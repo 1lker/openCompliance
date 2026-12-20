@@ -175,12 +175,14 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
       detail={narrow || detailColumn === "test" ? details(row) : null}
       finding={findingFor(row)}
       actions={narrow && actions?.(row)}
+      footer={narrow && checkAction !== "date" && (
+        <>{checkedCell(row, true)}{checkLink(row)}</>
+      )}
       meta={narrow && (
         <>
           {resultCell(row)}
           {detailColumn === "coverage" && coverageCell(row)}
-          {checkedCell(row, true)}
-          {checkAction !== "date" && checkLink(row)}
+          {checkAction === "date" && checkedCell(row, true)}
         </>
       )}
     />
@@ -190,13 +192,18 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     key: "test", header: test, width: proportional(1), renderCell: (row) => testCell(row, true),
   }];
   const columns: TableColumn<T>[] = [
-    { key: "test", header: test, width: proportional(2, { minWidth: 0 }), renderCell: (row) => testCell(row) },
     {
       key: "result",
       header: <CompactStatus>{labels?.result ?? t("providers.common.result")}</CompactStatus>,
       width: pixel(statusColumn.width),
-      renderCell: (row) => <>{resultCell(row)}{detailColumn === "result" && details(row)}</>,
+      renderCell: (row) => (
+        <>
+          {resultCell(row)}
+          {detailColumn === "result" && details(row)}
+        </>
+      ),
     },
+    { key: "test", header: test, width: proportional(2, { minWidth: 0 }), renderCell: (row) => testCell(row) },
   ];
   if (detailColumn === "coverage") {
     columns.push({
@@ -209,8 +216,14 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     header: labels?.checked ?? t("providers.common.checked"),
     width: pixel(relativeTime ? CHECKED_COLUMN_WIDTH : CHECK_RESULT_COLUMN_WIDTH),
     align: relativeTime ? "end" : "start",
-    renderCell: (row) => <>{checkedCell(row)}{checkAction === "always" && checkLink(row)}</>,
+    renderCell: (row) => checkedCell(row),
   });
+  if (checkAction === "always") {
+    columns.push({
+      key: "checkAction", header: t("providers.common.actions"), width: pixel(CHECK_RESULT_COLUMN_WIDTH),
+      align: "end", renderCell: checkLink,
+    });
+  }
   if (actions) {
     columns.push({
       key: "actions", header: <VisuallyHidden>{t("providers.common.actions")}</VisuallyHidden>,
