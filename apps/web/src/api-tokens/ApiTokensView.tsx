@@ -29,6 +29,7 @@ import {
   RowHoverActions,
   SettingRow,
   SettingRows,
+  TitleLineMenu,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -65,6 +66,9 @@ function focusElement(target: FocusTarget) {
   return heading;
 }
 
+/** The most controls, requests or rules a row names; past it the row counts them and the panel lists them. */
+const LISTED_TARGETS_MAX = 3;
+
 /** The controls an upload token is limited to by title, then its evidence requests by their control's title. */
 function uploadTargetNames(token: ApiTokenRow) {
   const requests = new Map<string, number>();
@@ -75,17 +79,43 @@ function uploadTargetNames(token: ApiTokenRow) {
   ];
 }
 
+/** Whether the row counts the token's targets instead of naming them, so the panel holds the full list. */
+function hasLongTargets(token: ApiTokenRow) {
+  return token.controls.length + token.evidenceRequests.length > LISTED_TARGETS_MAX
+    || token.customRules.length > LISTED_TARGETS_MAX;
+}
+
+/** The upload targets as counts: "95 controls", "3 evidence requests". */
+function uploadTargetCounts(token: ApiTokenRow) {
+  return [
+    token.controls.length > 0
+      && translate("targetControls", { count: token.controls.length, total: formatCount(token.controls.length) }),
+    token.evidenceRequests.length > 0
+      && translate("targetRequests", { count: token.evidenceRequests.length, total: formatCount(token.evidenceRequests.length) }),
+  ].filter((part): part is string => Boolean(part));
+}
+
 function listed(names: string[]) {
   return names.length > 1 ? translate("listEnd", { first: names.slice(0, -1).join(", "), last: names[names.length - 1] }) : names.join("");
 }
 
-function scopeLabels(token: ApiTokenRow) {
+/**
+ * The scopes with what each reaches. A long list of controls, requests or rules is counted, and the full list opens
+ * in the token's panel, also for a revoked or expired token (what it could reach still matters to an access review).
+ * `full` names every target, for search.
+ */
+function scopeLabels(token: ApiTokenRow, full = false) {
+  const counted = !full && hasLongTargets(token);
   return token.scopes.map((scope) => {
     const label = apiTokenScopes[scope].label;
     if (scope === "push_results" && token.customRules.length > 0) {
-      return translate("scopeRules", { label, rules: token.customRules.map((rule) => rule.title).join(", ") });
+      const rules = counted && token.customRules.length > LISTED_TARGETS_MAX
+        ? translate("targetRules", { count: token.customRules.length, total: formatCount(token.customRules.length) })
+        : token.customRules.map((rule) => rule.title).join(", ");
+      return translate("scopeRules", { label, rules });
     }
-    const targets = scope === "upload_evidence" ? uploadTargetNames(token) : [];
+    if (scope !== "upload_evidence") return label;
+    const targets = counted ? uploadTargetCounts(token) : uploadTargetNames(token);
     return targets.length > 0 ? translate("scopeTargets", { label, targets: listed(targets) }) : label;
   }).join(", ");
 }
@@ -97,14 +127,14 @@ function neverUsed(token: ApiTokenRow) {
 
 /**
  * The state with the dates that go with it, on one line where the expiry and last use have no column of their own:
- * when an active token expires, or when it stopped, then its last use.
+ * when an active token expires, or when it stopped, then its last use. Supporting size, as the row's other facts.
  */
 function TokenState({ token }: { token: ApiTokenRow }) {
   const lastUse = token.lastUsedAt ? <>{translate("lastUsed")} <DateText value={token.lastUsedAt} withTime /></> : neverUsed(token);
   if (token.state === "active") {
-    return <LifecycleText kind="api_token" state="active" detail={<>{translate("expires")} <DateText value={token.expiresAt} /> · {lastUse}</>} />;
+    return <LifecycleText kind="api_token" state="active" size="supporting" detail={<>{translate("expires")} <DateText value={token.expiresAt} /> · {lastUse}</>} />;
   }
-  return <LifecycleText kind="api_token" state={token.state} date={token.revokedAt ?? token.expiresAt} detail={lastUse} />;
+  return <LifecycleText kind="api_token" state={token.state} date={token.revokedAt ?? token.expiresAt} detail={lastUse} size="supporting" />;
 }
 
 /** Matches a loaded token against a case-insensitive local search query. */
@@ -115,7 +145,7 @@ function tokenMatchesSearch(token: ApiTokenRow, rawQuery: string): boolean {
     token.name.toLowerCase().includes(needle)
     || (Boolean(token.serviceAccountId) && translate("serviceAccount").toLowerCase().includes(needle))
     || token.hint.toLowerCase().includes(needle)
-    || scopeLabels(token).toLowerCase().includes(needle)
+    || scopeLabels(token, true).toLowerCase().includes(needle)
     || (token.createdBy.displayName.trim() || translate("unnamed")).toLowerCase().includes(needle)
     || Boolean(token.responsible?.displayName.trim().toLowerCase().includes(needle))
     || token.state.toLowerCase().includes(needle)
@@ -135,9 +165,16 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
   menu?: ReactNode;
 }) {
   const isSelf = token.createdBy.id === selfId;
+  // A revoked or expired token reads quiet: its name in secondary ink, every fact still shown.
+  const title = <WrittenText color={token.state === "active" ? undefined : "secondary"}><bdi>{token.name}</bdi></WrittenText>;
   const lines = (
     <ItemLines>
-      <WrittenText><bdi>{token.name}</bdi></WrittenText>
+      {menu ? (
+        <InlineRow vAlign="center" wrap="nowrap" fill="start" justify="between">
+          {title}
+          <TitleLineMenu>{menu}</TitleLineMenu>
+        </InlineRow>
+      ) : title}
       <InlineFacts
         items={[
           token.serviceAccountId && translate("serviceAccount"),
@@ -161,18 +198,14 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
         ]}
       />
       {stacked && <TokenState token={token} />}
-      {token.serviceAccountId && token.state !== "revoked" && (
+      {token.serviceAccountId && token.state !== "revoked" ? (
         <ActionLink isFlush label={translate("manageAccess")} onClick={() => onInspect(token)} />
+      ) : hasLongTargets(token) && (
+        <ActionLink isFlush label={translate("showAccess")} onClick={() => onInspect(token)} />
       )}
     </ItemLines>
   );
-  if (!menu) return lines;
-  return (
-    <InlineRow vAlign="start" wrap="nowrap" fill="start" justify="between">
-      {lines}
-      {menu}
-    </InlineRow>
-  );
+  return lines;
 }
 
 /** The names two or more tokens share: their menus add the start of the value, so each menu has its own name. */
@@ -246,7 +279,7 @@ function TokenTable({ tokens, selfId, isFetching, pagination, onRevoke, onInspec
       aria-busy={isFetching}
       data={tokens}
       idKey="id"
-      verticalAlign="middle"
+      verticalAlign="top"
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={pagination}
@@ -443,7 +476,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
   const valueTask = task?.kind === "value" ? task : null;
   const overlays = (
     <>
-      <OverlayPresence value={tokens?.find((token) => inspected && token.serviceAccountId === inspected) ?? null}>
+      <OverlayPresence value={tokens?.find((token) => token.id === inspected) ?? null}>
         {(token) => <ServiceAccess access={access} token={token} busy={vm.busy} onClose={() => {
           setInspected(undefined);
         }} onRevoke={vm.revokeService} onReassign={vm.reassign} onReload={vm.retry} onAccessChange={onAccessChange} />}
@@ -516,7 +549,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
                   selfId={access.memberId}
                   isFetching={vm.isFetching}
                   pagination={pagination}
-                  onInspect={(token) => setInspected(token.serviceAccountId ?? undefined)}
+                  onInspect={(token) => setInspected(token.id)}
                   onRevoke={(token) => { toast.clearFailures(); setTask({ kind: "revoke", token }); }}
                 />
               ) : (
