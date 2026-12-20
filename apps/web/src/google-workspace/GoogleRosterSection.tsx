@@ -248,11 +248,11 @@ export default function GoogleRosterSection({
   return (
     <Region
       title={t("providers.common.administratorRoster")}
-      // What a collection reads waits behind the title's (i); when the roster was read sits short beside the title: the
-      // band holds a title, not a paragraph (Linear).
+      frameOnPhone
+      metaLabel={!empty && roster.discoveredAt ? t("providers.googleWorkspace.lastReadOn") : undefined}
       description={t("providers.googleWorkspace.eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles")}
       meta={empty ? undefined : roster.discoveredAt
-        ? <>{t("providers.googleWorkspace.lastReadOn")} <DateText value={roster.discoveredAt} withTime /></>
+        ? <DateText value={roster.discoveredAt} withTime />
         : t("providers.googleWorkspace.roleAssignmentsHaveNotBeenReadInFull")}
     >
       {empty ? (

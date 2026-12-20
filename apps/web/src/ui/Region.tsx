@@ -36,6 +36,8 @@ export function Region({
   level = 2,
   isTitleHidden = false,
   meta,
+  metaLabel,
+  frameOnPhone = false,
   description,
   isDescriptionShown = false,
   notice,
@@ -60,6 +62,10 @@ export function Region({
   /** 3 only for a region inside another region. */
   level?: 2 | 3;
   meta?: ReactNode;
+  /** Optional label for a fact in the heading, aligned with nested totals in a phone frame. */
+  metaLabel?: string;
+  /** Keep the heading, facts and grouped rows in a single bordered section on phones. */
+  frameOnPhone?: boolean;
   /** Help for the region: plain text shows behind an (i) after the title, an element stays under the title. */
   description?: ReactNode;
   /** The description is a caution the reader must see (a refused grant, a read-only warning): it stays drawn. */
@@ -114,7 +120,9 @@ export function Region({
   const shownDescription = tip ? null : isTitleHidden || isDescriptionShown ? description : visibleDescription(description);
   const descriptionNode = shownDescription ? <Text color="secondary">{shownDescription}</Text> : null;
   const metaNode = meta ? (
-    <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>
+    <Text type="supporting" color="secondary" hasTabularNumbers className={metaLabel ? "oc-region-fact" : undefined}>
+      {metaLabel && <span>{metaLabel} </span>}{meta}
+    </Text>
   ) : null;
   const titleGroup = metaNode || tip ? (
     <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-title-group">
@@ -133,6 +141,7 @@ export function Region({
       aria-labelledby={id}
       aria-busy={ariaBusy}
       className="oc-region"
+      data-phone-frame={frameOnPhone || undefined}
       data-title-hidden={isTitleHidden ? "true" : undefined}
     >
       {!hasHeaderRow && heading}
