@@ -22,6 +22,67 @@ const EMAIL_SUBJECT_MAX: usize = 200;
 /// Maximum Slack Block Kit `header` `plain_text` length (`https://docs.slack.dev/reference/block-kit/blocks/header-block`).
 const SLACK_HEADER_MAX: usize = 150;
 
+#[derive(Deserialize)]
+struct PolicyMail {
+    subject: String,
+    body: String,
+}
+
+static POLICY_MAIL: std::sync::LazyLock<std::collections::HashMap<String, PolicyMail>> =
+    std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("policy-link.json")).expect("policy email catalogue")
+    });
+
+/// The workspace supplies the language for a reader without an account. Only
+/// substitute the original template: a title containing a placeholder is literal.
+pub(super) fn policy_link_email(
+    language: &str,
+    delivery: &crate::control_register::policies::acknowledgement_links::Delivery,
+) -> (String, String) {
+    use crate::control_register::policies::ACKNOWLEDGEMENT_LINK_DAYS;
+
+    let copy = POLICY_MAIL.get(language).unwrap_or(&POLICY_MAIL["en"]);
+    let workspace = sanitize_single_line(delivery.workspace_name.as_deref().unwrap_or(PRODUCT));
+    let policy = sanitize_single_line(&delivery.title);
+    let due = if language == "en" {
+        format_date(delivery.due_on)
+    } else {
+        delivery.due_on.to_string()
+    };
+    let revision = delivery.revision.to_string();
+    let days = ACKNOWLEDGEMENT_LINK_DAYS.to_string();
+    let render = |template: &str, workspace: &str, policy: &str| {
+        let mut parts = template.split("{{");
+        let mut text = parts.next().unwrap_or_default().to_owned();
+        for part in parts {
+            let (key, rest) = part.split_once("}}").expect("checked mail placeholder");
+            text.push_str(match key {
+                "workspace" => workspace,
+                "policy" => policy,
+                "revision" => &revision,
+                "due" => &due,
+                "days" => &days,
+                _ => unreachable!("checked mail placeholder"),
+            });
+            text.push_str(rest);
+        }
+        text
+    };
+    // Keep both names and the deadline even when the header reaches its limit.
+    let budget = EMAIL_SUBJECT_MAX.saturating_sub(render(&copy.subject, "", "").chars().count());
+    let name_chars = workspace.chars().count().min(budget / 2);
+    let subject = render(
+        &copy.subject,
+        &clamp_chars(&workspace, name_chars),
+        &clamp_chars(&policy, budget - name_chars),
+    );
+    let body = render(&copy.body, &workspace, &policy);
+    (
+        sanitize_email_header(&subject),
+        format!("{body}\n\n{}", delivery.link),
+    )
+}
+
 /// One line of a digest: a title and its due date. Nothing else from the record is kept.
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

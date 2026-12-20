@@ -1,4 +1,4 @@
-//! Snapshot boundary at migration 0573. Every identifier is explicit.
+//! Snapshot boundary at migration 0575. Every identifier is explicit.
 //! A schema change requires review even when the whole table is excluded.
 use super::{Class::*, Field::*, Owner::*, Reason::*, Table};
 
@@ -34,7 +34,7 @@ pub(super) const TABLES: &[Table] = &[
             trust_center_previous_document_version, risk_lifecycle_event_id, ai_assistant_tool,
             record_comment_id, trust_center_access_request_id, sync_record, access_review_id,
             service_grant, privacy_assessment_kind, signing_request_id, export_job_id,
-            export_initiator],
+            export_initiator, policy_recipient_id],
         Never(SignIn) => [api_token_id, api_token_refusal, sign_in_throttle_source],
         Export(Project) => [test_setting_before, test_setting_after, trust_center_changed_fields,
             custom_role_change, audit_phase_change, embedded_origin, member_name_change,
@@ -1725,6 +1725,9 @@ pub(super) const TABLES: &[Table] = &[
         Never(SignIn) => [workspace_id, assignment_id, policy_id, revision, recipient_member_id,
             round_id],
     ),
+    table!(policy_acknowledgement_links, Never(SignIn),
+        Never(SignIn) => [workspace_id, recipient_id, revision, revision_digest, token_hash, expires_at],
+    ),
     table!(policy_acknowledgements, Export(Workspace),
         Export(Portable) => [workspace_id, assignment_id, acknowledged_at, request_id,
             acknowledged_revision],
@@ -1768,8 +1771,8 @@ pub(super) const TABLES: &[Table] = &[
             person_display_name, person_email, source_kind, source_group_id, source_group_name,
             added_at, added_reason, due_on, assignment_id, acknowledged_at, closed_state,
             closed_cause, closed_reason, closed_at, closed_by_member_id, last_reminded_at,
-            reminder_count],
-        Never(Operational) => [acknowledged_revision_digest],
+            reminder_count, acknowledgement_method, typed_name],
+        Never(Operational) => [acknowledged_revision_digest, link_emailed_at, link_mail_due, link_mail_attempts],
     ),
     table!(policy_distribution_requests, Never(Operational),
         Never(Operational) => [workspace_id, actor_member_id, scope_kind, request_id,
