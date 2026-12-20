@@ -75,8 +75,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 **Upgrade notes:** ten migrations, 0566 to 0576 (0571 is not used); every file is listed by
 `git diff --name-only v0.1.4 v0.1.5 -- apps/api/migrations`. Back up before the update: 0.1.4 refuses a
-database 0.1.5 has migrated. Only a server that used the Heroku connector has to change a setting (see the
-first line above). Email and sign-in providers set in the server's environment keep working.
+database 0.1.5 has migrated. Stop the 0.1.4 server before you start 0.1.5: after migration
+`0576_connector_settings_by_workspace` it cannot save connector settings and refuses to start, so a rolling
+restart does not work for this release. Only a server that used the Heroku connector has to change a
+setting (see the first line above). Email and sign-in providers set in the server's environment keep working.
 
 ## 0.1.4 (2026-12-19)
 
