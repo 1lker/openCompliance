@@ -28,7 +28,7 @@ export function DescriptionTip({ title, description, inline = false, opensBelow 
   opensBelow?: boolean;
 }) {
   const { t } = useTranslation("shell-home");
-  if (opensBelow) return <BelowTip label={t("descriptionTip.about", { title })} description={description} />;
+  if (opensBelow) return <DetailTip label={t("descriptionTip.about", { title })} description={description} />;
   const tip = <InfoTip content={description} label={t("descriptionTip.about", { title })} size="sm" />;
   return inline ? <>{"\u00a0"}<span className="oc-inline-description-tip">{tip}</span></> : tip;
 }
@@ -38,7 +38,8 @@ export function visibleDescription(description: ReactNode): ReactNode {
   return isValidElement(description) || (description && !isTipDescription(description)) ? description : null;
 }
 
-function BelowTip({ label, description }: { label: string; description: string | number }) {
+/** A labelled control with the same help on tap, focus and hover. */
+export function DetailTip({ label, description, icon }: { label: string; description: string | number; icon?: ReactNode }) {
   const [pinned, setPinned] = useState(false);
   const tip = useTooltip({ placement: "below", onHide: () => setPinned(false) });
   return (
@@ -46,7 +47,7 @@ function BelowTip({ label, description }: { label: string; description: string |
       <IconButton
         ref={tip.ref}
         className="oc-help-trigger"
-        icon={<Icon icon="info" size="sm" />}
+        icon={icon ?? <Icon icon="info" size="sm" />}
         label={label}
         aria-describedby={tip.describedBy}
         aria-controls={tip.describedBy}

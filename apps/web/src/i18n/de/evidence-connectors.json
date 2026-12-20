@@ -5373,6 +5373,7 @@
       "mfa2": "MFA-Anmeldungen: {{v0}}",
       "mfaAndSignInEvents": "MFA- und Anmeldeereignisse",
       "mfaDisableCheckParameters": "Prüfparameter für MFA-Deaktivierungen",
+      "mfaDisableHeading": "Deaktivierungen der MFA",
       "mfaDisableEvents_one": "{{amount}} MFA-Deaktivierung",
       "mfaDisableEvents_other": "{{amount}} MFA-Deaktivierungen",
       "mfaDisabled": "MFA deaktiviert",
