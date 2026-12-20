@@ -18,12 +18,13 @@ import { withDestructiveLast } from "./menuOrder";
 import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 
-export type RowsKind = "records" | "log" | "settings" | "links" | "assignments";
+export type RowsKind = "records" | "log" | "settings" | "links" | "assignments" | "instructions";
 
 const RowsKindContext = createContext<RowsKind>("records");
 
 const densityByKind = {
   records: "balanced",
+  instructions: "balanced",
   log: "compact",
   settings: "spacious",
   links: "compact",
@@ -67,7 +68,7 @@ export function Rows({
     <RowsKindContext.Provider value={kind}>
       <SizeProvider value={kind === "log" ? "sm" : null}>
         <List
-          className="oc-rows"
+          className={kind === "instructions" ? "oc-rows oc-instructions" : "oc-rows"}
           density={densityByKind[kind]}
           hasDividers
           edge="flush"
