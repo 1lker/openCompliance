@@ -964,7 +964,8 @@ export default function PolicyLibrary({
       overlays={overlays}
     >
       {pending ? (
-        <OutstandingPolicies access={access} onScopeError={records.rejectScope} page={routePage} onPageChange={toPage} />
+        <OutstandingPolicies access={access} onScopeError={records.rejectScope} page={routePage} search={search}
+          navigate={navigateList} onOpenPolicy={(id) => onNavigateSearch(policyRecordSearch(id, { tab: "acknowledgements" }), { replace: false, settled: true })} />
       ) : tab === "required" ? (
         <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? t("policies.linkPolicy") : t("policies.newPolicy")}
           canAct={vm.canChoose && records.page !== undefined && vm.hasPolicies !== undefined}

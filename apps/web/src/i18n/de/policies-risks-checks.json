@@ -750,6 +750,18 @@
     "draftText": "Entwurfstext"
   },
   "ack": {
+    "groupBy": "Gruppieren nach",
+    "byPolicy": "Nach Richtlinie",
+    "byPerson": "Nach Person",
+    "manual": "Link nötig",
+    "searchPending": "Personen oder Richtlinien suchen",
+    "delivery": "Zustellung",
+    "assigned": "Zugewiesen",
+    "policyName": "Richtlinie",
+    "previewPolicy": "Richtlinie ansehen",
+    "remindPerson": "{{person}} an die Bestätigung von „{{policy}}“ erinnern?",
+    "noPendingMatches": "Keine passenden Bestätigungen",
+    "openRoster": "Bestätigungen öffnen",
     "askForLink": "Bitten Sie den Absender um einen neuen Link.",
     "closePage": "Sie können diese Seite schließen.",
     "outstanding": "Ausstehende Bestätigungen",

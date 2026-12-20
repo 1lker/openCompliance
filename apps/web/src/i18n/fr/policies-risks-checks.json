@@ -786,6 +786,18 @@
     "placeholdersLeft_many": "{{value}} champs à remplir"
   },
   "ack": {
+    "groupBy": "Regrouper par",
+    "byPolicy": "Par politique",
+    "byPerson": "Par personne",
+    "manual": "Lien requis",
+    "searchPending": "Rechercher une personne ou une politique",
+    "delivery": "Envoi",
+    "assigned": "Attribution",
+    "policyName": "Politique",
+    "previewPolicy": "Aperçu de la politique",
+    "remindPerson": "Envoyer un rappel à {{person}} pour confirmer la lecture de « {{policy}} » ?",
+    "noPendingMatches": "Aucune confirmation correspondante",
+    "openRoster": "Voir les confirmations",
     "askForLink": "Demandez un nouveau lien à la personne qui vous l’a envoyé.",
     "closePage": "Vous pouvez fermer cette page.",
     "outstanding": "Confirmations en attente",

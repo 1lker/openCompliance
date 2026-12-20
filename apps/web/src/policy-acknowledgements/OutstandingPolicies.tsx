@@ -1,52 +1,72 @@
+import { AssignmentControls } from "./AssignmentControls";
+import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import type { components } from "../generated/schema";
-import { DueText } from "../ui/status/DueText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
+import { policyListSearch, policyRecordHref } from "../policies/policyRoute";
 import { sessionScopeKey } from "../shared/access";
-import { REGISTER_PAGE_SIZE } from "../shared/limits";
-import { useIsNarrow } from "../ui/breakpoints";
+import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
+import { useIsNarrow, useMediaQuery } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { EmptyState, InlineFacts, ListRow, PageFailure, RecordPages, Rows, RowSection, RowSections, TightStack } from "../ui/layout";
-import { CopyAcknowledgementLink } from "./CopyAcknowledgementLink";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
+import { EmptyState, InlineFacts, ItemLines, ListRow, PageFailure, RecordPages, Rows, RowSection, RowSections, TightStack } from "../ui/layout";
+import { AssignmentColumns, AssignmentTools, type AssignmentFilter } from "../ui/layout/AssignmentList";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { DueText } from "../ui/status/DueText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 
 type Pending = components["schemas"]["Outstanding"];
+type Page = components["schemas"]["OutstandingPage"];
 
-async function load(access: WorkspaceAccess, before: string | null, signal: AbortSignal) {
-  const path = "/api/policy-acknowledgements/outstanding" + (before ? `?before=${encodeURIComponent(before)}` : "");
-  const response = await requestControlPayload(path, access, { signal }) as components["schemas"]["OutstandingPage"];
-  return { items: response.assignments, nextBefore: response.nextBefore };
+function address(byPerson: boolean, filter: AssignmentFilter, query: string, page = 1) {
+  const params = new URLSearchParams(policyListSearch("", "acknowledgements", page));
+  if (byPerson) params.set("group", "person");
+  if (filter !== "all") params.set("show", filter);
+  if (query) params.set("find", query);
+  return "?" + params;
 }
 
-export default function OutstandingPolicies({ access, onScopeError, page, onPageChange }: {
+async function load(access: WorkspaceAccess, byPerson: boolean, filter: AssignmentFilter, q: string,
+  before: string | null, signal: AbortSignal) {
+  const params = new URLSearchParams();
+  if (byPerson) params.set("byPerson", "true");
+  if (filter !== "all") params.set("filter", filter);
+  if (q) params.set("q", q);
+  if (before) params.set("before", before);
+  const path = "/api/policy-acknowledgements/outstanding" + (params.size ? "?" + params : "");
+  const { assignments, nextBefore, totalCount, overdueCount, manualCount } =
+    await requestControlPayload(path, access, { signal }) as Page;
+  return { items: assignments, nextBefore, totalCount, overdueCount, manualCount };
+}
+
+export default function OutstandingPolicies({ access, onScopeError, page, search, navigate, onOpenPolicy }: {
   access: WorkspaceAccess;
   page: number;
-  onPageChange: (page: number) => void;
+  search: string;
+  navigate: (next: string) => void;
+  onOpenPolicy: (id: string) => void;
   onScopeError: (error: unknown) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const narrow = useIsNarrow();
-  const list = usePagedRecordsQuery<Pending>(
-    ["outstanding-policies", ...sessionScopeKey(access)],
-    (before, signal) => load(access, before, signal), onScopeError, { numbered: true, serverOrder: true, page, onPageChange },
+  const hasDateHeaders = useMediaQuery("(width >= 68rem)");
+  const params = new URLSearchParams(search);
+  const byPerson = params.get("group") === "person";
+  const show = params.get("show");
+  const filter = show === "overdue" || show === "manual" ? show : "all";
+  const query = (params.get("find") ?? "").trim().slice(0, TITLE_MAX);
+  const box = useDebouncedSearch(query, (value) => navigate(address(byPerson, filter, value)),
+    { maxLength: TITLE_MAX, discardOn: search });
+  const list = usePagedRecordsQuery<Pending, Awaited<ReturnType<typeof load>>>(
+    ["outstanding-policies", ...sessionScopeKey(access), byPerson, filter, query],
+    (before, signal) => load(access, byPerson, filter, query, before, signal), onScopeError,
+    { numbered: true, serverOrder: true, page, onPageChange: (next) => navigate(address(byPerson, filter, query, next)) },
   );
-  if (list.status === "loading") return <RegionSkeleton label={t("ack.loadingAcknowledgements")} rows={4} />;
-  const failure = list.status === "error" || !list.page
-    ? <PageFailure kind="load" title={t("ack.outstandingFailed")} onRetry={() => list.load()} />
-    : null;
-  if (!list.page) return failure;
-  if (!list.page.items.length) return failure ?? <EmptyState variant="first-use">{t("ack.noneOutstanding")}</EmptyState>;
-
-  const byPolicy = new Map<string, [Pending, ...Pending[]]>();
-  for (const item of list.page.items) {
-    const group = byPolicy.get(item.policyId);
-    if (group) group.push(item);
-    else byPolicy.set(item.policyId, [item]);
-  }
 
   function delivery(row: Pending) {
     if (!row.directoryOnly) return t("ack.hasAccount");
@@ -56,48 +76,77 @@ export default function OutstandingPolicies({ access, onScopeError, page, onPage
     return t(row.mailPending ? "ack.mailPending" : "ack.notEmailed");
   }
 
-  function overdue(row: Pending) {
-    return row.dueOn && row.dueOn < row.asOf && <LifecycleText kind="policy_acknowledgement" state="overdue" />;
+  function version(row: Pending) {
+    return <InlineFacts>
+      {t("ack.revision", { number: formatInlineCount(row.revision) })}
+      {row.roundNumber !== null && t("ack.round", { number: formatInlineCount(row.roundNumber) })}
+    </InlineFacts>;
   }
 
-  function phoneFacts(row: Pending) {
+  function assignment(row: Pending) {
+    const status = <LifecycleText kind="policy_acknowledgement" state={row.dueOn && row.dueOn < row.asOf ? "overdue" : "pending"} />;
+    const person = <Person inline person={{ id: row.personId, displayName: row.displayName }} />;
+    const facts = <InlineFacts>
+      {status}
+      {row.dueOn ? <Trans ns="policies-risks-checks" i18nKey="ack.dueOn" components={{ date: <DateText value={row.dueOn} /> }} />
+        : t("ack.noDueDate")}
+      {delivery(row)}
+      <Trans ns="policies-risks-checks" i18nKey="ack.assignedDate" components={{ date: <DateText value={row.assignedAt} /> }} />
+    </InlineFacts>;
     return (
-      <InlineFacts>
-        {overdue(row)}
-        {row.dueOn
-          ? <Trans ns="policies-risks-checks" i18nKey="ack.dueOn" components={{ date: <DateText value={row.dueOn} /> }} />
-          : t("controls-frameworks:noDueDate")}
-        {delivery(row)}
-        <Trans ns="policies-risks-checks" i18nKey="ack.assignedDate" components={{ date: <DateText value={row.assignedAt} /> }} />
-      </InlineFacts>
+      <ListRow key={row.id}
+        title={byPerson ? <ItemLines lead={row.title} supporting={version(row)} /> : person}
+        href={policyRecordHref(row.policyId, { tab: "acknowledgements" })}
+        onActivate={() => onOpenPolicy(row.policyId)}
+        status={!narrow && status}
+        meta={narrow ? facts : delivery(row)}
+        date={!narrow && <DueText date={row.dueOn} state="due_soon" asOf={row.asOf} assignmentDate={row.assignedAt} hasDateHeaders={hasDateHeaders} size="supporting" />}
+        menu={<AssignmentControls access={access} row={row} onScopeError={list.rejectScope} onRefresh={() => list.load()} />}
+      />
     );
   }
 
+  const groups = new Map<string, [Pending, ...Pending[]]>();
+  for (const row of list.page?.items ?? []) {
+    const key = byPerson ? row.personId : row.policyId;
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  const filtered = !!query || filter !== "all";
   return (
     <TightStack>
-      {failure}
-      <RowSections aria-label={t("ack.outstanding")}>
-        {Array.from(byPolicy, ([key, rows]) => (
-          <RowSection key={key} label={rows[0].title} count={rows[0].policyCount} compact>
-            <Rows kind="assignments" aria-label={rows[0].title}>
-              {rows.map((row) => (
-                <ListRow key={row.id}
-                  title={<Person inline person={{ id: row.id, displayName: row.displayName }} />}
-                  status={!narrow && overdue(row)}
-                  meta={narrow ? phoneFacts(row) : delivery(row)}
-                  date={!narrow && <DueText date={row.dueOn} state="due_soon" asOf={row.asOf} assignmentDate={row.assignedAt} size="supporting" />}
-                  menu={row.directoryOnly && (
-                    <CopyAcknowledgementLink access={access} id={row.id} onScopeError={list.rejectScope} onRefresh={() => list.load()} />
-                  )}
-                />
-              ))}
-            </Rows>
-          </RowSection>
-        ))}
-      </RowSections>
-      <RecordPages label={t("ack.recipientPages")} page={list.pageNumber} hasMore={list.hasNext}
-        pageSize={REGISTER_PAGE_SIZE} itemCount={list.page.items.length} isDisabled={list.busy} onChange={list.goTo}
-        failure={list.pageFailed ? { title: t("ack.recipientPageFailed"), onRetry: list.retryPage } : undefined} />
+      <AssignmentTools byPerson={byPerson} filter={filter} search={box} counts={list.sourcePage}
+        onGroup={(value) => navigate(address(value, filter, box.takeCommittedDraft()))}
+        onFilter={(value) => navigate(address(byPerson, value, box.takeCommittedDraft()))} />
+      {list.status === "loading" && <RegionSkeleton label={t("ack.loadingAcknowledgements")} rows={4} />}
+      {list.status === "error" && <PageFailure kind="load" title={t("ack.outstandingFailed")} onRetry={() => list.load()} />}
+      {list.page && !groups.size && list.status === "ready" && (
+        <EmptyState variant="first-use" actions={filtered && <Button variant="secondary" label={t("ack.clearFilters")}
+          onClick={() => { box.reset(); navigate(address(byPerson, "all", "")); }} />}>
+          {t(filtered ? "ack.noPendingMatches" : "ack.noneOutstanding")}
+        </EmptyState>
+      )}
+      {list.page && groups.size > 0 && <>
+        <AssignmentColumns byPerson={byPerson} />
+        <RowSections aria-label={t("ack.outstanding")}>
+          {Array.from(groups, ([key, rows]) => {
+            const first = rows[0];
+            const label = byPerson ? first.displayName : first.title;
+            return (
+              <RowSection key={key} label={byPerson ? <Person inline person={{ id: key, displayName: label }} /> : label}
+                count={first.groupCount} compact meta={!byPerson && !narrow && version(first)}
+                help={!byPerson && <Button variant="ghost" isIconOnly icon={<Icon icon="oc:goTo" />}
+                  label={t("ack.openRoster")} tooltip={t("ack.openRoster")} onClick={() => onOpenPolicy(first.policyId)} />}>
+                <Rows kind="assignments" aria-label={label}>{rows.map(assignment)}</Rows>
+              </RowSection>
+            );
+          })}
+        </RowSections>
+        <RecordPages label={t("ack.recipientPages")} page={list.pageNumber} hasMore={list.hasNext}
+          pageSize={REGISTER_PAGE_SIZE} itemCount={list.page.items.length} isDisabled={list.busy} onChange={list.goTo}
+          failure={list.pageFailed ? { title: t("ack.recipientPageFailed"), onRetry: list.retryPage } : undefined} />
+      </>}
     </TightStack>
   );
 }

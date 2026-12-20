@@ -34521,18 +34521,32 @@ export interface components {
             dueOn: string | null;
             /** Format: date-time */
             emailedAt: string | null;
+            /** Format: int64 */
+            groupCount: number;
             hasEmail: boolean;
             id: string;
             mailPending: boolean;
+            personId: string;
             /** Format: int64 */
             policyCount: number;
             policyId: string;
+            /** Format: int32 */
+            revision: number;
+            roundId: string | null;
+            /** Format: int32 */
+            roundNumber: number | null;
             title: string;
         };
         OutstandingPage: {
             access: components["schemas"]["Member"];
             assignments: components["schemas"]["Outstanding"][];
+            /** Format: int64 */
+            manualCount: number;
             nextBefore: string | null;
+            /** Format: int64 */
+            overdueCount: number;
+            /** Format: int64 */
+            totalCount: number;
         };
         Overview: {
             access?: components["schemas"]["Member"] | null;
@@ -96253,6 +96267,12 @@ export interface operations {
             query?: {
                 /** @description Cursor from the preceding page */
                 before?: string;
+                /** @description Person or policy name */
+                q?: string;
+                /** @description Group by person instead of policy */
+                byPerson?: boolean;
+                /** @description overdue or manual (directory recipients without email) */
+                filter?: string;
             };
             header?: never;
             path?: never;

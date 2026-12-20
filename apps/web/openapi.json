@@ -60116,6 +60116,33 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Person or policy name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "byPerson",
+            "in": "query",
+            "description": "Group by person instead of policy",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "description": "overdue or manual (directory recipients without email)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -166897,6 +166924,11 @@
       "Outstanding": {
         "type": "object",
         "required": [
+          "personId",
+          "revision",
+          "roundId",
+          "roundNumber",
+          "groupCount",
           "id",
           "displayName",
           "policyId",
@@ -166939,6 +166971,10 @@
             ],
             "format": "date-time"
           },
+          "groupCount": {
+            "type": "integer",
+            "format": "int64"
+          },
           "hasEmail": {
             "type": "boolean"
           },
@@ -166948,12 +166984,32 @@
           "mailPending": {
             "type": "boolean"
           },
+          "personId": {
+            "type": "string"
+          },
           "policyCount": {
             "type": "integer",
             "format": "int64"
           },
           "policyId": {
             "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "roundId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "roundNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           },
           "title": {
             "type": "string"
@@ -166965,6 +167021,9 @@
         "required": [
           "access",
           "assignments",
+          "totalCount",
+          "overdueCount",
+          "manualCount",
           "nextBefore"
         ],
         "properties": {
@@ -166977,11 +167036,23 @@
               "$ref": "#/components/schemas/Outstanding"
             }
           },
+          "manualCount": {
+            "type": "integer",
+            "format": "int64"
+          },
           "nextBefore": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "overdueCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

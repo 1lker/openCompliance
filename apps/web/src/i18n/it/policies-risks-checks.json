@@ -786,6 +786,18 @@
     "draftText": "Testo della bozza"
   },
   "ack": {
+    "groupBy": "Raggruppa per",
+    "byPolicy": "Per politica",
+    "byPerson": "Per persona",
+    "manual": "Serve un link",
+    "searchPending": "Cerca persone o politiche",
+    "delivery": "Invio",
+    "assigned": "Assegnazione",
+    "policyName": "Politica",
+    "previewPolicy": "Anteprima della politica",
+    "remindPerson": "Inviare a {{person}} un promemoria per confermare la lettura di «{{policy}}»?",
+    "noPendingMatches": "Nessuna conferma corrispondente",
+    "openRoster": "Apri conferme",
     "askForLink": "Chiedi un nuovo link al mittente.",
     "closePage": "Puoi chiudere questa pagina.",
     "outstanding": "Conferme in attesa",

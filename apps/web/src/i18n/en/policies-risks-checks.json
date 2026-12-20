@@ -750,6 +750,18 @@
     "draftText": "Draft text"
   },
   "ack": {
+    "groupBy": "Group by",
+    "byPolicy": "By policy",
+    "byPerson": "By person",
+    "manual": "Needs link",
+    "searchPending": "Search people or policies",
+    "delivery": "Delivery",
+    "assigned": "Assigned",
+    "policyName": "Policy",
+    "previewPolicy": "Preview policy",
+    "remindPerson": "Send {{person}} a reminder to acknowledge “{{policy}}”?",
+    "noPendingMatches": "No matching acknowledgements",
+    "openRoster": "Open acknowledgements",
     "askForLink": "Ask the sender for a new link.",
     "closePage": "You can close this page.",
     "outstanding": "Pending acknowledgements",

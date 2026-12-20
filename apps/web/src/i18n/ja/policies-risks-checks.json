@@ -750,6 +750,18 @@
     "draftText": "下書きの本文"
   },
   "ack": {
+    "groupBy": "グループ化",
+    "byPolicy": "ポリシー別",
+    "byPerson": "ユーザー別",
+    "manual": "リンクが必要",
+    "searchPending": "ユーザーまたはポリシーを検索",
+    "delivery": "送信状況",
+    "assigned": "割り当て日",
+    "policyName": "ポリシー",
+    "previewPolicy": "ポリシーをプレビュー",
+    "remindPerson": "{{person}} さんに「{{policy}}」の確認を促すリマインダーを送信しますか？",
+    "noPendingMatches": "一致する確認依頼はありません",
+    "openRoster": "確認状況を開く",
     "askForLink": "送信者に新しいリンクを依頼してください。",
     "closePage": "このページは閉じてもかまいません。",
     "outstanding": "未確認のポリシー",

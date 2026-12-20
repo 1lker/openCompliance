@@ -786,6 +786,18 @@
     "draftText": "Texto do rascunho"
   },
   "ack": {
+    "groupBy": "Agrupar por",
+    "byPolicy": "Por política",
+    "byPerson": "Por pessoa",
+    "manual": "Precisa de link",
+    "searchPending": "Pesquisar pessoas ou políticas",
+    "delivery": "Entrega",
+    "assigned": "Atribuição",
+    "policyName": "Política",
+    "previewPolicy": "Visualizar política",
+    "remindPerson": "Enviar um lembrete a {{person}} para confirmar a leitura de “{{policy}}”?",
+    "noPendingMatches": "Nenhuma confirmação encontrada",
+    "openRoster": "Ver confirmações",
     "askForLink": "Peça um novo link a quem o enviou.",
     "closePage": "Você pode fechar esta página.",
     "outstanding": "Confirmações pendentes",

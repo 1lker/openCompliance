@@ -237,7 +237,7 @@ export function PublicDocument({ title, facts, children, consent, error, field, 
 }) {
   return (
     <article className="oc-public-document">
-      <VStack gap={2}>{title}{facts}</VStack>
+      {(title || facts) && <VStack gap={2}>{title}{facts}</VStack>}
       <section className="oc-document-reading">{children}</section>
       {error}
       <form className="oc-document-form" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>

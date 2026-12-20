@@ -1,5 +1,7 @@
+import { AssignmentControls } from "./AssignmentControls";
+import { reminderSummaryMessage } from "./reminderSummary";
 import { Trans, useTranslation } from "react-i18next";
-import { formatInlineCount, formatInlineDate, translate } from "../i18n/policiesRisksChecks";
+import { formatInlineCount, formatInlineDate } from "../i18n/policiesRisksChecks";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -149,15 +151,6 @@ const LEGACY_ROUND_VALUE = "__legacy__";
 
 function todayUtcIso(): string {
   return new Date().toISOString().slice(0, 10);
-}
-
-function reminderSummaryMessage(reminded: number, alreadyToday: number, suppressed: number, skippedClosed: number): string {
-  const parts: string[] = [];
-  if (reminded > 0) parts.push(translate("ack.queuedReminders", { count: reminded, value: formatInlineCount(reminded) }));
-  if (alreadyToday > 0) parts.push(translate("ack.alreadyReminded", { value: formatInlineCount(alreadyToday) }));
-  if (suppressed > 0) parts.push(translate("ack.noEmail", { value: formatInlineCount(suppressed) }));
-  if (skippedClosed > 0) parts.push(translate("ack.alreadyClosed", { value: formatInlineCount(skippedClosed) }));
-  return parts.length > 0 ? translate("ack.reminderSummary", { summary: parts.join(" · ") }) : translate("ack.noReminders");
 }
 
 function RecipientStatusCell({ recipient }: { recipient: PolicyDistributionRecipient }) {
@@ -1291,7 +1284,7 @@ export default function PolicyAcknowledgements({
         </Text>
       );
     }
-    return (
+    const menu = (
       <MoreMenu
         ref={bindRowMenuRef(recipient.id)}
         label={t("ack.actionsFor", { name: recipient.displayName })}
@@ -1331,6 +1324,16 @@ export default function PolicyAcknowledgements({
           },
         ]}
       />
+    );
+    if (!activeRound || !inForceRevision) return menu;
+    return (
+      <AssignmentControls access={access} more={menu} onScopeError={onScopeError}
+        onRefresh={() => loadRound(activeRound.id)}
+        row={{
+          id: recipient.id, policyId: policy.id, title: inForceRevision.title, revision: inForceRevision.revision,
+          displayName: recipient.displayName, roundId: activeRound.id, dueOn: recipient.dueOn,
+          directoryOnly: !recipient.memberId, hasEmail: !!recipient.email,
+        }} />
     );
   };
 
@@ -1375,7 +1378,7 @@ export default function PolicyAcknowledgements({
           {
             key: "actions",
             header: t("ack.actions"),
-            width: pixel(108),
+            width: pixel(152),
             renderCell: recipientRowMenu,
           },
         ]

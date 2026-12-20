@@ -750,6 +750,18 @@
     "draftText": "Taslak metni"
   },
   "ack": {
+    "groupBy": "Gruplama",
+    "byPolicy": "Politikaya göre",
+    "byPerson": "Kişiye göre",
+    "manual": "Bağlantı gerekli",
+    "searchPending": "Kişi veya politika ara",
+    "delivery": "İletim",
+    "assigned": "Atama tarihi",
+    "policyName": "Politika",
+    "previewPolicy": "Politikayı önizle",
+    "remindPerson": "{{person}} adlı kişiye “{{policy}}” için onay hatırlatması gönderilsin mi?",
+    "noPendingMatches": "Eşleşen onay yok",
+    "openRoster": "Onayları aç",
     "askForLink": "Bağlantıyı gönderen kişiden yeni bir bağlantı isteyin.",
     "closePage": "Bu sayfayı kapatabilirsiniz.",
     "outstanding": "Bekleyen okundu onayları",

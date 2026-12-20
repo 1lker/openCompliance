@@ -900,6 +900,65 @@ ol.oc-rows {
   padding-block: var(--spacing-4);
 }
 
+/* Assignment registers use the same columns for all groups on a page. */
+.oc-assignment-tools,
+.oc-assignment-filters,
+.oc-assignment-filters button,
+.oc-assignment-actions {
+  display: flex;
+  align-items: center;
+}
+.oc-assignment-tools {
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  justify-content: space-between;
+}
+.oc-assignment-search {
+  flex: 0 1 17rem;
+  min-inline-size: 0;
+}
+.oc-assignment-filters {
+  gap: var(--spacing-1);
+  flex-wrap: wrap;
+}
+.oc-assignment-filters button {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  gap: var(--spacing-2);
+  padding: var(--spacing-1) var(--spacing-3);
+  min-block-size: var(--spacing-8);
+  border-radius: var(--radius-full, 999px);
+  cursor: pointer;
+  font: inherit;
+}
+.oc-assignment-filters button:hover {
+  background: var(--color-overlay-hover);
+}
+.oc-assignment-filters button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--color-accent) 11%, transparent);
+  color: var(--color-accent);
+}
+.oc-assignment-filters button span,
+.oc-assignment-columns {
+  font-size: var(--text-supporting-size);
+  font-variant-numeric: tabular-nums;
+}
+.oc-assignment-actions > span {
+  display: inline-flex;
+  justify-content: center;
+  inline-size: var(--spacing-8);
+}
+.oc-assignment-columns {
+  display: none;
+  color: var(--color-text-secondary);
+  padding-inline: var(--spacing-3);
+}
+.oc-assignment-columns > :last-child,
+.oc-assignment-columns > :nth-last-child(2) {
+  text-align: end;
+}
+
 /* One quiet band per policy. The count remains visible when the title is long. */
 .oc-row-section > button[aria-expanded]:has(.oc-compact-group) {
   block-size: var(--spacing-9);
@@ -934,7 +993,7 @@ ol.oc-rows {
 
 .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-summary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 7rem var(--spacing-8);
+  grid-template-columns: minmax(0, 1fr) 7rem var(--spacing-24, 6rem);
   align-items: center;
   gap: 0 var(--spacing-2);
 }
@@ -973,20 +1032,38 @@ ol.oc-rows {
 }
 
 @media (width >= 68rem) {
+  .oc-assignment-columns,
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-summary {
-    grid-template-columns: minmax(10rem, 1fr) minmax(10rem, .8fr) minmax(24rem, 1.5fr) 7rem var(--spacing-8);
+    display: grid;
+    column-gap: var(--spacing-2);
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.15fr) 8rem minmax(10rem, 1fr) 6rem 6rem;
   }
-  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta {
-    grid-column: 2;
+  .oc-rows > .oc-list-row-item[data-rows-kind="assignments"] {
+    min-block-size: var(--spacing-11);
+    padding-block: var(--spacing-1);
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-title {
+    grid-column: 1;
   }
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-date {
-    grid-column: 3;
+    grid-column: 3 / span 2;
+    display: block;
     white-space: normal;
   }
   .oc-assignment-dates {
     display: grid;
-    grid-template-columns: 11rem 1fr;
+    grid-template-columns: 8rem minmax(0, 1fr);
     column-gap: var(--spacing-2);
+  }
+  .oc-compact-group > .oc-facts-line {
+    margin-inline-start: auto;
+    flex-shrink: 0;
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-status {
+    grid-column: 5;
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta {
+    grid-column: 2;
   }
 }
 
@@ -1027,12 +1104,44 @@ ol.oc-rows {
 }
 
 @media (width < 40rem) {
+  .oc-assignment-tools {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--spacing-2);
+  }
+  .oc-assignment-actions[data-roster] {
+    display: grid;
+    grid-template-columns: repeat(2, var(--spacing-11));
+  }
+  .oc-assignment-search {
+    flex: auto;
+    order: 1;
+  }
+  .oc-assignment-filters {
+    order: 2;
+  }
+  .oc-assignment-filters button {
+    padding-inline: var(--spacing-2);
+    gap: var(--spacing-1);
+    font-size: var(--text-supporting-size);
+  }
+  .oc-assignment-actions > span {
+    inline-size: var(--spacing-11);
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-head > .oc-list-row-menu {
+    grid-row: 1;
+    block-size: auto;
+    margin-block: calc(-1 * var(--spacing-1));
+  }
+  .oc-list-row-item[data-rows-kind="assignments"]:has(.oc-list-row-menu) .oc-list-row-meta-line {
+    grid-column-end: -1;
+  }
   .oc-rows:has(> .oc-list-row-item[data-rows-kind="assignments"]) {
     row-gap: var(--spacing-3);
   }
 
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-summary {
-    grid-template-columns: minmax(0, 1fr) var(--spacing-8);
+    grid-template-columns: minmax(0, 1fr) auto;
     column-gap: var(--spacing-1);
   }
 

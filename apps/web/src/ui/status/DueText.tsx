@@ -61,6 +61,7 @@ export function DueText({
   asOf,
   noDateText,
   assignmentDate,
+  hasDateHeaders,
   isExact = false,
   size = "body",
 }: {
@@ -71,6 +72,7 @@ export function DueText({
   noDateText?: string;
   /** Assignment rows have a separate status slot and show the assignment day on wide screens. */
   assignmentDate?: string;
+  hasDateHeaders?: boolean;
   /** A deadline that may hold a time of day (an exception's expiry): shown with its time and zone when it has one. */
   isExact?: boolean;
   size?: StatusTextSize;
@@ -80,10 +82,10 @@ export function DueText({
     const late = date && asOf ? formatLateness(date, asOf) : null;
     return (
       <span className="oc-assignment-dates">
-        <span><Trans ns="policies-risks-checks" i18nKey="ack.assignedDate" components={{ date: <DateText value={assignmentDate} /> }} /></span>
+        <span>{hasDateHeaders ? <DateText value={assignmentDate} /> : <Trans ns="policies-risks-checks" i18nKey="ack.assignedDate" components={{ date: <DateText value={assignmentDate} /> }} />}</span>
         <span>
           {late && <span className="oc-late-days">{late} · </span>}
-          {date ? <Trans ns="policies-risks-checks" i18nKey="ack.dueOn" components={{ date: <DateText value={date} /> }} /> : t("noDueDate")}
+          {date && hasDateHeaders ? <DateText value={date} /> : date ? <Trans ns="policies-risks-checks" i18nKey="ack.dueOn" components={{ date: <DateText value={date} /> }} /> : t("noDueDate")}
         </span>
       </span>
     );
