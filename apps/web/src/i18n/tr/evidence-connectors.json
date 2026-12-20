@@ -4133,6 +4133,9 @@
       "laterCollectionsCheckThisAdministratorAgainTheDecision": "Sonraki veri toplamalarında bu yönetici yeniden kontrol edilir. Karar saklanır ve etkinlik kaydına işlenir.",
       "laterCollectionsCheckThisAdministratorS2Step": "Sonraki veri toplamalarında bu yöneticinin iki adımlı doğrulaması kontrol edilir.",
       "moreGoogleWorkspaceActions": "Diğer Google Workspace işlemleri",
+      "rolesChanged": "Roller değişti",
+      "returnedAdmin": "Yeniden yönetici oldu",
+      "foundAtUpgrade": "Yükseltmede bulundu",
       "newAdministratorNotYetInRoster": "Henüz listede olmayan yeni yönetici",
       "newCollections": "Yeni veri toplama işlemleri",
       "newGoogleWorkspaceCollectionsCannotStartUntilThe": "Sunucuda bu çalışma alanının Google Workspace ayarları yapılandırılana kadar yeni Google Workspace veri toplama işlemleri başlatılamaz. Önceki kayıtlar okunabilir ve dışa aktarılabilir.",
@@ -5185,6 +5188,7 @@
       "theNetlifyTeamRolePermissionsEachReadNeeds": "Her okumanın gerektirdiği Netlify ekip rolü izinleri ve son çalıştırmada her birine izin verilip verilmediği."
     },
     "okta": {
+      "evaluated": "Değerlendirilenler",
       "aRunNeverPassesWhileADifferenceIs": "Açık fark varken çalıştırma başarılı sayılmaz. Her fark için listeye ekleme, kapsam dışı bırakma veya kaldırma kararı verin. Kararlar sonraki çalıştırmada geçerlidir.",
       "accessCertificationsAdministrator": "Erişim sertifikaları yöneticisi",
       "accessRequestsAdministrator": "Erişim talepleri yöneticisi",
@@ -5257,8 +5261,8 @@
       "rule": "Kural: {{v0}}",
       "scheduledRunsAreStoppedAndEarlierResultsStay8": "Zamanlanmış çalıştırmalar durduruldu. Önceki sonuçlar korunur. Okta bağlantısını yeniden kurmak için şu bölümü açın:",
       "scheduledRunsReadTheOrgAtThisInterval": "Zamanlamayı kapatana kadar kuruluş UTC saatine göre bu aralıklarla okunur.",
-      "scopeEnforced": "zorunlu",
-      "scopeEnrolled": "kayıtlı",
+      "scopeEnforced": "{{total}} hesaptan {{satisfied}} tanesinde zorunlu",
+      "scopeEnrolled": "{{total}} hesaptan {{satisfied}} tanesi kayıtlı",
       "securityKey": "Güvenlik anahtarı",
       "securityKeyOrBiometric": "Güvenlik anahtarı veya biyometri",
       "securityQuestion": "Güvenlik sorusu",

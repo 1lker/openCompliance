@@ -39,8 +39,11 @@ export function Region({
   level = 2,
   isTitleHidden = false,
   meta,
+  metaLabel,
+  frameOnPhone = false,
   description,
   isDescriptionShown = false,
+  notice,
   actions,
   pairActionsOnPhone = false,
   menu,
@@ -62,10 +65,16 @@ export function Region({
   /** 3 only for a region inside another region. */
   level?: 2 | 3;
   meta?: ReactNode;
+  /** Optional label for a fact in the heading, aligned with nested totals in a phone frame. */
+  metaLabel?: string;
+  /** Keep the heading, facts and grouped rows in a single bordered section on phones. */
+  frameOnPhone?: boolean;
   /** Help for the region: plain text shows behind an (i) after the title, an element stays under the title. */
   description?: ReactNode;
   /** The description is a caution the reader must see (a refused grant, a read-only warning): it stays drawn. */
   isDescriptionShown?: boolean;
+  /** A current warning stays in the heading band even when the region also has general help. */
+  notice?: string;
   /** Region-level secondary buttons or links. */
   actions?: ReactNode;
   /** Keep two labelled actions visible together under the section heading on small screens. */
@@ -117,7 +126,9 @@ export function Region({
   const bodyDescription = descriptionInBody ? descriptionNode : null;
   const hasBody = children !== undefined && children !== null && children !== false;
   const metaNode = meta ? (
-    <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>
+    <Text type="supporting" color="secondary" hasTabularNumbers className={metaLabel ? "oc-region-fact" : undefined}>
+      {metaLabel && <span>{metaLabel} </span>}{meta}
+    </Text>
   ) : null;
   const titleGroup = metaNode || tip ? (
     <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-title-group">
@@ -136,6 +147,7 @@ export function Region({
       aria-labelledby={id}
       aria-busy={ariaBusy}
       className="oc-region"
+      data-phone-frame={frameOnPhone || undefined}
       data-title-hidden={isTitleHidden ? "true" : undefined}
     >
       {!hasHeaderRow && heading}
@@ -166,6 +178,7 @@ export function Region({
               </div>
             )}
           </div>
+          {notice && <Text className="oc-region-notice">{notice}</Text>}
         </div>
       )}
       {paired && <div className="oc-region-action-pair">{actions}</div>}

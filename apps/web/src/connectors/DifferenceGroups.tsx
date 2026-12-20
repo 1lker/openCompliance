@@ -1,14 +1,18 @@
-import type { ReactNode } from "react";
+import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { useId, type ReactNode } from "react";
 import { RowSection, RowSections } from "../ui/layout";
 
-/** Keep the source order within each group. The region owns the total, even for a partial list. */
-export function DifferenceGroups<Row>({ rows, groupKey, label, explanation, children }: {
+/** Name each table with both the collection and the visible group label, including any status detail. */
+export function DifferenceGroups<Row>({ name, rows, groupKey, label, explanation, children }: {
+  name: string;
   rows: readonly Row[];
   groupKey: (row: Row) => string;
   label: (row: Row) => ReactNode;
-  explanation?: (row: Row) => ReactNode;
-  children: (group: Row[]) => ReactNode;
+  explanation?: (row: Row) => string | undefined;
+  children: (group: Row[], labelledBy: string) => ReactNode;
 }) {
+  const id = useId();
   const groups = new Map<string, [Row, ...Row[]]>();
   for (const row of rows) {
     const key = groupKey(row);
@@ -17,13 +21,19 @@ export function DifferenceGroups<Row>({ rows, groupKey, label, explanation, chil
     else groups.set(key, [row]);
   }
   return (
-    <RowSections>
-      {Array.from(groups, ([key, group]) => (
-        <RowSection key={key} label={label(group[0])}>
-          {explanation?.(group[0])}
-          {children(group)}
-        </RowSection>
-      ))}
-    </RowSections>
+    <>
+      <VisuallyHidden><Text as="span" id={id}>{name}</Text></VisuallyHidden>
+      <RowSections>
+        {Array.from(groups, ([key, group], index) => {
+          const labelId = `${id}-${index}`;
+          return (
+            <RowSection key={key} count={group.length} description={explanation?.(group[0])}
+              label={<Text as="span" id={labelId} weight="medium">{label(group[0])}</Text>}>
+              {children(group, `${id} ${labelId}`)}
+            </RowSection>
+          );
+        })}
+      </RowSections>
+    </>
   );
 }
