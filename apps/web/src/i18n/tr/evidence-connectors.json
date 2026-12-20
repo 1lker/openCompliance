@@ -639,6 +639,7 @@
     "settingsCount_other": "{{count}}\u00a0ayar",
     "unsetNames": "Ayarlanmamış: {{names}}",
     "noPeopleRoster": "İK sisteminden çalışan listesi yok",
+    "noCompleteRun": "Tam çalıştırma yok",
     "lastRunIncomplete": "Son çalıştırma tamamlanmadı",
     "theSecretFileCannotBeRead": "Gizli bilgi dosyası okunamıyor.",
     "theSecretReferenceIsNotARegular": "Gizli bilgi referansı, gizli bilgiler dizinindeki normal bir dosyayı göstermiyor.",
