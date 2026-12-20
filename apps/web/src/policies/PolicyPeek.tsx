@@ -1,13 +1,13 @@
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { PeekProperties } from "../ui/overlay/ResultCard";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFacts } from "../ui/layout";
+import { InlineFacts } from "../ui/layout";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -78,63 +78,60 @@ export default function PolicyPeek({
         />
       )}
     >
-      <ContentStack>
-        <Facts placement="peek">
-          <MetadataListItem label={t("policies.owner")}>
-            {policy.owner ? (
-              <OwnerField
-                access={access}
-                owner={policy.owner}
-                canChange={canManage && !retired}
-                onSave={async (memberId, requestId) => {
-                  await saveOwner(policy.id, memberId, requestId);
-                  onOwnerChanged();
-                }}
-                onReload={onOwnerChanged}
-                onAuthFailure={(failure) => { if (failure) onAuthFailure(failure); }}
-              />
-            ) : (
-              <MemberPerson person={policy.owner} inline />
-            )}
-          </MetadataListItem>
-          {policy.acknowledgements && (
-            <MetadataListItem label={t("policies.acknowledgements")}>
-              <Text hasTabularNumbers>{acknowledgementText(policy.acknowledgements)}</Text>
-            </MetadataListItem>
-          )}
-          <MetadataListItem label={sameAsInForce ? t("policies.effectiveFrom") : t("policies.inForce")}>
-            {policy.inForceRevision === null ? (
-              <Text color="secondary">{t("policies.nothingInForceYet")}</Text>
-            ) : sameAsInForce ? (
-              <PolicyDate value={policy.effectiveFrom} missing="" />
-            ) : (
-              <Text>
-                <Trans ns="policies-risks-checks" i18nKey="policies.effectiveSince"
-                  values={{ revision: formatInlineCount(policy.inForceRevision) }}
-                  components={{ date: <PolicyDate value={policy.effectiveFrom} missing="" /> }} />
-              </Text>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label={t("policies.nextReview")}>
-            <InlineFacts
-              tone="body"
-              items={[
-                <PolicyNextReview key="date" policy={policy} />,
-                policy.reviewIntervalMonths !== null
-                  && t("policies.intervalInline", { count: policy.reviewIntervalMonths, value: formatInlineCount(policy.reviewIntervalMonths) }),
-              ]}
+      <PeekProperties rows={[
+        { label: t("policies.owner"), value: (
+          policy.owner ? (
+            <OwnerField
+              access={access}
+              owner={policy.owner}
+              canChange={canManage && !retired}
+              onSave={async (memberId, requestId) => {
+                await saveOwner(policy.id, memberId, requestId);
+                onOwnerChanged();
+              }}
+              onReload={onOwnerChanged}
+              onAuthFailure={(failure) => { if (failure) onAuthFailure(failure); }}
             />
-          </MetadataListItem>
-          <MetadataListItem label={t("policies.created")}>
-            <Text as="span" hasTabularNumbers>
-              <Trans ns="policies-risks-checks" i18nKey="policies.createdBy" components={{
-                date: <DateText value={policy.createdAt} />,
-                person: <bdi>{personInSentence(policy.createdBy ?? policy.createdByMemberId)}</bdi>,
-              }} />
+          ) : (
+            <MemberPerson person={policy.owner} inline />
+          )
+        ) },
+        ...(policy.acknowledgements ? [{
+          label: t("policies.acknowledgements"),
+          value: <Text hasTabularNumbers>{acknowledgementText(policy.acknowledgements)}</Text>,
+        }] : []),
+        { label: sameAsInForce ? t("policies.effectiveFrom") : t("policies.inForce"), value: (
+          policy.inForceRevision === null ? (
+            <Text color="secondary">{t("policies.nothingInForceYet")}</Text>
+          ) : sameAsInForce ? (
+            <PolicyDate value={policy.effectiveFrom} missing="" />
+          ) : (
+            <Text>
+              <Trans ns="policies-risks-checks" i18nKey="policies.effectiveSince"
+                values={{ revision: formatInlineCount(policy.inForceRevision) }}
+                components={{ date: <PolicyDate value={policy.effectiveFrom} missing="" /> }} />
             </Text>
-          </MetadataListItem>
-        </Facts>
-      </ContentStack>
+          )
+        ) },
+        { label: t("policies.nextReview"), value: (
+          <InlineFacts
+            tone="body"
+            items={[
+              <PolicyNextReview key="date" policy={policy} />,
+              policy.reviewIntervalMonths !== null
+                && t("policies.intervalInline", { count: policy.reviewIntervalMonths, value: formatInlineCount(policy.reviewIntervalMonths) }),
+            ]}
+          />
+        ) },
+        { label: t("policies.created"), value: (
+          <Text as="span" hasTabularNumbers>
+            <Trans ns="policies-risks-checks" i18nKey="policies.createdBy" components={{
+              date: <DateText value={policy.createdAt} />,
+              person: <bdi>{personInSentence(policy.createdBy ?? policy.createdByMemberId)}</bdi>,
+            }} />
+          </Text>
+        ) },
+      ]} />
     </PeekPanel>
   );
 }

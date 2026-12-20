@@ -397,7 +397,7 @@ export function RecordPicker({
             {useContentSizedColumns ? (
               <Table
                 aria-label={label}
-                density="compact"
+                density={compactFilters ? "balanced" : "compact"}
                 dividers="rows"
                 hasHover
                 verticalAlign="middle"
@@ -425,7 +425,7 @@ export function RecordPicker({
                 data={[...records]}
                 columns={tableColumns}
                 idKey="key"
-                density="compact"
+                density={compactFilters ? "balanced" : "compact"}
                 dividers="rows"
                 hasHover
                 verticalAlign="middle"

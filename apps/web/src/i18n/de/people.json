@@ -347,6 +347,9 @@
     "organisationChartPages": "Organigrammseiten"
   },
   "peopleList": {
+    "departmentOrEmail": "Abteilung oder E-Mail",
+    "accessRole": "Zugriffsrolle",
+    "assignments": "Zuweisungen",
     "active": "Aktiv",
     "left": "Ausgeschieden",
     "activeAndLeft": "Aktiv und ausgeschieden",

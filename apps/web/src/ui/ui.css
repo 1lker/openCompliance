@@ -3503,8 +3503,9 @@ th[aria-sort] .oc-register-sort > button {
 
 /* Keep the full selection and revision labels together, including the selection count. */
 @media (width < 40rem) {
-  [data-picker-tabs] .astryx-tab {
-    padding-inline: var(--spacing-1) !important;
+  [data-picker-tabs] .astryx-tab-strip {
+    flex-wrap: wrap;
+    row-gap: var(--spacing-2);
   }
 }
 
@@ -3519,4 +3520,27 @@ th[aria-sort] .oc-register-sort > button {
   border: var(--border-width) dashed var(--oc-gray-a7);
   border-radius: var(--oc-radius-menu);
   text-align: center;
+}
+
+/* Let the control list breathe without separating ordinary rows with rules. */
+.oc-panel:has([data-picker-tabs]) {
+  --oc-panel-gap: var(--spacing-5);
+}
+
+[data-compact-picker] .oc-picker-table tbody tr:has(input:checked) {
+  --oc-row-fill: var(--oc-selected-bg);
+}
+
+[data-compact-picker] .oc-picker-table .oc-picker-checkbox .astryx-field-label {
+  font-weight: var(--font-weight-medium);
+  line-height: var(--spacing-6);
+}
+
+[data-compact-picker] .oc-picker-table tbody td {
+  padding-block: var(--spacing-2);
+  vertical-align: middle;
+}
+
+.oc-timeline-entry[data-meta-inline] .oc-written-text {
+  line-height: var(--spacing-6);
 }

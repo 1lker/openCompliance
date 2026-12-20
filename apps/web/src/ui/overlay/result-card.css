@@ -1,20 +1,20 @@
-.oc-panel:has(.oc-result-card) .astryx-layout-header h2 {
+.oc-panel:has(.oc-result-card, .oc-test-properties) .astryx-layout-header h2 {
   font-size: 1.125rem;
   font-weight: var(--font-weight-semibold);
 }
-.oc-panel:has(.oc-result-card) .oc-panel-meta-text {
+.oc-panel:has(.oc-result-card, .oc-test-properties) .oc-panel-meta-text {
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
 }
-/* Keep the result-first layout local to the two record peeks. */
-.oc-panel:has(.oc-result-card) {
+/* Property-only peeks share the reading rhythm without inheriting a result tone. */
+.oc-panel:has(.oc-result-card, .oc-test-properties) {
   --oc-panel-gap: var(--spacing-5);
   --peek-label-width: 6.5rem;
   --peek-reading-line: 1.375rem;
   --peek-caption: 0.8125rem;
   --peek-result-gap: 0.875rem;
 }
-.oc-panel:has(.oc-result-card) .astryx-layout-content.oc-overlay-body {
+.oc-panel:has(.oc-result-card, .oc-test-properties) .astryx-layout-content.oc-overlay-body {
   background-color: var(--color-background-surface);
 }
 
@@ -246,10 +246,10 @@
 .oc-result-word { min-inline-size: 0; }
 .oc-result-card .oc-result-actions > * { max-inline-size: 100%; }
 
-.oc-panel:has(.oc-result-card) .astryx-layout-header:has(.oc-mark) .oc-panel-meta {
+.oc-panel:has(.oc-result-card, .oc-test-properties) .astryx-layout-header:has(.oc-mark) .oc-panel-meta {
   padding-inline-start: calc(var(--spacing-6) + var(--spacing-2));
 }
-.oc-panel:has(.oc-result-card) .oc-panel-meta-text {
+.oc-panel:has(.oc-result-card, .oc-test-properties) .oc-panel-meta-text {
   flex: 1 1 auto;
   overflow-wrap: anywhere;
 }
@@ -269,11 +269,11 @@
 }
 
 @media (width < 40rem) {
-  .oc-panel:has(.oc-result-card) {
+  .oc-panel:has(.oc-result-card, .oc-test-properties) {
     --peek-label-width: 6rem;
     --peek-result-gap: var(--spacing-3);
   }
-  .oc-panel:has(.oc-result-card) .astryx-layout-content.oc-overlay-body,
+  .oc-panel:has(.oc-result-card, .oc-test-properties) .astryx-layout-content.oc-overlay-body,
   .oc-result-card {
     padding: var(--spacing-4);
   }
