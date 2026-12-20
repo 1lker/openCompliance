@@ -1,20 +1,20 @@
-.oc-panel:has(.oc-result-card, .oc-test-properties) .astryx-layout-header h2 {
+.oc-panel:has(.oc-result-card, .oc-peek-band) .astryx-layout-header h2 {
   font-size: 1.125rem;
   font-weight: var(--font-weight-semibold);
 }
-.oc-panel:has(.oc-result-card, .oc-test-properties) .oc-panel-meta-text {
+.oc-panel:has(.oc-result-card) .oc-panel-meta-text {
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
 }
-/* Result and document peeks share the same type, property grid and spacing. */
-.oc-panel:has(.oc-result-card, .oc-test-properties) {
+/* Shared reading rhythm for panels with section bands. */
+.oc-panel:has(.oc-result-card, .oc-peek-band) {
   --oc-panel-gap: var(--spacing-5);
   --peek-label-width: 6.5rem;
   --peek-reading-line: 1.375rem;
   --peek-caption: 0.8125rem;
   --peek-result-gap: 0.875rem;
 }
-.oc-panel:has(.oc-result-card, .oc-test-properties) .astryx-layout-content.oc-overlay-body {
+.oc-panel:has(.oc-result-card, .oc-peek-band) .astryx-layout-content.oc-overlay-body {
   background-color: var(--color-background-surface);
 }
 
@@ -136,15 +136,6 @@
   border-radius: var(--radius-element);
   background: var(--color-background-muted);
 }
-.oc-peek-band > header {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  padding-block: var(--spacing-2);
-}
-.oc-peek-band > header > h3 {
-  margin: 0;
-  font: inherit;
-}
 .oc-peek-band > div {
   padding: var(--spacing-2-5, 0.625rem) var(--spacing-3) 0;
   font-size: var(--text-body-size);
@@ -255,10 +246,10 @@
 .oc-result-word { min-inline-size: 0; }
 .oc-result-card .oc-result-actions > * { max-inline-size: 100%; }
 
-.oc-panel:has(.oc-result-card, .oc-test-properties) .astryx-layout-header:has(.oc-mark) .oc-panel-meta {
+.oc-panel:has(.oc-result-card) .astryx-layout-header:has(.oc-mark) .oc-panel-meta {
   padding-inline-start: calc(var(--spacing-6) + var(--spacing-2));
 }
-.oc-panel:has(.oc-result-card, .oc-test-properties) .oc-panel-meta-text {
+.oc-panel:has(.oc-result-card) .oc-panel-meta-text {
   flex: 1 1 auto;
   overflow-wrap: anywhere;
 }
@@ -278,11 +269,11 @@
 }
 
 @media (width < 40rem) {
-  .oc-panel:has(.oc-result-card, .oc-test-properties) {
+  .oc-panel:has(.oc-result-card, .oc-peek-band) {
     --peek-label-width: 6rem;
     --peek-result-gap: var(--spacing-3);
   }
-  .oc-panel:has(.oc-result-card, .oc-test-properties) .astryx-layout-content.oc-overlay-body,
+  .oc-panel:has(.oc-result-card) .astryx-layout-content.oc-overlay-body,
   .oc-result-card {
     padding: var(--spacing-4);
   }
@@ -299,4 +290,39 @@
   .oc-test-properties [data-stacked] .oc-actions {
     gap: 0 var(--spacing-3);
   }
+}
+
+.oc-peek-band > header {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-block: var(--spacing-1);
+}
+
+.oc-peek-band > header > h3 {
+  font: inherit;
+  margin: 0;
+}
+
+.oc-panel:has(.oc-peek-band):not(:has(.oc-result-card)) .oc-test-properties > div {
+  align-items: center;
+  column-gap: var(--spacing-3);
+}
+
+.oc-peek-band .oc-test-properties[aria-label] > div {
+  padding-inline: 0;
+}
+
+/* Keep the two sets of values on one edge when a panel includes longer evidence labels. */
+.oc-panel:has(.oc-test-properties[aria-label]) .oc-test-properties > div {
+  grid-template-columns: min(calc(50% - var(--spacing-2)), calc(2 * var(--peek-label-width))) minmax(0, 1fr);
+}
+
+.oc-peek-band .oc-test-properties[aria-label] :is(dt, dd) {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.oc-peek-band .oc-test-properties[aria-label] dd {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
 }

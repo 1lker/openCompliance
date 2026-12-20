@@ -1,5 +1,5 @@
 import { Icon } from "@astryxdesign/core/Icon";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { DateText } from "../DateText";
 import { DescriptionTip } from "../DescriptionTip";
@@ -57,15 +57,11 @@ export function ResultCard({ result, ran, lastComplete, sentence, items, remaini
   );
 }
 
-export function PeekBand({ title, children, tip, actions }: {
-  title: string;
-  children: ReactNode;
-  tip?: string;
-  actions?: ReactNode;
-}) {
-  const heading = <h3>{title}{tip && <DescriptionTip title={title} description={tip} />}</h3>;
+export function PeekBand({ title, children, tip, actions }: { title: string; children: ReactNode; tip?: string; actions?: ReactNode }) {
+  const headingId = useId();
+  const heading = <h3 id={headingId}>{title}{tip && <DescriptionTip title={title} description={tip} />}</h3>;
   return (
-    <section className="oc-peek-band" aria-label={title}>
+    <section className="oc-peek-band" aria-labelledby={headingId}>
       {actions ? <header>{heading}{actions}</header> : heading}
       <div>{children}</div>
     </section>
@@ -81,21 +77,26 @@ export function PeekDetails({ title, children }: { title: string; children: Reac
   );
 }
 
-export function PeekProperties({ rows, title }: {
-  title?: string;
-  rows: { label: string; value: ReactNode; stacked?: boolean; status?: ReactNode }[];
-}) {
+type PeekProperty = { label: string; value: ReactNode; stacked?: boolean; status?: ReactNode };
+
+export function PeekPropertyList({ rows, label }: { rows: PeekProperty[]; label?: string }) {
+  return (
+    <dl className="oc-test-properties" aria-label={label}>
+      {rows.map(({ label, value, stacked, status }) => (
+        <div key={label} data-stacked={stacked || undefined}>
+          <dt>{label}{status}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function PeekProperties({ rows, actions }: { rows: PeekProperty[]; actions?: ReactNode }) {
   const { t } = useTranslation("shell-home");
   return (
-    <PeekBand title={title ?? t("shell.properties")}>
-      <dl className="oc-test-properties">
-        {rows.map(({ label, value, stacked, status }) => (
-          <div key={label} data-stacked={stacked || undefined}>
-            <dt>{label}{status}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+    <PeekBand title={t("shell.properties")} actions={actions}>
+      <PeekPropertyList rows={rows} />
     </PeekBand>
   );
 }

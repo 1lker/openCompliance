@@ -20,7 +20,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Rows, TruncatedMachineValue } from "../ui/layout";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
-import { PeekBand, PeekProperties } from "../ui/overlay/ResultCard";
+import { PeekBand, PeekProperties, PeekPropertyList } from "../ui/overlay/ResultCard";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -342,10 +342,12 @@ function DocumentPeekBody({
           ))}
         </PeekBand>
       )}
-      <PeekProperties title={t("evidence.details")} rows={detail.versions.map((version) => ({
-        label: t("evidence.versionFingerprint", { version: version.version }),
-        value: <Identifier value={version.digest} label={t("evidence.versionFingerprintLabel", { version: version.version })} />,
-      }))} />
+      <PeekBand title={t("evidence.details")}>
+        <PeekPropertyList rows={detail.versions.map((version) => ({
+          label: t("evidence.versionFingerprint", { version: version.version }),
+          value: <Identifier value={version.digest} label={t("evidence.versionFingerprintLabel", { version: version.version })} />,
+        }))} />
+      </PeekBand>
     </>
   );
 }
