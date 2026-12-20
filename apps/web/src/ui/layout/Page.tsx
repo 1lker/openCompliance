@@ -4,7 +4,7 @@ import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListProps, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { cloneElement, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { cloneElement, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport, useIsNarrow, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -621,13 +621,12 @@ function WorkspacePage({
   const headerSlot = showHeader && (!embedded || hasTools) ? (
     <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
-      padding={pagePadding}
-      paddingBlockStart={mobileRegister ? (hasTools ? 2 : 0) : undefined}
+      padding={mobileRegister ? 0 : pagePadding}
       paddingBlockEnd={mobileRegister && !hasTools ? 0 : 3}
       className={headerClassName}
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
-      <VStack ref={headerRef} gap={4}>
+      <VStack ref={headerRef} gap={mobileRegister ? 2 : 4} className={mobileRegister && hasTools ? "oc-register-tools" : undefined}>
         {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           isRecord={isRecord}
           compactActions={compactOnPhone}
