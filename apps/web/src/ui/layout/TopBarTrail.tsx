@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 /**
@@ -48,4 +48,40 @@ export function TopBarBack({ children }: { children: ReactNode }) {
   const slot = useContext(TopBarBackSlotContext);
   if (trailTarget === undefined || slot === undefined) return <>{children}</>;
   return slot ? createPortal(children, slot) : null;
+}
+
+/** Fit the label in the actual language and font, including any trailing menu.
+ * The shell's sidebar always offers the full path, even on the narrowest phone. */
+export function useRegisterTrail(slot: HTMLElement | null) {
+  useLayoutEffect(() => {
+    const bar = slot?.closest<HTMLElement>(".oc-inset-header");
+    if (!slot || !bar) return;
+    const fit = () => {
+      const heading = slot.querySelector<HTMLElement>(".oc-register-heading");
+      if (!heading) {
+        delete bar.dataset.registerTrail;
+        return;
+      }
+      const hasParent = !heading.dataset.sameSection && bar.querySelector(".oc-inset-crumb");
+      const modes = hasParent ? ["full", "home", "parent"] : ["full", "home"];
+      const end = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight);
+      for (const mode of modes) {
+        bar.dataset.registerTrail = mode;
+        if (slot.getBoundingClientRect().right <= end) return;
+      }
+      bar.dataset.registerTrail = "title";
+    };
+    fit();
+    const resize = new ResizeObserver(fit);
+    resize.observe(bar);
+    const changes = new MutationObserver(fit);
+    changes.observe(bar, { subtree: true, childList: true, characterData: true });
+    document.fonts.addEventListener("loadingdone", fit);
+    return () => {
+      resize.disconnect();
+      changes.disconnect();
+      document.fonts.removeEventListener("loadingdone", fit);
+      delete bar.dataset.registerTrail;
+    };
+  }, [slot]);
 }

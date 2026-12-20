@@ -23,7 +23,7 @@ import type { NavIcon } from "../../workspace-nav";
 import { goShortcut, shortcuts } from "../shortcuts";
 import "../shell.css";
 import { RecordPanelContext } from "./RecordNavigation";
-import { TopBarBackSlotContext, TopBarSection, TopBarTrailSlotContext } from "./TopBarTrail";
+import { TopBarBackSlotContext, TopBarSection, TopBarTrailSlotContext, useRegisterTrail } from "./TopBarTrail";
 import { AppSidebar, DockModeContext, SidebarTriggerGlyph } from "./AppSidebar";
 
 export type ShellNavItem = {
@@ -270,6 +270,7 @@ export function WorkspaceShellFrame({
   const [recordPanel, setRecordPanel] = useState<HTMLDivElement | null>(null);
   const [trailSlot, setTrailSlot] = useState<HTMLDivElement | null>(null);
   const [backSlot, setBackSlot] = useState<HTMLDivElement | null>(null);
+  useRegisterTrail(trailSlot);
   const sideNav = (
     <AppSidebar
       recordTarget={isCompact ? undefined : setRecordPanel}

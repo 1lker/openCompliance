@@ -1063,65 +1063,55 @@ a.oc-inset-crumb-root > svg {
   font: inherit;
 }
 
-/* A phone register keeps the nearest section and the current heading together.
- * The workspace still links home when a three-part trail needs the short form. */
+/* Measure each trail at its natural width before giving up an ancestor.
+ * Only the last resort (the title alone) may use more than one line. */
 @media (width < 40rem) {
-  .oc-inset-header:has(.oc-register-heading) {
+  .oc-inset-header[data-register-trail] {
     block-size: auto;
     min-block-size: var(--oc-inset-header-size);
   }
 
-  .oc-inset-header:has(.oc-register-heading) .oc-inset-crumbs {
-    flex: 0 1 auto;
+  .oc-inset-header[data-register-trail] :is(.oc-inset-crumbs, .oc-inset-trail) {
+    flex: none;
+    inline-size: max-content;
+    margin: 0;
   }
 
-  .oc-inset-header:has(.oc-register-heading) .oc-inset-crumb-root {
-    display: flex;
-    align-items: center;
-    min-inline-size: 0;
-    flex-shrink: 1;
+  .oc-inset-header[data-register-trail] .oc-inset-trail {
+    gap: var(--spacing-2);
   }
 
-  .oc-inset-header:has(.oc-register-heading) .oc-inset-crumb-root > span,
-  .oc-inset-header:has(.oc-register-heading) span.oc-inset-crumb-root {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .oc-inset-header:has(.oc-register-heading[data-same-section]) .oc-inset-crumb {
+  .oc-inset-header[data-register-trail]:has(.oc-register-heading[data-same-section]) .oc-inset-crumb,
+  .oc-inset-header[data-register-trail="parent"] :is(.oc-inset-crumb-root, .oc-inset-crumb-sep),
+  .oc-inset-header[data-register-trail="title"] .oc-inset-crumbs {
     display: none;
   }
 
-  .oc-inset-header:has(.oc-register-heading:not([data-same-section])) .oc-inset-crumb-root > svg {
-    display: block;
-  }
-
-  .oc-inset-header:has(.oc-register-heading:not([data-same-section])) a.oc-inset-crumb-root {
+  .oc-inset-header[data-register-trail="home"] a.oc-inset-crumb-root {
+    display: inline-flex;
     justify-content: center;
+    align-items: center;
     min-inline-size: var(--spacing-11);
   }
 
-  .oc-inset-header:has(.oc-register-heading:not([data-same-section])) .oc-inset-crumb-root > span {
+  .oc-inset-header[data-register-trail="home"] .oc-inset-crumb-root > svg {
+    display: block;
+  }
+
+  .oc-inset-header[data-register-trail="home"] a.oc-inset-crumb-root > span {
     position: absolute;
     clip-path: inset(50%);
     inline-size: 1px;
     block-size: 1px;
+    overflow: hidden;
   }
 
-  .oc-inset-trail:has(.oc-register-heading) {
-    margin: 0;
-    gap: var(--spacing-2);
-    flex: 0 0 auto;
-    max-inline-size: calc(100% - var(--spacing-12) * 3);
-    white-space: normal;
-  }
-
-  .oc-inset-trail:has(.oc-register-heading:not([data-same-section]))::before {
+  .oc-inset-header[data-register-trail]:not([data-register-trail="title"]) .oc-inset-trail:has(.oc-register-heading:not([data-same-section]))::before {
     content: "›";
     color: var(--color-text-secondary);
   }
 
-  .oc-inset-trail:has(.oc-register-heading + .oc-action-fixed) {
+  .oc-inset-header[data-register-trail] .oc-inset-trail:has(.oc-action-fixed) {
     flex-grow: 1;
   }
 
@@ -1129,9 +1119,15 @@ a.oc-inset-crumb-root > svg {
     margin-inline-start: auto;
   }
 
+  .oc-inset-header[data-register-trail="title"] .oc-inset-trail {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .oc-register-heading {
     min-inline-size: 0;
-    overflow-wrap: break-word;
   }
 
   .oc-register-heading h1.oc-header-heading {
