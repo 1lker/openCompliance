@@ -54,15 +54,17 @@ export function HomeCard({
     <section className="oc-home-card" aria-labelledby={id} ref={card} tabIndex={jumpLabel ? -1 : undefined}>
       {jumpLabel && (
         <PageSlot name="status">
-          <Button
-            variant="secondary"
-            label={jumpLabel}
-            endContent={<Icon icon="arrowDown" />}
-            onClick={() => {
-              card.current?.focus({ preventScroll: true });
-              card.current?.scrollIntoView({ block: "start" });
-            }}
-          />
+          <span className="oc-home-card-jump">
+            <Button
+              variant="secondary"
+              label={jumpLabel}
+              endContent={<Icon icon="arrowDown" />}
+              onClick={() => {
+                card.current?.focus({ preventScroll: true });
+                card.current?.scrollIntoView({ block: "start" });
+              }}
+            />
+          </span>
         </PageSlot>
       )}
       <div className="oc-home-card-head">

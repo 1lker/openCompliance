@@ -987,11 +987,14 @@ ol.oc-rows {
   gap: var(--spacing-1) var(--spacing-2);
 }
 
-.oc-list-row-item[data-rows-kind="steps"] {
+.oc-list-row-item:has(> .oc-list-row-leading) {
   display: flex;
-  padding-inline: var(--oc-row-inset, var(--spacing-2));
   align-items: flex-start;
   gap: var(--spacing-2);
+}
+
+.oc-list-row-item[data-rows-kind="steps"] {
+  padding-inline: var(--oc-row-inset, var(--spacing-2));
   padding-block: var(--spacing-1);
   border-block-start: 0;
 }
@@ -1011,6 +1014,10 @@ ol.oc-rows {
 
 .oc-list-row-item[data-rows-kind="steps"] .oc-list-row-summary {
   --oc-row-summary-gap: 0px;
+}
+
+.oc-list-row-leading {
+  margin-block-start: var(--spacing-0-5);
 }
 
 .oc-setup-step-mark,

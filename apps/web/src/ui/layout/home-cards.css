@@ -68,6 +68,15 @@
   border-block-start: var(--border-width) solid var(--color-border);
 }
 
+.oc-home-card-jump {
+  display: inline-flex;
+  margin-inline-start: auto;
+}
+
+.oc-page-layout-dashboard .oc-page-content-after-header {
+  padding-block-start: var(--spacing-2);
+}
+
 /* The card and its skeleton use the same band height and the same start as the queue. */
 .oc-home-focus-setup {
   --oc-setup-band-height: var(--spacing-9);
@@ -196,7 +205,7 @@
 }
 
 .oc-home-group-foot {
-  padding-inline-start: var(--spacing-2);
+  padding-inline-start: calc(var(--spacing-2) + var(--spacing-4) + var(--spacing-2));
 }
 
 .oc-home-group-foot:empty {
@@ -205,6 +214,17 @@
 
 .oc-home-group-body .oc-list-row-item {
   padding-block: var(--spacing-2);
+}
+
+.oc-home-group-body .oc-list-row-meta .oc-facts-line {
+  display: flex;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.oc-home-group-body .oc-list-row-meta-line {
+  --text-supporting-size: var(--font-size-sm);
+  --text-supporting-leading: var(--oc-text-meta-leading);
 }
 
 /* Work rows in a card: at most two lines of title, one quiet line under it. The whole title is the link's name. */
@@ -379,6 +399,20 @@
   overflow-wrap: anywhere;
 }
 
+.oc-home-summary-tile[data-featured] .oc-home-summary-detail {
+  flex-direction: row;
+  flex-wrap: wrap;
+  column-gap: var(--spacing-3);
+}
+
+.oc-home-summary-tile[data-featured] .oc-home-summary-detail > :first-child {
+  flex-basis: 100%;
+}
+
+.oc-home-summary-tile[data-featured] .oc-home-phases {
+  gap: var(--spacing-1);
+}
+
 .oc-home-summary-action {
   display: flex;
   padding: 0 var(--spacing-4) var(--spacing-2);
@@ -402,6 +436,29 @@
  * Keep the original pair layout if there is no timeline, or only two tiles. */
 .oc-home-focus-summary {
   container: home-summary / inline-size;
+}
+
+@container home-summary (width >= 52rem) {
+  .oc-home-summary:has(> [data-featured]:first-child:nth-last-child(3)) {
+    grid-template-columns: 2fr 1.5fr 1fr;
+  }
+
+  .oc-home-summary-tile[data-featured] .oc-home-summary-tile-body {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    column-gap: var(--spacing-4);
+  }
+
+  .oc-home-summary-tile[data-featured] .oc-home-summary-detail {
+    grid-area: 1 / 2 / 3 / 3;
+    align-content: start;
+  }
+
+  .oc-home-summary-tile[data-featured] .oc-home-summary-chart {
+    grid-column: 1 / -1;
+    align-self: end;
+  }
 }
 
 @container home-summary (width < 52rem) {
@@ -429,7 +486,7 @@
 
 @container home-summary (width < 40rem) {
   .oc-home-summary-tile-body {
-    padding: var(--spacing-3);
+    padding: var(--spacing-2) var(--spacing-3);
   }
 
   .oc-home-summary .oc-home-figure-value {
@@ -441,7 +498,11 @@
   }
 
   .oc-home-summary-action {
-    padding-inline: var(--spacing-3) 0;
+    padding: 0 var(--spacing-3);
+  }
+
+  .oc-home-summary-tile:has(> .oc-home-summary-action) .oc-home-summary-tile-body {
+    padding-block-end: 0;
   }
 }
 
@@ -761,7 +822,7 @@
   padding: 0;
 }
 
-/* Groups in one panel: each band sits a step inside the card's edge, one under the other with a step between. */
+/* Work bands provide the frame, with one shared text column down the panel. */
 .oc-home-panel[data-flush="true"]:has(> .oc-home-group) {
   display: grid;
   gap: var(--spacing-3);
@@ -771,7 +832,7 @@
   overflow: visible;
 }
 
-/* ── Variant B: focus ── */
+/* ── Dashboard columns ── */
 /* Below 1024 px one column in the phone's order (a flex column, so a part that is absent leaves no gap behind). */
 .oc-home-focus {
   display: flex;
@@ -830,10 +891,6 @@
     gap: var(--spacing-5);
     min-inline-size: 0;
   }
-  /* Align the rail with the first queue band. */
-  .oc-home-focus[data-has-main] .oc-home-focus-rail {
-    padding-block-start: var(--spacing-12);
-  }
 }
 
 /* Home's title reads like a record page's title (record-page.css). */
@@ -851,7 +908,24 @@
   }
 }
 
-/* The setup checklist's rows in a card: no rule above the first, the action beside the stage while it fits. */
+/* The work title and its action stay together when room allows. */
+.oc-home-focus-main .oc-home-stack {
+  gap: var(--spacing-2);
+}
+
+@media (width >= 64rem) {
+  .oc-home-focus[data-has-main] .oc-home-focus-rail {
+    padding-block-start: var(--spacing-10);
+  }
+}
+
+@media (width < 40rem) {
+  .oc-home-focus {
+    gap: var(--spacing-3);
+  }
+}
+
+/* An action below a summary starts at the content edge on phones. */
 .oc-home-card .oc-divider-row:first-child {
   padding-block-start: 0;
 }
