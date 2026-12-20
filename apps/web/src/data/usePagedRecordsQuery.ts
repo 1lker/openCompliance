@@ -27,11 +27,12 @@ type PagedData<T> = InfiniteData<RecordsPage<T>, string | null>;
  * A register that keeps its page in the URL passes that page as `page` and moves the URL in `onPageChange`, which
  * replaces the address (DESIGN.md 1.4); `usePageInUrl` reads the pages up to it.
  */
-export function usePagedRecordsQuery<T extends { id: string }>(
+export function usePagedRecordsQuery<T extends { id: string }, P extends RecordsPage<T> = RecordsPage<T>>(
   queryKey: QueryKey,
-  read: (before: string | null, signal: AbortSignal) => Promise<RecordsPage<T>>,
+  read: (before: string | null, signal: AbortSignal) => Promise<RecordsPage<T> & P>,
   onAccessError?: (failure: unknown) => void,
-  { serverOrder = false, numbered = false, page: askedPage, onPageChange }: {
+  { enabled = true, serverOrder = false, numbered = false, page: askedPage, onPageChange }: {
+    enabled?: boolean;
     serverOrder?: boolean;
     numbered?: boolean;
     /** For a numbered list that keeps its page in the URL: the page the URL names, 1-based. */
@@ -66,7 +67,7 @@ export function usePagedRecordsQuery<T extends { id: string }>(
     queryFn: ({ pageParam, signal }) => read(pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextBefore,
-    enabled: !outOfScope,
+    enabled: enabled && !outOfScope,
   });
 
   const rejectScope = useCallback((failure: unknown) => {
@@ -139,6 +140,7 @@ export function usePagedRecordsQuery<T extends { id: string }>(
 
   return {
     page,
+    sourcePage: page ? data?.pages[shownIndex] : undefined,
     loadedAt,
     status,
     /** Whether a read is in flight, the first page's refresh included, while `status` still says `ready`. */
