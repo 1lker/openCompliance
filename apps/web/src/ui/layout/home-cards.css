@@ -139,6 +139,14 @@
   border: 0;
 }
 
+.oc-home-focus[data-has-summary] .oc-home-focus-activity .oc-home-card-body {
+  padding-block-start: 0;
+}
+
+.oc-home-focus-activity .oc-list-row-item {
+  padding-block: var(--spacing-1);
+}
+
 .oc-home-focus-setup .oc-home-card-body {
   gap: var(--spacing-2);
 }
@@ -197,13 +205,20 @@
   font: inherit;
 }
 
-.oc-home-group-head > .oc-action-link {
-  max-inline-size: 45%;
+.oc-home-group-head > a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--spacing-9);
+  max-inline-size: 40%;
+  padding-inline: var(--spacing-2);
+  font-size: var(--text-supporting-size);
+  color: var(--oc-current-ink);
 }
 
-.oc-home-group-head > .oc-action-link .astryx-button {
-  font-size: var(--text-supporting-size);
-  min-block-size: var(--spacing-9);
+.oc-home-group-trigger .oc-group-band {
+  grid-template-columns: var(--spacing-4) minmax(0, auto) auto;
+  justify-content: start;
 }
 
 .oc-home-group-trigger {
@@ -251,6 +266,8 @@
 
 .oc-home-group-body .oc-list-row-item {
   padding-block: var(--spacing-2);
+  min-block-size: var(--spacing-11);
+  align-content: center;
 }
 
 .oc-home-group-body .oc-list-row-title {
@@ -309,12 +326,13 @@
 }
 
 /* Keep the age beside a failed check, letting its name wrap in the remaining space. */
-.oc-home-group .oc-list-row-head:has(.oc-home-failed-title) {
+.oc-home-group .oc-list-row-head:has(.oc-mark, .oc-home-failed-title) {
   flex-wrap: nowrap;
 }
 
-.oc-home-group .oc-list-row-head:has(.oc-home-failed-title) > .oc-list-row-status {
+.oc-home-group .oc-list-row-head:has(.oc-mark, .oc-home-failed-title) > .oc-list-row-status {
   flex: none;
+  order: 0;
 }
 
 .oc-home-group .oc-list-row-trigger:has(.oc-home-failed-title),

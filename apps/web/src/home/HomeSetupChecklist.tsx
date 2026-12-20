@@ -21,7 +21,7 @@ import { SetupStageText, SetupStepMark, type SetupStageState } from "../ui/statu
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
 import { LoadedAt, useHomeRead } from "./homeReads";
-import { isRoadmapStep, phaseSteps, SETUP_PHASES, SETUP_PHASE_ROWS } from "./setupPhases";
+import { isRoadmapStep, phaseSteps, SETUP_PHASES } from "./setupPhases";
 import {
   rememberedComplete,
   rememberComplete,
@@ -432,7 +432,7 @@ export default function SetupChecklist({ access, onAccessChange }: {
     if (byStage && !hidden && !loading) document.getElementById(HEADING_ID)?.scrollIntoView();
   }, [byStage, hidden, loading]);
   if (hidden) return null;
-  if (loading) return <HomeSetupSkeleton phases={SETUP_PHASE_ROWS} />;
+  if (loading) return <HomeSetupSkeleton phases={SETUP_PHASES} />;
 
   // The meter follows the active view, including the profile in the default step total.
   const stages = data?.stages.filter((stage) => stage.steps.some((step) => step.state !== "not_available")) ?? [];

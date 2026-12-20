@@ -376,7 +376,7 @@ function HomeRowsCardSkeleton({ rows, titleWidth, hasAction = false, hasStatus =
 }
 
 /** Reserve the checklist meter, phase bands and steps in the same rail slot as the loaded card. */
-type SetupPhases = readonly (readonly { startsGroup: boolean }[])[];
+type SetupPhases = readonly string[];
 
 export function HomeSetupSkeleton({ phases }: { phases: SetupPhases }) {
   const { t } = useTranslation("shell-home");
@@ -387,8 +387,8 @@ export function HomeSetupSkeleton({ phases }: { phases: SetupPhases }) {
       <HomeCardHead width="7.5rem" />
       <div className="oc-home-card-body">
         <Skeleton width="100%" height="var(--spacing-2)" radius="rounded" />
-        {phases.map((_, phase) => (
-          <VStack key={phase} gap={1}>
+        {phases.map((key, phase) => (
+          <VStack key={key} gap={1}>
             <Control width="100%" height="var(--oc-setup-band-height)" />
             <Rows kind="steps">
               <ListRow

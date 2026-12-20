@@ -298,7 +298,7 @@ export default function HomeRecentActivity({
         <Rows aria-label={t("home.recentActivity")}>
           <ListRow
             title={<ActivitySentence group={recent} access={access} roster={roster} />}
-            date={<RelativeTime value={recent.event.recordedAt} now={now} isCompact />}
+            status={<RelativeTime value={recent.event.recordedAt} now={now} isCompact />}
           />
         </Rows>
       )}
