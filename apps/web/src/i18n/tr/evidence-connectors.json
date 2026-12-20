@@ -4824,6 +4824,7 @@
       "assignee": "Atanan kişi",
       "assigneeAtApproval": "Onay anında atanan kişi",
       "assigneeAtImplementation": "Uygulama anında atanan kişi",
+      "historyGap": "Kayıt geçmişinden bağımsız onay doğrulanamadı. Linear’daki durum ve atama değişikliklerini kontrol edip testi yeniden çalıştırın.",
       "approverOwnedAtApproval": "Onay sırasında kayıt, onayı veren kişiye atanmıştı.",
       "approverOwnedAtImplementation": "Değişiklik uygulandığında kayıt, onayı veren kişiye atanmıştı.",
       "unassigned": "Atanmamış",

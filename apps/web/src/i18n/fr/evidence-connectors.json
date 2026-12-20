@@ -4909,6 +4909,7 @@
       "assignee": "Membre désigné",
       "assigneeAtApproval": "Responsable lors de l’approbation",
       "assigneeAtImplementation": "Responsable lors de la mise en œuvre",
+      "historyGap": "L’historique ne permet pas de confirmer une approbation indépendante. Vérifiez les changements de statut et d’attribution dans Linear, puis relancez le test.",
       "approverOwnedAtApproval": "Au moment de l’approbation, le changement était attribué à la personne qui l’a approuvé.",
       "approverOwnedAtImplementation": "Lors de la mise en œuvre, le changement était attribué à la personne qui l’a approuvé.",
       "unassigned": "Non attribué",

@@ -4824,6 +4824,7 @@
       "assignee": "Zugewiesen an",
       "assigneeAtApproval": "Zuständig bei Freigabe",
       "assigneeAtImplementation": "Zuständig bei Umsetzung",
+      "historyGap": "Die unabhängige Freigabe ließ sich im Verlauf nicht bestätigen. Prüfen Sie Status- und Zuweisungsänderungen in Linear und wiederholen Sie den Test.",
       "approverOwnedAtApproval": "Bei der Freigabe war die Änderung der freigebenden Person zugewiesen.",
       "approverOwnedAtImplementation": "Bei der Umsetzung war die Änderung der freigebenden Person zugewiesen.",
       "unassigned": "Nicht zugewiesen",

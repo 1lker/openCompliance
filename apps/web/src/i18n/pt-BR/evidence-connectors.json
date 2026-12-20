@@ -4909,6 +4909,7 @@
       "assignee": "Pessoa designada",
       "assigneeAtApproval": "Responsável na aprovação",
       "assigneeAtImplementation": "Responsável na implementação",
+      "historyGap": "O histórico não permitiu confirmar uma aprovação independente. Verifique as mudanças de status e de atribuição no Linear e execute o teste novamente.",
       "approverOwnedAtApproval": "No momento da aprovação, a alteração estava atribuída a quem a aprovou.",
       "approverOwnedAtImplementation": "No momento da implementação, a alteração estava atribuída a quem a aprovou.",
       "unassigned": "Sem responsável",

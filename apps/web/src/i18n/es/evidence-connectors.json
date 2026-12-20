@@ -4909,6 +4909,7 @@
       "assignee": "Persona asignada",
       "assigneeAtApproval": "Responsable al aprobar",
       "assigneeAtImplementation": "Responsable al implementar",
+      "historyGap": "El historial no permite verificar una aprobación independiente. Revisa los cambios de estado y asignación en Linear y vuelve a ejecutar la prueba.",
       "approverOwnedAtApproval": "Al aprobarse el cambio, estaba asignado a quien lo aprobó.",
       "approverOwnedAtImplementation": "Al implementarse el cambio, estaba asignado a quien lo aprobó.",
       "unassigned": "Sin asignar",

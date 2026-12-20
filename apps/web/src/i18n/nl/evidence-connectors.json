@@ -4824,6 +4824,7 @@
       "assignee": "Toegewezen aan",
       "assigneeAtApproval": "Toegewezen bij goedkeuring",
       "assigneeAtImplementation": "Toegewezen bij uitvoering",
+      "historyGap": "De geschiedenis bevestigt geen onafhankelijke goedkeuring. Controleer de statuswijzigingen en toewijzingen in Linear en voer de test opnieuw uit.",
       "approverOwnedAtApproval": "Bij goedkeuring was de wijziging toegewezen aan de persoon die deze goedkeurde.",
       "approverOwnedAtImplementation": "Bij uitvoering was de wijziging toegewezen aan de persoon die deze goedkeurde.",
       "unassigned": "Niet toegewezen",

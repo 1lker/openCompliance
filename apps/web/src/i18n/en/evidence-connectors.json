@@ -4824,6 +4824,7 @@
       "assignee": "Assignee",
       "assigneeAtApproval": "Assignee at approval",
       "assigneeAtImplementation": "Assignee at implementation",
+      "historyGap": "The issue history could not establish independent approval. Check the state and assignment changes in Linear, then run the check again.",
       "approverOwnedAtApproval": "The approver was assigned to the change when they approved it.",
       "approverOwnedAtImplementation": "The change was assigned to the approver at implementation.",
       "unassigned": "Unassigned",

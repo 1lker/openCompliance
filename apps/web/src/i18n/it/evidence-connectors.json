@@ -4909,6 +4909,7 @@
       "assignee": "Assegnatario",
       "assigneeAtApproval": "Assegnatario all’approvazione",
       "assigneeAtImplementation": "Assegnatario all’implementazione",
+      "historyGap": "La cronologia non consente di verificare un’approvazione indipendente. Controlla le modifiche di stato e assegnazione in Linear e ripeti il test.",
       "approverOwnedAtApproval": "Al momento dell’approvazione, la modifica era assegnata a chi l’ha approvata.",
       "approverOwnedAtImplementation": "Al momento dell’implementazione, la modifica era assegnata a chi l’ha approvata.",
       "unassigned": "Non assegnato",

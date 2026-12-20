@@ -1,3 +1,10 @@
+import { useState } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { evidenceHref } from "../overview-workflow/workflowState";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
+import { PeekBand, PeekProperties, ResultCard } from "../ui/overlay/ResultCard";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { DifferenceGroups } from "../connectors/DifferenceGroups";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -9,7 +16,10 @@ import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { Person } from "../ui/Person";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFacts, InlineRow, ItemLines, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import {
+  ContentStack, DividerRow, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, MachineText,
+  Region, RegisterTable, TableRowButton, TightStack, TimelineEntry,
+} from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { isHttpsLink } from "../vendors/catalog";
 import { overlappingLinearAccessStates, overlappingLinearStates } from "./LinearNotice";
@@ -224,7 +234,27 @@ function accessEmptyReason(connection: LinearConnection): string {
 
 type TicketTableKind = "change" | "access";
 
-function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[]; kind: TicketTableKind }) {
+const ticketOutcome = {
+  approved: "passed",
+  retrospectively_approved: "passed",
+  self_approved: "failed",
+  unapproved: "failed",
+  approved_after_implementation: "failed",
+  approved_after_grant: "failed",
+  emergency_approval_pending: "insufficient_evidence",
+  unreadable_history: "insufficient_evidence",
+  missing_requester: "insufficient_evidence",
+  approver_identity_missing: "insufficient_evidence",
+  setting_not_set: "insufficient_evidence",
+} as const satisfies Record<LinearTicketResult["standing"], CheckResult>;
+
+function TicketsTable({ tickets, kind, checkId }: {
+  tickets: readonly LinearTicketResult[];
+  kind: TicketTableKind;
+  checkId?: string | null;
+}) {
+  const [selectedId, select] = useState<string | null>(null);
+  const selected = selectedId ? tickets.find((item) => item.issueId === selectedId) : undefined;
   const { t } = useTranslation("evidence-connectors");
   const isAccess = kind === "access";
   const completionLabel = isAccess ? t("providers.common.granted") : t("providers.common.implemented");
@@ -261,11 +291,21 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
     return null;
   };
 
-  const issueTitle = (item: LinearTicketResult) => (
-    <InlineRow>
+  const issueHeading = (item: LinearTicketResult) => (
+    <InlineRow as="span">
       <MachineText><BreakAtSeparators value={item.identifier} /></MachineText>
       <Text weight="semibold">{item.title || item.identifier}</Text>
     </InlineRow>
+  );
+
+  const issueTitle = (item: LinearTicketResult) => isAccess ? issueHeading(item) : (
+    <TableRowButton
+      label={item.title || item.identifier}
+      aria-label={item.title ? `${item.identifier} ${item.title}` : item.identifier}
+      onClick={() => select(item.issueId)}
+    >
+      {issueHeading(item)}
+    </TableRowButton>
   );
 
   const issueSummary = (item: LinearTicketResult) => (
@@ -356,6 +396,83 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
   const emergency = (item: LinearTicketResult) =>
     !isAccess && item.standing !== "approved" ? item.emergencyLabelMatched : null;
 
+  const groupKey = (item: LinearTicketResult) => JSON.stringify([item.standing, emergency(item)]);
+
+  const ticketFacts = (item: LinearTicketResult) => {
+    const current = item.assignee ?? item.requester;
+    return [
+      {
+        label: item.assignee ? t("providers.linear.assignee") : t("providers.linear.creator2"),
+        value: current ? person(current) : t("providers.linear.creatorMissing"),
+      },
+      {
+        label: t("providers.common.approved"),
+        value: item.approvalAt && <DateText value={item.approvalAt} withTime />,
+      },
+      ...approvalFacts(item),
+      {
+        label: completionLabel,
+        value: item.implementedAt && <DateText value={item.implementedAt} withTime />,
+      },
+      implementationFact(item),
+    ].filter(({ value }) => value != null);
+  };
+
+  const preview = (item: LinearTicketResult) => {
+    const group = tickets.filter((other) => groupKey(other) === groupKey(item));
+    const index = group.findIndex((other) => other.issueId === item.issueId);
+    const previous = group[index - 1];
+    const next = group[index + 1];
+    const history = item.transitions.filter((event) => event.toState && event.toState !== event.fromState);
+    const due = deadline(item);
+    return (
+      <PeekPanel
+        isOpen
+        title={item.title || item.identifier}
+        mark={{ kind: "connector", id: "linear" }}
+        subtitle={<InlineFacts items={[item.identifier, item.teamKey, item.currentState, item.labels.join(", ")]} />}
+        status={<LifecycleText kind="ticketing_approval" state={item.standing}
+          detail={emergency(item) ? t("providers.common.emergency", { v0: item.emergencyLabelMatched }) : undefined} />}
+        onClose={() => select(null)}
+        hasNavigation={group.length > 1}
+        onPrevious={previous && (() => select(previous.issueId))}
+        onNext={next && (() => select(next.issueId))}
+        focusKey={item.issueId}
+        wholeTimes
+      >
+        <ResultCard
+          result={ticketOutcome[item.standing]}
+          sentence={item.standing === "unreadable_history"
+            ? t("providers.linear.historyGap")
+            : finding(item) ?? undefined}
+          limitation={due}
+          remaining={0}
+          actions={checkId && <Button variant="primary" label={t("providers.common.openCheck")} href={evidenceHref(checkId)} />}
+        />
+        <PeekProperties label={item.identifier} rows={ticketFacts(item)} />
+        {history.length > 0 && (
+          <PeekBand title={t("evidence.history")}>
+            <DividerRows as="ol">
+              {history.map((event, index) => (
+                <DividerRow key={index}>
+                  <TimelineEntry
+                    title={event.fromState ? `${event.fromState} → ${event.toState}` : event.toState}
+                    meta={[event.actor && actorText(event.actor), <DateText value={event.createdAt} withTime />]}
+                  />
+                </DividerRow>
+              ))}
+            </DividerRows>
+          </PeekBand>
+        )}
+        {item.linkedPullRequests.some((pr) => isHttpsLink(pr.url)) && (
+          <PeekBand title={t("providers.github.pullRequests")}>
+            <LinkedPullRequests links={item.linkedPullRequests} />
+          </PeekBand>
+        )}
+      </PeekPanel>
+    );
+  };
+
   const narrowColumns: TableColumn<LinearTicketResult>[] = [{
     key: "ticket",
     header: t("providers.linear.issue"),
@@ -389,26 +506,10 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
           </TightStack>
         );
       }
-      const current = item.assignee ?? item.requester;
       return (
         <ContentStack>
           {issueSummary(item)}
-          <Facts placement="stack" items={[
-            {
-              label: item.assignee ? t("providers.linear.assignee") : t("providers.linear.creator2"),
-              value: current ? person(current) : t("providers.linear.creatorMissing"),
-            },
-            {
-              label: t("providers.common.approved"),
-              value: item.approvalAt && <DateText value={item.approvalAt} withTime />,
-            },
-            ...approvalFacts(item),
-            {
-              label: completionLabel,
-              value: item.implementedAt && <DateText value={item.implementedAt} withTime />,
-            },
-            implementationFact(item),
-          ]} />
+          <Facts placement="stack" items={ticketFacts(item)} />
           {deadlineFact && <Text>{deadlineFact}</Text>}
           <LinkedPullRequests links={item.linkedPullRequests} />
         </ContentStack>
@@ -417,37 +518,52 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
   }];
 
   const hasAssignmentHistory = tickets.some(hasHistory);
+  // Both transition columns need room for an avatar and an unbroken family name.
+  const eventWidth = hasAssignmentHistory ? 1.5 : 1.15;
   const columns: TableColumn<LinearTicketResult>[] = [
     { key: "ticket", header: t("providers.linear.issue"), width: proportional(hasAssignmentHistory ? 1.15 : 1.5, { minWidth: 0 }), renderCell: ticketCell },
     { key: "requester", header: isAccess ? t("providers.linear.creator2") : t("providers.linear.assignee"), width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
-    { key: "approval", header: t("providers.common.approval"), width: proportional(1.15, { minWidth: 0 }), renderCell: approvalCell },
-    { key: "implemented", header: completionLabel, width: proportional(hasAssignmentHistory ? 1.15 : 0.9, { minWidth: 0 }), renderCell: completionCell },
+    { key: "approval", header: t("providers.common.approval"), width: proportional(eventWidth, { minWidth: 0 }), renderCell: approvalCell },
+    { key: "implemented", header: completionLabel, width: proportional(hasAssignmentHistory ? eventWidth : 0.9, { minWidth: 0 }), renderCell: completionCell },
   ];
 
   return (
-    <DifferenceGroups name={isAccess ? t("providers.linear.linearSampledAccessRequests") : t("providers.linear.linearSampledChangeIssues")}
-      rows={tickets}
-      groupKey={(item) => JSON.stringify([item.standing, emergency(item)])}
-      label={(item) => (
-        <LifecycleText
-          kind="ticketing_approval"
-          state={item.standing}
-          detail={emergency(item) ? t("providers.common.emergency", { v0: item.emergencyLabelMatched }) : undefined}
-        />
-      )}
-    >
-      {(group, labelledBy) => (
-        <RegisterTable
-          kind="log"
-          aria-labelledby={labelledBy}
-          data={group}
-          idKey="issueId"
-          verticalAlign={hasAssignmentHistory ? "top" : "middle"}
-          columns={columns}
-          narrowColumns={narrowColumns}
-        />
-      )}
-    </DifferenceGroups>
+    <>
+      <DifferenceGroups name={isAccess ? t("providers.linear.linearSampledAccessRequests") : t("providers.linear.linearSampledChangeIssues")}
+        rows={tickets}
+        groupKey={groupKey}
+        label={(item) => (
+          <LifecycleText
+            kind="ticketing_approval"
+            state={item.standing}
+            detail={emergency(item) ? t("providers.common.emergency", { v0: item.emergencyLabelMatched }) : undefined}
+          />
+        )}
+      >
+        {(group, labelledBy) => (
+          <RegisterTable
+            kind="log"
+            aria-labelledby={labelledBy}
+            data={group}
+            plugins={selected ? {
+              preview: {
+                rowModel: "flat",
+                transformBodyRow(props, item) {
+                  return item.issueId === selected.issueId
+                    ? { ...props, htmlProps: { ...props.htmlProps, "aria-current": true, tabIndex: -1 } }
+                    : props;
+                },
+              },
+            } : undefined}
+            idKey="issueId"
+            verticalAlign={hasAssignmentHistory ? "top" : "middle"}
+            columns={columns}
+            narrowColumns={narrowColumns}
+          />
+        )}
+      </DifferenceGroups>
+      <OverlayPresence value={selected}>{preview}</OverlayPresence>
+    </>
   );
 }
 
@@ -506,7 +622,7 @@ export default function LinearTicketsRegion({
       )}
 
       {tickets.length > 0 ? (
-        <TicketsTable tickets={tickets} kind="change" />
+        <TicketsTable tickets={tickets} kind="change" checkId={run?.checkId} />
       ) : settingsNamed ? null : (
         <Text color="secondary">{changeEmptyReason(connection)}</Text>
       )}
