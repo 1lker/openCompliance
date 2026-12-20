@@ -676,14 +676,41 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     assert_ne!(exit, 0);
     assert!(stderr.contains("OPEN_COMPLIANCE_GITLAB_TOKEN_FILE"));
     assert!(!format!("{report}{stdout}{stderr}").contains(LIVE_SECRET));
-    sqlx::query("DELETE FROM connector_settings WHERE provider = 'gitlab'")
+    // A workspace's own settings do not block the shared installation.
+    sqlx::query("INSERT INTO workspaces (id) VALUES ('northwind')")
         .execute(&pool)
         .await
         .unwrap();
-    sqlx::query("DELETE FROM connector_switches WHERE provider = 'gitlab'")
+    for table in ["connector_settings", "connector_switches"] {
+        let moved =
+            format!("UPDATE {table} SET workspace_id = 'northwind' WHERE provider = 'gitlab'");
+        sqlx::query(sqlx::AssertSqlSafe(moved))
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let (_, report) = check(Some(&url), &multi);
+    assert_eq!(report["deploymentValid"], true);
+    assert_eq!(report["blockedSetting"], Value::Null);
+    // They go with their workspace.
+    for (table, key) in [
+        ("workspace_lifecycle", "workspace_id"),
+        ("workspaces", "id"),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE {key} = 'northwind'"
+        )))
         .execute(&pool)
         .await
         .unwrap();
+    }
+    let left: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM connector_settings) + (SELECT count(*) FROM connector_switches)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
 
     sqlx::query("ALTER TABLE _sqlx_migrations RENAME TO saved_migrations")
         .execute(&pool)

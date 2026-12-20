@@ -7,6 +7,7 @@ fn a_secret_is_bound_to_its_provider_and_setting() {
     let secret = EncryptionSecret::from_bytes(&[7; 32]);
     let datadog = connection(Provider::Datadog).expect("Datadog connects from the app");
     let rows = validate(
+        Scope::Installation,
         datadog,
         &[(
             "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE".into(),
@@ -16,22 +17,47 @@ fn a_secret_is_bound_to_its_provider_and_setting() {
     )
     .expect("a key is accepted");
     let sealed = rows[0].1.clone().expect("a secret is sealed");
-    assert!(secret.can_open(
-        Purpose::ConnectorSetting,
-        &aad(Provider::Datadog, "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE"),
-        &sealed
-    ));
-    assert!(!secret.can_open(
-        Purpose::ConnectorSetting,
-        &aad(Provider::Datadog, "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE"),
-        &sealed
-    ));
-    assert!(!secret.can_open(
-        Purpose::ConnectorSetting,
-        &aad(Provider::Okta, "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE"),
-        &sealed
-    ));
+    let opens = |scope, provider, setting: &str, sealed: &[u8]| {
+        secret.can_open(
+            Purpose::ConnectorSetting,
+            &aad(scope, provider, setting),
+            sealed,
+        )
+    };
+    let key = "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE";
+    let other = "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE";
+    let installation = Scope::Installation;
+    assert!(opens(installation, Provider::Datadog, key, &sealed));
+    assert!(!opens(installation, Provider::Datadog, other, &sealed));
+    assert!(!opens(installation, Provider::Okta, key, &sealed));
     assert_eq!(rows[0].2, None, "a secret is never stored as text");
+    // Values sealed before settings had a workspace still open.
+    assert_eq!(
+        aad(installation, Provider::Datadog, key),
+        b"datadog\0OPEN_COMPLIANCE_DATADOG_API_KEY_FILE"
+    );
+
+    // A workspace's own secret opens for that workspace alone.
+    let acme = Scope::Workspace("acme");
+    let rows = validate(
+        acme,
+        datadog,
+        &[(key.into(), Change::Set("key-2".into()))],
+        Some(&secret),
+    )
+    .expect("a key is accepted");
+    let own = rows[0].1.clone().expect("a secret is sealed");
+    assert!(opens(acme, Provider::Datadog, key, &own));
+    assert!(!opens(acme, Provider::Datadog, other, &own));
+    assert!(!opens(acme, Provider::Okta, key, &own));
+    assert!(!opens(
+        Scope::Workspace("globex"),
+        Provider::Datadog,
+        key,
+        &own
+    ));
+    assert!(!opens(installation, Provider::Datadog, key, &own));
+    assert!(!opens(acme, Provider::Datadog, key, &sealed));
 }
 
 #[test]
@@ -39,7 +65,13 @@ fn a_save_refuses_what_the_form_does_not_hold() {
     let secret = EncryptionSecret::from_bytes(&[7; 32]);
     let datadog = connection(Provider::Datadog).expect("Datadog connects from the app");
     let refused = |key: &str, change: Change, secret: Option<&EncryptionSecret>| {
-        validate(datadog, &[(key.to_owned(), change)], secret).expect_err("refused")
+        validate(
+            Scope::Installation,
+            datadog,
+            &[(key.to_owned(), change)],
+            secret,
+        )
+        .expect_err("refused")
     };
     assert_eq!(
         refused(
