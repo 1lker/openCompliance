@@ -11,6 +11,7 @@ Compose resolves paths in every file from the first file's folder, so the overla
 | File | Adds |
 | --- | --- |
 | `external-postgres.yaml` | Your own PostgreSQL instead of the bundled one ([self-hosting](../../docs/self-hosting.md#use-external-postgresql)) |
+| `auto-update.yaml` | Weekly automatic updates of the app with Watchtower ([updates](../../docs/updates.md#docker-compose)) |
 | `approval-example.yaml` | The synthetic change approval example ([guide](../../docs/approval-example.md)) |
 | every other file | One connector's secret files; [connector setup](../../docs/connector-setup.md) says which one each connector needs |
 

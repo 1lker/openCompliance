@@ -6,7 +6,7 @@ Choose [where to keep the server encryption secret](server-encryption.md) and pl
 
 ## Install on a cloud
 
-Google Cloud, AWS and Oracle Cloud each have a one-step install that creates a server with HTTPS, a separate data disk and nightly backups to a bucket. You enter where to install, a domain and an email. See [deploy/cloud](../deploy/cloud/README.md). To run the published image with Compose on your own server, add `-f compose.image.yaml` to the commands below and drop `--build`. `OPEN_COMPLIANCE_VERSION` chooses the image tag: `latest` (the default) is the newest release, `main` follows the main branch, and a release such as `1.2.3` stays on that release. `OPEN_COMPLIANCE_IMAGE` names another image, for example your own build.
+Google Cloud, AWS and Oracle Cloud each have a one-step install that creates a server with HTTPS, a separate data disk and nightly backups to a bucket. You enter where to install, a domain and an email. See [deploy/cloud](../deploy/cloud/README.md). To run the published image with Compose on your own server, add `-f compose.image.yaml` to the commands below and drop `--build`. `OPEN_COMPLIANCE_VERSION` chooses the image tag: `latest` (the default) is the newest release, `main` follows the main branch, and a release such as `1.2.3` stays on that release. `OPEN_COMPLIANCE_IMAGE` names another image, for example your own build. [Keep Open Compliance up to date](updates.md) explains the tags and how to update automatically.
 
 ## Run locally
 
