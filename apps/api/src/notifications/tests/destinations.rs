@@ -1025,6 +1025,63 @@ async fn workspace_defaults_apply_to_digests_and_paused_installation_halts_worke
         assert_eq!(msgs.len(), 1);
         assert!(msgs[0].contains("Quarterly key rotation"));
 
+        // A policy invitation queued while the workspace is suspended stays due, and leaves once
+        // the workspace is resumed.
+        let post = async |path: &str, mut body: Value| {
+            body["workspaceId"] = json!(workspace);
+            body["memberId"] = json!("priya");
+            let (status, created) = call(&app, path, Some(&admin), Some(body)).await;
+            assert_eq!(status, StatusCode::CREATED, "{created}");
+            created
+        };
+        let policies = "/api/program/policies";
+        let draft = json!({ "requestId": "create", "title": "Remote work", "content": "Lock your screen." });
+        let policy = post(policies, draft).await["revision"]["policyId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        post(
+            &format!("{policies}/{policy}/revisions/1/review"),
+            json!({ "requestId": "review", "decision": "approved", "reason": "Approved.", "singleOperator": true }),
+        )
+        .await;
+        post(
+            &format!("{policies}/{policy}/revisions/1/publish"),
+            json!({ "requestId": "publish" }),
+        )
+        .await;
+        let guest = "guest@northwind.example";
+        let person = post(
+            "/api/program/policy-audience/people",
+            json!({ "requestId": "person", "displayName": "Guest Example", "email": guest }),
+        )
+        .await["person"]["id"]
+            .clone();
+        post(
+            &format!("{policies}/{policy}/distribution/rounds"),
+            json!({ "requestId": "round", "trigger": "initial", "personIds": [person], "dueDays": 14 }),
+        )
+        .await;
+        for (suspended, invitations) in [(true, 0), (false, 1)] {
+            sqlx::query(
+                "UPDATE workspace_lifecycle SET suspended_at = CASE WHEN $2 THEN now() END
+                 WHERE workspace_id = $1",
+            )
+            .bind(&workspace)
+            .bind(suspended)
+            .execute(&pool)
+            .await
+            .unwrap();
+            worker::run_once(&super::app_state(&pool, None), &cfg)
+                .await
+                .unwrap();
+            assert_eq!(
+                received_by(&received, guest).len(),
+                invitations,
+                "suspended={suspended}"
+            );
+        }
+
         // Pause installation -> worker halts and post_collecting routes return 409 collection_paused.
         let (_, created) = call_method(
             &app,

@@ -32,7 +32,7 @@
     "access": "Para criar um token de API da conta, você precisa da função Super Administrator na conta da Cloudflare.",
     "createToken": "No painel da Cloudflare, abra Manage account > Account API tokens > Create token > Start from scratch.",
     "openDashboard": "Abrir o painel da Cloudflare",
-    "permissions": "Adicione duas políticas: Entire Account com Account Settings: Read, e All Domains com Zone: Read, Zone Settings: Read e Zone WAF: Read. Defina uma validade e crie o token.",
+    "permissions": "Adicione duas políticas: Entire Account com Account Settings: Read, e All Domains com Zone: Read, Zone Settings: Read e Zone WAF Rules: Read. Defina uma validade e crie o token.",
     "accountId": "Copie o ID da conta: pressione Ctrl+K (Cmd+K no Mac) e escolha Copy account ID.",
     "connect": "Escolha Connect Cloudflare, informe o ID da conta e o token e salve."
   },

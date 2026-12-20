@@ -63,6 +63,7 @@ pub async fn run_once_with_seal(
 
 /// Claim one directory recipient at a time. Only the lease and attempt count survive a
 /// restart. Generate the link after claiming, and release all locks before contacting SMTP.
+/// A suspended workspace's links do not open, so its invitations stay due until it is resumed.
 async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
     use crate::control_register::policies::acknowledgement_links;
     sqlx::query("DELETE FROM policy_acknowledgement_links WHERE expires_at <= now()")
@@ -77,8 +78,10 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
     for _ in 0..PAGE_SIZE {
         let claimed: Option<(String, i64, i32, DateTime<Utc>, String)> = sqlx::query_as(
             "WITH due AS (
-                SELECT workspace_id,id FROM policy_distribution_recipients
-                WHERE link_mail_due<=now() ORDER BY link_mail_due LIMIT 1 FOR UPDATE SKIP LOCKED
+                SELECT q.workspace_id,q.id FROM policy_distribution_recipients q
+                JOIN workspace_lifecycle l ON l.workspace_id=q.workspace_id
+                WHERE q.link_mail_due<=now() AND l.suspended_at IS NULL
+                ORDER BY q.link_mail_due LIMIT 1 FOR UPDATE OF q SKIP LOCKED
              )
              UPDATE policy_distribution_recipients r SET link_mail_due=now()+make_interval(secs=>$1),
                  link_mail_attempts=link_mail_attempts+1

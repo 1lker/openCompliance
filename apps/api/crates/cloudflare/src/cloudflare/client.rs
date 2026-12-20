@@ -137,6 +137,21 @@ fn is_permission_error_code(errors: &[ApiErrorItem]) -> bool {
         .any(|item| matches!(item.code, Some(9109 | 10000)))
 }
 
+/// Whether Cloudflare refused the token itself rather than one resource. Only some endpoints answer
+/// HTTP 401 for that: `GET /accounts/{account_id}` answers 400 (6003) to a malformed token and 403
+/// (9109) to a deleted one, and `/members` answers 400 (9106) or 403 (10000) to a malformed one.
+/// 9109 and 10000 also mean a missing permission, so those two are told apart by their message.
+fn is_token_refused(errors: &[ApiErrorItem]) -> bool {
+    errors.iter().any(|item| {
+        matches!(item.code, Some(6003 | 9106))
+            || item.message.as_deref().is_some_and(|message| {
+                let lower = message.to_ascii_lowercase();
+                lower.contains("invalid access token")
+                    || lower.contains("bearer token type is no longer supported")
+            })
+    })
+}
+
 fn decode_errors(bytes: &[u8]) -> Vec<ApiErrorItem> {
     serde_json::from_slice::<ErrorEnvelope>(bytes)
         .map(|envelope| envelope.errors)
@@ -649,6 +664,9 @@ impl Cloudflare {
                     if is_plan_gate_error(&errors) {
                         return Err(SourceError::OutOfLicence);
                     }
+                    if is_token_refused(&errors) {
+                        return Err(SourceError::Authentication);
+                    }
                     return Err(SourceError::PermissionDenied);
                 }
                 StatusCode::BAD_REQUEST => {
@@ -662,6 +680,9 @@ impl Cloudflare {
                     let errors = decode_errors(&bytes);
                     if is_plan_gate_error(&errors) {
                         return Err(SourceError::OutOfLicence);
+                    }
+                    if is_token_refused(&errors) {
+                        return Err(SourceError::Authentication);
                     }
                     return Err(SourceError::InvalidResponse);
                 }
