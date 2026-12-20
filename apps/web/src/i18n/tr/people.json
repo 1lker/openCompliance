@@ -347,6 +347,9 @@
     "organisationChartPages": "Organizasyon şeması sayfaları"
   },
   "peopleList": {
+    "departmentOrEmail": "Birim veya e-posta",
+    "accessRole": "Erişim rolü",
+    "assignments": "Atamalar",
     "active": "Etkin",
     "left": "Ayrıldı",
     "activeAndLeft": "Etkin ve ayrılmış kişiler",

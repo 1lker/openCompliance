@@ -3649,3 +3649,56 @@ th[aria-sort] .oc-register-sort > button {
   color: var(--oc-current-ink);
   background-color: var(--oc-current-bg);
 }
+
+[data-compact-picker] .oc-picker-table thead :is(th, tr) {
+  border-block-end: none;
+  box-shadow: none;
+}
+
+/* Keep the full selection and revision labels together, including the selection count. */
+@media (width < 40rem) {
+  [data-picker-tabs] .astryx-tab-strip {
+    flex-wrap: wrap;
+    row-gap: var(--spacing-2);
+  }
+}
+
+/* A live query needs room for its text and clear button. Use the standard search width. */
+[data-compact-picker][data-has-query] .oc-filter-bar {
+  --oc-filter-search-basis: calc(var(--spacing-12) * 4 + var(--spacing-8));
+}
+
+[data-compact-picker] .oc-empty-state[data-placement="page"] {
+  align-items: center;
+  padding: var(--spacing-5) var(--spacing-4);
+  border: var(--border-width) dashed var(--oc-gray-a7);
+  border-radius: var(--oc-radius-menu);
+  text-align: center;
+}
+
+/* Let the control list breathe without separating ordinary rows with rules. */
+.oc-panel:has([data-picker-tabs]) {
+  --oc-panel-gap: var(--spacing-5);
+}
+
+[data-compact-picker] .oc-picker-table .astryx-table {
+  border-spacing: 0 var(--spacing-1);
+}
+
+[data-compact-picker] .oc-picker-table tbody tr:has(input:checked) {
+  --oc-row-fill: var(--oc-selected-bg);
+}
+
+[data-compact-picker] .oc-picker-table .oc-picker-checkbox .astryx-field-label {
+  font-weight: var(--font-weight-medium);
+  line-height: var(--spacing-6);
+}
+
+[data-compact-picker] .oc-picker-table tbody td {
+  padding-block: var(--spacing-2);
+  vertical-align: middle;
+}
+
+.oc-timeline-entry[data-meta-inline] .oc-written-text {
+  line-height: var(--spacing-6);
+}

@@ -21381,6 +21381,11 @@ export interface components {
             serviceAccount?: boolean;
         };
         CreateApplicabilityStatement: {
+            /**
+             * @description Selected controls to revise atomically. Each entry pins the expected revision on input
+             *     and the newly written revision in the saved statement.
+             */
+            applicabilityChanges?: components["schemas"]["StatementApplicabilityChange"][];
             /** @description Explicit selection of one revision per control. */
             entries: components["schemas"]["ApplicabilityEntryInput"][];
             memberId: string;
@@ -43656,6 +43661,13 @@ export interface components {
         StateCounts: {
             mapped: number;
             noControl: number;
+        };
+        StatementApplicabilityChange: {
+            applicability: components["schemas"]["Applicability"];
+            applicabilityRationale?: string | null;
+            controlId: string;
+            /** Format: int32 */
+            expectedRevision: number;
         };
         StatementDetail: {
             access: components["schemas"]["Member"];
@@ -98343,8 +98355,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID belongs to a different statement */
+            /** @description Stale or unchanged control revision, revision limit reached or request ID reused */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Statement request exceeds 3 MiB */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

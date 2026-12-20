@@ -405,6 +405,10 @@ export type RowSummaryProps = {
    * Use "none" across the list when no row needs the slot.
    */
   statusSize?: "long" | "none";
+  /** Align statuses before variable-width row actions. */
+  keepsActionSlot?: boolean;
+  /** Use when secondary facts need to remain readable across multiple lines. */
+  wrapFacts?: boolean;
   /** The title line's lead: the record's title link or trigger. */
   title: ReactNode;
   /** One status mark in the end slot of the title line. */
@@ -443,15 +447,15 @@ export type RowSummaryProps = {
  * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize,
+  title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts,
 }: RowSummaryProps) {
-  const inColumns = useRowColumns() && columns !== undefined && columns.length > 0;
+  const inColumns = useRowColumns() && (keepsActionSlot || (columns !== undefined && columns.length > 0));
   if (inColumns) {
     return (
-      <div className="oc-list-row-summary">
+      <div className="oc-list-row-summary" data-wrap-facts={wrapFacts || undefined}>
         <div className="oc-list-row-head" data-oc-row-columns="true" data-oc-status-size={statusSize}>
           <div className="oc-list-row-title">{title}</div>
-          <div className="oc-list-row-columns" id={metaId}>
+          {columns && <div className="oc-list-row-columns" id={metaId}>
             {columns.map((column) => (
               <div key={column.key} className="oc-list-row-column" data-oc-fact={column.key} data-size={column.size}>
                 {column.content !== undefined && column.content !== null && column.content !== false && column.content !== "" && (
@@ -459,15 +463,24 @@ export function RowSummary({
                 )}
               </div>
             ))}
-          </div>
+          </div>}
           {statusSize !== "none" && <span className="oc-list-row-status" id={statusId}>{status}</span>}
-          {action && <span className="oc-list-row-action">{action}</span>}
+          {keepsActionSlot ? (
+            <span className="oc-list-row-action" data-reserved="true">
+              {action}
+            </span>
+          ) : action && <span className="oc-list-row-action">{action}</span>}
           {menu ? (
             <div className="oc-list-row-menu">
               <RowHoverActions>{menu}</RowHoverActions>
             </div>
           ) : keepsMenuSlot && <div className="oc-list-row-menu" data-empty="true" aria-hidden="true" />}
         </div>
+        {!columns && meta && (
+          <div className="oc-list-row-meta-line">
+            <div className="oc-list-row-meta" title={metaTitle} id={metaId}>{meta}</div>
+          </div>
+        )}
         {note && (
           <Text type="supporting" color="secondary" maxLines={1} wordBreak="break-word">{note}</Text>
         )}
@@ -475,8 +488,8 @@ export function RowSummary({
     );
   }
   return (
-    <div className="oc-list-row-summary">
-      <div className="oc-list-row-head">
+    <div className="oc-list-row-summary" data-wrap-facts={wrapFacts || undefined}>
+      <div className="oc-list-row-head" data-labeled-action={keepsActionSlot && action ? "true" : undefined}>
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}
         {action && <span className="oc-list-row-action">{action}</span>}

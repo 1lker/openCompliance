@@ -347,6 +347,9 @@
     "organisationChartPages": "組織図のページ"
   },
   "peopleList": {
+    "departmentOrEmail": "部署またはメールアドレス",
+    "accessRole": "アクセス権限",
+    "assignments": "割り当て",
     "active": "有効",
     "left": "退職",
     "activeAndLeft": "在籍者と退職者",

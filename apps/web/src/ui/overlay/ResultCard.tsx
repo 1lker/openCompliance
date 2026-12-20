@@ -92,11 +92,11 @@ export function PeekPropertyList({ rows, label }: { rows: PeekProperty[]; label?
   );
 }
 
-export function PeekProperties({ rows, actions }: { rows: PeekProperty[]; actions?: ReactNode }) {
+export function PeekProperties({ rows, actions, label }: { rows: PeekProperty[]; actions?: ReactNode; label?: string }) {
   const { t } = useTranslation("shell-home");
   return (
     <PeekBand title={t("shell.properties")} actions={actions}>
-      <PeekPropertyList rows={rows} />
+      <PeekPropertyList rows={rows} label={label} />
     </PeekBand>
   );
 }
