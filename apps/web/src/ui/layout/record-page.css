@@ -357,14 +357,14 @@
   border-radius: var(--radius-element);
   background: var(--color-background-muted);
 }
-/* Taller content needs breathing room beyond the standard single-line band. */
+/* Leave room for the touch target and for counts that stack below the title. */
 .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :has(> .astryx-heading):has(> .oc-actions:not(:empty)),
-.oc-detail-pane > .oc-region:not([data-title-hidden="true"]) > .oc-region-header:has(.oc-region-tools .astryx-button) {
+.oc-detail-pane .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header:has(.oc-region-tools button) {
   padding-block: var(--spacing-2);
 }
 @media (width < 40rem) {
-  .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :has(> .astryx-heading):has(> .oc-actions-stretched),
-  .oc-detail-pane > .oc-region:not([data-title-hidden="true"]) > .oc-region-header:has(.oc-region-tools .astryx-button, .oc-region-title-group) {
+  .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :has(> .astryx-heading):has(> .oc-actions:not(:empty)),
+  .oc-detail-pane .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header:has(.oc-region-tools button, .oc-region-title-group) {
     padding-block: var(--spacing-3);
     row-gap: var(--spacing-3);
   }
