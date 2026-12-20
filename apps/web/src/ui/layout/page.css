@@ -2536,6 +2536,12 @@ button.oc-list-row-trigger {
   }
 }
 
+/* Align the chevron to the label, independent of how many lines its explanation needs. */
+.oc-row-section > button[aria-expanded]:has(.oc-group-summary) > .astryx-icon {
+  align-self: flex-start;
+  margin-block-start: var(--spacing-0-5);
+}
+
 /* Keep each explanation with its heading and count. Long translations wrap at word boundaries. */
 .oc-group-summary {
   min-inline-size: 0;
