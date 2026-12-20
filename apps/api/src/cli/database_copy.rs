@@ -5,9 +5,12 @@
 //! holds no evidence files.
 //!
 //! The copy is named `<database>_before_<migration>`, after the newest migration the database had
-//! applied. A start that fails after copying keeps that copy, and the next start reuses it rather
-//! than copying a half-updated database over it. Once the migrations have all applied, every older
-//! copy is dropped, so the server keeps one.
+//! applied, and its comment says whose copy it is and whether its update has finished. sqlx
+//! commits each migration on its own, so an update that fails part way leaves a half-updated
+//! database: the next start finds the unfinished copy and keeps it rather than copying the
+//! half-updated database. Once the migrations have all applied, the copy is marked finished and
+//! every other copy of this database is dropped, so the server keeps one. Only databases whose
+//! comment names this database as their source are ever reused or dropped.
 
 use std::{collections::HashSet, io};
 
@@ -39,12 +42,29 @@ pub(crate) fn enabled(value: Option<&str>) -> io::Result<bool> {
     }
 }
 
+/// Ends the comment of a copy whose update has not finished yet.
+const UNFINISHED: &str = " (update not finished)";
+
 /// The copy this start made or found, to keep once the migrations have applied.
 pub(crate) struct Kept {
     maintenance: PgConnectOptions,
     prefix: String,
     name: String,
+    /// Starts the comment of every copy of this database: only those are reused or dropped.
+    owner_tag: String,
+    /// The comment once the update has finished.
+    finished: String,
 }
+
+/// The start of the comment that marks a copy of `database`.
+fn owner_tag(database: &str) -> String {
+    format!("Open Compliance copy of {database}, at migration ")
+}
+
+/// Every copy of the source database, by name: `<prefix><digits>` and a comment that names it.
+const OWN_COPIES: &str = "SELECT datname::text FROM pg_database
+     WHERE left(datname, length($1)) = $1 AND substr(datname, length($1) + 1) ~ '^[0-9]+$'
+       AND left(coalesce(shobj_description(oid, 'pg_database'), ''), length($2)) = $2";
 
 /// What the app's own database says before anything is migrated.
 struct Source {
@@ -86,17 +106,39 @@ pub(crate) async fn before_migrations(
         return Ok(None);
     };
     let prefix = copy_prefix(&source.database);
-    let name = format!("{prefix}{}", source.newest_applied);
-    let exists = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)",
-    )
-    .bind(&name)
-    .fetch_one(&mut maintenance)
+    let owner_tag = owner_tag(&source.database);
+    let unreadable = || io::Error::other("Could not read the databases on the PostgreSQL server");
+    // A copy whose update did not finish holds the database as it was before that update began.
+    let unfinished = sqlx::query_scalar::<_, String>(AssertSqlSafe(format!(
+        "{OWN_COPIES} AND right(shobj_description(oid, 'pg_database'), length($3)) = $3
+         ORDER BY substr(datname, length($1) + 1)::numeric LIMIT 1"
+    )))
+    .bind(&prefix)
+    .bind(&owner_tag)
+    .bind(UNFINISHED)
+    .fetch_optional(&mut maintenance)
     .await
-    .map_err(|_| io::Error::other("Could not read the databases on the PostgreSQL server"))?;
-    if exists {
-        tracing::info!(copy = %name, "Keeping the copy of the database an earlier start made");
+    .map_err(|_| unreadable())?;
+    let (name, finished) = if let Some(name) = unfinished {
+        tracing::info!(copy = %name, "Keeping the copy of the database an unfinished update made");
+        let finished = sqlx::query_scalar::<_, String>(
+            "SELECT left(shobj_description(oid, 'pg_database'),
+                         length(shobj_description(oid, 'pg_database')) - length($2))
+             FROM pg_database WHERE datname = $1",
+        )
+        .bind(&name)
+        .bind(UNFINISHED)
+        .fetch_one(&mut maintenance)
+        .await
+        .map_err(|_| unreadable())?;
+        (name, finished)
     } else {
+        let name = format!("{prefix}{}", source.newest_applied);
+        let finished = format!(
+            "{owner_tag}{}, before release {} updated it",
+            source.newest_applied,
+            release::release()
+        );
         tracing::info!(
             copy = %name,
             pending = source.pending,
@@ -120,42 +162,59 @@ pub(crate) async fn before_migrations(
                 &reason,
             )));
         }
-        let comment = format!(
-            "COMMENT ON DATABASE {} IS {}",
-            quote_identifier(&name),
-            quote_literal(&format!(
-                "Open Compliance: {} at migration {}, before release {} updated it",
-                source.database,
-                source.newest_applied,
-                release::release()
-            ))
-        );
-        // The comment only explains the copy to someone listing databases.
-        let _ = sqlx::raw_sql(AssertSqlSafe(comment))
+        // Without its comment the copy would not be known as this database's, nor as unfinished.
+        if comment_on(&mut maintenance, &name, &format!("{finished}{UNFINISHED}"))
+            .await
+            .is_err()
+        {
+            let _ = sqlx::raw_sql(AssertSqlSafe(format!(
+                "DROP DATABASE {}",
+                quote_identifier(&name)
+            )))
             .execute(&mut maintenance)
             .await;
-    }
+            return Err(io::Error::other(copy_failed_message(
+                source.pending,
+                "the copy could not be labelled",
+            )));
+        }
+        (name, finished)
+    };
     let _ = maintenance.close().await;
     Ok(Some(Kept {
         maintenance: options.clone(),
         prefix,
         name,
+        owner_tag,
+        finished,
     }))
 }
 
 impl Kept {
-    /// Drops every older copy once the migrations have applied, so the server keeps one. A copy
-    /// that cannot be dropped stays, and the log names it.
+    /// Marks the copy finished once the migrations have applied, then drops every other copy of
+    /// this database, so the server keeps one. While the mark fails nothing is dropped, and a copy
+    /// that cannot be dropped stays: the log names both.
     pub(crate) async fn drop_older(self) {
         let Some(mut maintenance) = connect_maintenance(&self.maintenance).await else {
             return;
         };
-        let older = sqlx::query_scalar::<_, String>(
-            "SELECT datname FROM pg_database
-             WHERE left(datname, length($1)) = $1 AND substr(datname, length($1) + 1) ~ '^[0-9]+$'
-               AND datname <> $2",
-        )
+        if comment_on(&mut maintenance, &self.name, &self.finished)
+            .await
+            .is_err()
+        {
+            tracing::warn!(
+                copy = %self.name,
+                "Could not mark the copy of the database as finished: drop it once this update \
+                 is known to be good, or the next update keeps it as its own copy"
+            );
+            let _ = maintenance.close().await;
+            return;
+        }
+        let older = sqlx::query_scalar::<_, String>(AssertSqlSafe(format!(
+            "{OWN_COPIES} AND datname <> $3"
+        )))
         .bind(&self.prefix)
+        .bind(&self.owner_tag)
         .bind(&self.name)
         .fetch_all(&mut maintenance)
         .await
@@ -178,6 +237,22 @@ impl Kept {
         );
         let _ = maintenance.close().await;
     }
+}
+
+async fn comment_on(
+    maintenance: &mut PgConnection,
+    database: &str,
+    comment: &str,
+) -> Result<(), sqlx::Error> {
+    let statement = format!(
+        "COMMENT ON DATABASE {} IS {}",
+        quote_identifier(database),
+        quote_literal(comment)
+    );
+    sqlx::raw_sql(AssertSqlSafe(statement))
+        .execute(maintenance)
+        .await
+        .map(|_| ())
 }
 
 /// Reads the database's name, the migrations it has applied and whether this role may copy it,

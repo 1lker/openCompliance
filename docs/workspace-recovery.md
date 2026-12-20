@@ -105,7 +105,7 @@ Restore the original server encryption secret before opening traffic. For file d
 
 ## Undo an update
 
-Migrations only go forward. Before an update applies new migrations, the app copies its database on the same PostgreSQL server, as `<database>_before_<migration>`: with the bundled database that is `portable_before_576`, for a database that had applied migration 576. Once the migrations have applied, the app drops any older copy, so the server keeps one. The log says when it copies and which copy it keeps.
+Migrations only go forward. Before an update applies new migrations, the app copies its database on the same PostgreSQL server, as `<database>_before_<migration>`: with the bundled database that is `portable_before_576`, for a database that had applied migration 576. Once the migrations have applied, the app drops its older copies, so the server keeps one. An update that fails part way leaves its copy marked unfinished, and the next start keeps that copy rather than copying the half-updated database. Each copy's comment names the database it came from and whether its update finished (`\l+` in `psql`), and the app only ever reuses or drops databases whose comment names its own. The log says when it copies and which copy it keeps.
 
 - The copy is not a backup. It lives on the same server, holds no evidence files and uses as much disk as the database. Keep taking [backups](#take-a-backup).
 - If the copy fails, for example because another connection is open to the database or the disk is full, the app stops before it migrates anything and says why. Fix that and start again, or take a backup and set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` to update without the copy.
@@ -122,7 +122,7 @@ docker compose exec -T db psql -U portable -d postgres \
 OPEN_COMPLIANCE_VERSION=0.1.5 docker compose -f compose.yaml -f compose.image.yaml up -d
 ```
 
-Records written after the update are only in `portable_after_update`. Drop it with `DROP DATABASE portable_after_update` once you no longer need it.
+A copy does not carry database-level `GRANT`s or `ALTER DATABASE … SET` settings: on your own PostgreSQL server, apply them again to the renamed database. Records written after the update are only in `portable_after_update`. Drop it with `DROP DATABASE portable_after_update` once you no longer need it.
 
 ## Verify an isolated restore
 
