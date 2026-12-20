@@ -1,4 +1,4 @@
-import { decodeCheckSource, decodeObservationIdentifiers, decodeSelfReported, isCheckStatus, type Check, type Observation, type WorkspaceAccess } from "../api";
+import { decodeCheckSource, decodeFinding, decodeObservationIdentifiers, decodeSelfReported, isCheckStatus, type Check, type Observation, type WorkspaceAccess } from "../api";
 import { isPersonOf, optionalPersonOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, readApiError } from "../shared/apiError";
@@ -110,6 +110,7 @@ function parseEvidenceCheck(value: unknown, expectedCheckId?: string): Check {
     checkedAt: value.checkedAt,
     status: value.status,
     rule: value.rule,
+    ...(value.finding != null ? { finding: decodeFinding(value.finding) } : {}),
     observations: value.observations.map(parseObservation),
     ...(value.bundleAvailable !== undefined ? { bundleAvailable: value.bundleAvailable } : {}),
     ...(value.source !== undefined && value.source !== null ? { source: decodeCheckSource(value.source) } : {}),

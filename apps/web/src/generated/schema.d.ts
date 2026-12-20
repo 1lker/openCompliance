@@ -19346,6 +19346,7 @@ export interface components {
             /** Format: date-time */
             checkedAt: string;
             description: string;
+            finding?: components["schemas"]["CheckFinding"] | null;
             id: string;
             observations: components["schemas"]["Observation"][];
             repository: string;
@@ -19467,6 +19468,14 @@ export interface components {
             verifiedRetest?: components["schemas"]["VerifiedRetest"] | null;
             withdrawal?: components["schemas"]["ExceptionWithdrawal"] | null;
         };
+        /** @description A sample of evidence, independent of the exhaustive list used for exceptions. */
+        CheckFinding: {
+            failing: number;
+            itemLabels: string[];
+            /** @description Absent when a connector names failures without counting the population. */
+            total?: number | null;
+            unit: components["schemas"]["FindingUnit"];
+        };
         /**
          * @description A check pinned to an applicable control that failed or lacked evidence, or that passed while
          *     its custom rule is not reported (`notReported`).
@@ -19556,6 +19565,8 @@ export interface components {
         CheckSummary: {
             /** Format: date-time */
             checkedAt: string;
+            explanation?: components["schemas"]["RowExplanation"] | null;
+            finding?: components["schemas"]["CheckFinding"] | null;
             id: string;
             provider?: components["schemas"]["ConnectorProvider"] | null;
             repository: string;
@@ -26455,6 +26466,11 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /**
+         * @description The population the connector actually judged.
+         * @enum {string}
+         */
+        FindingUnit: "resource" | "region" | "bucket" | "consoleUser" | "administrator" | "policy";
         /**
          * @description Exported offline verification receipt returned by
          *     `GET /api/prowler-imports/{id}/findings/{finding_id}/verification`.
@@ -41221,6 +41237,16 @@ export interface components {
              *     `X-Open-Compliance-Event`).
              */
             signingSecret: string;
+        };
+        /** @description Text used by a failed AWS row, without unrelated check metadata or identifiers. */
+        RowExplanation: {
+            description: string;
+            observations: components["schemas"]["RowObservation"][];
+            rule: string;
+        };
+        RowObservation: {
+            detail: string;
+            label: string;
         };
         RunGitHubSettingsTestsRequest: {
             memberId: string;
@@ -57160,6 +57186,8 @@ export interface operations {
     listCheckSummaries: {
         parameters: {
             query?: {
+                /** @description Comma-separated check IDs for one connector table. Restricts the list to those IDs and includes findings only for operators with check access. */
+                findingIds?: string;
                 /** @description Page size from 1 to 100. Defaults to 25. */
                 limit?: number;
                 /** @description Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace */

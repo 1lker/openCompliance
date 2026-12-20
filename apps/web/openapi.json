@@ -12076,6 +12076,15 @@
         "operationId": "listCheckSummaries",
         "parameters": [
           {
+            "name": "findingIds",
+            "in": "query",
+            "description": "Comma-separated check IDs for one connector table. Restricts the list to those IDs and includes findings only for operators with check access.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Page size from 1 to 100. Defaults to 25.",
@@ -113330,6 +113339,16 @@
           "description": {
             "type": "string"
           },
+          "finding": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckFinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -113755,6 +113774,39 @@
           }
         }
       },
+      "CheckFinding": {
+        "type": "object",
+        "description": "A sample of evidence, independent of the exhaustive list used for exceptions.",
+        "required": [
+          "unit",
+          "failing",
+          "itemLabels"
+        ],
+        "properties": {
+          "failing": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "itemLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Absent when a connector names failures without counting the population.",
+            "minimum": 0
+          },
+          "unit": {
+            "$ref": "#/components/schemas/FindingUnit"
+          }
+        },
+        "additionalProperties": false
+      },
       "CheckGap": {
         "type": "object",
         "description": "A check pinned to an applicable control that failed or lacked evidence, or that passed while\nits custom rule is not reported (`notReported`).",
@@ -114058,6 +114110,27 @@
           "checkedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "explanation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RowExplanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finding": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckFinding",
+                "description": "Only requested connector rows in an operator's evidence scope include labels."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -138138,6 +138211,18 @@
             "type": "string"
           }
         }
+      },
+      "FindingUnit": {
+        "type": "string",
+        "description": "The population the connector actually judged.",
+        "enum": [
+          "resource",
+          "region",
+          "bucket",
+          "consoleUser",
+          "administrator",
+          "policy"
+        ]
       },
       "FindingVerificationReceipt": {
         "type": "object",
@@ -190148,6 +190233,44 @@
           "signingSecret": {
             "type": "string",
             "description": "Replacement `whsec_`-prefixed HMAC-SHA256 signing secret taking effect immediately\n(immediate cutover with no dual-signature overlap). Returned once and never again.\nReceivers verify `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over\n`<X-Open-Compliance-Timestamp>.<raw body>`) in constant time, reject timestamps outside a\nreceiver-chosen replay window, and deduplicate by `X-Open-Compliance-Delivery` (paired with\n`X-Open-Compliance-Event`)."
+          }
+        }
+      },
+      "RowExplanation": {
+        "type": "object",
+        "description": "Text used by a failed AWS row, without unrelated check metadata or identifiers.",
+        "required": [
+          "description",
+          "rule",
+          "observations"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RowObservation"
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      },
+      "RowObservation": {
+        "type": "object",
+        "required": [
+          "label",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
           }
         }
       },

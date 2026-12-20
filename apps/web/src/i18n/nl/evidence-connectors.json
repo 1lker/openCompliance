@@ -1,5 +1,22 @@
 {
   "evidence": {
+    "finding": {
+      "rowFailed": "{{failing}} mislukt: {{items}}",
+      "row": "{{failing}} van {{total}} · {{items}}",
+      "bucket": "S3-buckets waarvoor de controle is mislukt ({{failing}} van {{total}}): {{items}}.",
+      "unreadBuckets": "S3-buckets met onvolledig bewijs ({{failing}} van {{total}}): {{items}}.",
+      "resource": "De controle is mislukt voor {{failing}} van {{total}} bronnen: {{items}}.",
+      "resourceUnknownTotal": "De controle is mislukt voor {{failing}} bronnen: {{items}}.",
+      "region": "De controle is mislukt in {{failing}} van {{total}} regio’s: {{items}}.",
+      "unreadRegions": "Het bewijs is onvolledig in {{failing}} van {{total}} regio’s: {{items}}.",
+      "consoleUser_one": "IAM-gebruikers met een consolewachtwoord zonder MFA ({{failing}} van {{total}}): {{items}}.",
+      "consoleUser_other": "IAM-gebruikers met een consolewachtwoord zonder MFA ({{failing}} van {{total}}): {{items}}.",
+      "administrator_one": "IAM-beheerders zonder MFA ({{failing}} van {{total}}): {{items}}.",
+      "administrator_other": "IAM-beheerders zonder MFA ({{failing}} van {{total}}): {{items}}.",
+      "policy_one": "Beleidsregels die alle acties op alle bronnen toestaan ({{failing}} van {{total}}): {{items}}.",
+      "policy_other": "Beleidsregels die alle acties op alle bronnen toestaan ({{failing}} van {{total}}): {{items}}.",
+      "more": "+{{amount}} meer"
+    },
     "checks_one": "{{total}} controle",
     "checks_other": "{{total}} controles",
     "documents_one": "{{total}} document",
@@ -3376,6 +3393,7 @@
       "thisDomainNeverSendsMail": "Dit domein verstuurt nooit e-mail",
       "thisIsNotAPassALookupFailed": "Deze controle is niet geslaagd. Een opvraging is mislukt of verlopen, of de records kunnen pas worden beoordeeld als ze bij een latere uitvoering allemaal zijn uitgelezen.",
       "validated": "Gevalideerd",
+      "dnsRecords": "DNS-records",
       "viewRecords": "Records bekijken"
     },
     "entra": {

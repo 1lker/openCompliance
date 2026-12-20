@@ -32,7 +32,7 @@ export function scheduledHeader({ run, schedule, label, beforeSchedule = [], ite
       )}
       <Button
         label={run.label}
-        variant="secondary"
+        variant="primary"
         isLoading={run.loading}
         isDisabled={run.disabled}
         onClick={run.start}
