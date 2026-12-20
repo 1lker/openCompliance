@@ -54,6 +54,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "The employee listing was read in full with at least one employee, every person has a recognized status, and every active person has a hire date and work email recorded.",
         fails_when: "The employee listing was read in full and at least one person has a missing or unrecognized status, or an active person is missing a hire date or work email.",
         insufficient_when: "The BambooHR credential is unreadable or refused, lacks the employee scope, has restricted required employee fields, hit rate limits or a pagination gap, returned an invalid or truncated listing, or returned zero employees.",
+        ..RuleVersion::BASE
     }],
 };
 

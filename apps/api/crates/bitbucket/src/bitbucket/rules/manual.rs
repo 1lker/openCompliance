@@ -120,6 +120,7 @@ const BRANCH_RESTRICTED_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     passes_when: "A manual evidence record covering the confirmed production branch is recorded within the validity period with outcome passed.",
     fails_when: "The latest current manual evidence record for the confirmed production branch records outcome failed.",
     insufficient_when: "The production branch is unconfirmed, the manual evidence validity period is unset, no manual evidence record exists for the branch, the latest record is expired, or its outcome is insufficient_evidence.",
+    ..RuleVersion::BASE
 }];
 
 const APPROVALS_REQUIRED_VERSIONS: [RuleVersion; 1] = [RuleVersion {
@@ -128,6 +129,7 @@ const APPROVALS_REQUIRED_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     passes_when: "A manual evidence record covering the confirmed production branch is recorded within the validity period with outcome passed.",
     fails_when: "The latest current manual evidence record for the confirmed production branch records outcome failed.",
     insufficient_when: "The production branch is unconfirmed, the manual evidence validity period is unset, no manual evidence record exists for the branch, the latest record is expired, or its outcome is insufficient_evidence.",
+    ..RuleVersion::BASE
 }];
 
 const WORKSPACE_2FA_VERSIONS: [RuleVersion; 1] = [RuleVersion {
@@ -136,6 +138,7 @@ const WORKSPACE_2FA_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     passes_when: "A manual evidence record for the Bitbucket workspace is recorded within the validity period with outcome passed.",
     fails_when: "The latest current manual evidence record for the Bitbucket workspace records outcome failed.",
     insufficient_when: "The manual evidence validity period is unset, no manual evidence record exists for the workspace, the latest record is expired, or its outcome is insufficient_evidence.",
+    ..RuleVersion::BASE
 }];
 
 pub const CATALOG: [CatalogRule; 3] = [

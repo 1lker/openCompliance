@@ -74,6 +74,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
             passes_when: "At least one device is in scope, and every device in scope reports its disk as encrypted and synced with device management within the operator's window.",
             fails_when: "A device in scope reports its disk as not encrypted and has synced with device management within the operator's window.",
             insufficient_when: "The platforms in scope or the sync window is not set, a scope is missing, a worker or device listing could not be read in full, no device is in scope, or a device in scope reports no encryption state or no recent sync.",
+            ..RuleVersion::BASE
         },
         RuleVersion {
             version: RULE_V1_VERSION,
@@ -81,6 +82,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
             passes_when: "At least one device is in scope, and every device in scope reports its disk as encrypted and synced with device management within the operator's window.",
             fails_when: "A device in scope reports its disk as not encrypted and has synced with device management within the operator's window.",
             insufficient_when: "The platforms in scope or the sync window is not set, a scope is missing, a worker or device listing could not be read in full, no device is in scope, or a device in scope reports no encryption state or no recent sync.",
+            ..RuleVersion::BASE
         },
     ],
 };
