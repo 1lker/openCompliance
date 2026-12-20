@@ -1,5 +1,6 @@
 {
   "evidence": {
+    "uploadedDocuments": "Documents importés",
     "requiredDocuments": "Documents requis",
     "missingDocument": "Manquants",
     "dueOrStale": "À échéance proche ou périmés",

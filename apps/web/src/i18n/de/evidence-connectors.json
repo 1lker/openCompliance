@@ -1,5 +1,6 @@
 {
   "evidence": {
+    "uploadedDocuments": "Hochgeladene Dokumente",
     "requiredDocuments": "Erforderliche Dokumente",
     "missingDocument": "Fehlend",
     "dueOrStale": "Bald fällig oder veraltet",

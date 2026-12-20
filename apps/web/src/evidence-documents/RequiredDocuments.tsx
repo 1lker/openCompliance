@@ -34,11 +34,10 @@ function groupOf(item: RequiredDocument) {
   return item.state === "current" ? "collected" : "dueOrStale";
 }
 
-export function RequiredDocuments({ access, onUpload, empty, firstUse, data }: {
+export function RequiredDocuments({ access, onUpload, empty, data }: {
   access: WorkspaceAccess;
   onUpload?: (item: RequiredDocument) => void;
   empty: ReactNode;
-  firstUse: ReactNode;
   data: ReturnType<typeof useRequiredDocuments>;
 }) {
   const { t } = useTranslation("evidence-connectors");
@@ -87,7 +86,6 @@ export function RequiredDocuments({ access, onUpload, empty, firstUse, data }: {
   const title = t("evidence.requiredDocuments");
   return (
     <Region title={title}>
-      {firstUse}
       {records.status === "loading" && <RegionSkeleton label={t("evidence.loadingDocuments")} />}
       {(records.status === "error" || records.status === "unavailable") && (
         <PageFailure kind="load" title={t("evidence.couldNotLoadDocuments")}

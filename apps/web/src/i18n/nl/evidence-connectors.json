@@ -1,5 +1,6 @@
 {
   "evidence": {
+    "uploadedDocuments": "Geüploade documenten",
     "requiredDocuments": "Vereiste documenten",
     "missingDocument": "Ontbrekend",
     "dueOrStale": "Binnenkort te vernieuwen of verouderd",

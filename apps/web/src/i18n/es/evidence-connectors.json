@@ -1,5 +1,6 @@
 {
   "evidence": {
+    "uploadedDocuments": "Documentos cargados",
     "requiredDocuments": "Documentos requeridos",
     "missingDocument": "Faltantes",
     "dueOrStale": "Próximos a vencer o vencidos",

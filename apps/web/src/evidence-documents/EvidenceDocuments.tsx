@@ -25,6 +25,7 @@ import {
   Page,
   PageFailure,
   RecordPages,
+  Region,
   RegisterTable,
   RowSummary,
 } from "../ui/layout";
@@ -178,7 +179,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   const nextId = peekIndex >= 0 && peekIndex < documents.length - 1 ? documents[peekIndex + 1]?.id : undefined;
 
   const firstUse = noFiles && storageSetUp ? (
-    <EmptyState headingLevel={2} variant="first-use" hint={t("evidence.uploadAPolicyReportOrOtherEvidence")}>
+    <EmptyState headingLevel={showRequired ? 3 : 2} variant="first-use" hint={t("evidence.uploadAPolicyReportOrOtherEvidence")}>
       {t("evidence.noDocumentsYet")}
     </EmptyState>
   ) : null;
@@ -215,14 +216,17 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     );
   } else if (showRequired) {
     body = (
-      <RequiredDocuments access={access} data={required} firstUse={firstUse}
-        onUpload={storageSetUp ? (item) => setTarget({ kind: "new", item }) : undefined}
-        empty={(
-          <EmptyState headingLevel={2} variant="no-results" placement="region"
-            action={vm.filters.search ? <Button label={t("evidence.clearFilters")} variant="secondary" onClick={vm.clearFilters} /> : undefined}>
-            {t("evidence.noDocumentsMatch")}
-          </EmptyState>
-        )} />
+      <ContentStack>
+        <RequiredDocuments access={access} data={required}
+          onUpload={storageSetUp ? (item) => setTarget({ kind: "new", item }) : undefined}
+          empty={(
+            <EmptyState headingLevel={2} variant="no-results" placement="region"
+              action={vm.filters.search ? <Button label={t("evidence.clearFilters")} variant="secondary" onClick={vm.clearFilters} /> : undefined}>
+              {t("evidence.noDocumentsMatch")}
+            </EmptyState>
+          )} />
+        {firstUse && <Region title={t("evidence.uploadedDocuments")}>{firstUse}</Region>}
+      </ContentStack>
     );
   } else if (noFiles) {
     body = firstUse;

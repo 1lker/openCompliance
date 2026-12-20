@@ -1,5 +1,6 @@
 {
   "evidence": {
+    "uploadedDocuments": "Yüklenen belgeler",
     "requiredDocuments": "Gerekli belgeler",
     "missingDocument": "Eksik",
     "dueOrStale": "Süresi yaklaşan veya geçmiş",
