@@ -44,6 +44,12 @@ const SIGNUP_POLICY_WINDOW: Duration = Duration::from_secs(60);
 const SIGNUP_WINDOW: Duration = Duration::from_secs(15 * 60);
 const SIGNUP_SOURCE_LIMIT: u32 = 8;
 const SIGNUP_CONFIRMATION_LIMIT: u32 = 20;
+/// Allow short bursts of public policy reads independently of sign-up traffic.
+const ACK_READ_LIMIT: u32 = 60;
+const ACK_READ_WINDOW: Duration = Duration::from_secs(60);
+/// Acceptance writes need a tighter, longer-lived budget than document views.
+const ACK_WRITE_LIMIT: u32 = 20;
+const ACK_WRITE_WINDOW: Duration = Duration::from_secs(15 * 60);
 const SIGNUP_DOMAIN_LIMIT: u32 = 20;
 const SIGNUP_MAILBOX_LIMIT: u32 = 3;
 const SIGNUP_IPV6_PREFIX: u32 = 64;
@@ -481,6 +487,8 @@ struct State {
     signup_domains: BucketTable<(IpAddr, String)>,
     confirmation_domains: BucketTable<(IpAddr, String)>,
     signup_mailboxes: BucketTable<String>,
+    acknowledgement_reads: BucketTable<IpAddr>,
+    acknowledgement_writes: BucketTable<IpAddr>,
     reset_sources: BucketTable<IpAddr>,
     reset_members: BucketTable<MemberTarget>,
     reset_member_days: BucketTable<MemberTarget>,
@@ -612,6 +620,37 @@ impl SignInThrottle {
         if mailbox.failures > SIGNUP_MAILBOX_LIMIT {
             return Err(crate::access::ended::rate_limited_error(
                 mailbox.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The public policy-read and confirmation budgets are independent of sign-up
+    /// and of one another. Opening a policy never consumes an acceptance attempt.
+    pub fn admit_acknowledgement(
+        &self,
+        source: IpAddr,
+        write: bool,
+    ) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let (table, window, limit) = if write {
+            (
+                &mut state.acknowledgement_writes,
+                ACK_WRITE_WINDOW,
+                ACK_WRITE_LIMIT,
+            )
+        } else {
+            (
+                &mut state.acknowledgement_reads,
+                ACK_READ_WINDOW,
+                ACK_READ_LIMIT,
+            )
+        };
+        let bucket = table.bump(signup_source(source), window, now);
+        if bucket.failures > limit {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
             ));
         }
         Ok(())
