@@ -837,6 +837,11 @@ pub async fn save(
     member_id: &str,
     rows: Vec<Checked>,
 ) -> Result<(), sqlx::Error> {
+    // A workspace's own rows are written for that workspace alone, never one named apart.
+    debug_assert!(
+        !matches!(scope, Scope::Workspace(own) if own != workspace_id),
+        "a workspace's settings saved on behalf of another workspace"
+    );
     if scope == Scope::Installation && !config::set_in_environment(connection.workspace) {
         upsert(
             tx,

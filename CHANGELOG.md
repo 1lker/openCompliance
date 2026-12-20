@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Upgrade to migration `0576_connector_settings_by_workspace`: stop the server of the previous release
+  first. It cannot save connector settings against the migrated database and refuses to start on it, so a
+  rolling restart does not work for this release.
 - Access reviews: a workspace members review lists the workspace's working service accounts next to the
   members, with who created each one, the member who answers for it and whether that member still belongs to
   the workspace, its scopes and grants, when it was issued and last rotated, and when it was last used. The
