@@ -5,7 +5,7 @@ import { TableHeaderCell, type TablePlugin } from "@astryxdesign/core/Table";
 type Header = {
   label: string;
   direction?: "ascending" | "descending";
-  toggle: () => void;
+  toggle?: () => void;
 };
 
 export type RegisterSort = {
@@ -25,6 +25,7 @@ export function sortHeader<V extends string>(
 }
 
 function SortButton({ header }: { header: Header }) {
+  if (!header.toggle) return <span className="oc-register-fact-label">{header.label}</span>;
   const icon = header.direction === "ascending" ? "arrowUp" : header.direction === "descending" ? "arrowDown" : "arrowsUpDown";
   return (
     <Button

@@ -626,6 +626,25 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                     )),
                 )))
                 .layer(axum::Extension(secret.clone()));
+            let invalid_site = Request::builder()
+                .method("PUT")
+                .uri("/api/connectors/confluence/settings")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"changes":[{
+                        "key":"OPEN_COMPLIANCE_CONFLUENCE_SITE",
+                        "value":"evil.com/x.atlassian.net"
+                    }]})
+                    .to_string(),
+                ))
+                .unwrap();
+            assert_eq!(
+                router.clone().oneshot(invalid_site).await.unwrap().status(),
+                StatusCode::BAD_REQUEST
+            );
+            assert!(snapshot().await == before);
             for (provider, old) in [
                 ("digitalocean", ocean::test_support::TOKEN),
                 ("render", render_test::WORKSPACE_TOKEN),
@@ -938,6 +957,13 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             };
             let before = state().await;
             let candidate = access::random_token().unwrap();
+            // A connected provider outside RETARGETABLE must not bypass the credential
+            // probe by resubmitting its account field alongside an unverified token.
+            assert_eq!(
+                save(&candidate, false).await.unwrap().status(),
+                StatusCode::BAD_REQUEST
+            );
+            assert!(state().await == before);
             for accepted in [false, true] {
                 if accepted {
                     cloud.accept_only(&candidate);

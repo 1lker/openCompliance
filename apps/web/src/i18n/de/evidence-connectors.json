@@ -1,5 +1,22 @@
 {
   "evidence": {
+    "finding": {
+      "rowFailed": "{{failing}} fehlgeschlagen: {{items}}",
+      "row": "{{failing}} von {{total}} · {{items}}",
+      "bucket": "S3-Buckets mit fehlgeschlagener Prüfung ({{failing}} von {{total}}): {{items}}.",
+      "unreadBuckets": "S3-Buckets mit unvollständigen Nachweisen ({{failing}} von {{total}}): {{items}}.",
+      "resource": "Bei {{failing}} von {{total}} Ressourcen ist die Prüfung fehlgeschlagen: {{items}}.",
+      "resourceUnknownTotal": "Bei {{failing}} Ressourcen ist die Prüfung fehlgeschlagen: {{items}}.",
+      "region": "Die Prüfung ist in {{failing}} von {{total}} Regionen fehlgeschlagen: {{items}}.",
+      "unreadRegions": "In {{failing}} von {{total}} Regionen fehlen Nachweise: {{items}}.",
+      "consoleUser_one": "Bei {{failing}} von {{total}} IAM-Benutzern mit Konsolenpasswort fehlt MFA: {{items}}.",
+      "consoleUser_other": "Bei {{failing}} von {{total}} IAM-Benutzern mit Konsolenpasswort fehlt MFA: {{items}}.",
+      "administrator_one": "Bei {{failing}} von {{total}} IAM-Administratoren fehlt MFA: {{items}}.",
+      "administrator_other": "Bei {{failing}} von {{total}} IAM-Administratoren fehlt MFA: {{items}}.",
+      "policy_one": "{{failing}} von {{total}} Richtlinien erlauben alle Aktionen für alle Ressourcen: {{items}}.",
+      "policy_other": "{{failing}} von {{total}} Richtlinien erlauben alle Aktionen für alle Ressourcen: {{items}}.",
+      "more": "+{{amount}} weitere"
+    },
     "checks_one": "{{total}} Prüfung",
     "checks_other": "{{total}} Prüfungen",
     "documents_one": "{{total}} Dokument",
@@ -98,6 +115,7 @@
     "subject": "Prüfgegenstand",
     "summary": "Zusammenfassung",
     "rule": "Regel",
+    "peekDescription": "Beschreibung der Prüfung",
     "observations": "Beobachtungen",
     "maskedObservations": "Maskierte Beobachtungen",
     "redactedJSON": "Geschwärzte JSON-Daten",
@@ -616,6 +634,10 @@
     "rosterNotConfirmed": "Personalliste nicht bestätigt",
     "aTestSettingIsNotSet": "Testeinstellung fehlt",
     "testSettingsOverlap": "Testeinstellungen überschneiden sich",
+    "rosterConsequence": "Bis ein HR-System verbunden ist, melden die Prüfungen zu ausgeschiedenen Personen unzureichende Nachweise.",
+    "settingsCount_one": "{{count}}\u00a0Einstellung",
+    "settingsCount_other": "{{count}}\u00a0Einstellungen",
+    "unsetNames": "Nicht festgelegt: {{names}}",
     "noPeopleRoster": "Keine Personalliste aus einem HR-System",
     "lastRunIncomplete": "Letzter Lauf unvollständig",
     "theSecretFileCannotBeRead": "Die Datei mit dem Geheimnis kann nicht gelesen werden.",
@@ -741,7 +763,9 @@
     "openAnthropic": "Anthropic öffnen",
     "anthropicResources": "Mitglieder, Einladungen, Arbeitsbereiche und API-Schlüssel",
     "openClerk": "Clerk öffnen",
+    "openDoppler": "Doppler öffnen",
     "clerkResources": "Organisationsadministratoren und MFA",
+    "dopplerResources": "Workplace",
     "openKubernetes": "Kubernetes öffnen",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Clusterzugriff, Namespaces und Pods",
@@ -772,6 +796,7 @@
     "openaiResources": "Benutzer, Einladungen und Projekt-API-Schlüssel",
     "openOpenai": "OpenAI öffnen",
     "clerk": "Clerk",
+    "doppler": "Doppler",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1826,6 +1851,18 @@
       "CLERK_SECRET_KEY_FILE": {
         "label": "Geheimer Schlüssel",
         "hint": "Clerk hat keinen Instanzschlüssel mit reinem Lesezugriff. Der geheime Schlüssel erlaubt auch Schreibzugriffe. Open Compliance sendet nur GET-Anfragen."
+      },
+      "DOPPLER_WORKPLACE_ID": {
+        "label": "Workplace-ID",
+        "hint": "Der Teil nach dashboard.doppler.com/workplace/ in Ihrer Doppler-Adresse."
+      },
+      "DOPPLER_AUDIT_TOKEN_FILE": {
+        "label": "Audit-Token",
+        "hint": "Beginnt mit dp.audit. Nur lesend: Es sieht keine Secrets und ändert nichts."
+      },
+      "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
+        "label": "Service-Account-Token",
+        "hint": "Beginnt mit dp.sa. Nur für den Token-Test; seine Rolle braucht nur View Service Accounts und View Service Account API Tokens."
       },
       "KUBERNETES_URL": {
         "label": "API-Server",
@@ -3360,6 +3397,7 @@
       "thisDomainNeverSendsMail": "Diese Domain sendet nie E-Mails",
       "thisIsNotAPassALookupFailed": "Diese Prüfung gilt nicht als bestanden. Eine Abfrage ist fehlgeschlagen, hat das Zeitlimit überschritten oder die Einträge lassen sich erst bewerten, wenn ein späterer Lauf sie vollständig ausgelesen hat.",
       "validated": "Validiert",
+      "dnsRecords": "DNS-Einträge",
       "viewRecords": "Einträge anzeigen"
     },
     "entra": {

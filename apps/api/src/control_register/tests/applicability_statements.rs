@@ -283,6 +283,9 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
 
     // Requests exceeding the 3 MiB body limit are refused without recording a statement.
     let mut oversized = small;
+    let change = json!({"controlId":control_id,"expectedRevision":4,"applicability":"excluded",
+        "applicabilityRationale":"Retired service"});
+    oversized["applicabilityChanges"] = json!([change]);
     oversized["requestId"] = json!("oversized-body");
     oversized["entries"] = json!(vec![
         json!({"controlId":control_id,"controlRevision":2,"rationale":"x".repeat(1000)});
@@ -291,7 +294,10 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
     assert!(oversized.to_string().len() > crate::limits::BODY_LIMIT_3M);
     assert_eq!(
         call(&app, STATEMENTS, Some(&operator), Some(oversized)).await,
-        (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+        (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            json!({"error":"applicability_statement_too_large"})
+        )
     );
 
     sqlx::query(
@@ -324,4 +330,34 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
     .await
     .unwrap();
     assert_eq!(counts, (0, 0, 0));
+
+    // The refused request left revision 4 current. A retry of the combined write pins 5 just once.
+    let mut combined = json!({"workspaceId":workspace,"memberId":"operator","requestId":"combined",
+        "title":"Current scope","entries":[{"controlId":control_id,"controlRevision":4}],
+        "applicabilityChanges":[change]});
+    let mut stale = combined.clone();
+    stale["applicabilityChanges"][0]["expectedRevision"] = json!(3);
+    assert_eq!(
+        call(&app, STATEMENTS, Some(&operator), Some(stale)).await,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
+    let (status, saved) = call(&app, STATEMENTS, Some(&operator), Some(combined.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let (status, replay) = call(&app, STATEMENTS, Some(&operator), Some(combined.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(saved, replay);
+    let path = format!(
+        "{STATEMENTS}/{}",
+        saved["statement"]["id"].as_str().unwrap()
+    );
+    let (_, detail) = call(&app, &path, Some(&operator), None).await;
+    assert_eq!(detail["entries"][0]["controlRevision"], 5);
+    assert_eq!(detail["entries"][0]["applicability"], "excluded");
+    combined["applicabilityChanges"][0]["applicabilityRationale"] = json!("Different reason");
+    assert_eq!(
+        call(&app, STATEMENTS, Some(&operator), Some(combined))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
 }

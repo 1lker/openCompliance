@@ -1,5 +1,6 @@
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
+import { settingsMissing } from "./display";
 import type { CoverageConnector } from "./transport";
 
 const SHORT_FRAMEWORK_NAMES: Record<string, string> = {
@@ -42,6 +43,7 @@ export type ConnectorFrameworkSummary = {
 
 export type ConnectorCoverageSummary = {
   testCount: number;
+  settingsMissing: boolean;
   frameworks: ConnectorFrameworkSummary[];
 };
 
@@ -82,6 +84,7 @@ export function summarizeConnectorCoverage(connector: CoverageConnector): Connec
   }));
   return {
     testCount: connector.tests.length,
+    settingsMissing: settingsMissing(connector),
     frameworks,
   };
 }

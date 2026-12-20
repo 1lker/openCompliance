@@ -17,6 +17,7 @@ fn check_payload_redaction_masks_paths_and_nested_keys_while_preserving_protecte
         "title": "PR #42 by alice@example.com",
         "repository": "acme/payroll-service",
         "description": "Private payroll deployment",
+        "finding": { "unit": "target", "total": 1, "failing": 1, "itemLabels": ["acme/payroll-service"] },
         "observations": [
             {
                 "id": "obs-1",
@@ -41,6 +42,8 @@ fn check_payload_redaction_masks_paths_and_nested_keys_while_preserving_protecte
     assert_eq!(redacted["status"], "passed");
     assert_eq!(redacted["rule"], "change-approval");
     assert_eq!(redacted["checkedAt"], "2026-01-10T00:00:00Z");
+    assert!(redacted.get("finding").is_none());
+    assert!(original.get("finding").is_some());
     // Matched fields are masked.
     assert_eq!(redacted["repository"], "[REDACTED]");
     assert_eq!(redacted["observations"][0]["detail"], "[REDACTED]");

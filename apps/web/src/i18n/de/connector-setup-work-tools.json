@@ -13,7 +13,7 @@
     "create": "Wählen Sie oben auf dieser Seite „GitHub App erstellen“. Geben Sie den Login der Organisation (leer für ein persönliches Konto) und einen App-Namen mit Ihrem Firmennamen ein, dann „Weiter zu GitHub“.",
     "save": "Prüfen Sie auf GitHub die Nur-Lese-Berechtigungen und wählen Sie Create GitHub App. Zurück hier wählen Sie „In der Verbindung speichern“.",
     "install": "Wählen Sie „App installieren“, Ihre Organisation, dann Only select repositories mit den Repositorys im Geltungsbereich, und Install.",
-    "connect": "Kopieren Sie die Installations-ID: die Zahl am Ende der GitHub-Adresse, auf der Sie landen. Wählen Sie „GitHub verbinden“, fügen Sie sie ein und speichern Sie."
+    "connect": "Kopieren Sie die Installations-ID: die Zahl am Ende der GitHub-Adresse, auf der Sie landen. Wählen Sie „{{button}}“, fügen Sie sie ein und speichern Sie."
   },
   "gitlab": {
     "plan": "Auf GitLab.com brauchen Gruppen- und Projekt-Zugriffstokens Premium oder Ultimate. Auf GitLab.com Free nutzen Sie stattdessen das persönliche Zugriffstoken eines eigenen Benutzers: Die Prüfungen der Genehmigungsregeln lesen dann unzureichende Nachweise.",
@@ -94,6 +94,13 @@
     "permissions": "Clerk hat keinen Instanzschlüssel mit reinem Lesezugriff. Der geheime Schlüssel erlaubt auch Schreibzugriffe. Open Compliance sendet nur GET-Anfragen.",
     "instance": "Kopieren Sie die mit ins_ beginnende Instanz-ID aus dem Feld id von GET /v1/instance auf Ihrem Server.",
     "connect": "Wählen Sie Clerk verbinden, geben Sie Instanz-ID und geheimen Schlüssel ein, speichern Sie und führen Sie den Test aus."
+  },
+  "doppler": {
+    "role": "Melden Sie sich bei Doppler als Owner des Workplace an. Nur Owner verwalten das Audit-Token, und die Audit-API braucht mindestens den Team-Plan.",
+    "create": "Öffnen Sie Tokens und wählen Sie den Tab Audit. Kopieren Sie das angezeigte Audit-Token; wird keines angezeigt, erzeugen Sie mit Roll eines. Es beginnt mit dp.audit. Ein Audit-Token ist nur lesend. Es sieht keine Secrets und ändert nichts; es liest den Workplace und seine Mitglieder.",
+    "workplace": "Kopieren Sie die Workplace-ID aus der Adressleiste Ihres Browsers: den Teil nach dashboard.doppler.com/workplace/.",
+    "serviceAccount": "Optional, für den Token-Test (Team- oder Enterprise-Plan): Erstellen Sie unter Team → Service Accounts einen Account, geben Sie ihm eine Inline-Rolle nur mit View Service Accounts und View Service Account API Tokens und keinen Projektzugriff, und fügen Sie dann ein API-Token hinzu. Es beginnt mit dp.sa.",
+    "connect": "Wählen Sie Doppler verbinden, geben Sie die Workplace-ID und das Audit-Token (und gegebenenfalls das Service-Account-Token) ein, speichern Sie und führen Sie die Tests aus."
   },
   "kubernetes": {
     "role": "Bitten Sie einen Clusteradministrator, ein eigenes ServiceAccount in einem von Ihnen verwalteten Namespace zu erstellen.",

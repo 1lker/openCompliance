@@ -125,6 +125,18 @@ async fn cloudwatch_log_group_protection_failing_receipt_never_leaks_injected_se
             format!("log-group/{US}/{VPC_FLOW_LOG_GROUP}")
         ]
     );
+    let record = serde_json::to_value(&check).unwrap();
+    let finding = &record["finding"];
+    assert_eq!(finding["unit"], "resource");
+    assert_eq!(finding["failing"], ids.len());
+    assert!(finding.get("total").is_none());
+    assert_eq!(
+        finding["itemLabels"],
+        serde_json::json!([
+            format!("{CLOUDTRAIL_LOG_GROUP} ({US})"),
+            format!("{VPC_FLOW_LOG_GROUP} ({US})")
+        ])
+    );
     verify_portable_bundle(&check);
 
     if let Some(Ok(auth_page)) = failing.authorization.get_mut(&None) {

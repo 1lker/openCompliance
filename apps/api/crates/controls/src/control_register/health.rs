@@ -6,8 +6,10 @@
 //! as healthy:
 //! - retired controls read `retired`,
 //! - excluded controls read `excluded`,
-//! - a failed pinned check on the current revision reads `check_failed`,
-//! - an insufficient pinned check or an unreported custom rule reads `check_insufficient`,
+//! - a failed pinned check on the current revision, or one of the control's own connector tests
+//!   failing today (`evidence_schedule::control_test_results`), reads `check_failed`,
+//! - an insufficient pinned check or own test, or an unreported custom rule, reads
+//!   `check_insufficient`,
 //! - a `needs_work` review with an open remediation task reads `needs_work`,
 //! - an automated control whose source connector is disconnected, revoked, or not configured reads
 //!   `source_disconnected`,
@@ -21,7 +23,10 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::{TODAY_UTC, evidence_items::latest_covering_evidence_on_sql};
+use super::{
+    TODAY_UTC, evidence_items::latest_covering_evidence_on_sql,
+    evidence_schedule::control_test_results,
+};
 use crate::{checks::CheckStatus, custom_rules::check_not_reported, test_catalog};
 
 /// Server-computed health of a control on its current revision.
@@ -32,10 +37,11 @@ pub enum ControlHealthState {
     Retired,
     /// The control is excluded from scope.
     Excluded,
-    /// At least one pinned check on the current revision failed.
+    /// At least one pinned check on the current revision, or one of the control's own connector
+    /// tests today, failed.
     CheckFailed,
-    /// At least one pinned check on the current revision lacked evidence or passed for an
-    /// unreported custom rule.
+    /// At least one pinned check on the current revision or own connector test today lacked
+    /// evidence, or a pinned check passed for an unreported custom rule.
     CheckInsufficient,
     /// A "needs work" review has an open remediation task.
     NeedsWork,
@@ -64,25 +70,25 @@ pub struct ControlHealth {
     #[schema(required = true)]
     pub evidence_date: Option<NaiveDate>,
     /// Outcome of the newest non-tombstoned, non-`not_applicable` check pinned to the current
-    /// revision.
+    /// revision or own connector test result today.
     #[schema(required = true)]
     pub latest_check_result: Option<CheckStatus>,
-    /// Timestamp of that newest pinned check.
+    /// Timestamp of that newest check.
     #[schema(required = true)]
     pub latest_check_at: Option<DateTime<Utc>>,
-    /// Timestamp of the newest pinned failing check on the current revision, if any.
+    /// Timestamp of the newest failing pinned check or own test run, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub latest_failed_check_at: Option<DateTime<Utc>>,
-    /// Distinct non-tombstoned checks pinned to the current revision whose worst outcome is failed.
+    /// Distinct non-tombstoned checks pinned to the current revision, and own connector tests not
+    /// pinned, whose worst outcome is failed.
     pub failed_checks: i64,
-    /// Distinct non-tombstoned checks pinned to the current revision whose worst outcome is
-    /// insufficient evidence.
+    /// Distinct pinned checks and own connector tests whose worst outcome is insufficient evidence.
     pub insufficient_checks: i64,
     /// Distinct non-tombstoned checks pinned to the current revision that passed for a custom rule
     /// not reported within its cadence.
     pub not_reported_checks: i64,
-    /// Distinct non-tombstoned checks pinned to the current revision that passed and are reported.
+    /// Distinct pinned checks that passed and are reported, and own connector tests that pass.
     pub passed_checks: i64,
     /// Active required evidence items that are missing or stale.
     pub missing_required_items: i64,
@@ -144,6 +150,7 @@ pub(crate) fn health_join(
     let latest_item_on =
         latest_covering_evidence_on_sql("i", "latest_item.definition", revision, None);
     let provider_sql = rule_provider_sql(&format!("{definition}->>'automatedRule'"));
+    let own_results = control_test_results(workspace, control);
     format!(
         "LEFT JOIN LATERAL (
             SELECT jsonb_build_object(
@@ -177,6 +184,26 @@ pub(crate) fn health_join(
                 'openRemediationDueOn', open_rem.earliest_due_on
             ) AS health
             FROM (SELECT TRUE) _health_anchor
+            -- Today's results of the control's own connector tests not pinned to the current
+            -- revision, read once for the counts and the newest result.
+            CROSS JOIN LATERAL (
+                SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                           'result', own.result, 'checked_at', own.checked_at
+                       )), '[]'::jsonb) AS results
+                FROM ({own_results}) own
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM control_evidence_links pinned
+                    WHERE (pinned.workspace_id, pinned.control_id, pinned.control_revision, pinned.check_id)
+                        = ({workspace}, {control}, {revision}, own.check_id)
+                      AND pinned.result <> 'not_applicable'
+                      AND NOT EXISTS (
+                          SELECT 1 FROM review_evidence_receipts r_t
+                          WHERE (r_t.workspace_id, r_t.check_id, r_t.evidence_revision_digest)
+                              = (pinned.workspace_id, pinned.check_id, pinned.evidence_revision_digest)
+                            AND r_t.tombstoned_at IS NOT NULL
+                      )
+                )
+            ) own_tests
             CROSS JOIN LATERAL (
                 SELECT count(*) FILTER (WHERE per_check.result = 'failed')::bigint AS failed_checks,
                        max(per_check.checked_at) FILTER (WHERE per_check.result = 'failed') AS latest_failed_check_at,
@@ -184,8 +211,11 @@ pub(crate) fn health_join(
                        count(*) FILTER (WHERE per_check.result = 'passed' AND per_check.not_reported)::bigint AS not_reported_checks,
                        count(*) FILTER (WHERE per_check.result = 'passed' AND NOT per_check.not_reported)::bigint AS passed_checks
                 FROM (
-                    SELECT DISTINCT ON (link.check_id)
-                           link.result,
+                    SELECT own.result, own.checked_at, FALSE AS not_reported
+                    FROM jsonb_to_recordset(own_tests.results) AS own(result text, checked_at timestamptz)
+                    UNION ALL
+                    (SELECT DISTINCT ON (link.check_id)
+                           link.result::text,
                            link.checked_at,
                            {not_reported} AS not_reported
                     FROM control_evidence_links link
@@ -210,11 +240,15 @@ pub(crate) fn health_join(
                                  WHEN 'passed' THEN 2
                                  ELSE 3
                              END,
-                             link.checked_at DESC, link.id DESC
+                             link.checked_at DESC, link.id DESC)
                 ) per_check
             ) pinned_checks
             LEFT JOIN LATERAL (
-                SELECT link.result::text AS result, link.checked_at
+                SELECT newest.result, newest.checked_at FROM (
+                SELECT own.result, own.checked_at, 0::bigint AS link_id
+                FROM jsonb_to_recordset(own_tests.results) AS own(result text, checked_at timestamptz)
+                UNION ALL
+                (SELECT link.result::text AS result, link.checked_at, link.id AS link_id
                 FROM control_evidence_links link
                 WHERE (link.workspace_id, link.control_id, link.control_revision)
                     = ({workspace}, {control}, {revision})
@@ -231,6 +265,9 @@ pub(crate) fn health_join(
                         AND r_t.tombstoned_at IS NOT NULL
                   )
                 ORDER BY link.checked_at DESC, link.id DESC
+                LIMIT 1)
+                ) newest
+                ORDER BY newest.checked_at DESC, newest.link_id DESC
                 LIMIT 1
             ) latest_check ON TRUE
             CROSS JOIN LATERAL (

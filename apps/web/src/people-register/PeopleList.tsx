@@ -231,6 +231,12 @@ export default function PeopleList({
   // member, and most people are added by hand. The peek names every source.
   const rowSource = (person: RegisterPerson) => (person.source === "hr_roster" ? sourceLabels.hr_roster : null);
   const showSource = people.some((person) => rowSource(person) !== null);
+  const factHeaders = [
+    { key: "department", label: t("peopleList.departmentOrEmail") },
+    ...(showRole ? [{ key: "role", label: t("peopleList.accessRole") }] : []),
+    ...(showSource ? [{ key: "source", label: t("peopleList.source") }] : []),
+    ...(showAsked ? [{ key: "asked", label: t("peopleList.assignments") }] : []),
+  ];
   const columns: TableColumn<RegisterPerson>[] = [{
     key: "person",
     header: t("peopleList.person"),
@@ -241,6 +247,7 @@ export default function PeopleList({
       const askedFact = asked.length > 0 ? <InlineFacts items={asked} /> : undefined;
       return (
         <RowSummary
+          wrapFacts
           title={(
             <Link
               href={peopleHref({ ...route, peek: person.id })}
@@ -321,14 +328,14 @@ export default function PeopleList({
           )}
           {!sectioned ? (
             <RegisterTable kind="records" aria-label={t("peopleList.people")} data={people} idKey="id" columns={columns} isOneColumnList
-              pagination={pages} />
+              factHeaders={factHeaders} pagination={pages} />
           ) : (
             <>
               {sections.map(({ section, rows, isOpen }) => (
                 <FoldedRows key={section} label={t("peopleList.sectionCount", { label: SECTIONS[section].label, value: inlineCount(data?.sections[section] ?? rows.length) })}
                   isOpen={isOpen} onOpenChange={(open) => toggleGroup(section, open)}>
                   <RegisterTable kind="records" aria-label={SECTIONS[section].label} data={rows} idKey="id"
-                    columns={columns} isOneColumnList />
+                    factHeaders={factHeaders} columns={columns} isOneColumnList />
                 </FoldedRows>
               ))}
               {pages}
@@ -481,6 +488,7 @@ function PersonTrainingRecords({ access, personId, hasEmail }: { access: Workspa
         <Rows aria-label={t("peopleList.trainingToolRecords")}>
           {data.records.map((record, index) => (
             <RowSummary
+          wrapFacts
               key={`${record.source}-${record.contentName ?? ""}-${record.completedOn ?? ""}-${index}`}
               title={<Text><bdi>{record.contentName ?? record.source}</bdi></Text>}
               status={<ConnectorTrainingState record={record} />}
@@ -516,6 +524,7 @@ function PersonDevices({ access, personId }: { access: WorkspaceAccess; personId
       <ContentStack>
         {devices.map((device) => (
           <RowSummary
+          wrapFacts
             key={deviceKey(device)}
             title={<Link href={peopleHref({ tab: "devices", peek: deviceKey(device) })}><bdi>{deviceName(device)}</bdi></Link>}
             status={<DeviceStandingMark device={device} />}
