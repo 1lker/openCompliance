@@ -230,6 +230,12 @@
 
 .oc-readiness-facts dt { align-self: end; }
 
+/* Keep the ratio intact when the current link gains its accent padding. */
+.oc-readiness-facts dd:not(.oc-readiness-requirement-detail) a {
+  white-space: nowrap;
+  min-inline-size: max-content;
+}
+
 .oc-readiness-facts a[aria-current] {
   color: var(--oc-current-ink);
   background-color: var(--oc-current-bg);
