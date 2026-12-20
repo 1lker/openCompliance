@@ -10,7 +10,7 @@ use open_compliance_google_workspace::portable::digest;
 use serde_json::{Value, json};
 
 use super::{
-    Config,
+    Config, Failure,
     client::{Cloudflare, Token},
     observe,
     rules::{
@@ -476,6 +476,49 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
             .any(|obs| obs.detail.contains(ACCOUNT_WAF_READ))
     );
     verify_all_portable(&collected.receipt.inputs);
+
+    // 6. Cloudflare's other ways to refuse the token itself (a malformed or deleted one) -> the run
+    //    is refused before any other read, and no permission is reported as missing.
+    for (status, code, message) in [
+        (StatusCode::BAD_REQUEST, 6003, "Invalid request headers"),
+        (
+            StatusCode::BAD_REQUEST,
+            9106,
+            "Authentication failed (status: 400)",
+        ),
+        (StatusCode::FORBIDDEN, 9109, "Invalid access token"),
+        (
+            StatusCode::FORBIDDEN,
+            10000,
+            "This bearer token type is no longer supported. Use an API token instead.",
+        ),
+    ] {
+        fake.set(
+            &format!("/client/v4/accounts/{ACCOUNT_ID}"),
+            vec![Page::cf_error(status, code, message)],
+        );
+        let before = fake.requests().len();
+        let collected = harness
+            .collect(&fake, &configured_settings(), Some(&clean_roster()))
+            .await;
+        assert_eq!(collected.failure, Some(Failure::TokenRefused), "{message}");
+        assert_eq!(collected.health.state, HealthState::Revoked, "{message}");
+        assert_eq!(fake.requests().len(), before + 1, "{message}");
+        assert!(
+            rules::granted(&collected.receipt.inputs)
+                .iter()
+                .all(|(_, granted)| granted.is_none()),
+            "{message}"
+        );
+        assert!(
+            collected
+                .receipt
+                .outcomes
+                .values()
+                .all(|outcome| *outcome == Outcome::InsufficientEvidence),
+            "{message}"
+        );
+    }
 }
 
 #[tokio::test]
