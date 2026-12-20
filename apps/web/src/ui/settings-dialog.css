@@ -125,6 +125,7 @@
   flex: 1 1 auto;
   flex-direction: column;
   min-inline-size: 0;
+  max-inline-size: var(--oc-page-standard);
   min-block-size: 0;
 }
 
