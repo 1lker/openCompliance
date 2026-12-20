@@ -2,6 +2,7 @@ import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { Link } from "@astryxdesign/core/Link";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import { useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { trainingsQuery } from "../people-register/queries";
@@ -24,12 +25,15 @@ function countOf(done: number, total: number) {
 
 /** Acknowledgements recorded, out of those assigned for a policy revision in force, as the setup checklist counts them. */
 function useAcknowledgements(access: WorkspaceAccess) {
+  const byStage = useRouterState({ select: (state) => state.location.hash === "setup-stages" });
   const checklist = useQuery({
     ...setupChecklistQuery(access),
     enabled: access.workspaceId !== "demo" && reachesSection(access, "setupChecklist"),
   });
   const step = checklist.data?.stages.flatMap((stage) => stage.steps).find((entry) => entry.key === "policies_acknowledged");
   if (!step || step.state === "not_available") return undefined;
+  // Keep the figure here when the checklist is complete or its completed row is outside the compact view.
+  if (!checklist.isError && !checklist.data?.complete && (step.state !== "done" || byStage)) return undefined;
   return step.counts.reduce((sum, count) => ({ done: sum.done + count.done, total: sum.total + count.total }), { done: 0, total: 0 });
 }
 
