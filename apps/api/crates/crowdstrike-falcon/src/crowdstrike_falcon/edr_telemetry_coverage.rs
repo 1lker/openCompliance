@@ -136,6 +136,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "Hosts (and any active MDM device roster) were read in full, at least one workstation or server is in scope, staleness limit, Falcon Insight XDR entitlement, and (when servers exist) server exposure selectors are confirmed, and every in-scope workstation and server matches a Falcon host with reduced_functionality_mode = \"no\" and non-future last_seen within the operator staleness window.",
         fails_when: "Hosts (and any active MDM device roster) were read in full, required settings and Falcon Insight XDR entitlement are confirmed, and any in-scope MDM workstation is absent from Falcon or any in-scope Falcon workstation or server reports reduced_functionality_mode = \"yes\" or exceeds the last_seen staleness window.",
         insufficient_when: "Hosts: READ is denied (403), credentials fail (401), HTTP 429 exceeds the retry budget, host pagination stops before meta.pagination.total or returns invalid metadata, an active MDM device roster is incomplete, max_last_seen_staleness_hours is unset, falcon_insight_xdr_confirmed is unset or false, servers exist while both internet_facing_host_groups and internet_facing_host_tags are unset, any in-scope asset has unknown product_type_desc, reduced_functionality_mode, missing or future last_seen, platform, match key, or ambiguous MDM join, or zero assets are in scope.",
+        ..RuleVersion::BASE
     }],
 };
 

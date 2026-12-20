@@ -51,6 +51,7 @@ pub const SYSTEM_ALERT_NOTIFICATIONS_CATALOG: CatalogRule = CatalogRule {
         passes_when: "The policy listing was read in full, at least one required system-defined alert rule is configured, and every required rule is ACTIVE with alertCenterConfig.status = ENABLED and at least one email recipient (matching Approved security notification recipients when configured).",
         fails_when: "Any required system-defined security alert rule is missing from the tenant listing, INACTIVE, has alertCenterConfig.status = DISABLED, has no configured email recipients, or omits every approved CISO/security recipient when an allowlist is configured.",
         insufficient_when: "The cloud-identity.policies.readonly scope was not granted, Google refused the request (for example because the consenting account is not a super administrator or the Cloud Identity API is disabled), Required system-defined alert rules is unset or empty, Google rate limited requests past retry budget, a response contained another customer's policy or truncated pagination, a required rule's fields could not be read, or the record cannot fit in one portable export even in its smallest form.",
+        ..RuleVersion::BASE
     }],
 };
 

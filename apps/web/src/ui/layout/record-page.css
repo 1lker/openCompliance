@@ -191,11 +191,14 @@
   columns: 2 20rem;
   column-gap: var(--spacing-8);
 }
+.oc-page-type-connection {
+  --oc-connection-label-width: 6.5rem;
+}
 .oc-properties-strip .oc-facts > dl > div {
   display: grid;
   break-inside: avoid;
   min-block-size: var(--spacing-8);
-  grid-template-columns: 6.5rem minmax(0, 1fr);
+  grid-template-columns: var(--oc-connection-label-width, 6.5rem) minmax(0, 1fr);
   align-items: center;
   gap: var(--spacing-2);
   min-inline-size: 0;
@@ -219,6 +222,27 @@
 .oc-record-main > .oc-page-regions,
 .oc-record-main > [role="tabpanel"] {
   gap: var(--spacing-4);
+}
+.oc-record-main .oc-record-tile {
+  padding-inline: calc(var(--spacing-3) - var(--oc-frame-width));
+}
+/* Align the result content with the text inside the summary and framed runs. */
+.oc-record-main .oc-result-card {
+  padding-inline: var(--spacing-3);
+  gap: var(--spacing-2);
+}
+.oc-record-main .oc-result-title {
+  margin: 0;
+  font-size: var(--text-label-size);
+  line-height: var(--spacing-5);
+  font-weight: var(--font-weight-semibold);
+  color: var(--result-ink);
+}
+.oc-record-tile .oc-written-text {
+  line-height: calc(var(--spacing-5) + var(--spacing-0-5));
+}
+.oc-record-main > [role="tabpanel"]:has(> .oc-record-tile) {
+  gap: var(--spacing-5);
 }
 /* Properties are a frameless column beside the content, as in Linear (product owner, 18 Dec 2026): no card, no hairlines. */
 .oc-record-properties {
@@ -562,4 +586,72 @@
   line-height: var(--spacing-4);
   padding-block: 0;
   white-space: normal;
+}
+
+/* A grouped list on a phone has one frame. Only its expandable group headings carry a fill. */
+@media (width < 40rem) {
+  .oc-page-type-connection .oc-region[data-phone-frame] {
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-container);
+    padding-block: var(--spacing-3);
+    background: var(--color-background-surface);
+  }
+
+  .oc-detail-page .oc-page-regions .oc-region[data-phone-frame]:not(.oc-region .oc-region):not([data-title-hidden]) > .oc-region-header {
+    background: transparent;
+    padding-block: 0;
+  }
+
+  .oc-region[data-phone-frame] .oc-region-title-line {
+    gap: var(--spacing-1);
+    min-block-size: var(--spacing-6);
+  }
+
+  /* The information button retains its touch target without adding a control height to each fact. */
+  .oc-region[data-phone-frame] .oc-region-title-line > button {
+    margin: calc((var(--spacing-6) - var(--spacing-11)) / 2);
+  }
+
+  .oc-region[data-phone-frame] > .oc-region-header .oc-region-title-group {
+    row-gap: var(--spacing-3);
+  }
+
+  .oc-region[data-phone-frame] .oc-region-fact,
+  .oc-region[data-phone-frame] .oc-region .oc-region-title-group:has(.oc-region-title-line) {
+    display: grid;
+    width: 100%;
+    grid-template-columns: var(--oc-connection-label-width) minmax(0, 1fr);
+    gap: var(--spacing-2);
+    align-items: center;
+    font-size: var(--oc-text-meta-size);
+    line-height: var(--spacing-5);
+  }
+
+  .oc-region[data-phone-frame] .oc-region-fact time {
+    color: var(--color-text-primary);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .oc-region[data-phone-frame] .oc-region-title-line h3 {
+    font-size: var(--oc-text-meta-size);
+    font-weight: var(--font-weight-normal);
+    color: var(--color-text-secondary);
+  }
+
+  .oc-region[data-phone-frame] .oc-region-title-group:has(h3) > .astryx-text {
+    font-size: var(--text-body-size);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-primary);
+  }
+
+  .oc-region[data-phone-frame] .oc-group-summary > :first-child > .astryx-text:last-child:not(:first-child) {
+    padding-inline: var(--spacing-1-5);
+    background: var(--color-background-surface);
+    border-radius: var(--radius-full);
+    line-height: var(--spacing-5);
+  }
+
+  .oc-region[data-phone-frame] .oc-row-section > button[aria-expanded]::before {
+    border-radius: 0;
+  }
 }

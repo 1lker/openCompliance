@@ -364,7 +364,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           )}
           <Button
             label={runLabel}
-            variant="secondary"
+            variant="primary"
             isLoading={runMutation.isPending}
             isDisabled={runMutation.isPending}
             onClick={runNow}
