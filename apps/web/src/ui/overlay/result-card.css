@@ -404,7 +404,7 @@
     grid-template-columns: auto minmax(0, 1fr);
   }
 
-  .oc-peek-file > a.astryx-button {
+  .oc-panel .oc-peek-file > a.astryx-button[download] {
     grid-column: 1 / -1;
     inline-size: 100%;
     min-block-size: var(--spacing-11);
