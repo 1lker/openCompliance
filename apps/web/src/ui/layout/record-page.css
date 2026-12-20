@@ -281,6 +281,9 @@
   column-gap: var(--spacing-4);
 }
 .oc-pane-header-wayfinding { grid-area: wayfinding; }
+.oc-pane-header-wayfinding:has(.oc-back-link) {
+  margin-block-end: calc(-1 * var(--spacing-1));
+}
 .oc-pane-header-title { grid-area: title; min-inline-size: 0; }
 .oc-pane-header-status { grid-area: status; display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
 .oc-pane-header-summary { grid-area: summary; }

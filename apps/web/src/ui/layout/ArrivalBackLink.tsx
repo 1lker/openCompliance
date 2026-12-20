@@ -1,9 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Link } from "@astryxdesign/core/Link";
-import { Text } from "@astryxdesign/core/Text";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { BackLink } from "./BackLink";
 import type { MouseEvent } from "react";
 import "./inner-nav.css";
 
@@ -31,17 +27,10 @@ export type ArrivalBackLinkProps = {
  */
 export function ArrivalBackLink({ label, href, onNavigateBack, isLabelHidden = false }: ArrivalBackLinkProps) {
   const { t } = useTranslation("shell-home");
-  const link = (
-    <Link href={href} onClick={onNavigateBack} color="inherit" aria-label={isLabelHidden ? t("shell.back", { label }) : undefined}>
-      <HStack as="span" gap={1} vAlign="center">
-        <Icon icon="chevronLeft" size="sm" color="inherit" />
-        {!isLabelHidden && <span className="oc-arrival-back-label">{label}</span>}
-      </HStack>
-    </Link>
-  );
   return (
     <nav aria-label={t("shell.previous")} className="oc-arrival-back" data-oc-arrival-back={isLabelHidden ? "parent" : "origin"}>
-      {isLabelHidden ? <Tooltip content={t("shell.back", { label })} placement="below">{link}</Tooltip> : link}
+      <BackLink label={isLabelHidden ? t("shell.back", { label }) : label} href={href}
+        onClick={onNavigateBack} isIconOnly={isLabelHidden} />
     </nav>
   );
 }
@@ -55,14 +44,7 @@ export function ParentViewLink({ label, href, onNavigateBack }: ArrivalBackLinkP
   const { t } = useTranslation("shell-home");
   return (
     <nav aria-label={t("shell.back", { label })} className="oc-arrival-back">
-      <Text type="supporting" color="secondary">
-        <Link href={href} onClick={onNavigateBack} type="inherit" color="inherit">
-          <HStack as="span" gap={1} vAlign="center">
-            <Icon icon="chevronLeft" size="sm" color="inherit" />
-            <span>{label}</span>
-          </HStack>
-        </Link>
-      </Text>
+      <BackLink isFlush label={label} href={href} onClick={onNavigateBack} />
     </nav>
   );
 }

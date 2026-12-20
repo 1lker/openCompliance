@@ -47,7 +47,7 @@ import {
 import { engagementBackLink } from "./EngagementBackLink";
 import { useFrameworkReferenceLabels } from "./frameworks";
 import { InternalAuditRevisionItem } from "./RevisionHistoryEntries";
-import { governanceHref, internalAuditHref, nonconformityHref, type AuditRecordTab } from "./route";
+import { internalAuditHref, nonconformityHref, type AuditRecordTab } from "./route";
 import { AuditStatusText, FindingGradeText } from "./StatusBadges";
 import { listInternalAuditRevisions } from "./transport";
 import type { InternalAudit, InternalAuditDetail, InternalAuditFinding, PinnedGovernanceRead } from "./types";
@@ -235,6 +235,7 @@ export default function InternalAuditRecord({
   rawTab,
   operator,
   overlays,
+  listHref,
   onBack,
   onTab,
   onRevise,
@@ -247,6 +248,7 @@ export default function InternalAuditRecord({
   rawTab: string | null;
   operator: boolean;
   overlays?: ReactNode;
+  listHref: string;
   onBack: () => void;
   onTab: (tab: AuditRecordTab) => void;
   onRevise: (detail: InternalAuditDetail) => void;
@@ -271,7 +273,6 @@ export default function InternalAuditRecord({
     if (audit?.id) headingRef.current?.focus();
   }, [audit?.id]);
 
-  const listHref = governanceHref({ section: "audits" });
   const crumbs = (
     <Breadcrumbs label={t("internalAuditNavigation")}>
       <BreadcrumbItem
