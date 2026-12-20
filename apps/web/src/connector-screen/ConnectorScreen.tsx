@@ -528,7 +528,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       )}
       <Button
         label={run ? t("connections.runAgain") : t("connections.runNow")}
-        variant="secondary"
+        variant="primary"
         isLoading={starting || running}
         isDisabled={starting || running || disconnected}
         onClick={runNow}

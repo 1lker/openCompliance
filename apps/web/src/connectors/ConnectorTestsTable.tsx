@@ -6,6 +6,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { failingFinding } from "../evidence/checkFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { gapSteps } from "../test-catalog/gapSteps";
+import { WrittenText } from "../ui/WrittenText";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
 import { useRowFindings } from "./rowFindings";
@@ -82,6 +84,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
   showCheckExplanation?: boolean;
 }) {
   const { t, i18n } = useTranslation("evidence-connectors");
+  const { t: tests } = useTranslation("security-operations");
   const findings = useRowFindings(rows);
   const status = (row: T) => row.status ?? "ready";
   const resultLabels = new Set(rows.map((row) => [status(row), row.result, row.coverage].join("/")));
@@ -146,14 +149,32 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
   };
 
   const description = (row: T) => {
-    const check = showCheckExplanation && row.checkId ? findings.get(row.checkId) : undefined;
-    if (!check?.explanation) return row.summary;
-    return failingFinding({ title: check.title, ...check.explanation })?.text ?? row.summary;
+    if (!showCheckExplanation) return row.summary;
+    const check = row.checkId ? findings.get(row.checkId) : undefined;
+    const explanation = check?.explanation;
+    const finding = check && explanation && failingFinding({ title: check.title, ...explanation });
+    if (finding && !(explanation?.rule && finding.text.endsWith(explanation.rule))) return finding.text;
+    // Keep the original statement visible without passing it off as a run-specific observation.
+    const statement = finding?.text ?? row.summary;
+    return statement ? `${t("evidence.rule")} · ${statement}` : null;
   };
 
   const details = (row: T) => {
-    const facts = [...(row.facts ?? []), description(row), reason(row)].filter(Boolean);
-    return facts.length ? <Text type="supporting" color="secondary">{facts.join(" · ")}</Text> : null;
+    const summary = description(row);
+    const why = reason(row);
+    return (
+      <>
+        {row.facts?.map((fact, index) => fact && <WrittenText key={index} type="supporting" color="secondary">{fact}</WrittenText>)}
+        {summary && <WrittenText color="secondary">{summary}</WrittenText>}
+        {why && <WrittenText color="secondary">{why}</WrittenText>}
+      </>
+    );
+  };
+
+  const guidance = (row: T) => {
+    if (row.result !== "insufficient_evidence" || status(row) !== "ready") return null;
+    const steps = new Set((row.coverageReasons ?? []).map((code) => gapSteps[code]).filter(Boolean));
+    return [...steps].map((key) => <WrittenText key={key}>{tests(key)}</WrittenText>);
   };
 
   const testCell = (row: T, narrow = false) => (
@@ -173,7 +194,12 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
           {row.title}
         </Link>
       )}
-      detail={narrow || detailColumn === "test" ? details(row) : null}
+      detail={(
+        <>
+          {(narrow || detailColumn === "test") && details(row)}
+          {guidance(row)}
+        </>
+      )}
       finding={findingFor(row)}
       actions={narrow && actions?.(row)}
       footer={narrow && checkAction !== "date" && (

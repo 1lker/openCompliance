@@ -555,6 +555,8 @@ export default function AwsConnection({ access }: {
             ruleId,
             title,
             summary: statement,
+            coverageReasons: latest?.coverageReasons,
+            coverage: latest?.coverage === "partial" ? "partial" as const : null,
             result: (latest?.outcome ?? "not_run") as CheckResult,
             checkId: latest?.checkId ?? null,
             checkedAt: latest ? latestRun?.finishedAt ?? null : null,

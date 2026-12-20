@@ -3501,7 +3501,7 @@ th[aria-sort] .oc-register-sort > button {
   display: grid;
   inline-size: 100%;
   grid-template-columns: minmax(0, 1fr);
-  row-gap: var(--spacing-1);
+  row-gap: var(--spacing-1-5);
 }
 .oc-compact-line {
   display: flex;
@@ -3555,7 +3555,7 @@ th[aria-sort] .oc-register-sort > button {
 }
 .oc-compact-fact {
   min-inline-size: 0;
-  flex-shrink: 10;
+  line-height: var(--spacing-5);
   overflow-wrap: anywhere;
 }
 .oc-compact-line > :is(a, button):first-child {
@@ -3576,9 +3576,6 @@ th[aria-sort] .oc-register-sort > button {
   align-items: center;
   block-size: var(--spacing-6);
 }
-.oc-register-table[data-oc-kind] tr:has(.oc-compact-row) > td:not(:first-child):has([aria-haspopup="menu"]) {
-  padding-block: var(--spacing-2);
-}
 
 .oc-compact-footer {
   justify-content: space-between;
@@ -3586,6 +3583,14 @@ th[aria-sort] .oc-register-sort > button {
 .oc-compact-footer:empty {
   display: none;
 }
-.oc-register-table[data-oc-kind] tr:has(.oc-compact-row) > td:last-child:has(> .oc-action-link) {
-  padding-block: var(--spacing-2);
+
+/* Give separate tests more room than the lines within a single result. */
+.oc-register-table[data-oc-kind] tbody tr:has(.oc-compact-row) > td {
+  padding-block: var(--spacing-4);
+}
+.oc-register-table[data-oc-kind] tbody tr:has(.oc-compact-row) > td:last-child:has(> .oc-action-link, [aria-haspopup="menu"]) {
+  padding-block: var(--spacing-3);
+}
+.oc-compact-row > .oc-written-text {
+  line-height: var(--spacing-5);
 }

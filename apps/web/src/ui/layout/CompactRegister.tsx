@@ -84,7 +84,7 @@ export function CompactDate({ value, children }: { value: string; children?: Rea
   );
 }
 
-/** Keep all title and supporting text visible. Long facts move below the title before it wraps. */
+/** Keep the identity, recorded finding and context on separate lines, in reading order. */
 export function CompactRow({ title, detail, actions, meta, footer, finding }: {
   title: ReactNode;
   detail?: ReactNode;
@@ -100,9 +100,9 @@ export function CompactRow({ title, detail, actions, meta, footer, finding }: {
       <div className="oc-compact-line">
         {wide ? keepWholeUnitsInNode(title) : title}
         {actions}
-        {!meta && fact}
       </div>
-      {meta && <div className="oc-compact-line oc-compact-meta">{meta}{fact}</div>}
+      {meta && <div className="oc-compact-line oc-compact-meta">{meta}</div>}
+      {fact}
       {wide ? keepWholeUnitsInNode(detail) : detail}
       {footer && <div className="oc-compact-line oc-compact-footer">{footer}</div>}
     </div>
