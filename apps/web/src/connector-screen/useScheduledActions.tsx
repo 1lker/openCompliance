@@ -11,7 +11,8 @@ import { setConnected, type ConnectorProvider } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
-import { PageHeaderMenu } from "../ui/layout";
+import { useIsNarrow } from "../ui/breakpoints";
+import { Actions, PageHeaderMenu } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 
@@ -45,7 +46,7 @@ type Scheduled = {
 
 /** Keep provider-specific API decoders and wording while sharing the run, schedule and connection controls. */
 export function useScheduledActions<C extends Scheduled>({
-  provider, access, connection, run, schedule, writeConnection, refresh, scheduleErrorMessage, text,
+  provider, access, connection, run, schedule, writeConnection, refresh, scheduleErrorMessage, text, primaryRun = false,
 }: {
   provider: ConnectorProvider;
   access: WorkspaceAccess;
@@ -56,6 +57,7 @@ export function useScheduledActions<C extends Scheduled>({
   refresh: () => void;
   scheduleErrorMessage: (error: unknown, enabled: boolean) => string;
   text: Labels;
+  primaryRun?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const removal = useConnectionRemoval(access, provider);
@@ -159,23 +161,35 @@ export function useScheduledActions<C extends Scheduled>({
     });
   };
 
+  const narrow = useIsNarrow();
+  const emphasizeRun = primaryRun && !disconnected;
+  const scheduleButton = !scheduleOn && (
+    <Button
+      label={t("providers.common.enableSchedule")}
+      variant="secondary"
+      isDisabled={savingSchedule || disconnected}
+      onClick={openSchedule}
+    />
+  );
+  const runButton = (
+    <Button
+      label={connection?.latestRun ? text.runAgain : t("providers.common.runNow")}
+      variant={emphasizeRun ? "primary" : "secondary"}
+      isLoading={starting || running}
+      isDisabled={starting || running || disconnected}
+      onClick={runNow}
+    />
+  );
   const headerActions = (
     <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={savingSchedule || disconnected}
-          onClick={openSchedule}
-        />
+      {emphasizeRun && !narrow ? (
+        <Actions align="end" aria-label={text.menu}>
+          {runButton}
+          {scheduleButton}
+        </Actions>
+      ) : (
+        <>{scheduleButton}{runButton}</>
       )}
-      <Button
-        label={connection?.latestRun ? text.runAgain : t("providers.common.runNow")}
-        variant="secondary"
-        isLoading={starting || running}
-        isDisabled={starting || running || disconnected}
-        onClick={runNow}
-      />
       <PageHeaderMenu
         label={text.menu}
         items={[

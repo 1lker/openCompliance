@@ -4,10 +4,32 @@
  * (`astryx-tab-list`, `astryx-tab-strip`, `astryx-tab`, `astryx-tab-indicator`), for the page's tab row.
  */
 
-/*
- * R1: Split workspaces (Evidence) share the exact centred 1200 px column that Layout contentWidth={1200}
- * gives LayoutHeader and LayoutContent, keeping one consistent title left edge across every tab of Evidence.
- */
+/* Frame limits include the two page insets. Keep fields short, give settings room for labels and actions,
+ * and leave enough space for register columns or a second pane in the wide frame. */
+:root {
+  --oc-page-form: 640px;
+  --oc-page-standard: 960px;
+  --oc-page-wide: 1200px;
+}
+
+.oc-page-width-form {
+  --oc-page-column: var(--oc-page-form);
+}
+
+.oc-page-width-standard {
+  --oc-page-column: var(--oc-page-standard);
+}
+
+.oc-page-width-wide {
+  --oc-page-column: var(--oc-page-wide);
+}
+
+/* Settings fields share the centred header's limit, including under area tabs. */
+.oc-page-layout-area.oc-page-type-settings .oc-page-regions {
+  max-inline-size: calc(var(--oc-page-standard) - 2 * var(--spacing-6));
+}
+
+/* The split supplies its own two insets, inside its panes. */
 .oc-page-split-frame {
   display: flex;
   flex: 1 1 auto;
@@ -15,16 +37,8 @@
   min-block-size: 0;
   block-size: 100%;
   inline-size: 100%;
-  max-inline-size: 1200px;
+  max-inline-size: var(--oc-page-column);
   margin-inline: auto;
-}
-
-/*
- * A settings page under area tabs (Privacy's Cookie consent) sits in the area's 1200 px column, so its title and tabs
- * stay where its sibling pages have them; its sections keep the 960 px column's width, from the same start edge.
- */
-.oc-page-layout-area.oc-page-type-settings .oc-page-regions {
-  max-inline-size: calc(960px - 2 * var(--spacing-6));
 }
 
 .oc-page-split-frame > * {
@@ -37,7 +51,7 @@
 }
 
 /*
- * R4: Light horizontal toolbar inside the 960 px frame — single-row controls with dynamic overflow
+ * R4: Light horizontal toolbar inside the page frame — single-row controls with dynamic overflow
  * into a "Filters" popover, quiet trailing sort, and non-wrapping result count.
  */
 .oc-filter-popover {
@@ -747,7 +761,7 @@
 @media (hover: hover) and (width >= 40rem) {
   .oc-register-table tbody tr .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template, [data-oc-row-context])),
   .oc-divider-row .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)),
-  .oc-list-row-item .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)) {
+  .oc-list-row-item:where(:not([data-rows-kind="assignments"])) .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)) {
     opacity: 0;
   }
 
@@ -791,6 +805,88 @@
 .oc-panel .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
   --oc-row-reach: var(--spacing-3);
   --oc-row-inset: 0px;
+}
+
+/* Centre the full touch target on the setup heading without making the band taller. */
+@media (width < 40rem), (pointer: coarse) {
+  .oc-region:has(.oc-instructions) > .oc-region-header .oc-region-title-line > button {
+    margin-block: calc((var(--spacing-8) - var(--spacing-11)) / 2);
+  }
+}
+
+/* Instructions and their introduction share the connection column and reading rhythm. */
+.oc-region:has(.oc-instructions) {
+  --oc-instruction-leading: calc(var(--spacing-5) + var(--spacing-0-5));
+}
+
+.oc-region:has(.oc-instructions) > .astryx-stack > .astryx-text,
+ol.oc-instructions .astryx-stack > .astryx-text {
+  line-height: var(--oc-instruction-leading);
+}
+
+ol.oc-instructions .astryx-text[data-type="label"] {
+  font-weight: var(--font-weight-semibold);
+}
+
+ol.oc-instructions > li {
+  padding-block: var(--spacing-3);
+}
+
+ol.oc-instructions > li > span:first-child {
+  justify-content: center;
+  align-self: start;
+  min-inline-size: var(--spacing-6);
+  line-height: var(--spacing-6);
+  border-radius: var(--radius-full);
+  background: var(--color-background-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+ol.oc-instructions > li > span:first-child::before {
+  margin-inline-start: 0;
+  content: counter(astryx-list);
+}
+
+ol.oc-instructions > li:has(.oc-action-link) {
+  padding-block-end: var(--spacing-1);
+}
+
+ol.oc-instructions pre {
+  margin-block-start: var(--spacing-2);
+}
+
+/* On phones the code can use the marker column too. Copy stays in the block header. */
+@media (width < 40rem) {
+  ol.oc-instructions pre {
+    margin-inline-start: calc(-1 * var(--spacing-8));
+    inline-size: calc(100% + var(--spacing-8));
+    max-inline-size: none;
+  }
+}
+
+/* The footer participates in layout. Its own height reserves space for the final controls. */
+.oc-phone-actions {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  margin-inline: calc(-1 * var(--spacing-6));
+  padding: var(--spacing-3) var(--spacing-6) max(var(--spacing-3), env(safe-area-inset-bottom));
+  border-block-start: var(--border-width) solid var(--color-border);
+  background: var(--color-background-surface);
+}
+
+.oc-phone-actions .oc-actions > button:last-child {
+  flex: 1 1 min-content;
+  min-inline-size: 0;
+}
+
+.oc-page-body-narrow:has(> .oc-phone-actions),
+.astryx-layout-content:has(> .oc-page-body-narrow > .oc-phone-actions) {
+  padding-block-end: 0;
+}
+
+.oc-page-body-narrow:has(> .oc-phone-actions) .oc-page-regions :focus {
+  scroll-margin-block-end: calc(var(--spacing-11) + var(--spacing-6) + env(safe-area-inset-bottom));
 }
 
 /*
@@ -886,6 +982,269 @@ ol.oc-rows {
   padding-block: var(--spacing-4);
 }
 
+/* Count filters are quiet URL links. Keep the number on the same line as its label. */
+.oc-count-links[data-filters] {
+  padding-block-end: var(--spacing-2);
+}
+.oc-count-links[data-filters] a {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-full);
+  min-block-size: var(--spacing-8);
+  padding-inline: var(--spacing-3);
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+}
+.oc-count-links[data-filters] a:hover {
+  background-color: var(--color-overlay-hover);
+}
+.oc-count-links[data-filters] a[aria-current="true"] {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+}
+.oc-count-links[data-filters] a[aria-current="true"] .astryx-text {
+  color: inherit;
+}
+.oc-count-links[data-filters] .astryx-text {
+  font-size: inherit;
+}
+.oc-row-action-slots {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-secondary);
+}
+.oc-row-action-slots > span {
+  display: inline-flex;
+  justify-content: center;
+  inline-size: var(--spacing-8);
+}
+.oc-row-column-headings {
+  display: none;
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  padding-inline: var(--spacing-3);
+  min-block-size: var(--spacing-7);
+  align-items: center;
+}
+.oc-row-column-headings[data-rows-kind="assignments"] > :nth-last-child(-n+2) {
+  text-align: end;
+}
+
+/* Compact groups share the row inset and leave room for their end action. */
+.oc-row-section > button[aria-expanded]:has(.oc-compact-group) {
+  min-block-size: var(--spacing-9);
+  padding-block: var(--spacing-1);
+}
+.oc-row-section > button > :has(> .oc-compact-group),
+.oc-compact-group,
+.oc-compact-group > :first-child {
+  min-inline-size: 0;
+}
+.oc-row-section > button[aria-expanded]:has(.oc-compact-group)::before {
+  background: color-mix(in srgb, var(--color-background-muted) 70%, transparent);
+}
+.oc-compact-group > .astryx-text:first-child {
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--text-body-leading);
+}
+.oc-compact-group > :nth-child(2) {
+  flex: none;
+  color: var(--color-text-tertiary, var(--color-text-secondary));
+}
+
+.oc-rows > .oc-list-row-item[data-rows-kind="assignments"] {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--spacing-9);
+  border: 0;
+  padding: 0 var(--spacing-3);
+}
+
+.oc-list-row-item[data-rows-kind="assignments"] > .oc-list-row {
+  flex: 1;
+}
+
+.oc-list-row-item[data-rows-kind="assignments"]:is(:hover, :focus-within) {
+  --oc-row-fill: var(--color-overlay-hover);
+}
+
+.oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem 6rem;
+  align-items: center;
+  gap: 0 var(--spacing-2);
+}
+
+.oc-list-row-item[data-rows-kind="assignments"] :is(.oc-list-row-head, .oc-list-row-meta-line) {
+  display: contents;
+}
+
+.oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-title {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-status {
+  grid-column: -3;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-menu {
+  grid-column: -2;
+  grid-row: 1;
+  justify-self: center;
+}
+
+.oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta {
+  color: var(--color-text-tertiary, var(--color-text-secondary));
+  display: block;
+  font-size: var(--text-supporting-size);
+  line-height: var(--spacing-4);
+  overflow-wrap: anywhere;
+}
+
+.oc-late-days {
+  color: var(--color-error);
+}
+
+@media (width >= 68rem) {
+  .oc-row-column-headings[data-rows-kind="assignments"],
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-summary {
+    display: grid;
+    column-gap: var(--spacing-2);
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.15fr) 8rem minmax(10rem, 1fr) 6rem 6rem;
+  }
+  .oc-rows > .oc-list-row-item[data-rows-kind="assignments"] {
+    min-block-size: var(--spacing-11);
+    padding-block: var(--spacing-1);
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-date {
+    grid-column: 3 / span 2;
+    display: block;
+    white-space: normal;
+  }
+  .oc-assignment-dates {
+    display: grid;
+    grid-template-columns: 8rem minmax(0, 1fr);
+    column-gap: var(--spacing-2);
+  }
+  .oc-compact-group > .oc-facts-line {
+    margin-inline-start: auto;
+    flex-shrink: 0;
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-status {
+    grid-column: 5;
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta {
+    grid-column: 2;
+  }
+}
+
+@media (width < 68rem) {
+  .oc-rows > .oc-list-row-item[data-rows-kind="assignments"] {
+    min-block-size: var(--spacing-11);
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta-line {
+    display: flex;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--spacing-1);
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta {
+    flex: none;
+    order: 2;
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta-line > .oc-list-row-date {
+    flex-basis: auto;
+    white-space: normal;
+  }
+  .oc-assignment-dates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-1) var(--spacing-3);
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta-line:has(.oc-list-row-date) .oc-list-row-meta::before {
+    content: "· ";
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-menu {
+    grid-row: 1 / 3;
+  }
+  .oc-list-row-item[data-rows-kind="assignments"]:has(.oc-list-row-menu) .oc-list-row-meta-line {
+    grid-column-end: -2;
+  }
+}
+
+@media (width < 40rem) {
+  .oc-count-links[data-filters] a {
+    padding-inline: var(--spacing-2);
+    min-block-size: var(--spacing-9);
+  }
+  .oc-row-action-slots:not([data-stacked]):has(> span:first-child:empty) > span:empty {
+    display: none;
+  }
+  .oc-row-action-slots[data-stacked] {
+    display: grid;
+    grid-template-columns: repeat(2, var(--spacing-11));
+  }
+  .oc-row-action-slots > span {
+    inline-size: var(--spacing-11);
+  }
+  .oc-row-section > button[aria-expanded]:has(.oc-compact-group) {
+    min-block-size: var(--spacing-11);
+    padding-block: var(--spacing-2);
+  }
+  .oc-row-section > button[aria-expanded] .oc-compact-group:has(> .oc-facts-line) {
+    display: grid;
+    grid-template-columns: minmax(0, auto) auto;
+    justify-content: start;
+    align-items: baseline;
+    row-gap: var(--spacing-0-5);
+  }
+  .oc-compact-group > .oc-facts-line {
+    grid-column: 1 / -1;
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-head > .oc-list-row-menu {
+    grid-row: 1;
+    block-size: auto;
+    margin-block: calc(-1 * var(--spacing-1));
+  }
+  .oc-list-row-item[data-rows-kind="assignments"]:has(.oc-list-row-menu) .oc-list-row-meta-line {
+    grid-column-end: -1;
+  }
+  .oc-rows:has(> .oc-list-row-item[data-rows-kind="assignments"]) {
+    row-gap: var(--spacing-3);
+  }
+
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--spacing-1);
+  }
+
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta {
+    flex: 1 1 auto;
+  }
+
+  /* Wrap whole facts and keep separators between facts on the same line. */
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta > .oc-facts-line {
+    display: flex;
+    align-items: center;
+    row-gap: var(--spacing-1);
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta > .oc-facts-line > .oc-fact {
+    position: relative;
+    margin-inline-start: calc(-1 * var(--oc-fact-slot));
+    padding-inline-start: var(--oc-fact-slot);
+    white-space: normal;
+  }
+  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta > .oc-facts-line > .oc-fact::before {
+    position: absolute;
+    inline-size: var(--oc-fact-slot);
+  }
+}
+
 /* Rows that only go somewhere read as navigation, not records: no hairline, and a rounded fill like a menu item's. */
 .oc-list-row-item[data-rows-kind="links"]::before {
   border-radius: var(--radius-element);
@@ -900,6 +1259,128 @@ ol.oc-rows {
   .oc-list-row-item[data-rows-kind="links"] {
     padding-block: var(--spacing-2);
   }
+}
+
+/* A single leading column for work groups, phases and the rows inside them. */
+.oc-group-band {
+  display: grid;
+  grid-template-columns: var(--spacing-4) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-block-size: var(--spacing-9);
+  padding: var(--spacing-1) var(--spacing-2);
+  border-radius: var(--radius-element);
+  color: var(--color-text-primary);
+  background: var(--color-background-muted);
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-group-band-slot {
+  display: grid;
+  place-items: center;
+}
+
+.oc-group-band-slot > .astryx-icon {
+  inline-size: var(--spacing-4);
+  block-size: var(--spacing-4);
+  font-size: var(--spacing-4);
+}
+
+.oc-group-band-text {
+  display: flex;
+  align-items: baseline;
+  gap: 0 var(--spacing-2);
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.oc-group-band-count {
+  font-size: var(--text-supporting-size);
+  font-weight: var(--text-supporting-weight);
+  line-height: var(--text-supporting-leading);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-group-band[data-current] {
+  background: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+}
+
+.oc-group-band[data-current] .oc-group-band-count {
+  color: inherit;
+}
+
+.oc-step-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-1);
+  padding-block-start: var(--spacing-2);
+}
+
+.oc-step-group > :not(.oc-rows),
+.oc-step-group-title {
+  margin-inline-start: calc(var(--oc-row-inset, var(--spacing-2)) + var(--spacing-4) + var(--spacing-2));
+  margin-inline-end: var(--oc-row-inset, var(--spacing-2));
+}
+
+.oc-step-group-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-1) var(--spacing-2);
+}
+
+.oc-list-row-item:has(> .oc-list-row-leading) {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+}
+
+.oc-list-row-item[data-rows-kind="steps"] {
+  padding-inline: var(--oc-row-inset, var(--spacing-2));
+  padding-block: var(--spacing-1);
+  border-block-start: 0;
+}
+
+.oc-list-row-item[data-rows-kind="steps"] .oc-list-row {
+  gap: 0;
+}
+
+.oc-list-row-item[data-rows-kind="steps"] .oc-list-row-body {
+  align-items: flex-start;
+}
+
+.oc-list-row-item[data-rows-kind="steps"] .oc-action-link a[href] {
+  font-size: var(--text-supporting-size);
+}
+
+.oc-list-row-item[data-rows-kind="steps"] .oc-list-row-summary {
+  --oc-row-summary-gap: 0px;
+}
+
+.oc-list-row-leading {
+  margin-block-start: var(--spacing-0-5);
+}
+
+.oc-setup-step-mark,
+.oc-list-row-leading {
+  color: var(--color-text-secondary);
+  flex: none;
+  display: inline-flex;
+  inline-size: var(--spacing-4);
+  block-size: var(--spacing-4);
+}
+
+.oc-list-row-item[data-rows-kind="steps"] .oc-list-row-meta {
+  color: var(--color-text-tertiary, var(--color-text-secondary));
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--spacing-4);
+  overflow-wrap: anywhere;
 }
 
 /*
@@ -1090,7 +1571,7 @@ ol.oc-rows {
 .oc-list-row-summary {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-0-5);
+  gap: var(--oc-row-summary-gap, var(--spacing-0-5));
   min-inline-size: 0;
 }
 
@@ -1334,6 +1815,29 @@ ol.oc-rows {
 
 .oc-list-row-column .oc-relative-time {
   white-space: nowrap;
+}
+
+/* Match the medium mark track and the gap before its title on stacked rows. */
+.oc-list-row-summary[data-stacked-detail]:has(.oc-mark[data-size="md"]) > :not(.oc-list-row-head) {
+  padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+}
+
+/* Give the test and its reason three and two shares of the space left by the facts. */
+.oc-list-row-head:has([data-size="reason"]) > .oc-list-row-title {
+  flex: 3 1 0;
+}
+
+.oc-list-row-column[data-size="reason"] {
+  flex: 2 1 0;
+}
+
+.oc-list-row-column[data-size="content"] {
+  flex: 0 1 auto;
+}
+
+.oc-list-row-column:is([data-size="reason"], [data-size="content"]) > * {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .oc-list-row-column[data-size="short"] {
@@ -1786,23 +2290,13 @@ button.oc-list-row-trigger {
  * never exceeds the room beside the column and its gutters: the column keeps its width and the peek lies over the rest.
  */
 .oc-page-layout {
-  --oc-page-column: 960px;
   transition: padding-inline-end var(--duration-medium) var(--ease-standard);
-}
-
-.oc-page-layout-narrow {
-  --oc-page-column: 640px;
-}
-
-/* Home's dashboard (`Page type="dashboard"`): cards side by side need more than the reading column. */
-.oc-page-layout-dashboard {
-  --oc-page-column: 1200px;
 }
 
 :root[data-oc-peek-open] .oc-page-layout:not(.oc-page-layout .oc-page-layout) {
   padding-inline-end: min(
     calc(var(--oc-peek-overlap, 0px) + var(--spacing-4)),
-    max(0px, calc(100% - var(--oc-page-column) - 2 * var(--spacing-6)))
+    max(0px, calc(100% - var(--oc-page-column)))
   );
 }
 
@@ -1887,7 +2381,7 @@ button.oc-list-row-trigger {
     display: grid;
     grid-template-columns: minmax(0, 1fr) repeat(3, auto);
     column-gap: 0;
-    row-gap: var(--spacing-0-5);
+    row-gap: var(--oc-row-summary-gap, var(--spacing-0-5));
   }
 
   .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) {
@@ -1958,4 +2452,109 @@ button.oc-list-row-trigger {
   outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
   outline-offset: calc(-1 * var(--focus-outline-width));
   border-radius: var(--radius-element);
+}
+
+@media (width < 40rem) {
+  .oc-page-content-after-header:has(.oc-page-regions > .oc-region[data-title-hidden="true"]:first-child .oc-holder-row) {
+    padding-block-start: var(--spacing-1);
+  }
+}
+
+/* Anchor both the chip and action at the start of their slots, including rows without an action. */
+.oc-list-row-head[data-oc-row-columns]:has(> .oc-list-row-action[data-reserved]) > .oc-list-row-status {
+  justify-content: flex-start;
+}
+
+.oc-list-row-action[data-reserved] {
+  inline-size: var(--oc-row-action-width, auto);
+  justify-content: flex-start;
+}
+
+/* A linked record and its framework references must remain readable at every width. */
+.oc-list-row-summary[data-wrap-facts] {
+  padding-block: var(--spacing-2);
+  gap: var(--spacing-2);
+}
+
+.oc-list-row-summary[data-wrap-facts]:has(.oc-list-row-meta-line) {
+  padding-block: var(--spacing-1);
+}
+
+.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta-line {
+  min-inline-size: 0;
+}
+
+.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta :is(.oc-facts-line, .oc-fact, .oc-person-text, .oc-person-name),
+.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta > span {
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta .oc-facts-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-1) var(--spacing-3);
+  line-height: var(--spacing-5);
+}
+
+.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta .oc-facts-line .oc-fact::before {
+  content: none;
+}
+
+.oc-list-row-summary[data-wrap-facts] .oc-list-row-column > * {
+  color: var(--color-text-primary);
+  font-size: var(--text-body-size);
+  line-height: var(--spacing-5);
+}
+
+.oc-register-fact-label {
+  color: var(--color-text-secondary);
+  font-size: var(--oc-text-meta-size);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--spacing-5);
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+@media (width < 40rem) {
+  /* The title owns its line. Actions follow the supporting details at their natural size. */
+  .oc-list-row-summary[data-wrap-facts]:has(.oc-list-row-head[data-labeled-action]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .oc-list-row-head[data-labeled-action] {
+    display: contents;
+  }
+
+  .oc-list-row-head[data-labeled-action]:has(> .oc-list-row-action)::after {
+    content: none;
+  }
+
+  .oc-list-row-head[data-labeled-action] > .oc-list-row-title {
+    grid-area: 1 / 1;
+  }
+
+  .oc-list-row-head[data-labeled-action] > .oc-list-row-menu {
+    grid-area: 1 / 2;
+    margin-block: 0;
+  }
+
+  .oc-list-row-head[data-labeled-action] > .oc-list-row-status {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  .oc-list-row-head[data-labeled-action] + .oc-list-row-meta-line {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+
+  .oc-list-row-head[data-labeled-action] > .oc-list-row-action {
+    grid-area: 4 / 1 / 5 / -1;
+    justify-self: start;
+    margin-block: var(--spacing-1) 0;
+    max-inline-size: 100%;
+  }
 }

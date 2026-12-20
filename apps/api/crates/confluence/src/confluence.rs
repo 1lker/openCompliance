@@ -83,6 +83,17 @@ pub(crate) fn site(value: &str) -> Option<String> {
     .then(|| name.to_owned())
 }
 
+/// Refuse an invalid site before saving a change that may reuse a stored credential.
+pub fn valid_changes(
+    changes: &[(String, open_compliance_connectors::saved_settings::Change)],
+) -> bool {
+    use open_compliance_connectors::saved_settings::Change;
+    changes.iter().all(|(key, change)| match change {
+        Change::Set(value) if key == SITE => site(value).is_some(),
+        _ => true,
+    })
+}
+
 impl Config {
     /// Probe only the configured target. This read does not record a run or health event.
     pub async fn accepts_replacement(&self, value: &str) -> bool {

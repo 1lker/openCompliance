@@ -931,6 +931,24 @@
     "clerkEmpty": "Nenhum administrador encontrado nas organizações da equipe.",
     "clerkRefused": "Confira o ID da instância e a chave secreta e execute o teste novamente.",
     "clerkRequired": "Conecte uma instância do Clerk para verificar a MFA dos administradores da organização.",
+    "dopplerMfaRule": "MFA dos membros do Doppler",
+    "dopplerTokensRule": "Tokens de contas de serviço do Doppler",
+    "dopplerWorkplace": "ID do workplace",
+    "dopplerSaml": "SAML SSO",
+    "dopplerScim": "Provisionamento SCIM",
+    "dopplerOn": "Ativado",
+    "dopplerSetup": "O token de auditoria é somente leitura e não vê segredos. O token opcional de conta de serviço apenas lista as contas de serviço e seus tokens.",
+    "dopplerRefused": "Confira o ID do workplace e os tokens e execute os testes novamente.",
+    "dopplerRequired": "Conecte um workplace do Doppler para verificar a MFA dos membros e os tokens de contas de serviço.",
+    "dopplerTokensSummary": "{{number}} de {{total}} dentro da política",
+    "dopplerIdle": "Máximo de dias que um token pode ficar sem uso",
+    "dopplerRole": {
+      "owner": "Proprietário",
+      "admin": "Administrador",
+      "collaborator": "Colaborador",
+      "viewer": "Visualizador",
+      "no_access": "Sem acesso"
+    },
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Vinculações de cluster-admin",
     "kubernetesPolicies": "NetworkPolicies em cada namespace",
@@ -1394,6 +1412,14 @@
     "clerk": {
       "label": "Chave secreta da instância do Clerk",
       "purpose": "Ler a identidade da instância, as associações à organização e o registro de MFA dos administradores. O Clerk não tem chave de instância somente leitura. O conector só usa GET."
+    },
+    "dopplerAudit": {
+      "label": "Token de auditoria do Doppler",
+      "purpose": "Lê o workplace e a função, a MFA e o estado de login único de cada membro. Tokens de auditoria são somente leitura e não veem segredos."
+    },
+    "dopplerServiceAccounts": {
+      "label": "Token de conta de serviço (opcional)",
+      "purpose": "Lista as contas de serviço e a expiração e o último uso dos tokens de API delas. Não dê à conta acesso a projetos, para que ela não possa ler segredos."
     },
     "fleet": {
       "label": "Observer",
@@ -2318,6 +2344,7 @@
     "removeHolder": "Remover titular",
     "responsibility": "Responsabilidade",
     "since": "Desde",
+    "unknownRole": "Função desconhecida",
     "starterControls": "Controles iniciais",
     "actions": "Ações",
     "when": "Quando",
@@ -2432,6 +2459,17 @@
     "firstDay": "Primeiro dia no escopo (UTC)",
     "reasonHint": "O motivo aparece aqui e no registro de atividades.",
     "confirmRetire": "Desativar {{name}}?",
+    "link": {
+      "title": "Vincular controles",
+      "submit": "Salvar atribuição de escopo",
+      "risks": "Riscos",
+      "riskStep": "Para vincular um risco, reavalie-o em <riskLink>{{risks}}</riskLink>.",
+      "risksHint": "Reavalie este risco para vincular sistemas, entidades ou ambientes no escopo.",
+      "choose": "Escolha um controle.",
+      "control": "Controle",
+      "empty": "Não vinculado",
+      "saved": "Vínculo com {{value}} criado."
+    },
     "retireHint": "A partir dessa data, a entrada não poderá ser atribuída a controles ou riscos.",
     "retireHelp": "Os períodos anteriores, as atribuições e as evidências ficam registrados e você pode gerenciar as solicitações em aberto nos respectivos controles.",
     "dateHint": "No escopo desde {{date}}.",

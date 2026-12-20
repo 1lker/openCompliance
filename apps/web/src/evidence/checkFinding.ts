@@ -53,7 +53,9 @@ export type Finding = { text: string; observations: string[] };
  * states the finding, or its only observation. Undefined when none of them can tell (a summary that only restates the
  * test, over several observations that do not say which one failed).
  */
-export function failingFinding(check: Pick<Check, "title" | "description" | "rule" | "observations">): Finding | undefined {
+export function failingFinding(check: Pick<Check, "title" | "description" | "rule"> & {
+  observations: readonly Pick<Check["observations"][number], "label" | "detail">[];
+}): Finding | undefined {
   const failing = check.observations
     .map((observation) => ({ observation, part: partOf(observation.detail) }))
     .filter(({ part }) => part.passed === false);

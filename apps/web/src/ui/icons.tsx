@@ -2,7 +2,6 @@ import { registerIcons } from "@astryxdesign/core/Icon";
 import {
   Archive,
   ArchiveX,
-  ArrowLeft,
   ArrowRight,
   BadgeCheck,
   Ban,
@@ -37,6 +36,7 @@ import {
   House,
   IdCard,
   KeyRound,
+  Link2,
   ListChecks,
   Lock,
   Mail,
@@ -48,6 +48,7 @@ import {
   PanelLeft,
   PencilLine,
   Plug,
+  Send,
   Plus,
   Replace,
   Settings,
@@ -72,8 +73,9 @@ const iconProps = { size: "1em", "aria-hidden": true } as const;
  */
 const ocIcons = {
   "oc:home": <House {...iconProps} />,
+  "oc:remind": <Send {...iconProps} />,
+  "oc:personalLink": <Link2 {...iconProps} />,
   "oc:goTo": <ArrowRight {...iconProps} />,
-  "oc:goBack": <ArrowLeft {...iconProps} />,
   /** A facet filter chip with nothing chosen yet (shadcn's faceted filter, Stripe's suggested chip). */
   "oc:evidence": <FileCheck {...iconProps} />,
   "oc:controls": <ShieldCheck {...iconProps} />,

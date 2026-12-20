@@ -1504,7 +1504,7 @@ export default function AudienceDirectoryDrawer({
 
       <OverlayPresence value={dialog?.kind === "new_person"}>
         <FormDrawer
-          title={t("ack.addDirectoryPerson")}
+          title={t("ack.addPerson")}
           isOpen
           onClose={closeDialog}
           onSubmit={() => void submitDialog()}

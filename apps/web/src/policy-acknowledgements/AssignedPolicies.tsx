@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -470,9 +471,9 @@ export default function AssignedPolicies({
 
   return (
     <Page type="register">
-      <ContentStack>
+      <TightStack>
         <Actions>
-          <Button label={t("ack.backToAssigned")} variant="ghost" onClick={model.back} />
+          <BackLink isFlush label={t("ack.backToAssigned")} onClick={model.back} />
         </Actions>
         {screen.kind === "opening" && <RegionSkeleton label={t("ack.loadingAssignedRevision")} />}
         {screen.kind === "reading-error" && (
@@ -491,7 +492,7 @@ export default function AssignedPolicies({
             onDownload={() => void downloadPdf(screen.detail.assignment.id)}
           />
         )}
-      </ContentStack>
+      </TightStack>
     </Page>
   );
 }

@@ -16,7 +16,8 @@ use sqlx::PgConnection;
 
 use super::ScopeKind;
 use crate::{
-    anthropic, clerk, confluence, kubernetes, notion, oci, openai, posthog, sentry, zendesk,
+    anthropic, clerk, confluence, doppler, kubernetes, notion, oci, openai, posthog, sentry,
+    zendesk,
 };
 use crate::{
     auth0, azure, azure_devops, bamboohr, bitbucket, cloudflare,
@@ -175,6 +176,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Anthropic => ScopeKind::Server,
         Provider::Openai => ScopeKind::Server,
         Provider::Clerk => ScopeKind::Server,
+        Provider::Doppler => ScopeKind::Server,
         Provider::Kubernetes => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
         Provider::Posthog => ScopeKind::Server,
@@ -231,6 +233,7 @@ pub(super) struct Configured {
     anthropic_decided: BTreeSet<&'static str>,
     openai_decided: BTreeSet<&'static str>,
     clerk_decided: BTreeSet<&'static str>,
+    doppler_decided: BTreeSet<&'static str>,
     kubernetes_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
     posthog_decided: BTreeSet<&'static str>,
@@ -570,6 +573,19 @@ impl Configured {
             }
         }
         listed.push((Provider::Clerk, Listed::Only(clerk_scopes)));
+        let mut doppler_scopes = BTreeSet::new();
+        let mut doppler_decided = BTreeSet::new();
+        if let Some(config) = doppler::routes::configured_for(&platforms.doppler, workspace) {
+            doppler_scopes.insert(config.target().to_owned());
+            for rule in doppler::rules::RULES {
+                if doppler::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    doppler_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Doppler, Listed::Only(doppler_scopes)));
         let mut kubernetes_scopes = BTreeSet::new();
         let mut kubernetes_decided = BTreeSet::new();
         if let Some(config) = kubernetes::routes::configured_for(&platforms.kubernetes, workspace) {
@@ -1179,6 +1195,7 @@ impl Configured {
             anthropic_decided,
             openai_decided,
             clerk_decided,
+            doppler_decided,
             kubernetes_decided,
             sentry_decided,
             posthog_decided,
@@ -1247,6 +1264,7 @@ impl Configured {
             Provider::Anthropic => self.anthropic_decided.contains(rule_id),
             Provider::Openai => self.openai_decided.contains(rule_id),
             Provider::Clerk => self.clerk_decided.contains(rule_id),
+            Provider::Doppler => self.doppler_decided.contains(rule_id),
             Provider::Kubernetes => self.kubernetes_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
             Provider::Posthog => self.posthog_decided.contains(rule_id),

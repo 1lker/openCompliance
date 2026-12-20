@@ -32,7 +32,8 @@ use crate::{
     test_owners, vercel,
 };
 use crate::{
-    anthropic, clerk, confluence, kubernetes, notion, oci, openai, posthog, sentry, zendesk,
+    anthropic, clerk, confluence, doppler, kubernetes, notion, oci, openai, posthog, sentry,
+    zendesk,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -71,6 +72,7 @@ pub(crate) type OciConfig = Option<Extension<Arc<oci::Config>>>;
 pub(crate) type AnthropicConfig = Option<Extension<Arc<anthropic::Config>>>;
 pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Config>>>;
 pub(crate) type ClerkConfig = Option<Extension<Arc<clerk::Config>>>;
+pub(crate) type DopplerConfig = Option<Extension<Arc<doppler::Config>>>;
 pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
 pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Config>>>;
 pub(crate) type PosthogConfig = Option<Extension<Arc<posthog::Config>>>;
@@ -125,6 +127,7 @@ pub struct PlatformConfigs {
     pub anthropic: AnthropicConfig,
     pub openai: OpenaiConfig,
     pub clerk: ClerkConfig,
+    pub doppler: DopplerConfig,
     pub kubernetes: KubernetesConfig,
     pub sentry: SentryConfig,
     pub posthog: PosthogConfig,
@@ -275,6 +278,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             clerk: parts
                 .extensions
                 .get::<Arc<clerk::Config>>()
+                .cloned()
+                .map(Extension),
+            doppler: parts
+                .extensions
+                .get::<Arc<doppler::Config>>()
                 .cloned()
                 .map(Extension),
             kubernetes: parts
@@ -928,6 +936,14 @@ pub(crate) async fn sources(
         "clerk_check_schedules",
     )
     .await?;
+    let (doppler, doppler_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Doppler,
+        doppler::routes::configured_for(&platforms.doppler, workspace).is_some(),
+        "doppler_check_schedules",
+    )
+    .await?;
     let (kubernetes, kubernetes_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
@@ -1569,6 +1585,7 @@ pub(crate) async fn sources(
             (Provider::Anthropic, anthropic),
             (Provider::Openai, openai),
             (Provider::Clerk, clerk),
+            (Provider::Doppler, doppler),
             (Provider::Kubernetes, kubernetes),
             (Provider::Sentry, sentry),
             (Provider::Posthog, posthog),
@@ -1623,6 +1640,7 @@ pub(crate) async fn sources(
         anthropic_interval_hours,
         openai_interval_hours,
         clerk_interval_hours,
+        doppler_interval_hours,
         kubernetes_interval_hours,
         sentry_interval_hours,
         posthog_interval_hours,

@@ -1,4 +1,6 @@
 import { formatInlineCount, translate } from "../i18n/securityOperations";
+import type { WorkspaceAccess } from "../api";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { i18n } from "../i18n";
 import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
@@ -119,7 +121,7 @@ export function runInsufficientReason(run: TestRun, ruleId?: string): string | u
 }
 
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
-function scopeReason(scope: TestScopeState, ruleId?: string) {
+export function scopeReason(scope: TestScopeState, ruleId?: string) {
   const reason = partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings, scope.overlappingSettings);
   if (reason) return reason;
   if (scope.coverage === "complete") {
@@ -132,19 +134,23 @@ function scopeReason(scope: TestScopeState, ruleId?: string) {
  * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
  * this release does not describe is said once by its caller, so its version is not repeated.
  */
-export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId }: {
+export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resultInHeading = false }: {
   scope: TestScopeState;
   showTarget: boolean;
+  resultInHeading?: boolean;
   ruleKnown?: boolean;
   ruleId?: string;
 }) {
   const reason = scopeReason(scope, ruleId);
+  if (resultInHeading && !showTarget && !reason && (!ruleKnown || scope.versionKnown)) return null;
   return (
     <TightStack>
-      <InlineRow>
-        <CheckResultBadge result={scope.result} />
-        {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
-      </InlineRow>
+      {(!resultInHeading || showTarget) && (
+        <InlineRow>
+          {!resultInHeading && <CheckResultBadge result={scope.result} />}
+          {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
+        </InlineRow>
+      )}
       {reason && <Text color="secondary">{reason}</Text>}
       {ruleKnown && !scope.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
     </TightStack>
@@ -188,15 +194,26 @@ export function undecidedReason(entry: TestCatalogEntry, reviewer = false): stri
   return undefined;
 }
 
+export function rosterAction(access: WorkspaceAccess | undefined) {
+  return access && !isRoleRestricted(access, "connectors")
+    ? { href: workspaceHref("connectors", { category: "people" }), label: translate("tests.connectHr") }
+    : undefined;
+}
+
 /** Disabled and never run are not outcomes: neither is shown as a pass. */
 export function EntryState({
+  access,
   entry,
   settingsHref,
   fix,
+  singleResultInHeading = false,
   reviewer = false,
 }: {
+  access: WorkspaceAccess;
   entry: TestCatalogEntry;
   settingsHref?: string;
+  /** A single scope can put its badge beside the property title. Multiple scopes always keep their own badges. */
+  singleResultInHeading?: boolean;
   /** Where the source's gap is fixed (its connector screen), shown when the latest run could not read everything. */
   fix?: { href: string; label: string };
   reviewer?: boolean;
@@ -221,6 +238,9 @@ export function EntryState({
     scope.coverageReasons.includes("setting_not_set") || scope.coverageReasons.includes("overlapping_settings"))
     ? settingsHref
     : undefined;
+  const roster = entry.scopes.some((scope) =>
+    scope.result !== "passed" && scope.coverageReasons.includes("no_people_roster"))
+    ? rosterAction(access) : undefined;
   // A gap the connection causes (a refused permission, an unreachable source) is fixed on the connector's screen.
   // A missing people roster is fixed by connecting an HR system, not here.
   const fixLink = fix && entry.scopes.some((scope) =>
@@ -234,10 +254,12 @@ export function EntryState({
         <ScopeResult
           key={scope.targetId}
           scope={scope}
+          resultInHeading={singleResultInHeading && entry.scopes.length === 1}
           showTarget={entry.scopes.length > 1 || entry.provider === "github"}
           ruleId={entry.ruleId}
         />
       ))}
+      {roster && <ActionLink isFlush tone="accent" {...roster} />}
       {settingsLink && <ActionLink isFlush href={settingsLink} label={t("tests.openSettings")} />}
       {!settingsLink && fixLink && <ActionLink isFlush href={fixLink.href} label={fixLink.label} />}
     </TightStack>
