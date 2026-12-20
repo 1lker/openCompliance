@@ -79,18 +79,21 @@ function latestScope(entry: TestCatalogEntry | undefined, targetId: string | nul
   return [...scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
 }
 
+/** The header checks every recorded reason before it reports missing settings. */
+type ScreenTestRow = ConnectorTestRow & { coverageReasons: readonly CoverageReason[] };
+
 /** Each test's newest answer: the latest run's when it is the newest, otherwise the catalogue's last recorded check. */
 function buildTestRows<C extends BaseConnection>(
   definition: ConnectorScreenDefinition<C>,
   connection: C,
   entries: readonly TestCatalogEntry[] | undefined,
   catalogState: CatalogLoadState,
-): ConnectorTestRow[] {
+): ScreenTestRow[] {
   const byId = new Map((entries ?? []).map((entry) => [entry.ruleId, entry]));
   const run = connection.latestRun as NonNullable<C["latestRun"]> | null;
   const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
-  const toRow = (ruleId: string, title: string): ConnectorTestRow => {
+  const toRow = (ruleId: string, title: string): ScreenTestRow => {
     const entry = byId.get(ruleId);
     const scope = latestScope(entry, definition.targetId(connection), definition.exactTarget ?? false);
     const fromRun = run && !run.failure ? definition.runResult(run, ruleId) : null;
@@ -140,7 +143,7 @@ function buildTestRows<C extends BaseConnection>(
   };
 
   const seen = new Set<string>();
-  const rows: ConnectorTestRow[] = [];
+  const rows: ScreenTestRow[] = [];
   for (const known of definition.tests) {
     seen.add(known.ruleId);
     const title = byId.get(known.ruleId)?.title;
@@ -166,8 +169,8 @@ const SOURCE_GAP_REASONS: ReadonlySet<CoverageReason> = new Set<CoverageReason>(
  * Why a row's run could not read everything, as one muted line under its title. A setting that is not set, or a source
  * gap, is left out when the page's notice already names it (say it once).
  */
-function rowReason(row: ConnectorTestRow, settingsNamed: boolean, sourceNamed: boolean): string | null {
-  const reasons = (row.coverageReasons ?? []).filter((reason) => !(settingsNamed && reason === "setting_not_set")
+function rowReason(row: ScreenTestRow, settingsNamed: boolean, sourceNamed: boolean): string | null {
+  const reasons = row.coverageReasons.filter((reason) => !(settingsNamed && reason === "setting_not_set")
     && !(sourceNamed && SOURCE_GAP_REASONS.has(reason)));
   return reasons.length > 0 ? reasonText(reasons, row.unsetSettings) : null;
 }
