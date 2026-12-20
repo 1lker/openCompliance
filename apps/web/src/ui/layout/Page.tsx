@@ -625,7 +625,6 @@ function WorkspacePage({
     <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
       padding={pagePadding}
-      paddingBlockStart={mobileRegister ? 4 : pagePadding}
       paddingBlockEnd={3}
       className={headerClassName}
       data-oc-scrolled={isScrolled ? "true" : undefined}
