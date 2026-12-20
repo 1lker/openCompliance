@@ -158,7 +158,7 @@ export function EngagementList({
         const selected = engagement.id === activePeekId;
         return (
           <TightStack>
-            <Link href={engagementHref({ engagementId: engagement.id })} aria-current={selected ? "true" : undefined}>
+            <Link href={engagementHref({ ...listParams, after, engagementId: engagement.id })} aria-current={selected ? "true" : undefined}>
               {engagement.title}
             </Link>
             <InlineFacts

@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText, searchText } from "./connectorText";
@@ -520,7 +521,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
         actions={access.workspaceId !== "demo" ? (
           <>
             {adding ? (
-              <Button label={t("connectors.backToList")} variant="secondary"
+              <BackLink label={t("connectors.backToList")} variant="secondary"
                 onClick={() => updateFilters(query, statusFilter, categoryFilter)} />
             ) : (
               <Button data-create-action="true" label={t("connectors.addConnector")} variant="primary"
