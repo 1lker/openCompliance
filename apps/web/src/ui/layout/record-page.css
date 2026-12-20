@@ -225,7 +225,14 @@
 }
 /* Line up the leading result with the summary and the following row labels. */
 .oc-record-main > [role="tabpanel"] > .oc-facts:has(+ .oc-record-tile) {
-  padding-inline: var(--spacing-3);
+  padding: var(--spacing-2) var(--spacing-3) 0;
+}
+.oc-record-main > [role="tabpanel"] > .oc-facts:has(+ .oc-record-tile) dt {
+  margin-block-end: var(--spacing-2);
+  font-size: var(--text-label-size);
+  line-height: var(--spacing-5);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
 }
 .oc-record-tile .oc-written-text {
   line-height: calc(var(--spacing-5) + var(--spacing-0-5));

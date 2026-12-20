@@ -26,7 +26,7 @@ import { OwnerField } from "../ui/people/OwnerField";
 import { StatusMark } from "../ui/status/StatusMark";
 import { PeekNotFound } from "../ui/states";
 import { partitionRequirementGroups } from "./activeFrameworks";
-import { cadenceText, EntryState, firstSentence, lastCompleteRun, setupActionLabel, testEntryResult, versionLabel, whyItMatters } from "./display";
+import { cadenceText, firstSentence, lastCompleteRun, setupActionLabel, testEntryResult, versionLabel, whyItMatters } from "./display";
 import { PeekGuidance } from "./PeekGuidance";
 import { ResultPeek } from "./ResultPeek";
 import { testRecordHref, type CatalogFilters } from "./route";
@@ -219,10 +219,13 @@ export default function TestPeek({
           status: single && <CheckResultBadge result={single.result} />,
           stacked: true,
           value: (
-            <TightStack>
-              <EntryState entry={test} reviewer={reviewer} singleResultInHeading={!!single} />
-              <LatestFinding access={access} entry={test} settingsHref={settingsHref} />
-            </TightStack>
+            <LatestFinding
+              access={access}
+              entry={test}
+              reviewer={reviewer}
+              singleResultInHeading={!!single}
+              settingsHref={settingsHref}
+            />
           ),
         },
       ]} />

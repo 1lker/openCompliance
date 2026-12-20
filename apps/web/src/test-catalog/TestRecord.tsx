@@ -62,7 +62,6 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { sortRequirementsActiveFirst, useActiveFrameworks } from "./activeFrameworks";
 import {
   cadenceText,
-  EntryState,
   firstSentence,
   lastCompleteRun,
   restOfChecks,
@@ -794,23 +793,18 @@ export default function TestRecord({
       {!showConnection && (
         <Facts placement="stack">
           <MetadataListItem label={t("tests.latestResult")}>
-            <TightStack>
-              <EntryState
-                entry={entry}
-                guidance={showGap && <GapGuidance entry={entry} />}
-                reviewer={reviewer}
-              />
-              <LatestFinding
-                access={access}
-                entry={entry}
-                primary={!connectorAction}
-                settingsHref={settingsHref}
-                fix={connects && setup.href && !connectorAction ? {
-                  href: setup.href,
-                  label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector"),
-                } : undefined}
-              />
-            </TightStack>
+            <LatestFinding
+              access={access}
+              entry={entry}
+              reviewer={reviewer}
+              guidance={showGap && <GapGuidance entry={entry} />}
+              primary={!connectorAction}
+              settingsHref={settingsHref}
+              fix={connects && setup.href && !connectorAction ? {
+                href: setup.href,
+                label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector"),
+              } : undefined}
+            />
           </MetadataListItem>
         </Facts>
       )}

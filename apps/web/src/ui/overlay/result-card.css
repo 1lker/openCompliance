@@ -126,30 +126,32 @@
   border-radius: var(--radius-full);
 }
 .oc-result-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
-  flex-wrap: wrap;
 }
 .oc-result-actions > .astryx-button {
-  max-inline-size: 100%;
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+/* With three actions, keep the primary above the pair so a long label
+ * never pushes the last secondary action into a wider row by itself. */
+.oc-panel .oc-result-actions > :first-child:nth-last-child(odd) {
+  grid-column: 1 / -1;
 }
 @media (width >= 40rem) {
   /* Give adjacent record actions equal space without stretching across the page. */
   .oc-record-main .oc-result-actions {
-    display: grid;
+    grid-template-columns: none;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
     inline-size: fit-content;
     max-inline-size: 100%;
   }
-  .oc-record-main .oc-result-actions > .astryx-button {
-    min-inline-size: 0;
-    inline-size: 100%;
-  }
 }
 .oc-result-actions:empty { display: none; }
 .oc-result-actions :is(button, a) {
   border-radius: var(--radius-full);
-  min-inline-size: min-content;
   white-space: normal;
   text-align: center;
   overflow-wrap: normal;
@@ -285,9 +287,6 @@
   padding-inline: var(--spacing-2);
 }
 .oc-result-word { min-inline-size: 0; }
-.oc-panel .oc-result-actions > * {
-  flex: 1 1 auto;
-}
 
 .oc-panel:has(.oc-result-card) .astryx-layout-header:has(.oc-mark) .oc-panel-meta {
   padding-inline-start: calc(var(--spacing-6) + var(--spacing-2));
@@ -321,13 +320,10 @@
     padding: var(--spacing-4);
   }
   .oc-result-actions {
-    display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
   .oc-result-actions > .astryx-button {
-    inline-size: 100%;
     min-block-size: var(--spacing-11);
-    white-space: normal;
   }
   .oc-test-properties > div[data-stacked] {
     padding: 0.875rem var(--spacing-4) var(--spacing-2);

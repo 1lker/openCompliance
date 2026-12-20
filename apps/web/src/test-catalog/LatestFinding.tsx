@@ -1,13 +1,15 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
 import { FailingFinding, readsChecks } from "../evidence/FailingFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
-import { ContentStack } from "../ui/layout";
+import { ContentStack, TightStack } from "../ui/layout";
 import { ResultActions } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
+import { EntryState } from "./display";
 import type { TestCatalogEntry } from "./transport";
 
 type Destination = { href: string; label: string };
@@ -24,12 +26,17 @@ function FindingLink({ href, label, primary = false }: Destination & { primary?:
 }
 
 /**
- * Under a test's failed or undecided latest result, what its latest check found and where to act on it: the check
- * itself, and for a failure a new exception proposal. Only a member who may read checks gets these, from the scope that did worst.
+ * Keep the result and its explanation together, then group the available actions.
+ * Only a member who can read checks sees the finding and its links.
  */
-export function LatestFinding({ access, entry, settingsHref, fix, primary = false }: {
+export function LatestFinding({
+  access, entry, reviewer, singleResultInHeading, guidance, settingsHref, fix, primary = false,
+}: {
   access: WorkspaceAccess;
   entry: TestCatalogEntry;
+  reviewer: boolean;
+  singleResultInHeading?: boolean;
+  guidance?: ReactNode;
   settingsHref?: string;
   fix?: Destination;
   primary?: boolean;
@@ -53,10 +60,14 @@ export function LatestFinding({ access, entry, settingsHref, fix, primary = fals
   // Setup actions have their own permissions and do not require access to the check.
   const recovery = entry.state === "never_run" ? undefined
     : settingsLink ? { href: settingsLink, label: t("tests.openSettings") } : fixLink;
-  if (!checkId && !recovery) return null;
+
   return (
     <ContentStack>
-      {checkId && <FailingFinding access={access} checkId={checkId} />}
+      <TightStack>
+        <EntryState entry={entry} reviewer={reviewer} singleResultInHeading={singleResultInHeading} />
+        {guidance}
+        {checkId && <FailingFinding access={access} checkId={checkId} />}
+      </TightStack>
       <ResultActions>
         {checkId && <FindingLink primary={primary} href={evidenceHref(checkId)} label={t("tests.openCheck")} />}
         {recovery && <FindingLink {...recovery} primary={primary && !checkId} />}

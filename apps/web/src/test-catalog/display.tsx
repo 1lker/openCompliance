@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { i18n } from "../i18n";
 import { useTranslation } from "react-i18next";
@@ -203,14 +202,12 @@ export function undecidedReason(entry: TestCatalogEntry, reviewer = false): stri
 /** Disabled and never run are not outcomes: neither is shown as a pass. */
 export function EntryState({
   entry,
-  guidance,
   singleResultInHeading = false,
   reviewer = false,
 }: {
   entry: TestCatalogEntry;
   /** A single scope can put its badge beside the property title. Multiple scopes always keep their own badges. */
   singleResultInHeading?: boolean;
-  guidance?: ReactNode;
   reviewer?: boolean;
 }) {
   const { t } = useTranslation("security-operations");
@@ -240,7 +237,6 @@ export function EntryState({
           ruleId={entry.ruleId}
         />
       ))}
-      {guidance}
     </TightStack>
   );
 }
