@@ -1,9 +1,10 @@
 //! Versioned PostHog rules. Receipts retain only typed signals and resource identifiers.
 use crate::connector_contract::{
-    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-    FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+    CheckFinding, CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
+    FAILING_RESOURCES_MAX, FailingResource, FindingUnit, Observation, Outcome as ContractOutcome,
+    Provider, RuleIdentity, Target,
     catalog::{CatalogRule, RuleVersion},
-    portable::{Judge, Judged},
+    portable::{self, Judge, Judged},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -383,6 +384,32 @@ impl Source {
     }
 }
 
+/// How many evaluated resources a result lists one by one, failing ones first; the summary counts
+/// every one of them.
+const LISTED_RESOURCES_MAX: usize = FAILING_RESOURCES_MAX;
+
+/// What rule `i` read on one resource, in words: the setting's value or the member's state.
+fn reading(i: usize, enabled: bool) -> &'static str {
+    match (i, enabled) {
+        (0, true) => "Two-factor authentication is on.",
+        (0, false) => "Two-factor authentication is off.",
+        (1, true) => "The organization requires two-factor authentication.",
+        (1, false) => "The organization does not require two-factor authentication.",
+        (2, true) => "Members can invite other people.",
+        (2, false) => "Only administrators and owners can invite people.",
+        (3, true) => "SSO enforcement names a provider.",
+        (3, false) => "No SSO enforcement is set.",
+        (4, true) => "Discard client IP data is on.",
+        (4, false) => "Discard client IP data is off.",
+        (5, true) => "Session recording is on.",
+        (5, false) => "Session recording is off.",
+        (6, true) => "A finite period deletes the project's events.",
+        (6, false) => "No period deletes the project's events.",
+        (7, true) => "Default project access is No access.",
+        _ => "Default project access grants Member or Admin access.",
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Summary {
@@ -502,15 +529,18 @@ impl Receipt {
         }
         granted
     }
-    pub fn check(&self, i: usize, started_at: DateTime<Utc>) -> CheckResult {
+    /// The result of rule `i`, its export kept within the portable size limit: as many resources
+    /// as fit are listed one by one, and a last observation counts the rest.
+    pub fn check(&self, workspace: &str, i: usize, started_at: DateTime<Utc>) -> CheckResult {
         let source = &self.sources[i];
         let rule = RULES[i];
         let summary = source.summary(i);
-        let failed = source
+        let failed: Vec<FailingResource> = source
             .failed(i)
             .map(|f| FailingResource::new(&f.id, &f.label))
             .collect();
-        let observation = Observation {
+        let failed_labels: Vec<String> = failed.iter().map(|f| f.name.clone()).collect();
+        let summary_observation = Observation {
             key: "resources".into(),
             label: rule.title.into(),
             detail: format!(
@@ -534,28 +564,80 @@ impl Receipt {
             source: CATALOG[i].versions[0].checks.into(),
             observed_at: self.observed_at,
         };
-        CheckResult::new(
-            Collection {
-                rule,
-                target: Target {
-                    id: self.target.clone(),
-                    name: format!("PostHog {}", self.target),
+        // One observation per evaluated resource, failing ones first, so an owner sees whom to
+        // fix and an auditor can sample the population.
+        let failing = |fact: &Fact| fact.enabled == matches!(i, 2 | 5);
+        let ordered: Vec<&Fact> = source
+            .facts
+            .iter()
+            .filter(|f| failing(f))
+            .chain(source.facts.iter().filter(|f| !failing(f)))
+            .collect();
+        let listed = |keep: usize| {
+            let mut observations = vec![summary_observation.clone()];
+            observations.extend(ordered.iter().take(keep).map(|fact| Observation {
+                // Keys order the record: failing resources first.
+                key: format!(
+                    "{}-{}",
+                    if failing(fact) { "failed" } else { "passed" },
+                    fact.id
+                ),
+                label: fact.label.clone(),
+                detail: format!(
+                    "{} {}",
+                    if failing(fact) { "Failed." } else { "Passed." },
+                    reading(i, fact.enabled)
+                ),
+                source: CATALOG[i].versions[0].checks.into(),
+                observed_at: self.observed_at,
+            }));
+            if ordered.len() > keep {
+                observations.push(Observation {
+                    key: "resources-not-listed".into(),
+                    label: "Not listed".into(),
+                    detail: format!(
+                        "{} more resources are counted above and not listed here.",
+                        ordered.len() - keep
+                    ),
+                    source: CATALOG[i].versions[0].checks.into(),
+                    observed_at: self.observed_at,
+                });
+            }
+            observations
+        };
+        let unit = if i == 0 {
+            FindingUnit::Administrator
+        } else {
+            FindingUnit::Resource
+        };
+        let total = summary.total;
+        let judged = serde_json::to_value(&summary).unwrap_or_default();
+        let outcome = summary.outcome().contract();
+        portable::fit_check(workspace, ordered.len().min(LISTED_RESOURCES_MAX), |keep| {
+            CheckResult::new(
+                Collection {
+                    rule,
+                    target: Target {
+                        id: self.target.clone(),
+                        name: format!("PostHog {}", self.target),
+                    },
+                    run: CollectionRun {
+                        requested_scope: vec![rule.id.into()],
+                        window_from: None,
+                        as_of: self.observed_at,
+                        collector_version: "posthog-collector@1",
+                        started_at,
+                        finished_at: self.observed_at,
+                    },
+                    coverage: source.coverage(),
                 },
-                run: CollectionRun {
-                    requested_scope: vec![rule.id.into()],
-                    window_from: None,
-                    as_of: self.observed_at,
-                    collector_version: "posthog-collector@1",
-                    started_at,
-                    finished_at: self.observed_at,
-                },
-                coverage: source.coverage(),
-            },
-            summary.outcome().contract(),
-            vec![observation],
-            rule.statement.to_owned(),
-        )
-        .with_judged(serde_json::to_value(summary).unwrap_or_default())
-        .with_failing_resources(Some(failed))
+                outcome,
+                listed(keep),
+                rule.statement.to_owned(),
+            )
+            .with_judged(judged.clone())
+            .with_finding(CheckFinding::new(unit, total, &failed_labels))
+            .with_failing_resources(Some(failed.clone()))
+        })
     }
 }
