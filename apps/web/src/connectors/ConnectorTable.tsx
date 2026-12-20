@@ -261,7 +261,7 @@ function lastRunFact(row: ConnectorListRow): ReactNode {
   if (row.kind === "inventory") {
     return row.connector.lastCompleteRunAt
       ? <>{connectorText("connectors.lastCompleteRun")} <DateText value={row.connector.lastCompleteRunAt} /></>
-      : <Text type="supporting" color="secondary">{connectorText("connectors.noCompleteRunYet")}</Text>;
+      : <Text type="supporting" color="secondary">{connectorText("connectors.noCompleteRun")}</Text>;
   }
   if (row.kind !== "own") return undefined;
   if (row.read.status === "failed") return connectorText("connectors.lastRunStatus", { status: connectorText("connectors.notAvailable") });
