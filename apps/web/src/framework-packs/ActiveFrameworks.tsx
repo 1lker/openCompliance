@@ -86,12 +86,6 @@ function addPart(entry: FamilyEntry, member: FamilyMember, props: Props): Readin
   };
 }
 
-/** How many requirements have a control, out of all requirements (sections not counted). */
-function controlNote(entry: FrameworkEntry) {
-  const total = entryRequirementCount(entry);
-  return total > 0 ? translate("requirementsWithControls", { value: formatInlineCount(entryMappedCount(entry)), second: formatInlineCount(total) }) : translate("noRequirements");
-}
-
 function segments(figure?: ReadinessFigure | null) {
   if (!figure) return [];
   return [
@@ -133,7 +127,7 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
     label: entryName(entry),
     mark: pack ? <Mark kind="framework" id={pack.framework} size="lg">{null}</Mark> : undefined,
     name: nameLink(entry, props),
-    meta: <>{entryMeta(entry)} · {controlNote(entry)}</>,
+    meta: entryRequirementCount(entry) === 0 ? <>{entryMeta(entry)} · {translate("noRequirements")}</> : entryMeta(entry),
     total: figure?.applicable ?? 0,
     segments: segments(figure),
     figure: figureText(figure),
