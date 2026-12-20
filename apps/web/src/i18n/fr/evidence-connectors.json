@@ -6,6 +6,8 @@
     "filesCount": "Fichiers {{countText}}",
     "requiredCount": "Requis {{countText}}",
     "uploadNamedItem": "Importer {{name}}",
+    "versionUploadedAt": "Importé le",
+    "versionRetention": "Conservation",
     "uploadForItem": "Importer",
     "finding": {
       "rowFailed": "Échecs ({{failing}}) : {{items}}",

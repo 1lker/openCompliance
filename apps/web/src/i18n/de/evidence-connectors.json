@@ -6,6 +6,8 @@
     "filesCount": "Dateien {{countText}}",
     "requiredCount": "Erforderlich {{countText}}",
     "uploadNamedItem": "{{name}} hochladen",
+    "versionUploadedAt": "Hochgeladen am",
+    "versionRetention": "Aufbewahrung",
     "uploadForItem": "Hochladen",
     "finding": {
       "rowFailed": "{{failing}} fehlgeschlagen: {{items}}",

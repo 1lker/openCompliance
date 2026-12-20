@@ -6,6 +6,8 @@
     "filesCount": "File {{countText}}",
     "requiredCount": "Richiesti {{countText}}",
     "uploadNamedItem": "Carica {{name}}",
+    "versionUploadedAt": "Caricato il",
+    "versionRetention": "Conservazione",
     "uploadForItem": "Carica",
     "finding": {
       "rowFailed": "Verifiche non superate ({{failing}}): {{items}}",

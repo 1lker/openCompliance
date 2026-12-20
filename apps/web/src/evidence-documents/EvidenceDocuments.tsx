@@ -262,8 +262,9 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     );
   }
 
+  const narrow = useIsNarrow();
   const viewSwitch = !documentUnavailable && list.kind === "ready" ? (
-    <SegmentedControl label={t("evidence.documents")} value={showRequired ? "required" : "files"}
+    <SegmentedControl layout={narrow ? "fill" : "hug"} label={t("evidence.documents")} value={showRequired ? "required" : "files"}
       onChange={(next) => setView(next === "required" ? "required" : "files")}>
       <SegmentedControlItem value="files" label={t("evidence.filesCount", { countText: formatCount(list.value.total) })} />
       <SegmentedControlItem value="required" label={outstanding === undefined ? t("evidence.required")
@@ -271,7 +272,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     </SegmentedControl>
   ) : null;
 
-  const separateSwitch = useIsNarrow() || peekOpen;
+  const separateSwitch = narrow || peekOpen;
   const filterBar = !documentUnavailable && list.kind === "ready" ? (
     <FilterBar foldOnNarrow label={t("evidence.filterDocuments")}
       count={!showRequired && (list.value.total > 0 || filtered) ? evidenceCount("documents", list.value.total) : undefined}
@@ -311,7 +312,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   const tabs = separateSwitch && viewSwitch ? (
     <TightStack>
       {sections}
-      <InlineRow>{viewSwitch}</InlineRow>
+      {narrow ? viewSwitch : <InlineRow>{viewSwitch}</InlineRow>}
     </TightStack>
   ) : sections;
 

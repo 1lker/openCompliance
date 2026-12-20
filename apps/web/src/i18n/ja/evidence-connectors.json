@@ -6,6 +6,8 @@
     "filesCount": "ファイル {{countText}}",
     "requiredCount": "必要書類 {{countText}}",
     "uploadNamedItem": "{{name}}をアップロード",
+    "versionUploadedAt": "アップロード日時",
+    "versionRetention": "保存期間",
     "uploadForItem": "アップロード",
     "finding": {
       "rowFailed": "{{failing}} 件失敗：{{items}}",

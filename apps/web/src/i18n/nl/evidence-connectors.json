@@ -6,6 +6,8 @@
     "filesCount": "Bestanden {{countText}}",
     "requiredCount": "Vereist {{countText}}",
     "uploadNamedItem": "{{name}} uploaden",
+    "versionUploadedAt": "Geüpload op",
+    "versionRetention": "Bewaartermijn",
     "uploadForItem": "Uploaden",
     "finding": {
       "rowFailed": "{{failing}} mislukt: {{items}}",

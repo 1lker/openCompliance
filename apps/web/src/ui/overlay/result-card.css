@@ -351,3 +351,18 @@
   font-variant-numeric: tabular-nums;
   color: var(--color-text-primary);
 }
+
+/* A list inside a band already has the band inset. Line up its facts with the main properties. */
+.oc-peek-band .oc-list-row-body > .oc-test-properties {
+  margin-block-start: var(--spacing-2);
+  gap: var(--spacing-3);
+}
+
+.oc-panel .oc-peek-band .oc-list-row-body > .oc-test-properties > div:not([data-stacked]) {
+  padding-inline: 0;
+  align-items: baseline;
+}
+
+.oc-peek-band .oc-list-row-body > .oc-test-properties :is(dt, dd) {
+  overflow-wrap: anywhere;
+}

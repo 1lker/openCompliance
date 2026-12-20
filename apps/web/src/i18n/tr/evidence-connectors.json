@@ -6,6 +6,8 @@
     "filesCount": "Dosyalar {{countText}}",
     "requiredCount": "Gerekli {{countText}}",
     "uploadNamedItem": "{{name}} yükle",
+    "versionUploadedAt": "Yükleme tarihi",
+    "versionRetention": "Saklama süresi",
     "uploadForItem": "Yükle",
     "finding": {
       "rowFailed": "{{failing}} başarısız: {{items}}",

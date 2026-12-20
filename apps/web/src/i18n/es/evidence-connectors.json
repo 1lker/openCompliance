@@ -6,6 +6,8 @@
     "filesCount": "Archivos {{countText}}",
     "requiredCount": "Requeridos {{countText}}",
     "uploadNamedItem": "Subir {{name}}",
+    "versionUploadedAt": "Fecha de carga",
+    "versionRetention": "Conservación",
     "uploadForItem": "Subir",
     "finding": {
       "rowFailed": "{{failing}} fallos: {{items}}",

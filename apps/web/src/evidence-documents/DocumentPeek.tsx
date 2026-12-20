@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -20,6 +21,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Rows, TruncatedMachineValue } from "../ui/layout";
+import { DownloadAnchor } from "../ui/layout/NavigationLink";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
 import { PeekBand, PeekProperties, PeekPropertyList } from "../ui/overlay/ResultCard";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -55,9 +57,15 @@ function VersionHeading({ version, href, downloadLabel }: {
     <InlineRow justify="between">
       {t("evidence.version", { version })}
       {href && (
-        <Link href={href} download aria-label={downloadLabel} onClick={(event) => event.stopPropagation()}>
-          {t("evidence.download")}
-        </Link>
+        <Button
+          as={DownloadAnchor}
+          href={href}
+          variant="secondary"
+          icon={<Icon icon="oc:download" size="sm" />}
+          label={t("evidence.download")}
+          aria-label={downloadLabel}
+          onClick={(event) => event.stopPropagation()}
+        />
       )}
     </InlineRow>
   );
@@ -97,7 +105,6 @@ function DocumentVersionRow({
   const holderSummary = blockers.length > 0
     ? (
       <Fragment key="holders">
-        {t("evidence.heldBy")}{" "}
         {blockers.map((blocker, index) => {
           const href = retentionHolderHref(blocker, access);
           const label = blockerLabel(blocker);
@@ -114,6 +121,31 @@ function DocumentVersionRow({
     : false;
   const canDownload = !isTombstoned && isStorageSetUp;
 
+  const facts = [
+    {
+      label: t("evidence.file"),
+      value: isTombstoned ? t("evidence.deletedUnderRetention") : (
+        <InlineFacts tone="body" items={[<bdi key="file">{version.fileName}</bdi>, formatBytes(version.sizeBytes)]} />
+      ),
+    },
+    {
+      label: t("evidence.uploadedBy"),
+      value: (
+        <>
+          <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
+          <ThroughApiToken name={version.uploadedThrough} />
+        </>
+      ),
+    },
+    { label: t("evidence.versionUploadedAt"), value: <DateText value={version.uploadedAt} withTime /> },
+  ];
+  if (showRetentionLine) {
+    facts.push(retentionDueAt
+      ? { label: t("evidence.retentionDue"), value: <DateText value={retentionDueAt} withTime /> }
+      : { label: t("evidence.versionRetention"), value: t("workspace-admin:retention.kept") });
+    if (holderSummary) facts.push({ label: t("evidence.heldBy"), value: holderSummary });
+  }
+
   return (
     <ListRow
       title={(
@@ -128,30 +160,8 @@ function DocumentVersionRow({
           : undefined}
       body={(
         <>
-          {!isTombstoned && (
-            <InlineFacts tone="body" items={[<bdi key="file">{version.fileName}</bdi>, formatBytes(version.sizeBytes)]} />
-          )}
-          <InlineFacts
-            items={[
-              <Fragment key="uploader">
-                {t("evidence.uploadedBy")} <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
-                <ThroughApiToken name={version.uploadedThrough} />
-              </Fragment>,
-              <DateText key="uploadedAt" value={version.uploadedAt} withTime />,
-              isTombstoned && t("evidence.deletedUnderRetention"),
-              !isTombstoned && !isStorageSetUp && t("evidence.downloadNotAvailable"),
-            ]}
-          />
-          {showRetentionLine && (
-            <InlineFacts
-              items={[
-                retentionDueAt
-                  ? <Fragment key="due">{t("evidence.retentionDue")} <DateText value={retentionDueAt} withTime /></Fragment>
-                  : t("workspace-admin:retention.kept"),
-                holderSummary,
-              ]}
-            />
-          )}
+          <PeekPropertyList rows={facts} />
+          {!isTombstoned && !isStorageSetUp && <Text color="secondary">{t("evidence.downloadNotAvailable")}</Text>}
         </>
       )}
     />
@@ -357,7 +367,7 @@ function DocumentPeekBody({
 
 /**
  * Document peek (DESIGN.md 1.2 & 1.3): properties above the version history,
- * three-layer version rows without ID chips, redacted copy links, and version fingerprints
+ * version facts, redacted copy links, and version fingerprints
  * in Details so the fingerprint and its copy control fit cleanly even at 360 px.
  */
 export function DocumentPeek({
