@@ -347,6 +347,9 @@
     "organisationChartPages": "Pagina’s van het organogram"
   },
   "peopleList": {
+    "departmentOrEmail": "Afdeling of e-mail",
+    "accessRole": "Toegangsrol",
+    "assignments": "Toewijzingen",
     "active": "Actief",
     "left": "Uit dienst",
     "activeAndLeft": "Actief en uit dienst",

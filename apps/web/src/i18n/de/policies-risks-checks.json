@@ -321,6 +321,7 @@
     "actionsUntilLoaded": "„Mit Vorlage beginnen“ und „Neue Richtlinie“ sind erst nach dem Laden des Registers verfügbar.",
     "createUntilLoaded": "„Neue Richtlinie“ ist erst nach dem Laden des Registers verfügbar.",
     "templateUntilLoaded": "„Mit Vorlage beginnen“ ist erst nach dem Laden des Registers verfügbar.",
+    "draftedApprovedScheduled": "Erstellt, genehmigt und geplant",
     "startFromTemplate": "Mit Vorlage beginnen",
     "morePolicyActions": "Weitere Richtlinienaktionen",
     "importPoliciesMenu": "Richtlinien importieren …",

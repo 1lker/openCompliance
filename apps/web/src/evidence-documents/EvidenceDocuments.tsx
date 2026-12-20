@@ -92,7 +92,7 @@ function DocumentList({ documents, selectedId, searchQuery, classification, page
       header: t("evidence.document"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (document) => (
-        <RowSummary wrapMeta
+        <RowSummary wrapFacts
           title={(
             <DocumentTitleLink document={document} selectedId={selectedId} searchQuery={searchQuery} classification={classification}
               page={page} />

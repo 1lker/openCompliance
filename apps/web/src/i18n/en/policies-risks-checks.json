@@ -321,6 +321,7 @@
     "actionsUntilLoaded": "Start from template and New policy are unavailable until the register loads.",
     "createUntilLoaded": "New policy is unavailable until the register loads.",
     "templateUntilLoaded": "Start from template is unavailable until the register loads.",
+    "draftedApprovedScheduled": "Drafted, approved and scheduled",
     "startFromTemplate": "Start from template",
     "morePolicyActions": "More policy actions",
     "importPoliciesMenu": "Import policies…",

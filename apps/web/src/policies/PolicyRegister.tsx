@@ -200,6 +200,7 @@ function PolicyRow({ policy, commentCounts, hasThreadsColumn, hasRevisionColumn,
   ];
   return (
     <RowSummary
+      wrapFacts
       title={(
         <PolicyTitleLink
           policy={policy}
@@ -285,6 +286,12 @@ export default function PolicyRegister({
     },
   ];
   const columns = columnsFor();
+  const factHeaders = [
+    ...(hasRevisionColumn ? [{ key: "revision", label: t("policies.revision") }] : []),
+    { key: "owner", label: t("policies.owner") },
+    { key: "review", label: t("policies.reviewDate") },
+  ];
+  const firstOpen = sections?.find((section) => section.isOpen);
 
   const hasFacetFilters = stateFilter.length > 0 || ownerFilter.length > 0 || reviewFilter.length > 0;
   const isFiltered = activeQuery.length > 0 || hasFacetFilters;
@@ -344,6 +351,7 @@ export default function PolicyRegister({
                   idKey="id"
                   emptyState={false}
                   columns={columnsFor(section.key)}
+                  factHeaders={section === firstOpen ? factHeaders : undefined}
                   isOneColumnList
                   plugins={tablePlugins}
                   hasSelectAll={false}
@@ -371,6 +379,7 @@ export default function PolicyRegister({
             idKey="id"
             emptyState={false}
             columns={columns}
+            factHeaders={factHeaders}
             isOneColumnList
             plugins={tablePlugins}
             recentlySavedRowId={recentlySavedRowId}

@@ -356,6 +356,9 @@
     "organisationChartPages": "Páginas del organigrama"
   },
   "peopleList": {
+    "departmentOrEmail": "Departamento o correo",
+    "accessRole": "Rol de acceso",
+    "assignments": "Asignaciones",
     "active": "Activo",
     "left": "Baja",
     "activeAndLeft": "En activo y de baja",

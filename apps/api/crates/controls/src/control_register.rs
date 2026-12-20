@@ -552,7 +552,7 @@ impl ControlSort {
     }
 }
 
-#[derive(Deserialize, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ControlDefinition {
     #[schema(max_length = 160)]

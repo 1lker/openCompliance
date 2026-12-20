@@ -321,6 +321,7 @@
     "actionsUntilLoaded": "Beginnen met sjabloon en Nieuw beleidsdocument zijn pas beschikbaar zodra het register is geladen.",
     "createUntilLoaded": "Nieuw beleidsdocument is pas beschikbaar zodra het register is geladen.",
     "templateUntilLoaded": "Beginnen met sjabloon is pas beschikbaar zodra het register is geladen.",
+    "draftedApprovedScheduled": "Opgesteld, goedgekeurd en ingepland",
     "startFromTemplate": "Beginnen met sjabloon",
     "morePolicyActions": "Meer beleidsacties",
     "importPoliciesMenu": "Beleidsdocumenten importeren…",

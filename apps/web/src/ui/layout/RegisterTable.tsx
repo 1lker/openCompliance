@@ -108,6 +108,8 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
    */
   isOneColumnList?: boolean;
   sortHeaders?: RegisterSort;
+  /** Plain headings follow the same positions as sortable facts and are shown only in columns. */
+  factHeaders?: { key: string; label: string }[];
   /**
    * Whether the header row offers select-all (default). A list drawn as several tables, one for each `RowSection`,
    * passes false and puts one `SelectAllRow` above its groups: each table's header row then holds no checkbox and,
@@ -504,7 +506,8 @@ export function RegisterTable<T extends Record<string, unknown>>({
   tableRef,
   pagination,
   isOneColumnList = false,
-  sortHeaders,
+  sortHeaders: sortable,
+  factHeaders,
   hasSelectAll = true,
   recentlySavedRowId,
   onRecentlySavedEnd,
@@ -550,6 +553,9 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const columnsScopeId = useId();
   const reportColumns = columnsScope?.report;
   const showsRowColumns = boxFitsColumns && !forcedNarrow && columnsCutAt === null && !columnsScope?.isBlocked;
+  const sortHeaders = useMemo(() => sortable ?? (showsRowColumns && factHeaders
+    ? { facts: factHeaders, title: undefined }
+    : undefined), [sortable, showsRowColumns, factHeaders]);
   const hasPagination = Boolean(pagination);
   const checkRowColumnsRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
@@ -558,6 +564,14 @@ export function RegisterTable<T extends Record<string, unknown>>({
       if (!container) return;
       const width = boxWidth(container);
       if (width <= 0) return;
+      if (showsRowColumns) {
+        const actions = container.querySelectorAll<HTMLElement>(".oc-list-row-action[data-reserved] > button");
+        if (actions.length) {
+          // Reserve only the widest translated action, including on rows without one.
+          const width = Math.max(...Array.from(actions, (action) => action.offsetWidth));
+          container.style.setProperty("--oc-row-action-width", `${width}px`);
+        }
+      }
       if (sortHeaders?.facts.length) alignSortHeader(container);
       const wide = width >= ROW_COLUMNS_MIN_PX;
       // The rows' titles are the same in both layouts, so they say when the table holds other records. No titles
