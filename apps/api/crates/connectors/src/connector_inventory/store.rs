@@ -247,26 +247,56 @@ pub(crate) async fn run_times(
     resources: &[String],
 ) -> Result<RunTimes, sqlx::Error> {
     let query = match provider {
+        // A run started from the connector's page or a test's Run records its results without a
+        // scheduled run row, so both kinds count. Results of one run share its start time.
         Provider::Github => {
-            "SELECT
-                (SELECT max(recorded_at) FROM github_scheduled_check_runs WHERE workspace_id = $1)
-                    AS last_attempt_at,
-                (SELECT max(recorded_at) FROM github_scheduled_check_runs
-                 WHERE workspace_id = $1 AND complete) AS last_complete_run_at,
-                (SELECT complete FROM github_scheduled_check_runs WHERE workspace_id = $1
-                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+            "WITH recorded_runs AS (
+                SELECT max(checks.checked_at) AS finished_at,
+                       bool_and(record.coverage = 'complete') AS complete
+                FROM connector_check_records record
+                JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+                WHERE record.workspace_id = $1 AND record.provider = 'github'
+                  AND record.target_id NOT LIKE 'prowler:%'
+                GROUP BY record.record #>> '{run,startedAt}'
+             ),
+             runs AS (
+                SELECT recorded_at AS finished_at, complete FROM github_scheduled_check_runs
+                WHERE workspace_id = $1
+                UNION ALL
+                SELECT finished_at, complete FROM recorded_runs
+             )
+             SELECT
+                (SELECT max(finished_at) FROM runs) AS last_attempt_at,
+                (SELECT max(finished_at) FROM runs WHERE complete) AS last_complete_run_at,
+                (SELECT complete FROM runs ORDER BY finished_at DESC, complete LIMIT 1)
+                    AS last_run_complete,
                 (SELECT next_due_at FROM github_check_schedules WHERE workspace_id = $1 AND enabled)
                     AS next_run_at"
         }
+        // The same for Google Workspace: directory runs keep a receipt, its other tests only their
+        // results, and the schedule says when the next unattended run is due.
         Provider::GoogleWorkspace => {
-            "SELECT
-                (SELECT max(recorded_at) FROM google_directory_runs WHERE workspace_id = $1)
-                    AS last_attempt_at,
-                (SELECT max(recorded_at) FROM google_directory_runs
-                 WHERE workspace_id = $1 AND receipt->>'coverage' = 'complete') AS last_complete_run_at,
-                (SELECT receipt->>'coverage' = 'complete' FROM google_directory_runs
-                 WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1) AS last_run_complete,
-                NULL::timestamptz AS next_run_at"
+            "WITH recorded_runs AS (
+                SELECT max(checks.checked_at) AS finished_at,
+                       bool_and(record.coverage = 'complete') AS complete
+                FROM connector_check_records record
+                JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+                WHERE record.workspace_id = $1 AND record.provider = 'google_workspace'
+                GROUP BY record.record #>> '{run,startedAt}'
+             ),
+             runs AS (
+                SELECT recorded_at AS finished_at, receipt->>'coverage' = 'complete' AS complete
+                FROM google_directory_runs WHERE workspace_id = $1
+                UNION ALL
+                SELECT finished_at, complete FROM recorded_runs
+             )
+             SELECT
+                (SELECT max(finished_at) FROM runs) AS last_attempt_at,
+                (SELECT max(finished_at) FROM runs WHERE complete) AS last_complete_run_at,
+                (SELECT complete FROM runs ORDER BY finished_at DESC, complete LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM google_workspace_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
         Provider::GoogleCloud => {
             "SELECT
