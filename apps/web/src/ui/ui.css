@@ -365,6 +365,15 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
+/* Keep the action order the same for touch and keyboard. Long translations take a full row. */
+.oc-page-header-row[data-phone-actions] > .oc-header-actions,
+.oc-page-header-row[data-phone-actions] > .oc-header-actions > .oc-actions {
+  inline-size: 100%;
+}
+.oc-page-header-row[data-phone-actions] .oc-header-actions > .oc-actions > :is(button, a):not([aria-haspopup]) {
+  flex: 1 1 auto;
+}
+
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
 .oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
   min-inline-size: min(100%, min-content);
@@ -3532,7 +3541,7 @@ th[aria-sort] .oc-register-sort > button {
   display: grid;
   inline-size: 100%;
   grid-template-columns: minmax(0, 1fr);
-  row-gap: var(--spacing-1-5);
+  row-gap: var(--spacing-1);
 }
 .oc-compact-line {
   display: flex;
@@ -3608,6 +3617,10 @@ th[aria-sort] .oc-register-sort > button {
   block-size: var(--spacing-6);
 }
 
+/* A relative timestamp sits on the trailing edge of the result line. */
+.oc-compact-meta .oc-compact-date:has(.oc-relative-time) {
+  margin-inline-start: auto;
+}
 .oc-compact-footer {
   justify-content: space-between;
 }
@@ -3623,7 +3636,8 @@ th[aria-sort] .oc-register-sort > button {
   padding-block: var(--spacing-3);
 }
 .oc-compact-row > .oc-written-text {
-  line-height: var(--spacing-5);
+  max-inline-size: 68ch;
+  line-height: var(--spacing-6);
 }
 /* Leave room for glyphs that extend beyond the line box in a wide register. */
 [data-oc-whole-words] .oc-compact-row {

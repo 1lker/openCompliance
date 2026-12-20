@@ -23,19 +23,18 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { useExampleRoster } from "../example-roles/useExampleRoster";
 import { HOME_ACTIVITY_FILTERS, homeRecentActivityKey } from "./recentActivityQuery";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { RelativeTime } from "../ui/DateText";
-import { EmptyState, HomeCard, ListRow, MachineText, RowGroup, RowGroups, Rows } from "../ui/layout";
-import { formatCount, formatDate, viewerDay } from "../ui/format";
+import { EmptyState, HomeCard, ListRow, MachineText, Rows } from "../ui/layout";
+import { formatCount, viewerDay } from "../ui/format";
 import { Person, personName, unknownMemberLabel, type PersonRecord } from "../ui/Person";
-import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
+import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection, type Section } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
-import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
+import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -82,29 +81,6 @@ function canOpenTarget(access: WorkspaceAccess, recordType: ActivityRecordType):
   return section === undefined || reachesSection(access, section);
 }
 
-function activityRowsKey(access: WorkspaceAccess) {
-  return `open-compliance.home-recent-activity-rows:${sessionScopeKey(access).join("|")}`;
-}
-
-function rememberedActivityRows(access: WorkspaceAccess): number | undefined {
-  try {
-    const raw = window.localStorage.getItem(activityRowsKey(access));
-    if (raw === null || !/^\d+$/.test(raw)) return undefined;
-    const parsed = Number(raw);
-    return parsed <= HOME_PREVIEW_LIMIT ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function rememberActivityRows(access: WorkspaceAccess, count: number) {
-  try {
-    window.localStorage.setItem(activityRowsKey(access), String(Math.min(HOME_PREVIEW_LIMIT, count)));
-  } catch {
-    // Without storage, Home reserves the default five skeleton rows.
-  }
-}
-
 function resolvePersonName(
   member: PersonRecord | string,
   roster: ReadonlyMap<string, string>,
@@ -127,8 +103,8 @@ type ActivityGroup = {
 };
 
 /** Compare stable record identities, never titles or links to a whole register. */
-function recentGroups(events: ActivityEvent[]): ActivityGroup[] {
-  const groups: ActivityGroup[] = [];
+function latestGroup(events: ActivityEvent[]): ActivityGroup | undefined {
+  let latest: ActivityGroup | undefined;
   let previousKey: string | undefined;
   for (const event of events) {
     const record = primaryRecordFilterTarget(event);
@@ -138,16 +114,14 @@ function recentGroups(events: ActivityEvent[]): ActivityGroup[] {
     const key = record?.recordId && target?.link?.recordType === record.recordType && target.link.recordId === record.recordId
       ? JSON.stringify([viewerDay(event.recordedAt), event.kind, event.actorMemberId ?? event.memberId, record.recordType, record.recordId])
       : undefined;
-    const last = groups.at(-1);
-    if (last && key && key === previousKey) {
-      last.events.push(event);
-    } else {
-      if (groups.length === HOME_PREVIEW_LIMIT) break;
-      groups.push({ event, target, events: [event] });
-    }
-    previousKey = key;
+    if (!latest) {
+      latest = { event, target, events: [event] };
+      previousKey = key;
+    } else if (key && key === previousKey) {
+      latest.events.push(event);
+    } else break;
   }
-  return groups;
+  return latest;
 }
 
 function summary(events: ActivityEvent[]): string {
@@ -252,25 +226,8 @@ function activityText(
     : <>{actorNode} {t("activity.unknown")}</>;
 }
 
-function byDay(groups: ActivityGroup[]) {
-  const days: Array<{ key: string; groups: ActivityGroup[] }> = [];
-  for (const group of groups) {
-    const key = viewerDay(group.event.recordedAt);
-    const last = days.at(-1);
-    if (last && last.key === key) last.groups.push(group);
-    else days.push({ key, groups: [group] });
-  }
-  return days;
-}
-
-function dayLabel(day: string, now: number): string {
-  if (day === viewerDay(now)) return t("home.today");
-  if (day === viewerDay(now - 86_400_000)) return t("home.yesterday");
-  return formatDate(day);
-}
-
 /**
- * Five recent workspace activity sentences on Operator Home (DESIGN.md pattern 4), each starting
+ * The latest workspace activity on Operator Home (DESIGN.md pattern 4), starting
  * with the actor's display name, with `View all` linking to Activity. Reads the Activity list without
  * sign-ins, and feeds the page's single `HomeReadsBanner` on failure while keeping its earlier list.
  */
@@ -313,15 +270,9 @@ export default function HomeRecentActivity({
     return () => window.clearInterval(timer);
   }, []);
 
-  const recent = recentGroups(data?.events ?? []);
-  const recentCount = data ? recent.length : undefined;
-  useEffect(() => {
-    if (recentCount !== undefined) rememberActivityRows(access, recentCount);
-  }, [access, recentCount]);
-
   if (withdrawn) return null;
 
-  const remembered = rememberedActivityRows(access);
+  const recent = latestGroup(data?.events ?? []);
   const roster = new Map<string, string>(
     rosterState.kind === "ready" && rosterState.roster.workspaceId === access.workspaceId
       ? rosterState.roster.members.map((member) => [member.memberId, member.displayName])
@@ -339,30 +290,17 @@ export default function HomeRecentActivity({
         failed ? (
           <Text color="secondary">{t("setup.notAvailable")}</Text>
         ) : (
-          remembered === 0 ? (
-            <RegionSkeleton as="ul" label={t("home.loadingRecentActivity")} rows={3} />
-          ) : (
-            <DividerRowsSkeleton kind="log" label={t("home.loadingRecentActivity")} rows={remembered ?? HOME_PREVIEW_LIMIT} />
-          )
+          <DividerRowsSkeleton kind="log" label={t("home.loadingRecentActivity")} rows={1} />
         )
-      ) : recent.length === 0 ? (
+      ) : !recent ? (
         <EmptyState variant="first-use" placement="region">{t("home.noRecentActivityYet")}</EmptyState>
       ) : (
-        <RowGroups>
-          {byDay(recent).map((day) => (
-            <RowGroup key={day.key} label={dayLabel(day.key, now)}>
-              <Rows aria-label={dayLabel(day.key, now)}>
-                {day.groups.map((group) => (
-                  <ListRow
-                    key={group.event.id}
-                    title={<ActivitySentence group={group} access={access} roster={roster} />}
-                    date={<RelativeTime value={group.event.recordedAt} now={now} isCompact />}
-                  />
-                ))}
-              </Rows>
-            </RowGroup>
-          ))}
-        </RowGroups>
+        <Rows aria-label={t("home.recentActivity")}>
+          <ListRow
+            title={<ActivitySentence group={recent} access={access} roster={roster} />}
+            status={<RelativeTime value={recent.event.recordedAt} now={now} isCompact />}
+          />
+        </Rows>
       )}
     </HomeCard>
   );

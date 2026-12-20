@@ -35,25 +35,7 @@ export function phaseSteps(phase: Phase) {
   return STEP_KEYS.filter((key) => phaseByStep[key] === phase);
 }
 
-/** The first step for each stage reserves its title and status while setup loads.
- * Once loaded, the server decides which steps and stage titles are actually present. */
-const firstStepByStage = {
-  frameworks_and_scope: "frameworks_active",
-  controls_and_owners: "requirements_mapped",
-  policies: "policies_in_force",
-  evidence: "evidence_collected",
-  people: "policies_acknowledged",
-  systems: "connectors_working",
-  vendors: "vendors_tiered",
-  risks: "risks_assessed",
-  audit: "auditor_invited",
-} as const satisfies Record<StageKey, StepKey>;
-
-export const STAGE_KEYS = Object.keys(firstStepByStage);
-const starts = new Set<StepKey>(Object.values(firstStepByStage));
-
-export const SETUP_PHASE_ROWS = SETUP_PHASES.map((phase) => {
-  const rows = phaseSteps(phase).map((key) => ({ startsGroup: starts.has(key) }));
-  if (phase === "getSetUp") rows.unshift({ startsGroup: false });
-  return rows;
-});
+/** The stage keys accepted by the checklist parser. */
+export const STAGE_KEYS: readonly string[] = [
+  "frameworks_and_scope", "controls_and_owners", "policies", "evidence", "people", "systems", "vendors", "risks", "audit",
+] satisfies StageKey[];

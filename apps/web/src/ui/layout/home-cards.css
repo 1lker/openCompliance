@@ -139,6 +139,18 @@
   border: 0;
 }
 
+.oc-home-focus[data-has-summary] .oc-home-focus-activity .oc-home-card-body {
+  padding-block-start: 0;
+}
+
+.oc-home-focus-activity .oc-list-row-item {
+  padding-block: var(--spacing-1);
+}
+
+.oc-home-focus-setup .oc-home-card-body {
+  gap: var(--spacing-2);
+}
+
 .oc-home-focus-setup :is(.oc-home-card, .oc-home-card-title > h2) {
   scroll-margin-block-start: calc(var(--oc-setup-scroll-offset, 0px) + var(--spacing-4));
 }
@@ -154,18 +166,12 @@
 
 @media (width < 40rem) {
   .oc-home-focus-setup {
-    --oc-setup-band-height: var(--spacing-11);
     /* On phones the shell scrolls underneath its sticky header. */
     --oc-setup-scroll-offset: var(--oc-inset-header-size, 0px);
   }
 }
 
 @container setup-rail (width < 25rem) {
-  .oc-setup-phase-heading .oc-group-band-text {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
   .oc-home-focus-setup .astryx-progress-bar > div:first-child {
     flex-wrap: wrap;
     gap: var(--spacing-1) var(--spacing-2);
@@ -177,7 +183,7 @@
 }
 
 /* A quiet action link's label lines up with the text above it: the ghost button's own inset hangs outside. */
-:is(.oc-home-card-foot, .oc-home-group-foot) > .oc-action-link:first-child {
+.oc-home-card-foot > .oc-action-link:first-child {
   margin-inline-start: calc(-1 * var(--spacing-3));
 }
 
@@ -191,11 +197,33 @@
 }
 
 .oc-home-group-head {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
   margin: 0;
   font: inherit;
 }
 
+.oc-home-group-head > a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--spacing-9);
+  max-inline-size: 40%;
+  padding-inline: var(--spacing-2);
+  font-size: var(--text-supporting-size);
+  color: var(--oc-current-ink);
+}
+
+.oc-home-group-trigger .oc-group-band {
+  grid-template-columns: var(--spacing-4) minmax(0, auto) auto;
+  justify-content: start;
+}
+
 .oc-home-group-trigger {
+  flex: 1;
+  min-inline-size: 0;
   display: block;
   inline-size: 100%;
   padding: 0;
@@ -232,21 +260,14 @@
 }
 
 .oc-home-group-body {
-  padding-block: var(--spacing-1);
   --oc-row-inset: var(--spacing-2);
   --oc-row-reach: 0px;
 }
 
-.oc-home-group-foot {
-  padding-inline-start: calc(var(--spacing-2) + var(--spacing-4) + var(--spacing-2));
-}
-
-.oc-home-group-foot:empty {
-  display: none;
-}
-
 .oc-home-group-body .oc-list-row-item {
   padding-block: var(--spacing-2);
+  min-block-size: var(--spacing-11);
+  align-content: center;
 }
 
 .oc-home-group-body .oc-list-row-title {
@@ -305,12 +326,13 @@
 }
 
 /* Keep the age beside a failed check, letting its name wrap in the remaining space. */
-.oc-home-group .oc-list-row-head:has(.oc-home-failed-title) {
+.oc-home-group .oc-list-row-head:has(.oc-mark, .oc-home-failed-title) {
   flex-wrap: nowrap;
 }
 
-.oc-home-group .oc-list-row-head:has(.oc-home-failed-title) > .oc-list-row-status {
+.oc-home-group .oc-list-row-head:has(.oc-mark, .oc-home-failed-title) > .oc-list-row-status {
   flex: none;
+  order: 0;
 }
 
 .oc-home-group .oc-list-row-trigger:has(.oc-home-failed-title),
@@ -786,6 +808,26 @@
   min-inline-size: 0;
 }
 
+.oc-home-meter[data-inline] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 30%) var(--spacing-12);
+  align-items: center;
+  min-block-size: var(--spacing-9);
+  column-gap: var(--spacing-2);
+}
+
+.oc-home-meter[data-inline] > :nth-child(3) {
+  text-align: end;
+}
+
+.oc-home-meter[data-inline] > :nth-child(4) {
+  grid-column: 1 / -1;
+}
+
+.oc-home-meters:has(> [data-inline]) {
+  gap: var(--spacing-1);
+}
+
 .oc-home-meter-head {
   display: flex;
   align-items: center;
@@ -862,7 +904,7 @@
 /* Work bands provide the frame, with one shared text column down the panel. */
 .oc-home-panel[data-flush="true"]:has(> .oc-home-group) {
   display: grid;
-  gap: var(--spacing-3);
+  gap: var(--spacing-2);
 }
 
 /* ── Dashboard columns ── */
