@@ -5,6 +5,7 @@ import type { components } from "../generated/schema";
 import { sessionScopeKey } from "../shared/access";
 import { isNonNegativeSafeInteger, isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
+import { STAGE_KEYS, STEP_KEYS } from "./setupPhases";
 
 export type SetupChecklist = components["schemas"]["SetupChecklist"];
 export type SetupStage = components["schemas"]["SetupChecklistStage"];
@@ -15,16 +16,6 @@ export type StepKey = SetupStep["key"];
 
 const checklistPath = "/api/workspace/setup-checklist";
 
-export const STAGE_KEYS: readonly string[] = [
-  "frameworks_and_scope", "controls_and_owners", "policies", "evidence", "people", "systems", "vendors", "risks", "audit",
-] satisfies readonly StageKey[];
-
-const STEP_KEYS: readonly string[] = [
-  "frameworks_active", "scope_recorded", "applicability_recorded", "requirements_mapped", "responsibilities_assigned", "owners_assigned",
-  "policies_in_force", "evidence_collected", "policies_acknowledged", "training_completed", "connectors_working",
-  "reviews_scheduled", "vendors_tiered", "risks_assessed", "risks_approved", "auditor_invited", "auditor_request_list_ready",
-] satisfies readonly StepKey[];
-
 function isCount(value: unknown): value is SetupCount {
   if (!isRecord(value) || !isNonNegativeSafeInteger(value.done) || !isNonNegativeSafeInteger(value.total) || value.done > value.total) return false;
   const framework = value.framework;
@@ -33,7 +24,7 @@ function isCount(value: unknown): value is SetupCount {
 }
 
 function isStep(value: unknown): value is SetupStep {
-  return isRecord(value) && typeof value.key === "string" && STEP_KEYS.includes(value.key)
+  return isRecord(value) && typeof value.key === "string" && STEP_KEYS.some((key) => key === value.key)
     && (value.state === "done" || value.state === "to_do" || value.state === "not_available")
     && Array.isArray(value.counts) && value.counts.every(isCount);
 }

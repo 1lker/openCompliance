@@ -1,3 +1,4 @@
+import { Icon } from "@astryxdesign/core/Icon";
 import { i18n } from "../../i18n";
 import { formOf, StatusMark } from "./StatusMark";
 
@@ -16,4 +17,18 @@ export const SETUP_STAGE_FORMS: Record<SetupStageState, SetupStageForm> = {
 export function SetupStageText({ state }: { state: SetupStageState }) {
   const { label, form }: SetupStageForm = formOf(SETUP_STAGE_FORMS, state);
   return <StatusMark form={form} label={label} />;
+}
+
+/** A single shape in the leading column, with the state spoken once. */
+export function SetupStepMark({ state }: { state: SetupStageState }) {
+  return (
+    <span className="oc-setup-step-mark" role="img" aria-label={SETUP_STAGE_FORMS[state].label}>
+      {state === "done" ? <Icon icon="check" size="sm" color="success" /> : (
+        <svg viewBox="0 0 16 16" width="100%" height="100%" fill="none" stroke="currentColor" aria-hidden="true">
+          <circle cx="8" cy="8" r="6" />
+          {state === "in_progress" && <path d="M8 2a6 6 0 0 1 0 12Z" fill="var(--oc-current-ink)" stroke="none" />}
+        </svg>
+      )}
+    </span>
+  );
 }

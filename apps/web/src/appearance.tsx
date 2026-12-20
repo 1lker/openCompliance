@@ -286,13 +286,12 @@ function step(scale: "gray" | keyof typeof statusScales, n: Step | `a${AlphaStep
  * - Focus: a 1 px accent ring 1 px off the control (Linear, 18 Dec 2026), instead of Astryx's 2 px ring 3 px off.
  * - Type: section headings (`h3`, `h4`) are semibold, as in every reference system, not bold; supporting text (12 px)
  *   sits on a 16 px line instead of 20 px, so metadata lines bind to what they describe.
- * - Elevation (Vercel Geist "no ornamental shadows", shadcn, Linear, Radix): only a layer that floats above the page
- *   casts a shadow, and the three tokens are its three heights. `--shadow-low` is a popover, menu, combobox list,
+ * - Elevation (Vercel Geist "no ornamental shadows", shadcn, Linear, Radix): three heights for overlays. `--shadow-low` is a popover, menu, combobox list,
  *   tooltip or hint (and the selection toolbar while it floats); `--shadow-med` a toast; `--shadow-high` a dialog,
  *   drawer, sheet or the command menu. Each is a hairline ring (7 % black in light mode; dark mode's edge is the 1 px
  *   white inner ring), one tight contact shadow and one wide, faint ambient shadow, so every floating surface has an
- *   edge in both modes. What sits in the page (the page panel, cards, tiles, region cards, Properties, notices, rows,
- *   the rail) casts none: its edge is a hairline or a surface step (`ui/shell.css`).
+ *   edge in both modes. In-page surfaces use a hairline or a surface step. Home cards also use the shallow
+ *   contact shadow shared with buttons.
  */
 /** A floating surface's light-mode edge: a 7 % hairline ring under its shadow (shadcn's `border` with `shadow-md`). */
 const floatingEdge = "0 0 0 1px light-dark(oklch(0 0 0 / 7%), transparent)";
@@ -495,21 +494,21 @@ const controlContrastComponents = {
  * Hover and press stay Astryx's overlay (`background-image`, gray alpha 4 and 5), so every variant darkens the same way.
  */
 const controlRing = `inset 0 0 0 1px ${step("gray", "a7")}`;
-const controlContact = "0 1px 2px light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.3))";
+const contactShadow = "0 1px 2px light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.3))";
 const outlinedControl = {
   backgroundColor: `light-dark(var(--color-background-surface), ${grayAlpha.dark[3]})`,
-  boxShadow: `${controlRing}, ${controlContact}`,
+  boxShadow: `${controlRing}, ${contactShadow}`,
 };
 const buttonComponents = {
   button: {
     "variant:secondary": outlinedControl,
     "variant:primary": {
-      boxShadow: controlContact,
+      boxShadow: contactShadow,
     },
     "variant:destructive": {
       backgroundColor: "var(--color-error)",
       color: "var(--color-on-error)",
-      boxShadow: controlContact,
+      boxShadow: contactShadow,
     },
   },
   "toggle-button": {
@@ -538,6 +537,8 @@ const appComponents = {
  * side panels read the cap through `overlay/widths.ts`.
  */
 const measuredLocalTokens = {
+  /** A tight shadow for Home's outer cards, independent of overlay elevation. */
+  "--oc-shadow-contact": contactShadow,
   /** Control radius: 8 px for fields, rail items, menu items and icon tiles; buttons, toggles and tabs are pills (DESIGN.md "Pills"). */
   "--oc-radius-control": "8px",
   /** Menu and popover radius: claude.ai's row menu, sort menu and filter menu measure 14 px. */
