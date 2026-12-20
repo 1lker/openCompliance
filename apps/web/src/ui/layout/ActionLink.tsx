@@ -17,6 +17,7 @@ export type ActionLinkProps = {
    * with the text above it instead of sitting one button padding in.
    */
   isFlush?: boolean;
+  tone?: "accent";
 } & (
   | {
     /** Where the action goes: a route in the app, or an outside page with `isExternal`. */
@@ -64,20 +65,28 @@ export function ActionLink(props: ActionLinkProps) {
   }
   const direction: Direction = href === undefined ? "more" : isExternal ? "out" : "forward";
   const mark = <Icon icon={ICONS[direction]} />;
+  // Keep the last word with the mark even when the guide label spans two lines.
+  const lastWord = label.lastIndexOf(" ") + 1;
   // `oc-action-fixed`: an action row never stretches it across a narrow screen, where a full-width
   // quiet button would float its label in the middle; it keeps its own width at the row's end.
   return (
-    <span className={isFlush ? "oc-action-link oc-action-fixed oc-action-flush" : "oc-action-link oc-action-fixed"} data-oc-direction={direction}>
+    <span className={isFlush ? "oc-action-link oc-action-fixed oc-action-flush" : "oc-action-link oc-action-fixed"} data-oc-direction={direction} data-tone={props.tone}>
       <Button
         variant="ghost"
         href={href}
         label={label}
         aria-label={props["aria-label"] ?? (isExternal ? t("link.opensInNewTab", { label }) : undefined)}
-        endContent={mark}
+        endContent={props.tone === "accent" ? undefined : mark}
         target={isExternal ? "_blank" : undefined}
         rel={isExternal ? "noopener noreferrer" : undefined}
         onClick={onClick}
-      />
+      >
+        {props.tone === "accent" ? (
+          <span className="oc-guide-label">
+            {label.slice(0, lastWord)}<span>{label.slice(lastWord)}{mark}</span>
+          </span>
+        ) : undefined}
+      </Button>
     </span>
   );
 }

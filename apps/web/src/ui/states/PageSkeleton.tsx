@@ -506,6 +506,26 @@ export function CheckDetailSkeletonBody() {
   );
 }
 
+/** The setup band and the first instruction blocks, before the workspace identity resolves. */
+export function SetupSkeletonBody() {
+  return (
+    <VStack gap={5}>
+      <Bar height={9} />
+      <Line width="min(100%, 24rem)" />
+      {[0, 1, 2].map((step) => (
+        <HStack key={step} gap={3} vAlign="start">
+          <Control width="var(--spacing-6)" height="var(--spacing-6)" isPill />
+          <VStack gap={1} width="100%">
+            <Line width="min(60%, 12rem)" />
+            <Line />
+            <Line width="80%" />
+          </VStack>
+        </HStack>
+      ))}
+    </VStack>
+  );
+}
+
 /** Companion skeleton for a region that loads a connection's facts and rows inside another page (Home, Program scope, the GitHub regions). */
 export function ConnectionSkeletonBody() {
   return (

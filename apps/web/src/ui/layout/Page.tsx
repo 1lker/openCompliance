@@ -1,3 +1,4 @@
+import { Actions } from "./Actions";
 import { i18n } from "../../i18n";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListProps, type TabListSize } from "@astryxdesign/core/TabList";
@@ -291,6 +292,8 @@ export type PageProps = Partial<PageHeaderProps> & {
   facts?: ReactNode;
   /** On phones, group actions at their natural width and put Properties after the main content. */
   compactOnPhone?: boolean;
+  /** A phone action row at the end of the content, in flow even when pinned. */
+  phoneActions?: ReactNode;
   /**
    * The `facts` belong to the current tab only (a record that shows them on one of its tabs): they open that tab's
    * content under the tab row, so the tab row never moves when the reader changes tab.
@@ -385,6 +388,7 @@ function WorkspacePage({
   tabPanel,
   facts,
   compactOnPhone = type === "connection",
+  phoneActions,
   factsOnTab = false,
   notice,
   overlays,
@@ -685,6 +689,11 @@ function WorkspacePage({
             </div>
           ) : tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
         </VStack>
+        {narrow && phoneActions && (
+          <div className="oc-phone-actions">
+            <Actions align="end">{phoneActions}</Actions>
+          </div>
+        )}
       </VStack>
     </LayoutContent>
   );

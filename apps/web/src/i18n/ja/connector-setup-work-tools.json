@@ -13,7 +13,7 @@
     "create": "このページ上部の「GitHub Appを作成」を選びます。組織のログイン名（個人アカウントなら空欄）と、会社名を含む App 名を入力し、「GitHubに進む」を選びます。",
     "save": "GitHub で読み取り専用の権限を確認し、Create GitHub App を選びます。ここに戻ったら「接続に保存」を選びます。",
     "install": "「アプリをインストール」を選び、組織を選んでから Only select repositories で対象のリポジトリを選び、Install を選びます。",
-    "connect": "インストール ID（GitHub で表示されたアドレス末尾の数字）をコピーします。「GitHubに接続」を選び、貼り付けて保存します。"
+    "connect": "インストール ID（GitHub で表示されたアドレス末尾の数字）をコピーします。「{{button}}」を選び、貼り付けて保存します。"
   },
   "gitlab": {
     "plan": "GitLab.com では、グループとプロジェクトのアクセストークンに Premium または Ultimate が必要です。GitLab.com Free では、代わりに専用ユーザーの個人用アクセストークンを使います。その場合、承認ルールのチェックは証拠不十分になります。",
