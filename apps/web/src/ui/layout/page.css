@@ -2348,3 +2348,9 @@ button.oc-list-row-trigger {
   outline-offset: calc(-1 * var(--focus-outline-width));
   border-radius: var(--radius-element);
 }
+
+@media (width < 40rem) {
+  .oc-page-content-after-header:has(.oc-page-regions > .oc-region[data-title-hidden="true"]:first-child .oc-holder-row) {
+    padding-block-start: var(--spacing-1);
+  }
+}
