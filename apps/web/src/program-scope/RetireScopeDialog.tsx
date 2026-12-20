@@ -14,7 +14,7 @@ import { DescriptionTip } from "../ui/DescriptionTip";
 import { DateField } from "../ui/DateField";
 import { formatNumber } from "../i18n";
 import { formatDate } from "../ui/format";
-import { ContentStack, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, PageFailure, Rows, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ScopeDay } from "./ScopeStatus";
@@ -73,15 +73,17 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
       error={error || undefined}
       useFormLayout={false}
     >
-      <Text as="p">
-        {t("scope.retireHint")}
-        <DescriptionTip inline title={t("scope.retire")} description={t("scope.retireHelp")} />
-      </Text>
       <FormLayout defaultOptionality="required">
-        <DateField label={t("scope.firstExcluded")} presentation="native" isRequired isDisabled={busy}
-          value={(retiredOn || undefined) as DateInputProps["value"]} onChange={(value) => setRetiredOn(value ?? "")}
-          labelTooltip={t("scope.dateHint", { date: formatDate(entry.inScopeFrom) })}
-          status={submitted && dayError ? { type: "error", message: dayError } : undefined} />
+        <TightStack>
+          <DateField label={t("scope.firstExcluded")} presentation="native" isRequired isDisabled={busy}
+            value={(retiredOn || undefined) as DateInputProps["value"]} onChange={(value) => setRetiredOn(value ?? "")}
+            labelTooltip={t("scope.dateHint", { date: formatDate(entry.inScopeFrom) })}
+            status={submitted && dayError ? { type: "error", message: dayError } : undefined} />
+          <Text as="p">
+            {t("scope.retireHint")}
+            <DescriptionTip inline title={t("scope.retire")} description={t("scope.retireHelp")} />
+          </Text>
+        </TightStack>
         <TextArea label={t("scope.reason")} value={reason} onChange={setReason} isRequired isDisabled={busy}
           status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
       </FormLayout>

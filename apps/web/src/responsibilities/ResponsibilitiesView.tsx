@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,16 +16,19 @@ import { setupChecklistKeys } from "../home/setupChecklist";
 import { handOverWork, listMembers, memberRoleLabel } from "../members/transport";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
-import { RESPONSIBILITY_NAME_MAX, TEXT_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, RESPONSIBILITY_NAME_MAX, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { DescriptionTip } from "../ui/DescriptionTip";
+import { DescriptionTip, usePageHelp } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions } from "../ui/layout";
+import { EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions, Rows, ListRow, TableRowButton } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { PeekBand, PeekProperties } from "../ui/overlay/ResultCard";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
+import { HolderRow } from "../ui/people/HolderRow";
 import { OwnerField } from "../ui/people/OwnerField";
 import { memberLabel } from "../members/memberText";
 import { Person, type PersonRecord } from "../ui/Person";
@@ -90,6 +95,8 @@ export default function ResponsibilitiesView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("workspace-admin");
+  const help = usePageHelp(t("responsibilities.title"), t("responsibilities.accountableHint"));
+  const [peekKey, setPeekKey] = useState<ProgramResponsibility["key"]>();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = responsibilityKeys.list(access);
@@ -195,15 +202,22 @@ export default function ResponsibilitiesView({
   const names = new Map(responsibilities.map((entry) => [entry.key, entry.name]));
 
   // Assignment eligibility stays with the picker. Only administrators can read other members’ presets.
-  async function holderLabels(search: string, signal: AbortSignal) {
+  async function holderLabels(ids: readonly string[], signal: AbortSignal) {
     const labels = new Map([[access.memberId, memberRoleLabel(access)]]);
     if (!canReadMembers) return labels;
     try {
-      const { members } = await listMembers(access, null, signal, search);
-      for (const member of members) labels.set(member.memberId, memberRoleLabel(member));
+      // Each eligible role can contribute a full page. Resolve the union in bounded directory reads.
+      for (let start = 0; start < ids.length; start += REGISTER_PAGE_SIZE) {
+        const batch = ids.slice(start, start + REGISTER_PAGE_SIZE);
+        const { members } = await listMembers(access, null, signal, undefined, batch);
+        for (const member of members) labels.set(member.memberId, memberRoleLabel(member));
+      }
     } catch (failure) {
       // A directory outage must not block assignment. Access failures still close the picker.
       if (signal.aborted || isScopeFailure(failure)) throw failure;
+    }
+    for (const id of ids) {
+      if (!labels.has(id)) labels.set(id, t("responsibilities.unknownRole"));
     }
     return labels;
   }
@@ -222,7 +236,7 @@ export default function ResponsibilitiesView({
         current: t("responsibilities.holderMessages.current"),
       }}
       roles={HOLDER_ROLES}
-      fitCell
+      isBoundedToCell
       readRoleLabels={holderLabels}
       onSave={(memberId, requestId) => saveHolder(entry, memberId, requestId)}
       onReload={() => void query.refetch()}
@@ -245,18 +259,23 @@ export default function ResponsibilitiesView({
   );
   const identity = (entry: ProgramResponsibility) => (
     <InlineRow wrap="nowrap">
-      <WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>
-      <DescriptionTip title={entry.name} description={entry.description} />
+      <TableRowButton label={entry.name} selected={entry.key === peekKey} onClick={() => setPeekKey(entry.key)}>
+        <InlineRow as="span" wrap="nowrap">
+          <WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>
+          <Icon icon="chevronRight" size="sm" color="secondary" />
+        </InlineRow>
+      </TableRowButton>
+      <DescriptionTip opensBelow title={entry.name} description={entry.description} />
     </InlineRow>
   );
   const since = (entry: ProgramResponsibility) => entry.heldSince ? <DateText value={entry.heldSince} /> : null;
   const controls = (entry: ProgramResponsibility) =>
     t("responsibilities.controls", { count: entry.controls, value: formatInlineCount(entry.controls) });
   const columns: TableColumn<ProgramResponsibility>[] = [
-    { key: "name", header: t("responsibilities.responsibility"), width: proportional(2.6, { minWidth: 0 }), renderCell: identity },
+    { key: "name", header: t("responsibilities.responsibility"), width: proportional(2.2, { minWidth: 0 }), renderCell: identity },
     { key: "holder", header: t("responsibilities.holder"), width: proportional(1.9, { minWidth: 0 }), renderCell: holder },
     { key: "since", header: t("responsibilities.since"), width: proportional(1, { minWidth: 0 }), renderCell: (entry) => <Text color="secondary">{since(entry) ?? "—"}</Text> },
-    { key: "controls", header: t("responsibilities.starterControls"), width: proportional(1, { minWidth: 0 }), renderCell: (entry) => <Text color="secondary">{controls(entry)}</Text> },
+    { key: "controls", header: t("responsibilities.starterControls"), align: "end", width: proportional(1.2, { minWidth: 0 }), renderCell: (entry) => <Text color="secondary" hasTabularNumbers>{controls(entry)}</Text> },
     { key: "actions", header: <VisuallyHidden>{t("responsibilities.actions")}</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
   ];
   const narrowColumns: TableColumn<ProgramResponsibility>[] = [{
@@ -264,26 +283,24 @@ export default function ResponsibilitiesView({
     header: t("responsibilities.responsibility"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (entry) => (
-      <InlineRow vAlign="start" wrap="nowrap" fill="start" justify="between">
-        <ItemLines
-          lead={identity(entry)}
-          supporting={holder(entry)}
-          body={<InlineFacts items={[since(entry), controls(entry)]} />}
-        />
-        {menu(entry)}
-      </InlineRow>
+      <HolderRow
+        name={identity(entry)}
+        holder={holder(entry)}
+        menu={menu(entry)}
+        facts={<InlineFacts items={[since(entry), controls(entry)]} />}
+      />
     ),
   }];
   const historyColumns: TableColumn<ResponsibilityChange>[] = [
-    { key: "when", header: t("responsibilities.when"), width: proportional(1, { minWidth: 0 }), renderCell: (change) => <DateText value={change.changedAt} withTime /> },
+    { key: "when", header: t("responsibilities.when"), width: proportional(2.6, { minWidth: 0 }), renderCell: (change) => <DateText value={change.changedAt} withTime hasRelativeHint /> },
     {
       key: "responsibility",
       header: t("responsibilities.responsibility"),
-      width: proportional(1.2, { minWidth: 0 }),
+      width: proportional(1.9, { minWidth: 0 }),
       renderCell: (change) => <WrittenText><bdi>{names.get(change.key) ?? change.name}</bdi></WrittenText>,
     },
     { key: "change", header: t("responsibilities.change"), width: proportional(2.2, { minWidth: 0 }), renderCell: (change) => <WrittenText>{changeText(change)}</WrittenText> },
-    { key: "by", header: t("responsibilities.by"), width: proportional(1.2, { minWidth: 0 }), renderCell: (change) => <Person person={change.changedBy} inline /> },
+    { key: "by", header: t("responsibilities.by"), width: proportional(1.9, { minWidth: 0 }), renderCell: (change) => <Person person={change.changedBy} inline /> },
   ];
   const historyNarrow: TableColumn<ResponsibilityChange>[] = [{
     key: "change",
@@ -294,7 +311,7 @@ export default function ResponsibilitiesView({
         lead={<WrittenText>{changeText(change)}</WrittenText>}
         supporting={(
           <Text type="supporting" color="secondary">
-            <bdi>{names.get(change.key) ?? change.name}</bdi> · <DateText value={change.changedAt} withTime />
+            <bdi>{names.get(change.key) ?? change.name}</bdi> · <DateText value={change.changedAt} withTime hasRelativeHint />
           </Text>
         )}
       />
@@ -306,6 +323,59 @@ export default function ResponsibilitiesView({
   const moveTask = task?.kind === "move" ? task : null;
   const overlays = (
     <>
+      <OverlayPresence value={responsibilities.find((entry) => entry.key === peekKey) ?? null}>
+        {(entry) => {
+          const changes = history.filter((change) => change.key === entry.key);
+          return (
+            <PeekPanel
+              title={entry.name}
+              isOpen
+              onClose={() => setPeekKey(undefined)}
+              footer={(
+                <Button
+                  variant="primary"
+                  label={t("responsibilities.editDetails")}
+                  onClick={() => {
+                    setPeekKey(undefined);
+                    setTask({ kind: "edit", responsibility: entry });
+                  }}
+                />
+              )}
+            >
+              <PeekBand title={t("responsibilities.description")}>
+                <WrittenText>{entry.description}</WrittenText>
+              </PeekBand>
+              <PeekProperties rows={[
+                { label: t("responsibilities.holder"), value: <Person person={entry.holder} emptyLabel={t("responsibilities.noHolder")} /> },
+                { label: t("responsibilities.since"), value: since(entry) ?? "—" },
+                { label: t("responsibilities.starterControls"), value: controls(entry) },
+              ]} />
+              <PeekBand title={t("responsibilities.history")}>
+                {changes.length ? (
+                  <Rows aria-label={t("responsibilities.historyTable")}>
+                    {changes.map((change) => (
+                      <ListRow
+                        key={change.revision}
+                        title={changeText(change)}
+                        body={(
+                          <InlineRow>
+                            <Person person={change.changedBy} size="supporting" inline />
+                            <Text type="supporting" color="secondary">
+                              <DateText value={change.changedAt} withTime hasRelativeHint />
+                            </Text>
+                          </InlineRow>
+                        )}
+                      />
+                    ))}
+                  </Rows>
+                ) : (
+                  <EmptyState placement="region" variant="first-use">{t("responsibilities.historyEmpty")}</EmptyState>
+                )}
+              </PeekBand>
+            </PeekPanel>
+          );
+        }}
+      </OverlayPresence>
       <OverlayPresence value={editTask}>
         {(active) => (
           <EditDrawer
@@ -391,7 +461,8 @@ export default function ResponsibilitiesView({
       type="settings"
       overlays={overlays}
       isBusy={query.isFetching}
-      status={<DescriptionTip title={t("responsibilities.title")} description={t("responsibilities.accountableHint")} />}
+      status={help.trigger}
+      notice={help.notice}
     >
       <Region title={t("responsibilities.accountable")} isTitleHidden>
         <RegisterTable

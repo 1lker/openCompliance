@@ -140,11 +140,13 @@ export async function listMembers(
   after: string | null,
   signal: AbortSignal,
   search?: string,
+  ids?: readonly string[],
 ): Promise<MemberDirectory> {
   const params = new URLSearchParams();
   if (after) params.set("after", after);
   const trimmed = search?.trim();
   if (trimmed) params.set("search", trimmed);
+  if (ids) params.set("ids", ids.join(","));
   const query = params.toString();
   const path = query ? `${membersPath}?${query}` : membersPath;
   const payload = await requestControlPayload(path, access, { signal });
