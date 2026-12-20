@@ -257,8 +257,10 @@ export function RowSections({ children, "aria-label": label }: { children?: Reac
 /**
  * Keep the optional create action outside the fold button so it works even on a folded group.
  */
-export function RowSection({ label, count, meta, add, help, compact, defaultIsOpen = true, isOpen, onOpenChange, children }: {
+export function RowSection({ label, count, description, meta, add, help, compact, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
+  /** Visible context for the whole group, below its label and count even when folded. */
+  description?: string;
   /** A compact band that can place its metadata beneath the label on phones. */
   compact?: boolean;
   /** How many rows the group holds; left out when that is not known (a group cut short under a filter that no count follows). */
@@ -274,6 +276,18 @@ export function RowSection({ label, count, meta, add, help, compact, defaultIsOp
   onOpenChange?: (isOpen: boolean) => void;
   children?: ReactNode;
 }) {
+  const heading = (
+    <HStack as="span" gap={2} vAlign="center" className={compact ? "oc-compact-group" : undefined}>
+      <Text weight="medium" maxLines={compact && !meta ? 1 : undefined}>{compact && typeof label === "string" ? <span title={label}>{label}</span> : label}</Text>
+      {count === undefined ? null : (
+        <>
+          {" "}
+          <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(count)}</Text>
+        </>
+      )}
+      {meta}
+    </HStack>
+  );
   const section = (
     <Collapsible
       className="oc-row-section"
@@ -281,19 +295,12 @@ export function RowSection({ label, count, meta, add, help, compact, defaultIsOp
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       chevronPosition="start"
-      trigger={(
-        // One row, so a label drawn as a status badge keeps its count beside it.
-        <HStack as="span" gap={2} vAlign="center" className={compact ? "oc-compact-group" : undefined}>
-          <Text weight="medium" maxLines={compact && !meta ? 1 : undefined}>{compact && typeof label === "string" ? <span title={label}>{label}</span> : label}</Text>
-          {count === undefined ? null : (
-            <>
-              {" "}
-              <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(count)}</Text>
-            </>
-          )}
-          {meta}
-        </HStack>
-      )}
+      trigger={description ? (
+        <VStack as="span" gap={1} className="oc-group-summary">
+          {heading}
+          <Text as="span" color="secondary">{description}</Text>
+        </VStack>
+      ) : heading}
     >
       {children}
     </Collapsible>

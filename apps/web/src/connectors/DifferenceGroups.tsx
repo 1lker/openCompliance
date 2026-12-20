@@ -9,7 +9,7 @@ export function DifferenceGroups<Row>({ name, rows, groupKey, label, explanation
   rows: readonly Row[];
   groupKey: (row: Row) => string;
   label: (row: Row) => ReactNode;
-  explanation?: (row: Row) => ReactNode;
+  explanation?: (row: Row) => string | undefined;
   children: (group: Row[], labelledBy: string) => ReactNode;
 }) {
   const id = useId();
@@ -27,9 +27,8 @@ export function DifferenceGroups<Row>({ name, rows, groupKey, label, explanation
         {Array.from(groups, ([key, group], index) => {
           const labelId = `${id}-${index}`;
           return (
-            <RowSection key={key} count={group.length}
+            <RowSection key={key} count={group.length} description={explanation?.(group[0])}
               label={<Text as="span" id={labelId} weight="medium">{label(group[0])}</Text>}>
-              {explanation?.(group[0])}
               {children(group, `${id} ${labelId}`)}
             </RowSection>
           );

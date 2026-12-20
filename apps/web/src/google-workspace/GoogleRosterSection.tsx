@@ -107,7 +107,7 @@ function Differences({
         rows={differences}
         groupKey={(row) => row.kind === "new" ? row.cause ?? "became_administrator" : row.kind}
         label={label}
-        explanation={(row) => <Text as="p" color="secondary">{differenceDescription(row)}</Text>}
+        explanation={differenceDescription}
       >
         {(group, labelledBy) => (
           <RegisterTable

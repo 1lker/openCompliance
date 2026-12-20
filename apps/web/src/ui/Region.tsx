@@ -163,7 +163,7 @@ export function Region({
               </div>
             )}
           </div>
-          {notice && <Text>{notice}</Text>}
+          {notice && <Text className="oc-region-notice">{notice}</Text>}
         </div>
       )}
       {paired && <div className="oc-region-action-pair">{actions}</div>}

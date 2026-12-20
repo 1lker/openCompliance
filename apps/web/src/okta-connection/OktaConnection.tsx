@@ -191,20 +191,17 @@ function ResultCell({ account }: { account: Account }) {
 }
 
 /** Why an account is listed without being evaluated. */
-function StandingText({ account }: { account: Account }) {
-  const { t } = useTranslation("evidence-connectors");
-  switch (account.standing) {
+function standingExplanation({ standing }: Account) {
+  switch (standing) {
     case "deactivated":
     case "suspended":
-      return <LifecycleText kind="okta_standing" state={account.standing} detail={t("providers.okta.listedNotCounted")} />;
-    case "excluded":
-      return <LifecycleText kind="okta_standing" state="excluded" />;
+      return connectorText("providers.okta.listedNotCounted");
     case "outside_roster":
-      return <LifecycleText kind="okta_standing" state="outside_roster" detail={t("providers.okta.addItToTheRosterOrExcludeIt")} />;
+      return connectorText("providers.okta.addItToTheRosterOrExcludeIt");
     case "unread":
-      return <LifecycleText kind="okta_standing" state="unread" detail={t("providers.okta.oktaReturnedNoAccount")} />;
+      return connectorText("providers.okta.oktaReturnedNoAccount");
     default:
-      return null;
+      return undefined;
   }
 }
 
@@ -380,7 +377,8 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
       name={t("providers.okta.oktaAdministrators")}
       rows={[...listed, ...evaluated]}
       groupKey={(account) => account.standing}
-      label={(account) => account.standing === "evaluated" ? t("providers.okta.evaluated") : <StandingText account={account} />}
+      label={({ standing }) => standing === "evaluated" ? t("providers.okta.evaluated") : <LifecycleText kind="okta_standing" state={standing} />}
+      explanation={standingExplanation}
     >
       {(group, labelledBy) => (
         <RegisterTable

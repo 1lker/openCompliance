@@ -2535,33 +2535,45 @@ button.oc-list-row-trigger {
     max-inline-size: 100%;
   }
 }
-/* Centre the menu on the account name. A labelled pill needs its full height above the facts. */
+
+/* Keep each explanation with its heading and count. Long translations wrap at word boundaries. */
+.oc-group-summary {
+  min-inline-size: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.oc-group-summary > :last-child,
+.oc-region-notice {
+  max-inline-size: 68ch;
+  line-height: var(--spacing-6);
+  text-wrap: pretty;
+}
+
+.oc-region-header > .oc-region-notice {
+  margin-block: var(--spacing-1) var(--spacing-2);
+}
+
+/* Nested roster totals belong to their title, including on a phone. */
+.oc-page-type-connection .oc-region-title > .oc-region-title-group:has(h3) {
+  flex-direction: row;
+  align-items: center;
+  column-gap: var(--spacing-2);
+}
+
+.oc-roster-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--spacing-1);
+}
+
 .oc-roster-end {
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
+}
+
+/* Keep the full touch target while aligning the menu with its account. */
+.oc-roster-end:has(> button[aria-haspopup]) {
   block-size: var(--spacing-5);
-}
-
-.oc-register-table[data-oc-kind="log"] tbody tr > td:has(.oc-roster-identity .oc-roster-end > button:not([aria-haspopup])) {
-  padding-block: var(--spacing-2);
-}
-
-@media (width < 40rem), (pointer: coarse) {
-  .oc-roster-end:has(> button:not([aria-haspopup])) {
-    block-size: var(--spacing-8);
-  }
-
-  .oc-roster-end > button:not([aria-haspopup]) {
-    position: relative;
-    min-block-size: var(--spacing-8);
-    overflow: visible;
-  }
-
-  .oc-roster-end > button:not([aria-haspopup])::after {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    inset-block: calc((var(--spacing-8) - var(--spacing-11)) / 2);
-  }
 }
