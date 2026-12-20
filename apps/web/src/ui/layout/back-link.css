@@ -29,3 +29,8 @@
     min-block-size: var(--spacing-11);
   }
 }
+
+/* A non-current Astryx crumb with custom contents delegates activation to its child. */
+.oc-pane-header-wayfinding .oc-back-link {
+  pointer-events: auto;
+}

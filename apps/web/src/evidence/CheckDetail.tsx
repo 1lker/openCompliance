@@ -1,7 +1,7 @@
 import { BackLink } from "../ui/layout/BackLink";
 import { evidenceText } from "./messages";
 import { useTranslation } from "react-i18next";
-import { Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
+import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -487,11 +487,11 @@ export function CheckDetail({
         <PaneHeader
           wayfinding={showBack ? (
             <Breadcrumbs label={t("evidence.checkNavigation")}>
-              <li>
+              <BreadcrumbItem isCurrent={false}>
                 <BackLink isFlush label={t("evidence.checks")} href={checksHref} onClick={(event) => {
                   if (isPlainLinkClick(event)) rememberReturnFocus(check.id);
                 }} />
-              </li>
+              </BreadcrumbItem>
             </Breadcrumbs>
           ) : undefined}
           title={(
