@@ -560,8 +560,8 @@ function SettingsSkeletonBody({ rows }: { rows: number }) {
 }
 
 /**
- * Companion skeleton for a stepped settings form (Company profile): the four steps of its `Stepper` (side by side, or
- * stacked where the window is narrow), then its first questions, each a label over its choices.
+ * Companion skeleton for a stepped settings form (Company profile): the four steps of its `Stepper` side by side,
+ * then its first questions, each a label over its choices.
  */
 function StepsSkeletonBody() {
   return (
@@ -570,8 +570,8 @@ function StepsSkeletonBody() {
         {["4.5rem", "6rem", "4.5rem", "5.5rem"].map((width, index) => (
           <span key={index} className="oc-skeleton-step">
             <span className="oc-skeleton-step-bar"><Skeleton width="100%" height="var(--spacing-1)" radius="rounded" /></span>
-            <span className="oc-skeleton-step-dot"><Skeleton width="var(--spacing-6)" height="var(--spacing-6)" radius="rounded" /></span>
-            <Line width={width} />
+            <span className="oc-skeleton-step-dot"><Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius="rounded" /></span>
+            <Line width={`min(100%, ${width})`} />
           </span>
         ))}
       </div>

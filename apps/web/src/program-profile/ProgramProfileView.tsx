@@ -6,13 +6,16 @@ import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { setupGuide } from "../connector-coverage/display";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { connectorText } from "../connectors/connectorText";
+import { useConnectorCoverage } from "../connector-coverage/useConnectorCoverage";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
+import { connectionStatus, settingsMissing, setupGuide } from "../connector-coverage/display";
 import { GuideLinks } from "../ui/GuideLinks";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
@@ -23,10 +26,10 @@ import { setupChecklistKeys } from "../home/setupChecklist";
 import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { useIsCompact } from "../ui/breakpoints";
+import { SetupActionRow, SetupGroupHeading, SetupSteps, SelectionFooter } from "../ui/Setup";
 import { useActionToast } from "../ui/feedback";
 import {
-  ActionLink, Actions, ContentStack, DividerRow, DividerRows, ItemLines, Page, PageFailure, Region, RowWithAction,
+  ActionLink, Actions, ContentStack, DividerRow, DividerRows, Page, PageFailure, Region, TightStack,
 } from "../ui/layout";
 import { packListName } from "../framework-packs/frameworkFamilies";
 import { Mark } from "../ui/marks/Mark";
@@ -98,6 +101,7 @@ export default function ProgramProfileView({ access, onAccessChange }: {
   return (
     <ProfileSteps
       key={reloads}
+      onAccessChange={onAccessChange}
       access={access}
       profile={query.data ?? null}
       reloaded={reloads > 0}
@@ -114,8 +118,9 @@ export default function ProgramProfileView({ access, onAccessChange }: {
   );
 }
 
-function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, onRetryPacks }: {
+function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, packs, packsFailed, onRetryPacks }: {
   access: WorkspaceAccess;
+  onAccessChange: (error?: ApiError) => void;
   profile: ProgramProfile | null;
   /** The answers were read again because someone else saved the profile first. */
   reloaded: boolean;
@@ -125,15 +130,15 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   packsFailed: boolean;
   onRetryPacks: () => void;
 }) {
-  const { t } = useTranslation("people");
+  const { t, i18n } = useTranslation(["people", "shell-home"]);
   const queryClient = useQueryClient();
   const toast = useActionToast();
-  const isWide = !useIsCompact();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [active, setActive] = useState(() => stepIndex(profile));
   const [answers, setAnswers] = useState<ProgramAnswers>(profile?.answers ?? EMPTY_ANSWERS);
-  const [chosen, setChosen] = useState<string[] | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [pending, setPending] = useState<PackSummary[]>([]);
+  const [completed, setCompleted] = useState<PackSummary[]>([]);
   const [failure, setFailure] = useState<string | undefined>(
     reloaded ? t("programProfileView.profileReloaded") : undefined,
   );
@@ -154,11 +159,12 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   }, [active]);
 
   const suggestions = suggestedFrameworks(answers);
-  const suggestedKeys = new Set(suggestions.map((entry) => entry.framework));
+  const reasons = new Map(suggestions.map(({ framework, reason }) => [framework, reason]));
+  const reasonFor = (pack: PackSummary) => pack.origin === "shipped" ? reasons.get(pack.framework) : undefined;
   const inactive = (packs ?? []).filter((pack) => !pack.active);
   const activeNames = (packs ?? []).filter((pack) => pack.active).map((pack) => pack.name);
-  const selected = chosen ?? inactive.filter((pack) => pack.origin === "shipped" && suggestedKeys.has(pack.framework)).map(packKey);
   const selectedPacks = inactive.filter((pack) => selected.includes(packKey(pack)));
+  const names = (items: PackSummary[]) => new Intl.ListFormat(i18n.language).format(items.map(packListName));
 
   const save = useMutation({
     mutationFn: ({ step, signal }: { step: ProfileStep; signal: AbortSignal }) =>
@@ -170,7 +176,17 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   });
 
   const activate = useMutation({
-    mutationFn: (signal: AbortSignal) => activatePacks(access, selectedPacks, requestIds.current, signal),
+    mutationFn: async (signal: AbortSignal) => {
+      const saved: PackSummary[] = [];
+      try {
+        return await activatePacks(access, pending, requestIds.current, signal, (pack) => saved.push(pack));
+      } catch (error) {
+        // A failed list refresh must not make a retry repeat an acknowledged activation.
+        setCompleted((previous) => [...previous, ...saved]);
+        setPending(pending.slice(saved.length));
+        throw error;
+      }
+    },
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true }),
       queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true }),
@@ -200,10 +216,11 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   async function confirmActivation() {
     try {
       const activated = await activate.mutateAsync(withRequestTimeout(new AbortController().signal));
-      setConfirming(false);
-      setChosen([]);
-      const [only] = activated;
-      toast.done(activated.length === 1 && only ? translate("programProfileView.activated", { name: only.name }) : translate("programProfileView.activatedCount", { count: activated.length, value: inlineCount(activated.length) }));
+      setPending([]);
+      setSelected([]);
+      const count = completed.length + activated.length;
+      toast.done(count === 1 && activated[0] ? translate("programProfileView.activated", { name: activated[0].name })
+        : translate("programProfileView.activatedCount", { count, value: inlineCount(count) }));
       await saveStep("frameworks");
     } catch {
       // The dialog stays open and shows the failure; the frameworks activated before it stay active.
@@ -214,7 +231,9 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
     event.preventDefault();
     if (busy || !packsReady) return;
     if (active === 1 && selectedPacks.length > 0) {
-      setConfirming(true);
+      activate.reset();
+      setCompleted([]);
+      setPending(selectedPacks);
       return;
     }
     const step = PROFILE_STEPS[active];
@@ -224,17 +243,13 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   const change = (patch: Partial<ProgramAnswers>) => setAnswers((current) => ({ ...current, ...patch }));
 
   const stepper = (
-    <Stepper activeStep={active} label={t("programProfileView.companyProfileSteps")} orientation={isWide ? "horizontal" : "vertical"}
-      onStepClick={(index) => {
+    <SetupSteps label={t("programProfileView.companyProfileSteps")} steps={STEP_LABELS.map((key) => t(key))}
+      active={active} reached={reached} onSelect={(index) => {
         if (index <= reached && !busy) {
           setFailure(undefined);
           setActive(index);
         }
-      }}>
-      {STEP_LABELS.map((label, index) => (
-        <Step key={label} step={index} label={t(label)} isDisabled={index > reached} />
-      ))}
-    </Stepper>
+      }} />
   );
 
   const banner = failure ? <Banner status="error" role="alert" title={failure} /> : undefined;
@@ -266,6 +281,26 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
       </FormLayout>
     );
   } else if (active === 1) {
+    const choices = (label: string, group: PackSummary[]) => {
+      if (!group.length) return null;
+      const keys = new Set(group.map(packKey));
+      return (
+        <TightStack>
+          <SetupGroupHeading label={label} count={group.length} />
+          <CheckboxList label={label} isLabelHidden isDisabled={busy} value={selected.filter((key) => keys.has(key))}
+            onChange={(next) => setSelected((previous) => [...previous.filter((key) => !keys.has(key)), ...next])}>
+            {group.map((pack) => {
+              const reason = reasonFor(pack);
+              return (
+                <CheckboxListItem align="first-line" key={packKey(pack)} value={packKey(pack)}
+                  label={<Mark kind="framework" id={pack.framework} inline>{packListName(pack)}</Mark>}
+                  description={reason && <Text type="supporting" color="secondary">{reason}</Text>} />
+              );
+            })}
+          </CheckboxList>
+        </TightStack>
+      );
+    };
     body = packsFailed ? (
       <PageFailure kind="load" headingLevel={3} title={t("programProfileView.couldNotLoadTheFrameworks")} isRetrying={false} onRetry={onRetryPacks} />
     ) : !packs ? (
@@ -275,16 +310,9 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
         {activeNames.length > 0 && (
           <Text color="secondary">{t("programProfileView.alreadyActive", { names: activeNames.join(", ") })}</Text>
         )}
-        <CheckboxList label={t("programProfileView.frameworksToActivate")} isDisabled={busy} value={selected} onChange={setChosen}>
-          {[...inactive].sort((a, b) => Number(suggestedKeys.has(b.framework)) - Number(suggestedKeys.has(a.framework)))
-            .map((pack) => {
-              const reason = pack.origin === "shipped" ? suggestions.find((entry) => entry.framework === pack.framework)?.reason : undefined;
-              return (
-                <CheckboxListItem key={packKey(pack)} value={packKey(pack)}
-                  label={<Mark kind="framework" id={pack.framework} inline>{packListName(pack)}</Mark>} description={reason} />
-              );
-            })}
-        </CheckboxList>
+        <Text type="label">{t("programProfileView.frameworksToActivate")}</Text>
+        {choices(connectorText("evidence.suggested"), inactive.filter(reasonFor))}
+        {choices(t("programProfileView.otherFrameworks"), inactive.filter((pack) => !reasonFor(pack)))}
       </ContentStack>
     );
   } else if (active === 2) {
@@ -305,6 +333,11 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   }
 
   const connectors = suggestedConnectors(profile?.answers ?? answers);
+  const accessFailure = useCallback((error: unknown) => {
+    onAccessChange(error instanceof ApiError ? error : undefined);
+  }, [onAccessChange]);
+  const showConnections = active === NEXT_STEPS_INDEX && connectors.length > 0;
+  const { coverage, status, reload } = useConnectorCoverage(access, accessFailure, showConnections);
   const starterRows: { key: string; lead: string; supporting: string; href: string; label: string; view: Parameters<typeof lacksViewCapability>[1] }[] = [
     {
       key: "starter-controls",
@@ -341,20 +374,42 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
           <ContentStack>
             <VisuallyHidden as="h2" ref={headingRef} tabIndex={-1}>{t(STEP_LABELS[active]!)}</VisuallyHidden>
             {body}
-            {footer}
+            {active === 1 && packsReady ? (
+              <SelectionFooter
+                label={selectedPacks.length
+                  ? `${t("programProfileView.frameworksToActivate")} · ${inlineCount(selectedPacks.length)}`
+                  : t("programProfileView.noFrameworksSelected")}
+                names={names(selectedPacks)}
+                actions={footer}
+              />
+            ) : footer}
           </ContentStack>
         </form>
       ) : (
         <Region title={t("programProfileView.nextSteps")} headingId={NEXT_STEPS_HEADING_ID} isFocusTarget>
           <ContentStack>
-            <DividerRows as="ol" aria-labelledby={NEXT_STEPS_HEADING_ID}>
-              {connectors.map((provider) => (
-                <ConnectorRow key={provider} access={access} provider={provider} fallback={askAdministrator} />
-              ))}
-              {starterRows.map((row) => (
+            {showConnections && status === "error" && (
+              <PageFailure kind="load" headingLevel={3} title={connectorText("connectors.couldNotLoadConnectorCoverage")} isRetrying={false} onRetry={reload} />
+            )}
+            <DividerRows as="ol" kind="links" aria-labelledby={NEXT_STEPS_HEADING_ID}>
+              {connectors.map((provider, index) => {
+                const connector = coverage?.connectors.find((item) => item.provider === provider);
+                const mark = connector
+                  ? <ConnectorHealthText state={connectionStatus(connector).health} settingsMissing={settingsMissing(connector)} />
+                  : status === "loading" && <InlineTextSkeleton label={t("shell-home:loading.loadingConnectors")} />;
+                return (
+                  <DividerRow key={provider}>
+                    {index === 0 && <SetupGroupHeading label={connectorText("connectors.connectors")} count={connectors.length} />}
+                    <ConnectorRow access={access} provider={provider} fallback={askAdministrator} mark={mark} />
+                  </DividerRow>
+                );
+              })}
+              {starterRows.map((row, index) => (
                 <DividerRow key={row.key}>
-                  <RowWithAction
-                    summary={<ItemLines lead={<Text as="span" type="label">{row.lead}</Text>} supporting={<Text type="supporting" color="secondary">{row.supporting}</Text>} />}
+                  {index === 0 && <SetupGroupHeading label={t("programProfileView.starterResources")} count={starterRows.length} />}
+                  <SetupActionRow
+                    title={<Text as="span" type="label">{row.lead}</Text>}
+                    description={<Text type="supporting" color="secondary">{row.supporting}</Text>}
                     action={lacksViewCapability(access, row.view) ? askAdministrator : <ActionLink href={row.href} label={row.label} />}
                   />
                 </DividerRow>
@@ -367,15 +422,18 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
           </ContentStack>
         </Region>
       )}
-      {confirming && (
+      {pending.length > 0 && (
         <ActivateFrameworksDialog
-          names={selectedPacks.map(packListName)}
-          requirementCount={selectedPacks.length === 1 ? selectedPacks[0]?.requirementCount : undefined}
-          isIso={selectedPacks.length === 1 && selectedPacks[0]?.framework === "iso-iec-27001"}
+          names={pending.map(packListName)}
+          requirementCount={pending.length === 1 ? pending[0]?.requirementCount : undefined}
+          isIso={pending.length === 1 && pending[0]?.framework === "iso-iec-27001"}
           isBusy={busy}
-          error={activate.isError ? t("programProfileView.activationFailed") : undefined}
+          error={activate.isError ? [
+            t("programProfileView.activationFailed"),
+            completed.length > 0 && t("programProfileView.activationPartial", { pending: names(pending), active: names(completed) }),
+          ].filter(Boolean).join(" ") : undefined}
           onConfirm={() => void confirmActivation()}
-          onCancel={() => { if (!busy) setConfirming(false); }}
+          onCancel={() => { if (!busy) setPending([]); }}
         />
       )}
     </Page>
@@ -386,7 +444,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
  * A connector the systems step named: its mark and name, and where to set it up. A connector with no screen of its
  * own links to its section of the setup guide.
  */
-function ConnectorRow({ access, provider, fallback }: { access: WorkspaceAccess; provider: ConnectorProvider; fallback: ReactNode }) {
+function ConnectorRow({ access, provider, fallback, mark }: { access: WorkspaceAccess; provider: ConnectorProvider; fallback: ReactNode; mark: ReactNode }) {
   const { t } = useTranslation("people");
   const display = providerDisplay[provider];
   const href = display.setup.href;
@@ -397,11 +455,10 @@ function ConnectorRow({ access, provider, fallback }: { access: WorkspaceAccess;
     action = <GuideLinks guide={setupGuide(provider)} label={t("programProfileView.setupGuide", { provider: display.label })} />;
   }
   return (
-    <DividerRow>
-      <RowWithAction
-        summary={<Mark kind="connector" id={provider}><Text as="span" type="label">{display.label}</Text></Mark>}
-        action={action}
-      />
-    </DividerRow>
+    <SetupActionRow
+      status={mark}
+      title={<Mark kind="connector" id={provider}><Text as="span" type="label">{display.label}</Text></Mark>}
+      action={action}
+    />
   );
 }
