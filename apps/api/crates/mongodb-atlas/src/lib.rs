@@ -5,7 +5,9 @@
 pub mod mongodb_atlas_connector;
 mod routes;
 
-use open_compliance_connectors::{connector_contract, connector_inventory, hr_roster};
+use open_compliance_connectors::{
+    connector_contract, connector_inventory, hr_roster, saved_settings,
+};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, http_defaults, people,
     server_secret, valid_id,

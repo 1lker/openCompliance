@@ -62,8 +62,7 @@ fn argon2id(
 
 /// Hashes a new password with a fresh salt. Slow on purpose: call it off the async threads.
 pub(super) fn hash_password(password: &str) -> Option<PasswordHash> {
-    let mut salt = [0u8; SALT_LEN];
-    server_secret::fill_random(&mut salt).ok()?;
+    let salt: [u8; SALT_LEN] = server_secret::random_array().ok()?;
     let hash = argon2id(
         as_typed(password).as_bytes(),
         &salt,
@@ -93,11 +92,15 @@ pub(super) fn password_matches(password: &str, kept: &PasswordHash) -> bool {
 }
 
 /// Spends the time a real check takes, for an email nobody has a password for, so the answer
-/// arrives as late as a wrong password's.
+/// arrives as late as a wrong password's. The salt is fresh and thrown away: no fixed salt in the
+/// code, and the random bytes cost nothing next to the hash.
 pub(super) fn spend_a_check(password: &str) {
+    let Ok(salt) = server_secret::random_array::<SALT_LEN>() else {
+        return;
+    };
     let _ = argon2id(
         as_typed(password).as_bytes(),
-        &[0u8; SALT_LEN],
+        &salt,
         MEMORY_KIB,
         PASSES,
         LANES,

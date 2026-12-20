@@ -55,6 +55,7 @@ use crate::{
     },
     hr_roster,
     http_defaults::REQUEST_TIMEOUT,
+    saved_settings::{self, Candidate, Change, Current, WorkspaceSecrets},
     server_secret::{self, EncryptionSecret, Purpose},
 };
 
@@ -159,25 +160,60 @@ impl TokenSeal {
     }
 }
 
-/// Render connector deployment configuration for one private workspace.
+/// Which workspaces a server collects for, and where a workspace's API keys are read when an
+/// administrator connects it.
+enum Serves {
+    /// `single` mode: the workspace the connector's settings name, the file with its API key and,
+    /// for organization audit logs, the organization and the file with its own key.
+    Workspace {
+        id: String,
+        token_file: PathBuf,
+        org_audit: Option<(String, PathBuf)>,
+    },
+    /// `multi` mode: every workspace that saved an API key of its own.
+    EachWorkspace(Box<WorkspaceSecrets>),
+}
+
+/// Render connector configuration of this server.
 pub struct Config {
-    workspace: String,
-    token_file: PathBuf,
-    org_id: Option<String>,
-    org_audit_token_file: Option<PathBuf>,
+    serves: Serves,
     seal: TokenSeal,
     render: Render,
 }
 
 impl fmt::Debug for Config {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Config")
-            .field("workspace", &self.workspace)
-            .field("has_token_file", &true)
-            .field("has_org_audit_config", &self.org_id.is_some())
-            .finish_non_exhaustive()
+        let mut shown = formatter.debug_struct("Config");
+        if let Serves::Workspace { id, org_audit, .. } = &self.serves {
+            shown
+                .field("workspace", id)
+                .field("has_org_audit_config", &org_audit.is_some());
+        }
+        shown.finish_non_exhaustive()
     }
+}
+
+/// What a workspace connects Render with. A key that cannot be read is absent.
+#[derive(PartialEq, Eq)]
+pub(crate) struct Credentials {
+    pub(crate) token: Option<ApiKey>,
+    pub(crate) org_audit: Option<OrgAudit>,
+}
+
+/// The organization whose audit logs are read, and the key for them.
+#[derive(PartialEq, Eq)]
+pub(crate) struct OrgAudit {
+    pub(crate) org_id: String,
+    pub(crate) token: Option<ApiKey>,
+}
+
+/// Whether a workspace can connect with its own settings once `changes` are saved over `fields`.
+/// No start of the server would report that the organization ID is not one, or that it or its audit
+/// log key is missing.
+pub fn valid_setup(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    let set = |key| saved_settings::set_after(fields, changes, key);
+    Candidate(changes).get(ORG_ID_ENV).is_none_or(valid_org_id)
+        && set(ORG_ID_ENV) == set(ORG_AUDIT_TOKEN_FILE_ENV)
 }
 
 pub(crate) fn valid_org_id(value: &str) -> bool {
@@ -214,22 +250,45 @@ async fn read_key_file(path: &Path) -> Result<ApiKey, ReferenceError> {
 }
 
 impl Config {
-    pub fn workspace(&self) -> &str {
-        &self.workspace
+    /// The one workspace a server in `single` mode collects for; none in `multi` mode.
+    pub fn workspace(&self) -> Option<&str> {
+        match &self.serves {
+            Serves::Workspace { id, .. } => Some(id),
+            Serves::EachWorkspace(_) => None,
+        }
+    }
+
+    /// Whether `workspace` has Render set up on this server now: it is the one the settings name,
+    /// or it saved an API key of its own and did not turn the connector off.
+    pub(crate) async fn set_up_for(
+        &self,
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<bool, sqlx::Error> {
+        match &self.serves {
+            Serves::Workspace { id, .. } => Ok(id == workspace),
+            Serves::EachWorkspace(_) => {
+                saved_settings::in_use(connection, workspace, Provider::Render, TOKEN_FILE_ENV)
+                    .await
+            }
+        }
     }
 
     /// Safe secret reference metadata for connector inventory and operator responses (never exposes
     /// token bytes).
     pub fn secret_reference(&self) -> SecretReference {
-        SecretReference::file(self.token_file.display().to_string())
+        match self.token_file() {
+            Some(path) => SecretReference::file(path),
+            None => SecretReference::setting(TOKEN_FILE_ENV),
+        }
     }
 
-    pub(crate) fn has_token_file(&self) -> bool {
-        !self.token_file.as_os_str().is_empty()
-    }
-
-    pub(crate) fn has_org_audit_token_file(&self) -> bool {
-        self.org_audit_token_file.is_some()
+    /// The path of the operator's API key file; none when each workspace saves its own key.
+    pub(crate) fn token_file(&self) -> Option<String> {
+        match &self.serves {
+            Serves::Workspace { token_file, .. } => Some(token_file.display().to_string()),
+            Serves::EachWorkspace(_) => None,
+        }
     }
 
     pub(crate) fn render(&self) -> &Render {
@@ -240,32 +299,101 @@ impl Config {
         &self.seal
     }
 
-    pub(crate) fn default_org_id(&self) -> Option<&str> {
-        self.org_id.as_deref()
-    }
-
-    pub(crate) async fn read_bootstrap_token(&self) -> Result<ApiKey, ReferenceError> {
-        read_key_file(&self.token_file).await
-    }
-
-    pub(crate) async fn read_bootstrap_org_audit_token(
+    /// What to connect `workspace` with: from the operator's files, or the settings the workspace
+    /// saved for itself.
+    pub(crate) async fn read_credentials(
         &self,
-    ) -> Option<Result<ApiKey, ReferenceError>> {
-        let path = self.org_audit_token_file.as_deref()?;
-        Some(read_key_file(path).await)
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Credentials, sqlx::Error> {
+        match &self.serves {
+            Serves::Workspace {
+                token_file,
+                org_audit,
+                ..
+            } => Ok(Credentials {
+                token: read_key_file(token_file).await.ok(),
+                org_audit: match org_audit {
+                    Some((org_id, path)) => Some(OrgAudit {
+                        org_id: org_id.clone(),
+                        token: read_key_file(path).await.ok(),
+                    }),
+                    None => None,
+                },
+            }),
+            Serves::EachWorkspace(secrets) => {
+                let provider = Provider::Render;
+                let token = secrets
+                    .read(
+                        &mut *connection,
+                        workspace,
+                        provider,
+                        TOKEN_FILE_ENV,
+                        ApiKey::parse,
+                    )
+                    .await?;
+                let org_id =
+                    saved_settings::own_value(&mut *connection, workspace, provider, ORG_ID_ENV)
+                        .await?;
+                let org_audit = match org_id {
+                    Some(org_id) => Some(OrgAudit {
+                        org_id,
+                        token: secrets
+                            .read(
+                                &mut *connection,
+                                workspace,
+                                provider,
+                                ORG_AUDIT_TOKEN_FILE_ENV,
+                                ApiKey::parse,
+                            )
+                            .await?,
+                    }),
+                    None => None,
+                };
+                Ok(Credentials { token, org_audit })
+            }
+        }
     }
 
-    /// Live startup / deployment check against Render using the configured secret file(s).
+    /// Whether `credentials`, read before the network calls, are still what `workspace` connects
+    /// with. The settings the workspace saved stay locked until the caller's transaction ends, so
+    /// changing them waits and then finds this connection.
+    pub(crate) async fn still_connects_with(
+        &self,
+        connection: &mut PgConnection,
+        workspace: &str,
+        credentials: &Credentials,
+    ) -> Result<bool, sqlx::Error> {
+        if let Serves::Workspace { .. } = self.serves {
+            return Ok(true);
+        }
+        saved_settings::lock_own(&mut *connection, workspace, Provider::Render).await?;
+        Ok(
+            self.read_credentials(&mut *connection, workspace).await? == *credentials
+                && self.set_up_for(connection, workspace).await?,
+        )
+    }
+
+    /// Live startup / deployment check against Render using the configured secret file(s). The keys
+    /// workspaces save for themselves are not the operator's to probe.
     pub async fn probe_live(&self) -> LiveProbeOutcome {
-        let Ok(token) = read_key_file(&self.token_file).await else {
+        let Serves::Workspace {
+            token_file,
+            org_audit,
+            ..
+        } = &self.serves
+        else {
+            return LiveProbeOutcome::Configured;
+        };
+        let Ok(token) = read_key_file(token_file).await else {
             return LiveProbeOutcome::CredentialUnreadable;
         };
-        let org_audit = match (&self.org_id, &self.org_audit_token_file) {
-            (Some(oid), Some(path)) => match read_key_file(path).await {
+        let org_audit = match org_audit {
+            Some((oid, path)) => match read_key_file(path).await {
                 Ok(tok) => Some((oid.as_str(), tok)),
                 Err(_) => return LiveProbeOutcome::CredentialUnreadable,
             },
-            _ => None,
+            None => None,
         };
         let probe_deadline = Instant::now() + REQUEST_TIMEOUT;
         let owners = self.render.owners(&token, probe_deadline).await;
@@ -390,13 +518,30 @@ impl Config {
         };
         let render = Render::production().map_err(|_| invalid("no HTTPS client for Render"))?;
         Ok(Some(Arc::new(Self {
-            workspace,
-            token_file,
-            org_id,
-            org_audit_token_file,
+            serves: Serves::Workspace {
+                id: workspace,
+                token_file,
+                org_audit: org_id.zip(org_audit_token_file),
+            },
             seal: TokenSeal::new(&encryption_secret),
             render,
         })))
+    }
+
+    /// The configuration of a server in `multi` mode: each workspace's administrator saves that
+    /// workspace's own keys, and no environment setting or file is read.
+    pub fn for_each_workspace(secret: &EncryptionSecret) -> io::Result<Arc<Self>> {
+        let render = Render::production()
+            .map_err(|_| io::Error::other("The HTTPS client for Render could not be built"))?;
+        Ok(Self::each_workspace(secret, render))
+    }
+
+    fn each_workspace(secret: &EncryptionSecret, render: Render) -> Arc<Self> {
+        Arc::new(Self {
+            serves: Serves::EachWorkspace(Box::new(WorkspaceSecrets::new(secret))),
+            seal: TokenSeal::new(secret),
+            render,
+        })
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -408,13 +553,23 @@ impl Config {
         org_audit_token_file: Option<PathBuf>,
     ) -> Arc<Self> {
         Arc::new(Self {
-            workspace: workspace.to_owned(),
-            token_file,
-            org_id,
-            org_audit_token_file,
+            serves: Serves::Workspace {
+                id: workspace.to_owned(),
+                token_file,
+                org_audit: org_id.zip(org_audit_token_file),
+            },
             seal: TokenSeal::new(&EncryptionSecret::from_bytes(&[11; 32])),
             render: Render::new(origin).expect("valid Render test origin"),
         })
+    }
+
+    /// Test helper: [`Config::for_each_workspace`] reading Render from `origin`.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture_for_each_workspace(origin: Url, secret: &EncryptionSecret) -> Arc<Self> {
+        Self::each_workspace(
+            secret,
+            Render::new(origin).expect("valid Render test origin"),
+        )
     }
 }
 
@@ -975,21 +1130,17 @@ async fn observe_with_tokens_latest(
 /// Unseals stored tokens for `stored` and runs one network collection pass (no DB transaction).
 pub(crate) async fn observe_stored(
     config: &Config,
+    workspace: &str,
     stored: &Stored,
     hr_roster: hr_roster::Latest,
     deadline: Instant,
 ) -> Collected {
-    let token = config.seal.open_workspace_token(
-        &config.workspace,
-        &stored.target_id,
-        &stored.sealed_token,
-    );
+    let token =
+        config
+            .seal
+            .open_workspace_token(workspace, &stored.target_id, &stored.sealed_token);
     let org_audit_token = match (&stored.org_id, &stored.sealed_org_audit_token) {
-        (Some(org_id), Some(sealed)) => {
-            config
-                .seal
-                .open_org_audit_token(&config.workspace, org_id, sealed)
-        }
+        (Some(org_id), Some(sealed)) => config.seal.open_org_audit_token(workspace, org_id, sealed),
         _ => None,
     };
     observe_with_tokens_latest(
@@ -1185,53 +1336,54 @@ pub(crate) async fn persist_run(
     Ok(run_id)
 }
 
+/// Whether a run that has finished reading may no longer be recorded: the connector was
+/// disconnected in the inventory, or `workspace` removed its own key or turned the connector off.
+pub(crate) async fn disconnected_or_turned_off(
+    connection: &mut PgConnection,
+    config: &Config,
+    workspace: &str,
+) -> Result<bool, sqlx::Error> {
+    Ok(
+        connector_inventory::disconnected_held(&mut *connection, workspace, Provider::Render)
+            .await?
+            || !config.set_up_for(connection, workspace).await?,
+    )
+}
+
 async fn run_scheduled_claim(
     pool: &PgPool,
     config: &Config,
     claim: &Claim,
     deadline: Instant,
 ) -> Result<i64, RunError> {
+    let workspace = claim.workspace.as_str();
     let outcome = async {
         let (stored, roster) = {
             let mut conn = pool.acquire().await?;
-            if connector_inventory::collection_state(
-                &mut conn,
-                &config.workspace,
-                Provider::Render,
-                true,
-            )
-            .await?
+            if connector_inventory::collection_state(&mut conn, workspace, Provider::Render, true)
+                .await?
                 == CollectionState::Disconnected
             {
                 return Err(RunError::Disconnected);
             }
-            let Some(stored) = store::connection(&mut conn, &config.workspace, false).await? else {
+            let Some(stored) = store::connection(&mut conn, workspace, false).await? else {
                 return Err(RunError::NotConnected);
             };
-            let roster = hr_roster::latest(&mut conn, &config.workspace).await?;
+            let roster = hr_roster::latest(&mut conn, workspace).await?;
             (stored, roster)
         };
-        let collected = observe_stored(config, &stored, roster, deadline).await;
+        let collected = observe_stored(config, workspace, &stored, roster, deadline).await;
         let mut tx = pool.begin().await?;
-        if connector_inventory::disconnected_held(&mut tx, &config.workspace, Provider::Render)
-            .await?
-        {
+        if disconnected_or_turned_off(&mut tx, config, workspace).await? {
             return Err(RunError::Disconnected);
         }
-        if !store::still_connected(&mut tx, &config.workspace, stored.claim_fence).await? {
+        if !store::still_connected(&mut tx, workspace, stored.claim_fence).await? {
             return Err(RunError::NotConnected);
         }
         if !store::lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
-        let id = persist_run(
-            &mut tx,
-            &config.workspace,
-            Trigger::Scheduled,
-            None,
-            &collected,
-        )
-        .await?;
+        let id = persist_run(&mut tx, workspace, Trigger::Scheduled, None, &collected).await?;
         store::release(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(id)
@@ -1243,7 +1395,7 @@ async fn run_scheduled_claim(
             Err(error) => Err(error),
         };
         if released.is_err() {
-            tracing::error!("Render scheduled run lease could not be released");
+            tracing::error!(workspace = %workspace, "Render scheduled run lease could not be released");
         }
     }
     outcome
@@ -1354,7 +1506,7 @@ pub async fn disconnect_from_inventory(
 /// Test helper: claims and runs one due scheduled collection, returning the recorded run ID.
 #[cfg(any(test, feature = "test-support"))]
 pub async fn run_due_once(pool: &PgPool, config: &Config) -> Result<Option<i64>, &'static str> {
-    let Some(claim) = store::claim_due(pool, &config.workspace)
+    let Some(claim) = store::claim_due(pool, config.workspace())
         .await
         .map_err(|_| "store_error")?
     else {
@@ -1371,29 +1523,44 @@ pub async fn run_due_once(pool: &PgPool, config: &Config) -> Result<Option<i64>,
 }
 
 /// Polls `render_check_schedules` on `POLL_INTERVAL`, running due scheduled collections while the
-/// connector is connected and an active `render_connections` row exists.
+/// connector is connected and an active `render_connections` row exists. With several workspaces it
+/// serves the one due longest first, each with its own connection.
 pub async fn schedule(pool: PgPool, config: Arc<Config>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut more = false;
     loop {
-        tick.tick().await;
+        // A claim moves its schedule on, so every workspace that is due gets its turn before the
+        // next wait. A failure to record waits: the next claim would meet the same database.
+        if !more {
+            tick.tick().await;
+        }
         let run_deadline = deadline();
-        match store::claim_due(&pool, &config.workspace).await {
+        more = match store::claim_due(&pool, config.workspace()).await {
             Ok(Some(claim)) => {
-                match run_scheduled_claim(&pool, &config, &claim, run_deadline).await {
+                let run = run_scheduled_claim(&pool, &config, &claim, run_deadline).await;
+                match &run {
                     Ok(_) | Err(RunError::Disconnected | RunError::NotConnected) => {}
                     Err(RunError::Superseded) => {
                         tracing::warn!(
+                            workspace = %claim.workspace,
                             "Render scheduled run outlived its lease and was superseded; nothing recorded"
                         );
                     }
                     Err(RunError::Store) => {
-                        tracing::error!("Render scheduled run could not be recorded");
+                        tracing::error!(
+                            workspace = %claim.workspace,
+                            "Render scheduled run could not be recorded"
+                        );
                     }
                 }
+                config.workspace().is_none() && !matches!(run, Err(RunError::Store))
             }
-            Ok(None) => {}
-            Err(_) => tracing::error!("Render schedule could not be read"),
-        }
+            Ok(None) => false,
+            Err(_) => {
+                tracing::error!("Render schedule could not be read");
+                false
+            }
+        };
     }
 }

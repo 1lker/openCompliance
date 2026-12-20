@@ -251,6 +251,12 @@ pub fn fill_random(dest: &mut [u8]) -> Result<(), Unspecified> {
     SystemRandom::new().fill(dest)
 }
 
+/// `N` cryptographically strong random bytes from the OS CSPRNG, made without a zeroed buffer
+/// first, so a salt or key never starts out as a constant value.
+pub fn random_array<const N: usize>() -> Result<[u8; N], Unspecified> {
+    ring::rand::generate::<[u8; N]>(&SystemRandom::new()).map(|random| random.expose())
+}
+
 /// Seals `plain` under `key` and `aad` with a fresh random nonce. The result is the nonce
 /// followed by the ciphertext and its tag. Any working plaintext copy is wiped via `zeroize` on
 /// error, unwind, and drop.

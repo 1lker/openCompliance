@@ -100,6 +100,40 @@ struct Inner {
     token_status: Option<StatusCode>,
     token_page: Option<Page>,
     token_delay: Option<StdDuration>,
+    accounts: Vec<Account>,
+    sent_secrets: Vec<String>,
+}
+
+/// An Atlas organization with no projects and the Service Account that opens it. See
+/// [`FakeMongodbAtlas::add_account`].
+#[derive(Clone)]
+struct Account {
+    client_id: String,
+    secret: String,
+    org_id: String,
+}
+
+impl Account {
+    fn basic(&self) -> String {
+        let credentials = format!("{}:{}", self.client_id, self.secret);
+        format!("Basic {}", STANDARD.encode(credentials))
+    }
+
+    fn access_token(&self) -> String {
+        format!("token-of-{}", self.org_id)
+    }
+
+    /// What Atlas answers to this account on `path`.
+    fn answer(&self, path: &str) -> Page {
+        let own = format!("/api/atlas/v2/orgs/{}", self.org_id);
+        if path == own {
+            Page::ok(json!({ "id": self.org_id, "name": self.org_id }))
+        } else if path.starts_with("/api/atlas/v2/orgs/") && !path.starts_with(&format!("{own}/")) {
+            Page::forbidden("not a member of this organization")
+        } else {
+            Page::ok(paged(Vec::new()))
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -236,7 +270,7 @@ pub fn paged_with_next(results: Vec<Value>, total_count: usize, next_href: &str)
 
 /// Claims a due schedule row via `store::claim_due` for DB-backed router/schedule tests.
 pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<i64>, sqlx::Error> {
-    Ok(super::store::claim_due(pool, workspace)
+    Ok(super::store::claim_due(pool, Some(workspace))
         .await?
         .map(|claim| claim.fence))
 }
@@ -278,6 +312,20 @@ impl FakeMongodbAtlas {
 
     pub fn set_ok(&self, route: &str, body: Value) {
         self.set(route, vec![Page::ok(body)]);
+    }
+
+    /// Adds an organization of its own, which only this Service Account opens.
+    pub fn add_account(&self, client_id: &str, secret: &str, org_id: &str) {
+        self.inner.lock().unwrap().accounts.push(Account {
+            client_id: client_id.to_owned(),
+            secret: secret.to_owned(),
+            org_id: org_id.to_owned(),
+        });
+    }
+
+    /// The secrets of the accounts of [`Self::add_account`] used for a token since the last call.
+    pub fn take_secrets(&self) -> Vec<String> {
+        std::mem::take(&mut self.inner.lock().unwrap().sent_secrets)
     }
 
     pub fn revoke(&self) {
@@ -761,6 +809,29 @@ async fn handle(
         if let Some(status) = token_status {
             return (status, axum::Json(json!({ "error": "invalid_client" }))).into_response();
         }
+        let sent = headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok());
+        let account = {
+            let mut state = inner.lock().unwrap();
+            let account = state
+                .accounts
+                .iter()
+                .find(|account| Some(account.basic().as_str()) == sent)
+                .cloned();
+            state
+                .sent_secrets
+                .extend(account.iter().map(|account| account.secret.clone()));
+            account
+        };
+        if let Some(account) = account {
+            return build_page_response(Page::ok(json!({
+                "access_token": account.access_token(),
+                "token_type": "Bearer",
+                "expires_in": 3600
+            })))
+            .await;
+        }
         let expected_basic = format!(
             "Basic {}",
             STANDARD.encode(format!("{CLIENT_ID}:{CLIENT_SECRET}"))
@@ -812,6 +883,22 @@ async fn handle(
             })),
         )
             .into_response();
+    }
+
+    let account = {
+        let bearer = headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.strip_prefix("Bearer "));
+        let state = inner.lock().unwrap();
+        state
+            .accounts
+            .iter()
+            .find(|account| Some(account.access_token().as_str()) == bearer)
+            .cloned()
+    };
+    if let Some(account) = account {
+        return build_page_response(account.answer(&path)).await;
     }
 
     // Every Admin API v2 endpoint requires valid Bearer token.

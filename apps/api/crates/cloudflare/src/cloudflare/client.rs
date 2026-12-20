@@ -554,6 +554,7 @@ fn convert_waf_ruleset(raw: RawWafRuleset) -> WafRuleset {
 }
 
 /// The Cloudflare Client API v4 at one origin.
+#[derive(Clone)]
 pub struct Cloudflare {
     client: Client,
     origin: Url,
