@@ -785,6 +785,9 @@
     "couldNotLoadTheFrameworks": "Could not load the frameworks",
     "loadingTheFrameworks": "Loading the frameworks…",
     "alreadyActive": "Already active: {{names}}.",
+    "starterResources": "Starter resources",
+    "otherFrameworks": "Other frameworks",
+    "noFrameworksSelected": "No frameworks selected",
     "frameworksToActivate": "Frameworks to activate",
     "signInTools": "How does the team sign in to work tools?",
     "whereDoYouHostApplicationsAndData": "Where do you host applications and data?",
@@ -802,6 +805,7 @@
     "openPolicies": "Open policies",
     "askAnAdministratorToSetThisUp": "Ask an administrator to set this up",
     "goToHome": "Go to Home",
+    "activationPartial": "We couldn’t activate {{pending}}. Activation succeeded for {{active}}. Try again.",
     "activationFailed": "Could not activate every framework. The ones activated stay active; try again.",
     "setup": "Set up {{provider}}",
     "setupGuide": "{{provider}} setup guide"

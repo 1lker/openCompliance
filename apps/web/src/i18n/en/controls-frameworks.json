@@ -907,6 +907,7 @@
   "theDocumentWasUploadedBut1": "The document was uploaded, but {{value}}",
   "a1": "A {{value}}",
   "selected1": "Selected {{value}}",
+  "settingsMissing": "Settings missing",
   "activatingListsAFrameworkSRequirementsAndShows": "Activating lists a framework's requirements and shows which of them have no control. It creates no controls and changes none. You can deactivate it later; your mappings stay.",
   "deactivatingRemovesThisFrameworkFromReadinessAndActive": "Deactivating removes this framework from readiness and active views. Your controls and mappings stay, and you can activate it again later.",
   "itsRequirements": "its requirements",

@@ -804,6 +804,9 @@
     "couldNotLoadTheFrameworks": "No se pudieron cargar los marcos",
     "loadingTheFrameworks": "Cargando marcos…",
     "alreadyActive": "Ya activos: {{names}}.",
+    "starterResources": "Recursos iniciales",
+    "otherFrameworks": "Otros marcos",
+    "noFrameworksSelected": "No se ha seleccionado ningún marco.",
     "frameworksToActivate": "Marcos para activar",
     "signInTools": "¿Cómo inicia sesión el equipo en las herramientas de trabajo?",
     "whereDoYouHostApplicationsAndData": "¿Dónde aloja las aplicaciones y los datos?",
@@ -821,6 +824,7 @@
     "openPolicies": "Abrir políticas",
     "askAnAdministratorToSetThisUp": "Pida a un administrador que lo configure",
     "goToHome": "Ir a Inicio",
+    "activationPartial": "No se pudo activar {{pending}}. Se mantiene la activación de {{active}}. Inténtelo de nuevo.",
     "activationFailed": "No se pudieron activar todos los marcos. Los ya activados se mantienen activos. Inténtelo de nuevo.",
     "setup": "Configurar {{provider}}",
     "setupGuide": "Guía de configuración de {{provider}}"

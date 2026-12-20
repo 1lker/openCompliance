@@ -919,6 +919,7 @@
   "theDocumentWasUploadedBut1": "Se subió el documento, pero {{value}}",
   "a1": "Registro ({{value}})",
   "selected1": "Selección de {{value}}",
+  "settingsMissing": "Faltan ajustes",
   "activatingListsAFrameworkSRequirementsAndShows": "Al activar un marco, se muestran sus requisitos y se indica cuáles carecen de control. No se crean ni modifican controles. Puede desactivarlo más adelante sin perder sus correspondencias.",
   "deactivatingRemovesThisFrameworkFromReadinessAndActive": "Al desactivar este marco, se excluye de la preparación y de las vistas activas. Sus controles y correspondencias se conservan y puede volver a activarlo más adelante.",
   "itsRequirements": "sus requisitos",
