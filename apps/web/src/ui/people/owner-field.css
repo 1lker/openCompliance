@@ -29,3 +29,8 @@
 .oc-owner-field-bounded .oc-person-name {
   text-overflow: ellipsis;
 }
+
+.oc-owner-action {
+  color: var(--oc-current-ink);
+  font-weight: var(--font-weight-semibold);
+}
