@@ -34,6 +34,25 @@ function hasMessage(value) {
 // Turkish publish (website/lib/docs-i18n.mjs).
 const appLanguages = Object.keys(JSON.parse(readFileSync("src/languages.json", "utf8")));
 const siteLanguages = new Set(["en", "tr"]);
+// The server sends these messages in the workspace language, including for
+// people who have no account. Require every language and every substitution.
+const policyMail = JSON.parse(readFileSync("../api/crates/views/src/notifications/policy-link.json", "utf8"));
+for (const locale of appLanguages) {
+  for (const [part, keys] of Object.entries({
+    subject: ["due", "policy", "workspace"],
+    body: ["days", "due", "policy", "revision", "workspace"],
+  })) {
+    const message = policyMail[locale]?.[part];
+    const placeholders = typeof message === "string"
+      ? [...message.matchAll(/{{(\w+)}}/g)].map((match) => match[1]).sort()
+      : [];
+    if (placeholders.join() !== keys.join() || /[{}]/.test(message.replace(/{{\w+}}/g, ""))) {
+      console.error(`Missing or invalid ${locale}: policy-link.json ${part}`);
+      process.exitCode = 1;
+    }
+  }
+}
+
 const en = catalogue("en");
 for (const path of en.keys()) {
   if (!hasMessage(en.get(path))) {

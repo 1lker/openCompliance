@@ -68,6 +68,11 @@ pub(crate) struct ActivityEvent {
     pub(crate) policy_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) policy_revision: Option<i32>,
+    /// A self-declared name, never a verified workspace member.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) typed_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) acknowledged_revision_digest: Option<String>,
     /// Operator who made a membership change from the app.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) actor_member_id: Option<String>,
@@ -763,7 +768,7 @@ fn select_prefix() -> String {
                 a.external_finding_id, a.audit_engagement_id, a.audit_item_id,
                 a.control_id::text AS control_id, a.control_revision,
                 a.applicability_statement_id::text AS applicability_statement_id,
-                a.policy_id::text AS policy_id, a.policy_revision,
+                a.policy_id::text AS policy_id, a.policy_revision, receipt.typed_name, receipt.acknowledged_revision_digest,
                 a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,
@@ -853,6 +858,9 @@ fn select_prefix() -> String {
                 {disclosure_acknowledgement},
                 {trust_center_document_update}
          FROM access_events a
+         LEFT JOIN policy_distribution_recipients receipt
+           ON (receipt.workspace_id,receipt.id)=(a.workspace_id,a.policy_recipient_id)
+          AND receipt.acknowledgement_method='by_link'
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
          LEFT JOIN external_findings finding

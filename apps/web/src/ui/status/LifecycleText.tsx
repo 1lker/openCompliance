@@ -84,6 +84,7 @@ export const LIFECYCLES = {
     get unsigned() { return plain(recordText("seals.unsigned")); },
   },
   policy_acknowledgement: {
+    get overdue() { return attention(recordText("ack.overdue")); },
     get pending() { return progress(recordText("ack.pending")); },
     get acknowledged() { return done(recordText("ack.acknowledged")); },
     get excluded() { return plain(recordText("ack.excluded")); },

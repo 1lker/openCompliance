@@ -1,0 +1,38 @@
+{
+  "en": {
+    "subject": "{{workspace}}: please acknowledge {{policy}} by {{due}}",
+    "body": "{{workspace}} asks you to read and accept revision {{revision}} of “{{policy}}” by {{due}}.\n\nPlease use your personal link below. It works once and expires in {{days}} days."
+  },
+  "tr": {
+    "subject": "{{workspace}}: Lütfen {{policy}} politikasını {{due}} tarihine kadar onaylayın",
+    "body": "{{workspace}}, “{{policy}}” politikasının {{revision}} numaralı revizyonunu {{due}} tarihine kadar okuyup kabul etmenizi istiyor.\n\nLütfen aşağıdaki kişisel bağlantınızı kullanın. Bağlantı {{days}} gün geçerlidir ve yalnızca bir kez kullanılabilir."
+  },
+  "de": {
+    "subject": "{{workspace}}: Bitte bestätigen Sie „{{policy}}“ bis zum {{due}}",
+    "body": "{{workspace}} bittet Sie, Version {{revision}} der Richtlinie „{{policy}}“ bis zum {{due}} zu lesen und zu akzeptieren.\n\nBitte nutzen Sie dafür Ihren persönlichen Link. Er ist {{days}} Tage gültig und kann nur einmal verwendet werden."
+  },
+  "fr": {
+    "subject": "{{workspace}} vous invite à accepter « {{policy}} » au plus tard le {{due}}",
+    "body": "{{workspace}} vous demande de lire et d’accepter la révision {{revision}} de « {{policy}} » au plus tard le {{due}}.\n\nVeuillez utiliser votre lien personnel ci-dessous. Il est valable {{days}} jours et ne peut servir qu’une fois."
+  },
+  "es": {
+    "subject": "{{workspace}} solicita su aceptación de «{{policy}}» a más tardar el {{due}}",
+    "body": "{{workspace}} le pide que lea y acepte la revisión {{revision}} de «{{policy}}» a más tardar el {{due}}.\n\nPor favor, utilice el enlace personal que figura a continuación. Puede usarlo una sola vez durante los próximos {{days}} días."
+  },
+  "it": {
+    "subject": "{{workspace}} chiede di accettare «{{policy}}» entro il {{due}}",
+    "body": "{{workspace}} le chiede di leggere e accettare la revisione {{revision}} di «{{policy}}» entro il {{due}}.\n\nLa invitiamo a usare il link personale qui sotto. È valido per {{days}} giorni e può essere usato una sola volta."
+  },
+  "pt-BR": {
+    "subject": "{{workspace}} solicita o aceite de “{{policy}}” até {{due}}",
+    "body": "{{workspace}} solicita que você leia e aceite a revisão {{revision}} de “{{policy}}” até {{due}}.\n\nPor favor, use o link pessoal abaixo. Ele é válido por {{days}} dias e só pode ser usado uma vez."
+  },
+  "nl": {
+    "subject": "{{workspace}} vraagt je om ‘{{policy}}’ uiterlijk op {{due}} te bevestigen",
+    "body": "{{workspace}} vraagt je om versie {{revision}} van ‘{{policy}}’ uiterlijk op {{due}} te lezen en te accepteren.\n\nGebruik hiervoor je persoonlijke link hieronder. Deze is {{days}} dagen geldig en kan maar één keer worden gebruikt."
+  },
+  "ja": {
+    "subject": "{{workspace}}からのお願い：{{due}}までに「{{policy}}」をご確認ください",
+    "body": "{{workspace}}からのお願いです。{{due}}までに「{{policy}}」の第{{revision}}版をお読みのうえ、同意をお願いいたします。\n\n以下の専用リンクをご利用ください。このリンクは{{days}}日以内に一度だけご利用いただけます。"
+  }
+}
