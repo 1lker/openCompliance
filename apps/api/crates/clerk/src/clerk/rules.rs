@@ -50,6 +50,7 @@ pub const CHECK_CATALOG: CatalogRule = CatalogRule {
             passes_when: "Staff organizations are set, every page and administrator record was read, at least one administrator exists and every administrator has MFA enabled.",
             fails_when: "Clerk reports two_factor_enabled as false for an administrator of a staff organization.",
             insufficient_when: "Staff organizations are not set, no administrator was found, the instance did not match, collection was incomplete or a user's MFA state is missing, with no confirmed failure. Staff organizations set to None (the instance signs in only customers) is not applicable.",
+            ..RuleVersion::BASE
         },
         RuleVersion {
             version: "clerk.admin-mfa@1",
@@ -57,6 +58,7 @@ pub const CHECK_CATALOG: CatalogRule = CatalogRule {
             passes_when: "All pages and administrator records were read, at least one administrator exists and every administrator has MFA enabled.",
             fails_when: "Clerk reports two_factor_enabled as false for any organization administrator.",
             insufficient_when: "No administrator was found, the instance did not match, collection was incomplete or a user's MFA state is missing, with no confirmed failure.",
+            ..RuleVersion::BASE
         },
     ],
 };

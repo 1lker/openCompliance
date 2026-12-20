@@ -59,6 +59,7 @@ pub const LEAVERS_SUSPENDED_CATALOG: CatalogRule = CatalogRule {
             passes_when: "The user list and the people roster were read in full, the roster is within Maximum people roster age, there are no conflicting HR records, and every person who left has no account or a suspended or archived one, or is not due yet, with at least one person judged.",
             fails_when: "The people roster is within Maximum people roster age and a person who left still has an account that can sign in after their end date plus the grace days.",
             insufficient_when: "The user list could not be read in full or is empty, no HR connector has recorded a roster, any connected HR connector's latest roster was not read in full, or the newest complete roster is older than Maximum people roster age. Also when Maximum people roster age is not set, when a person's records conflict across connected HR systems, or when a person who left has no work email recorded, or has an account that can still sign in after their end date while Leaver grace days is not set, their end date is not recorded, or their account is reached by more than one person on the roster, or their work email by more than one account.",
+            ..RuleVersion::BASE
         },
         RuleVersion {
             version: LEAVERS_SUSPENDED_V1.version,
@@ -66,6 +67,7 @@ pub const LEAVERS_SUSPENDED_CATALOG: CatalogRule = CatalogRule {
             passes_when: "The user list and the roster were read in full, and every person who left has no account or a suspended or archived one, or is not due yet, with at least one person judged.",
             fails_when: "A person who left still has an account that can sign in after their end date plus the grace days.",
             insufficient_when: "The user list could not be read in full or is empty, no HR connector has recorded a roster, or the latest roster was not read in full. Also when a person who left has no work email recorded, or has an account that can still sign in after their end date while Leaver grace days is not set, their end date is not recorded, or their account is reached by more than one person on the roster, or their work email by more than one account. An empty user list, and a person left undecided because Leaver grace days is not set, record coverage that is not complete.",
+            ..RuleVersion::BASE
         },
     ],
 };

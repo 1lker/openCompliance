@@ -11,10 +11,24 @@ use super::{Provider, RuleIdentity, github};
 #[schema(as = TestRuleVersion)]
 pub struct RuleVersion {
     pub version: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why_it_matters: Option<&'static str>,
     pub checks: &'static str,
     pub passes_when: &'static str,
     pub fails_when: &'static str,
     pub insufficient_when: &'static str,
+}
+
+impl RuleVersion {
+    /// Defaults for optional catalogue copy. Every version supplies its identity and conditions.
+    pub const BASE: Self = Self {
+        version: "",
+        why_it_matters: None,
+        checks: "",
+        passes_when: "",
+        fails_when: "",
+        insufficient_when: "",
+    };
 }
 
 #[derive(Clone, Copy, Debug)]
