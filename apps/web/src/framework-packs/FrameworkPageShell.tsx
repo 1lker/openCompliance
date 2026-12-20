@@ -40,7 +40,7 @@ import FrameworkApplicabilitySection, { frameworkApplicabilityHref } from "./Fra
 import { FrameworkNotFound } from "./FrameworkNotFound";
 import { InactivePackPreviewBody } from "./FrameworkPreviewPeek";
 import GapView from "./GapView";
-import { formatPackEdition, packHref } from "./pack-display";
+import { packHref } from "./pack-display";
 import { packKeys, packsQuery } from "./queries";
 import { parseMissingPart } from "./Readiness";
 import { REQUIREMENT_FACETS } from "./requirementDetails";
@@ -398,7 +398,6 @@ export default function FrameworkPageShell({
               placement="page"
               aria-label={t("frameworkSummary")}
               items={[
-                { label: t("edition"), value: <Text>{formatPackEdition(packSummary)}</Text> },
                 { label: t("requirements"), value: <Text hasTabularNumbers>{packSummary.requirementCount}</Text> },
                 { label: t("status"), value: <LifecycleText kind="framework" state="not_active" /> },
               ]}

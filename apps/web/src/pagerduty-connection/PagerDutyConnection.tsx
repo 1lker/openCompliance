@@ -1,32 +1,21 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { intervalText } from "../connectors/ScheduleDialog";
-import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError } from "../shared/apiError";
-import { reasonText, testHref } from "../test-catalog/display";
+import { reasonText } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import {
-  ContentStack,
-  Facts,
-  InlineFacts,
-  InlineRow,
-  Region,
-  RegisterTable,
-  TightStack,
-} from "../ui/layout";
-import { CHECK_RESULT_COLUMN_WIDTH, type CheckResult } from "../ui/status/CheckResultBadge";
+import { ContentStack, Facts } from "../ui/layout";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -46,8 +35,6 @@ import {
   type PagerdutyConnection as Connection,
   type PagerdutyTestSummary,
 } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 type Load =
   | { kind: "loading" }
@@ -161,74 +148,12 @@ function buildTestRows(connection: Connection): PagerDutyTestRow[] {
 
 function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRow[]; running: boolean }) {
   const { t } = useTranslation("evidence-connectors");
-  // Why the result is short of decided, under the test's title (one chip in the result column).
-  const reasonLine = (row: PagerDutyTestRow) => {
-    const reason = pagerDutyReasonText(row.coverageReasons);
-    return reason ? <Text type="supporting" color="secondary">{reason}</Text> : null;
-  };
-
-  const resultCell = (row: PagerDutyTestRow) => (
-    <TestResultCell result={row.result} coverage={row.coverage} />
-  );
-
-  const checkedTime = (row: PagerDutyTestRow) => (
-    row.checkedAt
-      ? <DateText value={row.checkedAt} withTime />
-      : running
-        ? <LifecycleText kind="connector_run" state="running" />
-        : null
-  );
-
-  const checkedCell = (row: PagerDutyTestRow) => (
-    row.checkedAt ? (
-      (row.checkId ? <TextLink href={evidenceHref(row.checkId)}><DateText value={row.checkedAt} withTime /><VisuallyHidden>{` · ${t("providers.common.openCheck")}`}</VisuallyHidden></TextLink> : <DateText value={row.checkedAt} withTime />)
-    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
-  );
-
-  const narrowColumns: TableColumn<PagerDutyTestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => {
-      const time = checkedTime(row);
-      return (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {reasonLine(row)}
-          {time && <InlineFacts items={[time]} />}
-          <InlineRow>
-            {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
-          </InlineRow>
-        </TightStack>
-      );
-    },
-  }];
-
-  const columns: TableColumn<PagerDutyTestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {reasonLine(row)}
-        </TightStack>
-      ),
-    },
-    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
-  ];
-
   return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.pagerduty.pagerdutyTests")}
-      data={rows}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
+    <ConnectorTestsTable
+      label={t("providers.pagerduty.pagerdutyTests")}
+      rows={rows}
+      running={running}
+      reasonOf={(row) => pagerDutyReasonText(row.coverageReasons) ?? null}
     />
   );
 }
@@ -383,13 +308,12 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
       facts={facts}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      <ConnectorTestsRegion
+        running={running}
         description={t("providers.pagerduty.theFourPagerDutyChecksThatRunOnThis")}
       >
         <PagerDutyTestsTable rows={testRows} running={running} />
-      </Region>
+      </ConnectorTestsRegion>
 
       <PagerDutyServicesRegion connection={connection} />
 

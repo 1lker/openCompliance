@@ -117,11 +117,14 @@ export function PageHeader({
   areaRefs,
   isRecord = false,
   compactActions = false,
+  registerActions,
 }: PageHeaderProps & {
   /** The element screens fill through `PageHeaderActions`. */
   areaRefs?: HeaderAreaRefs;
   isRecord?: boolean;
   compactActions?: boolean;
+  /** Destination for phone register actions below the list. */
+  registerActions?: HTMLDivElement | null;
 }) {
   const narrow = useIsNarrow();
   const { t } = useTranslation("controls-frameworks");
@@ -185,6 +188,9 @@ export function PageHeader({
     ? ({ minBlockSize: titleLine.blockSize, "--oc-header-title-line": titleLine.blockSize } as CSSProperties)
     : titleLine;
   const slot = areaRefs ? <div ref={areaRefs.actions} className="oc-portal-slot" /> : null;
+  const mobileRegister = registerActions !== undefined;
+  const menuOnly = mobileRegister && !!menu && !arranged.titlePrimary && !arranged.primary.length
+    && !arranged.lead.length && !arranged.secondaries.length;
   const hasActions = isRecord || nodes.length > 0 || areaRefs !== undefined;
 
   const phoneActions = compact && !isRecord;
@@ -207,11 +213,16 @@ export function PageHeader({
       data-title-primary={arranged.titlePrimary ? "true" : undefined}
     >
       <StackItem size="fill" className="oc-header-title-slot">
-        {phoneActions && menu ? (
+        {phoneActions && !mobileRegister && menu ? (
           <HStack gap={2} vAlign="center" justify="between">{titleRow}{menu}</HStack>
         ) : titleRow}
       </StackItem>
-      {hasActions && !recordRow && (
+      {menuOnly && (
+        <HStack vAlign="center" style={titleLine} className="oc-header-actions">
+          <Actions align="end">{menu}</Actions>
+        </HStack>
+      )}
+      {hasActions && !mobileRegister && !recordRow && (
         <HStack vAlign="center" className="oc-header-actions" style={compact ? undefined : firstLine}>
           <Actions align="end">
             {phoneActions && arranged.primary}
@@ -228,7 +239,7 @@ export function PageHeader({
   );
   const titleBlock = <div className="oc-header-title">{actionsBesideTitle}</div>;
 
-  const row = stack ? (
+  const row = stack && !mobileRegister ? (
     <VStack gap={2} className="oc-page-header-row">
       {titleBlock}
       {recordRow && (
@@ -258,6 +269,17 @@ export function PageHeader({
       <TopBarBack>{arrivalBack}</TopBarBack>
       <TopBarTrail>{breadcrumbs}</TopBarTrail>
       {row}
+      {registerActions && createPortal(
+        <Actions align="end" stretchBelow="narrow">
+          {arranged.lead}
+          {arranged.secondaries}
+          {!menuOnly && menu}
+          {slot}
+          {arranged.titlePrimary}
+          {arranged.primary}
+        </Actions>,
+        registerActions,
+      )}
     </VStack>
   );
 }

@@ -54,6 +54,7 @@ pub const PROTECTION_CATALOG: CatalogRule = CatalogRule {
         passes_when: "At least one agent is in scope, the agent listing completed, and every agent in scope was active within the operator's window, is not disabled, and runs in Protect mode.",
         fails_when: "Any agent in scope that was active within the operator's window is disabled or runs in Detect mode.",
         insufficient_when: "The API token file is unreadable, the token was refused (401), the service user lacks the Viewer role (403), requests were rate limited or a page failed, the Last active window is unset, no agent is in scope, or an agent in scope was not active within the window or reports a state this check does not recognize.",
+        ..RuleVersion::BASE
     }],
 };
 

@@ -27,6 +27,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        leavers,
         portable::{self, Judge, Judged},
     },
     hr_roster::{self, MatchKey, Status},
@@ -182,6 +183,7 @@ const MEMBERS_2FA_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     passes_when: "Both listings completed in full and every workspace member has has_2fa_enabled set to true.",
     fails_when: "Any workspace member has has_2fa_enabled set to false.",
     insufficient_when: "The connector's dedicated Atlassian account is not a workspace administrator (HTTP 403), a scope is missing, either listing stopped early, or any workspace member has no has_2fa_enabled value in repository permissions.",
+    ..RuleVersion::BASE
 }];
 
 const WORKSPACE_ADMINS_VERSIONS: [RuleVersion; 1] = [RuleVersion {
@@ -190,6 +192,7 @@ const WORKSPACE_ADMINS_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     passes_when: "The listing completed in full, every entry carried a permission value, and every owner matches an immutable identifier on the approved workspace administrators list.",
     fails_when: "Any user holding owner permission does not match an immutable identifier on the approved workspace administrators list.",
     insufficient_when: "The approved workspace administrators list is unset, the connector's dedicated Atlassian account lacks workspace administrator privileges or read:workspace:bitbucket, any entry omitted the permission field, or the listing stopped early.",
+    ..RuleVersion::BASE
 }];
 
 const ACCOUNTS_LINKED_VERSIONS: [RuleVersion; 1] = [RuleVersion {
@@ -198,6 +201,7 @@ const ACCOUNTS_LINKED_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     passes_when: "Both listings and HR email correlation completed in full and every workspace member matches a current active person in the HR roster or an approved service account.",
     fails_when: "Any workspace member matches a leaver or non-started person in the HR roster, or matches no person and is not on the operator's approved service accounts list.",
     insufficient_when: "No HR connector has recorded a complete non-empty people roster, Bitbucket email correlation could not complete (for example non-admin 403), an email match is ambiguous, an unmatched member exists while approved service accounts is unset, or the members listing stopped early.",
+    ..RuleVersion::BASE
 }];
 
 const VISIBILITY_VERSIONS: [RuleVersion; 1] = [RuleVersion {
@@ -206,6 +210,7 @@ const VISIBILITY_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     passes_when: "The repository is private, or is public and listed in approved public repositories.",
     fails_when: "The repository is public and not listed in approved public repositories.",
     insufficient_when: "The repository listing could not be read, is_private was omitted, or the repository is public while approved public repositories is unset.",
+    ..RuleVersion::BASE
 }];
 
 const REPOS_COVERED_VERSIONS: [RuleVersion; 1] = [RuleVersion {
@@ -214,6 +219,7 @@ const REPOS_COVERED_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     passes_when: "The workspace repository listing completed in full, every selected repository is listed, and every listed repository is classified as selected or out of scope.",
     fails_when: "Any selected repository is not listed for this token, or any listed repository has not been classified.",
     insufficient_when: "The workspace repository listing stopped early or failed.",
+    ..RuleVersion::BASE
 }];
 
 pub const CATALOG: [CatalogRule; 5] = [
@@ -1322,7 +1328,6 @@ pub(crate) fn evaluate_accounts_linked<'a>(
     let (hr_roster_state, hr_provider, hr_roster_conflicts) = match hr_roster {
         hr_roster::LatestRef::None => (HrRosterState::Missing, None, Vec::new()),
         hr_roster::LatestRef::Multiple(providers) => {
-            coverage = coverage.and(false, CoverageReason::SourceUnavailable);
             (HrRosterState::Multiple, None, providers.to_vec())
         }
         hr_roster::LatestRef::One(recorded) if !recorded.roster.complete => (
@@ -1345,6 +1350,9 @@ pub(crate) fn evaluate_accounts_linked<'a>(
             Vec::new(),
         ),
     };
+    if !single_roster.is_some_and(|recorded| recorded.roster.complete) {
+        coverage = coverage.and(false, leavers::missing_roster_reason(hr_roster));
+    }
     let hr_roster_conflict_count: u64 = single_roster
         .filter(|recorded| recorded.roster.complete)
         .map_or(0, |recorded| recorded.roster.conflicts.len() as u64);

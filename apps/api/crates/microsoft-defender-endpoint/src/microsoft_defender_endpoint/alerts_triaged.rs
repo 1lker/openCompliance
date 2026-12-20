@@ -73,6 +73,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "Alerts were read to the last page without error, minimum severity and all required per-severity triage SLAs are configured, no MDE alert has an unclassified status/severity/serviceSource and no active in-scope MDE alert has a missing/unparseable/future createdDateTime, and every in-scope MDE alert is resolved or within its configured triage SLA (and within the optional inProgress investigation limit when set).",
         fails_when: "Alerts were read to the last page without error, required SLA settings are configured, and at least one in-scope MDE alert has status new older than its severity's triage SLA or status inProgress older than the configured optional maximum investigation hours.",
         insufficient_when: "The app lacks SecurityAlert.Read.All or admin consent (403), the Graph token audience is wrong or unauthorized (401), the tenant lacks Defender XDR licensing, HTTP 429 persists beyond the retry budget, @odata.nextLink pagination is incomplete/cross-origin/repeating, any active in-scope MDE alert carries an unparseable/missing/future createdDateTime or any MDE alert has an unknown status/severity/serviceSource, or minimum severity / required per-severity triage SLA settings are unset.",
+        ..RuleVersion::BASE
     }],
 };
 

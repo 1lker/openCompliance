@@ -187,7 +187,7 @@ export default function OnePasswordMfaRegion({ connection }: { connection: Onepa
 
   return (
     <Region
-      title={t("providers.onepassword.mfaDisableEvents")}
+      title={t("providers.onepassword.mfaDisableHeading")}
       description={t("providers.onepassword.activeAccountsCheckedForMFADisablesNotSet")}
       actions={<ActionLink href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")} label={t("providers.common.testSettings2")} />}
     >

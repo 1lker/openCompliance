@@ -228,12 +228,11 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
   const isAccess = kind === "access";
   const completionLabel = isAccess ? t("providers.common.granted") : t("providers.common.implemented");
 
-  const approvalOwner = (item: LinearTicketResult) => {
-    const snapshot = item.approvalAssignment;
+  const assignment = (snapshot: LinearTicketResult["approvalAssignment"], label: string) => {
     if (isAccess || !snapshot) return null;
     return (
       <TightStack>
-        <Text type="supporting" color="secondary">{t("providers.linear.assigneeAtApproval")}</Text>
+        <Text type="supporting" color="secondary">{label}</Text>
         <Text>{actorText(snapshot.assignee) ?? t("providers.linear.unassigned")}</Text>
       </TightStack>
     );
@@ -259,20 +258,13 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
   // Preserve the current assignment and creator fallback even when the approval predates a transfer.
   const assigneeOf = (item: LinearTicketResult) => (isAccess ? null : actorText(item.assignee ?? null));
 
-  const currentOwner = (item: LinearTicketResult) => {
+  const requesterCell = (item: LinearTicketResult) => {
     const assignee = assigneeOf(item);
     if (assignee) return <Text>{assignee}</Text>;
     const name = actorText(item.requester);
     if (!isAccess && name) return <Text color="secondary">{t("providers.linear.creator", { v0: name })}</Text>;
     return name ? <Text>{name}</Text> : <Text color="secondary">{t("providers.common.missing")}</Text>;
   };
-
-  const requesterCell = (item: LinearTicketResult) => (
-    <ContentStack>
-      {currentOwner(item)}
-      {approvalOwner(item)}
-    </ContentStack>
-  );
 
   const approvalCell = (item: LinearTicketResult) => {
     const approver = actorText(item.approver);
@@ -297,6 +289,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
       <TightStack>
         {approver && <Text>{approver}</Text>}
         {item.approvalAt && <DateText value={item.approvalAt} withTime />}
+        {assignment(item.approvalAssignment, t("providers.linear.assigneeAtApproval"))}
         {showDeadline && item.retrospectiveDeadline && (
           <Text type="supporting" color="secondary">
             {deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime />
@@ -308,7 +301,12 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
 
   const completionCell = (item: LinearTicketResult) => (
     item.implementedAt
-      ? <DateText value={item.implementedAt} withTime />
+      ? (
+        <TightStack>
+          <DateText value={item.implementedAt} withTime />
+          {assignment(item.implementationAssignment, t("providers.linear.assigneeAtImplementation"))}
+        </TightStack>
+      )
       : <Text color="secondary">{t("providers.common.notRecorded")}</Text>
   );
 
@@ -344,31 +342,34 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
             <Text>{assignee
               ? t("providers.linear.assigneeNamed", { v0: assignee })
               : requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing")}</Text>
-            {approvalOwner(item)}
           </TightStack>
           <TightStack>
             {approvalFact && <Text>{approvalFact}</Text>}
+            {assignment(item.approvalAssignment, t("providers.linear.assigneeAtApproval"))}
             {deadlineFact && <Text>{deadlineFact}</Text>}
-            {item.implementedAt && <Text>{completionLabel} <DateText value={item.implementedAt} withTime /></Text>}
           </TightStack>
+          {item.implementedAt && (
+            <TightStack>
+              <Text>{completionLabel} <DateText value={item.implementedAt} withTime /></Text>
+              {assignment(item.implementationAssignment, t("providers.linear.assigneeAtImplementation"))}
+            </TightStack>
+          )}
           <LinkedPullRequests links={item.linkedPullRequests} />
         </ContentStack>
       );
     },
   }];
 
-  // Give historical names the same room as approvers so the register keeps its
-  // column headers when the two people have equally long names.
-  const hasAssignmentHistory = !isAccess && tickets.some((item) => item.approvalAssignment);
+  const hasAssignmentHistory = !isAccess && tickets.some((item) => item.approvalAssignment || item.implementationAssignment);
   const columns: TableColumn<LinearTicketResult>[] = [
     { key: "ticket", header: t("providers.linear.issue"), width: proportional(hasAssignmentHistory ? 1.15 : 1.5, { minWidth: 0 }), renderCell: ticketCell },
-    { key: "requester", header: isAccess ? t("providers.linear.creator2") : t("providers.linear.assignee"), width: proportional(hasAssignmentHistory ? 1.15 : 0.85, { minWidth: 0 }), renderCell: requesterCell },
+    { key: "requester", header: isAccess ? t("providers.linear.creator2") : t("providers.linear.assignee"), width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
     { key: "approval", header: t("providers.common.approval"), width: proportional(1.15, { minWidth: 0 }), renderCell: approvalCell },
-    { key: "implemented", header: completionLabel, width: proportional(0.9, { minWidth: 0 }), renderCell: completionCell },
+    { key: "implemented", header: completionLabel, width: proportional(hasAssignmentHistory ? 1.15 : 0.9, { minWidth: 0 }), renderCell: completionCell },
   ];
 
   return (
-    <DifferenceGroups
+    <DifferenceGroups name={isAccess ? t("providers.linear.linearSampledAccessRequests") : t("providers.linear.linearSampledChangeIssues")}
       rows={tickets}
       groupKey={(item) => JSON.stringify([item.standing, emergency(item)])}
       label={(item) => (
@@ -379,10 +380,10 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
         />
       )}
     >
-      {(group) => (
+      {(group, labelledBy) => (
         <RegisterTable
           kind="log"
-          aria-label={isAccess ? t("providers.linear.linearSampledAccessRequests") : t("providers.linear.linearSampledChangeIssues")}
+          aria-labelledby={labelledBy}
           data={group}
           idKey="issueId"
           verticalAlign={hasAssignmentHistory ? "top" : "middle"}

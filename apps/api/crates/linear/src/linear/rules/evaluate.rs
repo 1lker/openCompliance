@@ -445,6 +445,7 @@ fn evaluate_domain(
                     requester: ticket.requester.clone(),
                     assignee: ticket.assignee.clone(),
                     approval_assignment: None,
+                    implementation_assignment: None,
                     approver: None,
                     approval_at: None,
                     implemented_at: None,
@@ -491,6 +492,7 @@ fn evaluate_domain(
                 requester: ticket.requester.clone(),
                 assignee: ticket.assignee.clone(),
                 approval_assignment: None,
+                implementation_assignment: None,
                 approver: None,
                 approval_at: None,
                 implemented_at: None,
@@ -520,6 +522,7 @@ fn evaluate_domain(
                 requester: ticket.requester.clone(),
                 assignee: ticket.assignee.clone(),
                 approval_assignment: None,
+                implementation_assignment: None,
                 approver: None,
                 approval_at: None,
                 implemented_at: Some(future_ts),
@@ -568,6 +571,7 @@ fn evaluate_domain(
                 requester: ticket.requester.clone(),
                 assignee: ticket.assignee.clone(),
                 approval_assignment: None,
+                implementation_assignment: None,
                 approver: None,
                 approval_at: None,
                 implemented_at: Some(entries[first_candidate_idx]),
@@ -639,6 +643,9 @@ fn evaluate_domain(
             title: ticket.title.clone(),
             current_state: ticket.current_state.clone(),
             requester: ticket.requester.clone(),
+            implementation_assignment: spec.use_assignment_history.then(|| ApprovalAssignment {
+                assignee: assignee_at(ticket, changes, outcome.implemented_at).cloned(),
+            }),
             approval_assignment: outcome
                 .approval_at
                 .filter(|_| spec.use_assignment_history)

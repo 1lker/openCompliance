@@ -60,6 +60,7 @@ pub const CATALOG_LOGGING_SINKS_AND_ALERTS: CatalogRule = CatalogRule {
         passes_when: "An enabled sink to an approved destination routes all three server log types, or every required alert policy is enabled, log-based, and notifies a channel. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Every configured path fails while VMs run: no enabled approved sink routes server logs (disabled, filtered out, or excluded), a required alert policy is missing, disabled, not log-based, or has no notification channel, or both settings are confirmed none.",
         insufficient_when: "Neither setting is set, a sink filter or exclusion cannot be evaluated, an alert policy's enabled state is not reported, Cloud Logging, Cloud Monitoring, or Compute Engine is unreadable or the listing is incomplete, or one path fails while the other is unset.",
+        ..RuleVersion::BASE
     }],
 };
 

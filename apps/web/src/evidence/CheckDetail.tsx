@@ -53,7 +53,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { viewForPath } from "../routes/paths";
-import { reasonText } from "../test-catalog/display";
+import { reasonText, rosterAction } from "../test-catalog/display";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { CheckSourceFacts } from "./CheckSourceFacts";
 import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
@@ -459,6 +459,8 @@ export function CheckDetail({
     : undefined;
   const sourceSetup = check.source ? providerDisplay[check.source.provider].setup : null;
   const sourceView = sourceSetup?.href ? viewForPath(sourceSetup.href) : undefined;
+  const roster = sourceGap && check.source?.coverageReasons.includes("no_people_roster")
+    ? rosterAction(access ?? undefined) : undefined;
   const fixesSource = Boolean(
     sourceGap && access && access.role === "operator" && sourceView && !lacksViewCapability(access, sourceView)
     && check.source?.coverageReasons.some((reason) =>
@@ -541,7 +543,12 @@ export function CheckDetail({
             status={check.status === "failed" ? "error" : "warning"}
             title={check.finding ? <FindingSentence check={check} /> : headline}
             description={check.finding ? [headline, explanation].filter(Boolean).join(" ") : explanation}
-            action={fixesSource && sourceSetup?.href ? <ActionLink href={sourceSetup.href} label={sourceSetup.label} /> : undefined}
+            action={roster || (fixesSource && sourceSetup?.href) ? (
+              <Actions isFlush>
+                {roster && <ActionLink tone="accent" {...roster} />}
+                {fixesSource && sourceSetup?.href && <ActionLink href={sourceSetup.href} label={sourceSetup.label} />}
+              </Actions>
+            ) : undefined}
             announcement="none"
           />
         )}

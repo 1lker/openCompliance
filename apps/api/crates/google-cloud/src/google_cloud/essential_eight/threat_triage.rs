@@ -56,6 +56,7 @@ pub const CATALOG_SCC_THREAT_FINDINGS_TRIAGED: CatalogRule = CatalogRule {
         passes_when: "A threat detector is effectively ENABLED, every finding source was read in full, and no active, unmuted threat finding at or above the minimum severity is older than its severity's triage SLA.",
         fails_when: "Any active, unmuted threat finding at or above the minimum severity is older than its severity's triage SLA.",
         insufficient_when: "The minimum severity or an SLA it covers is unset, no threat detector is effectively ENABLED (Standard tier), Security Command Center is unreadable or the listing is incomplete, or a finding lacks a readable severity or timestamp.",
+        ..RuleVersion::BASE
     }],
 };
 

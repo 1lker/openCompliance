@@ -124,6 +124,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "Falcon Discover hosts (and Falcon Network Scans when require_network_scans is true) were read in full, settings are configured, every Discover host has a recognized entity_type and valid non-future last_seen_timestamp with at least one host seen within max_discovery_age_days, and when require_network_scans is true at least one recurring scheduled Network Scan exists and every recurring scheduled Network Scan has a completed (done) run within max_discovery_age_days.",
         fails_when: "Listings completed in full, settings are configured, and zero Discover hosts were seen within max_discovery_age_days (with no ambiguous host entity types or timestamps), or require_network_scans is true and either zero recurring scheduled Network Scans exist or a recurring scheduled Network Scan has no completed (done) run within max_discovery_age_days.",
         insufficient_when: "Assets: READ is missing or Falcon Discover is unlicensed (HTTP 403), Network scanning: READ is missing or Network Scan failed when require_network_scans is true, credentials are refused (HTTP 401), HTTP 429 exceeded retries, pagination truncated or looped, required settings are unset, or host/scan/scan-run types, schedules, timestamps, or statuses are missing, unrecognized, or inconsistent.",
+        ..RuleVersion::BASE
     }],
 };
 

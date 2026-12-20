@@ -8,6 +8,33 @@ import { CHECK_RESULT_FORMS, type CheckResult } from "../status/CheckResultBadge
 import { TextLink } from "../layout/TextLink";
 import "./result-card.css";
 
+/** Keep result actions on one baseline, with full-width targets on phones. */
+export function ResultActions({ children }: { children: ReactNode }) {
+  return <div className="oc-result-actions">{children}</div>;
+}
+
+/** Keep the result, the evidence behind it and its actions in one named section. */
+export function ResultSection({ result, showHeading, children }: {
+  result: CheckResult | null;
+  showHeading?: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation("security-operations");
+  const title = t("tests.latestResult");
+  const headingId = useId();
+  return (
+    <section
+      className="oc-result-card"
+      data-result={result ?? undefined}
+      aria-label={showHeading ? undefined : title}
+      aria-labelledby={showHeading ? headingId : undefined}
+    >
+      {showHeading && <h2 id={headingId} className="oc-result-title">{title}</h2>}
+      {children}
+    </section>
+  );
+}
+
 export function ResultCard({ result, ran, lastComplete, sentence, items, remaining, href, limitation, actions }: {
   result: CheckResult;
   ran?: string;
@@ -23,7 +50,7 @@ export function ResultCard({ result, ran, lastComplete, sentence, items, remaini
   const icon = result === "failed" ? "close" : result === "passed" ? "check"
     : result === "insufficient_evidence" ? "oc:evidenceGap" : null;
   return (
-    <section className="oc-result-card" data-result={result} aria-label={t("tests.latestResult")}>
+    <ResultSection result={result}>
       <div className="oc-result-heading">
         <span className="oc-result-icon" aria-hidden="true">{icon ? <Icon icon={icon} size="sm" color="inherit" /> : "−"}</span>
         <span className="oc-result-word">{CHECK_RESULT_FORMS[result].label}</span>
@@ -52,13 +79,14 @@ export function ResultCard({ result, ran, lastComplete, sentence, items, remaini
           {remaining > 0 && href && <TextLink href={href}>{t("tests.peekMore", { amount: formatCount(remaining) })}</TextLink>}
         </div>
       )}
-      <div className="oc-result-actions">{actions}</div>
-    </section>
+      <ResultActions>{actions}</ResultActions>
+    </ResultSection>
   );
 }
 
-export function PeekBand({ title, children, tip, actions }: { title: string; children: ReactNode; tip?: string; actions?: ReactNode }) {
-  const headingId = useId();
+export function PeekBand({ title, children, tip, actions, headingId: id }: { title: string; headingId?: string; children: ReactNode; tip?: string; actions?: ReactNode }) {
+  const generatedId = useId();
+  const headingId = id ?? generatedId;
   const heading = <h3 id={headingId}>{title}{tip && <DescriptionTip title={title} description={tip} />}</h3>;
   return (
     <section className="oc-peek-band" aria-labelledby={headingId}>

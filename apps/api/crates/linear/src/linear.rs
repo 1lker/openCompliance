@@ -462,7 +462,7 @@ struct IssueFilter<'a> {
     /// Implemented (change) or access-granted states: an issue that never reaches one is not
     /// judged, so its pull request attachments are not read further.
     target_states: &'a [String],
-    fetch_attachments: bool,
+    domain: ticketing_approval::ApprovalDomain,
 }
 
 struct IssueCollectSink<'a> {
@@ -509,7 +509,7 @@ async fn collect_issues_with_auth(
     let listing = ctx
         .config
         .client
-        .list_issues(auth, &team_ids, updated_after, ctx.deadline)
+        .list_issues(auth, &team_ids, updated_after, filter.domain, ctx.deadline)
         .await;
     sink.inputs.listing_error = listing.error;
 
@@ -578,7 +578,7 @@ async fn collect_issues_with_auth(
     } else {
         ctx.config
             .client
-            .remaining_histories(auth, pending, ctx.deadline)
+            .remaining_histories(auth, pending, filter.domain, ctx.deadline)
             .await
     };
 
@@ -621,7 +621,9 @@ async fn collect_issues_with_auth(
                             });
                             HistoryFetch::Ok {
                                 transitions,
-                                assignments: Some(assignments),
+                                assignments: (filter.domain
+                                    == ticketing_approval::ApprovalDomain::Change)
+                                    .then_some(assignments),
                             }
                         }
                         Err(error) => HistoryFetch::Error { error },
@@ -638,7 +640,10 @@ async fn collect_issues_with_auth(
             }
             HistoryFetch::Error { .. } => true,
         };
-        let attachments = if !filter.fetch_attachments || !judged || *sink.auth_revoked {
+        let attachments = if filter.domain != ticketing_approval::ApprovalDomain::Change
+            || !judged
+            || *sink.auth_revoked
+        {
             AttachmentsFetch::NotRequested
         } else {
             match listed.attachments {
@@ -774,7 +779,7 @@ async fn collect_all_with_auth(
                 collection_days,
                 emergency_label,
                 target_states: params.implemented_states.as_deref().unwrap_or(&[]),
-                fetch_attachments: true,
+                domain: ticketing_approval::ApprovalDomain::Change,
             },
             IssueCollectSink {
                 auth_revoked: &mut auth_revoked,
@@ -804,7 +809,7 @@ async fn collect_all_with_auth(
                     collection_days,
                     emergency_label: None,
                     target_states: params.granted_states.as_deref().unwrap_or(&[]),
-                    fetch_attachments: false,
+                    domain: ticketing_approval::ApprovalDomain::AccessRequest,
                 },
                 IssueCollectSink {
                     auth_revoked: &mut auth_revoked,

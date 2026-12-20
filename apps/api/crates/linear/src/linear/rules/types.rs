@@ -671,7 +671,7 @@ impl From<SharedStanding> for TicketStanding {
     }
 }
 
-/// Present only when the assignment at approval is known. Null assignee means unassigned.
+/// Assignment at a verified workflow transition. Null assignee means unassigned.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = LinearApprovalAssignment)]
@@ -698,6 +698,8 @@ pub struct TicketResult {
     pub assignee: Option<Actor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_assignment: Option<ApprovalAssignment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub implementation_assignment: Option<ApprovalAssignment>,
     #[schema(required = true)]
     pub approver: Option<Actor>,
     #[schema(required = true)]

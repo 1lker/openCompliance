@@ -280,6 +280,17 @@ async fn approved_fixture_passes_replays_offline_and_uses_read_only_metadata_que
             .id,
         APPROVER_ID
     );
+    assert_eq!(
+        issue
+            .implementation_assignment
+            .as_ref()
+            .unwrap()
+            .assignee
+            .as_ref()
+            .unwrap()
+            .id,
+        CREATOR_ID
+    );
     inverse.collector_version = "linear-collector@1".to_owned();
     assert_eq!(
         inverse.replay().unwrap_err(),
@@ -289,6 +300,29 @@ async fn approved_fixture_passes_replays_offline_and_uses_read_only_metadata_que
 
     let mut incomplete = moved.clone();
     incomplete["fromAssignee"] = json!({});
+    // A malformed reassignment on the second page cannot invalidate creator-based access evidence.
+    fake.serve_assignment(now, Some(json!({})), Some(incomplete.clone()));
+    let access_only = super::RuleSettings {
+        change: super::test_support::unset_settings(),
+        access: super::test_support::access_settings_with(
+            Some(vec!["ENG"]),
+            Some(vec!["change"]),
+            Some(vec!["Approved"]),
+            Some(vec!["Deployed"]),
+            Some(30),
+        ),
+    };
+    let access = super::observe_all(&config, &access_only, super::deadline())
+        .await
+        .receipt
+        .access_requests
+        .unwrap();
+    assert_eq!(access.replay().unwrap().outcome, Outcome::Passed);
+    assert!(
+        access.assessment.tickets[0]
+            .implementation_assignment
+            .is_none()
+    );
     let mut tied = moved.clone();
     tied["createdAt"] = json!(super::test_support::linear_ts(
         now - ChronoDuration::hours(4)

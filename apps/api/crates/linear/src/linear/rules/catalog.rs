@@ -89,6 +89,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
             passes_when: "With complete reads, valid settings and at least one sampled implementation, every change has timely approval by someone independent of the assignees at both approval and implementation, using the creator at each unassigned point. Only labeled emergencies may use the configured retrospective window.",
             fails_when: "A sampled change was self-approved, implemented without approval, or approved too late for the applicable window.",
             insufficient_when: "Settings or evidence are incomplete, assignment changes conflict or coincide with approval, identity cannot be verified, an emergency approval is pending, or no implemented issue was sampled.",
+            ..RuleVersion::BASE
         },
         RuleVersion {
             version: RULE_VERSION_V2,
@@ -96,6 +97,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
             passes_when: "All required settings are configured with disjoint approved and implemented states, the organization and all configured teams are accessible, every GraphQL listing and per-issue history/attachment read completed in full, at least one implemented issue was sampled in the audit period, and every sampled issue has an independent pre-implementation transition into an approved state or (when both emergency_label and retrospective_approval_days are configured) carries emergency_label and received an independent retrospective transition into an approved state within retrospective_approval_days of implementation.",
             fails_when: "At least one sampled issue was self-approved by its assignee (by its creator while it has no assignee), implemented without any transition into an approved workflow state, approved only after reaching an implemented workflow state without qualifying under emergency retrospective approval, or is a labeled emergency issue whose retrospective approval window expired without an independent approval transition.",
             insufficient_when: "Required test settings are unset or invalid, approved_states and implemented_states overlap, only one of emergency_label and retrospective_approval_days is set when evaluating an issue without pre-implementation approval, a labeled emergency issue is still inside its retrospective approval window awaiting independent approval, the API key, OAuth token or client secret file is unreadable, credentials are refused (HTTP 401 / AUTHENTICATION_ERROR / refused client_credentials grant), the organization urlKey does not match, a configured team is missing or private without token or app access, Linear returns HTTP 403 / FORBIDDEN, rate-limits requests (HTTP 429 / RATELIMITED), returns GraphQL errors or pagination gaps, requester or approver identity is missing, or zero implemented issues were sampled in the audit period.",
+            ..RuleVersion::BASE
         },
         RuleVersion {
             version: RULE_VERSION_V1,
@@ -103,6 +105,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
             passes_when: "All required settings are configured with disjoint approved and implemented states, the organization and all configured teams are accessible, every GraphQL listing and per-issue history/attachment read completed in full, at least one implemented issue was sampled in the audit period, and every sampled issue has an independent pre-implementation transition into an approved state.",
             fails_when: "At least one sampled issue was self-approved by its creator, implemented without any transition into an approved workflow state, or approved only after reaching an implemented workflow state.",
             insufficient_when: "Required test settings are unset or invalid, approved_states and implemented_states overlap, the API key, OAuth token or client secret file is unreadable, credentials are refused (HTTP 401 / AUTHENTICATION_ERROR / refused client_credentials grant), the organization urlKey does not match, a configured team is missing or private without token or app access, Linear returns HTTP 403 / FORBIDDEN, rate-limits requests (HTTP 429 / RATELIMITED), returns GraphQL errors or pagination gaps, requester or approver identity is missing, or zero implemented issues were sampled in the audit period.",
+            ..RuleVersion::BASE
         },
     ],
 };
@@ -117,6 +120,7 @@ pub const ACCESS_CATALOG: CatalogRule = CatalogRule {
         passes_when: "All required settings are configured with disjoint approved and access-granted workflow states, the organization and all configured teams are accessible, every GraphQL listing and per-issue history read completed in full, at least one granted access-request issue was sampled in the audit period, and every sampled issue has an independent pre-grant transition into an approved state.",
         fails_when: "At least one sampled access request was self-approved by its creator, reached an access-granted state without any transition into an approved workflow state, or entered an approved workflow state only after reaching an access-granted workflow state.",
         insufficient_when: "Required test settings are unset or invalid, approved_states and granted_states overlap, the API key, OAuth token or client secret file is unreadable, credentials are refused (HTTP 401 / AUTHENTICATION_ERROR / refused client_credentials grant), the organization urlKey does not match, a configured team is missing or private without token or app access, Linear returns HTTP 403 / FORBIDDEN, rate-limits requests (HTTP 429 / RATELIMITED), returns GraphQL errors or pagination gaps, requester or approver identity is missing, or zero granted access-request issues were sampled in the audit period.",
+        ..RuleVersion::BASE
     }],
 };
 

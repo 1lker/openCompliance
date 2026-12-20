@@ -29,7 +29,7 @@ use super::{
         Actor, AssignmentChange, AttachmentsFetch, LinkedPullRequest, SourceError, StateTransition,
     },
 };
-use crate::{evidence_store, limits, secret_file};
+use crate::{evidence_store, limits, secret_file, ticketing_approval::ApprovalDomain};
 
 /// Official Linear GraphQL API origin.
 pub const API_ORIGIN: &str = "https://api.linear.app";
@@ -101,20 +101,32 @@ pub const INLINE_ATTACHMENTS: usize = 10;
 pub const HISTORY_BATCH_SIZE: usize = ISSUE_PAGE_SIZE;
 
 /// The fields read for each `IssueHistory` entry and its page cursor.
-const HISTORY_SELECTION: &str = "nodes {
+fn history_selection(domain: ApprovalDomain) -> String {
+    let assignment = match domain {
+        ApprovalDomain::Change => "fromAssignee { id name } toAssignee { id }",
+        ApprovalDomain::AccessRequest => "",
+    };
+    format!(
+        "nodes {{
         id
         createdAt
-        fromAssignee { id name }
-        toAssignee { id }
-        fromState { name }
-        toState { name }
-        actor { id name }
-      }
-      pageInfo { hasNextPage endCursor }";
+        {assignment}
+        fromState {{ name }}
+        toState {{ name }}
+        actor {{ id name }}
+      }}
+      pageInfo {{ hasNextPage endCursor }}"
+    )
+}
 
 /// Lists issues with their assignee, labels, first history page and first attachments page in
 /// one query, so a run asks Linear once per [`ISSUE_PAGE_SIZE`] issues instead of once per issue.
-fn issues_query(page_size: usize) -> String {
+fn issues_query(page_size: usize, domain: ApprovalDomain) -> String {
+    let history = history_selection(domain);
+    let assignee = match domain {
+        ApprovalDomain::Change => "assignee { id name }",
+        ApprovalDomain::AccessRequest => "",
+    };
     format!(
         r#"query TicketingIssues($teamIds: [ID!], $updatedAfter: DateTimeOrDuration!, $after: String) {{
   issues(
@@ -137,13 +149,13 @@ fn issues_query(page_size: usize) -> String {
       team {{ id key name }}
       state {{ id name type }}
       creator {{ id name }}
-      assignee {{ id name }}
+      {assignee}
       labels(first: {INLINE_LABELS}, includeArchived: true) {{
         nodes {{ name }}
         pageInfo {{ hasNextPage endCursor }}
       }}
       history(first: {PAGE_SIZE}, includeArchived: true) {{
-      {HISTORY_SELECTION}
+      {history}
       }}
       attachments(first: {INLINE_ATTACHMENTS}, includeArchived: true) {{
         nodes {{ id url title sourceType }}
@@ -158,7 +170,8 @@ fn issues_query(page_size: usize) -> String {
 
 /// Reads the next history page of up to [`HISTORY_BATCH_SIZE`] issues in one query, one alias
 /// (`i0`, `i1`, ...) per issue.
-pub(crate) fn history_batch_query(count: usize) -> String {
+pub(crate) fn history_batch_query(count: usize, domain: ApprovalDomain) -> String {
+    let history = history_selection(domain);
     let mut variables = Vec::with_capacity(count);
     let mut fields = String::new();
     for index in 0..count {
@@ -167,7 +180,7 @@ pub(crate) fn history_batch_query(count: usize) -> String {
             "  i{index}: issue(id: $id{index}) {{
     id
     history(first: {PAGE_SIZE}, after: $after{index}, includeArchived: true) {{
-      {HISTORY_SELECTION}
+      {history}
     }}
   }}
 "
@@ -543,8 +556,8 @@ struct RawIssue {
     state: Option<RawWorkflowState>,
     #[serde(default)]
     creator: Option<RawUser>,
-    #[serde(deserialize_with = "Deserialize::deserialize")]
-    assignee: Option<RawUser>,
+    #[serde(default)]
+    assignee: AssignmentField,
     #[serde(default)]
     labels: Option<RawLabelConnection>,
     #[serde(default)]
@@ -651,10 +664,10 @@ struct RawHistoryEntry {
     created_at: Option<String>,
     #[serde(default)]
     from_state: Option<RawWorkflowState>,
-    #[serde(deserialize_with = "Deserialize::deserialize")]
-    from_assignee: Option<RawUser>,
-    #[serde(deserialize_with = "Deserialize::deserialize")]
-    to_assignee: Option<RawUser>,
+    #[serde(default)]
+    from_assignee: AssignmentField,
+    #[serde(default)]
+    to_assignee: AssignmentField,
     #[serde(default)]
     to_state: Option<RawWorkflowState>,
     #[serde(default)]
@@ -767,14 +780,34 @@ fn map_fetch_error(error: FetchError, first_page: bool) -> SourceError {
     }
 }
 
-fn checked_user(user: Option<RawUser>) -> Result<Option<Actor>, SourceError> {
-    user.map(|u| u.into_actor().ok_or(SourceError::InvalidResponse))
-        .transpose()
+// Only an explicit null establishes that a change was unassigned. Access requests
+// do not query these fields and depend only on creator and state history.
+#[derive(Default, Deserialize)]
+#[serde(untagged)]
+enum AssignmentField {
+    User(RawUser),
+    Unassigned(()),
+    #[default]
+    Missing,
+}
+
+impl AssignmentField {
+    fn actor(self, domain: ApprovalDomain) -> Result<Option<Actor>, SourceError> {
+        match (domain, self) {
+            (ApprovalDomain::AccessRequest, _) | (_, Self::Unassigned(())) => Ok(None),
+            (_, Self::User(user)) => user
+                .into_actor()
+                .map(Some)
+                .ok_or(SourceError::InvalidResponse),
+            (_, Self::Missing) => Err(SourceError::InvalidResponse),
+        }
+    }
 }
 
 fn append_transitions(
     entries: Vec<RawHistoryEntry>,
     out: &mut Vec<HistoryEvent>,
+    domain: ApprovalDomain,
 ) -> Result<(), SourceError> {
     for entry in entries {
         let from_state = entry
@@ -787,8 +820,8 @@ fn append_transitions(
             .and_then(|state| state.name)
             .map(|name| name.trim().to_owned())
             .filter(|name| !name.is_empty());
-        let from = checked_user(entry.from_assignee)?;
-        let to = checked_user(entry.to_assignee)?;
+        let from = entry.from_assignee.actor(domain)?;
+        let to = entry.to_assignee.actor(domain)?;
         if from_state.is_none() && to_state.is_none() && from.is_none() && to.is_none() {
             continue;
         }
@@ -837,11 +870,12 @@ fn append_attachments(entries: Vec<RawAttachment>, out: &mut BTreeMap<String, Op
 /// cursor marks this one issue unreadable without failing the listing.
 fn inline_history(
     connection: Option<RawHistoryConnection>,
+    domain: ApprovalDomain,
 ) -> Result<FirstPage<Vec<HistoryEvent>>, SourceError> {
     let connection = connection.ok_or(SourceError::InvalidResponse)?;
     let nodes = connection.nodes.ok_or(SourceError::InvalidResponse)?;
     let mut transitions = Vec::new();
-    append_transitions(nodes, &mut transitions)?;
+    append_transitions(nodes, &mut transitions, domain)?;
     let next_cursor = next_cursor(connection.page_info.as_ref(), &mut HashSet::new())?;
     Ok(FirstPage {
         items: transitions,
@@ -1322,6 +1356,7 @@ impl LinearClient {
         auth: &mut AuthSession<'_>,
         team_ids: &[String],
         updated_after: DateTime<Utc>,
+        domain: ApprovalDomain,
         deadline: Instant,
     ) -> Listing<ListedIssue> {
         let mut page_size = ISSUE_PAGE_SIZE;
@@ -1353,7 +1388,7 @@ impl LinearClient {
             let data: IssuesData = match self
                 .query_with_cost(
                     auth,
-                    &issues_query(page_size),
+                    &issues_query(page_size, domain),
                     json!({
                         "teamIds": team_ids,
                         "updatedAfter": updated_after_str,
@@ -1454,8 +1489,8 @@ impl LinearClient {
                 let updated_at = raw.updated_at.as_deref().and_then(parse_linear_timestamp);
                 let completed_at = raw.completed_at.as_deref().and_then(parse_linear_timestamp);
                 let requester = raw.creator.and_then(RawUser::into_actor);
-                let (assignee, history) = match checked_user(raw.assignee) {
-                    Ok(user) => (user, inline_history(raw.history)),
+                let (assignee, history) = match raw.assignee.actor(domain) {
+                    Ok(user) => (user, inline_history(raw.history, domain)),
                     Err(error) => (None, Err(error)),
                 };
                 let attachments = inline_attachments(raw.attachments);
@@ -1636,6 +1671,7 @@ impl LinearClient {
         &self,
         auth: &mut AuthSession<'_>,
         pending: Vec<(String, String)>,
+        domain: ApprovalDomain,
         deadline: Instant,
     ) -> BTreeMap<String, Result<Vec<HistoryEvent>, SourceError>> {
         struct Waiting {
@@ -1671,7 +1707,7 @@ impl LinearClient {
                 variables.insert(format!("id{index}"), json!(waiting.issue_id));
                 variables.insert(format!("after{index}"), json!(waiting.cursor));
             }
-            let query = history_batch_query(batch.len());
+            let query = history_batch_query(batch.len(), domain);
             let data: BTreeMap<String, Option<RawIssueHistoryNode>> = match self
                 .query_with_cost(auth, &query, Value::Object(variables), deadline)
                 .await
@@ -1707,7 +1743,7 @@ impl LinearClient {
                             .nodes
                             .filter(|nodes| !nodes.is_empty())
                             .ok_or(SourceError::PaginationGap)?;
-                        append_transitions(nodes, &mut waiting.transitions)?;
+                        append_transitions(nodes, &mut waiting.transitions, domain)?;
                         next_cursor(history.page_info.as_ref(), &mut waiting.seen)
                     });
                 match page {

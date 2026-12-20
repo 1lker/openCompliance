@@ -35,9 +35,18 @@ export function PeekGuidance({ entry, result }: {
   }
   if (result !== "insufficient_evidence") return null;
 
+  return (
+    <PeekBand title={title}>
+      <GapGuidance entry={entry} showScope />
+    </PeekBand>
+  );
+}
+
+export function GapGuidance({ entry, showScope = false }: { entry: TestCatalogEntry; showScope?: boolean }) {
+  const { t } = useTranslation("security-operations");
   const actions = new Set<string>();
   for (const scope of entry.scopes) {
-    if (scope.result !== result) continue;
+    if (scope.result !== "insufficient_evidence") continue;
     const scheduled = scheduledStep(scope.runReason);
     if (scheduled) actions.add(scheduled);
     for (const reason of scope.coverageReasons) actions.add(steps[reason]);
@@ -46,20 +55,18 @@ export function PeekGuidance({ entry, result }: {
   const permissions = actions.has(steps.missing_permission) ? entry.permissions : [];
   const scope = entry.resourceScope.trim() || entry.current.checks.trim();
   return (
-    <PeekBand title={title}>
-      <TightStack>
-        {scope && <WrittenText>{t("tests.gapRead", { provider, scope })}</WrittenText>}
-        {[...actions].map((key) => <WrittenText key={key}>{t(key, { provider })}</WrittenText>)}
-        {permissions.length > 0 && (
-          <WrittenText>{t("tests.permissionsTitle")} · {permissions.join(", ")}</WrittenText>
-        )}
-        {!actions.size && (
-          <>
-            {entry.current.insufficientWhen.trim() && <WrittenText>{entry.current.insufficientWhen}</WrittenText>}
-            <WrittenText>{t("tests.gapReview", { provider })}</WrittenText>
-          </>
-        )}
-      </TightStack>
-    </PeekBand>
+    <TightStack>
+      {showScope && scope && <WrittenText>{t("tests.gapRead", { provider, scope })}</WrittenText>}
+      {[...actions].map((key) => <WrittenText key={key}>{t(key, { provider })}</WrittenText>)}
+      {permissions.length > 0 && (
+        <WrittenText>{t("tests.permissionsTitle")} · {permissions.join(", ")}</WrittenText>
+      )}
+      {!actions.size && (
+        <>
+          {entry.current.insufficientWhen.trim() && <WrittenText>{entry.current.insufficientWhen}</WrittenText>}
+          <WrittenText>{t("tests.gapReview", { provider })}</WrittenText>
+        </>
+      )}
+    </TightStack>
   );
 }
