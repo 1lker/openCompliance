@@ -435,14 +435,14 @@ export default function AwsConnection({ access }: {
       edit: openSchedule,
       disable: () => saveSchedule(intervalHours, false, false),
     },
-    items: [
-      ...credentials.items,
-      { type: "divider" as const },
-      ...(disconnected
-        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-        : [{ label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection, onClick: openDisconnect }]),
-      ...removal.items(disconnected),
-    ],
+    items: credentials.items,
+    lifecycle: {
+      disconnected,
+      busy: togglingConnection,
+      reconnect,
+      confirmDisconnect: openDisconnect,
+      removal: removal.items(disconnected),
+    },
   };
 
   const connectionFacts: FactItem[] = [

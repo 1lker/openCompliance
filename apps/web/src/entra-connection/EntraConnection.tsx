@@ -204,20 +204,17 @@ export default function EntraConnection({ access }: {
       edit: openSchedule,
       disable: () => void submitSchedule(false, intervalHours),
     },
-    items: [
-      ...credentials.items,
-      { type: "divider" as const },
-      ...(connection.disconnected
-        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: () => void reconnect() }]
-        : [{
-          label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
-          onClick: () => {
-            setDisconnectError("");
-            setConfirmingDisconnect(true);
-          },
-        }]),
-      ...removal.items(connection.disconnected),
-    ],
+    items: credentials.items,
+    lifecycle: {
+      disconnected: connection.disconnected,
+      busy: togglingConnection,
+      reconnect,
+      confirmDisconnect: () => {
+        setDisconnectError("");
+        setConfirmingDisconnect(true);
+      },
+      removal: removal.items(connection.disconnected),
+    },
   };
 
   const overlays = (

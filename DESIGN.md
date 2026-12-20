@@ -605,7 +605,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Members | `Add member` | |
 | Notifications | None: each choice saves on change | `Send test` secondary for administrators: per destination once destinations exist, in the header until then |
 | Setup check | `Run again` | |
-| A connection | `Connect <provider>` until connected; then none | `Run again` secondary |
+| A connection | `Connect <provider>` during setup, then `Run now` or `Run again` | `Enable schedule` stays secondary |
 | Participant: tasks / a policy | none / `Acknowledge revision` | |
 
 ### 4.7 Page descriptions
@@ -1402,7 +1402,7 @@ Use for the workspace activity, a record's Activity tab and sign-in and export t
 Use for one connector's own page once it is connected. Setup before that is pattern 3. A connector the server is not set up for shows `NotSetUp` (4.5).
 
 - Components: `PageHeader`, `Mark`, `ConnectorHealthText`, `MetadataList`, `Region`, `Table`, `CheckResultBadge`, `DateText`, `MoreMenu`, `Dialog`, `Banner`, `EmptyState`.
-- Header: the title carries the connector's `Mark` (`lg`), with its connection health beside the title; no description line (4.7); no primary; `Run again` as a secondary action (`Run now` before the first run); a `MoreMenu` with the links that leave the page (`Open Workspace settings`, `Manage connectors`) and `Disconnect` (pattern 11).
+- Header: the title carries the connector's `Mark` (`lg`), with its connection health beside the title; no description line (4.7); the primary action is `Run now` before the first run and `Run again` afterwards; a `MoreMenu` with the links that leave the page (`Open Workspace settings`, `Manage connectors`) and `Disconnect` (pattern 11).
 - Facts: one horizontal `MetadataList` of at most five facts, in this order: what is connected, by the provider's own noun (organization, account, tenant, workspace, or a count of projects, subscriptions or domains); `Schedule`; `Latest run`; `Next run`; then at most one fact of the connector's own.
 - Schedule is a fact, not a section. While it is off, `Enable schedule` is a visible secondary action in the header. Once it is on, `Edit schedule` is a `MoreMenu` item that opens a `Dialog` with the interval field alone, and `Disable schedule` is a `MoreMenu` item.
 - Sections, each a `Region` whose own action sits at the end of its heading row:
@@ -1413,4 +1413,5 @@ Use for one connector's own page once it is connected. Setup before that is patt
 - No `Card` and no frame inside a frame. 360 px: the facts stack, each table stacks as a register row, and the header's primary is full width under the title.
 - States: the page's `Skeleton`; a failed refresh keeps the last result with its load time and `Retry`; denied for roles that cannot open connections.
 - **Example workspace (17 Dec 2026).** The example connects no real account, so every connector's page shows `ExampleConnectorSummary` (`connectors/`) as its content, and it is laid out as the connected page: health beside the title, the one notice (`Example data`), the facts in the Properties panel, each through `PageSlot` (`ui/layout/PageSlot.tsx`), then one `Tests` card: the title with the count (`6 tests`) and `Open on Tests`, no description; a `SegmentedBar` of the latest results with its legend; then the tests as one compact table (`RegisterTable kind="log"`, 18 Dec 2026): `Test`, `Result` and `Checked`, worst result first (failed, insufficient evidence, not run, passed), every row with its result mark. The title drops the connector's own name from its start (`Sensor coverage of managed computers`, not `CrowdStrike Falcon sensor coverage…`), because the page title says it once; `Checked` is how long ago (`RelativeTime`, the exact time as its title); the title opens the test on Tests. On a narrow box a row stacks to the title over its result and time.
-- Reference: the Microsoft Entra ID connection (IAN-69) for the facts and the schedule; the whole pattern: none yet.
+- Implementation: `connector-screen/ConnectorScreen.tsx` owns the page frame for every provider. Supply the primary command, schedule permissions and callbacks through `ConnectorActions`. The frame renders them and the menu in the shared page header. Supply provider facts, notices, scope controls and details as content.
+- Use `connectors/ConnectorTestsRegion.tsx` for the section and `connectors/ConnectorTestsTable.tsx` for individual tests, including in the example workspace. Map readings to `ConnectorTestRow` at the provider boundary. Keep target grouping, identifiers, descriptions, check links, timestamps, coverage facts and permission-specific guidance. A repository summary can open its own group of tests in a drawer.

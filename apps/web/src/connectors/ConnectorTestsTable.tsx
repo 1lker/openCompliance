@@ -48,7 +48,8 @@ export type ConnectorTestRow = {
   checkedAt: string | null;
   checkId: string | null;
   /** A visible coverage fact supplied by the source, even alongside an insufficient result. */
-  coverageDetail?: string | null;
+  explicitCoverage?: { detail?: string };
+  /** Accessible name for a check link when many targets have the same action. */
   checkLabel?: string;
 };
 
@@ -102,11 +103,11 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
   const resultCell = (row: T) => {
     if (status(row) === "loading") return <CompactStatus><CellPendingSkeleton /></CompactStatus>;
     if (status(row) === "unavailable" || row.result === null) return <CompactStatus>{unavailable}</CompactStatus>;
-    if (row.coverage && row.coverageDetail !== undefined) {
+    if (row.coverage && row.explicitCoverage) {
       return (
         <TightStack>
           <CompactStatus><TestResultCell result={row.result} /></CompactStatus>
-          <CoverageText coverage={row.coverage} detail={row.coverageDetail} />
+          <CoverageText coverage={row.coverage} detail={row.explicitCoverage.detail} />
         </TightStack>
       );
     }
@@ -134,6 +135,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     const target = row.openRecords ? { onClick: row.openRecords } : row.checkId ? { href: evidenceHref(row.checkId) } : null;
     return (
       <CompactDate value={row.checkedAt}>
+        {narrow && row.checkLabel && `${labels?.checked ?? t("providers.common.checked")} `}
         {target ? (
           <Link {...target} color="inherit" type="inherit" weight="normal">
             {time}

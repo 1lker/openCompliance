@@ -16,6 +16,15 @@ export type ConnectorActions = {
     edit: () => void;
     disable: () => void;
   };
+  /** Standard connection controls. Providers with a distinct grant flow supply their own menu items. */
+  lifecycle?: {
+    labels?: { reconnect: string; disconnect: string };
+    disconnected: boolean;
+    busy: boolean;
+    reconnect: () => void;
+    confirmDisconnect: () => void;
+    removal: MoreMenuProps["items"];
+  };
   label: string;
   beforeSchedule?: MoreMenuProps["items"];
   items: MoreMenuProps["items"];
@@ -24,9 +33,9 @@ export type ConnectorActions = {
 
 /** PageHeader inspects the fragment to order full-width phone actions and keyboard focus. */
 export function connectorActions({
-  primary, secondary, schedule, label, beforeSchedule = [], items, divideSchedule = true,
+  primary, secondary, schedule, lifecycle, label, beforeSchedule = [], items, divideSchedule = true,
 }: ConnectorActions) {
-  const menu = [
+  const menu: Array<MoreMenuProps["items"][number]> = [
     ...beforeSchedule,
     ...(schedule?.enabled ? [
       { label: schedule.labels?.edit ?? t("providers.common.editSchedule"), isDisabled: schedule.editDisabled, onClick: schedule.edit },
@@ -35,6 +44,19 @@ export function connectorActions({
     ] : []),
     ...items,
   ];
+  if (lifecycle) {
+    if (menu.length) menu.push({ type: "divider" });
+    menu.push(lifecycle.disconnected ? {
+      label: lifecycle.labels?.reconnect ?? t("providers.common.reconnect"),
+      isDisabled: lifecycle.busy,
+      onClick: lifecycle.reconnect,
+    } : {
+      label: lifecycle.labels?.disconnect ?? t("providers.common.disconnect"),
+      variant: "destructive",
+      isDisabled: lifecycle.busy,
+      onClick: lifecycle.confirmDisconnect,
+    }, ...lifecycle.removal);
+  }
   return (
     <>
       {secondary}

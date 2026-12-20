@@ -135,7 +135,7 @@ export function TestsTable({
       rows={rows.map(({ finishedAt, targetCount, ...row }) => ({
         ...row,
         checkedAt: finishedAt,
-        coverageDetail: targetCount > 1 ? t("providers.common.targets", { v0: targetCount }) : null,
+        explicitCoverage: { detail: targetCount > 1 ? t("providers.common.targets", { v0: targetCount }) : undefined },
       }))}
       running={running}
       checkAction="always"

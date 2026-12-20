@@ -552,30 +552,28 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       edit: openSchedule,
       disable: () => changeSchedule({ intervalHours, enabled: false }, false),
     },
-    items: [
-      ...credentials.items,
-      { type: "divider" as const },
-      ...(disconnected
-        ? [{ label: t("connections.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-        : [{
-          label: t("connections.disconnect"),
-          variant: "destructive" as const,
-          isDisabled: togglingConnection,
-          onClick: () => {
-            setDisconnectFailed(false);
-            setConfirmingDisconnect(true);
-          },
-        }]),
-      {
-        label: t("connections.remove"),
-        variant: "destructive" as const,
-        isDisabled: togglingConnection || removingConnection,
-        onClick: () => {
-          setRemoveFailure("");
-          setConfirmingRemove(true);
-        },
+    items: credentials.items,
+    lifecycle: {
+      labels: { disconnect: t("connections.disconnect"), reconnect: t("connections.reconnect") },
+      disconnected,
+      busy: togglingConnection,
+      reconnect,
+      confirmDisconnect: () => {
+        setDisconnectFailed(false);
+        setConfirmingDisconnect(true);
       },
-    ],
+      removal: [
+        {
+          label: t("connections.remove"),
+          variant: "destructive" as const,
+          isDisabled: togglingConnection || removingConnection,
+          onClick: () => {
+            setRemoveFailure("");
+            setConfirmingRemove(true);
+          },
+        },
+      ],
+    },
   };
 
   const connectionRefetchFailed = query.isRefetchError;

@@ -145,7 +145,8 @@ export function ExampleConnectorSummary({ provider, access }: {
       const result = testEntryResult(entry) ?? "not_run";
       // A newer pass in another scope must not link a failure to the wrong check.
       const checkedAt = latestCheckedAt([entry]);
-      const scope = entry.scopes.find((item) => item.result === result && item.checkedAt === checkedAt);
+      const scope = entry.scopes.filter((item) => item.result === result)
+        .sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))[0];
       return {
         ruleId: entry.ruleId,
         title: titleWithoutProvider(entry.title, display.label),

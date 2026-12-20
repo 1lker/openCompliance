@@ -100,7 +100,7 @@ function TestsTable({ rows }: { rows: readonly TestRow[] }) {
         checked: t("peopleJoins.checked"), openCheck: t("peopleJoins.openCheck"),
       }}
       running={false}
-      rows={rows.map(({ why, ...row }) => ({ ...row, coverageDetail: why }))}
+      rows={rows.map(({ why, ...row }) => ({ ...row, explicitCoverage: { detail: why ?? undefined } }))}
       checkAction="always"
     />
   );
