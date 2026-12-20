@@ -1,5 +1,15 @@
 {
   "evidence": {
+    "uploadedDocuments": "Uploaded documents",
+    "requiredDocuments": "Required documents",
+    "missingDocument": "Missing",
+    "dueOrStale": "Due soon / Stale",
+    "filesCount": "Files {{countText}}",
+    "requiredCount": "Required {{countText}}",
+    "uploadNamedItem": "Upload {{name}}",
+    "versionUploadedAt": "Uploaded at",
+    "versionRetention": "Retention",
+    "uploadForItem": "Upload",
     "finding": {
       "rowFailed": "{{failing}} failed: {{items}}",
       "row": "{{failing}} of {{total}} · {{items}}",
