@@ -307,8 +307,8 @@ function PageNotice({
       <Notice
         status="warning"
         title={t("connectors.noPeopleRoster")}
-        description={t("connectors.rosterConsequence")}
-        action={roster && <ActionLink tone="accent" {...roster} />}
+        description={<Text as="span" color="secondary">{t("connectors.rosterConsequence")}</Text>}
+        action={roster && <ActionLink isFlush tone="accent" {...roster} />}
       />
     );
   }

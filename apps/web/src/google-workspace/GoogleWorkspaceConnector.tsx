@@ -194,9 +194,13 @@ function PageNotice({
       <Notice
         status="warning"
         title={reasonText([...reasons])}
-        description={reasons.map((reason) => reason === "no_people_roster"
-          ? t("connectors.rosterConsequence") : COVERAGE_REASONS[reason]).join(" ")}
-        action={roster ? <InlineRow><ActionLink tone="accent" {...roster} />{reconnect}</InlineRow> : reconnect}
+        description={(
+          <Text as="span" color="secondary">
+            {reasons.map((reason) => reason === "no_people_roster"
+              ? t("connectors.rosterConsequence") : COVERAGE_REASONS[reason]).join(" ")}
+          </Text>
+        )}
+        action={roster ? <InlineRow><ActionLink isFlush tone="accent" {...roster} />{reconnect}</InlineRow> : reconnect}
       />
     );
   }
