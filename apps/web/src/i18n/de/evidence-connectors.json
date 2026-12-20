@@ -7,6 +7,23 @@
     "requiredCount": "Erforderlich {{countText}}",
     "uploadNamedItem": "{{name}} hochladen",
     "uploadForItem": "Hochladen",
+    "finding": {
+      "rowFailed": "{{failing}} fehlgeschlagen: {{items}}",
+      "row": "{{failing}} von {{total}} · {{items}}",
+      "bucket": "S3-Buckets mit fehlgeschlagener Prüfung ({{failing}} von {{total}}): {{items}}.",
+      "unreadBuckets": "S3-Buckets mit unvollständigen Nachweisen ({{failing}} von {{total}}): {{items}}.",
+      "resource": "Bei {{failing}} von {{total}} Ressourcen ist die Prüfung fehlgeschlagen: {{items}}.",
+      "resourceUnknownTotal": "Bei {{failing}} Ressourcen ist die Prüfung fehlgeschlagen: {{items}}.",
+      "region": "Die Prüfung ist in {{failing}} von {{total}} Regionen fehlgeschlagen: {{items}}.",
+      "unreadRegions": "In {{failing}} von {{total}} Regionen fehlen Nachweise: {{items}}.",
+      "consoleUser_one": "Bei {{failing}} von {{total}} IAM-Benutzern mit Konsolenpasswort fehlt MFA: {{items}}.",
+      "consoleUser_other": "Bei {{failing}} von {{total}} IAM-Benutzern mit Konsolenpasswort fehlt MFA: {{items}}.",
+      "administrator_one": "Bei {{failing}} von {{total}} IAM-Administratoren fehlt MFA: {{items}}.",
+      "administrator_other": "Bei {{failing}} von {{total}} IAM-Administratoren fehlt MFA: {{items}}.",
+      "policy_one": "{{failing}} von {{total}} Richtlinien erlauben alle Aktionen für alle Ressourcen: {{items}}.",
+      "policy_other": "{{failing}} von {{total}} Richtlinien erlauben alle Aktionen für alle Ressourcen: {{items}}.",
+      "more": "+{{amount}} weitere"
+    },
     "checks_one": "{{total}} Prüfung",
     "checks_other": "{{total}} Prüfungen",
     "documents_one": "{{total}} Dokument",
@@ -3383,6 +3400,7 @@
       "thisDomainNeverSendsMail": "Diese Domain sendet nie E-Mails",
       "thisIsNotAPassALookupFailed": "Diese Prüfung gilt nicht als bestanden. Eine Abfrage ist fehlgeschlagen, hat das Zeitlimit überschritten oder die Einträge lassen sich erst bewerten, wenn ein späterer Lauf sie vollständig ausgelesen hat.",
       "validated": "Validiert",
+      "dnsRecords": "DNS-Einträge",
       "viewRecords": "Einträge anzeigen"
     },
     "entra": {

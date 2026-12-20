@@ -7,6 +7,23 @@
     "requiredCount": "Gerekli {{countText}}",
     "uploadNamedItem": "{{name}} yükle",
     "uploadForItem": "Yükle",
+    "finding": {
+      "rowFailed": "{{failing}} başarısız: {{items}}",
+      "row": "{{total}} kayıttan {{failing}} tanesi · {{items}}",
+      "bucket": "Kontrolü geçemeyen S3 kovaları ({{total}} kovadan {{failing}} tanesi): {{items}}.",
+      "unreadBuckets": "Kanıtı eksik S3 kovaları ({{total}} kovadan {{failing}} tanesi): {{items}}.",
+      "resource": "{{total}} kaynaktan {{failing}} tanesi kontrolü geçemedi: {{items}}.",
+      "resourceUnknownTotal": "{{failing}} kaynak kontrolü geçemedi: {{items}}.",
+      "region": "Kontrol {{total}} bölgenin {{failing}} tanesinde başarısız oldu: {{items}}.",
+      "unreadRegions": "{{total}} bölgenin {{failing}} tanesinde kanıt yetersiz: {{items}}.",
+      "consoleUser_one": "Konsol parolası olan {{total}} IAM kullanıcısından {{failing}} tanesinde MFA etkin değil: {{items}}.",
+      "consoleUser_other": "Konsol parolası olan {{total}} IAM kullanıcısından {{failing}} tanesinde MFA etkin değil: {{items}}.",
+      "administrator_one": "{{total}} IAM yöneticisinden {{failing}} tanesinde MFA etkin değil: {{items}}.",
+      "administrator_other": "{{total}} IAM yöneticisinden {{failing}} tanesinde MFA etkin değil: {{items}}.",
+      "policy_one": "{{total}} politikadan {{failing}} tanesi tüm kaynaklarda her işleme izin veriyor: {{items}}.",
+      "policy_other": "{{total}} politikadan {{failing}} tanesi tüm kaynaklarda her işleme izin veriyor: {{items}}.",
+      "more": "+{{amount}} tane daha"
+    },
     "checks_one": "{{total}} doğrulama",
     "checks_other": "{{total}} doğrulama",
     "documents_one": "{{total}} belge",
@@ -3383,6 +3400,7 @@
       "thisDomainNeverSendsMail": "Bu alan adı hiç e-posta göndermiyor",
       "thisIsNotAPassALookupFailed": "Test geçilemedi. Bir sorgu başarısız oldu veya zaman aşımına uğradı ya da sonraki bir çalıştırmada tüm kayıtlar okunana kadar karar verilemiyor.",
       "validated": "Doğrulandı",
+      "dnsRecords": "DNS kayıtları",
       "viewRecords": "Kayıtları görüntüle"
     },
     "entra": {

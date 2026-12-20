@@ -2,6 +2,8 @@
 export type SetupStep = {
   /** What to do, in one or two short sentences. */
   text: string;
+  title?: string;
+  codeTitle?: string;
   /** What to run or copy, shown with a copy button. */
   code?: string;
   /** Where in the provider's console the step happens, or the setup guide section a step needs. */

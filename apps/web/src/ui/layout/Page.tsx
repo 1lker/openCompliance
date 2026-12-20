@@ -1,3 +1,4 @@
+import { Actions } from "./Actions";
 import { i18n } from "../../i18n";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListProps, type TabListSize } from "@astryxdesign/core/TabList";
@@ -291,6 +292,8 @@ export type PageProps = Partial<PageHeaderProps> & {
   facts?: ReactNode;
   /** On phones, group actions at their natural width and put Properties after the main content. */
   compactOnPhone?: boolean;
+  /** A phone action row at the end of the content, in flow even when pinned. */
+  phoneActions?: ReactNode;
   /**
    * The `facts` belong to the current tab only (a record that shows them on one of its tabs): they open that tab's
    * content under the tab row, so the tab row never moves when the reader changes tab.
@@ -385,6 +388,7 @@ function WorkspacePage({
   tabPanel,
   facts,
   compactOnPhone = type === "connection",
+  phoneActions,
   factsOnTab = false,
   notice,
   overlays,
@@ -421,9 +425,11 @@ function WorkspacePage({
     setSlotClaims((claims) => ({ ...claims, [name]: claims[name] + 1 }));
     return () => setSlotClaims((claims) => ({ ...claims, [name]: claims[name] - 1 }));
   }, []);
+  const isConnector = type === "connection" && mark?.kind === "connector";
+  const propertiesPlacement = isConnector && !narrow ? "strip" : "peek";
   const slots = useMemo<PageSlotsValue>(
-    () => ({ claim: claimSlot, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
-    [claimSlot, statusSlot, noticeSlot, factsSlot],
+    () => ({ claim: claimSlot, propertiesPlacement, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
+    [claimSlot, propertiesPlacement, statusSlot, noticeSlot, factsSlot],
   );
 
   useEffect(() => {
@@ -571,7 +577,6 @@ function WorkspacePage({
   const pageFacts = facts ?? (slotClaims.facts > 0 ? <div ref={setFactsSlot} className="oc-portal-slot" /> : undefined);
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && pageFacts ? pageFacts : undefined;
   // Keep the connector title and content aligned before and after setup adds Properties.
-  const isConnector = type === "connection" && mark?.kind === "connector";
   const useRecordColumns = Boolean(asideFacts) || isConnector;
   // Settings keep their own measure under area tabs so actions and fields share both edges.
   const wideArea = resolvedAreaTabs && effectiveType !== "settings";
@@ -593,7 +598,7 @@ function WorkspacePage({
   const headerClassName = [
     "oc-layout-header",
     isFullBleedTabs ? "oc-page-header-bleed" : undefined,
-    isScrolled ? "oc-layout-header-scrolled" : undefined,
+    isScrolled && !isConnector ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
   const headerRef = useRef<HTMLDivElement>(null);
@@ -649,9 +654,9 @@ function WorkspacePage({
 
   const propertiesLast = narrow && compactOnPhone;
   const properties = asideFacts ? (
-    <aside key="properties" className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
+    <aside key="properties" className={propertiesPlacement === "strip" ? "oc-properties-strip" : "oc-record-properties"} aria-labelledby={propertiesHeadingId}>
       <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
-      <RecordPropertiesContext.Provider value={true}>{asideFacts}</RecordPropertiesContext.Provider>
+      <RecordPropertiesContext.Provider value={propertiesPlacement}>{asideFacts}</RecordPropertiesContext.Provider>
     </aside>
   ) : null;
 
@@ -675,7 +680,7 @@ function WorkspacePage({
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
           {useRecordColumns ? (
-            <div className="oc-record-columns">
+            <div className="oc-record-columns" data-properties={propertiesPlacement}>
               {!propertiesLast && properties}
               <div className="oc-record-main">
                 {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
@@ -684,6 +689,11 @@ function WorkspacePage({
             </div>
           ) : tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
         </VStack>
+        {narrow && phoneActions && (
+          <div className="oc-phone-actions">
+            <Actions align="end">{phoneActions}</Actions>
+          </div>
+        )}
       </VStack>
     </LayoutContent>
   );

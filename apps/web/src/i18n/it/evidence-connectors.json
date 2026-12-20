@@ -7,6 +7,23 @@
     "requiredCount": "Richiesti {{countText}}",
     "uploadNamedItem": "Carica {{name}}",
     "uploadForItem": "Carica",
+    "finding": {
+      "rowFailed": "Verifiche non superate ({{failing}}): {{items}}",
+      "row": "{{failing}} su {{total}} · {{items}}",
+      "bucket": "Bucket S3 che non hanno superato la verifica ({{failing}} su {{total}}): {{items}}.",
+      "unreadBuckets": "Bucket S3 con evidenze incomplete ({{failing}} su {{total}}): {{items}}.",
+      "resource": "Verifica non superata per {{failing}} risorse su {{total}}: {{items}}.",
+      "resourceUnknownTotal": "Verifica non superata per {{failing}} risorse: {{items}}.",
+      "region": "La verifica non è riuscita in {{failing}} regioni su {{total}}: {{items}}.",
+      "unreadRegions": "Le evidenze sono incomplete in {{failing}} regioni su {{total}}: {{items}}.",
+      "consoleUser_one": "Utenti IAM con password della console senza MFA ({{failing}} su {{total}}): {{items}}.",
+      "consoleUser_other": "Utenti IAM con password della console senza MFA ({{failing}} su {{total}}): {{items}}.",
+      "administrator_one": "Amministratori IAM senza MFA ({{failing}} su {{total}}): {{items}}.",
+      "administrator_other": "Amministratori IAM senza MFA ({{failing}} su {{total}}): {{items}}.",
+      "policy_one": "Policy che consentono tutte le azioni su tutte le risorse ({{failing}} su {{total}}): {{items}}.",
+      "policy_other": "Policy che consentono tutte le azioni su tutte le risorse ({{failing}} su {{total}}): {{items}}.",
+      "more": "+{{amount}} in più"
+    },
     "checks_one": "{{total}} verifica",
     "checks_many": "{{total}} verifiche",
     "checks_other": "{{total}} verifiche",
@@ -3447,6 +3464,7 @@
       "thisDomainNeverSendsMail": "Questo dominio non invia mai email",
       "thisIsNotAPassALookupFailed": "La verifica non risulta superata. Un’interrogazione non è riuscita o ha superato il tempo massimo, oppure per valutare i record occorre attendere che un’esecuzione successiva li legga tutti.",
       "validated": "Convalidato",
+      "dnsRecords": "Record DNS",
       "viewRecords": "Visualizza record"
     },
     "entra": {

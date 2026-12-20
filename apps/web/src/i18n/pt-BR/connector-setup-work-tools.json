@@ -13,7 +13,7 @@
     "create": "Escolha “Criar GitHub App” no topo desta página. Informe o login da organização (vazio para uma conta pessoal) e um nome de App com o da sua empresa, e escolha “Continuar no GitHub”.",
     "save": "No GitHub, confira as permissões somente leitura e escolha Create GitHub App. De volta aqui, escolha “Salvar na conexão”.",
     "install": "Escolha “Instalar o aplicativo”, sua organização, depois Only select repositories com os repositórios do escopo, e Install.",
-    "connect": "Copie o ID da instalação: o número no fim do endereço do GitHub em que você chega. Escolha “Conectar GitHub”, cole e salve."
+    "connect": "Copie o ID da instalação: o número no fim do endereço do GitHub em que você chega. Escolha “{{button}}”, cole e salve."
   },
   "gitlab": {
     "plan": "No GitLab.com, tokens de acesso de grupo e de projeto exigem Premium ou Ultimate. No GitLab.com Free, use o token de acesso pessoal de um usuário dedicado: as verificações de regras de aprovação passam a ler evidência insuficiente.",

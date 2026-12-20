@@ -172,7 +172,8 @@ export function PageHeader({
   collectActionNodes(secondaryActions, "secondary", "s", nodes);
   collectActionNodes(actions, "actions", "a", nodes);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
-  const compact = narrow && compactActions;
+  // A record with just Copy link keeps the icon on the title line.
+  const compact = narrow && compactActions && (!isRecord || nodes.length > 0);
   const stack = narrow && !compact;
   const arranged = arrangeActions(nodes, stack, title, menuTrigger, isRecord);
   const menu = compact && arranged.menu ? cloneElement(arranged.menu, { variant: "ghost" }) : arranged.menu;
@@ -203,7 +204,7 @@ export function PageHeader({
     >
       <StackItem size="fill" className="oc-header-title-slot">{titleRow}</StackItem>
       {hasActions && (
-        <HStack vAlign="center" className="oc-header-actions" style={firstLine}>
+        <HStack vAlign="center" className="oc-header-actions" style={compact ? undefined : firstLine}>
           <Actions align="end">
             {stack ? null : arranged.lead}
             {stack ? null : arranged.secondaries}
