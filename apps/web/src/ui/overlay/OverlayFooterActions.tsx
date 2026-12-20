@@ -4,7 +4,7 @@ import type { DropdownMenuItemData } from "@astryxdesign/core/DropdownMenu";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Children, cloneElement, Fragment, isValidElement, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
-import { Actions } from "../layout/Actions";
+import { Actions, type ActionsProps } from "../layout/Actions";
 import { OriginScope } from "../layout/OriginScope";
 import { NavigationRoot } from "../layout/TextHelpers";
 import { translate as commonText } from "../../i18n/common";
@@ -195,8 +195,8 @@ const footerMoreLabel = (): string => commonText("dialog.otherActions");
 
 export type OverlayFooterActionsProps =
   | {
-      /** Keep a short Cancel/submit pair in reading order at natural widths on a phone. */
-      inlinePair?: boolean;
+      /** Preserve reading order at natural widths (true) or share the available row ("share"). */
+      inlinePair?: boolean | "share";
       cancelAction?: ReactNode;
       secondaryActions?: ReactNode;
       primaryAction?: ReactNode;
@@ -227,7 +227,8 @@ export type OverlayFooterActionsProps =
  *   text button are the outlined secondary button (`outlinedFooterButtons`).
  * - Below 640 px: full-width stacked actions in DOM and Tab order matching `ConfirmDialog`
  *   (`AlertDialog`): primary or destructive action on top, secondary actions below it, Cancel last.
- *   A destructive action paired with Cancel stays in desktop order at its natural width.
+ *   A shared text pair uses the available row in reading order. A destructive action paired with
+ *   Cancel stays in desktop order at its natural width.
  *   With `foldBelowNarrow` (peek footers), two actions keep the row from 640 px up instead, and three or
  *   more keep the primary and fold the other buttons into a More menu.
  * - Uses one keyed array structure at every width so crossing 640 px never unmounts stateful
@@ -247,6 +248,11 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
   const rowBelowNarrow = (peekFooterBelowNarrow && collectKeyedActionNodes(props.children).length === 2)
     || (narrow && destructivePair)
     || (narrow && "inlinePair" in props && props.inlinePair && !props.secondaryActions);
+  // Peek children are flattened below, so carry the requested layout onto the actual row.
+  const sharePair = isChildrenMode
+    ? peekFooterBelowNarrow && rowBelowNarrow && isValidElement<ActionsProps>(props.children)
+      && props.children.type === Actions && props.children.props.sharePair
+    : props.inlinePair === "share" && !props.secondaryActions && Boolean(props.cancelAction && props.primaryAction);
   const orderedChildren = isChildrenMode ? orderFooterNodes(props.children, narrow && !rowBelowNarrow) : null;
   const fold = orderedChildren && peekFooterBelowNarrow ? foldFooterNodes(orderedChildren) : null;
   const keyedChildren = fold ? fold.kept : orderedChildren;
@@ -293,7 +299,7 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
   }, [orderSignature]);
 
   return (
-    <Actions ref={rowRef} align="end" stretchBelow={rowBelowNarrow ? undefined : "narrow"}>
+    <Actions ref={rowRef} align="end" sharePair={sharePair} stretchBelow={rowBelowNarrow ? undefined : "narrow"}>
       {keyedChildren ? [
         ...keyedChildren.map((item) => (
           <Fragment key={item.key}>{item.node}</Fragment>

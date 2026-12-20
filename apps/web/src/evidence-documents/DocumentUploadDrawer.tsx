@@ -255,6 +255,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
 
   return (
     <FormDrawer
+      inlineFooterActions="share"
       isOpen={isOpen}
       title={heading}
       subtitle={target?.kind === "version" ? target.title : item?.controlTitle}

@@ -468,7 +468,7 @@ export function DocumentPeek({
   const showPinAction = canPinToControl && defaultHoldTarget !== null;
   const showUploadAction = isStorageSetUp && Boolean(onNewVersion);
   const footer = readyDetail && (showPinAction || showUploadAction) ? (
-    <Actions>
+    <Actions sharePair>
       {showPinAction && (
         <Button
           ref={pinToControlButtonRef}
