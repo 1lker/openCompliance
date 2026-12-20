@@ -489,9 +489,9 @@ export function RowSummary({
         ) : keepsMenuSlot && <div className="oc-list-row-menu" data-empty="true" aria-hidden="true" />}
       </div>
       {(meta || date) && (
-        <div className="oc-list-row-meta-line">
+        <div className="oc-list-row-meta-line" data-wrap-meta={wrapMeta || undefined}>
           {meta && (
-            <div className={wrapMeta ? "oc-list-row-facts" : "oc-list-row-meta"} title={metaTitle} id={metaId}>
+            <div className="oc-list-row-meta" title={metaTitle} id={metaId}>
               {meta}
             </div>
           )}

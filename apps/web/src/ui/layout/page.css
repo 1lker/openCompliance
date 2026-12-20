@@ -1669,12 +1669,12 @@ ol.oc-rows {
   }
 
   /* The date takes its own line under the meta line, so neither is cut to a few letters. */
-  .oc-list-row-meta-line:has(> :is(.oc-list-row-meta, .oc-list-row-facts)) {
+  .oc-list-row-meta-line:has(> .oc-list-row-meta) {
     flex-wrap: wrap;
     row-gap: var(--spacing-0-5);
   }
 
-  .oc-list-row-meta-line:has(> :is(.oc-list-row-meta, .oc-list-row-facts)) > .oc-list-row-date {
+  .oc-list-row-meta-line:has(> .oc-list-row-meta) > .oc-list-row-date {
     flex-basis: 100%;
   }
 }
@@ -1729,12 +1729,12 @@ ol.oc-rows {
     order: 3;
   }
 
-  .oc-list-row-meta-line:has(> :is(.oc-list-row-meta, .oc-list-row-facts)) {
+  .oc-list-row-meta-line:has(> .oc-list-row-meta) {
     flex-wrap: wrap;
     row-gap: var(--spacing-0-5);
   }
 
-  .oc-list-row-meta-line:has(> :is(.oc-list-row-meta, .oc-list-row-facts)) > .oc-list-row-date {
+  .oc-list-row-meta-line:has(> .oc-list-row-meta) > .oc-list-row-date {
     flex-basis: 100%;
   }
 }
@@ -2431,21 +2431,13 @@ button.oc-list-row-trigger {
   border-radius: var(--radius-element);
 }
 
-/* Long filenames and record facts stay readable below a stacked title. */
-.oc-list-row-facts {
-  flex: 1 1 auto;
-  min-inline-size: 0;
-}
-
-.oc-list-row-facts .oc-fact,
-.oc-compact-meta .oc-fact,
+/* Keep linked facts readable in compact registers with a trailing action. */
 .oc-compact-meta .oc-register-reference {
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.oc-list-row-facts .oc-facts-line,
-.oc-compact-meta .oc-facts-line {
+.oc-compact-meta:has(.oc-register-reference) .oc-facts-line {
   align-items: baseline;
   row-gap: var(--spacing-1);
 }
@@ -2463,7 +2455,7 @@ button.oc-list-row-trigger {
 }
 
 .oc-register-note,
-.oc-compact-meta .oc-facts-line {
+.oc-compact-meta:has(.oc-register-reference) .oc-facts-line {
   color: var(--color-text-secondary);
   font-size: var(--oc-text-meta-size);
   line-height: var(--oc-text-meta-leading);
