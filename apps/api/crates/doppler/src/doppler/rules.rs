@@ -62,6 +62,7 @@ pub const CATALOG: [CatalogRule; 2] = [
             passes_when: "Every page was read, at least one member exists and every member has MFA, SAML or third-party sign-in.",
             fails_when: "A member has MFA, SAML and third-party sign-in all reported off.",
             insufficient_when: "The workplace did not match, collection was incomplete, or a member's sign-in state is missing, with no confirmed failure.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -74,6 +75,7 @@ pub const CATALOG: [CatalogRule; 2] = [
             passes_when: "Every page was read, at least one live token exists, every live token has an expiry date and was used (or, if never used, created) within the idle period.",
             fails_when: "A live token has no expiry date or has been idle longer than the idle period.",
             insufficient_when: "No service account token is set, the token belongs to another workplace, collection was incomplete, a timestamp is in the future, or the idle period is unset, with no confirmed failure. A complete read with no live token is not applicable.",
+            ..RuleVersion::BASE
         }],
     },
 ];
