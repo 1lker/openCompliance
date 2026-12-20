@@ -172,7 +172,12 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     ),
                     OptionalConfiguration::token_connector(
                         crate::cloudflare::Config::load(&runtime.policy, oidc),
-                        |config| config.token_file(),
+                        |config| {
+                            config
+                                .token_file()
+                                .map(|path| path.display().to_string())
+                                .unwrap_or_default()
+                        },
                         |raw| crate::cloudflare::client::Token::new(raw).is_some(),
                     ),
                     OptionalConfiguration::token_connector(

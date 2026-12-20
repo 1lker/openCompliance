@@ -49,7 +49,7 @@ pub enum Scope<'a> {
 
 impl<'a> Scope<'a> {
     /// The `workspace_id` of this scope's rows; the installation's rows have none.
-    fn workspace_id(self) -> Option<&'a str> {
+    pub fn workspace_id(self) -> Option<&'a str> {
         match self {
             Self::Installation => None,
             Self::Workspace(id) => Some(id),
@@ -66,6 +66,7 @@ impl<'a> Scope<'a> {
 /// form answers 404 there for every other one: no part of the server reads its settings by
 /// workspace yet.
 pub const WORKSPACE_PROVIDERS: &[Provider] = &[
+    Provider::Cloudflare,
     Provider::Digitalocean,
     Provider::Jumpcloud,
     Provider::MongodbAtlas,
@@ -221,12 +222,24 @@ pub async fn in_use<'e>(
         .await
 }
 
+/// The secret of a connector that keeps no connection of its own and reads its account with the
+/// saved settings every time; none for one that seals a copy of the secret with its connection.
+fn read_every_time(provider: Provider) -> Option<&'static str> {
+    match provider {
+        Provider::Cloudflare => Some("OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE"),
+        _ => None,
+    }
+}
+
 /// Whether `workspace` has connected an account of `provider`, one of [`WORKSPACE_PROVIDERS`].
 pub async fn connected<'e>(
     executor: impl PgExecutor<'e>,
     workspace: &str,
     provider: Provider,
 ) -> Result<bool, sqlx::Error> {
+    if let Some(key) = read_every_time(provider) {
+        return in_use(executor, workspace, provider, key).await;
+    }
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (SELECT FROM {}_connections WHERE workspace_id = $1)",
         provider.as_str()
@@ -766,6 +779,16 @@ impl Candidate<'_> {
             Change::Set(value) if name == key => Some(value.trim()),
             _ => None,
         })
+    }
+}
+
+/// Whether the app's own value of `key` is set once `changes` are saved over `fields`.
+pub fn set_after(fields: &[Current], changes: &[(String, Change)], key: &str) -> bool {
+    match changes.iter().rfind(|(name, _)| name == key) {
+        Some((_, change)) => matches!(change, Change::Set(_)),
+        None => fields
+            .iter()
+            .any(|current| current.field.key == key && current.source == Source::App),
     }
 }
 

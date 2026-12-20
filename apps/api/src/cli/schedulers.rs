@@ -258,10 +258,19 @@ pub(super) async fn start_and_layer(
     let vercel_schedule = vercel
         .clone()
         .map(|config| tokio::spawn(vercel::schedule(state.pool.clone(), config)));
-    let cloudflare = enabled_or_off("Cloudflare", cloudflare::Config::load(&state.access, oidc));
+    let cloudflare = enabled_or_off(
+        "Cloudflare",
+        if state.access.multi_workspace {
+            for_each_workspace(|secret| {
+                cloudflare::Connector::for_each_workspace(secret, state.pool.clone())
+            })
+        } else {
+            cloudflare::Connector::load(&state.access, oidc)
+        },
+    );
     let cloudflare_schedule = cloudflare
         .clone()
-        .map(|config| tokio::spawn(cloudflare::schedule(state.pool.clone(), config)));
+        .map(|connector| tokio::spawn(cloudflare::schedule(state.pool.clone(), connector)));
     let netlify = enabled_or_off("Netlify", netlify::Config::load(&state.access, oidc));
     let netlify_schedule = netlify
         .clone()

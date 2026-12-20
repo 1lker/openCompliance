@@ -19833,7 +19833,10 @@ export interface components {
         };
         CloudflareConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Cloudflare account connected in the deployment settings. */
+            /**
+             * @description Whether this workspace has a Cloudflare account connected: in the deployment settings or, on
+             *     a server that hosts several workspaces, with the account and token it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected on the Connectors screen: scheduled runs are

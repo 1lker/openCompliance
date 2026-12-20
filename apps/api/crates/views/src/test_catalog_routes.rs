@@ -55,7 +55,7 @@ pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
 pub(crate) type JumpcloudConfig = Option<Extension<Arc<jumpcloud_connector::Config>>>;
 pub(crate) type SupabaseConfig = Option<Extension<Arc<supabase::Config>>>;
 pub(crate) type VercelConfig = Option<Extension<Arc<vercel::Config>>>;
-pub(crate) type CloudflareConfig = Option<Extension<Arc<cloudflare::Config>>>;
+pub(crate) type CloudflareConfig = Option<Extension<Arc<cloudflare::Connector>>>;
 pub(crate) type NetlifyConfig = Option<Extension<Arc<netlify::Config>>>;
 pub(crate) type RenderConfig = Option<Extension<Arc<render_connector::Config>>>;
 pub(crate) type DigitaloceanConfig = Option<Extension<Arc<digitalocean_connector::Config>>>;
@@ -197,7 +197,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             cloudflare: parts
                 .extensions
-                .get::<Arc<cloudflare::Config>>()
+                .get::<Arc<cloudflare::Connector>>()
                 .cloned()
                 .map(Extension),
             netlify: parts
@@ -754,11 +754,16 @@ pub(crate) async fn sources(
         "vercel_check_schedules",
     )
     .await?;
+    let cloudflare_configured =
+        cloudflare::routes::configured_for(&platforms.cloudflare, tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+            .is_some();
     let (cloudflare, cloudflare_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
         Provider::Cloudflare,
-        cloudflare::routes::configured_for(&platforms.cloudflare, workspace).is_some(),
+        cloudflare_configured,
         "cloudflare_check_schedules",
     )
     .await?;

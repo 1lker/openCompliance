@@ -400,10 +400,11 @@ impl Configured {
         listed.push((
             Provider::Cloudflare,
             Listed::Only(
-                match cloudflare::routes::configured_for(&platforms.cloudflare, workspace) {
-                    Some(config) => BTreeSet::from([config.target().to_owned()]),
-                    None => BTreeSet::new(),
-                },
+                cloudflare::routes::configured_for(&platforms.cloudflare, connection, workspace)
+                    .await?
+                    .map(|config| config.target().to_owned())
+                    .into_iter()
+                    .collect(),
             ),
         ));
         listed.push((
