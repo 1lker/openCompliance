@@ -31,7 +31,7 @@ Rules: DESIGN.md §2.1 (forms and the three weights), §2.2 (families), §2.4 (o
 - Quiet (In progress, Plain): no fill, a 1 px inset ring, primary text (secondary for neutral), only the icon in the
   hue.
 - Loud (Attention, Failure, a failed or insufficient check): soft fill, a stronger ring, the hue's strong ink.
-- Every chip: pill, 20 px high, 12 px medium text, a 12 px leading shape icon; the word is always present.
+- A single-line chip is a 20 px pill with 12 px medium text and a 12 px leading shape icon. Let long phone labels wrap.
 - Styles live once in `appearance.tsx` (`badgeComponents`) and `badgeIconOf` in `StatusMark.tsx`.
 
 ## Placement for new status information
@@ -52,6 +52,10 @@ Rules: DESIGN.md §2.1 (forms and the three weights), §2.2 (families), §2.4 (o
    button label, meta line or beside a count.
 7. Not states, never chips: roles, kinds, categories, counts, `Read-only`, editions, "Latest 30". Plain text.
 8. A chip is static: not a link, not a button, no tooltip that holds new information, no second icon or chip.
+
+## Phone exception
+
+Use the existing status families. Only their approved [compact phone states](../../../DESIGN.md#21-seven-forms-one-status-chip) may use `FittingStatus`. Verify the full translated label on focus and tap, Escape dismissal and label restoration when widened. Keep warnings, failures, missing evidence, dates and action labels written out.
 
 ## Related
 
