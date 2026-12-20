@@ -804,6 +804,9 @@
     "couldNotLoadTheFrameworks": "Impossibile caricare i framework",
     "loadingTheFrameworks": "Caricamento dei framework…",
     "alreadyActive": "Già attivi: {{names}}.",
+    "starterResources": "Risorse iniziali",
+    "otherFrameworks": "Altri framework",
+    "noFrameworksSelected": "Nessun framework selezionato",
     "frameworksToActivate": "Framework da attivare",
     "signInTools": "Come accede il team agli strumenti di lavoro?",
     "whereDoYouHostApplicationsAndData": "Dove sono ospitati applicazioni e dati?",
@@ -821,6 +824,7 @@
     "openPolicies": "Apri politiche",
     "askAnAdministratorToSetThisUp": "Richiedere la configurazione a un amministratore",
     "goToHome": "Vai alla Home",
+    "activationPartial": "Non è stato possibile attivare {{pending}}. L’attivazione di {{active}} resta valida. Riprova.",
     "activationFailed": "Impossibile attivare tutti i framework. Quelli già attivati rimangono attivi. Riprovare.",
     "setup": "Configura {{provider}}",
     "setupGuide": "Guida alla configurazione di {{provider}}"
