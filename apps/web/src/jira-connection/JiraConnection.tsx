@@ -281,6 +281,7 @@ export default function JiraConnection({ access }: {
     access,
     connection: query.data,
     run: runJiraCheck,
+    primaryRun: true,
     schedule: scheduleJiraCheck,
     writeConnection,
     refresh,

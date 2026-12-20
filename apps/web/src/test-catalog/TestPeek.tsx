@@ -220,7 +220,7 @@ export default function TestPeek({
           stacked: true,
           value: (
             <TightStack>
-              <EntryState entry={test} settingsHref={settingsHref} reviewer={reviewer} singleResultInHeading={!!single} />
+              <EntryState access={access} entry={test} settingsHref={settingsHref} reviewer={reviewer} singleResultInHeading={!!single} />
               <LatestFinding access={access} entry={test} />
             </TightStack>
           ),
