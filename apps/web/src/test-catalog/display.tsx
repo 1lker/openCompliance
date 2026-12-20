@@ -1,4 +1,6 @@
 import { formatInlineCount, translate } from "../i18n/securityOperations";
+import type { WorkspaceAccess } from "../api";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { i18n } from "../i18n";
 import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
@@ -192,14 +194,22 @@ export function undecidedReason(entry: TestCatalogEntry, reviewer = false): stri
   return undefined;
 }
 
+export function rosterAction(access: WorkspaceAccess | undefined) {
+  return access && !isRoleRestricted(access, "connectors")
+    ? { href: workspaceHref("connectors", { category: "people" }), label: translate("tests.connectHr") }
+    : undefined;
+}
+
 /** Disabled and never run are not outcomes: neither is shown as a pass. */
 export function EntryState({
+  access,
   entry,
   settingsHref,
   fix,
   singleResultInHeading = false,
   reviewer = false,
 }: {
+  access: WorkspaceAccess;
   entry: TestCatalogEntry;
   settingsHref?: string;
   /** A single scope can put its badge beside the property title. Multiple scopes always keep their own badges. */
@@ -228,6 +238,9 @@ export function EntryState({
     scope.coverageReasons.includes("setting_not_set") || scope.coverageReasons.includes("overlapping_settings"))
     ? settingsHref
     : undefined;
+  const roster = entry.scopes.some((scope) =>
+    scope.result !== "passed" && scope.coverageReasons.includes("no_people_roster"))
+    ? rosterAction(access) : undefined;
   // A gap the connection causes (a refused permission, an unreachable source) is fixed on the connector's screen.
   // A missing people roster is fixed by connecting an HR system, not here.
   const fixLink = fix && entry.scopes.some((scope) =>
@@ -246,6 +259,7 @@ export function EntryState({
           ruleId={entry.ruleId}
         />
       ))}
+      {roster && <ActionLink isFlush tone="accent" {...roster} />}
       {settingsLink && <ActionLink isFlush href={settingsLink} label={t("tests.openSettings")} />}
       {!settingsLink && fixLink && <ActionLink isFlush href={fixLink.href} label={fixLink.label} />}
     </TightStack>
