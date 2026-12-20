@@ -698,7 +698,7 @@ export function parseEngagementParams(search: string): ParsedEngagementParams {
   const listParams = parseListParams(params);
   const engagementId = params.get("engagement") || undefined;
   const peekId = engagementId ? undefined : params.get("peek") || undefined;
-  const rawAfter = engagementId ? null : params.get("after");
+  const rawAfter = params.get("after");
   const after = rawAfter && !rawAfter.includes("\0") ? rawAfter : undefined;
   const followUpId = params.get("followUp") || undefined;
   const itemKind = params.get("item");
@@ -781,13 +781,12 @@ export function buildEngagementsSearch({
   if (engagementId) {
     params.set("engagement", engagementId);
     if (section && section !== "overview") params.set("section", section);
-  } else {
-    if (list === "closed") params.set("list", list);
-    if (q?.trim()) params.set("q", q.trim());
-    if (state) params.set("state", state);
-    if (after) params.set("after", after);
-    if (peekId) params.set("peek", peekId);
   }
+  if (list === "closed") params.set("list", list);
+  if (q?.trim()) params.set("q", q.trim());
+  if (state) params.set("state", state);
+  if (after) params.set("after", after);
+  if (!engagementId && peekId) params.set("peek", peekId);
   if (item) {
     if (item.kind === "check") {
       params.set("item", "check");

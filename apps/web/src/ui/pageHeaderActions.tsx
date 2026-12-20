@@ -4,6 +4,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Children, cloneElement, isValidElement, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { i18n } from "../i18n";
+import { BackChevron, BackLink } from "./layout/BackLink";
 import { RecordStatusSelect } from "./status/RecordStatusSelect";
 import "./icons";
 
@@ -19,7 +20,7 @@ export type ActionButton = ReactElement<ButtonProps>;
 export type HeaderMenu = ReactElement<MoreMenuProps>;
 
 export function isButton(node: ReactNode): node is ActionButton {
-  return isValidElement(node) && node.type === Button;
+  return isValidElement(node) && (node.type === Button || node.type === BackLink);
 }
 
 export function isHeaderMenu(node: ReactNode): node is HeaderMenu {
@@ -57,6 +58,7 @@ function toMenuItem(button: ActionButton, trigger: RefObject<HTMLButtonElement |
   const { label, children, onClick, clickAction, href, target, rel, isDisabled, isLoading, variant } = button.props;
   return {
     label: typeof children === "string" ? children : label,
+    icon: button.type === BackLink ? <BackChevron /> : undefined,
     onClick: onClick || clickAction
       ? (event: MouseEvent) => {
         const opener = trigger.current ? Object.create(event, { currentTarget: { value: trigger.current } }) : event;

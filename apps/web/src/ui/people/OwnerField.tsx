@@ -40,6 +40,8 @@ export type OwnerFieldProps = {
   messages?: { updated: string; stale: string; failed: string; current: string };
   /** What the field reads with nobody chosen. */
   emptyLabel?: string;
+  /** When unset, show the picker action itself in place of a missing-owner status. */
+  emptyAction?: string;
   /** The owner's text step: `"supporting"` where the field leads a stacked row's supporting line. */
   size?: "body" | "supporting";
   onAuthFailure?: (error?: ApiError) => void;
@@ -73,6 +75,7 @@ export function OwnerField({
   label: fieldLabel,
   messages,
   emptyLabel: empty,
+  emptyAction,
   size = "body",
   onAuthFailure,
 }: OwnerFieldProps) {
@@ -117,7 +120,7 @@ export function OwnerField({
     }
   }
 
-  const name = owner ? personName(owner) : emptyLabel;
+  const name = owner ? personName(owner) : emptyAction ?? emptyLabel;
 
   return (
     <ComplexSelector<string>
@@ -130,7 +133,9 @@ export function OwnerField({
       value={owner?.id ?? ""}
       isLoading={busy}
       isDisabled={busy}
-      triggerLabel={<Person person={owner} operator={operator} size={size} emptyLabel={emptyLabel} inline />}
+      triggerLabel={!owner && emptyAction
+        ? <span className="oc-owner-action">{emptyAction}</span>
+        : <Person person={owner} operator={operator} size={size} emptyLabel={emptyLabel} inline />}
       controlClassName={fitCell ? "oc-owner-field oc-owner-field-bounded" : "oc-owner-field"}
     >
       {(_value, _commit, close) => (

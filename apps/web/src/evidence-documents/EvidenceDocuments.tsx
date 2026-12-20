@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { evidenceText, evidenceCount } from "../evidence/messages";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -40,7 +41,6 @@ import { classificationLabels, type Classification, type DocumentVersion, type E
 import { useDocumentUploadRequests, useReportDocumentStorage, useReportDocumentUnavailable } from "./uploadRequests";
 import { documentsListSearch, useEvidenceDocuments } from "./useEvidenceDocuments";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 function DocumentTitleLink({
   document,
@@ -189,7 +189,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         description={t("evidence.thisDocumentCouldNotBeFoundIn")}
         headingLevel={2}
         actions={(
-          <ActionLink
+          <BackLink
             href={hrefForViewSearch(documentsListSearch(vm.filters.search, null, 1, vm.filters.classification))}
             label={t("evidence.backToDocuments")}
           />

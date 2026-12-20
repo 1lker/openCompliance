@@ -785,6 +785,9 @@
     "couldNotLoadTheFrameworks": "Çerçeveler yüklenemedi",
     "loadingTheFrameworks": "Çerçeveler yükleniyor…",
     "alreadyActive": "Zaten etkin: {{names}}.",
+    "starterResources": "Başlangıç kaynakları",
+    "otherFrameworks": "Diğer çerçeveler",
+    "noFrameworksSelected": "Henüz bir çerçeve seçilmedi.",
     "frameworksToActivate": "Etkinleştirilecek çerçeveler",
     "signInTools": "Ekip iş araçlarında nasıl oturum açıyor?",
     "whereDoYouHostApplicationsAndData": "Uygulamaları ve verileri nerede barındırıyorsunuz?",
@@ -802,6 +805,7 @@
     "openPolicies": "Politikaları aç",
     "askAnAdministratorToSetThisUp": "Kurulum için bir yöneticiden yardım isteyin",
     "goToHome": "Ana sayfaya git",
+    "activationPartial": "{{pending}} etkinleştirilemedi. {{active}} etkin kaldı. Tekrar deneyin.",
     "activationFailed": "Tüm çerçeveler etkinleştirilemedi. Etkinleştirilenler etkin kalacak. Tekrar deneyin.",
     "setup": "{{provider}} kurulumunu yap",
     "setupGuide": "{{provider}} kurulum kılavuzu"

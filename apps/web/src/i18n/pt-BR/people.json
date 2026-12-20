@@ -804,6 +804,9 @@
     "couldNotLoadTheFrameworks": "Não foi possível carregar os referenciais",
     "loadingTheFrameworks": "Carregando referenciais…",
     "alreadyActive": "Já ativos: {{names}}.",
+    "starterResources": "Recursos iniciais",
+    "otherFrameworks": "Outros referenciais",
+    "noFrameworksSelected": "Nenhum referencial selecionado",
     "frameworksToActivate": "Referenciais a ativar",
     "signInTools": "Como a equipe acessa as ferramentas de trabalho?",
     "whereDoYouHostApplicationsAndData": "Onde você hospeda aplicativos e dados?",
@@ -821,6 +824,7 @@
     "openPolicies": "Abrir políticas",
     "askAnAdministratorToSetThisUp": "Peça a um administrador para configurar",
     "goToHome": "Ir para o início",
+    "activationPartial": "Não foi possível ativar {{pending}}. A ativação de {{active}} foi mantida. Tente novamente.",
     "activationFailed": "Não foi possível ativar todos os referenciais. Os já ativados continuam ativos. Tente novamente.",
     "setup": "Configurar {{provider}}",
     "setupGuide": "Guia de configuração de {{provider}}"

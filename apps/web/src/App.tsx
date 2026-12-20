@@ -1,3 +1,4 @@
+import { BackLink } from "./ui/layout/BackLink";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { InternationalizationProvider } from "@astryxdesign/core/i18n";
@@ -52,7 +53,6 @@ import { rememberSignedIn, signedInHint } from "./workspace-session/sessionHint"
 import type { WorkspaceView } from "./workspace-session/types";
 import WorkspaceSignIn from "./WorkspaceSignIn";
 import { Notice } from "./ui/states";
-import { TextLink } from "./ui/layout/TextLink";
 
 const FirstSignIn = lazy(() => import("./onboarding/FirstSignIn"));
 
@@ -218,7 +218,7 @@ function WorkspaceApp({
               {checkView
                 ? t("states.checksDenied")
                 : t("states.areaDenied")} {t(state.publicDemo ? "states.demo" : "states.access")}
-              {(notFound || view !== "overview") && <> <TextLink href={views.overview.href}>{t("states.backToOverview")}</TextLink></>}
+              {(notFound || view !== "overview") && <> <BackLink href={views.overview.href} label={t("states.backToOverview")} /></>}
             </>
           )}
         />

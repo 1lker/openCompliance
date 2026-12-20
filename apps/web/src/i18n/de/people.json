@@ -785,6 +785,9 @@
     "couldNotLoadTheFrameworks": "Regelwerke konnten nicht geladen werden",
     "loadingTheFrameworks": "Regelwerke werden geladen …",
     "alreadyActive": "Bereits aktiv: {{names}}.",
+    "starterResources": "Einstiegshilfen",
+    "otherFrameworks": "Weitere Regelwerke",
+    "noFrameworksSelected": "Keine Regelwerke ausgewählt",
     "frameworksToActivate": "Zu aktivierende Regelwerke",
     "signInTools": "Wie meldet sich das Team bei seinen Arbeitsmitteln an?",
     "whereDoYouHostApplicationsAndData": "Wo hosten Sie Anwendungen und Daten?",
@@ -802,6 +805,7 @@
     "openPolicies": "Richtlinien öffnen",
     "askAnAdministratorToSetThisUp": "Administrator um Einrichtung bitten",
     "goToHome": "Zur Startseite",
+    "activationPartial": "Wir konnten {{pending}} nicht aktivieren. Aktiv bleibt {{active}}. Versuchen Sie es erneut.",
     "activationFailed": "Einige Regelwerke konnten nicht aktiviert werden. Bereits aktivierte Regelwerke bleiben aktiv. Versuchen Sie es erneut.",
     "setup": "{{provider}} einrichten",
     "setupGuide": "Einrichtungsanleitung für {{provider}}"

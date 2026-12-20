@@ -20,7 +20,7 @@ pub const GITHUB_INSTALLATION: u64 = 4_242_001;
 const CREDENTIAL: &str = "example data, no credentials";
 
 /// Every provider, in the order the inventory lists them.
-pub const PROVIDERS: [Provider; 55] = [
+pub const PROVIDERS: [Provider; 56] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
@@ -70,6 +70,7 @@ pub const PROVIDERS: [Provider; 55] = [
     Provider::Anthropic,
     Provider::Openai,
     Provider::Clerk,
+    Provider::Doppler,
     Provider::Kubernetes,
     Provider::Sentry,
     Provider::Posthog,
@@ -140,6 +141,7 @@ pub fn resources(provider: Provider) -> Vec<String> {
         Provider::Anthropic => &["org_example"],
         Provider::Openai => &["org-example"],
         Provider::Clerk => &["ins_example"],
+        Provider::Doppler => &["example"],
         Provider::Kubernetes => &["api.example.com"],
         Provider::Sentry => &["sentry.io/open-compliance"],
         Provider::Posthog => &["us.posthog.com/11111111-1111-4111-8111-111111111111/42"],

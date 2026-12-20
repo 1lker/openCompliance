@@ -514,7 +514,7 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
 
     // Migrate up to 0216 (before 0217).
     let all = &open_compliance_migrations::MIGRATOR;
-    let before = Migrator {
+    let mut before = Migrator {
         migrations: Cow::Owned(
             all.migrations
                 .iter()
@@ -702,7 +702,19 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
     .unwrap();
     tx.commit().await.unwrap();
 
-    // Run 0217 migration.
+    // Pause the same upgrade just before connector removal, while its records are still valid.
+    const REMOVE_HEROKU: i64 = 573;
+    let index = all
+        .migrations
+        .iter()
+        .position(|m| m.version == REMOVE_HEROKU)
+        .unwrap();
+    before.migrations = Cow::Owned(all.migrations[..index].to_vec());
+    crate::test_support::run_migrations_without_lock_timeout(&pool, &before).await;
+    removed_connector::seed(&f).await;
+    before.migrations = Cow::Owned(all.migrations[..=index].to_vec());
+    crate::test_support::run_migrations_without_lock_timeout(&pool, &before).await;
+    removed_connector::verify(&f, &operator).await;
     crate::test_support::run_migrations_without_lock_timeout(&pool, all).await;
 
     // 1. Both tasks moved to connector_check, keeping owner, due date, state, proof, and history.
@@ -1379,4 +1391,5 @@ mod exception_coverage_races;
 mod exception_lapsed;
 mod exception_length;
 mod exception_undecidable;
+mod removed_connector;
 mod severity;

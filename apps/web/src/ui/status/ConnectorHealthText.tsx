@@ -1,3 +1,4 @@
+import { InlineRow } from "../layout/InlineFacts";
 import { translate } from "../../i18n/controlsFrameworks";
 import type { ReactNode } from "react";
 import type { ConnectorHealth } from "../../api";
@@ -31,14 +32,20 @@ export const CONNECTOR_HEALTH_FORMS: Record<ConnectionHealthState, HealthForm> =
   failing: { get label() { return NEEDS_ATTENTION.label; }, form: "badge", tone: "error" },
 };
 
-export function ConnectorHealthText({ state, reason, size, appearance }: {
+export function MissingSettingsText({ size }: { size?: StatusTextSize }) {
+  return <StatusMark form="badge" tone="warning" label={translate("settingsMissing")} size={size} />;
+}
+
+export function ConnectorHealthText({ state, reason, size, appearance, settingsMissing }: {
+  settingsMissing?: boolean;
   state: ConnectionHealthState;
   reason?: ReactNode;
   size?: StatusTextSize;
   appearance?: StatusAppearance;
 }) {
   const health: HealthForm = formOf(CONNECTOR_HEALTH_FORMS, state);
-  return health.form === "badge"
+  const mark = health.form === "badge"
     ? <StatusMark form="badge" tone={health.tone} label={health.label} detail={reason} size={size} />
     : <StatusMark form={health.form} appearance={appearance} label={health.label} detail={reason} size={size} />;
+  return settingsMissing ? <InlineRow as="span">{mark}<MissingSettingsText size={size} /></InlineRow> : mark;
 }

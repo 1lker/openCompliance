@@ -90,6 +90,7 @@ export default function AuditEngagements({
     [committedQuery, list, stateFilter],
   );
 
+  const register = useMemo(() => ({ ...listParams, after: requestedAfter }), [listParams, requestedAfter]);
   const { t } = useTranslation();
   const canPlan = reachesSection(access, "manageGovernance");
   const programme = canPlan && !requestedEngagementId && new URLSearchParams(search).get("list") === "programme";
@@ -206,6 +207,7 @@ export default function AuditEngagements({
     );
     onNavigateSearch(
       buildEngagementsSearch({
+        ...register,
         engagementId: recordEngagementId,
         section: "evidence",
         item: selection,
@@ -242,6 +244,7 @@ export default function AuditEngagements({
       <EngagementDetailSheet
         key={`${access.workspaceId}:${access.memberId}:${access.role}:${recordEngagementId}`}
         access={access}
+        register={register}
         engagementId={recordEngagementId}
         requestedItem={requestedItem}
         requestedFollowUpId={requestedFollowUpId}
@@ -261,6 +264,7 @@ export default function AuditEngagements({
         onOpenFollowUp={(followUpId) => {
           onNavigateSearch(
             buildEngagementsSearch({
+              ...register,
               engagementId: recordEngagementId,
               section: "feedback",
               followUpId,
@@ -271,6 +275,7 @@ export default function AuditEngagements({
         onCloseFollowUp={() => {
           onNavigateSearch(
             buildEngagementsSearch({
+              ...register,
               engagementId: recordEngagementId,
               section: "feedback",
             }),
@@ -410,13 +415,14 @@ export default function AuditEngagements({
         {(peekId) => (
           <EngagementPeek
             access={access}
+            register={register}
             peekId={peekId}
             summary={peekSummary}
             onClose={closePeek}
             onPrevious={previousEngagement ? () => stepPeek(previousEngagement) : undefined}
             onNext={nextEngagement ? () => stepPeek(nextEngagement) : undefined}
             hasNavigation={peekIndex >= 0 && engagements.length > 1}
-            onOpenFullRecord={(section) => onNavigateSearch(buildEngagementsSearch({ engagementId: peekId, section }))}
+            onOpenFullRecord={(section) => onNavigateSearch(buildEngagementsSearch({ ...register, engagementId: peekId, section }))}
             onMissing={removeStaleEngagement}
             onAuthFailure={handleAuthFailure}
           />
