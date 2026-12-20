@@ -763,6 +763,12 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   padding-block: var(--spacing-3);
   border-block-start: 1px solid var(--color-border);
   background: var(--color-background-surface);
+  /* Paint through the page's bottom inset while the buttons are pinned. */
+  box-shadow: 0 var(--spacing-6) var(--color-background-surface);
+}
+
+form:has(.oc-selection-footer) input[type="checkbox"] {
+  scroll-margin-block-end: calc(20dvh + var(--spacing-11) + var(--spacing-9));
 }
 
 .oc-selection-footer > :first-child {
@@ -822,27 +828,51 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 /* Every provider shares the same status axis, independent of the name and action lengths. */
 @media (width >= 40rem) {
   .oc-setup-action-row:not(:has(.oc-setup-action-description)) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (width < 40rem) {
   .oc-setup-action-row {
+    grid-template-columns: minmax(0, 1fr) fit-content(48%);
+    gap: var(--spacing-1);
+    padding-block: var(--spacing-1);
+  }
+
+  .oc-setup-action-status {
+    grid-area: 2 / 1;
+    justify-content: start;
+  }
+
+  .oc-setup-action-status + .oc-setup-action-end {
+    grid-row: 1 / span 2;
+  }
+
+  .oc-setup-action-end .oc-action-link,
+  .oc-setup-action-end a {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .oc-setup-action-end a span:not([aria-hidden]) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: end;
+  }
+
+  .oc-setup-action-row:has(.oc-setup-action-description) {
     display: flex;
     flex-wrap: wrap;
-    column-gap: var(--spacing-1);
-    row-gap: var(--spacing-1);
+    padding-block: 0;
   }
 
   .oc-setup-action-end {
     margin-inline-start: auto;
   }
 
-  .oc-setup-action-status,
   .oc-setup-action-description {
     order: 1;
     flex-basis: 100%;
-    justify-content: start;
   }
 
   .oc-selection-footer > :first-child {

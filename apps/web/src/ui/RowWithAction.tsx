@@ -1,9 +1,9 @@
 import { Text } from "@astryxdesign/core/Text";
-import { formatCount } from "./format";
 import { HStack } from "@astryxdesign/core/HStack";
 import { StackItem } from "@astryxdesign/core/Stack";
 import type { ReactNode } from "react";
 import { useIsNarrow } from "./breakpoints";
+import { formatCount } from "./format";
 import { Actions } from "./layout/Actions";
 import "./ui.css";
 
