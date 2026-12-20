@@ -3,12 +3,15 @@
 //! listener (`OPEN_COMPLIANCE_TRUST_CENTER_BIND`), apart from the workspace app. The site answers
 //! only the published Trust Center page, its document downloads, the web app's assets,
 //! `robots.txt` and `sitemap.xml`; sign-in, sessions and every other API route do not exist there.
+//! On a shared installation every workspace can have such a site: they share the listener, and the
+//! host name a request names decides whose Trust Center answers.
 //!
 //! The pages themselves (the Trust Center rendered into the web app's `index.html` for crawlers,
 //! `robots.txt`, `sitemap.xml`) come from the feature crate that owns the Trust Center, through a
 //! [`PageRenderer`] the router package hands to `route_guard`.
 
 use std::{
+    collections::HashMap,
     future::Future,
     io,
     net::SocketAddr,
@@ -17,7 +20,11 @@ use std::{
     sync::{Arc, PoisonError, RwLock},
 };
 
-use axum::response::Response;
+use axum::{
+    extract::Request,
+    http::{header, uri::Authority},
+    response::Response,
+};
 use url::{Host, Url};
 
 use crate::{AppState, access::DEMO_WORKSPACE, config, valid_id};
@@ -40,6 +47,8 @@ pub enum Surface {
 /// A GET for a path outside `/api` that is not a file of the web app.
 pub struct PageRequest {
     pub surface: Surface,
+    /// The site the request reached: none on the app, and where this server has no site.
+    pub site: Option<TrustCenterSite>,
     pub path: String,
     pub web_dist: PathBuf,
     pub email_enabled: bool,
@@ -141,6 +150,7 @@ pub type PageRenderer = Arc<
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TrustCenterSite {
     origin: String,
+    host: String,
     workspace: String,
 }
 
@@ -181,6 +191,7 @@ impl TrustCenterSite {
         }
         Ok(Self {
             origin,
+            host: url.host_str().unwrap_or_default().to_owned(),
             workspace: workspace.to_owned(),
         })
     }
@@ -188,6 +199,11 @@ impl TrustCenterSite {
     /// The site's origin without a trailing slash, for example `https://trust.example.com`.
     pub fn origin(&self) -> &str {
         &self.origin
+    }
+
+    /// The site's host name, for example `trust.example.com`.
+    pub fn host(&self) -> &str {
+        &self.host
     }
 
     /// The workspace whose Trust Center the site serves.
@@ -211,28 +227,57 @@ pub enum Source {
     Fixed,
     /// The verified address in a workspace's Trust Center settings.
     Settings,
+    /// On a shared installation, the verified address in each workspace's own settings.
+    EachWorkspace,
 }
 
-/// The site as it is now. Every copy of the server's access policy shares one cell, so an address
-/// chosen in the settings is served from the next request on.
+impl Source {
+    /// Whether an administrator's change in the settings moves a site while the server runs.
+    pub fn follows_settings(self) -> bool {
+        matches!(self, Self::Settings | Self::EachWorkspace)
+    }
+}
+
+/// The sites as they are now: at most one for each workspace and for each host name.
+#[derive(Debug, Default)]
+struct Sites {
+    by_workspace: HashMap<String, TrustCenterSite>,
+    workspace_at_host: HashMap<String, String>,
+}
+
+impl Sites {
+    fn new(sites: Vec<TrustCenterSite>) -> Self {
+        let mut current = Self::default();
+        for site in sites {
+            current
+                .workspace_at_host
+                .insert(site.host.clone(), site.workspace.clone());
+            current.by_workspace.insert(site.workspace.clone(), site);
+        }
+        current
+    }
+}
+
+/// The server's sites. Every copy of its access policy shares one cell, so an address chosen in
+/// the settings is served from the next request on.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SiteCell {
     source: Source,
-    site: Arc<RwLock<Option<TrustCenterSite>>>,
+    sites: Arc<RwLock<Sites>>,
 }
 
 impl SiteCell {
     pub(crate) fn fixed(site: TrustCenterSite) -> Self {
         Self {
             source: Source::Fixed,
-            site: Arc::new(RwLock::new(Some(site))),
+            sites: Arc::new(RwLock::new(Sites::new(vec![site]))),
         }
     }
 
-    pub(crate) fn from_settings() -> Self {
+    pub(crate) fn following(source: Source) -> Self {
         Self {
-            source: Source::Settings,
-            site: Arc::default(),
+            source,
+            sites: Arc::default(),
         }
     }
 
@@ -240,18 +285,57 @@ impl SiteCell {
         self.source
     }
 
-    pub(crate) fn current(&self) -> Option<TrustCenterSite> {
-        self.site
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+    fn read<T>(&self, read: impl FnOnce(&Sites) -> T) -> T {
+        read(&self.sites.read().unwrap_or_else(PoisonError::into_inner))
     }
 
-    pub(crate) fn choose(&self, site: Option<TrustCenterSite>) {
-        if self.source == Source::Settings {
-            *self.site.write().unwrap_or_else(PoisonError::into_inner) = site;
+    /// The site that serves `workspace`.
+    pub(crate) fn of_workspace(&self, workspace: &str) -> Option<TrustCenterSite> {
+        self.read(|sites| sites.by_workspace.get(workspace).cloned())
+    }
+
+    /// The site a request for `host` reaches. A server with one site answers with it whatever
+    /// the request names, as its listener is that site's alone. Where workspaces share the
+    /// listener only a host one of them verified has a site.
+    pub(crate) fn at_host(&self, host: Option<&str>) -> Option<TrustCenterSite> {
+        self.read(|sites| {
+            if self.source != Source::EachWorkspace {
+                return sites.by_workspace.values().next().cloned();
+            }
+            let workspace = sites.workspace_at_host.get(host?)?;
+            sites.by_workspace.get(workspace).cloned()
+        })
+    }
+
+    /// Every workspace that has a site.
+    pub(crate) fn workspaces(&self) -> Vec<String> {
+        self.read(|sites| sites.by_workspace.keys().cloned().collect())
+    }
+
+    pub(crate) fn choose(&self, sites: Vec<TrustCenterSite>) {
+        if self.source.follows_settings() {
+            *self.sites.write().unwrap_or_else(PoisonError::into_inner) = Sites::new(sites);
         }
     }
+}
+
+/// The host name a request names, in lowercase and without its port or trailing dot: the one in
+/// its address, or the `Host` header's. None when it names no host, or more than one.
+pub(crate) fn requested_host(request: &Request) -> Option<String> {
+    let named = match request.uri().host() {
+        Some(host) => host.to_owned(),
+        None => {
+            let mut values = request.headers().get_all(header::HOST).iter();
+            let value = values.next()?;
+            if values.next().is_some() {
+                return None;
+            }
+            let authority: Authority = value.to_str().ok()?.parse().ok()?;
+            authority.host().to_owned()
+        }
+    };
+    let host = named.strip_suffix('.').unwrap_or(&named);
+    (!host.is_empty()).then(|| host.to_ascii_lowercase())
 }
 
 /// The site settings read at startup: no origin means no site fixed here.
@@ -261,8 +345,9 @@ pub struct Settings {
 }
 
 /// Reads the site settings. A listener without an origin serves the address a workspace chooses
-/// in its Trust Center settings, and nothing until one is verified. A workspace without an
-/// origin is refused: it names the workspace of a site that does not exist.
+/// in its Trust Center settings (on a shared installation, each workspace's own), and nothing
+/// until one is verified. A workspace without an origin is refused: it names the workspace of a
+/// site that does not exist.
 pub fn configure(lookup: config::Lookup<'_>, app_origin: &str) -> io::Result<Settings> {
     let origin = lookup(ORIGIN_SETTING);
     let workspace = lookup(WORKSPACE_SETTING);

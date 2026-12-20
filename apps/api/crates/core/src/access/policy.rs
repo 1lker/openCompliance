@@ -34,7 +34,9 @@ pub struct AccessPolicy {
     pub read_only: bool,
     pub oidc: Option<OidcSessionPolicy>,
     /// The public Trust Center site: fixed by `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`, or the
-    /// address a workspace chose in its settings. Read it with [`AccessPolicy::trust_center`].
+    /// address a workspace chose in its settings; on a shared installation one for each workspace
+    /// that chose one. Read it with [`AccessPolicy::trust_center_of`] for a workspace and
+    /// [`AccessPolicy::trust_center_at`] for a request.
     pub(crate) trust_center: crate::trust_center_site::SiteCell,
 }
 
@@ -123,9 +125,25 @@ impl AccessPolicy {
         self.origin.to_str().expect("Configured origin uses ASCII")
     }
 
-    /// The public Trust Center site as it is now; none when no address is set.
-    pub fn trust_center(&self) -> Option<crate::trust_center_site::TrustCenterSite> {
-        self.trust_center.current()
+    /// The public Trust Center site that serves `workspace` now; none when it has no address.
+    pub fn trust_center_of(
+        &self,
+        workspace: &str,
+    ) -> Option<crate::trust_center_site::TrustCenterSite> {
+        self.trust_center.of_workspace(workspace)
+    }
+
+    /// The public Trust Center site a request for `host` reaches on the site's listener.
+    pub(crate) fn trust_center_at(
+        &self,
+        host: Option<&str>,
+    ) -> Option<crate::trust_center_site::TrustCenterSite> {
+        self.trust_center.at_host(host)
+    }
+
+    /// Every workspace whose Trust Center has a site of its own now.
+    pub fn trust_center_workspaces(&self) -> Vec<String> {
+        self.trust_center.workspaces()
     }
 
     /// Where the site's address comes from on this server.
@@ -138,15 +156,21 @@ impl AccessPolicy {
         self.trust_center = crate::trust_center_site::SiteCell::fixed(site);
     }
 
-    /// Lets a workspace's settings choose the site's address while the server runs.
+    /// Lets the settings choose the site's address while the server runs: one workspace's, or
+    /// on a shared installation every workspace's own.
     pub fn trust_center_from_settings(&mut self) {
-        self.trust_center = crate::trust_center_site::SiteCell::from_settings();
+        use crate::trust_center_site::{SiteCell, Source};
+        self.trust_center = SiteCell::following(if self.multi_workspace {
+            Source::EachWorkspace
+        } else {
+            Source::Settings
+        });
     }
 
-    /// The address the settings choose now, on every copy of this policy. Changes nothing on a
+    /// The addresses the settings choose now, on every copy of this policy. Changes nothing on a
     /// server whose address is fixed or that takes none from settings.
-    pub fn choose_trust_center(&self, site: Option<crate::trust_center_site::TrustCenterSite>) {
-        self.trust_center.choose(site);
+    pub fn choose_trust_centers(&self, sites: Vec<crate::trust_center_site::TrustCenterSite>) {
+        self.trust_center.choose(sites);
     }
 
     pub fn secure(&self) -> bool {

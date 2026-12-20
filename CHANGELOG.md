@@ -18,6 +18,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   question count and lets you skip a sheet or pick its question and section columns. With more than one sheet,
   a question with no section takes its sheet's name. A cover sheet of instructions is no longer read as
   questions when another sheet has a question column.
+- Trust Center: on a shared installation (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`) each workspace can publish
+  its Trust Center on an address of its own. Set `OPEN_COMPLIANCE_TRUST_CENTER_BIND`; the listener serves the
+  workspace that proved the host name a request names and answers 404 for any other. The proxy in front of it
+  holds the certificates
+  ([Each workspace's own address](docs/self-hosting.md#each-workspaces-own-address-on-a-shared-installation)).
 
 ## 0.1.4 (2026-12-19)
 

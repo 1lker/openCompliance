@@ -664,9 +664,9 @@ async fn limit_intake(
 
 /// The public page's canonical address for `workspace_id`.
 pub(crate) fn public_url(access: &access::AccessPolicy, workspace_id: &str) -> String {
-    match access.trust_center() {
-        Some(site) if site.workspace() == workspace_id => site.page_url(),
-        _ => format!("{}/trust/{workspace_id}", access.origin()),
+    match access.trust_center_of(workspace_id) {
+        Some(site) => site.page_url(),
+        None => format!("{}/trust/{workspace_id}", access.origin()),
     }
 }
 
