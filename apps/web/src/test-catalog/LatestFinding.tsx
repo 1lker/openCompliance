@@ -5,7 +5,7 @@ import type { WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
 import { FailingFinding, readsChecks } from "../evidence/FailingFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
-import { Actions, TightStack } from "../ui/layout";
+import { Actions, ContentStack } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { TestCatalogEntry } from "./transport";
@@ -26,7 +26,7 @@ export function LatestFinding({ access, entry, primary = false }: {
   if (!readsChecks(access) || !scope?.checkId) return null;
   const mayPropose = failed && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
   return (
-    <TightStack>
+    <ContentStack>
       <FailingFinding access={access} checkId={scope.checkId} />
       <Actions isFlush={!primary}>
         {primary ? (
@@ -36,6 +36,6 @@ export function LatestFinding({ access, entry, primary = false }: {
         )}
         {mayPropose && <ActionLink href={proposalHref(scope.checkId)} label={t("tests.proposeException")} />}
       </Actions>
-    </TightStack>
+    </ContentStack>
   );
 }

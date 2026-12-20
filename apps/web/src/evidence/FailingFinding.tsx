@@ -57,7 +57,7 @@ export function FailingFinding({ access, checkId, fallback = null }: {
   if (!readable || !check.isSuccess) return <>{fallback}</>;
   const finding = check.data.status === "failed" ? failingFinding(check.data) : undefined;
   if (!check.data.finding) {
-    return finding ? <Text color="secondary">{finding.text}</Text> : <>{fallback}</>;
+    return finding ? <WrittenText>{finding.text}</WrittenText> : <>{fallback}</>;
   }
   // A saved description can state the expected condition even when the measured result failed.
   const observations = finding?.observations.length ? finding.text : undefined;
@@ -69,7 +69,7 @@ export function FailingFinding({ access, checkId, fallback = null }: {
       ) : check.data.description?.trim() && (
         <TightStack>
           <Text type="supporting" color="secondary">{evidenceText("evidence.peekDescription")}</Text>
-          <WrittenText>{check.data.description}</WrittenText>
+          <WrittenText color="secondary">{check.data.description}</WrittenText>
         </TightStack>
       )}
     </TightStack>
