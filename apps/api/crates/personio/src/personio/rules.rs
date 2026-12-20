@@ -56,6 +56,7 @@ pub const ROSTER_CATALOG: CatalogRule = CatalogRule {
         passes_when: "The people listing and every person's latest employment were read in full, at least one person is active, every active person has an email recorded, and no person has an unspecified or unrecognized status.",
         fails_when: "Any active person has no email recorded.",
         insufficient_when: "The client secret file is unreadable, the API credential was refused (401), the credential lacks the personio:persons:read scope (403), requests were rate limited or failed, the listing stopped before its last page, an employment could not be read, no person is active, or a person has an unspecified or unrecognized status.",
+        ..RuleVersion::BASE
     }],
 };
 

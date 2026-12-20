@@ -1,9 +1,9 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useCallback, useMemo, useState } from "react";
@@ -24,7 +24,6 @@ import {
   Facts,
   MachineText,
   PageFailure,
-  PageHeaderMenu,
   Region,
   Rows,
 } from "../ui/layout";
@@ -541,19 +540,17 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       }
       : null;
 
-  const headerActions = !canAdminister ? null : !connected ? (
-    <>
-      <Button
-        label={connection ? t("providers.gitlab.reconnectGitLab") : t("providers.gitlab.connectGitLab")}
-        variant="primary"
-        isDisabled={anyMutating}
-        onClick={() => openConnectDrawer(connection ? "reconnect" : "connect")}
-      />
-      <PageHeaderMenu label={t("providers.gitlab.gitlabConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
-    </>
-  ) : scheduledHeader({
+  const headerActions: ConnectorActions | null = !canAdminister ? null : !connected ? {
     label: t("providers.gitlab.gitlabConnectionActions"),
-    run: {
+    primary: {
+      label: connection ? t("providers.gitlab.reconnectGitLab") : t("providers.gitlab.connectGitLab"),
+      disabled: anyMutating,
+      start: () => openConnectDrawer(connection ? "reconnect" : "connect"),
+    },
+    items: [...connectionHeaderLinks, ...removal.items(true, true)],
+  } : {
+    label: t("providers.gitlab.gitlabConnectionActions"),
+    primary: {
       label: runLabel,
       loading: runMutation.isPending,
       disabled: anyMutating,
@@ -594,7 +591,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       ...removal.items(!connected),
     ],
-  });
+  };
 
   const facts = connection ? (
     <ContentStack as="section" aria-label={t("providers.common.connection")}>
@@ -753,10 +750,9 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
               {scopes.map((scope) => (
                 <ListItem
                   key={scope}
-                  label={<MachineText>{scope}</MachineText>}
-                  description={scope === "read_api"
+                  label={<PermissionLabel name={scope} purpose={scope === "read_api"
                     ? t("providers.gitlab.readProjectsProtectedBranchesApprovalRulesAndMerge")
-                    : t("providers.gitlab.scopeReportedOnTheGitLabToken")}
+                    : t("providers.gitlab.scopeReportedOnTheGitLabToken")}><MachineText>{scope}</MachineText></PermissionLabel>}
                   endContent={<LifecycleText kind="connector_scope" state="unchecked" />}
                 />
               ))}
@@ -836,10 +832,9 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
                 {scopes.map((scope) => (
                   <ListItem
                     key={scope}
-                    label={<MachineText>{scope}</MachineText>}
-                    description={scope === "read_api"
+                    label={<PermissionLabel name={scope} purpose={scope === "read_api"
                       ? t("providers.gitlab.readProjectsProtectedBranchesApprovalRulesAndMerge")
-                      : t("providers.gitlab.scopeReportedOnTheGitLabToken")}
+                      : t("providers.gitlab.scopeReportedOnTheGitLabToken")}><MachineText>{scope}</MachineText></PermissionLabel>}
                     endContent={(
                       <LifecycleText
                         kind="connector_scope"

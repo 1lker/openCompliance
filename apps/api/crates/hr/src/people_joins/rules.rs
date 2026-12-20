@@ -100,6 +100,7 @@ pub const CATALOG: [CatalogRule; 3] = [
             passes_when: "Both the HR people roster and screening records are complete, required settings are configured, unmatched joiners are within the configured limit, and every non-exempt joiner has a completed screening with an accepted outcome dated on or before their start date plus tolerance.",
             fails_when: "Both listings are complete, unmatched joiners are within the configured limit, settings allow deciding, and at least one non-exempt joiner has a rejected outcome, a screening completed after start date plus tolerance, a pending screening past tolerance, or no matching screening record.",
             insufficient_when: "No HR connector has recorded a complete people roster, the screening import is missing, incomplete, or unparseable, required operator settings are unset, unmatched joiners exceed the operator's limit, a pending screening is still within tolerance, a joiner lacks a match key, outcome, or completion date, or HR records conflict across connected HR systems.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -112,6 +113,7 @@ pub const CATALOG: [CatalogRule; 3] = [
             passes_when: "Both the HR people roster and training export are complete, required settings are configured, unmatched past-due joiners are within the configured limit, and every non-exempt joiner either completed required training within the configured days of starting or is still within the due window.",
             fails_when: "Both listings are complete, unmatched past-due joiners are within the configured limit, settings allow deciding, and at least one non-exempt joiner completed training late, has an overdue/past-due enrolment, or was never enrolled past the onboarding due window.",
             insufficient_when: "No HR connector has recorded a complete people roster, the training export is missing, incomplete, empty, or unparseable, required operator settings are unset, unmatched past-due joiners exceed the operator's limit, a joiner lacks a work email or has an undated/unknown training record, or HR records conflict across connected HR systems.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -124,6 +126,7 @@ pub const CATALOG: [CatalogRule; 3] = [
             passes_when: "The HR people roster and every active training source are complete, required settings are configured, unmatched active people are within the configured limit, and every non-exempt tenured active person completed required training within the recurrence period with no overdue enrolment.",
             fails_when: "All active listings are complete, unmatched active people are within the configured limit, settings allow deciding, and at least one non-exempt tenured active person was never enrolled, has an overdue or incomplete enrolment, or has an expired completion older than the recurrence period.",
             insufficient_when: "No HR connector has recorded a complete people roster, no training source exists or any active training source (upload or KnowBe4 API snapshot) is incomplete, empty, or unparseable, required operator settings are unset, unmatched active people exceed the operator's limit, an active person lacks a start date or work email or has an undated/unknown record, or HR records conflict across connected HR systems.",
+            ..RuleVersion::BASE
         }],
     },
 ];

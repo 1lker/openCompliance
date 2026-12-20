@@ -14,7 +14,8 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 ## Hard rules from the product owner
 
 - No description line under any page title, on any page (16 Dec 2026). Never add a subtitle or "what this page does" sentence.
-- Nothing clickable is underlined, at rest or on hover; no redundant badge that repeats a heading, tab or filter; never remove the "Connected" marker on connectors.
+- Nothing clickable is underlined at rest or on hover.
+- Preserve visible content and actions from main, including repeated chips, dates, counts, names, labels and open groups. Only the owner can approve a specific removal. Moving an action behind an icon, menu or hover counts as a removal. This overrides older instructions to deduplicate or collapse existing content.
 - Every frontend PR shows before|after at desktop and 360 px.
 
 ## Before you write code
@@ -28,12 +29,14 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 ## Checklist (every item is checkable in the diff or on screen)
 
 - [ ] Nothing underlined, at rest or on hover: inline words are `TextLink`, a standalone step is `ActionLink`, a row title is the row `Link`, a catalogue card opens as a whole. No `hasUnderline`, no `text-decoration: underline`.
-- [ ] Button variants: one `primary` per view; `secondary` for every other text action (`Cancel`, `Back`); `ghost` only for icons, icon+text and in-row; `destructive` only in `ConfirmDialog`.
+- [ ] Button variants: at most one `primary` per view; `secondary` for every other text action (`Cancel`, `Back`); `ghost` only for icons, icon+text and in-row; `destructive` only in `ConfirmDialog`.
+- [ ] Can the reader identify the target of every button without clicking? Keep result actions inside the named section with the finding. Verify both the visual boundary and the destination ID against [DESIGN §4.1](../../../DESIGN.md#result-cards-and-actions).
+- [ ] Compare the card, history frames and error banner at both edges. Check button heights, icon centres and text baselines. Wrap long labels and preserve touch targets, including in Turkish.
 - [ ] Header actions `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; a create primary carries `data-create-action="true"` (the plus and the `C` key follow; never inferred from the label).
 - [ ] Check every related pair of mobile text actions in touched screens (DESIGN §4.4). Share one row, secondary then primary, equally where possible. Give longer translations room and stack only when the complete pair cannot fit.
 - [ ] Destructive menu items last, after a divider (`withDestructiveLast`).
 - [ ] Every "on" state (current tab or page, applied filter, pressed toggle, chosen option, selected row) shows the accent (`--oc-current-bg` / `--oc-current-ink`, `--oc-selected-bg`), never a grey fill (DESIGN.md rule 17).
-- [ ] Every status comes from a `src/ui/status` family; no chip repeats the title, tab, filter or heading; one chip per row.
+- [ ] Every status uses a `src/ui/status` family. Avoid adding redundant chips. Keep each existing status with its target.
 - [ ] Titles: `PageHeader` alone draws the `h1` (24 / 32 semibold); regions come from `Region` (15 / 20 semibold); no `weight`/`size`/`type` on `Heading`.
 - [ ] Tabs use `Page tabs`, `AreaNav` or `ViewTabs`: 28 px pills, current on the current marker (`--oc-current-bg` / `--oc-current-ink`), never black, never underline-only.
 - [ ] Lists use `RegisterTable` or `Rows`/`ListRow`; rows on the content edge with no line between them; group headers a filled bar (Linear) with no line under them; no line under a tab row.
@@ -44,7 +47,8 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 - [ ] Figures: every number answers a question the reader acts on; `StatTile` label + figure + unit; no `0 …` facts; `formatCount`.
 - [ ] Tokens only: no hex, radius, shadow, font size or weight in module CSS; no `weight="bold"`.
 - [ ] No verdict wording (audit-ready, compliant, compliance score, `N% compliant`).
-- [ ] Light and dark, 1440 and 360 px look right; keyboard focus visible; nothing truncates a status.
+- [ ] Compare the real app against main with the same role and example data. Inspect screenshots and rendered text in Chromium and WebKit at 360, 768 and 1440 px in light and dark themes. Check keyboard order, visible focus and wrapping. Scroll to the last action and verify it clears the footer. Check loading, empty, error and restricted states.
+- [ ] For results, check failed, incomplete, passed and not-run cases. Verify new copy in all nine interface languages. Confirm secondary actions stay with the correct finding even when history sorts a different item first.
 
 ## Run before you push
 
@@ -62,6 +66,7 @@ component map under "What lint enforces"; the rules lint cannot see yet are its 
 
 ## Pull request
 
-- Before and after screenshots at 1440 and 360 px, side by side, for every frontend PR (`before-after-screenshots`).
+- Include **Design decisions**, **Removed or hidden compared with main**, **Proposed removals (not applied)**, **Visual verification** and **Before and after**. Write “Nothing” for no removals. Otherwise cite the owner's approval for each item.
+- Use `before-after-screenshots` for each changed screen at 1440 and 360 px, main on the left. Verify the images render. Give any proposed removal its own comparison at both widths and leave it unapplied.
 - Name the DESIGN.md pattern or section you followed in the PR description.
 - When you change a rule, change DESIGN.md, `docs/design/component-map.md` and the matching skill in the same PR.

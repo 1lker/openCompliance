@@ -92,6 +92,7 @@ pub const MONITORED_CATALOG: CatalogRule = CatalogRule {
         passes_when: "Organization, target, and project listings completed with zero errors, at least one repository is in scope, and every in-scope repository matches a Snyk target with at least one active project and every active project scanned within scan_window_days.",
         fails_when: "Complete organization and target listings show an in-scope repository with no matching Snyk target, or a matching target with complete project listings has zero projects or only inactive projects.",
         insufficient_when: "The API token file is unreadable, Snyk refused the token (HTTP 401, including wrong region or non-Enterprise plan), a read permission is missing (HTTP 403), requests were rate-limited (HTTP 429), a listing stopped early or returned invalid data, scan_window_days is unset, zero repositories are in scope, or any active project on an in-scope repository has a missing scan timestamp or was last scanned more than scan_window_days ago.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -105,6 +106,7 @@ pub const SLA_CATALOG: CatalogRule = CatalogRule {
         passes_when: "All organization, target, project, and issue listings completed cleanly, every active project on every in-scope repository was scanned within scan_window_days, and zero open critical or high security findings without an active Open Compliance disposition (accepted or false positive) exceed critical_days or high_days.",
         fails_when: "At least one open critical or high security finding (including findings ignored in Snyk unless accepted or marked false positive in Open Compliance) on an active project of an in-scope repository has been open longer than critical_days or high_days, even when another organization's listing has partial coverage.",
         insufficient_when: "The API token file is unreadable, Snyk refused the token (HTTP 401), a read permission is missing (HTTP 403, including org.project.snapshot.read on /issues), requests were rate-limited (HTTP 429), pagination stopped early or an issue references an unknown project, any in-scope repository is never scanned or has an active project with a missing or stale scan, scan_window_days is unset, or an open critical or high finding without an active Open Compliance disposition exists while its deadline parameter is unset.",
+        ..RuleVersion::BASE
     }],
 };
 

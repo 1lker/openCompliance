@@ -1,11 +1,10 @@
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
-import { Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { Facts, Region, Rows } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { CrowdstrikeFalconScope } from "./transport";
 
@@ -58,13 +57,8 @@ export default function CrowdStrikeFalconAccessRegion({ scopes, description, con
             return (
               <ListItem
                 key={item.scope}
-                label={<MachineText><BreakAtSeparators value={item.scope} /></MachineText>}
-                description={(
-                  <TightStack>
-                    <Text color="secondary">{item.purpose}</Text>
-                    {narrow && status}
-                  </TightStack>
-                )}
+                label={<PermissionLabel name={item.scope} purpose={item.purpose} />}
+                description={narrow ? status : undefined}
                 endContent={narrow ? undefined : status}
               />
             );

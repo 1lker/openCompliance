@@ -55,6 +55,7 @@ pub const KEY_EXPIRY_CATALOG: CatalogRule = CatalogRule {
         passes_when: "At least one device is in scope, the device listing completed, and every device in scope has key expiry on.",
         fails_when: "Any device in scope has key expiry turned off.",
         insufficient_when: "The client secret file is unreadable, the OAuth client was refused (401), the client lacks the devices:core:read scope (403), requests were rate limited or failed, no device is in scope, or a device in scope does not report whether key expiry is off.",
+        ..RuleVersion::BASE
     }],
 };
 

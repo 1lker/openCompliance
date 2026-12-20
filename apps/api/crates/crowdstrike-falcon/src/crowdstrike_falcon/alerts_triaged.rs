@@ -330,6 +330,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "Alerts were read in full, operator minimum severity and per-severity triage SLA thresholds for every in-scope tier are set, every alert carries a valid status and severity, every in-scope open alert carries a valid created_timestamp, and zero non-closed in-scope alerts exceed their configured SLA.",
         fails_when: "Alerts were read in full, operator thresholds are set, and at least one non-closed (new, in_progress, or reopened) alert at or above minimum severity exceeds its configured triage SLA.",
         insufficient_when: "Alerts: READ is missing, token authentication failed, HTTP 429 exceeded retries, pagination or entity hydration truncated before meta.pagination.total, an alert has an unrecognized status/severity or an in-scope open alert has a missing/future created_timestamp, or minimum severity or any required per-severity SLA setting is unset.",
+        ..RuleVersion::BASE
     }],
 };
 

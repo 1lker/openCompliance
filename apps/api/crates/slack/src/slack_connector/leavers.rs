@@ -56,6 +56,7 @@ pub const LEAVERS_DEACTIVATED_CATALOG: CatalogRule = CatalogRule {
         passes_when: "The member listing (and admin.users.list on the Enterprise organization install) and the roster were read in full with member emails readable, and every person who left has no Slack account or a deactivated one, or is not due yet, with at least one person judged.",
         fails_when: "A person who left still has an active Slack account after their end date plus the grace days.",
         insufficient_when: "The member listing or admin.users.list could not be read to its last page or was refused, users:read.email was not granted or member emails could not be read, Slack listed no active member, no HR connector has recorded a roster, or the latest roster was not read in full. Also when a person who left has no work email recorded, or has an active Slack account after their end date while Leaver grace days is not set, their end date is not recorded, or their account is reached by more than one person on the roster, or their work email by more than one Slack account.",
+        ..RuleVersion::BASE
     }],
 };
 

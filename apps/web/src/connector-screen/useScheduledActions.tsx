@@ -1,5 +1,5 @@
+import type { ConnectorActions } from "./ConnectorActions";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -11,8 +11,6 @@ import { setConnected, type ConnectorProvider } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
-import { useIsNarrow } from "../ui/breakpoints";
-import { Actions, PageHeaderMenu } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 
@@ -46,7 +44,7 @@ type Scheduled = {
 
 /** Keep provider-specific API decoders and wording while sharing the run, schedule and connection controls. */
 export function useScheduledActions<C extends Scheduled>({
-  provider, access, connection, run, schedule, writeConnection, refresh, scheduleErrorMessage, text, primaryRun = false,
+  provider, access, connection, run, schedule, writeConnection, refresh, scheduleErrorMessage, text,
 }: {
   provider: ConnectorProvider;
   access: WorkspaceAccess;
@@ -57,7 +55,6 @@ export function useScheduledActions<C extends Scheduled>({
   refresh: () => void;
   scheduleErrorMessage: (error: unknown, enabled: boolean) => string;
   text: Labels;
-  primaryRun?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const removal = useConnectionRemoval(access, provider);
@@ -161,65 +158,33 @@ export function useScheduledActions<C extends Scheduled>({
     });
   };
 
-  const narrow = useIsNarrow();
-  const emphasizeRun = primaryRun && !disconnected;
-  const scheduleButton = !scheduleOn && (
-    <Button
-      label={t("providers.common.enableSchedule")}
-      variant="secondary"
-      isDisabled={savingSchedule || disconnected}
-      onClick={openSchedule}
-    />
-  );
-  const runButton = (
-    <Button
-      label={connection?.latestRun ? text.runAgain : t("providers.common.runNow")}
-      variant={emphasizeRun ? "primary" : "secondary"}
-      isLoading={starting || running}
-      isDisabled={starting || running || disconnected}
-      onClick={runNow}
-    />
-  );
-  const headerActions = (
-    <>
-      {emphasizeRun && !narrow ? (
-        <Actions align="end" aria-label={text.menu}>
-          {runButton}
-          {scheduleButton}
-        </Actions>
-      ) : (
-        <>{scheduleButton}{runButton}</>
-      )}
-      <PageHeaderMenu
-        label={text.menu}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: savingSchedule,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: togglingConnection,
-              onClick: () => {
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
+  const headerActions: ConnectorActions = {
+    label: text.menu,
+    primary: {
+      label: connection?.latestRun ? text.runAgain : t("providers.common.runNow"),
+      loading: starting || running,
+      disabled: starting || running || disconnected,
+      start: runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: savingSchedule || disconnected,
+      disableDisabled: savingSchedule,
+      edit: openSchedule,
+      disable: () => changeSchedule({ intervalHours, enabled: false }, false),
+    },
+    items: credentials.items,
+    lifecycle: {
+      disconnected,
+      busy: togglingConnection,
+      reconnect,
+      confirmDisconnect: () => {
+        setDisconnectError("");
+        setConfirmingDisconnect(true);
+      },
+      removal: removal.items(disconnected),
+    },
+  };
 
   const overlays = (
     <>

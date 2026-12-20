@@ -1,19 +1,18 @@
-import { CHECKED_COLUMN_WIDTH, ConnectorTestsTable } from "./ConnectorTestsTable";
+import { ConnectorTestsRegion } from "./ConnectorTestsRegion";
+import { ConnectorTestsTable } from "./ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "./connectorText";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
-import { reasonText, testEntryResult, testHref } from "../test-catalog/display";
-import { DateText, RelativeTime } from "../ui/DateText";
+import { reasonText, testEntryResult } from "../test-catalog/display";
+import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ActionLink, ContentStack, Facts, InlineRow, MachineText, PageFailure, PageSlot, Region, RegisterTable, TightStack } from "../ui/layout";
+import { ActionLink, ContentStack, Facts, MachineText, PageFailure, PageSlot } from "../ui/layout";
 import { SegmentedBar } from "../ui/SegmentedBar";
-import { CHECK_RESULT_COLUMN_WIDTH, CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_FORMS, type CheckResult } from "../ui/status/CheckResultBadge";
 import { runNeedsSettings } from "./runCoverage";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { Notice } from "../ui/states/Notice";
@@ -67,13 +66,6 @@ function resourceFacts(provider: ConnectorProvider, resources: readonly string[]
 /** Worst result first: what failed, what could not be read in full, what has not run, then what passed. */
 const RESULT_ORDER: readonly CheckResult[] = ["failed", "insufficient_evidence", "not_run", "not_applicable", "passed"];
 
-/** Examples use the same check links as their connected tables. */
-const CLOUD_TEST_TABLES: readonly ConnectorProvider[] = [
-  "aws", "azure", "google_cloud", "render", "digitalocean", "mongodb_atlas",
-];
-
-type TestRow = { ruleId: string; title: string; result: CheckResult; checkedAt: string | null };
-
 /**
  * A test's title without the connector's own name in front of it: on CrowdStrike Falcon's page "CrowdStrike Falcon
  * sensor coverage of managed computers" reads "Sensor coverage of managed computers". The page title names the
@@ -83,44 +75,6 @@ export function titleWithoutProvider(title: string, provider: string) {
   if (title.length <= provider.length + 1 || !title.toLowerCase().startsWith(`${provider.toLowerCase()} `)) return title;
   const rest = title.slice(provider.length + 1);
   return rest.charAt(0).toUpperCase() + rest.slice(1);
-}
-
-/** The connector's tests as one compact table (DESIGN.md 4.3): the test, its latest result, how long ago it was checked. */
-function TestsTable({ rows, label }: { rows: readonly TestRow[]; label: string }) {
-  const { t } = useTranslation("evidence-connectors");
-  const title = (row: TestRow) => <Link href={testHref(row.ruleId)} color="inherit">{row.title}</Link>;
-  const checked = (row: TestRow) => (
-    <Text type="supporting" color="secondary">
-      {row.checkedAt ? <RelativeTime value={row.checkedAt} isCompact /> : t("connectors.noRunYet")}
-    </Text>
-  );
-  const columns: TableColumn<TestRow>[] = [
-    { key: "test", header: t("providers.common.test"), width: proportional(1, { minWidth: 0 }), renderCell: title },
-    {
-      key: "result",
-      header: t("providers.common.result"),
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-      renderCell: (row) => <CheckResultBadge result={row.result} size="supporting" />,
-    },
-    { key: "checked", header: t("providers.common.checked"), width: pixel(CHECKED_COLUMN_WIDTH), align: "end", renderCell: checked },
-  ];
-  const narrowColumns: TableColumn<TestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(1),
-      renderCell: (row) => (
-        <TightStack>
-          {title(row)}
-          <InlineRow>
-            <CheckResultBadge result={row.result} size="supporting" />
-            {checked(row)}
-          </InlineRow>
-        </TightStack>
-      ),
-    },
-  ];
-  return <RegisterTable kind="log" aria-label={label} data={rows} idKey="ruleId" columns={columns} narrowColumns={narrowColumns} />;
 }
 
 /** The page's one notice (DESIGN.md pattern 18): says once that nothing here came from a real account. */
@@ -186,19 +140,18 @@ export function ExampleConnectorSummary({ provider, access }: {
   const display = providerDisplay[provider];
   const noRunYet = t("connectors.noRunYet");
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
-  const sharedTable = CLOUD_TEST_TABLES.includes(provider);
   const rows = entries
     .map((entry) => {
       const result = testEntryResult(entry) ?? "not_run";
       // A newer pass in another scope must not link a failure to the wrong check.
-      const scope = sharedTable
-        ? entry.scopes.filter((item) => item.result === result).sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))[0]
-        : undefined;
+      const checkedAt = latestCheckedAt([entry]);
+      const scope = entry.scopes.filter((item) => item.result === result)
+        .sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))[0];
       return {
         ruleId: entry.ruleId,
         title: titleWithoutProvider(entry.title, display.label),
         result,
-        checkedAt: latestCheckedAt([entry]),
+        checkedAt,
         checkId: scope?.checkId ?? null,
         coverageReasons: scope?.coverageReasons,
         coverage: scope?.coverage === "partial" ? "partial" as const : null,
@@ -229,7 +182,7 @@ export function ExampleConnectorSummary({ provider, access }: {
           </Facts>
         </ContentStack>
       </PageSlot>
-      <Region
+      <ConnectorTestsRegion
         title={t("connectors.testsDetail")}
         meta={connectorText("connectors.testsTotal", { count: entries.length, number: connectorCount(entries.length) })}
         actions={entries.length > 0 ? <ActionLink href={workspaceHref("tests", { provider })} label={t("connectors.openOnTests")} /> : undefined}
@@ -249,21 +202,17 @@ export function ExampleConnectorSummary({ provider, access }: {
               ] as const).map(([result, variant]) => ({ label: CHECK_RESULT_FORMS[result].label, count: count(result), variant }))
                 .filter((segment) => segment.count > 0)}
             />
-            {sharedTable ? (
-              <ConnectorTestsTable
-                relativeTime
-                checkAction="date"
-                rows={rows}
-                label={t("connectors.providerTests", { provider: display.label })}
-                labels={{ notRun: noRunYet }}
-                running={false}
-              />
-            ) : (
-              <TestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} />
-            )}
+            <ConnectorTestsTable
+              relativeTime
+              checkAction="date"
+              rows={rows}
+              label={t("connectors.providerTests", { provider: display.label })}
+              labels={{ notRun: noRunYet }}
+              running={false}
+            />
           </ContentStack>
         )}
-      </Region>
+      </ConnectorTestsRegion>
     </>
   );
 }

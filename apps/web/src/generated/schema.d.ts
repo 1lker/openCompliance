@@ -35730,6 +35730,8 @@ export interface components {
         PersonioRun: {
             assessment: components["schemas"]["PersonioRosterAssessment"];
             checkId: string;
+            /** @description Workspace directory names for roster differences, keyed by the Personio person ID. */
+            directoryPeople: components["schemas"]["PersonRef"][];
             failure: components["schemas"]["PersonioRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
@@ -44735,6 +44737,7 @@ export interface components {
             insufficientWhen: string;
             passesWhen: string;
             version: string;
+            whyItMatters?: string | null;
         };
         TestRun: {
             checkId: string;
