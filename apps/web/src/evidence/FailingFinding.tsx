@@ -9,6 +9,7 @@ import { formatCount } from "../ui/format";
 import { TextLink } from "../ui/layout/TextLink";
 import { meets, viewRequirements } from "../workspace-session/capabilities";
 import { TightStack } from "../ui/layout";
+import { WrittenText } from "../ui/WrittenText";
 import { checkDetailQuery, failingFinding } from "./checkFinding";
 import { STALE_TIME } from "../shared/queryTiming";
 
@@ -58,11 +59,19 @@ export function FailingFinding({ access, checkId, fallback = null }: {
   if (!check.data.finding) {
     return finding ? <Text color="secondary">{finding.text}</Text> : <>{fallback}</>;
   }
-  // The recorded explanation remains visible alongside the connector's count and names.
+  // A saved description can state the expected condition even when the measured result failed.
+  const observations = finding?.observations.length ? finding.text : undefined;
   return (
     <TightStack>
-      <Text color="secondary"><FindingSentence check={check.data} /></Text>
-      <Text color="secondary">{finding?.text ?? check.data.description}</Text>
+      <Text><FindingSentence check={check.data} /></Text>
+      {observations ? (
+        <WrittenText color="secondary">{observations}</WrittenText>
+      ) : check.data.description?.trim() && (
+        <TightStack>
+          <Text type="supporting" color="secondary">{evidenceText("evidence.peekDescription")}</Text>
+          <WrittenText>{check.data.description}</WrittenText>
+        </TightStack>
+      )}
     </TightStack>
   );
 }
