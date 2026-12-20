@@ -471,7 +471,7 @@ export default function AssignedPolicies({
 
   return (
     <Page type="register">
-      <ContentStack>
+      <TightStack>
         <Actions>
           <BackLink isFlush label={t("ack.backToAssigned")} onClick={model.back} />
         </Actions>
@@ -492,7 +492,7 @@ export default function AssignedPolicies({
             onDownload={() => void downloadPdf(screen.detail.assignment.id)}
           />
         )}
-      </ContentStack>
+      </TightStack>
     </Page>
   );
 }

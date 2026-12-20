@@ -224,11 +224,8 @@ dialog.oc-command-menu::backdrop {
   display: flex;
   align-items: center;
   position: relative;
-  flex: none;
+  flex: 0 1 auto;
   min-inline-size: 0;
-  font-size: var(--text-body-size);
-  line-height: 20px;
-  white-space: nowrap;
 }
 
 .oc-inset-back:empty {
@@ -242,11 +239,6 @@ dialog.oc-command-menu::backdrop {
 .oc-inset-header:has(.oc-back-link) {
   block-size: auto;
   min-block-size: var(--oc-inset-header-size);
-}
-
-.oc-inset-header .oc-inset-back {
-  flex-shrink: 1;
-  white-space: normal;
 }
 
 .oc-inset-back::after {

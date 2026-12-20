@@ -11,6 +11,11 @@ type BackLinkProps = Pick<ButtonProps,
   variant?: "ghost" | "secondary" | "primary";
 };
 
+/** Also used when a record header presents the return action in its menu. */
+export function BackChevron() {
+  return <Icon icon="chevronLeft" size="sm" color="inherit" />;
+}
+
 /** A destination is a real link. A step, history entry or pane dismissal stays a button. */
 export function BackLink({ label, isFlush, isIconOnly, variant = "ghost", ...props }: BackLinkProps) {
   return (
@@ -20,7 +25,7 @@ export function BackLink({ label, isFlush, isIconOnly, variant = "ghost", ...pro
       variant={variant}
       className="oc-back-link"
       data-flush={isFlush || undefined}
-      icon={<Icon icon="chevronLeft" size="sm" color="inherit" />}
+      icon={<BackChevron />}
       isIconOnly={isIconOnly}
       tooltip={isIconOnly ? label : undefined}
     />

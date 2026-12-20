@@ -46,8 +46,8 @@ const ICONS: Record<Direction, IconName | `oc:${string}`> = {
  * A link that stands alone as a next step (DESIGN.md §4.4, actions spec): `View all`, `Review gaps`, `Back to vendors`,
  * an empty state's way out, and `Show all 27` under a list's first rows. It is drawn as shadcn's and Linear's
  * `View all`: a quiet (ghost) button at the size of the row it sits in, its label in primary ink at medium weight,
- * never underlined, with a secondary-ink mark after the label that says what happens: an arrow where it goes (before
- * the label for one that starts with `Back`), the outside-page mark for `isExternal`, and a chevron for one that shows
+ * never underlined, with a secondary-ink mark after the label that says what happens: a trailing arrow for a destination,
+ * a shared `BackLink` for a return, the outside-page mark for `isExternal`, and a chevron for one that shows
  * more in place (`onClick` with no `href`, a button). On hover and keyboard focus the ghost fill appears and the mark
  * takes primary ink; an arrow moves a step in its direction (`actions.css`). The theme's link colour is the text
  * colour, so a bare `Link` in a title row, at a row's end, under a list or in an empty state reads as plain text. A
