@@ -358,6 +358,72 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         assert_eq!(totals["passed"], passed);
     }
 
+    let finding = json!({"unit":"consoleUser","failing":1,"total":2,"itemLabels":["alex"]});
+    sqlx::query(
+        "INSERT INTO connector_check_records (workspace_id, check_id, provider, rule_id,
+             rule_version, target_id, target_name, coverage, coverage_reasons, record)
+         VALUES ($1, 'recent-a', 'aws', 'aws-iam-console-users-mfa', '1', 'example', 'Example',
+                 'complete', '{}', $2)",
+    )
+    .bind(&workspace)
+    .bind(json!({"finding": finding}))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let path = "/api/checks/recent-a";
+    assert_eq!(
+        get(&app, path, Some(&operator)).await.1["check"]["finding"],
+        finding
+    );
+    assert_eq!(
+        get(&app, path, Some(&ungranted)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert!(
+        get(&app, path, Some(&foreign)).await.1["check"]
+            .get("finding")
+            .is_none()
+    );
+    assert!(
+        !all_summaries(&app, Some(&operator))
+            .await
+            .to_string()
+            .contains("alex")
+    );
+
+    let list = "/api/check-summaries?findingIds=recent-a,missing";
+    let batch = get(&app, list, Some(&operator)).await.1;
+    assert_eq!(batch["checks"].as_array().unwrap().len(), 1);
+    assert_eq!(batch["checks"][0]["finding"], finding);
+    assert_eq!(
+        batch["checks"][0]["explanation"]["observations"][0]["detail"],
+        "Only in evidence"
+    );
+    for cookie in [&ungranted, &foreign] {
+        let (status, response) = get(&app, list, Some(cookie)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(!response.to_string().contains("alex"));
+        assert!(!response.to_string().contains("Only in evidence"));
+    }
+
+    sqlx::query(
+        "UPDATE connector_check_records SET record = $2
+         WHERE workspace_id = $1 AND check_id = 'recent-a'",
+    )
+    .bind(&workspace)
+    .bind(json!({"failingResources": [
+        {"id":"db-a","name":"orders"}, {"id":"db-a","name":"orders"},
+        {"id":"db-b","name":"archive"}
+    ]}))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        get(&app, list, Some(&operator)).await.1["checks"][0]["finding"],
+        json!({"unit":"resource","failing":2,"itemLabels":["orders","archive"]})
+    );
+
     seed_demo(&pool).await.unwrap();
     let demo = crate::app(
         AppState {

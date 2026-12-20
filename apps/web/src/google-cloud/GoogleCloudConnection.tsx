@@ -1,11 +1,13 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { ConnectorFindingScope } from "../connectors/rowFindings";
+import { ConnectorTestsTable, type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -15,7 +17,6 @@ import { useCredentialChange } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
-import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -27,11 +28,10 @@ import {
   MachineText,
   PageFailure,
   Region,
-  RegisterTable,
   TightStack,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { serverHealthHref } from "../settings/links";
@@ -49,14 +49,18 @@ import { ActionLink } from "../ui/layout/ActionLink";
 const consequenceText = () => connectorText("providers.googleCloud.googleCloudTestsCannotRunUntilAnAdministrator");
 const scheduleSubtitleText = () => connectorText("providers.googleCloud.eachScheduledRunReadsEveryProjectWithThe");
 
-type ProjectRow = { ruleId: string; title: string; result: GoogleCloudTestResult | undefined };
-type SummaryRow = {
-  ruleId: string;
-  title: string;
-  outcome: CheckResult;
-  detail: string | undefined;
-  checkedAt: string | null;
-};
+function projectTest(test: Connection["tests"][number], project: GoogleCloudProject): ConnectorTestRow {
+  const result = project.tests.find((item) => item.ruleId === test.ruleId);
+  return {
+    ruleId: test.ruleId,
+    title: test.title,
+    result: result?.result ?? "not_run",
+    checkedAt: result?.checkedAt ?? null,
+    checkId: result?.checkId ?? null,
+    coverage: result?.coverage === "partial" ? "partial" : null,
+    coverageReasons: result?.coverageReasons,
+  };
+}
 
 const CREDENTIAL_TITLES: Record<Exclude<GoogleCloudVerification["credential"], "accepted">, string> = {
   get refused() { return connectorText("providers.googleCloud.googleRefusedTheCredential"); },
@@ -75,12 +79,14 @@ function scopeText(connection: Connection) {
   return connectorText("providers.googleCloud.projectsCount", { count: connection.scope.length, amount: connectorCount(connection.scope.length) });
 }
 
-function summarizeTest(ruleId: string, title: string, projects: readonly GoogleCloudProject[]): SummaryRow {
+function summarizeTest(test: Connection["tests"][number], projects: readonly GoogleCloudProject[]): ConnectorTestRow {
+  if (projects.length === 1) return projectTest(test, projects[0]!);
+  const { ruleId, title } = test;
   const results = projects
     .map((project) => project.tests.find((item) => item.ruleId === ruleId))
     .filter((item): item is GoogleCloudTestResult => item !== undefined);
   if (results.length === 0) {
-    return { ruleId, title, outcome: "not_run", detail: undefined, checkedAt: null };
+    return { ruleId, title, result: "not_run", checkId: null, checkedAt: null };
   }
   const failed = results.filter((item) => item.result === "failed").length;
   const insufficient = results.filter((item) => item.result === "insufficient_evidence").length;
@@ -92,20 +98,15 @@ function summarizeTest(ruleId: string, title: string, projects: readonly GoogleC
       : passed > 0
         ? "passed"
         : "not_applicable";
-  let detail: string | undefined;
-  if (projects.length > 1) {
-    const parts: string[] = [];
-    if (failed > 0) parts.push(connectorText("providers.common.failed2", { v0: failed }));
-    if (insufficient > 0) parts.push(connectorText("providers.common.insufficient", { v0: insufficient }));
-    if (passed > 0) parts.push(connectorText("providers.common.passed2", { v0: passed }));
-    const notRun = projects.length - results.length;
-    if (notRun > 0) parts.push(connectorText("providers.googleCloud.notRun", { v0: notRun }));
-    detail = parts.join(" · ");
-  } else if (results[0]!.coverageReasons.length > 0) {
-    detail = reasonText(results[0]!.coverageReasons);
-  }
+  const parts: string[] = [];
+  if (failed > 0) parts.push(connectorText("providers.common.failed2", { v0: failed }));
+  if (insufficient > 0) parts.push(connectorText("providers.common.insufficient", { v0: insufficient }));
+  if (passed > 0) parts.push(connectorText("providers.common.passed2", { v0: passed }));
+  const notRun = projects.length - results.length;
+  if (notRun > 0) parts.push(connectorText("providers.googleCloud.notRun", { v0: notRun }));
   const checkedAt = results.map((item) => item.checkedAt).sort().at(-1) ?? null;
-  return { ruleId, title, outcome, detail, checkedAt };
+  // A rollup has no single check. Each project links its own result below.
+  return { ruleId, title, result: outcome, facts: parts, checkedAt, checkId: null };
 }
 
 function LastRun({ connection }: { connection: Connection }) {
@@ -201,83 +202,6 @@ function PageNotice({
   return null;
 }
 
-function ResultCell({ result }: { result: GoogleCloudTestResult | undefined }) {
-  if (!result) return <CheckResultBadge result="not_run" />;
-  return (
-    <TightStack>
-      <CheckResultBadge result={result.result} />
-      {result.coverageReasons.length > 0 && (
-        <Text type="supporting" color="secondary">{reasonText(result.coverageReasons)}</Text>
-      )}
-    </TightStack>
-  );
-}
-
-function TestsSummaryTable({
-  tests,
-  projects,
-}: {
-  tests: Connection["tests"];
-  projects: readonly GoogleCloudProject[];
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  const rows = tests.map((test) => summarizeTest(test.ruleId, test.title, projects));
-  const narrowColumns: TableColumn<SummaryRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => (
-      <TightStack>
-        <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-        <TightStack>
-          <CheckResultBadge result={row.outcome} />
-          {row.detail && <Text type="supporting" color="secondary">{row.detail}</Text>}
-        </TightStack>
-        {row.checkedAt && (
-          <Text type="supporting" color="secondary"><DateText value={row.checkedAt} withTime /></Text>
-        )}
-      </TightStack>
-    ),
-  }];
-  const columns: TableColumn<SummaryRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2.2, { minWidth: 0 }),
-      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
-    },
-    {
-      key: "result",
-      header: t("providers.common.result"),
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-      renderCell: (row) => (
-        <TightStack>
-          <CheckResultBadge result={row.outcome} />
-          {row.detail && <Text type="supporting" color="secondary">{row.detail}</Text>}
-        </TightStack>
-      ),
-    },
-    {
-      key: "checked",
-      header: t("providers.common.checked"),
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (row) => (
-        row.checkedAt ? <DateText value={row.checkedAt} withTime /> : <Text color="secondary">{t("providers.common.notRunYet")}</Text>
-      ),
-    },
-  ];
-  return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.googleCloud.googleCloudTests")}
-      columns={columns}
-      narrowColumns={narrowColumns}
-      data={rows}
-      idKey="ruleId"
-    />
-  );
-}
-
 function ProjectResults({
   project,
   tests,
@@ -286,60 +210,18 @@ function ProjectResults({
   tests: Connection["tests"];
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const rows: ProjectRow[] = tests.map((test) => ({
-    ruleId: test.ruleId,
-    title: test.title,
-    result: project.tests.find((result) => result.ruleId === test.ruleId),
-  }));
-  const narrowColumns: TableColumn<ProjectRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => (
-      <TightStack>
-        <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-        <ResultCell result={row.result} />
-        {row.result && (
-          <Text type="supporting" color="secondary"><DateText value={row.result.checkedAt} withTime /></Text>
-        )}
-      </TightStack>
-    ),
-  }];
-  const columns: TableColumn<ProjectRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2.2, { minWidth: 0 }),
-      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
-    },
-    {
-      key: "result",
-      header: t("providers.common.result"),
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-      renderCell: (row) => <ResultCell result={row.result} />,
-    },
-    {
-      key: "checked",
-      header: t("providers.common.checked"),
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (row) => (
-        row.result ? <DateText value={row.result.checkedAt} withTime /> : <Text color="secondary">{t("providers.common.notRunYet")}</Text>
-      ),
-    },
-  ];
   return (
     <Region
       level={3}
       title={project.projectName}
       meta={<MachineText>{project.projectId}</MachineText>}
     >
-      <RegisterTable
-        kind="log"
-        aria-label={t("providers.googleCloud.googleCloudTestsFor", { v0: project.projectName })}
-        columns={columns}
-        narrowColumns={narrowColumns}
-        data={rows}
-        idKey="ruleId"
+      <ConnectorTestsTable
+        detailColumn="result"
+        checkAction="date"
+        label={t("providers.googleCloud.googleCloudTestsFor", { v0: project.projectName })}
+        rows={tests.map((test) => projectTest(test, project))}
+        running={false}
       />
     </Region>
   );
@@ -418,9 +300,9 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   const disconnected = connection.disconnected;
   const runLabel = connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
-  const headerActions = scheduledHeader({
+  const headerActions: ConnectorActions = {
     label: t("providers.googleCloud.googleCloudActions"),
-    run: {
+    primary: {
       label: runLabel,
       loading: action === "running",
       disabled: busy || disconnected,
@@ -437,7 +319,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
       ...credentials.items,
       ...removal.items(disconnected, true),
     ],
-  });
+  };
 
   const facts = (
     <Facts placement="page">
@@ -493,32 +375,39 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
       facts={facts}
       overlays={<>{overlays}{removal.dialog}{credentials.isOpen && <ConnectorConnect provider="google_cloud" access={access} onReplacementClose={credentials.close} />}</>}
     >
-      <Region
-        title={t("providers.common.tests")}
-        meta={connection.lastRun && !connection.lastRun.finishedAt
-          ? <LifecycleText kind="connector_run" state="running" />
-          : undefined}
-        description={t("providers.googleCloud.eachTestAlsoAppearsInTestsWithIts")}
-      >
-        <TestsSummaryTable tests={connection.tests} projects={connection.projects} />
-      </Region>
+      <ConnectorFindingScope rows={connection.projects.flatMap((project) => project.tests)}>
+        <ConnectorTestsRegion
+          meta={connection.lastRun && !connection.lastRun.finishedAt
+            ? <LifecycleText kind="connector_run" state="running" />
+            : undefined}
+          description={t("providers.googleCloud.eachTestAlsoAppearsInTestsWithIts")}
+        >
+          <ConnectorTestsTable
+            detailColumn="result"
+            checkAction="date"
+            label={t("providers.googleCloud.googleCloudTests")}
+            rows={connection.tests.map((test) => summarizeTest(test, connection.projects))}
+            running={false}
+          />
+        </ConnectorTestsRegion>
 
-      <Region
-        title={t("providers.googleCloud.projects2")}
-        meta={t("providers.googleCloud.projectsCount", { count: connection.projects.length, amount: connectorCount(connection.projects.length) })}
-      >
-        {connection.projects.length === 0 ? (
-          <EmptyState variant="first-use" placement="region" hint={t("providers.googleCloud.chooseRunNowToReadEveryProject")}>
-            {t("providers.common.noResultsYet")}
-          </EmptyState>
-        ) : (
-          <ContentStack>
-            {connection.projects.map((project) => (
-              <ProjectResults key={project.projectId} project={project} tests={connection.tests} />
-            ))}
-          </ContentStack>
-        )}
-      </Region>
+        <Region
+          title={t("providers.googleCloud.projects2")}
+          meta={t("providers.googleCloud.projectsCount", { count: connection.projects.length, amount: connectorCount(connection.projects.length) })}
+        >
+          {connection.projects.length === 0 ? (
+            <EmptyState variant="first-use" placement="region" hint={t("providers.googleCloud.chooseRunNowToReadEveryProject")}>
+              {t("providers.common.noResultsYet")}
+            </EmptyState>
+          ) : (
+            <ContentStack>
+              {connection.projects.map((project) => (
+                <ProjectResults key={project.projectId} project={project} tests={connection.tests} />
+              ))}
+            </ContentStack>
+          )}
+        </Region>
+      </ConnectorFindingScope>
 
       <Region
         title={t("providers.common.access")}

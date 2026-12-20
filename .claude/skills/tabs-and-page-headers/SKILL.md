@@ -14,9 +14,11 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 
 - Every screen renders `Page type="register|record|connection|settings|form|overview|split|dashboard"` and passes
   `title`, `breadcrumbs`, `status`, `actions`, `tabs`, `facts`, `notice`; never spacing, width or a frame of its own.
-- Column: 960 (640 for short forms); 1200 for a register, a split, with a Properties panel and on Home's dashboard.
-  Under a row of area tabs every page takes 1200, whatever its type, so no tab changes the page's width: never set a
-  width per tab. Page inset 24 px.
+- `Page` assigns 640 to short forms, entry and setup, 960 to settings, single-column records and the public portal,
+  and 1200 to registers, overviews, dashboards, connections, splits and pages with Properties or area tabs.
+  Settings under area tabs use the standard width for the whole page. The Settings pane has the same limit.
+  Centre each frame in the available panel with equal margins and 24 px insets. Check both edges of the
+  header, toolbar and body together. Setup and the public portal retain 16 px phone insets.
 - Page-type looks are CSS on `oc-page-type-<type>` in `src/ui` only.
 
 ## Title and header
@@ -28,6 +30,11 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
   line and the primary fills the line under it; buttons a screen draws through `PageHeaderActions` beside a `PageHeaderMenu` join that `⋯` below 640 px. No page has a description line under its title, on any page type (product owner, 16 Dec 2026); `PageHeader` and `Page` have no `description` prop. A record's own text (objective, risk statement, purpose) goes in `Page`'s `summary`, drawn as the first line of the content.
 
 ## Wayfinding line
+
+- Phone registers (DESIGN, “Phone register hierarchy”). Keep the full h1 in the content above the tabs.
+  Reserve the shell bar for navigation. Prefer the nearest parent, omit distant ancestors first and keep
+  breadcrumbs on one line. Check at 360 px in English, Turkish and a longer translation. Check the last
+  row and keyboard focus above the action bar.
 
 - The ancestors joined by `›` (`Breadcrumbs`) sit in the shell's top row, after the workspace's name, on every page
   (`TopBarTrail`; `Page` puts them there, a screen only passes `breadcrumbs`). Never a trail above the title in the

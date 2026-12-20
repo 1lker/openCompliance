@@ -724,6 +724,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every Spaces access key has no grant with permission fullaccess (except keys listed in approvedFullAccessKeyNames), or zero keys exist.",
             fails_when: "At least one Spaces access key outside approvedFullAccessKeyNames holds a fullaccess grant.",
             insufficient_when: "The token lacks spaces_key:read or its mandatory companion scopes (spaces:read, regions:read, sizes:read, actions:read), or pagination did not complete.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -736,6 +737,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every Spaces access key was created within maxSpacesKeyAgeDays of the run, or zero keys exist.",
             fails_when: "At least one Spaces access key is older than maxSpacesKeyAgeDays.",
             insufficient_when: "maxSpacesKeyAgeDays is unset, created_at is missing on a key, the token lacks spaces_key:read or companion scopes, or pagination did not complete.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -748,6 +750,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every SSH key uses Ed25519, FIDO security key, ECDSA (P-256/384/521), or RSA with modulus >= minRsaKeyBits, or zero SSH keys are registered.",
             fails_when: "At least one SSH key uses ssh-dss, an unapproved algorithm, or ssh-rsa with modulus length below minRsaKeyBits.",
             insufficient_when: "The token lacks ssh_key:read, minRsaKeyBits is unset while ssh-rsa keys exist, a public_key cannot be parsed, or pagination did not complete.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -760,6 +763,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every registered team SSH key fingerprint appears in approvedSshKeyFingerprints.",
             fails_when: "At least one registered team SSH key fingerprint is not in approvedSshKeyFingerprints.",
             insufficient_when: "approvedSshKeyFingerprints is not configured, the token lacks ssh_key:read, or pagination did not complete.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -773,6 +777,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "At least one active external log forwarding path is enabled for in-scope regions/workloads, with minLogRetentionDays verified via API on Monitoring OpenSearch sinks (external SIEM retention on Insights and App Platform destinations is not exposed by the API).",
                 fails_when: "Log forwarding is provisioned yet Insights policies/destinations for inScopeRegions are disabled or unhealthy, or a Monitoring OpenSearch sink sets retention_days below minLogRetentionDays.",
                 insufficient_when: "No paid log forwarding destinations or sinks are provisioned (unsubscribed, HIPAA BAA restriction, or external host agents), required read scopes (monitoring:read, app:read) are missing, non-optional Insights errors occurred, or minLogRetentionDays is unset when evaluating Monitoring sinks.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "digitalocean-log-export-configured@1",
@@ -780,6 +785,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "At least one active external log forwarding path is enabled for in-scope regions/workloads and meets minLogRetentionDays where applicable.",
                 fails_when: "Log forwarding is provisioned yet Insights policies/destinations for inScopeRegions are disabled or a Monitoring OpenSearch sink sets retention_days below minLogRetentionDays.",
                 insufficient_when: "No paid log forwarding destinations or sinks are provisioned (unsubscribed, HIPAA BAA restriction, or external host agents), required read scopes are missing, or minLogRetentionDays is unset when evaluating Monitoring sinks.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -793,6 +799,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every live MicroVM access token sets expires_at with (expires_at - created_at) <= maxMicrovmTokenLifetimeDays, or zero MicroVMs/tokens exist.",
             fails_when: "At least one MicroVM access token omits expires_at or has a lifetime exceeding maxMicrovmTokenLifetimeDays.",
             insufficient_when: "The token lacks microvm:read, the account is on a free trial (MicroVMs unavailable), maxMicrovmTokenLifetimeDays is unset while tokens exist, or pagination did not complete.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -805,6 +812,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "No in-scope Cloud Firewall permits inbound TCP 22, 3389, or all ports from 0.0.0.0/0 or ::/0.",
             fails_when: "At least one in-scope Cloud Firewall allows inbound TCP 22, 3389, or all ports from 0.0.0.0/0 or ::/0.",
             insufficient_when: "The token lacks firewall:read, or GET /v2/firewalls failed or did not complete pagination.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -817,6 +825,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "No in-scope Cloud Firewall permits inbound traffic on any configured sensitive port or all ports from 0.0.0.0/0 or ::/0.",
             fails_when: "At least one in-scope Cloud Firewall permits inbound traffic on a configured sensitive port or all ports from 0.0.0.0/0 or ::/0.",
             insufficient_when: "sensitivePorts is unset or empty, the token lacks firewall:read, or GET /v2/firewalls did not complete pagination.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -829,6 +838,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every non-exempt active Droplet with a public IPv4 or IPv6 interface is matched by at least one Cloud Firewall with status succeeded.",
             fails_when: "At least one non-exempt active public-facing Droplet has no succeeded Cloud Firewall applied.",
             insufficient_when: "The token lacks droplet:read, firewall:read, tag:read, or companion scopes, or Droplet/Firewall pagination did not complete.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -841,6 +851,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every in-scope VPC member resides in a custom VPC (default: false) and no in-scope workload sits in a default VPC.",
             fails_when: "At least one in-scope workload resides in a region's default VPC (default: true).",
             insufficient_when: "The token lacks vpc:read or resource read scopes, listing VPCs or members failed, or no VPCs/in-scope workloads were returned.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -853,6 +864,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every non-exempt external REGIONAL/GLOBAL Load Balancer serves HTTPS/HTTP2/HTTP3 (with certificate_id or tls_passthrough) and sets redirect_http_to_https: true whenever an HTTP rule exists.",
             fails_when: "An in-scope external Load Balancer listens on HTTP with redirect_http_to_https false, or lacks any HTTPS/TLS listener.",
             insufficient_when: "The token lacks load_balancer:read or companion scopes, or GET /v2/load_balancers did not complete pagination.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -865,6 +877,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every non-exempt TLS-terminating Load Balancer sets tls_cipher_policy to STRONG.",
             fails_when: "At least one non-exempt TLS-terminating Load Balancer sets tls_cipher_policy to DEFAULT.",
             insufficient_when: "The token lacks load_balancer:read, GET /v2/load_balancers failed, or tls_cipher_policy is absent from a Load Balancer record.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -877,6 +890,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every Managed Database cluster has at least one Trusted Source rule and no ip_addr rule allowing 0.0.0.0/0.",
             fails_when: "At least one Managed Database cluster has an empty Trusted Sources list or an ip_addr rule allowing 0.0.0.0/0.",
             insufficient_when: "The token lacks database:read or companion scopes, or listing clusters or firewall rules failed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -889,6 +903,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every Managed Database cluster enforces TLS (connection.ssl: true and private_connection.ssl not false, plus redis_ssl/valkey_ssl: true for Caching/Valkey).",
             fails_when: "Any Managed Database cluster reports connection.ssl: false, private_connection.ssl: false, or redis_ssl/valkey_ssl: false.",
             insufficient_when: "The token lacks database:read or companion scopes, or GET /v2/databases or /config failed or omitted SSL state.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -902,6 +917,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every Managed Database cluster is not past (or within eolWarningDays of) version_end_of_life (even if past EOA for new clusters) and defines a weekly maintenance_window.",
                 fails_when: "At least one Managed Database cluster runs an engine version past version_end_of_life (or within eolWarningDays), is absent from /v2/databases/options when no EOL timestamp exists, or lacks a maintenance window.",
                 insufficient_when: "The token lacks database:read or companion scopes, eolWarningDays is out of range, neither EOL timestamp nor engine supported versions catalog is available, or GET /v2/databases or /v2/databases/options failed.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "digitalocean-database-supported-version@1",
@@ -909,6 +925,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every Managed Database cluster is not past (or within eolWarningDays of) version_end_of_life and defines a weekly maintenance_window.",
                 fails_when: "At least one Managed Database cluster runs an engine version past version_end_of_life (or within eolWarningDays) or lacks a maintenance window.",
                 insufficient_when: "The token lacks database:read or companion scopes, or GET /v2/databases or /v2/databases/options failed.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -923,6 +940,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "At least one off-cluster backup-capable cluster (PostgreSQL, MySQL, MongoDB, or OpenSearch) was evaluated with an off-cluster backup within maxBackupAgeHours, every other backup-capable cluster meets maxBackupAgeHours, and every Valkey/Caching cluster has in-cluster RDB crash-recovery persistence enabled (persistence: rdb).",
                 fails_when: "A backup-capable Managed Database cluster has no backups or its newest backup is older than maxBackupAgeHours, or a Valkey/Caching cluster sets persistence off.",
                 insufficient_when: "maxBackupAgeHours is unset, the token lacks database:read, no off-cluster backup-capable cluster (PostgreSQL, MySQL, MongoDB, or OpenSearch) was evaluated (including Valkey/Caching-only workspaces), a backup-capable cluster is younger than 24 hours with no first backup yet, Valkey/Caching persistence is undetermined, or the engine (such as Kafka) has no DigitalOcean-managed backups.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "digitalocean-database-backups-present@1",
@@ -930,6 +948,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every backup-capable Managed Database cluster has a backup created within maxBackupAgeHours.",
                 fails_when: "A backup-capable Managed Database cluster has no backups or its newest backup is older than maxBackupAgeHours (or persistent Valkey/Caching sets persistence off).",
                 insufficient_when: "maxBackupAgeHours is unset, the token lacks database:read, a cluster is younger than 24 hours, or the cluster engine (e.g., Kafka) has no DigitalOcean-managed backups.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -944,6 +963,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every in-scope production Managed Database cluster meets its engine's HA minimum (num_nodes >= 2 with standby_connection for pg/advanced_pg/mysql/valkey/redis; num_nodes >= 3 for advanced_mysql/mongodb/kafka/opensearch).",
                 fails_when: "An in-scope production cluster on an HA-capable Advanced Edition (advanced_pg with < 2 nodes or missing standby_connection; advanced_mysql with < 3 nodes) does not meet its HA minimum.",
                 insufficient_when: "No production scope parameter is configured, required read scopes are missing, an engine is unrecognized, or a production cluster runs on Standard Edition PG/MySQL or lacks paid multi-node HA capacity on MongoDB/Valkey/Caching/Kafka/OpenSearch (paid HA add-on reads insufficientEvidence, never fail).",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "digitalocean-database-high-availability@1",
@@ -951,6 +971,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every in-scope production Managed Database cluster has num_nodes >= 2 and standby_connection present.",
                 fails_when: "An in-scope production cluster on an HA-capable edition (e.g., advanced_pg or advanced_mysql) has num_nodes < 2.",
                 insufficient_when: "No production scope parameter is configured, required read scopes are missing, or a production cluster runs on Standard Edition / a non-HA plan tier (paid HA add-on reads insufficientEvidence, never fail).",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -965,6 +986,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every PostgreSQL cluster enables pgaudit, every OpenSearch cluster enables enable_security_audit, and every cluster has at least one Logsink with TLS enabled on every rsyslog sink.",
                 fails_when: "A PostgreSQL cluster disables pgaudit, an OpenSearch cluster disables enable_security_audit, a cluster has zero Logsinks configured, or an rsyslog Logsink disables TLS.",
                 insufficient_when: "The token lacks database:read, /config or /logsink could not be read, an rsyslog sink omits tls, or the engine exposes no audit-logging flag in /config.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "digitalocean-database-logsink-and-audit-logging@1",
@@ -972,6 +994,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every PostgreSQL cluster enables pgaudit, every OpenSearch cluster enables enable_security_audit, and every cluster has at least one Logsink with TLS enabled on every rsyslog sink.",
                 fails_when: "A PostgreSQL cluster disables pgaudit, an OpenSearch cluster disables enable_security_audit, or an rsyslog Logsink disables TLS.",
                 insufficient_when: "The token lacks database:read, a cluster has zero Logsinks configured (paid external/OpenSearch destination not subscribed), or the engine exposes no audit-logging flag in /config.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -986,6 +1009,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every DOKS cluster runs a supported Kubernetes major.minor release, has auto_upgrade: true, and defines a maintenance_policy.",
                 fails_when: "Any DOKS cluster runs an unsupported/EOL Kubernetes minor release, has auto_upgrade: false, or lacks a maintenance_policy.",
                 insufficient_when: "The token lacks kubernetes:read or companion scopes, or listing clusters or /v2/kubernetes/options failed or returned no supported versions.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "digitalocean-doks-supported-version-and-auto-upgrade@1",
@@ -993,6 +1017,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every DOKS cluster runs a supported Kubernetes version slug, has auto_upgrade: true, and defines a maintenance_policy.",
                 fails_when: "Any DOKS cluster runs an unsupported version slug, has auto_upgrade: false, or lacks a maintenance_policy.",
                 insufficient_when: "The token lacks kubernetes:read or companion scopes, or listing clusters or options failed.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -1006,6 +1031,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every in-scope production DOKS cluster has both ha: true and surge_upgrade: true.",
             fails_when: "An in-scope production DOKS cluster has surge_upgrade: false.",
             insufficient_when: "No production scope parameter is configured, kubernetes:read/tag:read is missing, or an in-scope cluster has ha: false (paid HA add-on reads insufficientEvidence, never fail).",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -1019,6 +1045,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every DOKS cluster has a non-empty vpc_uuid, control_plane_firewall enabled without 0.0.0.0/0, and isolated_workers: true when requireIsolatedWorkers is true.",
                 fails_when: "Any DOKS cluster lacks a vpc_uuid, disables or omits control_plane_firewall, or enables control_plane_firewall with 0.0.0.0/0 in allowed_addresses.",
                 insufficient_when: "kubernetes:read or vpc:read is missing, listing clusters/VPCs failed, or isolated_workers is false when requireIsolatedWorkers is true (paid VPC NAT Gateway).",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "digitalocean-doks-network-isolation-and-control-plane-firewall@1",
@@ -1026,6 +1053,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every DOKS cluster has a non-empty vpc_uuid, control_plane_firewall enabled without 0.0.0.0/0, and isolated_workers: true when requireIsolatedWorkers is true.",
                 fails_when: "Any DOKS cluster lacks a vpc_uuid or enables control_plane_firewall with 0.0.0.0/0 in allowed_addresses.",
                 insufficient_when: "kubernetes:read or vpc:read is missing, control_plane_firewall is unavailable/disabled (invite-only), or isolated_workers is false when required (paid NAT Gateway).",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -1040,6 +1068,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every DOKS cluster has sso.enabled: true, sso.required: true, and non-empty issuer_url and client_id.",
                 fails_when: "Any DOKS cluster omits OIDC SSO, has sso.enabled: false, or enables SSO without sso.required: true and valid issuer_url/client_id.",
                 insufficient_when: "The token lacks kubernetes:read or listing clusters failed.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "digitalocean-doks-sso-enforced@1",
@@ -1047,6 +1076,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every DOKS cluster has sso.enabled: true, sso.required: true, and non-empty issuer_url and client_id.",
                 fails_when: "Any DOKS cluster has sso.enabled: true with sso.required: false (static non-SSO tokens still allowed).",
                 insufficient_when: "The token lacks kubernetes:read, listing clusters failed, or sso is absent/disabled (external OIDC IdP not configured).",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -1060,6 +1090,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every non-exempt certificate has state verified and not_after later than the run time plus minCertificateValidityDays.",
             fails_when: "Any non-exempt certificate has state error, is expired, or expires within minCertificateValidityDays.",
             insufficient_when: "minCertificateValidityDays is unset, the token lacks certificate:read, a certificate is still pending, or pagination did not complete.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -1072,6 +1103,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every CDN endpoint with custom_domain set references a verified certificate expiring beyond minCertificateValidityDays.",
             fails_when: "Any CDN endpoint with custom_domain set lacks certificate_id or references a missing, errored, expired, or soon-expiring certificate.",
             insufficient_when: "minCertificateValidityDays is unset, the token lacks cdn:read or certificate:read, or listing endpoints/certificates failed or was rate-limited.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -1084,6 +1116,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every App Platform domain is ACTIVE with certificate validity beyond minCertificateValidityDays and minimum_tls_version in 1.2/1.3, plus enhanced_threat_control_enabled when required.",
             fails_when: "Any domain is in phase ERROR, uses TLS below 1.2, has an expired/soon-expiring certificate, or disables enhanced_threat_control_enabled when required.",
             insufficient_when: "minCertificateValidityDays is unset, the token lacks app:read or companion scopes, or listing GET /v2/apps did not complete pagination.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -1097,6 +1130,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every in-scope active Droplet has automated backups enabled and a type == 'backup' entry within maxDropletBackupAgeDays (excluding newly created Droplets within that window).",
                 fails_when: "At least one in-scope active Droplet has automated backups disabled or no type == 'backup' entry within maxDropletBackupAgeDays.",
                 insufficient_when: "maxDropletBackupAgeDays is unset, required read scopes (droplet:read, image:read, tag:read) are missing, or listing Droplets/policies/backups failed.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "digitalocean-droplet-backups-enabled@1",
@@ -1104,6 +1138,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every in-scope active Droplet has automated backups enabled and a backup within maxDropletBackupAgeDays (excluding newly created Droplets within that window).",
                 fails_when: "At least one in-scope active Droplet has automated backups disabled or no backup within maxDropletBackupAgeDays.",
                 insufficient_when: "maxDropletBackupAgeDays is unset, required read scopes (droplet:read, image:read, tag:read) are missing, or listing Droplets/policies/backups failed.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -1117,6 +1152,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every non-exempt Block Storage Volume has at least one snapshot created within maxVolumeSnapshotAgeDays.",
             fails_when: "At least one non-exempt Block Storage Volume has no snapshots or its newest snapshot is older than maxVolumeSnapshotAgeDays.",
             insufficient_when: "maxVolumeSnapshotAgeDays is unset, block_storage:read or snapshot:read is missing, or pagination did not complete.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -1130,6 +1166,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every non-exempt active Droplet (with the monitoring feature / do-agent enabled) and Managed Database is covered by at least one enabled resource-appropriate Monitoring or Insights alert policy with a notification target.",
                 fails_when: "Zero enabled alert policies exist while active Droplets/Databases exist, an active Droplet lacks the monitoring feature (do-agent), or an in-scope Droplet/Database lacks enabled resource-appropriate alert coverage.",
                 insufficient_when: "monitoring:read, droplet:read, or database:read is missing, or listing alerts or resources failed.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "digitalocean-monitoring-alert-policies-active@1",
@@ -1137,6 +1174,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every non-exempt active Droplet (with monitoring enabled or Insights rule) and Managed Database is covered by at least one enabled alert policy with a notification target.",
                 fails_when: "Zero enabled alert policies exist while active Droplets/Databases exist, or an in-scope Droplet/Database lacks enabled alert coverage.",
                 insufficient_when: "monitoring:read, droplet:read, or database:read is missing, or listing alerts or resources failed.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -1150,6 +1188,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every environment variable matching secretKeyPatterns (outside exemptEnvKeys) has type SECRET.",
             fails_when: "At least one environment variable matching secretKeyPatterns has type GENERAL (or omitted).",
             insufficient_when: "secretKeyPatterns is unset or empty, app:read is missing, or listing GET /v2/apps failed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -1162,6 +1201,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "At least one active secret exists, unavailable_regions is empty, and every non-exempt active secret was updated within maxSecretAgeDays.",
             fails_when: "At least one non-exempt active secret has updated_at older than maxSecretAgeDays.",
             insufficient_when: "maxSecretAgeDays is unset, security:read is missing, Secrets Manager is unused/unavailable (requires credit card on file), or unavailable_regions is non-empty.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -1174,6 +1214,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Latest scan (or prior completed scan during an in-progress run) has status COMPLETED within maxScanAgeDays, and Basic tier_coverage is present when requireBasicWorkloadCoverage is true.",
             fails_when: "CSPM status is CSPM_NOT_ENABLED, SCAN_NOT_RUN, FAILED, or the latest COMPLETED scan is older than maxScanAgeDays.",
             insufficient_when: "maxScanAgeDays is unset, security:read is missing, latest scan is IN_PROGRESS with no prior completed scan, or requireBasicWorkloadCoverage is true without the paid Basic plan.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -1187,6 +1228,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "The latest completed CSPM scan is within maxScanAgeDays and reports zero active CRITICAL or HIGH findings older than maxFindingAgeDays.",
                 fails_when: "The latest completed CSPM scan reports one or more active CRITICAL or HIGH findings older than maxFindingAgeDays (or any when maxFindingAgeDays is 0).",
                 insufficient_when: "maxScanAgeDays or maxFindingAgeDays is unset, security:read is missing, CSPM is not enabled or has no completed scan within maxScanAgeDays, or pagination failed.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "digitalocean-cspm-no-critical-high-findings@1",
@@ -1194,6 +1236,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "The latest completed CSPM scan is within maxScanAgeDays and reports zero unsuppressed CRITICAL or HIGH findings older than maxFindingAgeDays.",
                 fails_when: "The latest completed CSPM scan reports one or more unsuppressed CRITICAL or HIGH findings older than maxFindingAgeDays (or any when maxFindingAgeDays is 0).",
                 insufficient_when: "maxScanAgeDays or maxFindingAgeDays is unset, security:read is missing, CSPM is not enabled or has no completed scan within maxScanAgeDays, or pagination failed.",
+                ..RuleVersion::BASE
             },
         ],
     },

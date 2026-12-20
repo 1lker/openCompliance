@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
 import { DescriptionTip } from "../ui/DescriptionTip";
-import { InlineRow } from "../ui/layout";
+import { Text } from "@astryxdesign/core/Text";
 import { TextLink } from "../ui/layout/TextLink";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker } from "../ui/pickers/ControlPicker";
@@ -20,36 +20,38 @@ export default function LinkScopeControl({ access, entry, busy, error, onAccessE
   close: () => void;
 }) {
   const { t } = useTranslation("workspace-admin");
-  const risks = t("policies-risks-checks:risks.risks");
+  const risks = t("scope.link.risks");
   const [control, setControl] = useState<Control | null>(null);
   return (
     <FormDrawer
-      frameless
+      isFrameless
       size="wide"
-      title={t("policies-risks-checks:policies.linkControls")}
+      title={t("scope.link.title")}
       subtitle={entry.name}
-      submitLabel={t("controls-frameworks:saveScope")}
+      submitLabel={t("scope.link.submit")}
       cancelLabel={t("cancel")}
       isDirty={Boolean(control)}
       isSubmitting={busy}
-      disabledReason={control ? undefined : t("recovery.picker.choose")}
+      disabledReason={control ? undefined : t("scope.link.choose")}
       error={error || undefined}
       onSubmit={() => { if (control) save(control); }}
       onClose={close}
     >
       <ControlPicker
         access={access}
-        label={t("recovery.picker.control")}
+        label={t("scope.link.control")}
         isRequired
         isDisabled={busy}
         value={control}
         onChange={setControl}
         onAccessError={onAccessError}
       />
-      <InlineRow>
-        <TextLink href={workspaceHref("risk-register")}>{risks}</TextLink>
-        <DescriptionTip title={risks} description={t("policies-risks-checks:risks.linkScopeHint")} />
-      </InlineRow>
+      <Text as="p" color="secondary">
+        <Trans ns="workspace-admin" i18nKey="scope.link.riskStep" values={{ risks }} components={{
+          riskLink: <TextLink href={workspaceHref("risk-register")}>{risks}</TextLink>,
+        }} />
+        <DescriptionTip inline title={risks} description={t("scope.link.risksHint")} />
+      </Text>
     </FormDrawer>
   );
 }

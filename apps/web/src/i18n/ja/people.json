@@ -347,6 +347,9 @@
     "organisationChartPages": "組織図のページ"
   },
   "peopleList": {
+    "departmentOrEmail": "部署またはメールアドレス",
+    "accessRole": "アクセス権限",
+    "assignments": "割り当て",
     "active": "有効",
     "left": "退職",
     "activeAndLeft": "在籍者と退職者",
@@ -785,6 +788,9 @@
     "couldNotLoadTheFrameworks": "フレームワークを読み込めませんでした",
     "loadingTheFrameworks": "フレームワークを読み込み中…",
     "alreadyActive": "有効化済み：{{names}}。",
+    "starterResources": "初期設定用リソース",
+    "otherFrameworks": "その他のフレームワーク",
+    "noFrameworksSelected": "フレームワークが選択されていません",
     "frameworksToActivate": "有効にするフレームワーク",
     "signInTools": "チームは業務ツールにどうサインインしますか？",
     "whereDoYouHostApplicationsAndData": "アプリケーションとデータのホスティング先はどこですか？",
@@ -802,6 +808,7 @@
     "openPolicies": "方針を開く",
     "askAnAdministratorToSetThisUp": "管理者に設定を依頼してください",
     "goToHome": "ホームへ",
+    "activationPartial": "{{pending}}を有効にできませんでした。{{active}}は有効なままです。もう一度お試しください。",
     "activationFailed": "一部のフレームワークを有効にできませんでした。有効化済みのものは維持されます。再試行してください。",
     "setup": "{{provider}}を設定",
     "setupGuide": "{{provider}}の設定ガイド"

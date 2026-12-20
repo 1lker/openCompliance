@@ -82,6 +82,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "The full incident listing completed cleanly, minimum severity plus initial response and resolution windows are set, zero incidents have unclassified severity/status or missing/corrupt/future createdDateTime, and every in-scope incident is either resolved or within both SLA windows. Zero in-scope incidents in a clean listing also passes with an explicit observation that zero incidents do not prove incident response plan readiness without exercises.",
         fails_when: "The incident listing completed cleanly, required settings are configured, and at least one in-scope incident remains status active with assignedTo unset beyond the initial response window, or remains unresolved (active, inProgress, or awaitingAction) beyond the resolution SLA.",
         insufficient_when: "The app lacks SecurityIncident.Read.All or admin consent (HTTP 403), the tenant lacks a Defender XDR licence (HTTP 403/404), the bearer token or audience is rejected (HTTP 401), HTTP 429 persists past the retry budget, @odata.nextLink pagination is incomplete or invalid, any required operator parameter (minimum severity, initial response window, or resolution window) is unset, MDE-only filtering is enabled without expanded alert sources, or an incident has unknown severity/status or missing/unparseable/future createdDateTime with no observed breach.",
+        ..RuleVersion::BASE
     }],
 };
 

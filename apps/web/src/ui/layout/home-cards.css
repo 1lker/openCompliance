@@ -68,13 +68,127 @@
   border-block-start: var(--border-width) solid var(--color-border);
 }
 
+.oc-home-card-jump {
+  display: inline-flex;
+  margin-inline-start: auto;
+}
+
+.oc-page-layout-dashboard .oc-page-content-after-header {
+  padding-block-start: var(--spacing-2);
+}
+
+/* The card and its skeleton use the same band height and the same start as the queue. */
+.oc-home-focus-setup {
+  --oc-setup-band-height: var(--spacing-9);
+  container: setup-rail / inline-size;
+}
+
+/* A single contact shadow per dashboard section. Keep the groups and states inside it flat. */
+.oc-home-focus[data-has-summary] {
+  --oc-home-inset: var(--spacing-4);
+}
+
+@media (width < 40rem) {
+  .oc-home-focus[data-has-summary] {
+    --oc-home-inset: var(--spacing-2);
+  }
+}
+
+.oc-home-focus[data-has-summary] :is(.oc-home-summary, .oc-home-stack, .oc-home-card) {
+  box-shadow: var(--oc-shadow-contact);
+}
+
+.oc-home-focus[data-has-summary] .oc-home-stack {
+  background: var(--color-background-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+  padding: var(--oc-home-inset);
+  gap: var(--spacing-2);
+}
+
+.oc-home-focus[data-has-summary] .oc-home-stack > :is(.oc-home-panel, .oc-home-card) {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.oc-home-focus[data-has-summary] .oc-home-card {
+  --oc-row-inset: var(--spacing-2);
+  --oc-row-reach: 0px;
+  padding: var(--oc-home-inset);
+}
+
+.oc-home-focus[data-has-summary] .oc-home-card-head {
+  padding: 0;
+}
+
+.oc-home-focus[data-has-summary] .oc-home-card-title {
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: var(--spacing-1);
+}
+
+.oc-home-focus[data-has-summary] .oc-home-card-body {
+  padding: var(--spacing-2) 0 0;
+}
+
+.oc-home-focus[data-has-summary] .oc-home-card-foot {
+  padding: var(--spacing-2) var(--oc-row-inset) 0;
+  border: 0;
+}
+
+.oc-home-focus[data-has-summary] .oc-home-focus-activity .oc-home-card-body {
+  padding-block-start: 0;
+}
+
+.oc-home-focus-activity .oc-list-row-item {
+  padding-block: var(--spacing-1);
+}
+
+.oc-home-focus-setup .oc-home-card-body {
+  gap: var(--spacing-2);
+}
+
+.oc-home-focus-setup :is(.oc-home-card, .oc-home-card-title > h2) {
+  scroll-margin-block-start: calc(var(--oc-setup-scroll-offset, 0px) + var(--spacing-4));
+}
+
+.oc-setup-phase-heading {
+  margin: 0;
+  font: inherit;
+}
+
+.oc-setup-phase-heading .oc-group-band {
+  min-block-size: var(--oc-setup-band-height);
+}
+
+@media (width < 40rem) {
+  .oc-home-focus-setup {
+    /* On phones the shell scrolls underneath its sticky header. */
+    --oc-setup-scroll-offset: var(--oc-inset-header-size, 0px);
+  }
+}
+
+@container setup-rail (width < 25rem) {
+  .oc-home-focus-setup .astryx-progress-bar > div:first-child {
+    flex-wrap: wrap;
+    gap: var(--spacing-1) var(--spacing-2);
+  }
+
+  .oc-home-focus-setup .astryx-progress-bar > div:first-child > span {
+    font-size: var(--text-supporting-size);
+  }
+}
+
 /* A quiet action link's label lines up with the text above it: the ghost button's own inset hangs outside. */
-:is(.oc-home-card-foot, .oc-home-group-foot) > .oc-action-link:first-child {
+.oc-home-card-foot > .oc-action-link:first-child {
   margin-inline-start: calc(-1 * var(--spacing-3));
 }
 
 .oc-home-card-actions > .oc-action-link:last-child {
-  margin-inline-end: calc(-1 * var(--spacing-3));
+  margin-inline-end: calc(-1 * min(var(--spacing-3), var(--oc-home-inset, var(--spacing-3))));
 }
 
 /* ── Group of work (Linear's group header: a filled band with no line, inset like a row's fill) ── */
@@ -83,30 +197,44 @@
 }
 
 .oc-home-group-head {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
   margin: 0;
   font: inherit;
 }
 
-.oc-home-group-trigger {
+.oc-home-group-head > a {
   display: flex;
   align-items: center;
-  gap: var(--spacing-2);
-  inline-size: 100%;
+  justify-content: center;
   min-block-size: var(--spacing-9);
-  margin: 0;
-  padding: 0 var(--spacing-3);
+  max-inline-size: 40%;
+  padding-inline: var(--spacing-2);
+  font-size: var(--text-supporting-size);
+  color: var(--oc-current-ink);
+}
+
+.oc-home-group-trigger .oc-group-band {
+  grid-template-columns: var(--spacing-4) minmax(0, auto) auto;
+  justify-content: start;
+}
+
+.oc-home-group-trigger {
+  flex: 1;
+  min-inline-size: 0;
+  display: block;
+  inline-size: 100%;
+  padding: 0;
   border: 0;
   border-radius: var(--radius-element);
-  background: var(--color-background-muted);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--oc-text-meta-size);
-  font-weight: var(--font-weight-semibold, 600);
+  background: transparent;
   text-align: start;
   cursor: pointer;
 }
 
-.oc-home-group-trigger:hover {
+.oc-home-group-trigger:hover .oc-group-band {
   background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
 }
 
@@ -131,22 +259,25 @@
   background: var(--color-warning);
 }
 
-.oc-home-group-count {
-  color: var(--color-text-secondary);
-  font-weight: var(--font-weight-regular, 400);
-  font-variant-numeric: tabular-nums;
-}
-
 .oc-home-group-body {
-  padding: var(--spacing-1) var(--spacing-3) var(--spacing-2);
+  --oc-row-inset: var(--spacing-2);
+  --oc-row-reach: 0px;
 }
 
-.oc-home-group-foot {
-  padding-block: var(--spacing-1) 0;
+.oc-home-group-body .oc-list-row-item {
+  padding-block: var(--spacing-2);
+  min-block-size: var(--spacing-11);
+  align-content: center;
 }
 
-.oc-home-group-foot:empty {
-  display: none;
+.oc-home-group-body .oc-list-row-title {
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
+}
+
+.oc-home-group-body .oc-list-row-meta-line {
+  --text-supporting-size: var(--font-size-sm);
+  --text-supporting-leading: var(--oc-text-meta-leading);
 }
 
 /* Work rows in a card: at most two lines of title, one quiet line under it. The whole title is the link's name. */
@@ -194,25 +325,26 @@
   }
 }
 
-/* A failed check reserves the end of its single line for the age, even on a phone. */
-.oc-home-group .oc-list-row-head:has(.oc-home-failed-title) {
+/* Keep the age beside a failed check, letting its name wrap in the remaining space. */
+.oc-home-group .oc-list-row-head:has(.oc-mark, .oc-home-failed-title) {
   flex-wrap: nowrap;
 }
 
-.oc-home-group .oc-list-row-head:has(.oc-home-failed-title) > .oc-list-row-status {
+.oc-home-group .oc-list-row-head:has(.oc-mark, .oc-home-failed-title) > .oc-list-row-status {
   flex: none;
+  order: 0;
 }
 
 .oc-home-group .oc-list-row-trigger:has(.oc-home-failed-title),
 .oc-home-group .oc-mark-name:has(.oc-home-failed-title) {
   display: block;
+  -webkit-line-clamp: unset;
 }
 
 .oc-home-failed-title {
   display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ── Figure ── */
@@ -287,7 +419,7 @@
   gap: var(--spacing-1);
   flex: 1;
   min-inline-size: 0;
-  padding: var(--spacing-4) var(--spacing-5) var(--spacing-5);
+  padding: var(--spacing-3) var(--spacing-4);
 }
 
 .oc-home-summary-label {
@@ -298,6 +430,7 @@
 }
 
 .oc-home-summary .oc-home-figure-value {
+  overflow-wrap: anywhere;
   font-size: var(--font-size-3xl);
   line-height: var(--text-display-3-leading);
 }
@@ -321,9 +454,23 @@
   overflow-wrap: anywhere;
 }
 
+.oc-home-summary-tile[data-featured] .oc-home-summary-detail {
+  flex-direction: row;
+  flex-wrap: wrap;
+  column-gap: var(--spacing-3);
+}
+
+.oc-home-summary-tile[data-featured] .oc-home-summary-detail > :first-child {
+  flex-basis: 100%;
+}
+
+.oc-home-summary-tile[data-featured] .oc-home-phases {
+  gap: var(--spacing-1);
+}
+
 .oc-home-summary-action {
   display: flex;
-  padding: 0 var(--spacing-5) var(--spacing-2);
+  padding: 0 var(--spacing-4) var(--spacing-2);
 }
 
 .oc-home-summary-action > .oc-action-link:first-child {
@@ -337,35 +484,84 @@
 
 .oc-home-summary-chart {
   display: block;
-  margin-block-start: auto;
   padding-block-start: var(--spacing-2);
 }
 
-/*
- * Four tiles need about 13rem each to keep a line of detail whole. A narrower band (a tablet, or a laptop with the
- * sidebar open) shows them two by two, as a phone does; an odd last tile takes the whole row, so no cell stays empty.
- */
+/* Give the timeline the full first row when three tiles cannot fit side by side.
+ * Keep the original pair layout if there is no timeline, or only two tiles. */
 .oc-home-focus-summary {
   container: home-summary / inline-size;
 }
 
-@container home-summary (width < 52rem) {
+@container home-summary (width >= 40rem) {
+  .oc-home-summary:has(> [data-featured]:first-child:nth-last-child(3)) {
+    grid-template-columns: 2fr 1.5fr 1fr;
+  }
+
+  .oc-home-summary-tile[data-featured] .oc-home-summary-tile-body {
+    display: grid;
+    grid-template-columns: fit-content(50%) minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    column-gap: var(--spacing-4);
+  }
+
+  .oc-home-summary-tile[data-featured] .oc-home-summary-detail {
+    grid-area: 1 / 2 / 3 / 3;
+    align-content: start;
+  }
+
+  .oc-home-summary-tile[data-featured] .oc-home-summary-chart {
+    grid-column: 1 / -1;
+    align-self: end;
+  }
+}
+
+@container home-summary (width < 40rem) {
   .oc-home-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .oc-home-summary-tile:last-child:nth-child(odd) {
+  .oc-home-summary-tile:only-child,
+  .oc-home-summary-tile[data-featured]:first-child:nth-last-child(3),
+  .oc-home-summary:not(:has([data-featured])) .oc-home-summary-tile:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
-}
 
-@media (width < 40rem) {
-  .oc-home-summary-tile-body {
-    padding: var(--spacing-3) var(--spacing-4) var(--spacing-4);
+  .oc-home-summary-tile[data-featured]:first-child:nth-last-child(3) .oc-home-summary-tile-body {
+    display: grid;
+    grid-template-columns: 1fr fit-content(50%);
+    align-items: center;
+    column-gap: var(--spacing-2);
   }
-  /* The link carries its own end padding; with the band's added, "Open Evidence" was cut to "Open Evid…" on a phone. */
+
+  .oc-home-summary-tile[data-featured] :is(.oc-home-summary-detail, .oc-home-summary-chart) {
+    grid-column: 1 / -1;
+  }
+
+  .oc-home-summary-tile-body {
+    padding: var(--spacing-2) var(--spacing-3);
+  }
+
+  .oc-home-summary .oc-home-figure-value {
+    font-size: var(--font-size-2xl);
+  }
+
+  .oc-home-summary-chart {
+    padding-block-start: var(--spacing-1);
+  }
+
+  /* Leave the trailing button inset available to longer translated labels. */
   .oc-home-summary-action {
-    padding-inline: var(--spacing-4) 0;
+    padding: 0;
+    padding-inline-start: var(--spacing-3);
+  }
+
+  .oc-home-summary-action .oc-action-link {
+    min-inline-size: 0;
+  }
+
+  .oc-home-summary-tile:has(> .oc-home-summary-action) .oc-home-summary-tile-body {
+    padding-block-end: 0;
   }
 }
 
@@ -612,6 +808,26 @@
   min-inline-size: 0;
 }
 
+.oc-home-meter[data-inline] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 30%) var(--spacing-12);
+  align-items: center;
+  min-block-size: var(--spacing-9);
+  column-gap: var(--spacing-2);
+}
+
+.oc-home-meter[data-inline] > :nth-child(3) {
+  text-align: end;
+}
+
+.oc-home-meter[data-inline] > :nth-child(4) {
+  grid-column: 1 / -1;
+}
+
+.oc-home-meters:has(> [data-inline]) {
+  gap: var(--spacing-1);
+}
+
 .oc-home-meter-head {
   display: flex;
   align-items: center;
@@ -652,11 +868,12 @@
 
 .oc-home-stack-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--spacing-3);
   min-block-size: var(--spacing-8);
-  padding-inline-start: var(--spacing-0-5);
+  row-gap: var(--spacing-1);
 }
 
 .oc-home-stack-title {
@@ -684,14 +901,13 @@
   padding: 0;
 }
 
-/* Groups in one panel: each band sits a step inside the card's edge, one under the other with a step between. */
+/* Work bands provide the frame, with one shared text column down the panel. */
 .oc-home-panel[data-flush="true"]:has(> .oc-home-group) {
   display: grid;
-  gap: var(--spacing-1);
-  padding: var(--spacing-2);
+  gap: var(--spacing-2);
 }
 
-/* ── Variant B: focus ── */
+/* ── Dashboard columns ── */
 /* Below 1024 px one column in the phone's order (a flex column, so a part that is absent leaves no gap behind). */
 .oc-home-focus {
   display: flex;
@@ -718,14 +934,14 @@
   .oc-home-focus {
     display: grid;
     align-items: start;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 40%, 400px);
     grid-template-rows: auto auto 1fr;
     grid-template-areas:
       "summary summary"
       "main rail"
       "activity rail";
     column-gap: var(--spacing-8);
-    row-gap: var(--spacing-8);
+    row-gap: var(--spacing-5);
   }
   .oc-home-focus:not([data-has-main]) {
     grid-template-columns: minmax(0, 1fr);
@@ -750,10 +966,6 @@
     gap: var(--spacing-5);
     min-inline-size: 0;
   }
-  /* The work's title row and the rail's first card start on one line. */
-  .oc-home-focus[data-has-main] .oc-home-focus-rail {
-    padding-block-start: var(--spacing-12);
-  }
 }
 
 /* Home's title reads like a record page's title (record-page.css). */
@@ -771,7 +983,34 @@
   }
 }
 
-/* The setup checklist's rows in a card: no rule above the first, the action beside the stage while it fits. */
+@media (width >= 64rem) {
+  .oc-home-focus[data-has-main]:not([data-has-summary]) .oc-home-focus-rail {
+    padding-block-start: var(--spacing-12);
+  }
+}
+
+@media (width < 40rem) {
+  .oc-home-focus[data-has-summary] {
+    gap: var(--spacing-3);
+  }
+
+  .oc-home-focus[data-has-summary] .oc-home-stack {
+    gap: var(--spacing-1);
+    padding-block-start: var(--spacing-1);
+  }
+
+  .oc-home-stack-head .oc-home-card-actions {
+    margin-inline-start: auto;
+  }
+
+  /* The outer card already provides the trailing inset. */
+  .oc-home-group-body .oc-list-row-item {
+    padding-block: var(--spacing-1-5);
+    padding-inline-end: 0;
+  }
+}
+
+/* An action below a summary starts at the content edge on phones. */
 .oc-home-card .oc-divider-row:first-child {
   padding-block-start: 0;
 }

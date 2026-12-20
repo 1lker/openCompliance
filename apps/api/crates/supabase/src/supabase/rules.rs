@@ -354,6 +354,7 @@ pub const CATALOG: [CatalogRule; 15] = [
             passes_when: "The member list was read in full, at least one Owner or Administrator was found, and every Owner and Administrator has mfa_enabled set to true.",
             fails_when: "Any Owner or Administrator has mfa_enabled set to false.",
             insufficient_when: "The member list could not be read in full (missing members_read, refused token, rate limit or pagination gap), no members or no Owners/Administrators were returned, or mfa_enabled or roles were missing.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -366,6 +367,7 @@ pub const CATALOG: [CatalogRule; 15] = [
             passes_when: "The member list was read in full, is non-empty, and every member has mfa_enabled set to true.",
             fails_when: "Any organization member has mfa_enabled set to false.",
             insufficient_when: "The member list could not be read in full (missing members_read, refused token, rate limit or pagination gap), no members were returned, or mfa_enabled was absent for a member.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -378,6 +380,7 @@ pub const CATALOG: [CatalogRule; 15] = [
             passes_when: "The member list and HR roster were read in full, at least one leaver was judged, and every leaver past their end date plus Leaver grace days has no remaining Supabase organization membership.",
             fails_when: "Any leaver past their end date plus Leaver grace days still has one or more active memberships in the Supabase organization.",
             insufficient_when: "The Supabase member list could not be read in full or is empty, any Supabase member lacks a primary email so unmatched leavers cannot be confirmed removed, no complete HR people roster is recorded, a leaver lacks a work email, multiple HR people share the matched email, or a leaver is still a member after their end date while Leaver grace days or their end date is unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -390,6 +393,7 @@ pub const CATALOG: [CatalogRule; 15] = [
             passes_when: "Every active non-branch project has entitlement allowed, status applied, and neither 0.0.0.0/0 nor ::/0 in its allowed CIDRs (empty CIDR lists with status applied pass as restrict-all-access).",
             fails_when: "An entitled active non-branch project does not have status applied or permits 0.0.0.0/0 or ::/0.",
             insufficient_when: "Projects or network restrictions could not be read (missing organization_projects_read or database_network_restrictions_read), the project is not ACTIVE_HEALTHY, entitlement is disallowed or plan/HA-gated, or the response is malformed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -402,6 +406,7 @@ pub const CATALOG: [CatalogRule; 15] = [
             passes_when: "Every active non-branch project reports currentConfig.database as true and appliedSuccessfully as true.",
             fails_when: "An eligible active non-branch project reports currentConfig.database as false or appliedSuccessfully as false.",
             insufficient_when: "Projects or SSL configuration could not be read (missing organization_projects_read or database_ssl_config_read), the project is not ACTIVE_HEALTHY, the endpoint is plan-gated or rejected on a High Availability project, or required fields are absent.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -414,6 +419,7 @@ pub const CATALOG: [CatalogRule; 15] = [
             passes_when: "The organization is on a paid plan and every active non-branch project either has healthy PITR with WAL-G and valid physical backup timestamps, or has at least one COMPLETED backup and its newest non-PENDING backup is COMPLETED.",
             fails_when: "An active non-branch project on a paid plan has no COMPLETED backup, has a FAILED newest non-PENDING backup, or has PITR enabled with unhealthy WAL-G or physical backup timestamps.",
             insufficient_when: "The organization is on the Free plan (out of licence), projects are not ACTIVE_HEALTHY, or organization, project or backup endpoints could not be read (missing organization_admin_read, organization_projects_read or backups_read).",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -427,6 +433,7 @@ pub const CATALOG: [CatalogRule; 15] = [
                 passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level RLS or Data API exposure findings and zero rls_policy_always_true findings (at WARN or ERROR).",
                 fails_when: "One or more active non-branch projects have an ERROR-level RLS or Data API exposure finding, or an rls_policy_always_true finding (at WARN or ERROR).",
                 insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, or the response is malformed.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: SECURITY_ADVISOR_RLS_PROTECTED_V1.version,
@@ -434,6 +441,7 @@ pub const CATALOG: [CatalogRule; 15] = [
                 passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level RLS or Data API exposure findings.",
                 fails_when: "One or more active non-branch projects have an ERROR-level RLS or Data API exposure finding.",
                 insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, or the response is malformed.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -448,6 +456,7 @@ pub const CATALOG: [CatalogRule; 15] = [
                 passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level SECURITY findings.",
                 fails_when: "One or more active non-branch projects have an unresolved non-plan-gated ERROR-level SECURITY finding.",
                 insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, a potentially plan- or add-on-gated ERROR finding appeared while plan/add-on eligibility could not be verified (missing organization_admin_read or feature endpoint error), or the only ERROR findings are gated by a paid plan or add-on the organization lacks.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1.version,
@@ -455,6 +464,7 @@ pub const CATALOG: [CatalogRule; 15] = [
                 passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level SECURITY findings.",
                 fails_when: "One or more active non-branch projects have an unresolved non-plan-gated ERROR-level SECURITY finding.",
                 insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, a potentially plan- or add-on-gated ERROR finding appeared while plan/add-on eligibility could not be verified (missing organization_admin_read or feature endpoint error), or the only ERROR findings are gated by a paid plan or add-on the organization lacks.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -468,6 +478,7 @@ pub const CATALOG: [CatalogRule; 15] = [
             passes_when: "Every active non-branch project's buckets were read and every bucket with public set to true is listed in Intentionally public buckets (or no bucket is public).",
             fails_when: "At least one bucket with public set to true is not on the operator's Intentionally public buckets list (including when confirmed none).",
             insufficient_when: "Projects or Storage buckets could not be read (missing organization_projects_read or storage_read), a project is not ACTIVE_HEALTHY, a bucket lacks a public flag, or a public bucket exists while Intentionally public buckets is unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -480,6 +491,7 @@ pub const CATALOG: [CatalogRule; 15] = [
             passes_when: "The organization is on a paid plan and every active non-branch project has pitr_enabled true, walg_enabled true, and valid physical_backup_data earliest and latest Unix timestamps.",
             fails_when: "An active non-branch project has pitr_enabled true yet walg_enabled is false or physical_backup_data lacks valid earliest and latest Unix timestamps.",
             insufficient_when: "The organization is on the Free plan or pitr_enabled is false (paid PITR add-on not enabled, out of licence), a project is not ACTIVE_HEALTHY, or organization, project or backup endpoints could not be read (missing organization_admin_read, organization_projects_read or backups_read).",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -493,6 +505,7 @@ pub const CATALOG: [CatalogRule; 15] = [
                 passes_when: "Every active non-branch project has both enroll and verify enabled for at least one MFA factor and reports mfa_max_enrolled_factors of at least 1.",
                 fails_when: "An active non-branch project has MFA enrollment or verification disabled across all enabled factors, or sets mfa_max_enrolled_factors below 1.",
                 insufficient_when: "Projects or Auth configuration could not be read (missing organization_projects_read or auth_config_read), a project is not ACTIVE_HEALTHY, or MFA configuration fields are absent.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: AUTH_MFA_ENABLED_V1.version,
@@ -500,6 +513,7 @@ pub const CATALOG: [CatalogRule; 15] = [
                 passes_when: "Every active non-branch project has both enroll and verify enabled for at least one MFA factor and does not set mfa_max_enrolled_factors below 1.",
                 fails_when: "An active non-branch project has MFA enrollment or verification disabled across all enabled factors, or sets mfa_max_enrolled_factors below 1.",
                 insufficient_when: "Projects or Auth configuration could not be read (missing organization_projects_read or auth_config_read), a project is not ACTIVE_HEALTHY, or MFA configuration fields are absent.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -513,6 +527,7 @@ pub const CATALOG: [CatalogRule; 15] = [
             passes_when: "Every project is active and healthy and reports password_hibp_enabled as true.",
             fails_when: "An active project reports password_hibp_enabled as false.",
             insufficient_when: "Project inventory or Auth settings are incomplete, a project is unavailable, or the field is missing or null. The organization plan is unknown or below Pro.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -525,6 +540,7 @@ pub const CATALOG: [CatalogRule; 15] = [
             passes_when: "Every project is active and healthy and reports password_min_length as at least 8.",
             fails_when: "An active project reports password_min_length as below 8.",
             insufficient_when: "Project inventory or Auth settings are incomplete, a project is unavailable, or the field is missing or null.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -537,6 +553,7 @@ pub const CATALOG: [CatalogRule; 15] = [
             passes_when: "Every project is active and healthy and reports mailer_autoconfirm as false.",
             fails_when: "An active project reports mailer_autoconfirm as true.",
             insufficient_when: "Project inventory or Auth settings are incomplete, a project is unavailable, or the field is missing or null.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -549,6 +566,7 @@ pub const CATALOG: [CatalogRule; 15] = [
             passes_when: "Every project is active and healthy and reports refresh_token_rotation_enabled as true.",
             fails_when: "An active project reports refresh_token_rotation_enabled as false.",
             insufficient_when: "Project inventory or Auth settings are incomplete, a project is unavailable, or the field is missing or null.",
+            ..RuleVersion::BASE
         }],
     },
 ];

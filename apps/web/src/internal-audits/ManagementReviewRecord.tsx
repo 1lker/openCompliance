@@ -264,6 +264,7 @@ export default function ManagementReviewRecord({
   rawTab,
   operator,
   overlays,
+  listHref,
   onBack,
   onTab,
   onEdit,
@@ -279,6 +280,7 @@ export default function ManagementReviewRecord({
   rawTab: string | null;
   operator: boolean;
   overlays?: ReactNode;
+  listHref: string;
   onBack: () => void;
   onTab: (tab: ReviewRecordTab) => void;
   onEdit: (detail: ManagementReviewDetail) => void;
@@ -316,7 +318,6 @@ export default function ManagementReviewRecord({
     setCompleteError(null);
   }, [review?.revision]);
 
-  const listHref = governanceHref({ section: "reviews" });
   const crumbs = (
     <Breadcrumbs label={t("managementReviewNavigation")}>
       <BreadcrumbItem href={governanceHref({ section: "audits" })}>{t("internalAudits")}</BreadcrumbItem>

@@ -1,3 +1,4 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
@@ -7,14 +8,14 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { runNeedsSettings, resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { intervalText } from "../connectors/ScheduleDialog";
 import { ApiError } from "../shared/apiError";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, MachineText, Region } from "../ui/layout";
+import { ContentStack, Facts, MachineText } from "../ui/layout";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -405,18 +406,18 @@ export default function JiraConnection({ access }: {
     <ConnectorScreen
       provider="jira"
       health={disconnected ? "not_configured" : connection.health}
+      settingsMissing={!disconnected && runNeedsSettings(testRows)}
       actions={headerActions}
       notice={<JiraNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      <ConnectorTestsRegion
+        running={running}
         description={t("providers.jira.theJiraCloudChecksThatRunOnThis")}
       >
         <JiraTestsTable rows={testRows} running={running} settingsNamed={settingsNamed} />
-      </Region>
+      </ConnectorTestsRegion>
 
       <JiraTicketsRegion connection={connection} settingsNamed={settingsNamed.has(JIRA_RULE_ID)} />
 

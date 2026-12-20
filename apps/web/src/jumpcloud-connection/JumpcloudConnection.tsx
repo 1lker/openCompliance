@@ -1,4 +1,6 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -17,8 +19,8 @@ import { connectionHeaderLinks, useCredentialChange } from "../connectors/connec
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
+import { rosterAction } from "../test-catalog/display";
 import { testRecordHref } from "../test-catalog/route";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -27,11 +29,10 @@ import {
   EmptyState,
   Facts,
   MachineText,
+  Notice,
   PageFailure,
-  PageHeaderMenu,
   Region,
   Rows,
-  TightStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -148,11 +149,13 @@ function verifyErrorMessage(error: unknown): string {
  * System Insights not enabled on the JumpCloud plan, or unset required parameters.
  */
 function PageNotice({
+  access,
   connection,
   refreshFailure,
   reconnecting,
   onReconnect,
 }: {
+  access: WorkspaceAccess;
   connection: Connection;
   refreshFailure: { loadedAt: string; retry: () => void } | null;
   reconnecting: boolean;
@@ -293,6 +296,18 @@ function PageNotice({
         role="status"
         title={t("providers.jumpcloud.systemInsightsIsNotEnabledOnThisJumpCloud")}
         description={t("providers.jumpcloud.macosAndWindowsComputersWereJudgedFromJumpCloud")}
+      />
+    );
+  }
+  const leavers = run?.receipt.assessment.leavers;
+  if (leavers?.outcome === "insufficient_evidence" && leavers.coverageReasons.includes("no_people_roster")) {
+    const roster = rosterAction(access);
+    return (
+      <Notice
+        status="warning"
+        title={t("connectors.noPeopleRoster")}
+        description={<Text as="span" color="secondary">{t("connectors.rosterConsequence")}</Text>}
+        action={roster && <ActionLink isFlush tone="accent" {...roster} />}
       />
     );
   }
@@ -517,13 +532,8 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
                     <ListItem
                       key={scope.scope}
                       align="first-line"
-                      label={<MachineText><BreakAtSeparators value={scope.scope} /></MachineText>}
-                      description={(
-                        <TightStack>
-                          <Text color="secondary">{scope.purpose}</Text>
-                          {narrow && status}
-                        </TightStack>
-                      )}
+                      label={<PermissionLabel name={scope.scope} purpose={scope.purpose} />}
+                      description={narrow ? status : undefined}
                       endContent={narrow ? undefined : status}
                     />
                   );
@@ -547,29 +557,24 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   const runLabel = run ? t("providers.common.runAgain2") : t("providers.common.runNow");
   const regionText = connection.region ? REGION_LABELS[connection.region] : t("providers.common.notAvailable");
 
-  const headerActions = !details ? (
-    <>
-      <Button
-        label={t("providers.jumpcloud.connectJumpCloud")}
-        variant="primary"
-        isDisabled={busy || disconnected}
-        onClick={() => openConnect("connect")}
-      />
-      <PageHeaderMenu
-        label={t("providers.jumpcloud.jumpcloudConnectionActions")}
-        items={[
-          ...connectionHeaderLinks,
-          ...(disconnected ? [
-            { type: "divider" as const },
-            { label: t("providers.common.reconnect"), isDisabled: busy, onClick: reconnect },
-          ] : []),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  ) : scheduledHeader({
+  const headerActions: ConnectorActions = !details ? {
     label: t("providers.jumpcloud.jumpcloudConnectionActions"),
-    run: {
+    primary: {
+      label: t("providers.jumpcloud.connectJumpCloud"),
+      disabled: busy || disconnected,
+      start: () => openConnect("connect"),
+    },
+    items: [
+      ...connectionHeaderLinks,
+      ...(disconnected ? [
+        { type: "divider" as const },
+        { label: t("providers.common.reconnect"), isDisabled: busy, onClick: reconnect },
+      ] : []),
+      ...removal.items(disconnected),
+    ],
+  } : {
+    label: t("providers.jumpcloud.jumpcloudConnectionActions"),
+    primary: {
       label: runLabel,
       loading: startingRun || running,
       disabled: busy || running || disconnected,
@@ -605,10 +610,11 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
         }]),
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const notice = (
     <PageNotice
+      access={access}
       connection={connection}
       refreshFailure={query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null}
       reconnecting={reconnecting}
@@ -733,13 +739,12 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       )}
 
       {(details || run) && (
-        <Region isDescriptionShown
-          title={t("providers.common.tests")}
-          meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+        <ConnectorTestsRegion isDescriptionShown
+          running={running}
           description={testsDescription}
         >
           <JumpcloudTestsTable run={run} running={running} />
-        </Region>
+        </ConnectorTestsRegion>
       )}
 
       {administrators !== null && (
@@ -823,13 +828,8 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
               <ListItem
                 key={scope.scope}
                 align="first-line"
-                label={<MachineText><BreakAtSeparators value={scope.scope} /></MachineText>}
-                description={(
-                  <TightStack>
-                    <Text color="secondary">{scope.purpose}</Text>
-                    {narrow && status}
-                  </TightStack>
-                )}
+                label={<PermissionLabel name={scope.scope} purpose={scope.purpose} />}
+                description={narrow ? status : undefined}
                 endContent={narrow ? undefined : status}
               />
             );

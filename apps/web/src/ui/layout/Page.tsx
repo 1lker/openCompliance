@@ -1,9 +1,10 @@
+import { Actions } from "./Actions";
 import { i18n } from "../../i18n";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListProps, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { cloneElement, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { cloneElement, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport, useIsNarrow, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -14,6 +15,7 @@ import {
 import "../ui.css";
 import "./page.css";
 import "./record-page.css";
+import { PhoneRegisterTabs } from "./ViewTabs";
 import { HeaderShortcuts } from "./HeaderShortcuts";
 import { ArrivalBackLink } from "./ArrivalBackLink";
 import { RecordPropertiesContext } from "./Facts";
@@ -50,26 +52,20 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
-/** A record page with a Properties panel: content column plus the 300 px panel. */
-const RECORD_WITH_PROPERTIES_WIDTH = 1200;
-/**
- * Every page under a row of area tabs (Connectors, Privacy, Audits, a framework's sections): the tabs lead to sibling
- * pages of different types, and the title, the tab row and the content must not move when the tab changes. The column
- * is the widest a sibling takes, a register's.
- */
-const AREA_WIDTH = 1200;
+/** A length expression keeps Astryx's header and scrollable content aligned to the same CSS token. */
+const CENTERED_COLUMN = "calc(var(--oc-page-column))";
 
-const CONTENT_WIDTH_BY_TYPE: Record<PageType, number> = {
-  register: 1200,
-  overview: 960,
-  dashboard: 1200,
-  // A list beside a reading pane needs a register's room; Evidence's Checks sits beside its register tabs.
-  split: 1200,
-  record: 960,
-  connection: 960,
-  settings: 960,
-  form: 640,
-};
+/** Frame limits include the insets on both sides of the content. */
+const FRAME_BY_TYPE = {
+  form: "form",
+  settings: "standard",
+  record: "standard",
+  overview: "wide",
+  register: "wide",
+  dashboard: "wide",
+  connection: "wide",
+  split: "wide",
+} as const satisfies Record<PageType, "form" | "standard" | "wide">;
 
 /** Record tabs are control height (`sm`) at a fine pointer from 640 px; touch and narrow keep the Astryx default. */
 const TAB_CONTROL_SIZE_MEDIA_QUERY = "(pointer: fine) and (width >= 40rem)";
@@ -297,6 +293,8 @@ export type PageProps = Partial<PageHeaderProps> & {
   facts?: ReactNode;
   /** On phones, group actions at their natural width and put Properties after the main content. */
   compactOnPhone?: boolean;
+  /** A phone action row at the end of the content, in flow even when pinned. */
+  phoneActions?: ReactNode;
   /**
    * The `facts` belong to the current tab only (a record that shows them on one of its tabs): they open that tab's
    * content under the tab row, so the tab row never moves when the reader changes tab.
@@ -323,26 +321,57 @@ export type PageProps = Partial<PageHeaderProps> & {
   children?: ReactNode;
 };
 
+/** Standalone pages have their own landmarks and navigation, but use the same three frames. */
+type StandaloneProps =
+  | { type: "entry"; id?: string; banner?: ReactNode; children: ReactNode }
+  | { type: "setup"; children: ReactNode }
+  | { type: "portal"; children: ReactNode };
+
+export function Page(props: PageProps | StandaloneProps) {
+  let page: ReactNode;
+  switch (props.type) {
+    case "entry":
+      page = (
+        <Layout
+          height="fill"
+          className="oc-page-width-form"
+          contentWidth={CENTERED_COLUMN}
+          header={props.banner}
+          content={(
+            <LayoutContent role="main" padding={6} id={props.id} tabIndex={props.id ? -1 : undefined}>
+              <VStack gap={6} className="oc-sign-in-content">{props.children}</VStack>
+            </LayoutContent>
+          )}
+        />
+      );
+      break;
+    case "setup":
+      page = <main className="oc-ob-form oc-page-width-form">{props.children}</main>;
+      break;
+    case "portal":
+      page = <div className="oc-portal oc-page-width-standard">{props.children}</div>;
+      break;
+    default:
+      return <WorkspacePage {...props} />;
+  }
+  return <InsidePageContext.Provider value={true}>{page}</InsidePageContext.Provider>;
+}
+
 /**
  * The one page frame for every screen in Open Compliance (LAYOUT-SPEC §1, §2, §3 and §6).
  *
  * Responsive contract (LAYOUT-SPEC §6):
  * - Navigation: >=1024 sidebar | <1024 the same sidebar in a sheet from the start edge (`AppShell mobileNav.breakpoint="lg"`)
  * - Page header pinning: >=40rem wide and >=40rem tall pinned | <40rem wide or <40rem tall scrolls with content (`useIsAutoHeightViewport` in `Page`, `SplitView`, `SelectionToolbarSlot`, `SelectionToolbarFrame`)
- * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
+ * - Page header actions: >=640 on title row | <640 register bar or stacked header (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
- * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
- *   a register, a split, a connector and any record with a Properties panel in a 1200 px one (a register's rows
- *   put their facts in columns from a 1040 px box), and short forms in a centred 640 px
- *   column (`contentWidth={640}`). Below that width it fills naturally. Every page under a row of area tabs takes the
- *   1200 px column, so the title, the tabs and the content stay put from tab to tab; a settings page there keeps its
- *   sections at the 960 px reading width, from the same start edge.
+ * - Centre the header, tabs and content as one column in the space remaining beside the rail and any peek.
  * - Record header pinning: pins breadcrumb, title, actions and tabs; the record summary and the content scroll
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
  * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
  * - Peek and FormDrawer: >=640 400 / wide | <640 full width (`experimental.isFullWidthOnMobile`)
  */
-export function Page({
+function WorkspacePage({
   type,
   title,
   mark,
@@ -360,6 +389,7 @@ export function Page({
   tabPanel,
   facts,
   compactOnPhone = type === "connection",
+  phoneActions,
   factsOnTab = false,
   notice,
   overlays,
@@ -396,9 +426,11 @@ export function Page({
     setSlotClaims((claims) => ({ ...claims, [name]: claims[name] + 1 }));
     return () => setSlotClaims((claims) => ({ ...claims, [name]: claims[name] - 1 }));
   }, []);
+  const isConnector = type === "connection" && mark?.kind === "connector";
+  const propertiesPlacement = isConnector && !narrow ? "strip" : "peek";
   const slots = useMemo<PageSlotsValue>(
-    () => ({ claim: claimSlot, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
-    [claimSlot, statusSlot, noticeSlot, factsSlot],
+    () => ({ claim: claimSlot, propertiesPlacement, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
+    [claimSlot, propertiesPlacement, statusSlot, noticeSlot, factsSlot],
   );
 
   useEffect(() => {
@@ -546,12 +578,10 @@ export function Page({
   const pageFacts = facts ?? (slotClaims.facts > 0 ? <div ref={setFactsSlot} className="oc-portal-slot" /> : undefined);
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && pageFacts ? pageFacts : undefined;
   // Keep the connector title and content aligned before and after setup adds Properties.
-  const isConnector = type === "connection" && mark?.kind === "connector";
   const useRecordColumns = Boolean(asideFacts) || isConnector;
-  const typeWidth = useRecordColumns ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
-  // One width for every tab of an area, whatever the type of the page a tab leads to.
-  const isAreaColumn = Boolean(resolvedAreaTabs) && effectiveType !== "form" && typeWidth < AREA_WIDTH;
-  const contentWidth = isAreaColumn ? AREA_WIDTH : typeWidth;
+  // Settings keep their own measure under area tabs so actions and fields share both edges.
+  const wideArea = resolvedAreaTabs && effectiveType !== "settings";
+  const frame = wideArea || useRecordColumns ? "wide" : FRAME_BY_TYPE[effectiveType];
   const recordSummary = showHeader && isRecord && pendingHeader !== undefined && pending?.summary ? (
     <div className="oc-record-summary">{pending.summary}</div>
   ) : showHeader && isRecord && summary ? (
@@ -569,10 +599,27 @@ export function Page({
   const headerClassName = [
     "oc-layout-header",
     isFullBleedTabs ? "oc-page-header-bleed" : undefined,
-    isScrolled ? "oc-layout-header-scrolled" : undefined,
+    isScrolled && !isConnector ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
   const headerRef = useRef<HTMLDivElement>(null);
+  const mobileRegister = narrow && isAutoHeight && effectiveType === "register" && type === "register"
+    && trailTarget !== undefined && !resolvedArrivalBack && !resolvedMark && !status && !slotClaims.status
+    && showHeader && !pendingHeader && !phoneActions;
+  const registerTabs = mobileRegister && pageTabs ? <PhoneRegisterTabs>{pageTabs}</PhoneRegisterTabs> : pageTabs;
+  const [registerBar, setRegisterBar] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const frame = registerBar?.closest<HTMLElement>(".oc-page-layout");
+    if (!frame || !registerBar) return;
+    const measure = () => frame.style.setProperty("--oc-register-clearance", `${registerBar.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(registerBar);
+    return () => {
+      observer.disconnect();
+      frame.style.removeProperty("--oc-register-clearance");
+    };
+  }, [registerBar]);
   const headerSlot = showHeader && (!embedded || hasTools) ? (
     <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
@@ -581,10 +628,11 @@ export function Page({
       className={headerClassName}
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
-      <VStack ref={headerRef} gap={4}>
+      <VStack ref={headerRef} gap={mobileRegister ? 2 : 4}>
         {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           isRecord={isRecord}
           compactActions={compactOnPhone}
+          registerActions={mobileRegister ? registerBar : undefined}
           title={resolvedTitle}
           mark={resolvedMark}
           status={status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined)}
@@ -595,22 +643,22 @@ export function Page({
           actions={resolvedActions}
           headingId={resolvedHeadingId}
           headingRef={headingRef}
-          titleSize={activeHost?.titleSize}
+          titleSize={narrow ? "page" : activeHost?.titleSize}
           areaRefs={areaRefs}
         />))}
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
-            <div ref={setTabsContainer} className={tabsWrapperClass}>{pageTabs}</div>
+            <div ref={setTabsContainer} className={tabsWrapperClass}>{registerTabs}</div>
           </VStack>
         ) : resolvedAreaTabs ? (
           <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
         ) : resolvedTabs ? (
-          <div ref={setTabsContainer} className={tabsWrapperClass}>{pageTabs}</div>
+          <div ref={setTabsContainer} className={tabsWrapperClass}>{registerTabs}</div>
         ) : null}
         {toolbar}
       </VStack>
-      {!embedded && <HeaderShortcuts header={headerRef} />}
+      {!embedded && <HeaderShortcuts header={headerRef} actions={registerBar} />}
     </LayoutHeader>
     </TrailTargetProvider>
   ) : undefined;
@@ -625,9 +673,9 @@ export function Page({
 
   const propertiesLast = narrow && compactOnPhone;
   const properties = asideFacts ? (
-    <aside key="properties" className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
+    <aside key="properties" className={propertiesPlacement === "strip" ? "oc-properties-strip" : "oc-record-properties"} aria-labelledby={propertiesHeadingId}>
       <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
-      <RecordPropertiesContext.Provider value={true}>{asideFacts}</RecordPropertiesContext.Provider>
+      <RecordPropertiesContext.Provider value={propertiesPlacement}>{asideFacts}</RecordPropertiesContext.Provider>
     </aside>
   ) : null;
 
@@ -651,7 +699,7 @@ export function Page({
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
           {useRecordColumns ? (
-            <div className="oc-record-columns">
+            <div className="oc-record-columns" data-properties={propertiesPlacement}>
               {!propertiesLast && properties}
               <div className="oc-record-main">
                 {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
@@ -660,6 +708,12 @@ export function Page({
             </div>
           ) : tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
         </VStack>
+        {mobileRegister && <div className="oc-register-actions oc-page-header" ref={setRegisterBar} />}
+        {narrow && phoneActions && (
+          <div className="oc-phone-actions">
+            <Actions align="end">{phoneActions}</Actions>
+          </div>
+        )}
       </VStack>
     </LayoutContent>
   );
@@ -667,13 +721,13 @@ export function Page({
   const layout = (
     <Layout
       height={isAutoHeight ? "auto" : "fill"}
-      contentWidth={contentWidth}
+      contentWidth={CENTERED_COLUMN}
       // The page type names the frame's section style (`page.css`): a connection page's regions are cards, as a record's.
       className={[
         "oc-page-layout",
         `oc-page-type-${effectiveType}`,
-        contentWidth === 640 ? "oc-page-layout-narrow" : undefined,
-        isAreaColumn ? "oc-page-layout-area" : undefined,
+        `oc-page-width-${frame}`,
+        resolvedAreaTabs ? "oc-page-layout-area" : undefined,
         effectiveType === "dashboard" ? "oc-page-layout-dashboard" : undefined,
         isDetailPage && showHeader ? "oc-detail-page" : undefined,
       ].filter(Boolean).join(" ")}

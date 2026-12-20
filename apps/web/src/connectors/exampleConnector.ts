@@ -4,7 +4,7 @@ import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
-import type { ConnectorHealth, ConnectorProvider } from "./transport";
+import { loadInventory, type Connector, type ConnectorHealth, type ConnectorProvider } from "./transport";
 
 /**
  * The example workspace holds no connector credentials, so its server answers every connector as connected to a
@@ -12,8 +12,17 @@ import type { ConnectorHealth, ConnectorProvider } from "./transport";
  * would still say it is not connected; these reads show it the way the inventory and the test catalog do.
  */
 export const exampleConnectorKeys = {
+  inventory: (access: WorkspaceAccess) => ["example-connector-inventory", ...sessionScopeKey(access)] as const,
   tests: (access: WorkspaceAccess) => ["example-connector-tests", ...sessionScopeKey(access)] as const,
 };
+
+export function exampleInventoryQuery(access: WorkspaceAccess, enabled: boolean) {
+  return queryOptions({
+    queryKey: exampleConnectorKeys.inventory(access),
+    queryFn: ({ signal }): Promise<Connector[]> => loadInventory(access, withRequestTimeout(signal)),
+    enabled,
+  });
+}
 
 export function exampleTestsQuery(access: WorkspaceAccess, enabled: boolean) {
   return queryOptions({

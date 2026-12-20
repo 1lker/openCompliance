@@ -1,5 +1,5 @@
+import type { ConnectorActions } from "./ConnectorActions";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -11,7 +11,6 @@ import { setConnected, type ConnectorProvider } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
-import { PageHeaderMenu } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 
@@ -159,53 +158,33 @@ export function useScheduledActions<C extends Scheduled>({
     });
   };
 
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={savingSchedule || disconnected}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={connection?.latestRun ? text.runAgain : t("providers.common.runNow")}
-        variant="secondary"
-        isLoading={starting || running}
-        isDisabled={starting || running || disconnected}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={text.menu}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: savingSchedule,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: togglingConnection,
-              onClick: () => {
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
+  const headerActions: ConnectorActions = {
+    label: text.menu,
+    primary: {
+      label: connection?.latestRun ? text.runAgain : t("providers.common.runNow"),
+      loading: starting || running,
+      disabled: starting || running || disconnected,
+      start: runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: savingSchedule || disconnected,
+      disableDisabled: savingSchedule,
+      edit: openSchedule,
+      disable: () => changeSchedule({ intervalHours, enabled: false }, false),
+    },
+    items: credentials.items,
+    lifecycle: {
+      disconnected,
+      busy: togglingConnection,
+      reconnect,
+      confirmDisconnect: () => {
+        setDisconnectError("");
+        setConfirmingDisconnect(true);
+      },
+      removal: removal.items(disconnected),
+    },
+  };
 
   const overlays = (
     <>

@@ -1,3 +1,7 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
+import { failingFinding } from "../evidence/checkFinding";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -15,7 +19,7 @@ import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
-import { DateText, RelativeTime } from "../ui/DateText";
+import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatCount, formatDateTime } from "../ui/format";
 import {
@@ -25,7 +29,6 @@ import {
   InlineRow,
   ItemLines,
   PageFailure,
-  PageHeaderMenu,
   Region,
   RegisterTable,
   RowHoverActions,
@@ -34,10 +37,8 @@ import {
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddDomainDrawer from "./AddDomainDrawer";
 import ResultDrawer from "./ResultDrawer";
@@ -165,20 +166,6 @@ function TestsTable({
   onOpen: (domain: string, result: EmailDomainResult) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const titleLink = (row: TestRow) => (
-    <Link
-      href={testHref(row.result.ruleId)}
-      color="inherit"
-      weight="semibold"
-      onClick={(event) => {
-        if (!isPlainLinkClick(event)) return;
-        event.preventDefault();
-        onOpen(row.domain, row.result);
-      }}
-    >
-      {row.result.title}
-    </Link>
-  );
   const rowMenu = (row: TestRow) => (
     <RowHoverActions>
       <MoreMenu
@@ -191,73 +178,31 @@ function TestsTable({
       />
     </RowHoverActions>
   );
-  // The description stays in the result panel a row opens; the row is the title, the result and how long ago it ran.
-  const checked = (row: TestRow) => (
-    <Text type="supporting" color="secondary" hasTabularNumbers><RelativeTime value={row.result.checkedAt} isCompact /></Text>
-  );
-  const narrowColumns: TableColumn<TestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => {
-      return (
-        <TightStack>
-          <InlineRow justify="between" vAlign="start">
-            <TightStack>
-              {titleLink(row)}
-              {multipleDomains && <Text type="supporting" color="secondary">{row.domain}</Text>}
-            </TightStack>
-            {rowMenu(row)}
-          </InlineRow>
-          <InlineRow justify="between">
-            <CheckResultBadge result={row.result.outcome as CheckResult} />
-            {checked(row)}
-          </InlineRow>
-        </TightStack>
-      );
-    },
-  }];
-  const columns: TableColumn<TestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(3, { minWidth: 0 }),
-      renderCell: (row) => (
-        <ItemLines
-          lead={titleLink(row)}
-          supporting={multipleDomains ? row.domain : undefined}
-        />
-      ),
-    },
-    {
-      key: "result",
-      header: t("providers.common.result"),
-      width: proportional(1, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
-      renderCell: (row) => <CheckResultBadge result={row.result.outcome as CheckResult} />,
-    },
-    {
-      key: "checked",
-      header: t("providers.common.checked"),
-      width: pixel(104),
-      align: "end",
-      renderCell: checked,
-    },
-    {
-      key: "actions",
-      header: <VisuallyHidden>{t("providers.common.actions")}</VisuallyHidden>,
-      width: pixel(56),
-      align: "end",
-      renderCell: rowMenu,
-    },
-  ];
   return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.emailDomains.emailDomainTests")}
-      data={rows}
-      idKey="id"
-      columns={columns}
-      narrowColumns={narrowColumns}
+    <ConnectorTestsTable
+      relativeTime
+      checkAction="date"
+      label={t("providers.emailDomains.emailDomainTests")}
+      running={false}
+      rows={rows.map((row) => {
+        const { result, domain, id } = row;
+        return {
+          id,
+          source: row,
+          ruleId: result.ruleId,
+          title: result.title,
+          facts: multipleDomains ? [domain] : [],
+          result: result.outcome as CheckResult,
+          coverage: result.coverage === "partial" ? "partial" as const : null,
+          checkedAt: result.checkedAt,
+          checkId: null,
+          openRecords: () => onOpen(domain, result),
+          finding: result.outcome === "failed" && !result.description.endsWith(result.statement)
+            ? failingFinding({ ...result, rule: result.statement })?.text
+            : undefined,
+        };
+      })}
+      actions={({ source }) => rowMenu(source)}
     />
   );
 }
@@ -547,29 +492,18 @@ export default function EmailDomains({ access }: {
     );
   }
 
-  const runButton = (
-    <Button
-      label={runLabel}
-      variant={lastRun ? "secondary" : "primary"}
-      isLoading={running || vm.busy}
-      isDisabled={running || vm.busy}
-      onClick={() => void runNow()}
-    />
-  );
-
-  const headerMenu = scheduleOn ? (
-    <PageHeaderMenu
-      label={t("providers.emailDomains.emailDomainsActions")}
-      items={[
-        { label: t("providers.common.editSchedule"), isDisabled: vm.busy, onClick: () => openDrawer("schedule") },
-        { label: t("providers.common.disableSchedule"), isDisabled: vm.busy, onClick: () => void disableSchedule() },
-      ]}
-    />
-  ) : undefined;
-
-  const secondaryHeaderActions = !scheduleOn ? (
-    <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
-  ) : headerMenu;
+  const headerActions: ConnectorActions = {
+    label: t("providers.emailDomains.emailDomainsActions"),
+    primary: { label: runLabel, loading: running || vm.busy, disabled: running || vm.busy, start: () => void runNow() },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: vm.busy,
+      disableDisabled: vm.busy,
+      edit: () => openDrawer("schedule"),
+      disable: () => void disableSchedule(),
+    },
+    items: [],
+  };
 
   const facts = (
     <Facts placement="page">
@@ -627,17 +561,7 @@ export default function EmailDomains({ access }: {
     <ConnectorScreen
       provider="email_domain"
       status={emailDomainsHeaderStatus(state)}
-      primaryAction={!lastRun ? runButton : undefined}
-      secondaryActions={!lastRun ? secondaryHeaderActions : undefined}
-      actions={lastRun ? (
-        <>
-          {!scheduleOn && (
-            <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
-          )}
-          {runButton}
-          {headerMenu}
-        </>
-      ) : undefined}
+      actions={headerActions}
       notice={(
         <PageNotice
           loadError={vm.status === "error"}
@@ -649,11 +573,10 @@ export default function EmailDomains({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
+      <ConnectorTestsRegion
         isDescriptionShown
         description={exampleRun ? t("providers.emailDomains.exampleRun") : undefined}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+        running={running}
       >
         {testRows.length === 0 ? (
           <EmptyState
@@ -672,7 +595,7 @@ export default function EmailDomains({ access }: {
             onOpen={(domain, result) => setOpened({ domain, result })}
           />
         )}
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region
         title={t("providers.emailDomains.domains2")}

@@ -208,7 +208,13 @@ fn plural(count: usize, one: &str, many: &str) -> String {
 
 /// A test that read everything it needs settles as it found; one that could not read part
 /// of it is unproven unless it already found a failure.
-fn settled(failing: Vec<FailingResource>, unread: bool, facts: Vec<Fact>) -> Evaluation {
+fn settled(
+    unit: super::FindingUnit,
+    total: usize,
+    failing: Vec<FailingResource>,
+    unread: bool,
+    facts: Vec<Fact>,
+) -> Evaluation {
     let failed = !failing.is_empty();
     Evaluation {
         outcome: if failed {
@@ -228,6 +234,16 @@ fn settled(failing: Vec<FailingResource>, unread: bool, facts: Vec<Fact>) -> Eva
         settings: None,
         blocking_settings: Vec::new(),
         judged: None,
+        finding: failed.then(|| {
+            super::CheckFinding::new(
+                unit,
+                total,
+                &failing
+                    .iter()
+                    .map(|item| item.name.clone())
+                    .collect::<Vec<_>>(),
+            )
+        }),
         failing_resources: Some(failing),
     }
 }
@@ -283,7 +299,13 @@ pub(crate) fn console_users_mfa(facts: &IamFacts) -> Evaluation {
         .iter()
         .map(|user| user_resource(&user.name))
         .collect();
-    settled(failing, report.unread_rows, evidence)
+    settled(
+        super::FindingUnit::ConsoleUser,
+        console.len(),
+        failing,
+        report.unread_rows,
+        evidence,
+    )
 }
 
 pub(crate) fn admin_users_mfa(facts: &IamFacts) -> Evaluation {
@@ -375,7 +397,13 @@ pub(crate) fn admin_users_mfa(facts: &IamFacts) -> Evaluation {
             source,
         ),
     );
-    settled(failing, unread, evidence)
+    settled(
+        super::FindingUnit::Administrator,
+        admins,
+        failing,
+        unread,
+        evidence,
+    )
 }
 
 pub(crate) fn full_admin_policies(authorization: &Result<Authorizations, CallError>) -> Evaluation {
@@ -519,5 +547,11 @@ pub(crate) fn full_admin_policies(authorization: &Result<Authorizations, CallErr
         0,
         fact("policies", "Custom policies read", summary, AUTHORIZATION),
     );
-    settled(failing, !unread.is_empty(), evidence)
+    settled(
+        super::FindingUnit::Policy,
+        managed + inline,
+        failing,
+        !unread.is_empty(),
+        evidence,
+    )
 }

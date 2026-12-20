@@ -29,6 +29,7 @@ use crate::{
         FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         health::{HealthChange, HealthState},
+        leavers,
         portable::{self, Judge, Judged},
         settle,
     },
@@ -620,6 +621,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "The operator configured minimum_approver_count and an enabled, blocking, non-deleted 'Minimum approval count' policy applies to the production branch with minimumApproverCount within the configured inclusive range.",
             fails_when: "No enabled blocking policy applies to the production branch, or the effective minimumApproverCount is outside the operator's configured minimum_approver_count range.",
             insufficient_when: "The production branch is not configured, minimum_approver_count is unset or invalid, policies could not be read in full, or a blocking policy omits minimumApproverCount.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -632,6 +634,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "At least one enabled blocking minimum-reviewer policy applies and every such policy has creatorVoteCounts set to false.",
             fails_when: "Any enabled blocking minimum-reviewer policy on the production branch has creatorVoteCounts set to true.",
             insufficient_when: "The production branch is not configured, policies could not be read in full, no active blocking minimum-reviewer policy applies, or a policy omits creatorVoteCounts.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -644,6 +647,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "The audit log API succeeds and returns at least one audit log entry.",
             fails_when: "The operator confirmed that organisation auditing is turned off (Microsoft's API cannot distinguish disabled auditing from an empty log on its own).",
             insufficient_when: "The audit log returned zero entries, the identity lacks vso.auditlog or 'View audit log', the organisation is not backed by Microsoft Entra ID, or the API could not be reached.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -656,6 +660,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "The canonical organisation PCA group expanded completely and every resolved member is on approved_collection_admins.",
             fails_when: "Any resolved member of Project Collection Administrators is not on approved_collection_admins.",
             insufficient_when: "approved_collection_admins is unset, Graph groups or memberships could not be read in full, the PCA group was missing or ambiguous, a member descriptor could not be resolved, or a nested Microsoft Entra group could not be expanded via Graph.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -668,6 +673,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "The entitlements list and HR roster are complete and every active user matches an active/not-started HR person or (when unmatched on HR) an approved service identity.",
             fails_when: "An active Azure DevOps user matches a leaver on the HR roster, or matches no HR person and is not on approved_service_identities.",
             insufficient_when: "No HR people roster is connected or the roster is incomplete/empty, user entitlements could not be read in full or stopped short of totalCount, a match is ambiguous, or an unmatched user exists while approved_service_identities is unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -680,6 +686,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "The project is private, or it is public and listed on approved_public_projects.",
             fails_when: "The project is public and not on approved_public_projects.",
             insufficient_when: "Projects could not be read in full, project visibility is missing or unknown, or a public project was found while approved_public_projects is unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -692,6 +699,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "At least one repository is selected, every selected repository is reachable, enabled, not in maintenance and has a production branch, and every listed repository is classified.",
             fails_when: "Any listed repository is undecided, or any selected repository is no longer reachable, disabled, or in maintenance.",
             insufficient_when: "Projects or repositories could not be read in full, no repositories are marked in scope, or a selected repository has no production branch configured.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -704,6 +712,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "required_products is configured and every required Advanced Security product flag is explicitly true.",
             fails_when: "required_products is configured and any required Advanced Security product flag is explicitly false.",
             insufficient_when: "required_products is unset or empty, Advanced Security is not licensed or unavailable, enablement could not be read, or a required flag is null (never explicitly set).",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -716,6 +725,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "Code Security is explicitly enabled (codeSecurityEnabled is true), alert listings are complete, and no active critical or high alert returned under criteria.onlyDefaultBranch=true exceeds the operator's remediation days.",
             fails_when: "Code Security is enabled and an active critical or high alert has been open longer than the operator's remediation days.",
             insufficient_when: "Code Security is not enabled, not licensed, null or unreadable; alerts could not be read in full; an alert lacks firstSeenDate; or open critical/high alerts exist while critical_days or high_days is unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -728,6 +738,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "Secret Protection is explicitly enabled, alerts were read in full, and no active secret alert exceeds secret_resolution_days.",
             fails_when: "Secret Protection is enabled and an active secret alert has been open longer than secret_resolution_days.",
             insufficient_when: "Secret Protection is not enabled, not licensed, null or unreadable; alerts could not be read in full; an alert lacks firstSeenDate; or open secret alerts exist while secret_resolution_days is unset.",
+            ..RuleVersion::BASE
         }],
     },
     auditing_streams::CATALOG,
@@ -1575,6 +1586,7 @@ fn is_zero(value: &usize) -> bool {
 /// source provenance, incomplete-roster details, and multi-HR conflict observations.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct HrUsersLinkedContext {
+    roster_gap: Option<CoverageReason>,
     leavers: Vec<(String, String)>,
     pub findings: Vec<(String, String, Option<String>)>,
     pub matched_people: Vec<(String, String, String)>,
@@ -1910,6 +1922,7 @@ pub(crate) fn build_judged_users_linked<'a>(
             omitted_unmatched_insufficient_count: 0,
         },
         HrUsersLinkedContext {
+            roster_gap: (!hr_roster_complete).then(|| leavers::missing_roster_reason(hr)),
             leavers,
             findings: hr_findings,
             matched_people,
@@ -2098,8 +2111,8 @@ pub(crate) fn users_linked_check(
     } else {
         evaluated_detail
     };
-    let coverage = if !judged.hr_conflicting_providers.is_empty() {
-        coverage.and(false, CoverageReason::SourceUnavailable)
+    let coverage = if let Some(reason) = hr_context.roster_gap {
+        coverage.and(false, reason)
     } else if outcome == Outcome::InsufficientEvidence
         && settings
             .names(PARAM_APPROVED_SERVICE_IDENTITIES.key)

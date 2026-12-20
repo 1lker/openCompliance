@@ -15,11 +15,11 @@ import {
 import { DateText, RelativeTime } from "../ui/DateText";
 import { formatDate, parseInstant } from "../ui/format";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { InlineFacts, RegisterTable, RowSection, RowSections, RowSummary, TightStack } from "../ui/layout";
+import { InlineFacts, InlineRow, RegisterTable, RowSection, RowSections, RowSummary, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
-import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
+import { ConnectorHealthText, MissingSettingsText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionEffort } from "./connectionEffort";
@@ -261,7 +261,7 @@ function lastRunFact(row: ConnectorListRow): ReactNode {
   if (row.kind === "inventory") {
     return row.connector.lastCompleteRunAt
       ? <>{connectorText("connectors.lastCompleteRun")} <DateText value={row.connector.lastCompleteRunAt} /></>
-      : <Text type="supporting" color="secondary">{connectorText("connectors.noCompleteRun")}</Text>;
+      : <Text type="supporting" color="secondary">{connectorText("connectors.noCompleteRunYet")}</Text>;
   }
   if (row.kind !== "own") return undefined;
   if (row.read.status === "failed") return connectorText("connectors.lastRunStatus", { status: connectorText("connectors.notAvailable") });
@@ -529,6 +529,7 @@ export default function ConnectorTable({
       const coverage = row.kind === "file_import" || row.kind === "task_sync" ? undefined : coverageByProvider?.get(row.provider);
       const items = rowItems(row);
       const detail = statusDetail(row);
+      const status = <RowStatus row={row} />;
       const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
         : row.kind === "own" && row.read.status === "ready" ? row.read.connection.lastRunAt : null;
       const lastImport = fileImport && row.read.status === "ready" ? row.read.lastImportAt : null;
@@ -579,18 +580,20 @@ export default function ConnectorTable({
           ]} />,
         },
         { key: "tests", size: "short" as const, content: tests },
-        { key: "reads", size: "target" as const, content: summaryTone ? undefined : summary },
+        { key: "reads", size: "content" as const, content: summaryTone ? undefined : summary },
       ] : [
         { key: "state", size: "long-time" as const, content: <InlineFacts items={[state, detail?.note, ran]} /> },
         { key: "tests", size: "short" as const, content: tests },
-        { key: "reads", size: "target" as const, content: <InlineFacts items={[requirements, summary, effort]} /> },
+        { key: "reads", size: "content" as const, content: <InlineFacts items={[requirements, summary, effort]} /> },
       ];
       return (
         <RowSummary
           columns={columns}
-          statusOnTitleLine
+          statusOnTitleLine={!coverage?.settingsMissing}
           title={<ConnectorTitle row={row} />}
-          status={<RowStatus row={row} />}
+          status={coverage?.settingsMissing ? (
+            <InlineRow as="span">{status}<MissingSettingsText size="supporting" /></InlineRow>
+          ) : status}
           metaTitle={[
             summaryTone ? summary : undefined,
             detailTitle,
@@ -601,7 +604,7 @@ export default function ConnectorTable({
           ].filter(Boolean).join(" · ")}
           meta={(
             <InlineFacts
-              // A fact that asks someone to act leads the line, so a narrow row does not cut it off.
+              // Keep the cause and the last completed run together, including on phones.
               items={connected ? [
                 summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined,
                 state,

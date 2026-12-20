@@ -4,6 +4,8 @@
 //! When a workspace uses a single HR source (`roster.sources.is_empty()`), every HR-roster
 //! consumer must preserve its exact pre-PR `CheckResult` JSON shape, observation strings,
 //! descriptions, judged payloads, and record-addressed SHA-256 `check_id`.
+//! The Azure DevOps and Bitbucket incomplete cases pin the corrected source gap
+//! and the resulting record IDs, while retaining the original judged inputs.
 //!
 //! All 12 affected consumers are pinned across this module and the sibling AWS crate test:
 //! 1. KnowBe4 (`knowbe4_single_hr_complete_and_incomplete_origin_main_parity`)
@@ -520,7 +522,10 @@ async fn azure_devops_single_hr_complete_and_incomplete_origin_main_parity() {
     .await;
     let (started_at, finished_at) = run_timestamps(&record_inc);
     let expected_inc = CheckResult::new(
-        ado_collection(started_at, finished_at),
+        Collection {
+            coverage: Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            ..ado_collection(started_at, finished_at)
+        },
         Outcome::InsufficientEvidence,
         vec![obs(
             "users-linked-summary",
@@ -787,7 +792,10 @@ async fn bitbucket_single_hr_complete_and_incomplete_origin_main_parity() {
     .await;
     let (started_at, finished_at) = run_timestamps(&record_inc);
     let expected_inc = CheckResult::new(
-        bb_collection(started_at, finished_at),
+        Collection {
+            coverage: Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            ..bb_collection(started_at, finished_at)
+        },
         Outcome::InsufficientEvidence,
         vec![obs(
             "hr-roster-linkage",

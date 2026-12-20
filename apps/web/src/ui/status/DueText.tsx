@@ -1,4 +1,4 @@
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { translate } from "../../i18n/controlsFrameworks";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
@@ -60,6 +60,8 @@ export function DueText({
   prefix,
   asOf,
   noDateText,
+  assignmentDate,
+  hasDateHeaders,
   isExact = false,
   size = "body",
 }: {
@@ -68,11 +70,26 @@ export function DueText({
   prefix?: string;
   asOf?: string;
   noDateText?: string;
+  /** Assignment rows have a separate status slot and show the assignment day on wide screens. */
+  assignmentDate?: string;
+  hasDateHeaders?: boolean;
   /** A deadline that may hold a time of day (an exception's expiry): shown with its time and zone when it has one. */
   isExact?: boolean;
   size?: StatusTextSize;
 }) {
   const { t } = useTranslation("controls-frameworks");
+  if (assignmentDate) {
+    const late = date && asOf ? formatLateness(date, asOf) : null;
+    return (
+      <span className="oc-assignment-dates">
+        <span>{hasDateHeaders ? <DateText value={assignmentDate} /> : <Trans ns="policies-risks-checks" i18nKey="ack.assignedDate" components={{ date: <DateText value={assignmentDate} /> }} />}</span>
+        <span>
+          {late && <span className="oc-late-days">{late} · </span>}
+          {date && hasDateHeaders ? <DateText value={date} /> : date ? <Trans ns="policies-risks-checks" i18nKey="ack.dueOn" components={{ date: <DateText value={date} /> }} /> : t("noDueDate")}
+        </span>
+      </span>
+    );
+  }
   if (!date) return <Text type={size} color="secondary">{noDateText ?? t("noDueDate")}</Text>;
   const dateNode = <DateText value={date} withTime={isExact ? "whenSet" : false} />;
   if (state === "none") {

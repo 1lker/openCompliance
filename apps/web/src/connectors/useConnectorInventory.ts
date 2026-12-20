@@ -1,18 +1,18 @@
 import { useTranslation } from "react-i18next";
 import { connectorText } from "./connectorText";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
-import { connectionInventoryQuery } from "./queries";
+import { withRequestTimeout } from "../shared/timeouts";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { onConnectorsReloaded } from "./connectorSettings";
 import { providerDisplay } from "./providerDisplay";
 import {
-  changeScope, rotateSecretReference, setConnected,
-  type Connector, type ConnectorProvider, type Validation,
+  changeScope, loadInventoryRead, rotateSecretReference, setConnected,
+  type Connector, type ConnectorProvider, type ConnectorRefusal, type Validation,
 } from "./transport";
 
 export type InventoryStatus = "loading" | "ready" | "error" | "unavailable";
@@ -35,19 +35,17 @@ export function isFailure<T>(result: T | Failure): result is Failure {
 export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
-  const options = connectionInventoryQuery(access);
-  const [withdrawn, setWithdrawn] = useState(false);
+  const [connectors, setConnectors] = useState<Connector[]>();
+  const [refused, setRefused] = useState<ConnectorRefusal[]>([]);
+  const [status, setStatus] = useState<InventoryStatus>("loading");
   const [busy, setBusy] = useState(false);
-  const { data, error, refetch } = useQuery({ ...options, enabled: options.enabled && !withdrawn });
-  const demo = access.workspaceId === "demo";
-  const denied = withdrawn || error instanceof ControlScopeError || isAuthError(error);
-  const status: InventoryStatus = denied ? "unavailable"
-    : demo || data ? "ready" : error ? "error" : "loading";
+  const lifetime = useRef<AbortController | null>(null);
 
   const withdraw = useCallback(() => {
-    setWithdrawn(true);
-    queryClient.removeQueries({ queryKey: connectionInventoryQuery(access).queryKey, exact: true });
-  }, [access, queryClient]);
+    lifetime.current?.abort();
+    setConnectors(undefined);
+    setStatus("unavailable");
+  }, []);
 
   /** For a save: a refused save in an open connector drawer holds the refusal with what was typed, and the inventory stays. */
   const rejectScope = useCallback((failure: unknown) => {
@@ -57,23 +55,61 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
     return true;
   }, [onAccessChange, withdraw]);
 
-  // A refused read withdraws all cached facts, including behind an open drawer.
-  useEffect(() => {
-    if (!denied || withdrawn) return;
-    if (isAuthError(error)) onAccessChange(error);
+  /** For a read: a refused read withdraws the inventory, also behind an open drawer, so it never stays on loading. */
+  const rejectRead = useCallback((failure: unknown) => {
+    if (!(failure instanceof ControlScopeError) && !isAuthError(failure)) return false;
+    if (isAuthError(failure)) onAccessChange(failure);
     withdraw();
-  }, [denied, error, onAccessChange, withdraw, withdrawn]);
+    return true;
+  }, [onAccessChange, withdraw]);
 
   const load = useCallback(async () => {
-    if (!demo && !denied) await refetch();
-  }, [demo, denied, refetch]);
-  useEffect(() => onConnectorsReloaded(() => { void load(); }), [load]);
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return;
+    // The public demo has no inventory to read: it lists every connector, none of them enabled.
+    if (access.workspaceId === "demo") {
+      setConnectors([]);
+      setStatus("ready");
+      return;
+    }
+    setStatus("loading");
+    try {
+      const read = await loadInventoryRead(access, withRequestTimeout(signal));
+      if (signal.aborted) return;
+      setConnectors(read.connectors);
+      setRefused(read.refused);
+      setStatus("ready");
+    } catch (failure) {
+      if (signal.aborted || rejectRead(failure)) return;
+      setStatus("error");
+    }
+  }, [access, rejectRead]);
 
-  const replace = (connector: Connector) => queryClient.setQueryData(options.queryKey, (current) =>
-    current && {
-      ...current,
-      connectors: current.connectors.map((item) => item.provider === connector.provider ? connector : item),
-    });
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    void load();
+    return () => controller.abort();
+  }, [load]);
+
+  // A connector saved or turned off from this page changes the inventory on the server a moment later; the list reads
+  // it again then, quietly: the rows stay in place and a failed read leaves them as they were.
+  useEffect(() => onConnectorsReloaded(() => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || access.workspaceId === "demo") return;
+    void loadInventoryRead(access, withRequestTimeout(signal)).then(
+      (read) => {
+        if (signal.aborted) return;
+        setConnectors(read.connectors);
+        setRefused(read.refused);
+        setStatus("ready");
+      },
+      (failure: unknown) => { if (!signal.aborted) rejectRead(failure); },
+    );
+  }), [access, rejectRead]);
+
+  const replace = (connector: Connector) => setConnectors((current) =>
+    current?.map((item) => (item.provider === connector.provider ? connector : item)));
 
   async function run<T extends Connector | Validation>(
     action: () => Promise<T>,
@@ -98,9 +134,9 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
   }
 
   return {
-    connectors: denied ? undefined : demo ? [] : data?.connectors,
+    connectors,
     /** The connectors the server refused at its last start or reload, so they are off. */
-    refused: denied || demo ? [] : data?.refused ?? [],
+    refused,
     status,
     busy,
     reload: load,

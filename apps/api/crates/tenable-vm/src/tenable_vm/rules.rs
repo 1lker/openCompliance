@@ -92,6 +92,7 @@ pub const SCANNED_CATALOG: CatalogRule = CatalogRule {
         passes_when: "Asset export completed cleanly with at least one asset in scope, scan_window_days is set, and every in-scope asset was scanned within scan_window_days.",
         fails_when: "Complete asset export proves at least one in-scope asset is missing from Tenable VM, has never been scanned (no scan timestamp), or was last scanned more than scan_window_days ago.",
         insufficient_when: "Either API key file is unreadable, Tenable VM refused credentials (HTTP 401), asset export permission is missing (HTTP 403), requests were rate-limited (HTTP 429), the export failed/cancelled or exceeded chunk limits, zero assets are in scope, or scan_window_days is unset with no asset already proven never scanned or missing.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -105,6 +106,7 @@ pub const SLA_CATALOG: CatalogRule = CatalogRule {
         passes_when: "Both asset and vulnerability exports completed cleanly, every in-scope asset was scanned within scan_window_days, and zero open critical or high findings without an active Open Compliance disposition exceed critical_days or high_days.",
         fails_when: "At least one open or reopened critical or high finding on an in-scope asset (without an active Open Compliance accepted or false-positive disposition) has been open longer than critical_days or high_days, even when asset export coverage is partial or another asset has a stale scan.",
         insufficient_when: "Either API key file is unreadable, Tenable VM refused credentials (HTTP 401), export permission is missing (HTTP 403), requests were rate-limited (HTTP 429), an export job failed or exceeded chunk limits, an open critical or high finding lacks first_found, any in-scope asset is missing, never scanned, or stale, scan_window_days is unset, or an open critical or high finding exists while its remediation deadline is unset.",
+        ..RuleVersion::BASE
     }],
 };
 

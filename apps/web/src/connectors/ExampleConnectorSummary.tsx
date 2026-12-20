@@ -1,24 +1,24 @@
+import { ConnectorTestsRegion } from "./ConnectorTestsRegion";
+import { ConnectorTestsTable } from "./ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "./connectorText";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
-import { reasonText, testEntryResult, testHref } from "../test-catalog/display";
-import { DateText, RelativeTime } from "../ui/DateText";
+import { reasonText, testEntryResult } from "../test-catalog/display";
+import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ActionLink, ContentStack, Facts, InlineRow, MachineText, PageFailure, PageSlot, Region, RegisterTable, TightStack } from "../ui/layout";
+import { ActionLink, ContentStack, Facts, MachineText, PageFailure, PageSlot } from "../ui/layout";
 import { SegmentedBar } from "../ui/SegmentedBar";
-import { CHECK_RESULT_COLUMN_WIDTH, CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_FORMS, type CheckResult } from "../ui/status/CheckResultBadge";
+import { runNeedsSettings } from "./runCoverage";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { Notice } from "../ui/states/Notice";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { intervalText } from "./ScheduleDialog";
-import { connectionInventoryQuery } from "./queries";
-import { exampleTestsQuery, INVENTORY_HEALTH, latestCheckedAt, testsOf } from "./exampleConnector";
+import { exampleInventoryQuery, exampleTestsQuery, INVENTORY_HEALTH, latestCheckedAt, testsOf } from "./exampleConnector";
 import { providerDisplay } from "./providerDisplay";
 import type { Connector, ConnectorProvider } from "./transport";
 
@@ -66,8 +66,6 @@ function resourceFacts(provider: ConnectorProvider, resources: readonly string[]
 /** Worst result first: what failed, what could not be read in full, what has not run, then what passed. */
 const RESULT_ORDER: readonly CheckResult[] = ["failed", "insufficient_evidence", "not_run", "not_applicable", "passed"];
 
-type TestRow = { ruleId: string; title: string; result: CheckResult; checkedAt: string | null };
-
 /**
  * A test's title without the connector's own name in front of it: on CrowdStrike Falcon's page "CrowdStrike Falcon
  * sensor coverage of managed computers" reads "Sensor coverage of managed computers". The page title names the
@@ -77,44 +75,6 @@ export function titleWithoutProvider(title: string, provider: string) {
   if (title.length <= provider.length + 1 || !title.toLowerCase().startsWith(`${provider.toLowerCase()} `)) return title;
   const rest = title.slice(provider.length + 1);
   return rest.charAt(0).toUpperCase() + rest.slice(1);
-}
-
-/** The connector's tests as one compact table (DESIGN.md 4.3): the test, its latest result, how long ago it was checked. */
-function TestsTable({ rows, label }: { rows: readonly TestRow[]; label: string }) {
-  const { t } = useTranslation("evidence-connectors");
-  const title = (row: TestRow) => <Link href={testHref(row.ruleId)} color="inherit">{row.title}</Link>;
-  const checked = (row: TestRow) => (
-    <Text type="supporting" color="secondary">
-      {row.checkedAt ? <RelativeTime value={row.checkedAt} isCompact /> : t("connectors.noRunYet")}
-    </Text>
-  );
-  const columns: TableColumn<TestRow>[] = [
-    { key: "test", header: t("providers.common.test"), width: proportional(1, { minWidth: 0 }), renderCell: title },
-    {
-      key: "result",
-      header: t("providers.common.result"),
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-      renderCell: (row) => <CheckResultBadge result={row.result} size="supporting" />,
-    },
-    { key: "checked", header: t("providers.common.checked"), width: pixel(104), align: "end", renderCell: checked },
-  ];
-  const narrowColumns: TableColumn<TestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(1),
-      renderCell: (row) => (
-        <TightStack>
-          {title(row)}
-          <InlineRow>
-            <CheckResultBadge result={row.result} size="supporting" />
-            {checked(row)}
-          </InlineRow>
-        </TightStack>
-      ),
-    },
-  ];
-  return <RegisterTable kind="log" aria-label={label} data={rows} idKey="ruleId" columns={columns} narrowColumns={narrowColumns} />;
 }
 
 /** The page's one notice (DESIGN.md pattern 18): says once that nothing here came from a real account. */
@@ -130,12 +90,12 @@ function ExampleNotice() {
 }
 
 /** The synthetic connection's health as the inventory reports it; connected when the inventory does not list it. */
-function ExampleHealth({ connector }: { connector: Connector | undefined }) {
+function ExampleHealth({ connector, settingsMissing }: { connector: Connector | undefined; settingsMissing: boolean }) {
   return (
     <ConnectorHealthText
       state={connector ? INVENTORY_HEALTH[connector.health] : "verified"}
-      reason={connector?.healthReason ? reasonText([connector.healthReason])
-        : connector?.lastRunCoverage === "incomplete" ? connectorText("connectors.lastRunIncomplete") : undefined}
+      settingsMissing={settingsMissing}
+      reason={connector?.healthReason ? reasonText([connector.healthReason]) : undefined}
     />
   );
 }
@@ -152,12 +112,14 @@ export function ExampleConnectorSummary({ provider, access }: {
   access: WorkspaceAccess;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const inventory = useQuery(connectionInventoryQuery(access));
+  const inventory = useQuery(exampleInventoryQuery(access, true));
   const catalog = useQuery(exampleTestsQuery(access, true));
-  const connector = inventory.data?.connectors.find((item) => item.provider === provider);
+  const connector = inventory.data?.find((item) => item.provider === provider);
+  const entries = testsOf(catalog.data?.entries, provider);
+  const settingsMissing = !connector?.disconnected && runNeedsSettings(entries.flatMap((entry) => entry.scopes));
   const header = (
     <>
-      {!inventory.isPending && <PageSlot name="status"><ExampleHealth connector={connector} /></PageSlot>}
+      {!inventory.isPending && <PageSlot name="status"><ExampleHealth connector={connector} settingsMissing={settingsMissing} /></PageSlot>}
       <PageSlot name="notice"><ExampleNotice /></PageSlot>
     </>
   );
@@ -176,15 +138,25 @@ export function ExampleConnectorSummary({ provider, access }: {
     );
   }
   const display = providerDisplay[provider];
-  const entries = testsOf(catalog.data.entries, provider);
+  const noRunYet = t("connectors.noRunYet");
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
-  const rows: TestRow[] = entries
-    .map((entry) => ({
-      ruleId: entry.ruleId,
-      title: titleWithoutProvider(entry.title, display.label),
-      result: testEntryResult(entry) ?? "not_run",
-      checkedAt: latestCheckedAt([entry]),
-    }))
+  const rows = entries
+    .map((entry) => {
+      const result = testEntryResult(entry) ?? "not_run";
+      // A newer pass in another scope must not link a failure to the wrong check.
+      const checkedAt = latestCheckedAt([entry]);
+      const scope = entry.scopes.filter((item) => item.result === result)
+        .sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))[0];
+      return {
+        ruleId: entry.ruleId,
+        title: titleWithoutProvider(entry.title, display.label),
+        result,
+        checkedAt,
+        checkId: scope?.checkId ?? null,
+        coverageReasons: scope?.coverageReasons,
+        coverage: scope?.coverage === "partial" ? "partial" as const : null,
+      };
+    })
     // Catalog order within each result: `sort` is stable.
     .sort((a, b) => RESULT_ORDER.indexOf(a.result) - RESULT_ORDER.indexOf(b.result));
   const count = (result: CheckResult) => rows.filter((row) => row.result === result).length;
@@ -200,7 +172,7 @@ export function ExampleConnectorSummary({ provider, access }: {
               {connector?.nextRunAt ? intervalText(24) : t("connectors.onRequest")}
             </MetadataListItem>
             <MetadataListItem label={t("connectors.latestRun")}>
-              {latestRun ? <DateText value={latestRun} withTime /> : t("connectors.noRunYet")}
+              {latestRun ? <DateText value={latestRun} withTime /> : noRunYet}
             </MetadataListItem>
             {connector?.nextRunAt && (
               <MetadataListItem label={t("connectors.nextRun")}>
@@ -210,7 +182,7 @@ export function ExampleConnectorSummary({ provider, access }: {
           </Facts>
         </ContentStack>
       </PageSlot>
-      <Region
+      <ConnectorTestsRegion
         title={t("connectors.testsDetail")}
         meta={connectorText("connectors.testsTotal", { count: entries.length, number: connectorCount(entries.length) })}
         actions={entries.length > 0 ? <ActionLink href={workspaceHref("tests", { provider })} label={t("connectors.openOnTests")} /> : undefined}
@@ -230,10 +202,17 @@ export function ExampleConnectorSummary({ provider, access }: {
               ] as const).map(([result, variant]) => ({ label: CHECK_RESULT_FORMS[result].label, count: count(result), variant }))
                 .filter((segment) => segment.count > 0)}
             />
-            <TestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} />
+            <ConnectorTestsTable
+              relativeTime
+              checkAction="date"
+              rows={rows}
+              label={t("connectors.providerTests", { provider: display.label })}
+              labels={{ notRun: noRunYet }}
+              running={false}
+            />
           </ContentStack>
         )}
-      </Region>
+      </ConnectorTestsRegion>
     </>
   );
 }

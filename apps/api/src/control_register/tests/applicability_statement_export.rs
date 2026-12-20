@@ -363,8 +363,12 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
         (workspace_id,control_id,control_revision,framework,edition,reference_code,mapped_by_member_id)
         SELECT $1,$2,1,'soc2','2017','LIMIT-' || n,'operator' FROM generate_series(1,31) n")
         .bind(&workspace).bind(fixture_ids[1]).execute(&pool).await.unwrap();
+    let changed = fixture_ids[0];
     let over_limit = json!({"workspaceId":workspace,"memberId":"operator","requestId":"citation-limit",
-        "title":"Too many citations","entries":[{"controlId": fixture_ids[1].to_string(),"controlRevision":1}]});
+        "title":"Too many citations","entries":[
+            {"controlId": changed.to_string(),"controlRevision":1},
+            {"controlId": fixture_ids[1].to_string(),"controlRevision":1}],
+        "applicabilityChanges":[{"controlId":changed.to_string(),"expectedRevision":1,"applicability":"applicable"}]});
     assert_eq!(
         call(&app, STATEMENTS, Some(&operator), Some(over_limit)).await,
         (
@@ -375,4 +379,16 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
     let partial: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM program_applicability_statements WHERE workspace_id=$1 AND request_id='citation-limit')")
         .bind(&workspace).fetch_one(&pool).await.unwrap();
     assert!(!partial);
+    let revised: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM program_control_revisions WHERE workspace_id=$1 AND control_id=$2)",
+    )
+    .bind(&workspace)
+    .bind(changed)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        !revised,
+        "a failed statement must roll back its control revision"
+    );
 }

@@ -350,7 +350,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
   ];
 
   return (
-    <DifferenceGroups
+    <DifferenceGroups name={isAccess ? t("providers.linear.linearSampledAccessRequests") : t("providers.linear.linearSampledChangeIssues")}
       rows={tickets}
       groupKey={(item) => JSON.stringify([item.standing, emergency(item)])}
       label={(item) => (
@@ -361,10 +361,10 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
         />
       )}
     >
-      {(group) => (
+      {(group, labelledBy) => (
         <RegisterTable
           kind="log"
-          aria-label={isAccess ? t("providers.linear.linearSampledAccessRequests") : t("providers.linear.linearSampledChangeIssues")}
+          aria-labelledby={labelledBy}
           data={group}
           idKey="issueId"
           columns={columns}

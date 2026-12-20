@@ -4,7 +4,6 @@ import { i18n } from "../i18n";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { Check, CheckSource, SelfReportedSource, WorkspaceAccess } from "../api";
-import { connectorFixHref, SourceAction } from "../connectors/ResultSource";
 import { testRecordHref } from "../test-catalog/route";
 import { changesSettings } from "../test-catalog/TestSettings";
 import { MachineText, TightStack } from "../ui/layout";
@@ -209,8 +208,6 @@ export function CheckSourceFacts({
     && source.ruleId
     ? testRecordHref(source.ruleId, "settings")
     : undefined;
-  const sourceHref = omitSubject && access && source.coverage !== "complete"
-    ? connectorFixHref(access, source.provider) : undefined;
   return (
     <>
       {location}
@@ -220,11 +217,10 @@ export function CheckSourceFacts({
         </MetadataListItem>
       )}
       <MetadataListItem label={t("coverage")}>
-        {settingsHref || sourceHref ? (
+        {settingsHref ? (
           <TightStack>
             <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
-            {settingsHref && <ActionLink isFlush href={settingsHref} label={t("openTestSettings")} />}
-            <SourceAction provider={source.provider} reasons={source.coverageReasons} href={sourceHref} />
+            <ActionLink isFlush href={settingsHref} label={t("openTestSettings")} />
           </TightStack>
         ) : (
           <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />

@@ -146,6 +146,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "Exactly one SPF record is published at the domain.",
             fails_when: "The domain has no SPF record, or more than one, which receivers treat as a permanent error.",
             insufficient_when: "The DNS lookup returned an error or timed out. An answer with no record is not an error.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -158,6 +159,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "The final all is -all or ~all.",
             fails_when: "The record ends in +all, ?all or a bare all, has neither an all nor a redirect, or the domain has no SPF record.",
             insufficient_when: "A DNS lookup failed, or a redirect loops or cannot be followed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -170,6 +172,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "The count is at most 10, the limit receivers apply (RFC 7208).",
             fails_when: "The count is above 10, or an included record does not publish exactly one SPF record, which receivers treat as a permanent error. A domain with no SPF record has nothing to count and is not applicable.",
             insufficient_when: "A DNS lookup failed, or an include is written through a macro that cannot be expanded.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -182,6 +185,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "Every selector returns one key record whose p tag is not empty and which is not flagged t=y.",
             fails_when: "A selector returns no record, a revoked key (empty p tag), several records or a record in testing mode.",
             insufficient_when: "No selector is set for the domain, since DNS cannot list selectors, or a DNS lookup failed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -194,6 +198,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "Every RSA key is at least 2048 bits long.",
             fails_when: "An RSA key is shorter than 2048 bits.",
             insufficient_when: "No key was published to measure, a key cannot be decoded, or a DNS lookup failed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -206,6 +211,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "The domain's own DMARC record or, when it has none, its Organizational Domain's record (as RFC 9989 picks it) applies, and it has a valid p tag.",
             fails_when: "Neither the domain nor its Organizational Domain publishes a DMARC record (a public suffix's record, psd=y, does not count, and a name with several records is discarded), or the record has no valid p tag.",
             insufficient_when: "A DNS lookup failed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -218,6 +224,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "The policy is reject, the pct tag is absent or 100, and the record does not carry t=y.",
             fails_when: "The policy is weaker than reject, pct is below 100, the record carries t=y, or no DMARC record applies.",
             insufficient_when: "A DNS lookup failed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -230,6 +237,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "Each of sp and np is absent or reject.",
             fails_when: "A record sets sp or np to a policy weaker than reject. With no DMARC record there is nothing to compare and the test is not applicable.",
             insufficient_when: "A DNS lookup failed. Receivers that implement only RFC 7489 ignore the np tag.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -242,6 +250,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "The record has an rua tag with at least one valid mailto address.",
             fails_when: "The record has no rua tag or no valid mailto address in it, or no DMARC record applies.",
             insufficient_when: "A DNS lookup failed. Whether the reports are read is not visible in DNS.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -254,6 +263,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "The record has a ruf tag with at least one valid mailto address.",
             fails_when: "The record has no ruf tag or no valid mailto address in it, or no DMARC record applies.",
             insufficient_when: "A DNS lookup failed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -266,6 +276,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "Every report address on another domain has an authorisation record, or every address is on the policy domain.",
             fails_when: "A report address on another domain has no authorisation record, so receivers do not deliver reports to it.",
             insufficient_when: "A DNS lookup failed. A domain whose record names no report address has nothing to authorise and is not applicable.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -278,6 +289,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             passes_when: "The SPF record is exactly v=spf1 -all and the DMARC policy is reject.",
             fails_when: "A parked domain has no SPF record, one that lists senders or does not end in -all, or a DMARC policy weaker than reject.",
             insufficient_when: "A DNS lookup failed.",
+            ..RuleVersion::BASE
         }],
     },
 ];

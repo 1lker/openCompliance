@@ -396,15 +396,15 @@ function DifferencesRegion({
   return (
     <Region level={3} title={t("providers.common.differences")} meta={t("providers.common.open", { v0: differences.length })}
       description={t("providers.entra.coverageStaysPartialUntilEachDifferenceIsDecided")}>
-      <DifferenceGroups
+      <DifferenceGroups name={t("providers.entra.rosterDifferences")}
         rows={differences}
         groupKey={(row) => row.nonMemberKind ?? row.kind}
         label={differenceLabel}
       >
-        {(group) => (
+        {(group, labelledBy) => (
           <RegisterTable
             kind="log"
-            aria-label={t("providers.entra.rosterDifferences")}
+            aria-labelledby={labelledBy}
             data={group}
             idKey="id"
             verticalAlign="top"
