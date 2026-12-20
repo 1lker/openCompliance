@@ -357,9 +357,12 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
     },
   }];
 
+  // Give historical names the same room as approvers so the register keeps its
+  // column headers when the two people have equally long names.
+  const hasAssignmentHistory = !isAccess && tickets.some((item) => item.approvalAssignment);
   const columns: TableColumn<LinearTicketResult>[] = [
-    { key: "ticket", header: t("providers.linear.issue"), width: proportional(1.5, { minWidth: 0 }), renderCell: ticketCell },
-    { key: "requester", header: isAccess ? t("providers.linear.creator2") : t("providers.linear.assignee"), width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
+    { key: "ticket", header: t("providers.linear.issue"), width: proportional(hasAssignmentHistory ? 1.15 : 1.5, { minWidth: 0 }), renderCell: ticketCell },
+    { key: "requester", header: isAccess ? t("providers.linear.creator2") : t("providers.linear.assignee"), width: proportional(hasAssignmentHistory ? 1.15 : 0.85, { minWidth: 0 }), renderCell: requesterCell },
     { key: "approval", header: t("providers.common.approval"), width: proportional(1.15, { minWidth: 0 }), renderCell: approvalCell },
     { key: "implemented", header: completionLabel, width: proportional(0.9, { minWidth: 0 }), renderCell: completionCell },
   ];
@@ -382,6 +385,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
           aria-label={isAccess ? t("providers.linear.linearSampledAccessRequests") : t("providers.linear.linearSampledChangeIssues")}
           data={group}
           idKey="issueId"
+          verticalAlign={hasAssignmentHistory ? "top" : "middle"}
           columns={columns}
           narrowColumns={narrowColumns}
         />
