@@ -2698,6 +2698,22 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
         Outcome::Passed
     };
     let mut eval = Evaluation {
+        finding: Some(super::CheckFinding::new(
+            super::FindingUnit::Bucket,
+            target_buckets.len(),
+            &if outcome == Outcome::Failed {
+                failures
+                    .iter()
+                    .map(|item| item.name.clone())
+                    .collect::<Vec<_>>()
+            } else {
+                recorded_buckets
+                    .iter()
+                    .filter(|bucket| matches!(bucket.lock, RecordedBucketLock::Unproven))
+                    .map(|bucket| bucket.name.clone())
+                    .collect::<Vec<_>>()
+            },
+        )),
         failing_resources: (outcome == Outcome::Failed
             && unproven.is_empty()
             && coverage == Coverage::complete())

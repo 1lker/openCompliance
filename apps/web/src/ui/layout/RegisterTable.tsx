@@ -76,6 +76,8 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
    * - `"log"`: `density="compact"`, in-row controls `size="sm"` for logs and run histories.
    */
   kind?: RegisterTableKind;
+  /** Group the cells of each event into a separate frame. */
+  frameRows?: boolean;
   data: readonly T[];
   columns: TableColumn<T>[];
   /**
@@ -125,7 +127,11 @@ type SavedRowHtmlProps = HTMLAttributes<HTMLTableRowElement> & {
 };
 
 function findPrimaryRowTarget(row: HTMLTableRowElement): HTMLElement | null {
-  const titleCell = row.querySelector<HTMLTableCellElement>(":scope > td:not(.oc-selection-cell)");
+  const primary = row.querySelector<HTMLElement>('[data-oc-row-primary] :is(a[href], button:not(:disabled))');
+  if (primary) return primary;
+  // A leading status column can precede the title. Ordinary registers keep the first data cell.
+  const titleCell = row.querySelector<HTMLElement>("[data-oc-row-title]")
+    ?? row.querySelector<HTMLTableCellElement>(":scope > td:not(.oc-selection-cell)");
   if (!titleCell) return null;
   return titleCell.querySelector<HTMLElement>(
     'a[href], .oc-row-trigger, button:not([aria-haspopup="menu"]):not([disabled])',
@@ -479,6 +485,7 @@ function wideTableOverflows(container: HTMLElement, checkCells: boolean): boolea
  */
 export function RegisterTable<T extends Record<string, unknown>>({
   kind = "records",
+  frameRows = false,
   data,
   columns,
   narrowColumns,
@@ -936,6 +943,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         ref={observeContainer}
         className="oc-whole-times oc-register-table"
         data-oc-kind={kind}
+        data-oc-frame-rows={frameRows && data.length > 0 ? "true" : undefined}
         data-oc-column-headers={hidesHeaderRow || hidesHeaderLabel ? undefined : "true"}
         data-oc-gutter-selection={gutterSelection ? "true" : undefined}
         data-oc-select-all-only={hidesHeaderLabel ? "true" : undefined}

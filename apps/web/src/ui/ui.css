@@ -355,9 +355,10 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
-/* Compact phone headers wrap the action group as a unit without stretching its buttons. */
+/* Compact phone headers give the title and status a full line. Translated actions can
+ * wrap below them, with the height of the group set by its buttons. */
 .oc-page-header-row[data-compact-actions] > .oc-header-title-slot {
-  flex-basis: min-content;
+  flex-basis: 100%;
 }
 .oc-page-header-row[data-compact-actions] > .oc-header-actions {
   max-inline-size: 100%;
@@ -1222,6 +1223,29 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   --oc-rule-end: var(--oc-row-reach, 0px);
   border-inline-end-width: 0;
   padding-inline-end: calc(var(--oc-row-reach, 0px) + var(--oc-row-inset, var(--spacing-3)));
+}
+
+/* Run history groups each timestamp, target and result without ruling ordinary lists. */
+.oc-register-table[data-oc-frame-rows] table {
+  border-spacing: 0 var(--spacing-2);
+}
+.oc-register-table[data-oc-frame-rows] tbody tr > td {
+  --oc-row-radius: var(--radius-container);
+  padding-block: var(--spacing-3);
+  border-block: var(--border-width) solid var(--color-border);
+}
+.oc-register-table[data-oc-frame-rows] tbody tr > td:first-child {
+  border-inline-start: var(--border-width) solid var(--color-border);
+}
+.oc-register-table[data-oc-frame-rows] tbody tr > td:last-child {
+  border-inline-end: var(--border-width) solid var(--color-border);
+}
+
+/* A phone link already has a full touch target above the metadata. */
+@media (width < 40rem) {
+  .oc-register-table[data-oc-frame-rows] tbody tr > td:only-child:has(a[href]) {
+    padding-block-start: 0;
+  }
 }
 
 /*
@@ -3496,6 +3520,110 @@ th[aria-sort] .oc-register-sort > button {
 /* In stacked rows the translated next-review label needs more room than the name. */
 .oc-register-table thead th[data-oc-sort-fact="review"] {
   width: 55%;
+}
+
+/* Compact register titles keep the available line. Supporting text wraps instead of clipping. */
+.oc-compact-row {
+  display: grid;
+  inline-size: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--spacing-1-5);
+}
+.oc-compact-line {
+  display: flex;
+  flex-wrap: wrap;
+  inline-size: 100%;
+  align-items: center;
+  gap: var(--spacing-1) var(--spacing-2);
+  min-inline-size: 0;
+  min-block-size: var(--spacing-5);
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--text-body-leading);
+}
+.oc-compact-line > :first-child {
+  min-inline-size: 0;
+}
+.oc-compact-line:has(~ .oc-compact-meta) {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  min-block-size: var(--spacing-6);
+}
+.oc-compact-status {
+  display: flex;
+  min-block-size: var(--spacing-5);
+  flex: none;
+  align-items: center;
+  inline-size: max-content;
+  max-inline-size: 100%;
+}
+.oc-compact-date,
+.oc-compact-fact {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.oc-compact-date {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--spacing-5);
+  max-inline-size: 100%;
+}
+/* Match the end-aligned Checked heading on registers with relative dates. */
+.oc-compact-date:has(.oc-relative-time) {
+  justify-content: flex-end;
+}
+.oc-compact-date > :is(a, button) {
+  min-block-size: 0;
+}
+.oc-compact-date time {
+  color: var(--color-text-secondary);
+}
+.oc-compact-fact {
+  min-inline-size: 0;
+  line-height: var(--spacing-5);
+  overflow-wrap: anywhere;
+}
+.oc-compact-line > :is(a, button):first-child {
+  flex: 0 1 auto;
+  display: block;
+  min-block-size: 0;
+  font-weight: var(--font-weight-medium);
+  line-height: var(--text-body-leading);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.oc-compact-line:has(~ .oc-compact-meta) > a:first-child {
+  inline-size: 100%;
+}
+.oc-compact-line > .oc-row-hover-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  block-size: var(--spacing-6);
+}
+
+.oc-compact-footer {
+  justify-content: space-between;
+}
+.oc-compact-footer:empty {
+  display: none;
+}
+
+/* Give separate tests more room than the lines within a single result. */
+.oc-register-table[data-oc-kind] tbody tr:has(.oc-compact-row) > td {
+  padding-block: var(--spacing-4);
+}
+.oc-register-table[data-oc-kind] tbody tr:has(.oc-compact-row) > td:last-child:has(> .oc-action-link, [aria-haspopup="menu"]) {
+  padding-block: var(--spacing-3);
+}
+.oc-compact-row > .oc-written-text {
+  line-height: var(--spacing-5);
+}
+/* Leave room for glyphs that extend beyond the line box in a wide register. */
+[data-oc-whole-words] .oc-compact-row {
+  box-sizing: border-box;
+  padding-inline-end: var(--spacing-2);
 }
 
 .oc-help-trigger:not([aria-expanded="true"]) {

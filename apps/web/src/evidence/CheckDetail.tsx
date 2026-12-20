@@ -21,6 +21,7 @@ import {
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
+import { FindingSentence } from "./FailingFinding";
 import { failingFinding, restatesTest } from "./checkFinding";
 import { controlRecordHref } from "../controls/links";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
@@ -452,6 +453,10 @@ export function CheckDetail({
       })
       : finding.text
     : undefined;
+  const headline = sourceGap ?? failedHeadline ?? check.description;
+  const explanation = sourceGap || (finding && finding.observations.length > 0 && !restatesTest(check))
+    ? check.description
+    : undefined;
   const sourceSetup = check.source ? providerDisplay[check.source.provider].setup : null;
   const sourceView = sourceSetup?.href ? viewForPath(sourceSetup.href) : undefined;
   const fixesSource = Boolean(
@@ -534,10 +539,8 @@ export function CheckDetail({
         {needsAttention && (
           <Notice
             status={check.status === "failed" ? "error" : "warning"}
-            title={sourceGap ?? failedHeadline ?? check.description}
-            description={sourceGap || (finding && finding.observations.length > 0 && !restatesTest(check))
-              ? check.description
-              : undefined}
+            title={check.finding ? <FindingSentence check={check} /> : headline}
+            description={check.finding ? [headline, explanation].filter(Boolean).join(" ") : explanation}
             action={fixesSource && sourceSetup?.href ? <ActionLink href={sourceSetup.href} label={sourceSetup.label} /> : undefined}
             announcement="none"
           />
