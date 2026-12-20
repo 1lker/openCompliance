@@ -460,3 +460,27 @@
     visibility: hidden;
   }
 }
+
+/* Region pairs keep their labels, including translations that need a second line. */
+.oc-region-action-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr);
+  gap: var(--spacing-2);
+}
+.oc-region-action-pair .astryx-button {
+  min-block-size: var(--spacing-11);
+  block-size: auto;
+  padding-inline: var(--spacing-2);
+  white-space: normal;
+  text-align: center;
+}
+.oc-region-action-pair > :only-child {
+  grid-column: 1 / -1;
+}
+.oc-region-action-pair .astryx-button,
+.oc-region-action-pair .astryx-button span {
+  font-size: var(--text-supporting-size);
+  line-height: var(--spacing-4);
+  padding-block: 0;
+  white-space: normal;
+}

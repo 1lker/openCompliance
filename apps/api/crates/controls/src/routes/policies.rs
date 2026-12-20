@@ -2,7 +2,7 @@
 
 use axum::extract::DefaultBodyLimit;
 use open_compliance_core::limits;
-use open_compliance_core::route_guard::Requirement::{DirectMembers, Members};
+use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, Public};
 use open_compliance_core::route_guard::{
     self, ADMINISTER, ANY_MEMBER, APPROVE, ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_POLICIES,
 };
@@ -11,6 +11,36 @@ use crate::{ai_drafting, control_register};
 
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
+        .route(
+            "/policy-acknowledgements/outstanding",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::acknowledgement_links::outstanding),
+        )
+        .route(
+            "/policy-acknowledgements/recipients/{id}/link",
+            route_guard::post(
+                DirectMembers(MANAGE_PROGRAM),
+                control_register::policies::acknowledgement_links::issue,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/public/policy-acknowledgements/read",
+            route_guard::post(
+                Public("a recipient without an account presents a single-revision link"),
+                control_register::policies::acknowledgement_links::read,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/public/policy-acknowledgements/accept",
+            route_guard::post(
+                Public("a recipient without an account consumes a single-use link"),
+                control_register::policies::acknowledgement_links::accept,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
         .route(
             "/signature-requests",
             route_guard::get(Members(MANAGE_PROGRAM), control_register::policies::requests::list)

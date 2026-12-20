@@ -69,8 +69,11 @@ export function samePolicyEditorPlace(currentSearch: string, nextSearch: string)
     && current.hadEditor !== next.hadEditor;
 }
 
-/** The register's two views: every policy, or the policies the active frameworks ask for (`?tab=required`). */
-export type PolicyListTab = "all" | "required";
+export type PolicyListTab = "all" | "required" | "acknowledgements";
+
+export function policyListTab(value: string | null): PolicyListTab {
+  return value === "required" || value === "acknowledgements" ? value : "all";
+}
 
 /**
  * The states, owners and review dates that narrow the All policies list, kept in the URL beside its page as repeated
@@ -113,7 +116,7 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
     return {
       kind: "list",
       q: params.get("q") ?? "",
-      tab: params.get("tab") === "required" ? "required" : "all",
+      tab: policyListTab(params.get("tab")),
       page: parsePageParam(params.get("page")),
       facets: parsePolicyFacets(params),
       creating: params.get(NEW_POLICY_KEY) === "policy",
@@ -148,9 +151,14 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
  */
 export function policyListSearch(q?: string, tab: PolicyListTab = "all", page = 1, facets: PolicyFacets = NO_POLICY_FACETS): string {
   const params = new URLSearchParams({ view: "policies" });
+  if (tab === "acknowledgements") {
+    params.set("tab", tab);
+    if (page > 1) params.set("page", String(page));
+    return `?${params}`;
+  }
   const trimmed = q?.trim() ?? "";
   if (trimmed) params.set("q", trimmed);
-  if (tab === "required") params.set("tab", "required");
+  if (tab !== "all") params.set("tab", tab);
   for (const state of facets.state) params.append("state", state);
   for (const owner of facets.owner) params.append("owner", owner);
   for (const review of facets.review) params.append("review", review);
