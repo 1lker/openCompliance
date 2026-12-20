@@ -187,6 +187,7 @@ export function PageHeader({
   const slot = areaRefs ? <div ref={areaRefs.actions} className="oc-portal-slot" /> : null;
   const hasActions = isRecord || nodes.length > 0 || areaRefs !== undefined;
 
+  const phoneActions = compact && !isRecord;
   const titleRow = (
     <HStack gap={2} vAlign="center" wrap="wrap" className="oc-header-title-row">
       {markedTitle}
@@ -202,18 +203,24 @@ export function PageHeader({
       wrap={compact || arranged.titlePrimary ? "wrap" : "nowrap"}
       className="oc-page-header-row"
       data-compact-actions={compact || undefined}
+      data-phone-actions={phoneActions || undefined}
       data-title-primary={arranged.titlePrimary ? "true" : undefined}
     >
-      <StackItem size="fill" className="oc-header-title-slot">{titleRow}</StackItem>
+      <StackItem size="fill" className="oc-header-title-slot">
+        {phoneActions && menu ? (
+          <HStack gap={2} vAlign="center" justify="between">{titleRow}{menu}</HStack>
+        ) : titleRow}
+      </StackItem>
       {hasActions && !recordRow && (
         <HStack vAlign="center" className="oc-header-actions" style={compact ? undefined : firstLine}>
           <Actions align="end">
+            {phoneActions && arranged.primary}
             {stack ? null : arranged.lead}
             {stack ? null : arranged.secondaries}
             {isRecord && <CopyRecordLink {...copyLink} />}
-            {menu}
+            {!phoneActions && menu}
             {slot}
-            {stack ? arranged.titlePrimary : arranged.primary}
+            {!phoneActions && (stack ? arranged.titlePrimary : arranged.primary)}
           </Actions>
         </HStack>
       )}

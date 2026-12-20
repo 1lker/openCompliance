@@ -365,22 +365,31 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
-/* A connector health explanation needs the whole title row. Keep the actions below
- * it on the same leading edge, including when the explanation wraps. */
-.oc-page-type-connection .oc-page-header-row[data-compact-actions]:has(.oc-status-facts) > .oc-header-title-slot {
-  flex-basis: 100%;
+/* Keep the action order the same for touch and keyboard. Long translations take a full row. */
+.oc-page-header-row[data-phone-actions] > .oc-header-actions,
+.oc-page-header-row[data-phone-actions] > .oc-header-actions > .oc-actions {
+  inline-size: 100%;
 }
-.oc-page-type-connection .oc-page-header-row[data-compact-actions]:has(.oc-status-facts) > .oc-header-actions {
-  margin-inline: 0 auto;
+.oc-page-header-row[data-phone-actions] .oc-header-actions > .oc-actions > :is(button, a):not([aria-haspopup]) {
+  flex: 1 1 auto;
 }
 
-/* The chip and its explanation share a line when possible. Give longer translations
- * the remaining width so the explanation can wrap without shrinking the type. */
-.oc-page-type-connection .oc-page-header-row[data-compact-actions] .oc-header-title-row .oc-status-facts {
+/* Keep the phone menu next to the connector title. A health explanation shares
+ * the full line below with its chip, including when translated text wraps. */
+.oc-page-type-connection [data-phone-actions] .oc-header-title-slot > :has(> .oc-header-title-row > .oc-status-facts) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.oc-page-type-connection [data-phone-actions] .oc-header-title-slot > * > .oc-header-title-row:has(> .oc-status-facts) {
+  display: contents;
+}
+.oc-page-type-connection [data-phone-actions] .oc-header-title-row > .oc-status-facts {
   --oc-fact-slot: var(--spacing-2);
+  grid-column: 1 / -1;
+  grid-row: 2;
   flex-wrap: nowrap;
 }
-.oc-page-type-connection .oc-page-header-row[data-compact-actions] .oc-header-title-row .oc-status-fact:first-child {
+.oc-page-type-connection [data-phone-actions] .oc-header-title-row > .oc-status-facts > .oc-status-fact:first-child {
   flex-shrink: 0;
 }
 
@@ -3546,7 +3555,7 @@ th[aria-sort] .oc-register-sort > button {
   display: grid;
   inline-size: 100%;
   grid-template-columns: minmax(0, 1fr);
-  row-gap: var(--spacing-1-5);
+  row-gap: var(--spacing-1);
 }
 .oc-compact-line {
   display: flex;
@@ -3622,6 +3631,10 @@ th[aria-sort] .oc-register-sort > button {
   block-size: var(--spacing-6);
 }
 
+/* A relative timestamp sits on the trailing edge of the result line. */
+.oc-compact-meta .oc-compact-date:has(.oc-relative-time) {
+  margin-inline-start: auto;
+}
 .oc-compact-footer {
   justify-content: space-between;
 }
@@ -3637,7 +3650,8 @@ th[aria-sort] .oc-register-sort > button {
   padding-block: var(--spacing-3);
 }
 .oc-compact-row > .oc-written-text {
-  line-height: var(--spacing-5);
+  max-inline-size: 68ch;
+  line-height: var(--spacing-6);
 }
 /* Leave room for glyphs that extend beyond the line box in a wide register. */
 [data-oc-whole-words] .oc-compact-row {
