@@ -37,7 +37,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import type { GovernanceRegisterShellProps } from "./InternalAuditsView";
 import { MANAGEMENT_REVIEW_INPUTS, REVIEW_STATUS_LABELS } from "./constants";
 import { governanceKeys, managementReviewDetailQuery, useGovernancePagedList } from "./queries";
-import { governanceHref, managementReviewHref, type GovernanceRoute } from "./route";
+import { governanceHref, type GovernanceRoute } from "./route";
 import { reviewDateFact } from "./rowFacts";
 import { ReviewStatusText } from "./StatusBadges";
 import { listManagementReviews } from "./transport";
@@ -62,6 +62,7 @@ function ReviewPeek({
   onPrevious,
   onNext,
   onClose,
+  fullHref,
   onOpenFull,
   onEdit,
 }: {
@@ -72,6 +73,7 @@ function ReviewPeek({
   onPrevious?: () => void;
   onNext?: () => void;
   onClose: () => void;
+  fullHref: string;
   onOpenFull: (id: string) => void;
   onEdit: (id: string) => void;
 }) {
@@ -80,7 +82,6 @@ function ReviewPeek({
 
   const detail = detailQuery.data;
   const review = detail?.review;
-  const fullHref = managementReviewHref(reviewId);
   const completedInputs = review ? review.addressedCount + review.notApplicableCount : 0;
 
   return (
@@ -242,7 +243,7 @@ export default function ManagementReviewsSection({
   // Wide: the title opens the peek in place; narrow: it opens the record, as before.
   const titleLink = (review: ManagementReview) => (
     <Link
-      href={narrow ? managementReviewHref(review.id) : governanceHref({
+      href={narrow ? governanceHref({ ...route, reviewId: review.id }) : governanceHref({
         ...route,
         section: "reviews",
         auditId: null,
@@ -427,6 +428,7 @@ export default function ManagementReviewsSection({
                   ? () => onNavigate({ peek: { kind: "review", id: nextId } }, { replace: true, settled: true })
                   : undefined}
                 onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
+                fullHref={governanceHref({ ...route, reviewId: active.id })}
                 onOpenFull={(id) => onNavigate({ reviewId: id, revision: null, engagementId: null, peek: null, tab: null })}
                 onEdit={(id) => {
                   onNavigate({ peek: null }, { unwindPeek: true, settled: true });

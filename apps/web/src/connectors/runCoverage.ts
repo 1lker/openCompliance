@@ -60,3 +60,12 @@ export function resolveRunOverlappingSettings(
   }
   return undefined;
 }
+
+/** A run blocked solely by missing settings keeps its connection status and every recorded result. */
+export function runNeedsSettings(
+  rows: readonly { coverageReasons: readonly CoverageReason[]; checkedAt: string | null }[],
+): boolean {
+  const recorded = rows.filter((row) => row.checkedAt);
+  return recorded.length > 0 && recorded.every((row) =>
+    row.coverageReasons.length > 0 && row.coverageReasons.every((reason) => reason === "setting_not_set"));
+}

@@ -234,6 +234,7 @@
     "anthropic": "Accedi per visualizzare Anthropic",
     "openai": "Accedi per visualizzare OpenAI",
     "clerk": "Accedi per visualizzare Clerk",
+    "doppler": "Accedi per vedere Doppler",
     "kubernetes": "Accedi per visualizzare Kubernetes",
     "sentry": "Accedi per visualizzare Sentry",
     "posthog": "Accedi per visualizzare PostHog",

@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { formatNumber } from "../i18n";
 import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { useTranslation } from "react-i18next";
@@ -688,7 +689,7 @@ export default function MigrationRehearsal({
       </Region>
 
       <Actions align="end" stretchBelow="narrow">
-        <Button
+        <BackLink
           label={t("migrations.back")}
           variant="secondary"
           isDisabled={confirmMutation.isPending}

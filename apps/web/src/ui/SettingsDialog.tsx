@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
+import { BackLink } from "./layout/BackLink";
 import { Divider } from "@astryxdesign/core/Divider";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
@@ -386,10 +386,9 @@ export function SettingsDialog({
         >
           <div className="oc-settings-dialog-header">
             {isSheet && sheetLevel === "section" && !isPeekOpen ? (
-              <Button
+              <BackLink
+                isFlush
                 label={t("settings.title")}
-                variant="ghost"
-                icon={<Icon icon="chevronLeft" />}
                 onClick={() => setSheetLevel("list")}
               />
             ) : title}

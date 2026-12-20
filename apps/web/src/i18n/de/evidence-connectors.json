@@ -98,6 +98,7 @@
     "subject": "Prüfgegenstand",
     "summary": "Zusammenfassung",
     "rule": "Regel",
+    "peekDescription": "Beschreibung der Prüfung",
     "observations": "Beobachtungen",
     "maskedObservations": "Maskierte Beobachtungen",
     "redactedJSON": "Geschwärzte JSON-Daten",
@@ -741,7 +742,9 @@
     "openAnthropic": "Anthropic öffnen",
     "anthropicResources": "Mitglieder, Einladungen, Arbeitsbereiche und API-Schlüssel",
     "openClerk": "Clerk öffnen",
+    "openDoppler": "Doppler öffnen",
     "clerkResources": "Organisationsadministratoren und MFA",
+    "dopplerResources": "Workplace",
     "openKubernetes": "Kubernetes öffnen",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Clusterzugriff, Namespaces und Pods",
@@ -772,6 +775,7 @@
     "openaiResources": "Benutzer, Einladungen und Projekt-API-Schlüssel",
     "openOpenai": "OpenAI öffnen",
     "clerk": "Clerk",
+    "doppler": "Doppler",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1826,6 +1830,18 @@
       "CLERK_SECRET_KEY_FILE": {
         "label": "Geheimer Schlüssel",
         "hint": "Clerk hat keinen Instanzschlüssel mit reinem Lesezugriff. Der geheime Schlüssel erlaubt auch Schreibzugriffe. Open Compliance sendet nur GET-Anfragen."
+      },
+      "DOPPLER_WORKPLACE_ID": {
+        "label": "Workplace-ID",
+        "hint": "Der Teil nach dashboard.doppler.com/workplace/ in Ihrer Doppler-Adresse."
+      },
+      "DOPPLER_AUDIT_TOKEN_FILE": {
+        "label": "Audit-Token",
+        "hint": "Beginnt mit dp.audit. Nur lesend: Es sieht keine Secrets und ändert nichts."
+      },
+      "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
+        "label": "Service-Account-Token",
+        "hint": "Beginnt mit dp.sa. Nur für den Token-Test; seine Rolle braucht nur View Service Accounts und View Service Account API Tokens."
       },
       "KUBERNETES_URL": {
         "label": "API-Server",

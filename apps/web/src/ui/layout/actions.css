@@ -41,16 +41,8 @@
   transform: translateX(var(--spacing-0-5));
 }
 
-.oc-action-link[data-oc-direction="back"] > :is(a, button):is(:hover, :focus-visible) svg {
-  transform: translateX(calc(-1 * var(--spacing-0-5)));
-}
-
 .oc-action-link:dir(rtl)[data-oc-direction="forward"] > :is(a, button):is(:hover, :focus-visible) svg {
   transform: translateX(calc(-1 * var(--spacing-0-5)));
-}
-
-.oc-action-link:dir(rtl)[data-oc-direction="back"] > :is(a, button):is(:hover, :focus-visible) svg {
-  transform: translateX(var(--spacing-0-5));
 }
 
 @media (prefers-reduced-motion: reduce) {

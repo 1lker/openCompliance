@@ -121,8 +121,10 @@ body {
   block-size: auto !important;
 }
 
-/* Capped reading measure for prose inside full-width register tables (DESIGN.md §3.1: 42rem). */
-.oc-prose-measure {
+/* The reading measure belongs to long register prose. Record summaries and facts use the full column. */
+.oc-prose-measure,
+.oc-page-type-register .oc-page-regions p.oc-written-text,
+.oc-page-type-register .oc-detail-pane .oc-written-text {
   max-inline-size: 42rem;
   min-inline-size: 0;
 }
@@ -745,6 +747,238 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 
 .oc-divider-row + .oc-divider-row {
   border-block-start: 1px solid transparent;
+}
+
+/* The group fill and the choice hover extend one inset beyond the shared text edge. */
+.oc-setup-group-heading,
+.oc-setup-group-heading + .astryx-checkbox-list,
+.oc-selection-footer {
+  margin-inline: calc(-1 * var(--spacing-2));
+}
+
+.oc-setup-group-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2);
+  border-radius: var(--radius-element);
+  background: color-mix(in srgb, var(--color-background-muted) 70%, var(--color-background-surface));
+}
+
+.oc-setup-group-heading h3,
+.oc-setup-group-heading + .astryx-checkbox-list .oc-mark-name,
+.oc-setup-action-title .astryx-text,
+.oc-setup-action-end .oc-action-link a,
+.oc-selection-footer [data-type="label"] {
+  font-size: calc(var(--text-body-size) - 1px);
+}
+
+/* A reason starts under the name, past the framework mark and its gap. */
+.oc-setup-group-heading + .astryx-checkbox-list .astryx-text[data-type="supporting"] {
+  display: block;
+  padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+}
+
+.oc-selection-footer {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2);
+  border-block-start: 1px solid var(--color-border);
+  background: var(--color-background-surface);
+  /* Paint through the page's bottom inset while the buttons are pinned. */
+  box-shadow: 0 var(--spacing-6) var(--color-background-surface);
+}
+
+form:has(.oc-selection-footer) input[type="checkbox"] {
+  scroll-margin-block-end: calc(20dvh + var(--spacing-11) + var(--spacing-9));
+}
+
+.oc-selection-footer > :first-child {
+  display: grid;
+  flex: 1 1 6rem;
+  min-inline-size: 0;
+  max-block-size: 20dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.oc-divider-rows:has(.oc-setup-action-row) > .oc-divider-row {
+  padding-block: 0;
+  border-block-start: 0;
+}
+
+.oc-divider-row > .oc-setup-group-heading {
+  margin-block-end: var(--spacing-1);
+}
+
+.oc-divider-row + .oc-divider-row > .oc-setup-group-heading {
+  margin-block-start: var(--spacing-4);
+}
+
+.oc-setup-action-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: var(--spacing-2);
+  align-items: center;
+  min-block-size: var(--spacing-11);
+}
+
+.oc-setup-action-title,
+.oc-setup-action-status {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.oc-setup-action-status {
+  justify-content: center;
+  grid-column: 2;
+}
+
+.oc-setup-action-end {
+  grid-column: -2;
+  grid-row: 1;
+  justify-self: end;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* Align the arrow with the column edge without reducing the label's available width. */
+@media (width >= 40rem) {
+  .oc-setup-action-end .oc-action-link {
+    position: relative;
+    inset-inline-end: calc(-1 * var(--spacing-3));
+  }
+}
+
+.oc-setup-action-end a span:not([aria-hidden]) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+.oc-setup-action-row:has(.oc-setup-action-description) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: var(--spacing-2);
+}
+
+.oc-setup-action-description {
+  grid-column: 1;
+}
+
+.oc-setup-action-description + .oc-setup-action-end {
+  grid-row: 1 / span 2;
+}
+
+@media (width < 40rem) {
+  .oc-page-regions:has(> .oc-setup-steps) {
+    gap: var(--spacing-4);
+  }
+
+  .oc-setup-steps .astryx-stepper {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: auto;
+  }
+
+  .oc-setup-steps .astryx-step {
+    min-inline-size: 0;
+  }
+
+  .oc-setup-steps .astryx-step button {
+    min-block-size: var(--spacing-11);
+    inline-size: 100%;
+    padding: var(--spacing-1) 0;
+    align-items: flex-start;
+    justify-content: center;
+  }
+
+  .oc-setup-steps .astryx-step button > div {
+    inline-size: 100%;
+    min-inline-size: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--spacing-1);
+  }
+
+  .oc-setup-steps .astryx-step-label {
+    text-align: center;
+    hyphens: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: var(--text-supporting-size);
+  }
+
+  .oc-setup-group-heading {
+    padding-block: var(--spacing-1-5);
+  }
+
+  .oc-setup-action-row {
+    grid-template-columns: minmax(min-content, 1fr) minmax(0, 48%);
+    gap: var(--spacing-0-5) var(--spacing-1);
+    padding-block: var(--spacing-2);
+    margin-inline-end: calc(-1 * var(--spacing-2));
+  }
+
+  .oc-setup-action-status {
+    grid-area: 2 / 1;
+    min-inline-size: min-content;
+    justify-content: start;
+    margin-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+  }
+
+  /* Reserve the badge's natural width before wrapping a translated setup action. */
+  .oc-setup-action-status .oc-status-badge {
+    inline-size: max-content;
+    max-inline-size: 45vw;
+  }
+
+  .oc-setup-action-status .oc-status-badge span {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  .oc-setup-action-status + .oc-setup-action-end {
+    grid-row: 1 / span 2;
+  }
+
+  .oc-setup-action-end .oc-action-link,
+  .oc-setup-action-end .oc-action-link a {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    margin-inline-end: 0;
+  }
+
+  .oc-setup-action-end .oc-action-link a {
+    padding-inline: var(--spacing-1);
+  }
+
+  .oc-setup-action-end a span:not([aria-hidden]),
+  .oc-selection-footer [data-type="label"] {
+    font-size: var(--text-supporting-size);
+  }
+
+  .oc-setup-action-row:has(.oc-setup-action-description) {
+    grid-template-columns: minmax(0, 1fr) fit-content(58%);
+    row-gap: 0;
+    padding-block-start: 0;
+  }
+
+  .oc-setup-action-description + .oc-setup-action-end {
+    grid-row: 1;
+  }
+
+  .oc-setup-action-description {
+    grid-column: 1 / -1;
+    padding-inline-end: var(--spacing-2);
+  }
 }
 
 .oc-divider-rows[data-rows-kind="log"] .oc-divider-row {
@@ -2184,6 +2418,23 @@ a:has(.oc-break-at-separators) {
 
 .oc-overlay-body[data-oc-more="true"] {
   border-block-end-color: var(--color-border);
+}
+
+/* A disabled submit keeps the primary accent. The reason and disabled semantics remain available. */
+.oc-overlay-footer-row .astryx-button[data-variant="primary"]:is(:disabled, [aria-disabled="true"]) {
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+/* Radio options use the same current marker and inset as checked checkbox rows. */
+.oc-page-type-settings form .astryx-radio-list > .astryx-item {
+  padding: var(--spacing-2);
+  border-radius: var(--radius-element);
+}
+
+.oc-page-type-settings form .astryx-radio-list > .astryx-item[data-selected="selected"] {
+  background-color: var(--oc-current-bg);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
 }
 
 /*
