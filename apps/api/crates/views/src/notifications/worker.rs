@@ -124,10 +124,16 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
         };
         let delay = (retry && attempt < i32::from(config.max_attempts))
             .then(|| config.retry_after.as_secs_f64() * f64::from(attempt));
-        sqlx::query("UPDATE policy_distribution_recipients
+        // A workspace suspended after the claim refuses the link; keep the invitation due so the
+        // first pass after the workspace is resumed sends it.
+        sqlx::query(
+            "UPDATE policy_distribution_recipients
             SET link_emailed_at=CASE WHEN $5 THEN clock_timestamp() ELSE link_emailed_at END,
-                link_mail_due=CASE WHEN $4::float8 IS NOT NULL THEN now()+make_interval(secs=>$4) END
-            WHERE workspace_id=$1 AND id=$2 AND link_mail_due=$3")
+                link_mail_due=CASE WHEN $4::float8 IS NOT NULL THEN now()+make_interval(secs=>$4)
+                    WHEN NOT $5 AND EXISTS (SELECT 1 FROM workspace_lifecycle l
+                        WHERE l.workspace_id=$1 AND l.suspended_at IS NOT NULL) THEN now() END
+            WHERE workspace_id=$1 AND id=$2 AND link_mail_due=$3",
+        )
         .bind(workspace)
         .bind(id)
         .bind(lease)
