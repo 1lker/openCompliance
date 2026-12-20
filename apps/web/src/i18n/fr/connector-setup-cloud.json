@@ -32,7 +32,7 @@
     "access": "Pour créer un jeton d'API de compte, il vous faut le rôle Super Administrator sur le compte Cloudflare.",
     "createToken": "Dans le tableau de bord Cloudflare, ouvrez Manage account > Account API tokens > Create token > Start from scratch.",
     "openDashboard": "Ouvrir le tableau de bord Cloudflare",
-    "permissions": "Ajoutez deux stratégies : Entire Account avec Account Settings: Read, et All Domains avec Zone: Read, Zone Settings: Read et Zone WAF: Read. Fixez une expiration et créez le jeton.",
+    "permissions": "Ajoutez deux stratégies : Entire Account avec Account Settings: Read, et All Domains avec Zone: Read, Zone Settings: Read et Zone WAF Rules: Read. Fixez une expiration et créez le jeton.",
     "accountId": "Copiez l'ID du compte : appuyez sur Ctrl+K (Cmd+K sur Mac) et choisissez Copy account ID.",
     "connect": "Choisissez Connect Cloudflare, saisissez l'ID du compte et le jeton, puis enregistrez."
   },

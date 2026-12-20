@@ -32,7 +32,7 @@
     "access": "アカウント API トークンの作成には、Cloudflare アカウントの Super Administrator ロールが必要です。",
     "createToken": "Cloudflare ダッシュボードで Manage account > Account API tokens > Create token > Start from scratch を開きます。",
     "openDashboard": "Cloudflare ダッシュボードを開く",
-    "permissions": "ポリシーを 2 つ追加します。Entire Account に Account Settings: Read、All Domains に Zone: Read、Zone Settings: Read、Zone WAF: Read。有効期限を設定してトークンを作成します。",
+    "permissions": "ポリシーを 2 つ追加します。Entire Account に Account Settings: Read、All Domains に Zone: Read、Zone Settings: Read、Zone WAF Rules: Read。有効期限を設定してトークンを作成します。",
     "accountId": "アカウント ID をコピーします。Ctrl+K(Mac では Cmd+K)を押して Copy account ID を選びます。",
     "connect": "Connect Cloudflare を選び、アカウント ID とトークンを入力して保存します。"
   },
