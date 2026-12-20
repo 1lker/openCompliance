@@ -29,6 +29,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
+import { ResultSection } from "../ui/overlay/ResultCard";
 import { WrittenText } from "../ui/WrittenText";
 import { Identifier } from "../ui/Identifier";
 import {
@@ -740,7 +741,8 @@ export default function TestRecord({
     : undefined;
 
   const showConnection = !reviewer && entry.state === "disabled";
-  const showGap = !reviewer && testEntryResult(entry) === "insufficient_evidence";
+  const result = testEntryResult(entry, reviewer);
+  const showGap = !reviewer && result === "insufficient_evidence";
   const facts = (
     <Facts placement="page">
       {showConnection && (
@@ -791,22 +793,20 @@ export default function TestRecord({
       compactOnPhone
     >
       {!showConnection && (
-        <Facts placement="stack">
-          <MetadataListItem label={t("tests.latestResult")}>
-            <LatestFinding
-              access={access}
-              entry={entry}
-              reviewer={reviewer}
-              guidance={showGap && <GapGuidance entry={entry} />}
-              primary={!connectorAction}
-              settingsHref={settingsHref}
-              fix={connects && setup.href && !connectorAction ? {
-                href: setup.href,
-                label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector"),
-              } : undefined}
-            />
-          </MetadataListItem>
-        </Facts>
+        <ResultSection result={entry.scopes.length > 1 ? null : result} showHeading>
+          <LatestFinding
+            access={access}
+            entry={entry}
+            reviewer={reviewer}
+            guidance={showGap && <GapGuidance entry={entry} />}
+            primary={!connectorAction}
+            settingsHref={settingsHref}
+            fix={connects && setup.href && !connectorAction ? {
+              href: setup.href,
+              label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector"),
+            } : undefined}
+          />
+        </ResultSection>
       )}
       {(summary || why) && (
         <Tile variant="record">

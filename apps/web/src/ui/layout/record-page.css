@@ -223,16 +223,17 @@
 .oc-record-main .oc-record-tile {
   padding-inline: calc(var(--spacing-3) - var(--oc-frame-width));
 }
-/* Line up the leading result with the summary and the following row labels. */
-.oc-record-main > [role="tabpanel"] > .oc-facts:has(+ .oc-record-tile) {
-  padding: var(--spacing-2) var(--spacing-3) 0;
+/* Align the result content with the text inside the summary and framed runs. */
+.oc-record-main .oc-result-card {
+  padding-inline: var(--spacing-3);
+  gap: var(--spacing-2);
 }
-.oc-record-main > [role="tabpanel"] > .oc-facts:has(+ .oc-record-tile) dt {
-  margin-block-end: var(--spacing-2);
+.oc-record-main .oc-result-title {
+  margin: 0;
   font-size: var(--text-label-size);
   line-height: var(--spacing-5);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+  color: var(--result-ink);
 }
 .oc-record-tile .oc-written-text {
   line-height: calc(var(--spacing-5) + var(--spacing-0-5));
