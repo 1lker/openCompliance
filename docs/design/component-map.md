@@ -16,7 +16,10 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | A step that stands on its own (`View all`, `Show all 27`, `Open check`, an empty state's way out) | `ActionLink` (`ui/layout/ActionLink.tsx`) | A ghost `Button` with `href`, a lone `TextLink` on its own line |
 | A row title | the row's `Link` (through `RegisterTable` / `ListRow`) | A button per row that repeats the row click |
 | The way back after a cross-area link | `ArrivalBackLink` (drawn by `Page` in the shell's top row, before the workspace's name) | A `Back` button on a page |
-| The view's main action | `Button variant="primary"` in `PageHeader` / footer, one per view | Two primaries, a primary in a row |
+| The view's main action | `Button variant="primary"` in the header, footer or result it acts on | Competing primaries |
+| A finding and the actions that apply to it | [Result cards and actions](../../DESIGN.md#result-cards-and-actions) · `ResultSection` with `ResultActions` on a record, `ResultCard` in a peek | Buttons floating between the finding and the next section |
+| A test description and optional risk sentence | `Tile variant="record"` with `TightStack` and `WrittenText` | A subtitle or a rule presented as a finding |
+| A test’s run history | `Region` with `RegisterTable kind="log" frameRows` | A card around the table or separators between ordinary list rows |
 | Any other text action, `Cancel` and `Back` included | `Button variant="secondary"` | Ghost text buttons beside other buttons |
 | An icon action, or actions inside a row | `Button variant="ghost"` (icon), `RowHoverActions` `⋯` | A visible destructive button |
 | A destructive action | Last `MoreMenu` item after a divider (`withDestructiveLast`), confirmed by `ConfirmDialog` | `Button variant="destructive"` in a screen |
@@ -98,6 +101,9 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | Component | File | Rules | Used | Use instead / never |
 | --- | --- | --- | --- | --- |
 | `Card`, `ClickableCard` (A) | `@astryxdesign/core/Card` | Imported only in `ui/layout/Grids.tsx`, `CatalogueCard.tsx`, `RingStatCard.tsx` (the layout lint refuses `Card` in screens). | 4 / 2 · ui | Record and connection section bands and `HomeCard` are `src/ui` CSS. |
+| `ResultSection`, `ResultActions`, `ResultCard` | `ui/overlay/ResultCard.tsx` | `ResultSection showHeading` names the record block. Keep actions inside it. `ResultCard` composes the section and actions for peeks. Use a neutral surface for mixed outcomes. | `test-catalog/TestRecord.tsx`, `LatestFinding.tsx`, `ResultPeek.tsx` | No local colour or button layout. |
+| `PeekBand`, `PeekDetails`, `PeekProperties` | `ui/overlay/ResultCard.tsx` | Separate guidance, longer copy and labelled values below the result. | `test-catalog/TestPeek.tsx` | No nested cards. |
+| `Tile variant="record"` | `ui/layout/Grids.tsx` | Non-clickable prose card aligned to the row inset. Put related paragraphs together. | `test-catalog/TestRecord.tsx` | Keep result actions in the result section. |
 | `TileGrid`, `Tile`, `StatTile`, `WideTile` | `ui/layout/Grids.tsx` | `Grid columns={{ minWidth: 240, max: 4 }} gap={4}`, two per row below 40rem. Stat tile order: plain label, figure + unit, at most a bar of a real max, at most two non-zero problem facts. Whole tile is the link (chevron) or nothing is. Figures through `formatCount` / `formatFigure`. | 8 / — / 26 / — · WorkspaceOverview, gdpr, iso27001-isms, my-work | No styled `Text` as label or value, no `0 …` facts, no percentage without its count. |
 | `BreakdownTile` | `ui/layout/Grids.tsx` | One share with its parts in one wide tile: the share large, a full-width bar, each part a small meter under a hairline (side by side from 40rem, stacked on a phone) | Three bar-only tiles for one measure |
 | `StackedBar` with `StatLegend` | `ui/layout/HomeCards.tsx` | Counts of one whole inside a card: one bar and, under it, swatch, count and label in equal columns (one column on a phone); every count stays, zero included | A table of labels and numbers in a card |
@@ -109,7 +115,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `HomeSummary`, `HomeSummaryTile`, `HomeCard`, `HomeGroup`, `HomeFocus`, `StackedBar` | `ui/layout/HomeCards.tsx`, `home-cards.css` | Home only: the summary band (up to four figure tiles in one frame, each a count with its noun and the link to what it counts), the work as one card of bands (`HomePanel isFlush` + `HomeGroup`), and the rail's cards: a hairline frame with the title on the card's surface, no tinted bar. One fact per line. | home | — |
 | `Facts` | `ui/layout/Facts.tsx` | A record's facts: the Properties panel on a record or connection page; `placement="peek"` in a peek (label beside value, one column); blank facts not drawn. | 379 · 86 | Astryx `MetadataList` in a screen (lint); `MetadataListItem` stays. |
 | `InlineFacts`, `InlineFact`, `PersonFact` | `ui/layout/InlineFacts.tsx`, `ui/Person.tsx` | Facts on one line, `·` between, wrapping without a leading `·`. | 428 / 172 / 6 · 73 | No hand-built meta lines. |
-| `Region` | `ui/Region.tsx` | A titled part: 15 / 20 semibold title, `gap={3}` to content; flat on registers, overviews, settings and forms (32 px apart); on record and connection pages its title sits on a rounded muted band with no frame, 8 px over its content (18 Dec 2026). `isTitleHidden` when it repeats the tab. | 446 · 89 | Never `Card` + `Heading`. |
+| `Region` | `ui/Region.tsx` | A titled part: 15 / 20 semibold title, `gap={3}` to content; flat on registers, overviews, settings and forms (32 px apart); on record and connection pages its title sits on a rounded muted band with no frame, 8 px over its content (18 Dec 2026). Keep a visible history heading after intervening content. Use `notice` for a full-width banner outside the row inset. | 446 · 89 | Never `Card` + `Heading`. |
 | `DetailRegion` | `ui/layout/RecordDetails.tsx` | A record's detail block inside a tab. | 17 · 6 | — |
 | `PendingBox` | `ui/states/PageSkeleton.tsx` | A placeholder for a value that is still being computed. | 6 · 5 | — |
 

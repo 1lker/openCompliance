@@ -14,6 +14,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 - Records with columns: `RegisterTable kind="records"`; logs and run histories: `kind="log"`. One line per record:
   `Rows` + `ListRow` / `RowSummary`. Static entries: `DividerRows`. Never Astryx `Table` (lint) or `List` in a screen.
+- For test runs, use `RegisterTable kind="log" frameRows` inside the Runs region. Keep the timestamp, target and result in each frame. Pass the pagination failure to `Region notice` so it spans the same width as the rows. See [DESIGN §4.1](../../../DESIGN.md#result-cards-and-actions).
 - The wrapper owns density, dividers, hover, control size and stacking; a screen passes no `density` or `size`.
 
 ## Rows
@@ -27,13 +28,13 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 - No line between rows (product owner, 17 Dec 2026), in a list, a log, a checkbox list and a table with column
   headers alike: rows are told apart by space and the hover fill; a table has no rule under its column names either (Linear, 18 Dec 2026).
   Pass no `hasDividers`, and never put an interactive Astryx `ListItem` or a raw `Table` in a screen. Never add a
-  hairline between rows, and never draw a row as a card; no bar. Hover `--color-overlay-hover`; checked or current `--color-overlay-pressed`.
+  hairline between rows. Only the shared `frameRows` option frames individual runs. Hover uses `--color-overlay-hover` and selected rows use `--oc-selected-bg`.
 - A row's fill (hover, focus, selected) is a rounded box that never sticks out of what holds the list. On the page it
   runs from content edge to content edge, level with the tab row and the hairlines, and the text sits `--spacing-3`
   inside; inside a card the text stays on the card's content line and the fill reaches `--spacing-3` past it. Never
   give a row a negative margin, a square fill or a fill wider than its column (`--oc-row-reach`, `--oc-row-inset`).
 - Row title: medium weight, primary ink, a `Link` with `href` (peek or record); never semibold, never accent.
-- Meta line: one line, secondary, ellipsis; at most three facts. Status at the end of the title line.
+- Use secondary ink for metadata. Wrap when needed to keep names, dates and identifiers visible. Keep the status at the end of the title line.
 - Log rows have `--spacing-3` block padding. No page CSS on `.oc-register-table`.
 - Row actions: one ghost `⋯` (`RowHoverActions`), always there in secondary ink, in its own place after the status.
   Never draw anything over a row's status and never hide the status on hover.
@@ -47,8 +48,8 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 ## Groups
 
 - `RowSections` > `RowSection`: a filled bar with no line under it, as Linear's (rounded muted fill, no border, medium label, count as
-  tabular secondary text, subtle hover). Needs-action group first and open; groups with nothing to do folded.
-- The group label names the state, so its rows drop that chip. `Show all <n>` under a cut group is an `ActionLink`
+  tabular secondary text, subtle hover). Put groups needing action first. Preserve existing open groups.
+- Avoid adding duplicate chips. Keep existing row chips even when a group names the state. `Show all <n>` under a cut group is an `ActionLink`
   inside `Actions isFlush`. One `SelectAllRow` above all groups; sections pass `hasSelectAll={false}`.
 - `FoldedRows`: one quiet trigger at the list end, never a band.
 - My work's queue is the one dense list: `WorkGroup` bands (sticky, muted, tone dot, count, chevron, select-all) over

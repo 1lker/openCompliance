@@ -34,7 +34,9 @@ Rules: DESIGN.md §2.1 (forms and the three weights), §2.2 (families), §2.4 (o
 - Every chip: pill, 20 px high, 12 px medium text, a 12 px leading shape icon; the word is always present.
 - Styles live once in `appearance.tsx` (`badgeComponents`) and `badgeIconOf` in `StatusMark.tsx`.
 
-## Placement (the first rule that applies wins)
+## Placement for new status information
+
+[Preserve existing chips and columns](../../../DESIGN.md#preserve-visible-information-and-actions) when grouping, filtering or resizing. In a result card with multiple targets, keep each target’s status visible beside its name.
 
 1. The page title, tab, segmented value, filter value, region or `RowSection` heading or card group label names the
    state: no chip for it. Under an alarm heading (`Needs attention`, `Overdue`) a more specific reason is the plain
@@ -43,7 +45,7 @@ Rules: DESIGN.md §2.1 (forms and the three weights), §2.2 (families), §2.4 (o
    (`Active`, `In use`, `Enabled`, `Published`, `In force`, `Current`, `Covered`, `Collected`, `Assessed`).
    Exception: `Connected` on Connectors. Always show check results, Attention, Failure, `Draft`, `Retired`, `Revoked`,
    `Expired`, `Overdue`.
-3. A status column exists only when its rows can differ under the current filter; then every cell has its chip.
+3. Add a status column when rows can differ. Keep it visible under filters and give each cell its chip.
 4. One chip per row, the loudest. Every other fact is plain text in the meta line.
 5. A record's lifecycle chip appears once: the page header's `status` slot or the Properties `Status` fact.
 6. Position: the status column in a table; the end of the title line on a row or card; never in a heading, link,
