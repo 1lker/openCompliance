@@ -238,12 +238,16 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
     );
   };
 
+  const issueTitle = (item: LinearTicketResult) => (
+    <InlineRow>
+      <MachineText><BreakAtSeparators value={item.identifier} /></MachineText>
+      <Text weight="semibold">{item.title || item.identifier}</Text>
+    </InlineRow>
+  );
+
   const issueSummary = (item: LinearTicketResult) => (
     <TightStack>
-      <InlineRow>
-        <MachineText><BreakAtSeparators value={item.identifier} /></MachineText>
-        <Text weight="semibold">{item.title || item.identifier}</Text>
-      </InlineRow>
+      {issueTitle(item)}
       <InlineFacts items={[item.teamKey, item.currentState, item.labels.length > 0 ? item.labels.join(", ") : null]} />
     </TightStack>
   );
@@ -335,14 +339,27 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
         ? <>{deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime /></>
         : null;
       const assignee = assigneeOf(item);
+      const owner = assignee
+        ? t("providers.linear.assigneeNamed", { v0: assignee })
+        : requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing");
+      if (isAccess || (!item.approvalAssignment && !item.implementationAssignment)) {
+        return (
+          <TightStack>
+            {issueTitle(item)}
+            <InlineFacts items={[
+              owner,
+              approvalFact,
+              deadlineFact,
+              item.implementedAt ? <>{completionLabel} <DateText value={item.implementedAt} withTime /></> : null,
+            ]} />
+            <LinkedPullRequests links={item.linkedPullRequests} />
+          </TightStack>
+        );
+      }
       return (
         <ContentStack>
           {issueSummary(item)}
-          <TightStack>
-            <Text>{assignee
-              ? t("providers.linear.assigneeNamed", { v0: assignee })
-              : requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing")}</Text>
-          </TightStack>
+          <Text>{owner}</Text>
           <TightStack>
             {approvalFact && <Text>{approvalFact}</Text>}
             {assignment(item.approvalAssignment, t("providers.linear.assigneeAtApproval"))}

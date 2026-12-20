@@ -264,7 +264,7 @@ async fn approved_fixture_passes_replays_offline_and_uses_read_only_metadata_que
         state_transition_json("takeover", now - ChronoDuration::hours(3), None, None, None);
     takeover["fromAssignee"] = priya.clone();
     takeover["toAssignee"] = alice.clone();
-    fake.serve_assignment(now, Some(alice.clone()), Some(takeover));
+    fake.serve_assignment(now, Some(alice.clone()), Some(takeover.clone()));
     let mut inverse = observe(&config, &settings, super::deadline()).await.receipt;
     assert_eq!(inverse.replay().unwrap().self_approved, 1);
     let issue = &inverse.assessment.tickets[0];
@@ -291,6 +291,13 @@ async fn approved_fixture_passes_replays_offline_and_uses_read_only_metadata_que
             .id,
         CREATOR_ID
     );
+    // Taking ownership only after implementation must not invalidate independent approval.
+    takeover["createdAt"] = json!(super::test_support::linear_ts(
+        now - ChronoDuration::hours(1)
+    ));
+    fake.serve_assignment(now, Some(alice.clone()), Some(takeover));
+    let after = observe(&config, &settings, super::deadline()).await.receipt;
+    assert_eq!(after.replay().unwrap().outcome, Outcome::Passed);
     inverse.collector_version = "linear-collector@1".to_owned();
     assert_eq!(
         inverse.replay().unwrap_err(),
