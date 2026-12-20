@@ -252,7 +252,7 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
   const sharePair = isChildrenMode
     ? peekFooterBelowNarrow && rowBelowNarrow && isValidElement<ActionsProps>(props.children)
       && props.children.type === Actions && props.children.props.sharePair
-    : props.inlinePair === "share" && !props.secondaryActions && Boolean(props.cancelAction && props.primaryAction);
+    : "inlinePair" in props && props.inlinePair === "share" && !props.secondaryActions && Boolean(props.cancelAction && props.primaryAction);
   const orderedChildren = isChildrenMode ? orderFooterNodes(props.children, narrow && !rowBelowNarrow) : null;
   const fold = orderedChildren && peekFooterBelowNarrow ? foldFooterNodes(orderedChildren) : null;
   const keyedChildren = fold ? fold.kept : orderedChildren;
