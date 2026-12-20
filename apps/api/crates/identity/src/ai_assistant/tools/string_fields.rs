@@ -63,7 +63,7 @@ const NON_PERSONAL: &[&str] = &[
     "dpaReference", "dpaSignedOn", "dpaUrl", "dpiaStatus", "dpoAdvice", "drawId", "drawnAt",
     "dsrId", "dsrRef", "dsrRequestId", "dueChangeReason", "dueDate", "dueOn", "dueReason",
     "dueState", "duty", "earlierNextBefore", "editedAt", "editedByMemberIds", "edition",
-    "effectiveDueOn", "effectiveDueOnAtClose", "effectiveFrom", "effectiveVerdict", "embeddedOrigin",
+    "effectiveDueOn", "effectiveDueOnAtClose", "effectiveFrom", "effectiveVerdict", "emailedAt", "embeddedOrigin",
     "emergencyApprovalDueAt", "emergencyApprovalStatus", "encryptionSecret", "end", "endedAt",
     "endedByMemberId", "endedOn", "endsOn", "engagementId", "engagementState", "engagementTitle",
     "enteredAt", "enteredByMemberId", "entraRosterDecision", "entraRosterExpiresOn",
@@ -174,21 +174,21 @@ const NON_PERSONAL: &[&str] = &[
     "verdict", "verificationName", "verificationValue", "verifiedAt", "verifiedByMemberId",
     "version", "vulnerability", "vulnerabilityId", "vulnerabilityTitle", "waitingSince", "website",
     "windowFrom", "windowUntil", "withdrawnAt", "withdrawnByMemberId", "withdrawnReason",
-    "withheldReason", "workspaceId", "workspaceName",
+    "withheldReason", "workspaceId", "workspaceLogo", "workspaceName",
 ];
 
 // Includes fields handled by stricter projections and participants, which
 // are replaced with a count. Classify exact names so new keys need review.
 #[rustfmt::skip]
 const PERSONAL: &[&str] = &[
-    "account", "affectedPeople", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
+    "account", "acknowledgementLink", "affectedPeople", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
     "codeExpiresAt", "contactDetails", "contactEmail", "contentName", "createdByDisplayName", "department",
     "displayName", "dpoContact", "email", "entraAdministrator", "failing", "fullName", "googleAdministrator", "healthReason",
     "identifyingNotes", "invitedByDisplayName", "itemLabels", "lastSignedInAt", "login", "managerName",
     "ndaAcceptedName", "ndaExempt", "ndaExemptMatch", "oktaAdministrator", "organisation", "owedTo",
     "participants", "personDisplayName", "personEmail", "personName", "phone",
     "removedByDisplayName", "representativeContact", "requester", "requesterEmail", "requesterName",
-    "revokedByDisplayName", "sampleLabel", "screening", "screeningCompletedOn", "target", "userPrincipalName",
+    "revokedByDisplayName", "sampleLabel", "screening", "screeningCompletedOn", "target", "typedName", "userPrincipalName",
     "visitor", "withdrawnByName",
 ];
 

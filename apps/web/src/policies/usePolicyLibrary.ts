@@ -34,6 +34,7 @@ export function usePolicyLibrary(
   filters: PolicyListFilters = {},
   /** The register's page, from 1, as the URL names it, and how to move the URL (`usePageInUrl`). */
   paging?: { page: number; onPageChange: (page: number) => void },
+  readLibrary = true,
 ) {
   const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
@@ -78,6 +79,7 @@ export function usePolicyLibrary(
     [access, ownerKey, reviewKey, stateKey, trimmedQuery],
   );
   const records = usePagedRecordsQuery(queryKey, read, onScopeError, {
+    enabled: readLibrary,
     numbered: true,
     page: paging?.page ?? 1,
     onPageChange: paging?.onPageChange,
@@ -85,7 +87,7 @@ export function usePolicyLibrary(
   // Whether the workspace has any policy is a fact about the workspace, not about the search: a search that matches
   // nothing, typed or already in the URL, is answered by the unsearched list (the same read while no search is set).
   const readEvery = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
-  const every = usePagedRecordsQuery(policyKeys.list(access), readEvery);
+  const every = usePagedRecordsQuery(policyKeys.list(access), readEvery, undefined, { enabled: readLibrary });
   const hasPolicies = every.page
     ? every.page.items.length > 0
     : (records.page?.items.length ?? 0) > 0 ? true : undefined;
@@ -93,7 +95,7 @@ export function usePolicyLibrary(
   // says so, or the pages after it when the first holds none. It is unknown until they are read.
   const firstPage = every.page;
   const inForceOnFirstPage = firstPage?.items.some(hasRevisionInForce) ?? false;
-  const laterPages = useRemainingPolicyPages(access, {}, firstPage && !inForceOnFirstPage ? firstPage.nextBefore : null);
+  const laterPages = useRemainingPolicyPages(access, {}, readLibrary && firstPage && !inForceOnFirstPage ? firstPage.nextBefore : null);
   const hasInForce = !firstPage ? undefined
     : inForceOnFirstPage ? true
       : firstPage.nextBefore === null ? false
@@ -105,7 +107,7 @@ export function usePolicyLibrary(
     const unfilteredData = queryClient.getQueryData<InfiniteData<PolicyListPage, string | null>>(policyKeys.list(access));
     return filteredData?.pages[0]?.owners ?? unfilteredData?.pages[0]?.owners ?? EMPTY_OWNERS;
   }, [access, every.loadedAt, queryClient, queryKey, records.loadedAt]);
-  const canChoose = Boolean(records.page) && records.status !== "loading" && !records.readingPage && !writing;
+  const canChoose = !writing && (!readLibrary || (Boolean(records.page) && records.status !== "loading" && !records.readingPage));
 
   useLayoutEffect(() => () => active.current?.abort(), []);
 

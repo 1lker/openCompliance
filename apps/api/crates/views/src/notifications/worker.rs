@@ -54,9 +54,85 @@ pub async fn run_once_with_seal(
     }
     let _ = distribution::run_once(&state.pool, None).await?;
     while fanout::run_once(&state.pool, config).await? > 0 {}
+    deliver_policy_links(state, config).await?;
     prepare_digests(state, config).await?;
     prepare_collection_alerts(&state.pool, config).await?;
     while deliver_due_with_seal(&state.pool, config, seal, None).await? > 0 {}
+    Ok(())
+}
+
+/// Claim one directory recipient at a time. Only the lease and attempt count survive a
+/// restart. Generate the link after claiming, and release all locks before contacting SMTP.
+async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
+    use crate::control_register::policies::acknowledgement_links;
+    sqlx::query("DELETE FROM policy_acknowledgement_links WHERE expires_at <= now()")
+        .execute(&state.pool)
+        .await?;
+    let Some(smtp) = config.smtp.as_ref() else {
+        // Installing a relay later should not send a backlog of invitations.
+        sqlx::query("UPDATE policy_distribution_recipients SET link_mail_due=NULL WHERE link_mail_due<=now()")
+            .execute(&state.pool).await?;
+        return Ok(());
+    };
+    for _ in 0..PAGE_SIZE {
+        let claimed: Option<(String, i64, i32, DateTime<Utc>, String)> = sqlx::query_as(
+            "WITH due AS (
+                SELECT workspace_id,id FROM policy_distribution_recipients
+                WHERE link_mail_due<=now() ORDER BY link_mail_due LIMIT 1 FOR UPDATE SKIP LOCKED
+             )
+             UPDATE policy_distribution_recipients r SET link_mail_due=now()+make_interval(secs=>$1),
+                 link_mail_attempts=link_mail_attempts+1
+             FROM due JOIN workspaces w ON w.id=due.workspace_id
+             WHERE (r.workspace_id,r.id)=(due.workspace_id,due.id)
+             RETURNING r.workspace_id,r.id,r.link_mail_attempts,r.link_mail_due,w.default_language")
+           .bind(f64::from(LEASE_SECONDS)).fetch_optional(&state.pool).await?;
+        let Some((workspace, id, attempt, lease, language)) = claimed else {
+            break;
+        };
+        let mut tx = state.pool.begin().await?;
+        let issued =
+            acknowledgement_links::issue_in_tx(&mut tx, &workspace, id, &config.public_origin)
+                .await;
+        let (sent, retry) = match issued {
+            Ok(delivery) if delivery.email.is_some() => {
+                tx.commit().await?;
+                let (subject, body) = super::message::policy_link_email(&language, &delivery);
+                let sent = transport::send_email(
+                    smtp,
+                    delivery.email.as_deref().expect("checked address"),
+                    subject,
+                    body,
+                    None,
+                    None,
+                )
+                .await
+                .result
+                .is_ok();
+                (sent, !sent)
+            }
+            Ok(_) => {
+                tx.rollback().await?;
+                (false, false)
+            }
+            Err(error) => {
+                tx.rollback().await?;
+                (false, !error.is_not_found())
+            }
+        };
+        let delay = (retry && attempt < i32::from(config.max_attempts))
+            .then(|| config.retry_after.as_secs_f64() * f64::from(attempt));
+        sqlx::query("UPDATE policy_distribution_recipients
+            SET link_emailed_at=CASE WHEN $5 THEN clock_timestamp() ELSE link_emailed_at END,
+                link_mail_due=CASE WHEN $4::float8 IS NOT NULL THEN now()+make_interval(secs=>$4) END
+            WHERE workspace_id=$1 AND id=$2 AND link_mail_due=$3")
+        .bind(workspace)
+        .bind(id)
+        .bind(lease)
+        .bind(delay)
+        .bind(sent)
+        .execute(&state.pool)
+        .await?;
+    }
     Ok(())
 }
 
