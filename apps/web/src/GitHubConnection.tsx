@@ -301,7 +301,7 @@ function ConfiguredView({
       <EnableGitHubSchedule state={schedule} />
       <Button
         label={hasRan ? t("providers.common.runAgain") : t("providers.common.runNow")}
-        variant="secondary"
+        variant="primary"
         isLoading={settingsTests.running}
         isDisabled={!canRunTests}
         onClick={() => void settingsTests.run()}
