@@ -109,7 +109,7 @@ The approval example supplies the workspace and simulated people. Browser-local 
 | /kandji | ArrivalBackLink / TopBarBack | Connectors | 16 × 16 / — → 32 × 32 / — | 94.05 × 44 / — → 119.05 × 44 / — | /connectors | 18 |
 | /knowbe4 | ArrivalBackLink / TopBarBack | Connectors | 16 × 16 / — → 32 × 32 / — | 94.05 × 44 / — → 119.05 × 44 / — | /connectors | 18 |
 | /kubernetes | ArrivalBackLink / TopBarBack | Connectors | 16 × 16 / — → 32 × 32 / — | 94.05 × 44 / — → 119.05 × 44 / — | /connectors | 18 |
-| /issue-tracker | ArrivalBackLink / TopBarBack | Connectors | 16 × 16 / — → 32 × 32 / — | 94.05 × 44 / — → 119.05 × 44 / — | /connectors | 18 |
+| Issue tracker connector | ArrivalBackLink / TopBarBack | Connectors | 16 × 16 / — → 32 × 32 / — | 94.05 × 44 / — → 119.05 × 44 / — | /connectors | 18 |
 | /microsoft-defender-endpoint | ArrivalBackLink / TopBarBack | Connectors | 16 × 16 / — → 32 × 32 / — | 94.05 × 44 / — → 119.05 × 44 / — | /connectors | 18 |
 | /mongodb-atlas | ArrivalBackLink / TopBarBack | Connectors | 16 × 16 / — → 32 × 32 / — | 94.05 × 44 / — → 119.05 × 44 / — | /connectors | 18 |
 | /netlify | ArrivalBackLink / TopBarBack | Connectors | 16 × 16 / — → 32 × 32 / — | 94.05 × 44 / — → 119.05 × 44 / — | /connectors | 18 |
