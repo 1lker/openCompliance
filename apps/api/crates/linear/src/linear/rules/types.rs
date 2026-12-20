@@ -484,12 +484,30 @@ pub struct LinkedPullRequest {
     pub title: Option<String>,
 }
 
+/// A change of ownership. An explicit null endpoint means unassigned.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AssignmentChange {
+    pub created_at: DateTime<Utc>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub from: Option<Actor>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub to: Option<Actor>,
+}
+
 /// Result of reading one issue's workflow state history.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 pub enum HistoryFetch {
-    Ok { transitions: Vec<StateTransition> },
-    Error { error: SourceError },
+    Ok {
+        transitions: Vec<StateTransition>,
+        /// Older receipts did not collect assignment changes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        assignments: Option<Vec<AssignmentChange>>,
+    },
+    Error {
+        error: SourceError,
+    },
 }
 
 /// Result of reading one issue's pull request attachments.
@@ -653,6 +671,15 @@ impl From<SharedStanding> for TicketStanding {
     }
 }
 
+/// Assignment at a verified workflow transition. Null assignee means unassigned.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = LinearApprovalAssignment)]
+pub struct ApprovalAssignment {
+    #[schema(required = true)]
+    pub assignee: Option<Actor>,
+}
+
 /// Per-issue evaluation result stored in the receipt and returned by `GET /api/connectors/linear`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -669,6 +696,10 @@ pub struct TicketResult {
     /// Who the issue is assigned to, when Linear named one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assignee: Option<Actor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_assignment: Option<ApprovalAssignment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub implementation_assignment: Option<ApprovalAssignment>,
     #[schema(required = true)]
     pub approver: Option<Actor>,
     #[schema(required = true)]

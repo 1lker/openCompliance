@@ -251,6 +251,133 @@ async fn approved_fixture_passes_replays_offline_and_uses_read_only_metadata_que
             "ENG-102"
         )]
     );
+
+    use super::test_support::{APPROVER_ID, CREATOR_ID, state_transition_json, user_json};
+    let now = Utc::now();
+    let alice = user_json(CREATOR_ID, "Alice Chen");
+    let priya = user_json(APPROVER_ID, "Priya Shah");
+    let mut moved = state_transition_json("move", now - ChronoDuration::hours(1), None, None, None);
+    moved["fromAssignee"] = alice.clone();
+    moved["toAssignee"] = priya.clone();
+    // Alice approves Priya's change, then takes ownership before deploying it.
+    let mut takeover =
+        state_transition_json("takeover", now - ChronoDuration::hours(3), None, None, None);
+    takeover["fromAssignee"] = priya.clone();
+    takeover["toAssignee"] = alice.clone();
+    fake.serve_assignment(now, Some(alice.clone()), Some(takeover.clone()));
+    let mut inverse = observe(&config, &settings, super::deadline()).await.receipt;
+    assert_eq!(inverse.replay().unwrap().self_approved, 1);
+    let issue = &inverse.assessment.tickets[0];
+    assert_eq!(issue.assignee.as_ref().unwrap().id, CREATOR_ID);
+    assert_eq!(
+        issue
+            .approval_assignment
+            .as_ref()
+            .unwrap()
+            .assignee
+            .as_ref()
+            .unwrap()
+            .id,
+        APPROVER_ID
+    );
+    assert_eq!(
+        issue
+            .implementation_assignment
+            .as_ref()
+            .unwrap()
+            .assignee
+            .as_ref()
+            .unwrap()
+            .id,
+        CREATOR_ID
+    );
+    // Taking ownership only after implementation must not invalidate independent approval.
+    takeover["createdAt"] = json!(super::test_support::linear_ts(
+        now - ChronoDuration::hours(1)
+    ));
+    fake.serve_assignment(now, Some(alice.clone()), Some(takeover));
+    let after = observe(&config, &settings, super::deadline()).await.receipt;
+    assert_eq!(after.replay().unwrap().outcome, Outcome::Passed);
+    inverse.collector_version = "linear-collector@1".to_owned();
+    assert_eq!(
+        inverse.replay().unwrap_err(),
+        rules::ReplayError::UnsupportedVersion
+    );
+    assert!(inverse.replay_with_settings(&settings).is_err());
+
+    let mut incomplete = moved.clone();
+    incomplete["fromAssignee"] = json!({});
+    // A malformed reassignment on the second page cannot invalidate creator-based access evidence.
+    fake.serve_assignment(now, Some(json!({})), Some(incomplete.clone()));
+    let access_only = super::RuleSettings {
+        change: super::test_support::unset_settings(),
+        access: super::test_support::access_settings_with(
+            Some(vec!["ENG"]),
+            Some(vec!["change"]),
+            Some(vec!["Approved"]),
+            Some(vec!["Deployed"]),
+            Some(30),
+        ),
+    };
+    let access = super::observe_all(&config, &access_only, super::deadline())
+        .await
+        .receipt
+        .access_requests
+        .unwrap();
+    assert_eq!(access.replay().unwrap().outcome, Outcome::Passed);
+    assert!(
+        access.assessment.tickets[0]
+            .implementation_assignment
+            .is_none()
+    );
+    let mut tied = moved.clone();
+    tied["createdAt"] = json!(super::test_support::linear_ts(
+        now - ChronoDuration::hours(4)
+    ));
+    for (current, change, outcome) in [
+        (alice.clone(), None, Outcome::Failed),
+        (priya.clone(), None, Outcome::Passed),
+        (priya.clone(), Some(moved.clone()), Outcome::Failed),
+        (alice, Some(moved), Outcome::InsufficientEvidence),
+        (
+            priya.clone(),
+            Some(incomplete),
+            Outcome::InsufficientEvidence,
+        ),
+        (priya, Some(tied), Outcome::InsufficientEvidence),
+    ] {
+        let reassigned = change.is_some();
+        fake.serve_assignment(now, Some(current), change);
+        let receipt = observe(&config, &settings, super::deadline()).await.receipt;
+        assert_eq!(receipt.assessment.outcome, outcome);
+        assert_eq!(receipt.replay().unwrap().outcome, outcome);
+        if !reassigned {
+            let mut creatorless = receipt.inputs.clone();
+            creatorless.tickets[0].requester = None;
+            assert_eq!(rules::assess(&creatorless, &settings).outcome, outcome);
+            creatorless.tickets[0].assignee = None;
+            assert_eq!(
+                rules::assess(&creatorless, &settings).outcome,
+                Outcome::InsufficientEvidence
+            );
+        }
+        if outcome == Outcome::Failed {
+            assert_eq!(receipt.assessment.self_approved, 1);
+            if reassigned {
+                let mut previous = receipt;
+                previous.rule_version = rules::RULE_V2.version.to_owned();
+                previous.collector_version = "linear-collector@1".to_owned();
+                if let rules::HistoryFetch::Ok { assignments, .. } =
+                    &mut previous.inputs.tickets[0].history
+                {
+                    *assignments = None;
+                }
+                previous.assessment = previous.replay_with_settings(&settings).unwrap();
+                assert_eq!(previous.replay().unwrap().outcome, Outcome::Passed);
+                assert!(!super::receipt_decides_under(&previous, &settings));
+            }
+        }
+    }
 }
 
 #[tokio::test]
