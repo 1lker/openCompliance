@@ -265,9 +265,10 @@ pub(crate) async fn claim_due(
            AND NOT EXISTS (
                SELECT 1 FROM connector_inventory i
                WHERE i.workspace_id = {schedule}.workspace_id
-                 AND i.provider = 'render'
+                 AND i.provider = '{provider}'
                  AND i.disconnected_at IS NOT NULL
-           )"
+           )",
+            provider = Provider::Render.as_str(),
         )
     };
     let workspace = match only {
