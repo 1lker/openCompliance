@@ -11,7 +11,7 @@ use tokio::time::Instant;
 use tracing_subscriber::fmt::MakeWriter;
 
 use super::{
-    ApiKeySeal, Config, Failure,
+    ApiKeySeal, Config, Failure, Region,
     client::{ApiKey, JumpCloud, MAX_PAGE_LIMIT, valid_jumpcloud_id},
     rules::{
         self, ADMIN_MFA, Administrator, BitlockerVolume, DIRECTORY_INSIGHTS_ENABLED,
@@ -831,7 +831,8 @@ async fn observe_handles_reset_key_401_and_never_leaks_api_key_to_logs_or_receip
         fake.origin.clone(),
         fake.insights_origin.clone(),
         key_file,
-    );
+    )
+    .of(WORKSPACE, Region::Us);
     let api_key = ApiKey::parse(SYNTHETIC_API_KEY).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
 

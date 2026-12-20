@@ -1,5 +1,5 @@
-//! Operator-only routes of the JumpCloud connection: read its state, connect from the server's
-//! API key file, verify the connection, run all five tests now, configure the schedule, and
+//! Operator-only routes of the JumpCloud connection: read its state, connect with the API key on
+//! the server, verify the connection, run all five tests now, configure the schedule, and
 //! disconnect.
 //!
 //! Every route that calls JumpCloud calls `access::current_member` before the network call with no
@@ -22,7 +22,8 @@ use tokio::time::Instant;
 use utoipa::ToSchema;
 
 use super::{
-    CONNECTED, Config, DISCONNECTED, Failure, Region, SCHEDULE_CONFIGURED, Trigger,
+    API_KEY_FILE, CONNECTED, Config, DISCONNECTED, Failure, REGION, Region, SCHEDULE_CONFIGURED,
+    Trigger, WorkspaceConfig,
     client::{ApiKey, valid_jumpcloud_id},
     rules::{
         self, DIRECTORY_INSIGHTS_SCOPE, ORGANIZATIONS_SCOPE, PROVIDERS_SCOPE, Receipt,
@@ -79,40 +80,56 @@ const SCOPE_PURPOSES: [(&str, &str); 6] = [
 
 type JumpcloudExt = Option<Extension<Arc<Config>>>;
 
-/// The configuration of the member's own workspace; any other workspace sees none.
-pub fn configured_for(jumpcloud: &JumpcloudExt, workspace: &str) -> Option<Arc<Config>> {
-    jumpcloud
-        .as_ref()
-        .map(|Extension(config)| config.clone())
-        .filter(|config| config.workspace() == workspace)
+/// JumpCloud as the member's own workspace has it set up on this server, hiding that another
+/// workspace does.
+pub async fn configured_for(
+    jumpcloud: &JumpcloudExt,
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<WorkspaceConfig>, sqlx::Error> {
+    match jumpcloud {
+        Some(Extension(config)) => config.set_up_for(connection, workspace).await,
+        None => Ok(None),
+    }
 }
 
 /// Verify the proposed credentials against the existing target. Drop the pool lease
 /// before calling the provider and leave all writes to the guarded settings transaction.
+/// Where workspaces save their own settings the region may come with the key: the key is then
+/// checked there, and it has to open the same organisation.
 pub async fn prepare_replacement(
     pool: &sqlx::PgPool,
     workspace: &str,
     ext: &Option<Extension<Arc<Config>>>,
     candidate: &Candidate<'_>,
 ) -> Result<Option<CredentialUpdate>, AppError> {
-    let stored = {
+    let (stored, config) = {
         let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
-        store::connection(&mut conn, workspace, false)
+        let Some(stored) = store::connection(&mut conn, workspace, false)
             .await
             .map_err(errors::database_unavailable)?
+        else {
+            return Ok(None);
+        };
+        let unavailable = || errors::conflict(ErrorCode::ConnectorUnavailable);
+        let Extension(config) = ext.as_ref().ok_or_else(unavailable)?;
+        let allowed: &[&str] = match config.workspace() {
+            Some(_) => &[API_KEY_FILE],
+            None => &[API_KEY_FILE, REGION],
+        };
+        if !candidate.only(allowed) || candidate.get(API_KEY_FILE).is_none() {
+            return Err(errors::invalid());
+        }
+        let config = config
+            .proposed_for(&mut conn, workspace, candidate)
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(unavailable)?;
+        (stored, config)
     };
-    let Some(stored) = stored else {
-        return Ok(None);
-    };
-    let config = configured_for(ext, workspace)
-        .ok_or_else(|| errors::conflict(ErrorCode::ConnectorUnavailable))?;
     let refused = || errors::conflict(ErrorCode::SecretReferenceUnverified);
-    let field = "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE";
-    if !candidate.only(&[field]) {
-        return Err(errors::invalid());
-    }
     let key = candidate
-        .get(field)
+        .get(API_KEY_FILE)
         .and_then(ApiKey::parse)
         .ok_or_else(refused)?;
     let deadline = Instant::now() + schedule::budget();
@@ -145,7 +162,8 @@ pub async fn prepare_replacement(
 }
 
 /// Request body for `POST /api/connectors/jumpcloud/connect`. Contains no secret: the API key is
-/// read from the server-side `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` and sealed at rest.
+/// read from the server-side `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` or, when the server hosts
+/// several workspaces, from the key this workspace saved. It is sealed at rest.
 #[derive(Debug, Default, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = JumpcloudConnectRequest)]
@@ -256,10 +274,9 @@ fn unread_scopes() -> Vec<Scope> {
 
 async fn view(
     tx: &mut Transaction<'_, Postgres>,
-    config: Option<&Config>,
+    config: Option<&WorkspaceConfig>,
     workspace: &str,
 ) -> Result<Connection, AppError> {
-    let config = config.filter(|config| config.workspace() == workspace);
     let Some(config) = config else {
         return Ok(Connection {
             configured: false,
@@ -346,11 +363,19 @@ async fn operator(
     state: &AppState,
     jumpcloud: JumpcloudExt,
     headers: &HeaderMap,
-) -> Result<(Member, Arc<Config>), AppError> {
+) -> Result<(Member, WorkspaceConfig), AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(headers)?;
     let member = access::current_member(state, headers).await?;
-    let config = configured_for(&jumpcloud, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let mut conn = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let config = configured_for(&jumpcloud, &mut conn, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     Ok((member, config))
 }
 
@@ -403,8 +428,10 @@ pub async fn read(
 ) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&jumpcloud, &member.workspace_id);
-    let response = view(&mut tx, config.as_deref(), &member.workspace_id).await?;
+    let config = configured_for(&jumpcloud, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let response = view(&mut tx, config.as_ref(), &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
@@ -420,7 +447,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No JumpCloud connector configured for this workspace", body = ApiError),
-        (status = 409, description = "The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), or orgId is required for a multi-organisation administrator (jumpcloud_org_id_required)", body = ApiError),
+        (status = 409, description = "The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), orgId is required for a multi-organisation administrator (jumpcloud_org_id_required), or the workspace's saved API key or region changed while JumpCloud answered (connector_scope_changed)", body = ApiError),
         (status = 500, description = "The API key could not be sealed or the connection could not be saved", body = ApiError),
         (status = 502, description = "JumpCloud was unavailable", body = ApiError)
     )
@@ -468,10 +495,10 @@ pub async fn connect(
             .map_err(errors::database_unavailable)?
     };
 
-    let raw_key = tokio::fs::read_to_string(config.api_key_path())
+    let raw_key = config
+        .read_api_key(&state.pool)
         .await
-        .ok()
-        .and_then(|value| ApiKey::parse(&value))
+        .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::JumpcloudApiKeyUnreadable))?;
 
     let deadline = Instant::now() + schedule::budget();
@@ -548,9 +575,16 @@ pub async fn connect(
         .seal()
         .seal(&member.workspace_id, &org_id, &raw_key)
         .ok_or_else(|| AppError::internal(ErrorCode::JumpcloudSealUnavailable))?;
-    drop(raw_key);
 
     let mut tx = write_tx(&state, &headers, &member).await?;
+    if !config
+        .still_connects_with(&mut tx, &raw_key)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+    }
+    drop(raw_key);
     connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Jumpcloud)
         .await?;
     if connector_inventory::changed_at(&mut tx, &member.workspace_id, Provider::Jumpcloud)
@@ -812,7 +846,10 @@ pub async fn configure_schedule(
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&jumpcloud, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&jumpcloud, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let Json(payload) =
         payload.map_err(|_| errors::invalid_code(ErrorCode::InvalidJumpcloudConnection))?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
@@ -913,7 +950,10 @@ pub async fn disconnect(
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&jumpcloud, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&jumpcloud, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let resources = [INVENTORY_RESOURCE.to_owned()];
     let row = connector_inventory::store::lock(
         &mut tx,

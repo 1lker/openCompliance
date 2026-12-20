@@ -22,9 +22,15 @@ fn fresh(at: DateTime<Utc>) -> bool {
 }
 
 /// The API assembles the enabled provider clients. A target is only returned
-/// for a configuration belonging to this workspace.
+/// for a configuration belonging to this workspace, which the database decides
+/// for a provider each workspace can set up.
 pub trait Inventory: Send + Sync {
-    fn target(&self, workspace: &str, provider: Provider) -> Option<String>;
+    fn target<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: &'a str,
+        provider: Provider,
+    ) -> Target<'a>;
     fn read<'a>(
         &'a self,
         pool: &'a sqlx::PgPool,
@@ -33,6 +39,8 @@ pub trait Inventory: Send + Sync {
     ) -> Read<'a>;
 }
 
+pub type Target<'a> =
+    std::pin::Pin<Box<dyn Future<Output = Result<Option<String>, sqlx::Error>> + Send + 'a>>;
 pub type Read<'a> =
     std::pin::Pin<Box<dyn Future<Output = Option<Vec<ReviewIdentity>>> + Send + 'a>>;
 pub type Registry = fn(&axum::http::Extensions) -> Box<dyn Inventory>;

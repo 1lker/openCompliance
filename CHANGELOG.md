@@ -55,13 +55,28 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Interface: Home groups setup into four phases and shows open steps first; test and evidence side panels
   put the result and its actions first; registers keep their content and actions within reach on phones;
   connector pages share one layout.
-- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can serve its Trust Center
-  on a host name it proved with DNS (set `OPEN_COMPLIANCE_TRUST_CENTER_BIND`); tokens of one workspace share
-  a request budget (`OPEN_COMPLIANCE_WORKSPACE_REQUESTS_PER_MINUTE`, 1,200 by default) with daily usage
-  reported to the platform; workspace recovery exports can be queued and checked; connector settings and
-  switches can be stored by workspace; and `check-deployment` names the setting that blocks multi mode.
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`):
+  - each workspace can connect its own DigitalOcean and JumpCloud account from Connectors. Saving,
+    replacing, turning off or removing one affects no other workspace, and scheduled runs read each workspace
+    with its own credential, JumpCloud also in its own region. The server needs its encryption secret. Other
+    connectors that need a credential are still unavailable there
+    ([Connector settings by workspace](docs/multi-workspace-connectors.md));
+  - each workspace can publish its Trust Center on an address of its own. Set
+    `OPEN_COMPLIANCE_TRUST_CENTER_BIND`; the listener serves the workspace that proved the host name a request
+    names and answers 404 for any other. The proxy in front of it holds the certificates
+    ([Each workspace's own address](docs/self-hosting.md#each-workspaces-own-address-on-a-shared-installation));
+  - tokens of one workspace share a request budget (`OPEN_COMPLIANCE_WORKSPACE_REQUESTS_PER_MINUTE`, 1,200 by
+    default), and daily usage is reported to the platform;
+  - workspace recovery exports can be queued and checked, and `check-deployment` names the setting that
+    blocks multi mode.
+
   Nothing changes on a single-workspace server. Upgrade applies migrations `0569_workspace_budget`,
   `0570_workspace_export_jobs` and `0576_connector_settings_by_workspace`.
+
+**Upgrade notes:** ten migrations, 0566 to 0576 (0571 is not used); every file is listed by
+`git diff --name-only v0.1.4 v0.1.5 -- apps/api/migrations`. Back up before the update: 0.1.4 refuses a
+database 0.1.5 has migrated. Only a server that used the Heroku connector has to change a setting (see the
+first line above). Email and sign-in providers set in the server's environment keep working.
 
 ## 0.1.4 (2026-12-19)
 
