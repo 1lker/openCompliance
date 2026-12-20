@@ -1063,28 +1063,26 @@ a.oc-inset-crumb-root > svg {
   font: inherit;
 }
 
-/* Keep the register heading in the phone's location row. Preserve links to distinct ancestors. */
+/* One phone bar for wayfinding and the register title. The title keeps the
+ * section link when they match. Other section names keep their own line. */
 @media (width < 40rem) {
   .oc-inset-header:has(.oc-register-heading) {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
     block-size: auto;
     min-block-size: var(--oc-inset-header-size);
     padding-block: var(--spacing-1);
+    row-gap: 0;
   }
 
-  .oc-inset-trail:has(.oc-register-heading) {
-    flex: 1 1 auto;
-    gap: var(--spacing-2);
-    white-space: normal;
-  }
-
-  .oc-inset-header:has(.oc-register-heading[data-same-section]) .oc-inset-crumb,
-  .oc-inset-header:has(.oc-register-heading[data-same-section]) .oc-inset-crumb-sep {
-    display: none;
+  .oc-inset-header:has(.oc-register-heading) :is(.oc-sb-trigger, .oc-inset-sep) {
+    grid-row: 1 / 3;
   }
 
   .oc-inset-header:has(.oc-register-heading) .oc-inset-crumbs {
-    flex-shrink: 0;
-    max-inline-size: 55%;
+    grid-column: 3;
+    font-size: var(--oc-text-meta-size);
+    line-height: var(--spacing-4);
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -1095,24 +1093,44 @@ a.oc-inset-crumb-root > svg {
   }
 
   .oc-inset-header:has(.oc-register-heading) .oc-inset-crumb {
-    flex: none;
+    overflow: visible;
+    color: var(--color-text-secondary);
   }
 
-  .oc-inset-trail:has(.oc-register-heading)::before {
-    content: "›";
-    color: var(--color-text-secondary);
+  .oc-inset-trail:has(.oc-register-heading) {
+    grid-column: 3;
+    margin: 0;
+    white-space: normal;
+  }
+
+  .oc-inset-header:has(.oc-register-heading[data-same-section]) {
+    grid-template-columns: auto auto auto minmax(0, 1fr);
+  }
+
+  .oc-inset-header:has(.oc-register-heading[data-same-section]) .oc-inset-crumbs {
+    grid-row: 1 / 3;
+    font-size: var(--text-body-size);
+  }
+
+  .oc-inset-header:has(.oc-register-heading[data-same-section]) .oc-inset-crumb {
+    display: none;
+  }
+
+  .oc-inset-trail:has(.oc-register-heading[data-same-section]) {
+    grid-row: 1 / 3;
+    grid-column: 4;
   }
 
   .oc-register-heading {
     display: flex;
-    align-items: center;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--spacing-2);
     min-inline-size: 0;
   }
 
   .oc-register-heading h1.oc-header-heading {
-    font-size: var(--text-heading-3-size, var(--text-label-size));
+    font-size: var(--text-heading-3-size);
     font-weight: var(--font-weight-semibold);
     line-height: var(--spacing-6);
     overflow-wrap: anywhere;
