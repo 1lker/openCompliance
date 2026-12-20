@@ -15,11 +15,11 @@ import {
 import { DateText, RelativeTime } from "../ui/DateText";
 import { formatDate, parseInstant } from "../ui/format";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { InlineFacts, RegisterTable, RowSection, RowSections, RowSummary, TightStack } from "../ui/layout";
+import { InlineFacts, InlineRow, RegisterTable, RowSection, RowSections, RowSummary, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
-import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
+import { ConnectorHealthText, MissingSettingsText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionEffort } from "./connectionEffort";
@@ -535,6 +535,7 @@ export default function ConnectorTable({
       const coverage = row.kind === "file_import" || row.kind === "task_sync" ? undefined : coverageByProvider?.get(row.provider);
       const items = rowItems(row);
       const detail = statusDetail(row);
+      const status = <RowStatus row={row} groupId={groupId} />;
       const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
         : row.kind === "own" && row.read.status === "ready" ? row.read.connection.lastRunAt : null;
       const lastImport = fileImport && row.read.status === "ready" ? row.read.lastImportAt : null;
@@ -595,7 +596,9 @@ export default function ConnectorTable({
         <RowSummary
           columns={columns}
           title={<ConnectorTitle row={row} />}
-          status={<RowStatus row={row} groupId={groupId} />}
+          status={coverage?.settingsMissing ? (
+            <InlineRow as="span">{status}<MissingSettingsText size="supporting" /></InlineRow>
+          ) : status}
           metaTitle={[
             summaryTone ? summary : undefined,
             detailTitle,

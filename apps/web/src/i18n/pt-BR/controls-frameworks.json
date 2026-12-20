@@ -919,6 +919,7 @@
   "theDocumentWasUploadedBut1": "O documento foi enviado, mas {{value}}",
   "a1": "Registro de {{value}}",
   "selected1": "Seleção de {{value}}",
+  "settingsMissing": "Faltam configurações",
   "activatingListsAFrameworkSRequirementsAndShows": "A ativação lista os requisitos do referencial e mostra quais ainda não têm controle. Nenhum controle é criado ou alterado. Você pode desativar o referencial depois e manter seus mapeamentos.",
   "deactivatingRemovesThisFrameworkFromReadinessAndActive": "A desativação remove este referencial da preparação e das visualizações ativas. Seus controles e mapeamentos são mantidos e você pode reativá-lo depois.",
   "itsRequirements": "seus requisitos",

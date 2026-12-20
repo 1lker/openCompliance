@@ -67,7 +67,13 @@ export const CONNECTOR_STATES: Record<CoverageConnectorState, ConnectorState> = 
   },
 };
 
-/** Coverage progress explains missing runs. Only the recorded health drives the connection mark. */
+/** A missing setting is a test blocker, independent of the connection and its last complete run. */
+export function settingsMissing(connector: CoverageConnector) {
+  if (connector.state !== "never_run") return false;
+  const reasons = connector.tests.flatMap((test) => test.partialReasons);
+  return reasons.length > 0 && reasons.every((reason) => reason === "setting_not_set");
+}
+
 export function connectionStatus(connector: CoverageConnector) {
   return {
     health: connector.health === "revoked" ? "failing" as const : connector.health,

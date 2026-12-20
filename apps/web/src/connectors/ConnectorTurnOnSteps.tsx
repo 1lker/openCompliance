@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "./connectorText";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -73,7 +74,7 @@ function SetupGuide({ access, provider, initialStep, steps }: {
                 {current === index && (
                   <Actions>
                     {current > 0 && (
-                      <Button label={t("connectors.back")} variant="secondary" isDisabled={test.isPending} onClick={() => move(index - 1)} />
+                      <BackLink label={t("connectors.back")} variant="secondary" isDisabled={test.isPending} onClick={() => move(index - 1)} />
                     )}
                     {current < last ? (
                       <Button label={t("connectors.continue")} variant="secondary" onClick={() => move(index + 1)} />

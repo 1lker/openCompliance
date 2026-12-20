@@ -197,7 +197,7 @@ function RequestRow({ access, item, refresh }: RowProps) {
       </InlineRow>
       {dialog === "sign" && <ReviewDrawer access={access} item={item} refresh={refresh} close={() => setDialog(undefined)} />}
       {(refuse || dialog === "cancel") && <ConfirmDialog title={t(refuse ? "seals.refuse" : "seals.cancel")}
-        description={t("seals.end")} actionLabel={t(refuse ? "seals.refuse" : "seals.cancel")} cancelLabel={t("seals.back")}
+        description={t("seals.end")} actionLabel={t(refuse ? "seals.refuse" : "seals.cancel")} cancelIsBack cancelLabel={t("seals.back")}
         isBusy={decide.isPending} onClose={() => setDialog(undefined)} onConfirm={() => decide.mutate()}
         error={decide.isError ? t("seals.actionFailed") : undefined} />}
     </ContentStack>} />

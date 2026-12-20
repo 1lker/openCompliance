@@ -4,10 +4,32 @@
  * (`astryx-tab-list`, `astryx-tab-strip`, `astryx-tab`, `astryx-tab-indicator`), for the page's tab row.
  */
 
-/*
- * R1: Split workspaces (Evidence) share the exact centred 1200 px column that Layout contentWidth={1200}
- * gives LayoutHeader and LayoutContent, keeping one consistent title left edge across every tab of Evidence.
- */
+/* Frame limits include the two page insets. Keep fields short, give settings room for labels and actions,
+ * and leave enough space for register columns or a second pane in the wide frame. */
+:root {
+  --oc-page-form: 640px;
+  --oc-page-standard: 960px;
+  --oc-page-wide: 1200px;
+}
+
+.oc-page-width-form {
+  --oc-page-column: var(--oc-page-form);
+}
+
+.oc-page-width-standard {
+  --oc-page-column: var(--oc-page-standard);
+}
+
+.oc-page-width-wide {
+  --oc-page-column: var(--oc-page-wide);
+}
+
+/* Settings fields share the centred header's limit, including under area tabs. */
+.oc-page-layout-area.oc-page-type-settings .oc-page-regions {
+  max-inline-size: calc(var(--oc-page-standard) - 2 * var(--spacing-6));
+}
+
+/* The split supplies its own two insets, inside its panes. */
 .oc-page-split-frame {
   display: flex;
   flex: 1 1 auto;
@@ -15,16 +37,8 @@
   min-block-size: 0;
   block-size: 100%;
   inline-size: 100%;
-  max-inline-size: 1200px;
+  max-inline-size: var(--oc-page-column);
   margin-inline: auto;
-}
-
-/*
- * A settings page under area tabs (Privacy's Cookie consent) sits in the area's 1200 px column, so its title and tabs
- * stay where its sibling pages have them; its sections keep the 960 px column's width, from the same start edge.
- */
-.oc-page-layout-area.oc-page-type-settings .oc-page-regions {
-  max-inline-size: calc(960px - 2 * var(--spacing-6));
 }
 
 .oc-page-split-frame > * {
@@ -37,7 +51,7 @@
 }
 
 /*
- * R4: Light horizontal toolbar inside the 960 px frame — single-row controls with dynamic overflow
+ * R4: Light horizontal toolbar inside the page frame — single-row controls with dynamic overflow
  * into a "Filters" popover, quiet trailing sort, and non-wrapping result count.
  */
 .oc-filter-popover {
@@ -1788,23 +1802,13 @@ button.oc-list-row-trigger {
  * never exceeds the room beside the column and its gutters: the column keeps its width and the peek lies over the rest.
  */
 .oc-page-layout {
-  --oc-page-column: 960px;
   transition: padding-inline-end var(--duration-medium) var(--ease-standard);
-}
-
-.oc-page-layout-narrow {
-  --oc-page-column: 640px;
-}
-
-/* Home's dashboard (`Page type="dashboard"`): cards side by side need more than the reading column. */
-.oc-page-layout-dashboard {
-  --oc-page-column: 1200px;
 }
 
 :root[data-oc-peek-open] .oc-page-layout:not(.oc-page-layout .oc-page-layout) {
   padding-inline-end: min(
     calc(var(--oc-peek-overlap, 0px) + var(--spacing-4)),
-    max(0px, calc(100% - var(--oc-page-column) - 2 * var(--spacing-6)))
+    max(0px, calc(100% - var(--oc-page-column)))
   );
 }
 
