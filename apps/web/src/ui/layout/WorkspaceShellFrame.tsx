@@ -343,7 +343,7 @@ export function WorkspaceShellFrame({
           <nav aria-label={t("shell.locationCrumb")} className="oc-inset-crumbs" data-oc-nav="top">
             {homeHref
               ? (
-                <a href={homeHref} className="oc-inset-crumb-root">
+                <a href={homeHref} className="oc-inset-crumb-root" title={workspaceName}>
                   <HomeIcon />
                   <span>{workspaceName}</span>
                 </a>
@@ -353,7 +353,7 @@ export function WorkspaceShellFrame({
               <>
                 <span className="oc-inset-crumb-sep" aria-hidden="true" />
                 {crumbHref
-                  ? <a href={crumbHref} className="oc-inset-crumb">{crumb}</a>
+                  ? <a href={crumbHref} className="oc-inset-crumb" title={crumb}>{crumb}</a>
                   : <span className="oc-inset-crumb">{crumb}</span>}
               </>
             )}
