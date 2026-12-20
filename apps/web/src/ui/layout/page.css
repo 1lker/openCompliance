@@ -689,17 +689,23 @@
   padding-block-start: 0;
 }
 
-/*
- * Below 640 px a region's action link (`Open on Tests`) goes on its own line under the title
- * and gives back its ghost padding, so its label starts on the title's edge instead of 12 px in.
- */
+/* Read explanations as prose below the band, aligned with the heading and table. */
+.oc-page-type-connection .oc-region-body-description {
+  max-inline-size: 68ch;
+  overflow-wrap: anywhere;
+}
+
+/* Keep the name, count and action together while they fit. A whole action can
+ * wrap onto a new line instead of forcing the heading into a narrow column. */
 @media (width < 40rem) {
-  .oc-page-type-connection .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions > .oc-action-link:first-child) > .oc-region-heading > .oc-region-title {
-    flex-basis: 100%;
+  .oc-page-type-connection .oc-region:not([data-phone-frame]) > .oc-region-header .oc-region-title > .oc-region-title-group {
+    flex-direction: row;
+    align-items: center;
+    column-gap: var(--spacing-2);
   }
 
   .oc-page-type-connection .oc-region-tools > .oc-region-actions > .oc-actions > .oc-action-link:first-child {
-    margin-inline-start: calc(-1 * var(--spacing-3));
+    margin-inline: calc(-1 * var(--spacing-3));
   }
 }
 

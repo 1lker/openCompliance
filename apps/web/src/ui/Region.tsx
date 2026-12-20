@@ -2,13 +2,16 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useId, type ReactNode } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
 import { useIsNarrow } from "./breakpoints";
 import { Actions } from "./layout/Actions";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
 import "./ui.css";
 import { DescriptionTip, isTipDescription, visibleDescription } from "./DescriptionTip";
+
+/** A page can reserve its heading bands for titles, counts and actions. */
+export const RegionDescriptionPlacement = createContext<"header" | "body">("header");
 
 /**
  * A headed region of a page (LAYOUT-SPEC §1 and §3, DESIGN 4.1 and 4.2):
@@ -40,11 +43,12 @@ export function Region({
   frameOnPhone = false,
   description,
   isDescriptionShown = false,
+  notice,
   actions,
   pairActionsOnPhone = false,
   menu,
   selection,
-  notice,
+  banner,
   isFocusTarget = false,
   "aria-busy": ariaBusy,
   children,
@@ -70,6 +74,8 @@ export function Region({
   description?: ReactNode;
   /** The description is a caution the reader must see (a refused grant, a read-only warning): it stays drawn. */
   isDescriptionShown?: boolean;
+  /** A current warning stays in the heading band even when the region also has general help. */
+  notice?: string;
   /** Region-level secondary buttons or links. */
   actions?: ReactNode;
   /** Keep two labelled actions visible together under the section heading on small screens. */
@@ -82,8 +88,8 @@ export function Region({
    * row titles.
    */
   selection?: ReactNode;
-  /** Text stays in the heading band. A banner spans the region outside the content inset. */
-  notice?: ReactNode;
+  /** A banner spanning the region, outside the inset for prose and rows. */
+  banner?: ReactNode;
   /** Script moves focus to the title to announce the region; the title is never in the Tab order. */
   isFocusTarget?: boolean;
   /** Explicit busy state forwarded onto the region section when a region reports loading state. */
@@ -118,7 +124,10 @@ export function Region({
     ? <DescriptionTip title={title} description={description} />
     : null;
   const shownDescription = tip ? null : isTitleHidden || isDescriptionShown ? description : visibleDescription(description);
+  const descriptionInBody = useContext(RegionDescriptionPlacement) === "body" && !isTitleHidden;
   const descriptionNode = shownDescription ? <Text color="secondary">{shownDescription}</Text> : null;
+  const bodyDescription = descriptionInBody ? descriptionNode : null;
+  const hasBody = children !== undefined && children !== null && children !== false;
   const metaNode = meta ? (
     <Text type="supporting" color="secondary" hasTabularNumbers className={metaLabel ? "oc-region-fact" : undefined}>
       {metaLabel && <span>{metaLabel} </span>}{meta}
@@ -153,7 +162,7 @@ export function Region({
                 {selection !== undefined && <span className="oc-region-select">{selection}</span>}
                 {titleGroup}
               </div>
-              {descriptionNode && (
+              {!descriptionInBody && descriptionNode && (
                 <div className="oc-region-description">{descriptionNode}</div>
               )}
             </div>
@@ -172,13 +181,16 @@ export function Region({
               </div>
             )}
           </div>
-          {typeof notice === "string" && <Text className="oc-region-notice">{notice}</Text>}
+          {notice && <Text className="oc-region-notice">{notice}</Text>}
         </div>
       )}
       {paired && <div className="oc-region-action-pair">{actions}</div>}
-      {typeof notice !== "string" || !hasHeaderRow ? notice : null}
-      {children !== undefined && children !== null && children !== false && (
-        <VStack gap={4}>{children}</VStack>
+      {banner}
+      {(bodyDescription || hasBody) && (
+        <VStack gap={4}>
+          {bodyDescription && <div className="oc-region-body-description">{bodyDescription}</div>}
+          {children}
+        </VStack>
       )}
     </VStack>
   );

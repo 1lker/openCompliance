@@ -1,16 +1,10 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { isCheckStatus } from "../api";
-import { evidenceHref } from "../overview-workflow/workflowState";
-import { testHref } from "../test-catalog/display";
-import { DateText } from "../ui/DateText";
-import { InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { BITBUCKET_RULES, type BitbucketRunSummary, type BitbucketTestResult } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 type TestRow = {
   ruleId: string;
@@ -97,93 +91,19 @@ export function BitbucketTestsSection({
         : t("providers.bitbucket.noResultYetRunNowOrEnableThe2")
       : t("providers.bitbucket.latestResultsFromTheMostRecentBitbucketCloud");
 
-  const testCell = (row: TestRow) => {
-    const summary = targetSummary(row.checks);
-    return (
-      <TightStack>
-        <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-        {summary && (
-          row.checks.length === 1
-            ? <MachineText type="supporting" color="secondary">{summary}</MachineText>
-            : <Text type="supporting" color="secondary">{summary}</Text>
-        )}
-      </TightStack>
-    );
-  };
-
-  const resultCell = (row: TestRow) => <CheckResultBadge result={row.outcome} />;
-
-  const checkedCell = (row: TestRow) => {
-    if (!row.checkedAt) return <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
-    const singleCheck = row.checks.length === 1 ? row.checks[0] : null;
-    return (
-      <TightStack>
-        <DateText value={row.checkedAt} withTime />
-        {singleCheck && (
-          <ActionLink isFlush href={evidenceHref(singleCheck.checkId)} label={t("providers.common.openCheck2")} />
-        )}
-      </TightStack>
-    );
-  };
-
-  const narrowColumns: TableColumn<TestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(1),
-      renderCell: (row) => {
-        const singleCheck = row.checks.length === 1 ? row.checks[0] : null;
-        return (
-          <TightStack>
-            {testCell(row)}
-            {row.checkedAt && (
-              <Text type="supporting" color="secondary">
-                <DateText value={row.checkedAt} withTime />
-              </Text>
-            )}
-            <InlineRow>
-              {resultCell(row)}
-              {singleCheck && (
-                <ActionLink href={evidenceHref(singleCheck.checkId)} label={t("providers.common.openCheck2")} />
-              )}
-            </InlineRow>
-          </TightStack>
-        );
-      },
-    },
-  ];
-
-  const columns: TableColumn<TestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: testCell,
-    },
-    {
-      key: "result",
-      header: t("providers.common.result"),
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-      renderCell: resultCell,
-    },
-    {
-      key: "checked",
-      header: t("providers.common.checked"),
-      width: proportional(1.1, { minWidth: 0 }),
-      renderCell: checkedCell,
-    },
-  ];
-
   return (
-    <Region isDescriptionShown title={t("providers.common.tests")} description={description}>
-      <RegisterTable
-        kind="log"
-        aria-label={t("providers.bitbucket.bitbucketCloudTests")}
-        data={rows}
-        idKey="ruleId"
-        columns={columns}
-        narrowColumns={narrowColumns}
+    <ConnectorTestsRegion isDescriptionShown description={description}>
+      <ConnectorTestsTable
+        label={t("providers.bitbucket.bitbucketCloudTests")}
+        labels={{ openCheck: t("providers.common.openCheck2") }}
+        running={false}
+        checkAction="always"
+        rows={rows.map(({ ruleId, title, outcome, checks, checkedAt }) => ({
+          ruleId, title, result: outcome, checkedAt,
+          checkId: checks.length === 1 ? checks[0]!.checkId : null,
+          summary: targetSummary(checks),
+        }))}
       />
-    </Region>
+    </ConnectorTestsRegion>
   );
 }
