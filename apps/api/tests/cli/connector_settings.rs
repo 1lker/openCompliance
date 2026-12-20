@@ -266,6 +266,140 @@ async fn a_refused_tenable_vm_or_qualys_vmdr_setting_leaves_the_server_running()
     .await;
 }
 
+/// Two workspaces and the installation each keep one set of the same connector's settings. Leaves
+/// both workspaces' sets saved and turned off.
+async fn workspaces_keep_their_own_settings(pool: &sqlx::PgPool) {
+    use open_compliance_connectors::{
+        connector_contract::Provider,
+        saved_settings::{self, Change, Scope},
+    };
+    use open_compliance_core::{
+        access,
+        server_secret::{EncryptionSecret, Purpose},
+    };
+    use serde_json::Value;
+
+    const SITE: &str = "OPEN_COMPLIANCE_DATADOG_SITE";
+    const KEY: &str = "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE";
+    let provider = Provider::Datadog;
+    let connector = saved_settings::connection(provider).unwrap();
+    let secret = EncryptionSecret::from_bytes(&[7; 32]);
+    let (acme, globex) = (Scope::Workspace("acme"), Scope::Workspace("globex"));
+    let save = |workspace: &'static str, changes: Vec<(String, Change)>| {
+        let scope = Scope::Workspace(workspace);
+        let rows = saved_settings::validate(scope, connector, &changes, Some(&secret)).unwrap();
+        async move {
+            let mut tx = pool.begin().await.unwrap();
+            saved_settings::save(&mut tx, scope, connector, workspace, "fixture", rows)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        }
+    };
+    let switch = |scope, on| async move {
+        let mut tx = pool.begin().await.unwrap();
+        let changed = saved_settings::switch(&mut tx, scope, provider, on, "fixture")
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        changed
+    };
+    let off = |scope| async move {
+        saved_settings::turned_off(pool, scope, provider)
+            .await
+            .unwrap()
+    };
+    let site = |scope| async move {
+        saved_settings::current(pool, scope, connector)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|field| field.field.key == SITE)
+            .unwrap()
+            .value
+    };
+    // Every row but acme's, and the account identity, which follows the installation's settings.
+    let others = || async {
+        sqlx::query_scalar::<_, Value>(
+            "SELECT jsonb_build_array(
+                (SELECT jsonb_agg(s ORDER BY setting, workspace_id) FROM connector_settings s
+                  WHERE workspace_id IS DISTINCT FROM 'acme'),
+                (SELECT jsonb_agg(t ORDER BY provider, workspace_id) FROM connector_switches t
+                  WHERE workspace_id IS DISTINCT FROM 'acme'),
+                (SELECT jsonb_agg(a ORDER BY workspace_id) FROM connector_account_identities a))",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    };
+    let set = |site: &str, key: String| {
+        vec![
+            (SITE.to_owned(), Change::Set(site.into())),
+            (KEY.to_owned(), Change::Set(key)),
+        ]
+    };
+
+    // Without a set of its own a workspace has none: it never reads the installation's.
+    assert_eq!(site(globex).await, None);
+    let globex_key = access::random_token().unwrap();
+    save("globex", set("us5.datadoghq.com", globex_key.clone())).await;
+    assert!(switch(globex, false).await);
+    let before = others().await;
+    assert_eq!(site(acme).await, None);
+
+    // Saving twice replaces acme's own rows only, as do turning the connector off and on.
+    for _ in 0..2 {
+        save("acme", set("datadoghq.eu", access::random_token().unwrap())).await;
+    }
+    assert!(!off(acme).await);
+    assert!(switch(acme, false).await);
+    assert!(!switch(acme, false).await);
+    assert!(off(acme).await);
+    assert!(switch(acme, true).await);
+    assert!(others().await == before);
+    assert_eq!(site(acme).await.as_deref(), Some("datadoghq.eu"));
+    assert_eq!(site(globex).await.as_deref(), Some("us5.datadoghq.com"));
+    assert_eq!(
+        site(Scope::Installation).await.as_deref(),
+        Some("datadoghq.com")
+    );
+    assert!(off(globex).await && !off(Scope::Installation).await);
+
+    // Globex's saved key opens for globex alone.
+    let sealed: Vec<u8> = sqlx::query_scalar(
+        "SELECT sealed_value FROM connector_settings
+          WHERE workspace_id = 'globex' AND provider = 'datadog' AND setting = $1",
+    )
+    .bind(KEY)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    for (scope, opens) in [(globex, true), (acme, false), (Scope::Installation, false)] {
+        assert_eq!(
+            secret
+                .open_for(
+                    Purpose::ConnectorSetting,
+                    &saved_settings::aad(scope, provider, KEY),
+                    &sealed,
+                    |plain| (plain == globex_key.as_bytes()).then_some(()),
+                )
+                .is_some(),
+            opens
+        );
+    }
+
+    // Forgetting acme's settings leaves every other row.
+    save(
+        "acme",
+        vec![(SITE.into(), Change::Clear), (KEY.into(), Change::Clear)],
+    )
+    .await;
+    assert_eq!(site(acme).await, None);
+    assert!(others().await == before);
+    save("acme", set("datadoghq.eu", access::random_token().unwrap())).await;
+    assert!(switch(acme, false).await);
+}
+
 // Reuse the migrated, isolated installation after both command-line servers have stopped.
 async fn shared_installation_controls(pool: &sqlx::PgPool) {
     use axum::{
@@ -274,7 +408,7 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     };
     use open_compliance_connectors::{
         connector_contract::Provider,
-        saved_settings::{self, Change},
+        saved_settings::{self, Change, Scope},
     };
     use open_compliance_core::{
         AppState,
@@ -303,6 +437,7 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
         .unwrap();
     let connector = saved_settings::connection(Provider::Datadog).unwrap();
     let changes = saved_settings::validate(
+        Scope::Installation,
         connector,
         &[
             (
@@ -317,9 +452,16 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
         Some(&EncryptionSecret::from_bytes(&[7; 32])),
     )
     .unwrap();
-    saved_settings::save(&mut tx, connector, "globex", "bob", changes)
-        .await
-        .unwrap();
+    saved_settings::save(
+        &mut tx,
+        Scope::Installation,
+        connector,
+        "globex",
+        "bob",
+        changes,
+    )
+    .await
+    .unwrap();
     sqlx::query("UPDATE installation_identity SET mode='production',confirmed_at=now(),confirmed_by_member_id='bob' WHERE id")
         .execute(&mut *tx).await.unwrap();
     tx.commit().await.unwrap();
@@ -327,8 +469,8 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let snapshot = || async {
         sqlx::query_scalar::<_, Value>(
             "SELECT jsonb_build_array(
-                (SELECT jsonb_agg(s ORDER BY setting) FROM connector_settings s),
-                (SELECT jsonb_agg(t ORDER BY provider) FROM connector_switches t),
+                (SELECT jsonb_agg(s ORDER BY setting, workspace_id) FROM connector_settings s),
+                (SELECT jsonb_agg(t ORDER BY provider, workspace_id) FROM connector_switches t),
                 (SELECT to_jsonb(i) FROM installation_identity i WHERE id))",
         )
         .fetch_one(pool)
@@ -432,6 +574,9 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     .fetch_one(pool).await.unwrap();
     assert!(cleared.is_none());
 
+    workspaces_keep_their_own_settings(pool).await;
+
+    // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;
     let update = json!({"changes":[{"key":"OPEN_COMPLIANCE_DATADOG_SITE","value":"datadoghq.eu"}]});
     let drill = json!({"workspaceId":"acme","memberId":"alice","mode":"drill"});
@@ -610,7 +755,11 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                         secret
                             .open_for(
                                 open_compliance_core::server_secret::Purpose::ConnectorSetting,
-                                &saved_settings::aad(Provider::parse(provider).unwrap(), &key),
+                                &saved_settings::aad(
+                                    Scope::Installation,
+                                    Provider::parse(provider).unwrap(),
+                                    &key
+                                ),
                                 &sealed,
                                 |plain| (plain == expected.as_bytes()).then_some(()),
                             )
@@ -791,7 +940,13 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                 .into(),
                 Default::default(),
             );
-            saved_settings::apply(pool, Some(&secret)).await.unwrap();
+            let applied = saved_settings::apply(pool, Some(&secret)).await.unwrap();
+            // The server takes the installation's values, never a workspace's value or switch.
+            assert_eq!(applied.unreadable, Vec::<String>::new());
+            assert_eq!(
+                open_compliance_core::config::setting("OPEN_COMPLIANCE_DATADOG_SITE").as_deref(),
+                Some("datadoghq.com")
+            );
             let state = || async {
                 sqlx::query_scalar::<_, Value>("SELECT jsonb_build_array(
                     (SELECT jsonb_agg(s ORDER BY setting) FROM connector_settings s WHERE provider='cloudflare'),
