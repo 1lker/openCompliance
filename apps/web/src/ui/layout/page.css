@@ -923,7 +923,7 @@ ol.oc-rows {
   align-items: center;
   gap: var(--spacing-2);
   min-block-size: var(--spacing-9);
-  padding: var(--spacing-1-5) var(--spacing-2);
+  padding: var(--spacing-1) var(--spacing-2);
   border-radius: var(--radius-element);
   color: var(--color-text-primary);
   background: var(--color-background-muted);

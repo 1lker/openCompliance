@@ -475,6 +475,7 @@ export function WorkRows({
             key={item.rowKey}
             titleId={workTitleId(item.rowKey)}
             leading={!isIssue && <WorkGlyph kind={item.kind} />}
+            wrapMeta
             title={source ? <Mark inline kind="connector" id={source.provider}>{title}</Mark>
               : item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
             status={inlineDue ? undefined : status}

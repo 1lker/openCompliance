@@ -83,7 +83,8 @@
   container: setup-rail / inline-size;
 }
 
-.oc-home-focus-setup .oc-home-card {
+/* The dashboard is already a panel. Use the shared heading and body, without a second frame. */
+.oc-home-focus[data-has-summary] .oc-home-card {
   --oc-row-inset: var(--spacing-2);
   --oc-row-reach: 0px;
   border: 0;
@@ -92,22 +93,22 @@
   scroll-margin-block-start: var(--spacing-4);
 }
 
-.oc-home-focus-setup .oc-home-card-head {
+.oc-home-focus[data-has-summary] .oc-home-card-head {
   padding: 0;
 }
 
-.oc-home-focus-setup .oc-home-card-title {
+.oc-home-focus[data-has-summary] .oc-home-card-title {
   flex: 1;
   flex-wrap: wrap;
   justify-content: space-between;
   row-gap: var(--spacing-1);
 }
 
-.oc-home-focus-setup .oc-home-card-body {
+.oc-home-focus[data-has-summary] .oc-home-card-body {
   padding: var(--spacing-3) 0;
 }
 
-.oc-home-focus-setup .oc-home-card-foot {
+.oc-home-focus[data-has-summary] .oc-home-card-foot {
   padding-inline: var(--oc-row-inset);
   border: 0;
 }
@@ -124,6 +125,11 @@
 @media (width < 40rem) {
   .oc-home-focus-setup {
     --oc-setup-band-height: var(--spacing-11);
+  }
+
+  /* On phones the shell scrolls underneath its sticky header. */
+  .oc-home-focus-setup :is(.oc-home-card, .oc-home-card-title > h2) {
+    scroll-margin-block-start: calc(var(--oc-inset-header-size, 0px) + var(--spacing-4));
   }
 }
 
@@ -216,10 +222,9 @@
   padding-block: var(--spacing-2);
 }
 
-.oc-home-group-body .oc-list-row-meta .oc-facts-line {
-  display: flex;
-  white-space: normal;
-  overflow-wrap: anywhere;
+.oc-home-group-body .oc-list-row-title {
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
 }
 
 .oc-home-group-body .oc-list-row-meta-line {
@@ -272,7 +277,7 @@
   }
 }
 
-/* A failed check reserves the end of its single line for the age, even on a phone. */
+/* Keep the age beside a failed check, letting its name wrap in the remaining space. */
 .oc-home-group .oc-list-row-head:has(.oc-home-failed-title) {
   flex-wrap: nowrap;
 }
@@ -284,13 +289,13 @@
 .oc-home-group .oc-list-row-trigger:has(.oc-home-failed-title),
 .oc-home-group .oc-mark-name:has(.oc-home-failed-title) {
   display: block;
+  -webkit-line-clamp: unset;
 }
 
 .oc-home-failed-title {
   display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ── Figure ── */
@@ -376,6 +381,7 @@
 }
 
 .oc-home-summary .oc-home-figure-value {
+  overflow-wrap: anywhere;
   font-size: var(--font-size-3xl);
   line-height: var(--text-display-3-leading);
 }
@@ -438,14 +444,14 @@
   container: home-summary / inline-size;
 }
 
-@container home-summary (width >= 52rem) {
+@container home-summary (width >= 40rem) {
   .oc-home-summary:has(> [data-featured]:first-child:nth-last-child(3)) {
     grid-template-columns: 2fr 1.5fr 1fr;
   }
 
   .oc-home-summary-tile[data-featured] .oc-home-summary-tile-body {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: fit-content(50%) minmax(0, 1fr);
     grid-template-rows: auto 1fr auto;
     column-gap: var(--spacing-4);
   }
@@ -461,7 +467,7 @@
   }
 }
 
-@container home-summary (width < 52rem) {
+@container home-summary (width < 40rem) {
   .oc-home-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -474,7 +480,7 @@
 
   .oc-home-summary-tile[data-featured]:first-child:nth-last-child(3) .oc-home-summary-tile-body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: 1fr fit-content(50%);
     align-items: center;
     column-gap: var(--spacing-2);
   }
@@ -482,9 +488,7 @@
   .oc-home-summary-tile[data-featured] :is(.oc-home-summary-detail, .oc-home-summary-chart) {
     grid-column: 1 / -1;
   }
-}
 
-@container home-summary (width < 40rem) {
   .oc-home-summary-tile-body {
     padding: var(--spacing-2) var(--spacing-3);
   }
@@ -499,6 +503,10 @@
 
   .oc-home-summary-action {
     padding: 0 var(--spacing-3);
+  }
+
+  .oc-home-summary-action .oc-action-link {
+    min-inline-size: 0;
   }
 
   .oc-home-summary-tile:has(> .oc-home-summary-action) .oc-home-summary-tile-body {
@@ -859,7 +867,7 @@
   .oc-home-focus {
     display: grid;
     align-items: start;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 40%, 400px);
     grid-template-rows: auto auto 1fr;
     grid-template-areas:
       "summary summary"
@@ -909,18 +917,18 @@
 }
 
 /* The work title and its action stay together when room allows. */
-.oc-home-focus-main .oc-home-stack {
+.oc-home-focus[data-has-summary] .oc-home-stack {
   gap: var(--spacing-2);
 }
 
 @media (width >= 64rem) {
-  .oc-home-focus[data-has-main] .oc-home-focus-rail {
-    padding-block-start: var(--spacing-10);
+  .oc-home-focus[data-has-main]:not([data-has-summary]) .oc-home-focus-rail {
+    padding-block-start: var(--spacing-12);
   }
 }
 
 @media (width < 40rem) {
-  .oc-home-focus {
+  .oc-home-focus[data-has-summary] {
     gap: var(--spacing-3);
   }
 }

@@ -3217,18 +3217,20 @@ th[aria-sort] .oc-register-sort > button {
   align-items: start;
 }
 
-.oc-list-row-meta-line:has([data-oc-fact="review"]) .oc-list-row-meta > .oc-facts-line {
+/* Restore the shared fact slots when a row permits wrapping. The dot before each new line stays outside the text. */
+:is(.oc-list-row-meta-line:has([data-oc-fact="review"]), .oc-list-row-item[data-wrap-meta]) .oc-list-row-meta > .oc-facts-line {
   display: flex;
+  overflow-wrap: anywhere;
 }
 
-.oc-list-row-meta-line:has([data-oc-fact="review"]) .oc-list-row-meta > .oc-facts-line > .oc-fact {
+:is(.oc-list-row-meta-line:has([data-oc-fact="review"]), .oc-list-row-item[data-wrap-meta]) .oc-list-row-meta > .oc-facts-line > .oc-fact {
   position: relative;
   margin-inline-start: calc(-1 * var(--oc-fact-slot));
   padding-inline-start: var(--oc-fact-slot);
   white-space: normal;
 }
 
-.oc-list-row-meta-line:has([data-oc-fact="review"]) .oc-list-row-meta > .oc-facts-line > .oc-fact::before {
+:is(.oc-list-row-meta-line:has([data-oc-fact="review"]), .oc-list-row-item[data-wrap-meta]) .oc-list-row-meta > .oc-facts-line > .oc-fact::before {
   position: absolute;
   inline-size: var(--oc-fact-slot);
 }

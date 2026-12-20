@@ -508,6 +508,8 @@ export type ListRowProps = {
   leading?: ReactNode;
   /** Delegate the row to its one visible action link when the label belongs below the facts. */
   hasBodyLink?: boolean;
+  /** Keep inline facts visible on as many lines as they need. */
+  wrapMeta?: boolean;
   /** Primary row lead (title, kind, or status); a long title wraps. When `onActivate` or `href` is set, rendered as the primary row trigger. */
   title: ReactNode;
   /** Optional status mark in the end slot of the title line, so status marks share one x down a list. */
@@ -569,6 +571,7 @@ export function ListRow({
   "aria-label": ariaLabel,
   leading,
   hasBodyLink,
+  wrapMeta,
   title,
   status,
   meta,
@@ -649,6 +652,7 @@ export function ListRow({
       className="oc-list-row-item"
       aria-label={ariaLabel}
       data-rows-kind={kind}
+      data-wrap-meta={wrapMeta || undefined}
       data-interactive={interactive ? "true" : undefined}
       data-current={isCurrent ? "true" : undefined}
       data-has-selection={selection !== undefined ? "true" : undefined}

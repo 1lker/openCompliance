@@ -10,7 +10,7 @@ import { SetupStepMark } from "../status/SetupStageText";
 import { Mark } from "../marks/Mark";
 import { PageSlot } from "./PageSlot";
 import { GroupBand, ListRow, type ListRowProps } from "./Rows";
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import "../ui.css";
 import "./home-cards.css";
 
@@ -448,7 +448,7 @@ export function HomeFocus({ summary, main, coverage, coverageLabel, setup, activ
   );
 }
 
-/** Keep the source available on the link, adding the title only when the row cannot show it all. */
+/** The title wraps in the row. The tooltip names the full source. */
 export function HomeFailedCheckRow({ title, provider, source, ...row }: Pick<ListRowProps, "titleId" | "status" | "onActivate" | "isCurrent"> & {
   href: string;
   title: string;
@@ -456,19 +456,7 @@ export function HomeFailedCheckRow({ title, provider, source, ...row }: Pick<Lis
   source: string;
 }) {
   const link = useRef<HTMLAnchorElement>(null);
-  const label = useRef<HTMLSpanElement>(null);
-  const [clipped, setClipped] = useState(false);
-  useLayoutEffect(() => {
-    const element = label.current;
-    if (!element) return;
-    const measure = () => setClipped(element.scrollWidth > element.clientWidth);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [title, provider]);
-
-  const name = <span className="oc-home-failed-title" ref={label}>{title}</span>;
+  const name = <span className="oc-home-failed-title">{title}</span>;
   return (
     <>
       <ListRow
@@ -476,7 +464,7 @@ export function HomeFailedCheckRow({ title, provider, source, ...row }: Pick<Lis
         triggerRef={link}
         title={provider ? <Mark inline kind="connector" id={provider}>{name}</Mark> : name}
       />
-      <Tooltip anchorRef={link} content={clipped ? `${title} · ${source}` : source} />
+      <Tooltip anchorRef={link} content={source ? `${title} · ${source}` : title} />
     </>
   );
 }
