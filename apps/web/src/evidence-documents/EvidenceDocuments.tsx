@@ -12,6 +12,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -91,7 +92,7 @@ function DocumentList({ documents, selectedId, searchQuery, classification, page
       header: t("evidence.document"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (document) => (
-        <RowSummary
+        <RowSummary wrapMeta
           title={(
             <DocumentTitleLink document={document} selectedId={selectedId} searchQuery={searchQuery} classification={classification}
               page={page} />
@@ -270,11 +271,12 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     </SegmentedControl>
   ) : null;
 
+  const separateSwitch = useIsNarrow() || peekOpen;
   const filterBar = !documentUnavailable && list.kind === "ready" ? (
     <FilterBar foldOnNarrow label={t("evidence.filterDocuments")}
       count={!showRequired && (list.value.total > 0 || filtered) ? evidenceCount("documents", list.value.total) : undefined}
     >
-      {!peekOpen && viewSwitch}
+      {!separateSwitch && viewSwitch}
       <TextInput
         label={t("evidence.searchDocuments")}
         isLabelHidden
@@ -304,10 +306,9 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     </FilterBar>
   ) : null;
 
-  // In the narrower space beside a peek, keep the view switch with the sticky tabs
-  // without pushing the classification selector into the overflow menu.
+  // Give search and classification their usual space on phones and beside the open peek.
   const sections = <EvidenceSections current="documents" end={filterBar} />;
-  const tabs = peekOpen && viewSwitch ? (
+  const tabs = separateSwitch && viewSwitch ? (
     <TightStack>
       {sections}
       <InlineRow>{viewSwitch}</InlineRow>

@@ -1202,12 +1202,12 @@ ol.oc-rows {
   }
 
   /* The date takes its own line under the meta line, so neither is cut to a few letters. */
-  .oc-list-row-meta-line:has(> .oc-list-row-meta) {
+  .oc-list-row-meta-line:has(> :is(.oc-list-row-meta, .oc-list-row-facts)) {
     flex-wrap: wrap;
     row-gap: var(--spacing-0-5);
   }
 
-  .oc-list-row-meta-line:has(> .oc-list-row-meta) > .oc-list-row-date {
+  .oc-list-row-meta-line:has(> :is(.oc-list-row-meta, .oc-list-row-facts)) > .oc-list-row-date {
     flex-basis: 100%;
   }
 }
@@ -1262,12 +1262,12 @@ ol.oc-rows {
     order: 3;
   }
 
-  .oc-list-row-meta-line:has(> .oc-list-row-meta) {
+  .oc-list-row-meta-line:has(> :is(.oc-list-row-meta, .oc-list-row-facts)) {
     flex-wrap: wrap;
     row-gap: var(--spacing-0-5);
   }
 
-  .oc-list-row-meta-line:has(> .oc-list-row-meta) > .oc-list-row-date {
+  .oc-list-row-meta-line:has(> :is(.oc-list-row-meta, .oc-list-row-facts)) > .oc-list-row-date {
     flex-basis: 100%;
   }
 }
@@ -1964,48 +1964,55 @@ button.oc-list-row-trigger {
   border-radius: var(--radius-element);
 }
 
-/* Keep the complete label, action and supporting facts in a single register row. */
-.oc-register-title {
-  display: flex;
-  align-items: baseline;
-  gap: var(--spacing-2);
+/* Long filenames and record facts stay readable below a stacked title. */
+.oc-list-row-facts {
+  flex: 1 1 auto;
   min-inline-size: 0;
+}
+
+.oc-list-row-facts .oc-fact,
+.oc-register-title .oc-fact,
+.oc-register-title .oc-register-reference {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.oc-list-row-facts .oc-facts-line,
+.oc-register-title .oc-facts-line {
+  align-items: baseline;
+  row-gap: var(--spacing-1);
+}
+
+/* The need label always starts below the document name, regardless of title length. */
+.oc-register-title {
+  display: grid;
+  gap: var(--spacing-1) var(--spacing-3);
+  min-inline-size: 0;
+  align-items: start;
 }
 
 .oc-register-name {
   color: var(--color-text-primary);
   font-weight: var(--font-weight-medium);
-  line-height: var(--spacing-5);
+  line-height: var(--text-body-leading);
   overflow-wrap: anywhere;
 }
 
 .oc-register-table tbody td a.oc-register-reference {
-  color: color-mix(in srgb, var(--color-text-primary), var(--color-text-secondary));
-  font-weight: var(--font-weight-normal);
-}
-
-.oc-register-table tbody td a.oc-register-reference:hover {
-  box-shadow: inset 0 -1px currentColor;
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
 }
 
 .oc-register-note,
 .oc-register-title .oc-facts-line {
   color: var(--color-text-secondary);
-  font-size: var(--spacing-3);
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
   font-weight: var(--font-weight-normal);
 }
 
-.oc-register-table[data-oc-kind]:has(.oc-register-title) tbody tr > td {
-  block-size: var(--spacing-11);
-  padding-block: var(--spacing-2);
-  color: var(--color-text-secondary);
-}
-
 .oc-register-title[data-stacked] {
-  display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  row-gap: var(--spacing-0-5);
 }
 
 .oc-register-title[data-stacked] .oc-register-upload {
@@ -2016,15 +2023,6 @@ button.oc-list-row-trigger {
 
 .oc-register-title[data-stacked] .oc-facts-line {
   grid-column: 1 / -1;
-  line-height: var(--spacing-4);
-  align-items: baseline;
-  row-gap: var(--spacing-0-5);
-}
-
-.oc-register-title[data-stacked] .oc-fact,
-.oc-register-title[data-stacked] .oc-register-reference {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .astryx-segmented-control:has([data-value="files"]):has([data-value="required"]) [aria-checked="true"] {

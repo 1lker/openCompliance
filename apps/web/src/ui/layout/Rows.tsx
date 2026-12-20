@@ -361,6 +361,8 @@ export type RowSummaryProps = {
   title: ReactNode;
   /** One status mark in the end slot of the title line. */
   status?: ReactNode;
+  /** Keep long facts such as file names visible when the row stacks. */
+  wrapMeta?: boolean;
   /** One muted metadata line (`InlineFacts`); truncates with ellipsis. */
   meta?: ReactNode;
   /** Plain-text string shown on hover over the truncated metadata line. */
@@ -395,7 +397,7 @@ export type RowSummaryProps = {
  * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize,
+  title, status, meta, metaTitle, wrapMeta, date, note, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize,
 }: RowSummaryProps) {
   const inColumns = useRowColumns() && columns !== undefined && columns.length > 0;
   if (inColumns) {
@@ -441,7 +443,7 @@ export function RowSummary({
       {(meta || date) && (
         <div className="oc-list-row-meta-line">
           {meta && (
-            <div className="oc-list-row-meta" title={metaTitle} id={metaId}>
+            <div className={wrapMeta ? "oc-list-row-facts" : "oc-list-row-meta"} title={metaTitle} id={metaId}>
               {meta}
             </div>
           )}

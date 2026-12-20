@@ -31,7 +31,7 @@ export function RegisterUpload({ label, accessibleLabel, onClick }: {
   onClick: () => void;
 }) {
   return (
-    <Button className="oc-register-upload" variant="secondary" size="sm" label={label}
+    <Button className="oc-register-upload" variant="secondary" label={label}
       aria-label={accessibleLabel} icon={<Icon icon="upload" size="sm" />} onClick={onClick} />
   );
 }
