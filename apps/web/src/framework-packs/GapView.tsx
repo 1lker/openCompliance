@@ -697,6 +697,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const toolbar = (expand?: ReactNode) => (
     <FilterBar
       endContent={expand}
+      wrapFacets
       foldOnNarrow
       label={t("filterRequirements")}
       count={shown === total
