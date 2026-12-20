@@ -79,18 +79,20 @@ function latestScope(entry: TestCatalogEntry | undefined, targetId: string | nul
   return [...scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
 }
 
+type RunTestRow = ConnectorTestRow & { coverageReasons: readonly CoverageReason[] };
+
 /** Each test's newest answer: the latest run's when it is the newest, otherwise the catalogue's last recorded check. */
 function buildTestRows<C extends BaseConnection>(
   definition: ConnectorScreenDefinition<C>,
   connection: C,
   entries: readonly TestCatalogEntry[] | undefined,
   catalogState: CatalogLoadState,
-): ConnectorTestRow[] {
+): RunTestRow[] {
   const byId = new Map((entries ?? []).map((entry) => [entry.ruleId, entry]));
   const run = connection.latestRun as NonNullable<C["latestRun"]> | null;
   const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
-  const toRow = (ruleId: string, title: string): ConnectorTestRow => {
+  const toRow = (ruleId: string, title: string): RunTestRow => {
     const entry = byId.get(ruleId);
     const scope = latestScope(entry, definition.targetId(connection), definition.exactTarget ?? false);
     const fromRun = run && !run.failure ? definition.runResult(run, ruleId) : null;
@@ -140,7 +142,7 @@ function buildTestRows<C extends BaseConnection>(
   };
 
   const seen = new Set<string>();
-  const rows: ConnectorTestRow[] = [];
+  const rows: RunTestRow[] = [];
   for (const known of definition.tests) {
     seen.add(known.ruleId);
     const title = byId.get(known.ruleId)?.title;
