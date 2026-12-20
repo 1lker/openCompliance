@@ -7,22 +7,61 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+## 0.1.5 (2026-12-20)
+
+- Heroku connector removed. Heroku has been in maintenance mode since February 2026 and the connector could
+  not be tested. Its checks stop showing at once; evidence under a legal hold or an open audit engagement is
+  kept until it is released, then expires by its retention rule. Remove `deploy/compose/heroku.yaml` and any
+  `OPEN_COMPLIANCE_HEROKU_*` setting from your deployment. Upgrade applies migration
+  `0573_remove_heroku_connector`.
+- Doppler connector: checks that every member signs in with MFA (or through single sign-on) and reviews
+  service account tokens. Upgrade applies migration `0574_doppler_connector`.
+- Email and sign-in set up in the app: an administrator sets up email sending under Settings, Notifications,
+  Channels, Email (presets for Resend, Amazon SES, Postmark, SendGrid, Mailgun, Brevo, Google Workspace,
+  Microsoft 365 or any SMTP server, with a test email that also reads the sender domain's SPF, DKIM and
+  DMARC), and connects Google or an OpenID Connect provider as a sign-in button beside links, passwords and
+  passkeys. A server that sets `OPEN_COMPLIANCE_SMTP_*` keeps using it. Upgrade applies migrations
+  `0566_email_settings_events` and `0568_sign_in_providers`.
 - Access reviews: a workspace members review lists the workspace's working service accounts next to the
   members, with who created each one, the member who answers for it and whether that member still belongs to
   the workspace, its scopes and grants, when it was issued and last rotated, and when it was last used. The
   reviewer keeps, revokes or reassigns it like a member, and an administrator can hand an account to another
   member from Settings. Upgrade applies migration `0567_service_account_reviews`.
+- Policies: people without an account can acknowledge a policy through a single-use personal link, and
+  Pending acknowledgements shows who still owes one, by policy or by person, with reminders. An invitation
+  stays due while a workspace is suspended. Upgrade applies migration `0575_policy_acknowledgement_links`.
+- Results may change after the upgrade: an automated evidence item counts today's results of its control's
+  own connector tests, and a control whose connector test fails reads Check failed instead of No evidence.
+  When no HR system has shared a people roster, leaver tests say so instead of "The source was unavailable"
+  and the connector's health is not lowered. Upgrade applies migration
+  `0572_no_people_roster_coverage_reason`.
+- Checks and tests: a failed test names the affected items and counts them, and AWS and GitHub tests explain
+  the risk they guard against. Linear change approvals read issue history in batches (a large team no longer
+  runs out of time) and compare the approver with the assignee. Cloudflare reports a malformed or unknown
+  token as refused instead of a missing permission.
+- Evidence: Documents lists the documents the workspace's controls require (missing, due soon or stale) and
+  pins an upload to a control's evidence item. Frameworks shows evidence progress beside requirements met
+  and previews a framework's requirements from the list.
 - Security questionnaires: an uploaded workbook is read on every sheet that has a question column, not only
   the first, and the column headers are recognised in every language the app or the Trust Center is shown in
   ("Question", "Soru", "Frage", "質問"...). After choosing the file, the upload panel shows each sheet with its
   question count and lets you skip a sheet or pick its question and section columns. With more than one sheet,
   a question with no section takes its sheet's name. A cover sheet of instructions is no longer read as
   questions when another sheet has a question column.
-- Trust Center: on a shared installation (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`) each workspace can publish
-  its Trust Center on an address of its own. Set `OPEN_COMPLIANCE_TRUST_CENTER_BIND`; the listener serves the
-  workspace that proved the host name a request names and answers 404 for any other. The proxy in front of it
-  holds the certificates
-  ([Each workspace's own address](docs/self-hosting.md#each-workspaces-own-address-on-a-shared-installation)).
+- Also new: comment totals (with replies and resolved threads) in the Controls, Policies, Risks, Vendors and
+  Evidence requests registers; Trainings filters by group and lists KnowBe4 accounts that match nobody;
+  five AI and agent risks in the risk catalogue; Clerk in the vendor catalogue; every interface string
+  translated in all nine languages.
+- Interface: Home groups setup into four phases and shows open steps first; test and evidence side panels
+  put the result and its actions first; registers keep their content and actions within reach on phones;
+  connector pages share one layout.
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can serve its Trust Center
+  on a host name it proved with DNS (set `OPEN_COMPLIANCE_TRUST_CENTER_BIND`); tokens of one workspace share
+  a request budget (`OPEN_COMPLIANCE_WORKSPACE_REQUESTS_PER_MINUTE`, 1,200 by default) with daily usage
+  reported to the platform; workspace recovery exports can be queued and checked; connector settings and
+  switches can be stored by workspace; and `check-deployment` names the setting that blocks multi mode.
+  Nothing changes on a single-workspace server. Upgrade applies migrations `0569_workspace_budget`,
+  `0570_workspace_export_jobs` and `0576_connector_settings_by_workspace`.
 
 ## 0.1.4 (2026-12-19)
 
