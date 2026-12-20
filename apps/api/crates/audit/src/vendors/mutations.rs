@@ -150,6 +150,7 @@ pub async fn edit(
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.fields.normalize()?;
     input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)?;
+    input.catalog_vendor_id = optional_catalog_vendor_id(input.catalog_vendor_id.as_deref())?;
     let digest = request_digest("edit", &input)?;
     let fields = &input.fields;
     let reason = &input.dpa_exemption_reason;
@@ -163,6 +164,7 @@ pub async fn edit(
             kind: VendorChange::Edited,
             reopen_reason: None,
             require_active_owner: false,
+            catalog_vendor_id: input.catalog_vendor_id.as_deref(),
         },
         |mut draft, _, _| {
             draft.require_open()?;
@@ -209,6 +211,7 @@ pub async fn answer_tier(
             kind: VendorChange::Tiered,
             reopen_reason: None,
             require_active_owner: false,
+            catalog_vendor_id: None,
         },
         |mut draft, today, _| {
             draft.require_open()?;
@@ -263,6 +266,7 @@ pub async fn approve(
             kind: VendorChange::Approved,
             reopen_reason: None,
             require_active_owner: false,
+            catalog_vendor_id: None,
         },
         |mut draft, _, member| {
             if draft.status != VendorStatus::Proposed {
@@ -315,6 +319,7 @@ pub async fn start_use(
             kind: VendorChange::InUse,
             reopen_reason: None,
             require_active_owner: false,
+            catalog_vendor_id: None,
         },
         |mut draft, _, _| {
             if draft.status != VendorStatus::Approved {
@@ -365,6 +370,7 @@ pub async fn offboard(
             kind: VendorChange::Ended,
             reopen_reason: None,
             require_active_owner: false,
+            catalog_vendor_id: None,
         },
         |mut draft, _, _| {
             draft.require_open()?;
@@ -418,6 +424,7 @@ pub async fn change_owner(
             kind: VendorChange::Edited,
             reopen_reason: None,
             require_active_owner: true,
+            catalog_vendor_id: None,
         },
         |mut draft, _, _| {
             draft.require_open()?;
@@ -464,6 +471,7 @@ pub async fn reopen(
             kind: VendorChange::Reopened,
             reopen_reason: Some(&reason),
             require_active_owner: false,
+            catalog_vendor_id: None,
         },
         |mut draft, _, _| {
             if draft.status != VendorStatus::Ended {

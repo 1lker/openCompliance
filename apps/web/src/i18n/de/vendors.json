@@ -116,6 +116,7 @@
   "note": "Notiz",
   "catalogLoadFailed": "Anbieterkatalog konnte nicht geladen werden.",
   "startFromACatalogVendor": "Mit einem Anbieter aus dem Katalog beginnen",
+  "linkToACatalogVendor": "Mit einem Anbieter aus dem Katalog verknüpfen",
   "searchTheCatalog": "Katalog durchsuchen",
   "loadingTheCatalog": "Katalog wird geladen",
   "noCatalogMatch": "Kein passender Anbieter im Katalog",

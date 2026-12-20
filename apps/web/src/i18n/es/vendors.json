@@ -116,6 +116,7 @@
   "note": "Nota",
   "catalogLoadFailed": "No se pudo cargar el catálogo de proveedores.",
   "startFromACatalogVendor": "Empezar con un proveedor del catálogo",
+  "linkToACatalogVendor": "Vincular con un proveedor del catálogo",
   "searchTheCatalog": "Buscar en el catálogo",
   "loadingTheCatalog": "Cargando catálogo",
   "noCatalogMatch": "No hay proveedores del catálogo que coincidan con la búsqueda",

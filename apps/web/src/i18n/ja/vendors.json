@@ -116,6 +116,7 @@
   "note": "メモ",
   "catalogLoadFailed": "ベンダーカタログを読み込めませんでした。",
   "startFromACatalogVendor": "カタログからベンダーを選択",
+  "linkToACatalogVendor": "カタログのベンダーに関連付け",
   "searchTheCatalog": "カタログを検索",
   "loadingTheCatalog": "カタログを読み込み中",
   "noCatalogMatch": "一致するベンダーがカタログにありません",

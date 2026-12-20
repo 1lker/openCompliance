@@ -116,6 +116,7 @@
   "note": "Notitie",
   "catalogLoadFailed": "Kan de leverancierscatalogus niet laden.",
   "startFromACatalogVendor": "Begin met een leverancier uit de catalogus",
+  "linkToACatalogVendor": "Koppelen aan een leverancier uit de catalogus",
   "searchTheCatalog": "Catalogus doorzoeken",
   "loadingTheCatalog": "Catalogus laden",
   "noCatalogMatch": "Geen leverancier in de catalogus voldoet aan je zoekopdracht",

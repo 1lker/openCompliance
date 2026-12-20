@@ -238,6 +238,8 @@ pub(super) struct Change<'a> {
     pub(super) kind: VendorChange,
     pub(super) reopen_reason: Option<&'a str>,
     pub(super) require_active_owner: bool,
+    /// The starter catalog vendor this change links the vendor to, when it links one.
+    pub(super) catalog_vendor_id: Option<&'a str>,
 }
 
 /// Runs one vendor change for an authorized operator: replay, stale check, the change itself,
@@ -286,6 +288,18 @@ pub(super) async fn revise(
                     &change.digest,
                 )
                 .await?;
+                if let Some(catalog_vendor_id) = change.catalog_vendor_id {
+                    sqlx::query(
+                        "UPDATE vendors SET catalog_vendor_id = $3
+                         WHERE workspace_id = $1 AND id = $2",
+                    )
+                    .bind(&member.workspace_id)
+                    .bind(id)
+                    .bind(catalog_vendor_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(errors::database_input)?;
+                }
                 if let Some(tier) = next.tier
                     && (next.data_shared != before.data_shared
                         || next.tier != before.tier

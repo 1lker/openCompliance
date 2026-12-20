@@ -116,6 +116,7 @@
   "note": "Note",
   "catalogLoadFailed": "The vendor catalog could not be loaded.",
   "startFromACatalogVendor": "Start from a catalog vendor",
+  "linkToACatalogVendor": "Link to a catalog vendor",
   "searchTheCatalog": "Search the catalog",
   "loadingTheCatalog": "Loading the catalog",
   "noCatalogMatch": "No catalog vendor matches this search",

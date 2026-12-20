@@ -13,10 +13,12 @@ export type CatalogFill = ReturnType<typeof catalogFill>;
  * and says so, so the operator can pick again or fill the form by hand; a session that ended or a member the register
  * now refuses goes to the shared sign-in and refusal path instead.
  */
-export function useCatalogPick({ onAccessChange, onFill, onOpenExisting }: {
+export function useCatalogPick({ onAccessChange, onFill, onOpenExisting, checkRegister = true }: {
   onAccessChange: (error?: ApiError) => void;
   onFill: (fill: CatalogFill) => void;
   onOpenExisting: (vendor: Vendor) => void;
+  /** Whether a pick first asks the register for the vendor. Linking a vendor already on it asks nothing. */
+  checkRegister?: boolean;
 }) {
   // The vendor whose details the form was filled with.
   const [chosen, setChosen] = useState<CatalogVendor | null>(null);
@@ -28,6 +30,12 @@ export function useCatalogPick({ onAccessChange, onFill, onOpenExisting }: {
 
   function choose(vendor: CatalogVendor) {
     controller.current?.abort();
+    if (!checkRegister) {
+      setFailed(null);
+      setChosen(vendor);
+      onFill(catalogFill(vendor));
+      return;
+    }
     const own = new AbortController();
     controller.current = own;
     setPending(vendor);

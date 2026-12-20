@@ -116,6 +116,7 @@
   "note": "Not",
   "catalogLoadFailed": "Tedarikçi kataloğu yüklenemedi.",
   "startFromACatalogVendor": "Katalogdan bir tedarikçi seçerek başlayın",
+  "linkToACatalogVendor": "Katalogdaki bir tedarikçiye bağla",
   "searchTheCatalog": "Katalogda ara",
   "loadingTheCatalog": "Katalog yükleniyor",
   "noCatalogMatch": "Katalogda bu aramayla eşleşen tedarikçi yok",

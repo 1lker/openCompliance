@@ -514,6 +514,10 @@ pub struct EditVendor {
     /// data needs either this, a data processing agreement reference, or a link to one.
     #[serde(default)]
     pub(super) dpa_exemption_reason: Option<String>,
+    /// Links the vendor to this starter catalog vendor, for a vendor added by hand. Left out or
+    /// null, the vendor keeps the catalog vendor it has.
+    #[serde(default)]
+    pub(super) catalog_vendor_id: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]

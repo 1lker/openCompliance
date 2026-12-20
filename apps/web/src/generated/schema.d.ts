@@ -24659,6 +24659,11 @@ export interface components {
              *     data needs either this, a data processing agreement reference, or a link to one.
              */
             dpaExemptionReason?: string | null;
+            /**
+             * @description Links the vendor to this starter catalog vendor, for a vendor added by hand. Left out or
+             *     null, the vendor keeps the catalog vendor it has.
+             */
+            catalogVendorId?: string | null;
         };
         /**
          * @description Status values editable through `POST /api/vulnerabilities/{id}`.

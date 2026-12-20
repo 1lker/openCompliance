@@ -31,10 +31,12 @@ function isRefused(failure: unknown): boolean {
  * Astryx `Typeahead` that lists the catalog on focus and filters it as the operator types. It is offered only to a
  * member the catalog read admits, and it stays out of the way where the catalog cannot be read.
  */
-export function VendorCatalogPicker({ access, pick, isDisabled }: {
+export function VendorCatalogPicker({ access, pick, isDisabled, linking = false }: {
   access: WorkspaceAccess;
   pick: CatalogPick;
   isDisabled: boolean;
+  /** Links a vendor already on the register instead of starting a new one. */
+  linking?: boolean;
 }) {
   const { t: tVendor } = useTranslation("vendors");
   const allowed = meets(access, READ_VENDOR_CATALOG_REQUIRES);
@@ -62,7 +64,7 @@ export function VendorCatalogPicker({ access, pick, isDisabled }: {
   }
   return (
     <Typeahead<CatalogItem>
-      label={tVendor("startFromACatalogVendor")}
+      label={tVendor(linking ? "linkToACatalogVendor" : "startFromACatalogVendor")}
       isOptional
       placeholder={vendors ? tVendor("searchTheCatalog") : tVendor("loadingTheCatalog")}
       searchSource={source}
