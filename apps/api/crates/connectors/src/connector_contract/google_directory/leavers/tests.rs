@@ -830,6 +830,22 @@ fn stale_complete_roster_is_insufficient_evidence_and_rejects_forged_max_age_rep
         Some(ago(30)),
     )];
 
+    let mut partial = roster(people.clone());
+    partial.roster.complete = false;
+    for (recorded, reason) in [
+        (None, CoverageReason::NoPeopleRoster),
+        (Some(&partial), CoverageReason::SourceUnavailable),
+    ] {
+        let gap = leavers_result(
+            &run(&granted),
+            &reading,
+            recorded,
+            &settings_with(Some(14), Some(7)),
+        );
+        assert_eq!(gap.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(gap.collection().coverage.reasons(), &[reason]);
+    }
+
     // Exact boundary (7 days old with limit 7) is fresh and passes.
     let at_boundary = leavers_result(
         &run(&granted),

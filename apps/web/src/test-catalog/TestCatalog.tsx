@@ -492,11 +492,7 @@ function CatalogList({
   const builtInTable = useMemo(() => {
     if (!searchable || entries.length === 0) return null;
 
-    // One column of two-line rows at every width (list-row spec): the test with its latest result at the end of the
-    // title line, over its source, the requirements it supports and how it runs, with its last complete run in the
-    // end slot of that line, under the result. A test whose source is not connected gives that in its source's place
-    // and does not say how it runs, since it does not run. A result that could not decide gives its reason second, in ink, in
-    // place of how it runs, so a phone's cut line keeps it.
+    // Keep the reason and last run on every row, even when the whole group shares them.
     // Inside a result group the header already names the result, so its rows do not say it again.
     const shown = visibleProperties(filters);
     const columnsFor = (inResultGroup: boolean, rows: readonly TestCatalogEntry[]): TableColumn<TestCatalogEntry>[] => {
@@ -527,7 +523,6 @@ function CatalogList({
                   <Link
                     href={catalogHref(filters, entry.ruleId)}
                     color="inherit"
-                    maxLines={1}
                     tooltip={entry.title}
                     aria-current={isCurrent ? "true" : undefined}
                     onClick={(event) => {
@@ -548,14 +543,13 @@ function CatalogList({
               // The source's place holds why a disabled test waits, so only a table with disabled tests keeps it.
               ...(hasDisabledRows ? [{ key: "source", size: "text" as const, content: source }] : []),
               ...(hasOwners ? [{ key: "owner", size: "person" as const, content: owner }] : []),
-              ...(shown("supports") ? [{ key: "supports", size: "reference" as const, content: supports }] : []),
+              ...(shown("supports") ? [{ key: "supports", size: "content" as const, content: supports }] : []),
               // Why a test waits gets a place only in a table where some test waits, so no table keeps an empty column.
-              ...(hasReasons ? [{ key: "cadence", size: "time" as const, content: reason ? <Text type="supporting" color="primary">{reason}</Text> : undefined }] : []),
+              ...(hasReasons ? [{ key: "cadence", size: "reason" as const, content: reason }] : []),
               ...(shown("run") ? [{ key: "run", size: "person" as const, content: run }] : []),
             ]}
-            meta={<InlineFacts items={reason
-              ? [source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports]
-              : [source, owner, supports]} />}
+            stackedDetail={reason}
+            meta={source || owner || supports ? <InlineFacts items={[source, owner, supports]} /> : undefined}
             date={run}
           />
         );

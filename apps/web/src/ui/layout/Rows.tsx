@@ -353,7 +353,7 @@ export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean
  */
 export type RowColumn = {
   key: string;
-  size: "short" | "person" | "reference" | "rating" | "text" | "date" | "time" | "long-time";
+  size: "short" | "person" | "reference" | "rating" | "text" | "date" | "time" | "long-time" | "reason" | "content";
   /** The fact, worded so it reads without a header (`Review 17 Jan 2027`, a person, reference codes). Blank leaves the place empty. */
   content?: ReactNode;
 };
@@ -422,6 +422,8 @@ export type RowSummaryProps = {
   status?: ReactNode;
   /** One muted metadata line (`InlineFacts`); truncates with ellipsis. */
   meta?: ReactNode;
+  /** A fact with its own wrapping line below the title when the row's columns stack. */
+  stackedDetail?: ReactNode;
   /** Plain-text string shown on hover over the truncated metadata line. */
   metaTitle?: string;
   /** Optional date in the end slot of the metadata line. */
@@ -454,7 +456,7 @@ export type RowSummaryProps = {
  * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts,
+  title, status, meta, metaTitle, date, note, stackedDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts,
 }: RowSummaryProps) {
   const inColumns = useRowColumns() && (keepsActionSlot || (columns !== undefined && columns.length > 0));
   if (inColumns) {
@@ -495,7 +497,7 @@ export function RowSummary({
     );
   }
   return (
-    <div className="oc-list-row-summary" data-wrap-facts={wrapFacts || undefined}>
+    <div className="oc-list-row-summary" data-wrap-facts={wrapFacts || undefined} data-stacked-detail={stackedDetail ? "true" : undefined}>
       <div className="oc-list-row-head" data-labeled-action={keepsActionSlot && action ? "true" : undefined}>
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}
@@ -506,6 +508,7 @@ export function RowSummary({
           </div>
         ) : keepsMenuSlot && <div className="oc-list-row-menu" data-empty="true" aria-hidden="true" />}
       </div>
+      {stackedDetail && <Text type="supporting" color="secondary">{stackedDetail}</Text>}
       {(meta || date) && (
         <div className="oc-list-row-meta-line">
           {meta && (

@@ -11,7 +11,7 @@ import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { isHttpsLink } from "../vendors/catalog";
-import { overlappingJiraAccessStatuses, overlappingJiraStatuses } from "./JiraNotice";
+import { ACCESS_PARAMETER_LABELS, missingParameterNames, overlappingJiraAccessStatuses, overlappingJiraStatuses, PARAMETER_LABELS } from "./JiraNotice";
 import {
   JIRA_ACCESS_RULE_ID,
   JIRA_RULE_ID,
@@ -417,6 +417,10 @@ export default function JiraTicketsRegion({
 
       {tickets.length > 0 ? (
         <TicketsTable tickets={tickets} kind="change" />
+      ) : settingsNamed && assessment?.missingParameters.length ? (
+        <Text color="secondary">
+          {t("connectors.unsetNames", { names: missingParameterNames(assessment.missingParameters, PARAMETER_LABELS) })}
+        </Text>
       ) : settingsNamed ? null : (
         <Text color="secondary">{changeEmptyReason(connection)}</Text>
       )}
@@ -482,6 +486,10 @@ export function JiraAccessRequestsRegion({
 
       {tickets.length > 0 ? (
         <TicketsTable tickets={tickets} kind="access" />
+      ) : settingsNamed && assessment?.missingParameters.length ? (
+        <Text color="secondary">
+          {t("connectors.unsetNames", { names: missingParameterNames(assessment.missingParameters, ACCESS_PARAMETER_LABELS) })}
+        </Text>
       ) : settingsNamed ? null : (
         <Text color="secondary">{accessEmptyReason(connection)}</Text>
       )}
