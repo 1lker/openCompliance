@@ -339,6 +339,12 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
                 loadFailed: t("couldNotLoadControls"),
               }}
               description={t("controlsHint")}
+              everyTarget={{
+                add: t("addEveryControl"),
+                chosen: (count) => t("controlsChosen", { count }),
+                chosenOf: (count, total) => t("controlsChosenOf", { count, total }),
+                failed: t("everyControlFailed"),
+              }}
               emptyTitle={t("noControlsYet")}
               emptyDescription={t("createControlHint")}
               value={controls} isDisabled={busy}

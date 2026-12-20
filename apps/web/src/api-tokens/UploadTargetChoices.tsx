@@ -1,15 +1,16 @@
 import { translate } from "../i18n/activity-tokens";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { Text } from "@astryxdesign/core/Text";
 import type { SearchableItem, TypeaheadStatus } from "@astryxdesign/core/Typeahead";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { EmptyState, PageFailure } from "../ui/layout";
+import { EmptyState, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { SearchPicker, type SearchAnswer, type SearchPickerWords } from "../ui/pickers/SearchPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { apiTokenUploadTargetKeys, type UploadTargetKind } from "./queries";
@@ -87,10 +88,69 @@ export function noUploadTargetToChoose(lists: ReadonlyArray<{
   return translate("uploadTargetRequired");
 }
 
+/** What the line under a picker says when it offers to add every target. */
+export type EveryTargetWords = {
+  /** The button that reads the rest of the list and chooses every target in it. */
+  add: string;
+  /** How many are chosen while the list is not read to its end. */
+  chosen: (count: number) => string;
+  /** How many are chosen of all there are, once the list is read to its end. */
+  chosenOf: (count: number, total: number) => string;
+  /** The rest of the list could not be read. */
+  failed: string;
+};
+
+/**
+ * The line under a picker that says how many targets are chosen, of how many once every page is read, and offers to
+ * choose every one: the picker opens on the first page only, so a person who picks what it shows would otherwise miss
+ * the rest without a word.
+ */
+function EveryTarget<T>({ targets, toItem, value, words, isDisabled, onChange }: {
+  targets: UploadTargets<T>;
+  toItem: (target: T) => SearchableItem;
+  value: SearchableItem[];
+  words: EveryTargetWords;
+  isDisabled: boolean;
+  onChange: (next: SearchableItem[]) => void;
+}) {
+  const { query, choices, readByHand } = targets;
+  const [adding, setAdding] = useState(false);
+  const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = query;
+  // Reads page after page while adding, then chooses every target read, keeping what was chosen before.
+  useEffect(() => {
+    if (!adding) return;
+    if (isFetchNextPageError) {
+      setAdding(false);
+    } else if (hasNextPage) {
+      if (!isFetching) readByHand(fetchNextPage);
+    } else if (!isFetching) {
+      setAdding(false);
+      const chosen = new Set(value.map(({ id }) => id));
+      onChange([...value, ...choices.map(toItem).filter(({ id }) => !chosen.has(id))]);
+    }
+  }, [adding, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage, readByHand, choices, toItem, value, onChange]);
+  const chosenIds = new Set(value.map(({ id }) => id));
+  const everyChosen = !hasNextPage && choices.every((choice) => chosenIds.has(toItem(choice).id));
+  return (
+    <TightStack>
+      <InlineRow>
+        <Text type="supporting" color="secondary">
+          {hasNextPage ? words.chosen(value.length) : words.chosenOf(value.length, choices.length)}
+        </Text>
+        {!everyChosen && (
+          <Button label={words.add} variant="secondary" isLoading={adding} isDisabled={isDisabled}
+            onClick={() => setAdding(true)} />
+        )}
+      </InlineRow>
+      {isFetchNextPageError && !adding && <Text type="supporting" color="secondary" role="status">{words.failed}</Text>}
+    </TightStack>
+  );
+}
+
 /** One list of targets with the states it passes through: loading, failed, empty, out of scope. Once the first
  * targets are read, the person picks from a search that asks the server, so every target can be found. */
 export function UploadTargetChoices<T>({ access, label, description, subject, emptyTitle, emptyDescription, targets, search,
-  toItem, words, value, isDisabled, status, onChange, onAccessChange }: {
+  toItem, words, everyTarget, value, isDisabled, status, onChange, onAccessChange }: {
   access: WorkspaceAccess;
   label: string;
   description: string;
@@ -102,6 +162,8 @@ export function UploadTargetChoices<T>({ access, label, description, subject, em
   search: (access: WorkspaceAccess, text: string, signal: AbortSignal) => Promise<SearchAnswer<T>>;
   toItem: (target: T) => SearchableItem;
   words: SearchPickerWords;
+  /** Offers to choose every target, with a count of those chosen. */
+  everyTarget?: EveryTargetWords;
   value: SearchableItem[];
   isDisabled: boolean;
   status: TypeaheadStatus | undefined;
@@ -144,6 +206,7 @@ export function UploadTargetChoices<T>({ access, label, description, subject, em
   return (
     <>
       {refreshError}
+      <TightStack>
       <SearchPicker<T> access={access} label={label} labelTooltip={description} isMultiple value={value}
         isDisabled={isDisabled} status={status} search={search} toItem={toItem} words={words} onChange={onChange}
         onAccessError={(failure) => {
@@ -151,6 +214,11 @@ export function UploadTargetChoices<T>({ access, label, description, subject, em
           targets.withdraw(failure);
           if (isAuthError(failure)) onAccessChange(failure);
         }} />
+      {everyTarget && (
+        <EveryTarget targets={targets} toItem={toItem} value={value} words={everyTarget} isDisabled={isDisabled}
+          onChange={onChange} />
+      )}
+      </TightStack>
     </>
   );
 }
