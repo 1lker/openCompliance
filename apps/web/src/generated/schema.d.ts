@@ -34754,6 +34754,12 @@ export interface components {
             sourceNote: string;
             superseded?: boolean;
         };
+        /**
+         * @description How the public page is laid out. Every design shows the same sections; only where the links to
+         *     them stand and how the sections are framed differ.
+         * @enum {string}
+         */
+        PageDesign: "classic" | "sidebar" | "grid";
         /** @description Assessment of Rule 4 (`pagerduty-audit-trail-available`). */
         PagerdutyAuditTrailAssessment: {
             coverage: components["schemas"]["ConnectorCoverage"];
@@ -37883,6 +37889,8 @@ export interface components {
             commitments: components["schemas"]["TrustCenterCommitment"][];
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
+            /** @description How the page is laid out. */
+            design: components["schemas"]["PageDesign"];
             documents: components["schemas"]["PublicTrustCenterDocument"][];
             emailEnabled: boolean;
             faqs: components["schemas"]["TrustCenterFaq"][];
@@ -45812,6 +45820,8 @@ export interface components {
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
             customDomain: components["schemas"]["CustomDomain"] | null;
+            /** @description How the public page is laid out. */
+            design: components["schemas"]["PageDesign"];
             /** @description Questions and answers the public page lists, in order. */
             faqs: components["schemas"]["TrustCenterFaq"][];
             /** @description Where the favicon is served; null when none is set. */
@@ -46283,6 +46293,7 @@ export interface components {
              *     domain gets a new proof to publish and starts unverified.
              */
             customDomain?: string | null;
+            design?: components["schemas"]["PageDesign"] | null;
             /** @description The full list of questions and answers, in order; omitted preserves it. */
             faqs?: components["schemas"]["TrustCenterFaq"][] | null;
             /** @description A PNG or ICO file up to 32 KB, base64-encoded; null removes it, omitted preserves it. */

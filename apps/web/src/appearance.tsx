@@ -553,6 +553,13 @@ const measuredLocalTokens = {
    */
   "--oc-text-meta-size": "0.8125rem",
   "--oc-text-meta-leading": "1.3077",
+  /**
+   * Running text on a page read by people outside the workspace (the public Trust Center): 15 / 24. Astryx's body step
+   * is 14 / 20, set for dense registers; a visitor reads sentences there, and one step more with open leading reads
+   * easier at arm's length on a phone. The portal maps the body step to these two (`ui/layout/public-portal.css`).
+   */
+  "--oc-text-reading-size": "0.9375rem",
+  "--oc-text-reading-leading": "1.6",
   /** Wide side panel cap, set by the product owner on 12 Dec 2026: the wide peek and the wide form drawer never grow past 760 px. */
   "--oc-panel-wide-max": "47.5rem",
   /** Dialog width: claude.ai's create dialog measures 520 px (`max-w 520`). */

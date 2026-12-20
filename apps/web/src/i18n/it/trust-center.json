@@ -224,10 +224,17 @@
     "orange": "Arancione",
     "amber": "Ambra"
   },
+  "design": {
+    "classic": "Classico",
+    "sidebar": "Barra laterale",
+    "grid": "Schede"
+  },
   "page": {
     "edit": "Modifica pagina pubblica",
     "hint": "Presentazione dell’organizzazione e aspetto del Trust Center pubblico.",
     "heading": "Intestazione pubblica",
+    "design": "Layout",
+    "designHint": "Ogni layout mostra le stesse sezioni. Cambiano solo la posizione dei link e la cornice delle sezioni.",
     "accent": "Colore principale",
     "colour": "Colore di pulsanti, link e indicatori di focus sulla pagina pubblica.",
     "icon": "Favicon",

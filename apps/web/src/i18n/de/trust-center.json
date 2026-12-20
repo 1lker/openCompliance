@@ -221,10 +221,17 @@
     "orange": "Orange",
     "amber": "Bernstein"
   },
+  "design": {
+    "classic": "Klassisch",
+    "sidebar": "Seitenleiste",
+    "grid": "Karten"
+  },
   "page": {
     "edit": "Öffentliche Seite bearbeiten",
     "hint": "Ihre Vorstellung und das Erscheinungsbild im öffentlichen Trust Center.",
     "heading": "Öffentliche Überschrift",
+    "design": "Design",
+    "designHint": "Jedes Design zeigt dieselben Abschnitte. Nur die Position der Links und der Rahmen der Abschnitte unterscheiden sich.",
     "accent": "Akzentfarbe",
     "colour": "Diese Farbe gilt auf der öffentlichen Seite für Schaltflächen, Links und Fokusrahmen.",
     "icon": "Favicon",

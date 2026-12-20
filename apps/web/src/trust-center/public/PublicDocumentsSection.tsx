@@ -1,13 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { formatBytes } from "../../evidence-documents/transport";
 import { DateText } from "../../ui/DateText";
-import { FileText, Lock } from "lucide-react";
-import { InlineFact, InlineFacts, ItemLines, PublicDocumentRow, PublicPanel, PublicRows } from "../../ui/layout";
-import { Region } from "../../ui/Region";
+import { FileText, Files, Lock } from "lucide-react";
+import { EmptyState, InlineFact, InlineFacts, ItemLines, PublicDocumentRow, PublicPanel, PublicRows, PublicSection } from "../../ui/layout";
 import { PUBLIC_SECTIONS } from "./sections";
 import { WrittenText } from "../../ui/WrittenText";
 import type { PublicTrustCenterDocument } from "./types";
@@ -26,10 +24,10 @@ export function PublicDocumentsSection({
   const { t } = useTranslation("trust-center");
   const onRequest = documents.filter((doc) => doc.access === "on_request");
   return (
-    <Region
+    <PublicSection
+      id={PUBLIC_SECTIONS.documents}
       title={t("documents.title")}
-      headingId={PUBLIC_SECTIONS.documents}
-      level={2}
+      icon={<Files size={18} />}
       actions={onRequest.length > 0 ? (
         <Button
           label={t("visitor.request")}
@@ -39,12 +37,7 @@ export function PublicDocumentsSection({
       ) : undefined}
     >
       {documents.length === 0 ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={t("visitor.empty")}
-          description={t("visitor.hint")}
-        />
+        <EmptyState placement="region" variant="first-use" hint={t("visitor.hint")}>{t("visitor.empty")}</EmptyState>
       ) : (
         <PublicPanel>
           <PublicRows aria-label={t("documents.title")}>
@@ -82,6 +75,6 @@ export function PublicDocumentsSection({
           </PublicRows>
         </PublicPanel>
       )}
-    </Region>
+    </PublicSection>
   );
 }

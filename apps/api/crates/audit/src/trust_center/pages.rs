@@ -740,6 +740,7 @@ mod tests {
     use super::*;
     use crate::trust_center::{
         PublicFramework, PublicSubprocessor, PublicTrustCenterDocument, TrustCenterDocumentAccess,
+        branding::PageDesign,
     };
     use crate::vendors::{ProcessingRole, VendorStatus};
 
@@ -789,6 +790,7 @@ mod tests {
             privacy_url: None,
             links: Vec::new(),
             brand_accent: None,
+            design: PageDesign::default(),
             favicon_url: None,
             logo_url: None,
             faqs: Vec::new(),

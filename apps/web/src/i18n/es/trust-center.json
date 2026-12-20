@@ -224,10 +224,17 @@
     "orange": "Naranja",
     "amber": "Ámbar"
   },
+  "design": {
+    "classic": "Clásico",
+    "sidebar": "Barra lateral",
+    "grid": "Tarjetas"
+  },
   "page": {
     "edit": "Editar página pública",
     "hint": "Presentación y aspecto del Centro de confianza público.",
     "heading": "Encabezado público",
+    "design": "Diseño",
+    "designHint": "Todos los diseños muestran las mismas secciones. Solo cambian el lugar de los enlaces y el marco de las secciones.",
     "accent": "Color de énfasis",
     "colour": "Los botones, enlaces e indicadores de foco de la página pública usarán este color.",
     "icon": "Icono del sitio",

@@ -167728,6 +167728,15 @@
           }
         }
       },
+      "PageDesign": {
+        "type": "string",
+        "description": "How the public page is laid out. Every design shows the same sections; only where the links to\nthem stand and how the sections are framed differ.",
+        "enum": [
+          "classic",
+          "sidebar",
+          "grid"
+        ]
+      },
       "PagerdutyAuditTrailAssessment": {
         "type": "object",
         "description": "Assessment of Rule 4 (`pagerduty-audit-trail-available`).",
@@ -178610,6 +178619,7 @@
           "privacyUrl",
           "links",
           "brandAccent",
+          "design",
           "faviconUrl",
           "logoUrl",
           "faqs",
@@ -178640,6 +178650,10 @@
               "null"
             ],
             "description": "Address visitors write to with security questions."
+          },
+          "design": {
+            "$ref": "#/components/schemas/PageDesign",
+            "description": "How the page is laid out."
           },
           "documents": {
             "type": "array",
@@ -206017,6 +206031,7 @@
           "ndaExempt",
           "hiddenSections",
           "brandAccent",
+          "design",
           "faviconUrl",
           "faqs",
           "commitments",
@@ -206072,6 +206087,10 @@
                 "type": "null"
               }
             ]
+          },
+          "design": {
+            "$ref": "#/components/schemas/PageDesign",
+            "description": "How the public page is laid out."
           },
           "faqs": {
             "type": "array",
@@ -207756,6 +207775,17 @@
               "null"
             ],
             "description": "The organisation's own domain for the page; null removes it, omitted preserves it. A new\ndomain gets a new proof to publish and starts unverified."
+          },
+          "design": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageDesign",
+                "description": "How the public page is laid out; omitted preserves it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "faqs": {
             "type": [

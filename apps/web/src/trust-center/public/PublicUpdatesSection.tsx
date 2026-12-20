@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useTranslation } from "react-i18next";
-import { EmptyState, PublicPanel, Region } from "../../ui/layout";
+import { Megaphone } from "lucide-react";
+import { EmptyState, PublicPanel, PublicSection } from "../../ui/layout";
 import { PUBLIC_SECTIONS } from "./sections";
 import { UpdateTimeline } from "../UpdateTimeline";
 import type { TrustCenterUpdate } from "../types";
@@ -16,9 +17,10 @@ export function PublicUpdatesSection({
   if (!updates.length && !onSubscribe) return null;
 
   return (
-    <Region
+    <PublicSection
+      id={PUBLIC_SECTIONS.updates}
       title={t("updates.title")}
-      headingId={PUBLIC_SECTIONS.updates}
+      icon={<Megaphone size={18} />}
       actions={onSubscribe && (
         <Button label={t("updates.subscribe")} variant="secondary" onClick={onSubscribe} />
       )}
@@ -28,6 +30,6 @@ export function PublicUpdatesSection({
       ) : (
         <PublicPanel><UpdateTimeline updates={updates} label={t("updates.title")} /></PublicPanel>
       )}
-    </Region>
+    </PublicSection>
   );
 }

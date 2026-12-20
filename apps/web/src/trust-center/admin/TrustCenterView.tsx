@@ -27,6 +27,7 @@ import { meets } from "../../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../../workspace-session/useWorkspaceNavigation";
 import {
   brandAccentLabels,
+  pageDesignLabels,
   type CustomDomain,
   TRUST_CENTER_FAQ_MAX,
   type FrameworkSetting,
@@ -392,6 +393,7 @@ export default function TrustCenterView({
       title: input.title,
       summary: input.summary,
       brandAccent: input.brandAccent,
+      design: input.design,
       ...(input.favicon !== undefined ? { favicon: input.favicon } : {}),
     });
     if (isTrustCenterFailure(result)) {
@@ -1301,6 +1303,7 @@ export default function TrustCenterView({
               </MetadataListItem>
               <MetadataListItem label={tc("page.look")}>
                 <InlineRow>
+                  <Text>{tc(pageDesignLabels[overview.settings.design])}</Text>
                   {overview.settings.brandAccent ? (
                     <>
                       <AccentSwatch color={publicAccentSwatch(overview.settings.brandAccent) ?? "currentColor"} />
