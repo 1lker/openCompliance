@@ -40,7 +40,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import type { GovernanceRegisterShellProps } from "./InternalAuditsView";
 import { AUDIT_STATUS_LABELS } from "./constants";
 import { governanceKeys, internalAuditDetailQuery, useGovernancePagedList } from "./queries";
-import { governanceHref, internalAuditHref, type GovernanceRoute } from "./route";
+import { governanceHref, type GovernanceRoute } from "./route";
 import { auditDateFact } from "./rowFacts";
 import { AuditStatusText } from "./StatusBadges";
 import { listInternalAudits } from "./transport";
@@ -67,6 +67,7 @@ function AuditPeek({
   onPrevious,
   onNext,
   onClose,
+  fullHref,
   onOpenFull,
   onRevise,
 }: {
@@ -77,6 +78,7 @@ function AuditPeek({
   onPrevious?: () => void;
   onNext?: () => void;
   onClose: () => void;
+  fullHref: string;
   onOpenFull: (id: string) => void;
   onRevise: (id: string) => void;
 }) {
@@ -85,7 +87,6 @@ function AuditPeek({
 
   const detail = detailQuery.data;
   const audit = detail?.audit;
-  const fullHref = internalAuditHref(auditId);
 
   return (
     <PeekPanel
@@ -258,7 +259,7 @@ export default function InternalAuditsSection({
   // Wide: the title opens the peek in place; narrow: it opens the record, as before.
   const titleLink = (audit: InternalAudit) => (
     <Link
-      href={narrow ? internalAuditHref(audit.id) : governanceHref({
+      href={narrow ? governanceHref({ ...route, auditId: audit.id }) : governanceHref({
         ...route,
         section: "audits",
         auditId: null,
@@ -450,6 +451,7 @@ export default function InternalAuditsSection({
                   ? () => onNavigate({ peek: { kind: "audit", id: nextId } }, { replace: true, settled: true })
                   : undefined}
                 onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
+                fullHref={governanceHref({ ...route, auditId: active.id })}
                 onOpenFull={(id) => onNavigate({ auditId: id, revision: null, engagementId: null, peek: null, tab: null })}
                 onRevise={(id) => {
                   onNavigate({ peek: null }, { unwindPeek: true, settled: true });

@@ -35,7 +35,7 @@ import { listNonconformities } from "../internal-audits/transport";
 import { myWorkKeys } from "../my-work/queries";
 import { memberInSentence } from "../people/personRecord";
 import { useMemberPeople } from "../people/useMemberPeople";
-import { workspaceHref } from "../routes/paths";
+import type { EngagementListParams } from "./types";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
@@ -105,6 +105,7 @@ import {
   dayBefore,
   latestDispositionsByTarget,
   parseEngagementSection,
+  buildEngagementsSearch,
   pinnedSelectionLabel,
   policyRosterTargetKey,
   policyVersionSelectionKey,
@@ -224,6 +225,7 @@ function ScopeEntryDates({ inScope }: { inScope: ScopeStretches }) {
 
 export function EngagementDetailSheet({
   access,
+  register,
   engagementId,
   requestedItem,
   requestedFollowUpId,
@@ -242,6 +244,7 @@ export function EngagementDetailSheet({
   headingRef,
 }: {
   access: WorkspaceAccess;
+  register: EngagementListParams & { after?: string };
   engagementId: string;
   requestedItem?: AuditSelection | "invalid";
   requestedFollowUpId?: string;
@@ -307,11 +310,9 @@ export function EngagementDetailSheet({
   const selectSection = useCallback(
     (nextId: string) => {
       const next = parseEngagementSection(nextId) ?? "overview";
-      const params = new URLSearchParams({ view: "engagements", engagement: engagementId });
-      if (next !== "overview") params.set("section", next);
-      navigateWorkspaceSearch(`?${params.toString()}`, { settled: true, replace: true });
+      navigateWorkspaceSearch(buildEngagementsSearch({ ...register, engagementId, section: next }), { settled: true, replace: true });
     },
-    [engagementId, navigateWorkspaceSearch],
+    [engagementId, navigateWorkspaceSearch, register],
   );
   const pendingInspectRef = useRef<Extract<
     FeedbackSelection,
@@ -867,7 +868,7 @@ export function EngagementDetailSheet({
 
   const crumbs = (
     <Breadcrumbs label={auditT("auditEngagementNavigation")}>
-      <BreadcrumbItem href={workspaceHref("engagements")}>{auditT("auditEngagements")}</BreadcrumbItem>
+      <BreadcrumbItem href={engagementHref(register)}>{auditT("auditEngagements")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{detail?.engagement.title ?? auditT("auditEngagement")}</BreadcrumbItem>
     </Breadcrumbs>
   );
@@ -903,7 +904,7 @@ export function EngagementDetailSheet({
               title={auditT("engagementUnavailable")}
               description={auditT("thisEngagementCouldNotBeFoundOrIsNo")}
               headingLevel={1}
-              actions={<BackLink href={workspaceHref("engagements")} label={auditT("backToEngagements")} />}
+              actions={<BackLink href={engagementHref(register)} label={auditT("backToEngagements")} />}
             />
           </ContentStack>
         </Page>
@@ -1882,16 +1883,16 @@ export function EngagementDetailSheet({
 
   const navigation = (
     <RecordNavigation key={engagement.id} target={panel} title={engagement.title}
-      back={{ href: workspaceHref("engagements"), label: t("engagements") }}
+      back={{ href: engagementHref(register), label: t("engagements") }}
       label={t("engagementSections")} current={activeSection}
       sections={availableSections.map((section) => ({
         ...section,
-        href: engagementHref({ engagementId: engagement.id, section: section.id }),
+        href: engagementHref({ ...register, engagementId: engagement.id, section: section.id }),
         onSelect: () => selectSection(section.id),
       }))}
       source={{
         access, queryKey: auditEngagementKeys.switcher, id: engagement.id, switchLabel: t("engagement"), onAccessChange: onAuthFailure,
-        href: (engagementId) => engagementHref({ engagementId, section: activeSection }),
+        href: (engagementId) => engagementHref({ ...register, engagementId, section: activeSection }),
         read: async (search, cursor, signal) => {
           const page = await listAuditEngagements(cursor ?? undefined, signal, { q: search });
           return {
@@ -1931,8 +1932,8 @@ export function EngagementDetailSheet({
 
   const engagementAreaBreadcrumbs: readonly BreadcrumbSegment[] = [
     { label: auditT("audits") },
-    { label: auditT("auditEngagements"), href: workspaceHref("engagements") },
-    { label: engagement.title, href: engagementHref({ engagementId: engagement.id }) },
+    { label: auditT("auditEngagements"), href: engagementHref(register) },
+    { label: engagement.title, href: engagementHref({ ...register, engagementId: engagement.id }) },
   ];
 
   return (
@@ -2009,7 +2010,7 @@ export function EngagementDetailSheet({
                       title={statusBadgeLabel ? blocker.label : <StatusMark form={blocker.form} label={blocker.label} />}
                       status={statusBadgeLabel ? <StatusMark form={blocker.form} label={statusBadgeLabel} /> : undefined}
                       meta={<Text type="supporting" color="secondary">{blocker.detail}</Text>}
-                      href={blocker.section ? engagementHref({ engagementId: engagement.id, section: blocker.section }) : undefined}
+                      href={blocker.section ? engagementHref({ ...register, engagementId: engagement.id, section: blocker.section }) : undefined}
                       onActivate={blocker.section ? () => selectSection(blocker.section!) : undefined}
                     />
                   );
@@ -2071,7 +2072,7 @@ export function EngagementDetailSheet({
                 actions={
                   hasGovernanceSection && (hasGovernancePinned || hasGovernanceRecords) ? (
                     <ActionLink
-                      href={engagementHref({ engagementId: engagement.id, section: "governance" })}
+                      href={engagementHref({ ...register, engagementId: engagement.id, section: "governance" })}
                       label={auditT("openPoliciesScope")}
                       onClick={(event) => {
                         if (!isPlainLinkClick(event)) return;
@@ -2128,6 +2129,7 @@ export function EngagementDetailSheet({
                         <TextLink
                           key="follow-up"
                           href={engagementHref({
+                            ...register,
                             engagementId: engagement.id,
                             section: "feedback",
                             followUpId: firstOpenFollowUp.id,
@@ -2175,7 +2177,7 @@ export function EngagementDetailSheet({
                           <Text>{label}</Text>
                         ) : (
                           <Link
-                            href={engagementHref({ engagementId: engagement.id, section: "evidence", item: selection })}
+                            href={engagementHref({ ...register, engagementId: engagement.id, section: "evidence", item: selection })}
                             aria-current={selected ? "true" : undefined}
                             onClick={(event) => {
                               if (!isPlainLinkClick(event)) return;

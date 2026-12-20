@@ -41,6 +41,7 @@ import NonconformityRecord from "./NonconformityRecord";
 import { cadenceQuery, governanceKeys } from "./queries";
 import {
   buildGovernanceSearch,
+  governanceHref,
   internalAuditHref,
   managementReviewHref,
   nonconformityHref,
@@ -125,6 +126,7 @@ export default function InternalAuditsView({
   );
 
   // Only program managers read GET /api/governance/cadence; reviewers and assigned-only contributors never call it.
+  const listHref = governanceHref({ ...route, auditId: null, reviewId: null, nonconformityId: null, peek: null, createKind: null });
   const isListView = !route.auditId && !route.reviewId && !route.nonconformityId;
   const effectiveSection: GovernanceSection = canReadProgramRecords ? route.section : "corrective-actions";
   const pageTitle = effectiveSection === "reviews"
@@ -466,6 +468,7 @@ export default function InternalAuditsView({
         access={access}
         auditId={route.auditId}
         pinned={pinnedRead}
+        listHref={listHref}
         rawTab={route.tab}
         operator={canManageProgram}
         overlays={activeModal}
@@ -503,6 +506,7 @@ export default function InternalAuditsView({
         access={access}
         reviewId={route.reviewId}
         pinned={pinnedRead}
+        listHref={listHref}
         rawTab={route.tab}
         operator={canManageProgram}
         overlays={activeModal}
@@ -532,6 +536,7 @@ export default function InternalAuditsView({
         access={access}
         nonconformityId={route.nonconformityId}
         pinned={pinnedRead}
+        listHref={listHref}
         rawTab={route.tab}
         canReadProgramRecords={canReadProgramRecords}
         canManageProgram={canManageProgram}

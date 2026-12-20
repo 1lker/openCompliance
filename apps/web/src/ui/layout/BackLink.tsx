@@ -12,16 +12,17 @@ type BackLinkProps = Pick<ButtonProps,
 };
 
 /** A destination is a real link. A step, history entry or pane dismissal stays a button. */
-export function BackLink({ isFlush, isIconOnly, variant = "ghost", ...props }: BackLinkProps) {
+export function BackLink({ label, isFlush, isIconOnly, variant = "ghost", ...props }: BackLinkProps) {
   return (
     <Button
       {...props}
+      label={label}
       variant={variant}
       className="oc-back-link"
       data-flush={isFlush || undefined}
       icon={<Icon icon="chevronLeft" size="sm" color="inherit" />}
       isIconOnly={isIconOnly}
-      tooltip={isIconOnly ? props.label : undefined}
+      tooltip={isIconOnly ? label : undefined}
     />
   );
 }
