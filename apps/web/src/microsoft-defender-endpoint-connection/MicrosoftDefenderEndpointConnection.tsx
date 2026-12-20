@@ -1,5 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -301,7 +301,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointConnectionActions"),
     primary: {
       label: runLabel,
@@ -332,7 +332,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
         }]),
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = testsQuery.isRefetchError;

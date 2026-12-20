@@ -1,5 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
@@ -456,7 +456,7 @@ export default function JamfProConnection({ access }: {
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.jamfPro.jamfProConnectionActions"),
     primary: {
       label: runLabel,
@@ -487,7 +487,7 @@ export default function JamfProConnection({ access }: {
         }]),
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const run = connection.latestRun;
   const completedRun = run && !run.failure ? run : null;

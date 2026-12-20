@@ -1,4 +1,4 @@
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -330,7 +330,7 @@ export default function GoogleWorkspaceConnector({
   const canDisconnect = canConnect && hasGrant;
 
   const canRun = connected && !revoked;
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.googleWorkspace.moreGoogleWorkspaceActions"),
     primary: !canStartConsent ? undefined : canRun ? {
       // Without a stored grant, running starts a new consent flow.
@@ -355,7 +355,7 @@ export default function GoogleWorkspaceConnector({
         { label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: busy, onClick: openDisconnect },
       ] : []),
     ],
-  });
+  };
 
   const target = currentTarget(reviewing, status);
 

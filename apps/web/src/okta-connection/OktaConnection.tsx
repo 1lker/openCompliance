@@ -1,7 +1,7 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { DifferenceGroups } from "../connectors/DifferenceGroups";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -546,7 +546,7 @@ export default function OktaConnection({ access }: {
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.okta.oktaConnectionActions"),
     primary: {
       label: runLabel,
@@ -575,7 +575,7 @@ export default function OktaConnection({ access }: {
         }]),
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const run = connection.latestRun;
   const assessment = run?.receipt.assessment;

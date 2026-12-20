@@ -1,5 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -344,7 +344,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.snyk.snykConnectionActions"),
     primary: {
       label: runLabel,
@@ -375,7 +375,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
         }]),
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const run = connection.latestRun;
   const observedRun = run && (!run.failure || hasObservedOrgData(run)) ? run : null;

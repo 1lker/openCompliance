@@ -1,5 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -203,7 +203,7 @@ export default function DigitalOceanConnection({ access }: {
   const runLabel = latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
   const busy = state.connecting || state.verifying || state.runningNow || state.savingSchedule || state.disconnecting;
 
-  const headerActions = !isConnected ? connectorActions({
+  const headerActions: ConnectorActions = !isConnected ? {
     label: t("providers.digitalocean.digitaloceanConnectionActions"),
     primary: {
       label: disconnected ? t("providers.digitalocean.reconnectDigitalOcean") : t("providers.digitalocean.connectDigitalOcean"),
@@ -212,7 +212,7 @@ export default function DigitalOceanConnection({ access }: {
       start: () => state.openConnect(disconnected ? "reconnect" : "connect"),
     },
     items: [...connectionHeaderLinks, ...removal.items(true, true)],
-  }) : connectorActions({
+  } : {
     label: t("providers.digitalocean.digitaloceanConnectionActions"),
     primary: {
       label: runLabel,
@@ -244,7 +244,7 @@ export default function DigitalOceanConnection({ access }: {
       },
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const missingPermissionCount = countMissingPermissionTests(latestRun);
   const notice = (

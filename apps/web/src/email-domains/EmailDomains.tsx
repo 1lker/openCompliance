@@ -1,5 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { failingFinding } from "../evidence/checkFinding";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -492,7 +492,7 @@ export default function EmailDomains({ access }: {
     );
   }
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.emailDomains.emailDomainsActions"),
     primary: { label: runLabel, loading: running || vm.busy, disabled: running || vm.busy, start: () => void runNow() },
     schedule: {
@@ -503,7 +503,7 @@ export default function EmailDomains({ access }: {
       disable: () => void disableSchedule(),
     },
     items: [],
-  });
+  };
 
   const facts = (
     <Facts placement="page">

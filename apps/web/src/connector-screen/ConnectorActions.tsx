@@ -4,7 +4,7 @@ import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { connectorText as t } from "../connectors/connectorText";
 import { PageHeaderMenu } from "../ui/layout";
 
-type ConnectorActions = {
+export type ConnectorActions = {
   /** A provider supplies the command and permissions. The page owns its visual priority. */
   primary?: { label: string; loading?: boolean; disabled?: boolean; start: () => void };
   secondary?: ReactNode;

@@ -1,5 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
@@ -443,7 +443,7 @@ export default function KandjiConnection({ access }: {
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.kandji.kandjiIruConnectionActions"),
     primary: {
       label: runLabel,
@@ -474,7 +474,7 @@ export default function KandjiConnection({ access }: {
         }]),
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const run = connection.latestRun;
   const completedRun = run && !run.failure ? run : null;

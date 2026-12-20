@@ -1,5 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { connectorActions } from "./ConnectorActions";
+import { connectorActions, type ConnectorActions } from "./ConnectorActions";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { grantLabel, grantPurpose } from "./grants";
 import { ConnectorTestsTable, type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
@@ -258,7 +258,10 @@ function AccessRegion({ label, grants, noun, description, pressing = false, read
   );
 }
 
-type ConnectionPage = Omit<PageProps, "type" | "mark"> & {
+type ConnectionPage = Omit<PageProps, "type" | "mark" | "actions" | "primaryAction" | "secondaryActions" | "phoneActions"> & {
+  actions?: ConnectorActions | null;
+  /** Additional setup command supplied alongside the shared Connect control. */
+  setupAction?: ReactNode;
   provider: ConnectorProvider;
   denied?: boolean | "scope";
   failure?: Pick<React.ComponentProps<typeof PageFailure>, "title" | "description" | "onRetry">;
@@ -280,7 +283,7 @@ export default function ConnectorScreen<C extends BaseConnection>(props: Definit
   return <ConnectionContent {...props} />;
 }
 
-function ConnectionContent({ provider, health, healthReason, settingsMissing, status, denied, failure, setup, ...page }: ConnectionPage) {
+function ConnectionContent({ provider, health, healthReason, settingsMissing, status, denied, failure, setup, actions, setupAction, ...page }: ConnectionPage) {
   const id = useId();
   const headingId = page.headingId ?? id;
   const mark = useMemo(() => ({ kind: "connector", id: provider }) as const, [provider]);
@@ -290,7 +293,7 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   const phoneActions = narrow ? setupActions : null;
   const headerActions = narrow ? null : setupActions;
   const showConnection = !denied && !failure && !setup;
-  const actions = showConnection && page.actions;
+  const providerActions = showConnection && (actions ? connectorActions(actions) : setupAction);
   const pageStatus = health === undefined ? status : (
     <ConnectorHealthText state={health} reason={healthReason} settingsMissing={settingsMissing} />
   );
@@ -301,12 +304,12 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
       mark={mark}
       headingId={setup ? headingId : page.headingId}
       status={showConnection ? pageStatus : undefined}
-      actions={headerActions && actions ? (
+      actions={headerActions && providerActions ? (
         <Actions align="end" aria-label={t("connections.actions", { label: providerDisplay[provider].label })}>
-          {actions}
+          {providerActions}
           {headerActions}
         </Actions>
-      ) : headerActions ?? actions}
+      ) : headerActions ?? providerActions}
       phoneActions={phoneActions}
     >
       {denied && <PageUnavailable reason={denied === "scope" ? "scope" : "role"} />}
@@ -533,7 +536,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const run = connection.latestRun as NonNullable<C["latestRun"]> | null;
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("connections.actions", { label }),
     primary: {
       label: run ? t("connections.runAgain") : t("connections.runNow"),
@@ -573,7 +576,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
         },
       },
     ],
-  });
+  };
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = testsQuery.isRefetchError;

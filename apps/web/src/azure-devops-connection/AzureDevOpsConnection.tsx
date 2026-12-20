@@ -1,5 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -350,11 +350,11 @@ export default function AzureDevOpsConnection({ access }: {
   // Configured on the server, not yet connected to an Azure DevOps organisation.
   if (!details) {
     const testRows = buildAzureDevOpsTestRows(view.tests, null);
-    const unconnectedActions = connectorActions({
+    const unconnectedActions: ConnectorActions = {
       label: t("providers.azureDevops.azureDevOpsConnectionActions"),
       primary: { label: t("providers.azureDevops.connectAzureDevOps"), start: openConnect },
       items: [...connectionHeaderLinks, ...removal.items(true, true)],
-    });
+    };
 
     const unconnectedFacts = (
       <ContentStack as="section" aria-label={t("providers.common.connection")}>
@@ -414,7 +414,7 @@ export default function AzureDevOpsConnection({ access }: {
       ? "error"
       : "loading";
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.azureDevops.azureDevOpsConnectionActions"),
     primary: {
       label: runLabel,
@@ -451,7 +451,7 @@ export default function AzureDevOpsConnection({ access }: {
         }]),
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const notice = (
     <PageNotice

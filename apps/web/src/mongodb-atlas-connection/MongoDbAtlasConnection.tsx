@@ -1,5 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -312,7 +312,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
   const runLabel = latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
   const anyBusy = connecting || verifying || starting || savingSchedule || disconnecting;
 
-  const headerActions = !active ? connectorActions({
+  const headerActions: ConnectorActions = !active ? {
     label: t("providers.mongodbAtlas.mongodbAtlasConnectionActions"),
     primary: {
       label: disconnected ? t("providers.mongodbAtlas.reconnectMongoDBAtlas") : t("providers.mongodbAtlas.connectMongoDBAtlas"),
@@ -320,7 +320,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
       start: () => openConnect(disconnected ? "reconnect" : "connect"),
     },
     items: [...connectionHeaderLinks, ...removal.items(true, true)],
-  }) : connectorActions({
+  } : {
     label: t("providers.mongodbAtlas.mongodbAtlasConnectionActions"),
     primary: {
       label: runLabel,
@@ -351,7 +351,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
       },
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const connectionFacts: FactItem[] = active ? [
     { label: t("providers.common.organization"), value: active.orgName || <MachineText>{active.orgId}</MachineText> },

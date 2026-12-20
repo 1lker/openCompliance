@@ -1,4 +1,4 @@
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -342,7 +342,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
   const intervalHours = details?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = view.latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
-  const headerActions = canAdminister ? connectorActions({
+  const headerActions: ConnectorActions | null = canAdminister ? {
     label: t("providers.bitbucket.bitbucketCloudConnectionActions"),
     primary: isConnected
       ? { label: runLabel, loading: runMutation.isPending, disabled: runMutation.isPending, start: runNow }
@@ -379,7 +379,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
         : []),
       ...removal.items(isDisconnected, true),
     ],
-  }) : null;
+  } : null;
 
   const facts = (
     <ContentStack as="section" aria-label={t("providers.common.connection")}>

@@ -1,6 +1,6 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/people";
@@ -250,7 +250,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
     });
   }
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("peopleJoins.peopleJoinsActions"),
     primary: {
       label: latestRun ? t("peopleJoins.runAgain") : t("peopleJoins.runNow"),
@@ -259,7 +259,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
       start: startRun,
     },
     items: [{ label: t("peopleJoins.manageConnectors"), href: workspaceHref("connectors") }, ...connectionHeaderLinks],
-  });
+  };
 
   const importOpen = importing !== undefined;
   const screening = state.latestScreeningImport;

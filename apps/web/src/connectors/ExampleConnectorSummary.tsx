@@ -10,7 +10,7 @@ import { workspaceHref } from "../routes/paths";
 import { reasonText, testEntryResult } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ActionLink, ContentStack, Facts, MachineText, PageFailure, PageSlot, Region } from "../ui/layout";
+import { ActionLink, ContentStack, Facts, MachineText, PageFailure, PageSlot } from "../ui/layout";
 import { SegmentedBar } from "../ui/SegmentedBar";
 import { CHECK_RESULT_FORMS, type CheckResult } from "../ui/status/CheckResultBadge";
 import { runNeedsSettings } from "./runCoverage";
@@ -144,13 +144,13 @@ export function ExampleConnectorSummary({ provider, access }: {
     .map((entry) => {
       const result = testEntryResult(entry) ?? "not_run";
       // A newer pass in another scope must not link a failure to the wrong check.
-      const scope = entry.scopes.filter((item) => item.result === result)
-        .sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))[0];
+      const checkedAt = latestCheckedAt([entry]);
+      const scope = entry.scopes.find((item) => item.result === result && item.checkedAt === checkedAt);
       return {
         ruleId: entry.ruleId,
         title: titleWithoutProvider(entry.title, display.label),
         result,
-        checkedAt: latestCheckedAt([entry]),
+        checkedAt,
         checkId: scope?.checkId ?? null,
         coverageReasons: scope?.coverageReasons,
         coverage: scope?.coverage === "partial" ? "partial" as const : null,

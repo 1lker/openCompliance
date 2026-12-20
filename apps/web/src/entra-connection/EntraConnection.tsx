@@ -1,4 +1,4 @@
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -189,7 +189,7 @@ export default function EntraConnection({ access }: {
     if (error) toast.failed(error);
   }
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.entra.microsoftEntraIDConnectionActions"),
     primary: {
       label: connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow"),
@@ -218,7 +218,7 @@ export default function EntraConnection({ access }: {
         }]),
       ...removal.items(connection.disconnected),
     ],
-  });
+  };
 
   const overlays = (
     <>

@@ -1,4 +1,4 @@
-import { connectorActions } from "./ConnectorActions";
+import type { ConnectorActions } from "./ConnectorActions";
 import { useTranslation } from "react-i18next";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
@@ -158,7 +158,7 @@ export function useScheduledActions<C extends Scheduled>({
     });
   };
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: text.menu,
     primary: {
       label: connection?.latestRun ? text.runAgain : t("providers.common.runNow"),
@@ -189,7 +189,7 @@ export function useScheduledActions<C extends Scheduled>({
         }]),
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const overlays = (
     <>

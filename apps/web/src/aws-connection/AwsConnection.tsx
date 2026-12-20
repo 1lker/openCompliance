@@ -1,6 +1,6 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
@@ -420,7 +420,7 @@ export default function AwsConnection({ access }: {
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.aws.awsConnectionActions"),
     primary: {
       label: runLabel,
@@ -443,7 +443,7 @@ export default function AwsConnection({ access }: {
         : [{ label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection, onClick: openDisconnect }]),
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const connectionFacts: FactItem[] = [
     {

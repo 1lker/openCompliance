@@ -1,5 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -563,7 +563,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   const runLabel = run ? t("providers.common.runAgain2") : t("providers.common.runNow");
   const regionText = connection.region ? REGION_LABELS[connection.region] : t("providers.common.notAvailable");
 
-  const headerActions = !details ? connectorActions({
+  const headerActions: ConnectorActions = !details ? {
     label: t("providers.jumpcloud.jumpcloudConnectionActions"),
     primary: {
       label: t("providers.jumpcloud.connectJumpCloud"),
@@ -578,7 +578,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       ] : []),
       ...removal.items(disconnected),
     ],
-  }) : connectorActions({
+  } : {
     label: t("providers.jumpcloud.jumpcloudConnectionActions"),
     primary: {
       label: runLabel,
@@ -616,7 +616,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
         }]),
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const notice = (
     <PageNotice

@@ -1,7 +1,7 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorFindingScope } from "../connectors/rowFindings";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -289,7 +289,7 @@ export default function AzureConnection({ access }: {
     if (error) toast.failed(error);
   }
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.azure.azureConnectionActions"),
     primary: {
       label: connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow"),
@@ -318,7 +318,7 @@ export default function AzureConnection({ access }: {
         }]),
       ...removal.items(connection.disconnected),
     ],
-  });
+  };
 
   const notice = connection.disconnected ? (
     <Banner

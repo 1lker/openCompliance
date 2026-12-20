@@ -1,6 +1,6 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -317,7 +317,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
   const connected = connection.connection ?? null;
   const hasLatestRun = connection.latestRun !== null && connection.latestRun !== undefined;
   const runLabel = hasLatestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.slack.slackConnectionActions"),
     primary: connected ? {
       label: runLabel,
@@ -337,7 +337,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
       { type: "divider" as const },
       { label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: busy !== "", onClick: () => setConfirming(true) },
     ] : connectionHeaderLinks,
-  });
+  };
 
   const save = (schedule: SlackSchedule) => {
     if (drawer === "schedule") {

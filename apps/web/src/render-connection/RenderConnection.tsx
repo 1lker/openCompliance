@@ -1,5 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -239,7 +239,7 @@ export default function RenderConnection({ access }: {
     else setDisconnectError(renderOverlayError(result));
   }
 
-  const headerActions = !isConnected ? connectorActions({
+  const headerActions: ConnectorActions = !isConnected ? {
     label: t("providers.render.renderConnectionActions"),
     primary: {
       label: disconnected ? t("providers.render.reconnectRender") : t("providers.render.connectRender"),
@@ -247,7 +247,7 @@ export default function RenderConnection({ access }: {
       start: openConnect,
     },
     items: [...connectionHeaderLinks, ...removal.items(true, true)],
-  }) : connectorActions({
+  } : {
     label: t("providers.render.renderConnectionActions"),
     primary: {
       label: runLabel,
@@ -278,7 +278,7 @@ export default function RenderConnection({ access }: {
       },
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const notice = (
     <PageNotice

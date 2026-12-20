@@ -1,4 +1,4 @@
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -539,7 +539,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       }
       : null;
 
-  const headerActions = !canAdminister ? null : !connected ? connectorActions({
+  const headerActions: ConnectorActions | null = !canAdminister ? null : !connected ? {
     label: t("providers.gitlab.gitlabConnectionActions"),
     primary: {
       label: connection ? t("providers.gitlab.reconnectGitLab") : t("providers.gitlab.connectGitLab"),
@@ -547,7 +547,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       start: () => openConnectDrawer(connection ? "reconnect" : "connect"),
     },
     items: [...connectionHeaderLinks, ...removal.items(true, true)],
-  }) : connectorActions({
+  } : {
     label: t("providers.gitlab.gitlabConnectionActions"),
     primary: {
       label: runLabel,
@@ -590,7 +590,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       ...removal.items(!connected),
     ],
-  });
+  };
 
   const facts = connection ? (
     <ContentStack as="section" aria-label={t("providers.common.connection")}>

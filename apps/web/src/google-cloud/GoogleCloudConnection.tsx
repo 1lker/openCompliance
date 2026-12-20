@@ -1,7 +1,7 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorFindingScope } from "../connectors/rowFindings";
 import { ConnectorTestsTable, type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
-import { connectorActions } from "../connector-screen/ConnectorActions";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
@@ -300,7 +300,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   const disconnected = connection.disconnected;
   const runLabel = connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.googleCloud.googleCloudActions"),
     primary: {
       label: runLabel,
@@ -319,7 +319,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
       ...credentials.items,
       ...removal.items(disconnected, true),
     ],
-  });
+  };
 
   const facts = (
     <Facts placement="page">

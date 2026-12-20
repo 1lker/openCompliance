@@ -1,4 +1,4 @@
-import { connectorActions } from "./connector-screen/ConnectorActions";
+import type { ConnectorActions } from "./connector-screen/ConnectorActions";
 import ConnectorScreen from "./connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "./connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -297,7 +297,7 @@ function ConfiguredView({
     }
   }
 
-  const headerActions = connectorActions({
+  const headerActions: ConnectorActions = {
     label: t("providers.github.moreGitHubConnectionActions"),
     secondary: <EnableGitHubSchedule state={schedule} />,
     primary: {
@@ -323,7 +323,7 @@ function ConfiguredView({
         ]
         : []),
     ],
-  });
+  };
 
   const connected = Boolean(connector && connector.collection !== "disconnected");
   const scheduleShown = showsGitHubSchedule(schedule);
@@ -472,7 +472,7 @@ function NotConfiguredView({
     <ConnectorScreen
       {...GITHUB_HEADER}
       headingId={headingId}
-      actions={settled && !isExampleWorkspace ? cloneElement(createApp.action, {
+      setupAction={settled && !isExampleWorkspace ? cloneElement(createApp.action, {
         variant: "secondary",
         isDisabled: scope.workspaceId === "demo",
       }) : undefined}
