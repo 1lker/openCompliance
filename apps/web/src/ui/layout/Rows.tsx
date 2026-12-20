@@ -215,7 +215,7 @@ export function RowSections({ children, "aria-label": label }: { children?: Reac
  */
 export function RowSection({ label, count, meta, add, help, compact, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
-  /** One-line group band with a full title on hover. */
+  /** A compact band that can place its metadata beneath the label on phones. */
   compact?: boolean;
   /** How many rows the group holds; left out when that is not known (a group cut short under a filter that no count follows). */
   count?: number;
@@ -240,7 +240,7 @@ export function RowSection({ label, count, meta, add, help, compact, defaultIsOp
       trigger={(
         // One row, so a label drawn as a status badge keeps its count beside it.
         <HStack as="span" gap={2} vAlign="center" className={compact ? "oc-compact-group" : undefined}>
-          <Text weight="medium" maxLines={compact ? 1 : undefined}>{compact && typeof label === "string" ? <span title={label}>{label}</span> : label}</Text>
+          <Text weight="medium" maxLines={compact && !meta ? 1 : undefined}>{compact && typeof label === "string" ? <span title={label}>{label}</span> : label}</Text>
           {count === undefined ? null : (
             <>
               {" "}
@@ -612,5 +612,24 @@ export function ListRow({
         {body && <div className="oc-list-row-body">{body}</div>}
       </div>
     </li>
+  );
+}
+
+/** Reserve each action's place even when a row cannot offer it. */
+export function RowActionSlots({ children, more }: { children: ReactNode; more?: ReactNode }) {
+  return (
+    <div className="oc-row-action-slots" data-stacked={more ? true : undefined}>
+      {Children.map(children, (action) => <span>{action}</span>)}
+      {more && <span>{more}</span>}
+    </div>
+  );
+}
+
+/** Shared column labels for a grouped register. Stacked rows carry their own labels. */
+export function RowColumnHeadings({ kind, labels }: { kind: RowsKind; labels: readonly string[] }) {
+  return (
+    <div className="oc-row-column-headings" data-rows-kind={kind} aria-hidden="true">
+      {labels.map((label) => <span key={label}>{label}</span>)}
+    </div>
   );
 }

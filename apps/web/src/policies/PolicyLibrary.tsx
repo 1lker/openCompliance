@@ -1,4 +1,4 @@
-import OutstandingPolicies from "../policy-acknowledgements/OutstandingPolicies";
+import OutstandingPolicies, { AssignmentSearch, useAssignmentView } from "../policy-acknowledgements/OutstandingPolicies";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { SignatureRequests } from "./SignatureRequests";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -161,6 +161,7 @@ export default function PolicyLibrary({
     setActiveQuery(q);
     navigateList(policyListSearch(q, routeTab, 1, { ...facets, ...next }));
   }
+  const assignmentView = useAssignmentView(search, navigateList);
   const routePage = route.kind === "list" ? route.page : 1;
   const toPage = useCallback((page: number) => {
     navigateList(policyListSearch(activeQuery, routeTab, page, facets));
@@ -717,7 +718,7 @@ export default function PolicyLibrary({
       ? t("policies.loadingPolicies")
       : policyCount(listedCount);
   const counts = requiredCounts(requiredState);
-  const viewEnd = tab === "all" ? (showFilters ? (
+  const viewEnd = pending ? <AssignmentSearch view={assignmentView} navigate={navigateList} /> : tab === "all" ? (showFilters ? (
     <PolicyFilterBar
       query={searchBox.draft}
       activeQuery={activeQuery}
@@ -964,7 +965,7 @@ export default function PolicyLibrary({
       overlays={overlays}
     >
       {pending ? (
-        <OutstandingPolicies access={access} onScopeError={records.rejectScope} page={routePage} search={search}
+        <OutstandingPolicies access={access} onScopeError={records.rejectScope} page={routePage} view={assignmentView}
           navigate={navigateList} onOpenPolicy={(id) => onNavigateSearch(policyRecordSearch(id, { tab: "acknowledgements" }), { replace: false, settled: true })} />
       ) : tab === "required" ? (
         <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? t("policies.linkPolicy") : t("policies.newPolicy")}

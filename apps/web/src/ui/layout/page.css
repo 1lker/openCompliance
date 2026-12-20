@@ -900,77 +900,65 @@ ol.oc-rows {
   padding-block: var(--spacing-4);
 }
 
-/* Assignment registers use the same columns for all groups on a page. */
-.oc-assignment-tools,
-.oc-assignment-filters,
-.oc-assignment-filters button,
-.oc-assignment-actions {
+/* Count filters are quiet URL links. Keep the number on the same line as its label. */
+.oc-count-links[data-filters] {
+  padding-block-end: var(--spacing-2);
+}
+.oc-count-links[data-filters] a {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-full);
+  min-block-size: var(--spacing-8);
+  padding-inline: var(--spacing-3);
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+}
+.oc-count-links[data-filters] a:hover {
+  background-color: var(--color-overlay-hover);
+}
+.oc-count-links[data-filters] a[aria-current="true"] {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+}
+.oc-count-links[data-filters] a[aria-current="true"] .astryx-text {
+  color: inherit;
+}
+.oc-count-links[data-filters] .astryx-text {
+  font-size: inherit;
+}
+.oc-row-action-slots {
   display: flex;
   align-items: center;
-}
-.oc-assignment-tools {
-  flex-wrap: wrap;
-  gap: var(--spacing-3);
-  justify-content: space-between;
-}
-.oc-assignment-search {
-  flex: 0 1 17rem;
-  min-inline-size: 0;
-}
-.oc-assignment-filters {
-  gap: var(--spacing-1);
-  flex-wrap: wrap;
-}
-.oc-assignment-filters button {
-  border: 0;
-  background: transparent;
   color: var(--color-text-secondary);
-  gap: var(--spacing-2);
-  padding: var(--spacing-1) var(--spacing-3);
-  min-block-size: var(--spacing-8);
-  border-radius: var(--radius-full, 999px);
-  cursor: pointer;
-  font: inherit;
 }
-.oc-assignment-filters button:hover {
-  background: var(--color-overlay-hover);
-}
-.oc-assignment-filters button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--color-accent) 11%, transparent);
-  color: var(--color-accent);
-}
-.oc-assignment-filters button span,
-.oc-assignment-columns {
-  font-size: var(--text-supporting-size);
-  font-variant-numeric: tabular-nums;
-}
-.oc-assignment-actions > span {
+.oc-row-action-slots > span {
   display: inline-flex;
   justify-content: center;
   inline-size: var(--spacing-8);
 }
-.oc-assignment-columns {
+.oc-row-column-headings {
   display: none;
   color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
   padding-inline: var(--spacing-3);
+  min-block-size: var(--spacing-7);
+  align-items: center;
 }
-.oc-assignment-columns > :last-child,
-.oc-assignment-columns > :nth-last-child(2) {
+.oc-row-column-headings[data-rows-kind="assignments"] > :nth-last-child(-n+2) {
   text-align: end;
 }
 
-/* One quiet band per policy. The count remains visible when the title is long. */
+/* Compact groups share the row inset and leave room for their end action. */
 .oc-row-section > button[aria-expanded]:has(.oc-compact-group) {
-  block-size: var(--spacing-9);
   min-block-size: var(--spacing-9);
-  padding-block: 0;
+  padding-block: var(--spacing-1);
 }
 .oc-row-section > button > :has(> .oc-compact-group),
 .oc-compact-group,
 .oc-compact-group > :first-child {
   min-inline-size: 0;
 }
-.oc-compact-group > :last-child {
+.oc-compact-group > :nth-child(2) {
   flex: none;
   color: var(--color-text-tertiary, var(--color-text-secondary));
 }
@@ -993,7 +981,7 @@ ol.oc-rows {
 
 .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-summary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 7rem var(--spacing-24, 6rem);
+  grid-template-columns: minmax(0, 1fr) 7rem 6rem;
   align-items: center;
   gap: 0 var(--spacing-2);
 }
@@ -1032,7 +1020,7 @@ ol.oc-rows {
 }
 
 @media (width >= 68rem) {
-  .oc-assignment-columns,
+  .oc-row-column-headings[data-rows-kind="assignments"],
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-summary {
     display: grid;
     column-gap: var(--spacing-2);
@@ -1104,29 +1092,30 @@ ol.oc-rows {
 }
 
 @media (width < 40rem) {
-  .oc-assignment-tools {
-    align-items: stretch;
-    flex-direction: column;
-    gap: var(--spacing-2);
+  .oc-count-links[data-filters] a {
+    padding-inline: var(--spacing-2);
+    min-block-size: var(--spacing-9);
   }
-  .oc-assignment-actions[data-roster] {
+  .oc-row-action-slots[data-stacked] {
     display: grid;
     grid-template-columns: repeat(2, var(--spacing-11));
   }
-  .oc-assignment-search {
-    flex: auto;
-    order: 1;
-  }
-  .oc-assignment-filters {
-    order: 2;
-  }
-  .oc-assignment-filters button {
-    padding-inline: var(--spacing-2);
-    gap: var(--spacing-1);
-    font-size: var(--text-supporting-size);
-  }
-  .oc-assignment-actions > span {
+  .oc-row-action-slots > span {
     inline-size: var(--spacing-11);
+  }
+  .oc-row-section > button[aria-expanded]:has(.oc-compact-group) {
+    min-block-size: var(--spacing-11);
+    padding-block: var(--spacing-1-5);
+  }
+  .oc-row-section > button[aria-expanded] .oc-compact-group:has(> .oc-facts-line) {
+    display: grid;
+    grid-template-columns: minmax(0, auto) auto;
+    justify-content: start;
+    align-items: baseline;
+    row-gap: var(--spacing-0-5);
+  }
+  .oc-compact-group > .oc-facts-line {
+    grid-column: 1 / -1;
   }
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-head > .oc-list-row-menu {
     grid-row: 1;

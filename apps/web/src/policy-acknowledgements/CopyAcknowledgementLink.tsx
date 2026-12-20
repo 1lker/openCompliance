@@ -68,7 +68,7 @@ export function CopyAcknowledgementLink({ id, ...options }: CopyOptions & { id: 
   const { copy, copying } = useCopyAcknowledgementLink(options);
   const label = t("ack.copyLink");
   return (
-    <Button variant="ghost" icon={<Icon icon="copy" />} label={label} isIconOnly
+    <Button variant="ghost" icon={<Icon icon="oc:personalLink" />} label={label} isIconOnly
       tooltip={label} isLoading={!!copying} isDisabled={!!copying} onClick={() => void copy(id)} />
   );
 }
