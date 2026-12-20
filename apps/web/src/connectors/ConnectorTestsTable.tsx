@@ -116,7 +116,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     if (status(row) === "unavailable") return narrow ? null : unavailable;
     if (!row.checkedAt) {
       if (running && (runningFor?.(row.ruleId) ?? true)) return <LifecycleText kind="connector_run" state="running" />;
-      return (narrow && !relativeTime) || (checkAction === "always" && row.checkId)
+      return checkAction === "always" && row.checkId
         ? null : <Text color="secondary">{labels?.notRun ?? t("providers.common.notRunYet")}</Text>;
     }
     const time = relativeTime ? <RelativeTime value={row.checkedAt} isCompact /> : <DateText value={row.checkedAt} withTime />;

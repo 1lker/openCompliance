@@ -16,6 +16,7 @@ export function RenderTestsTable({
   return (
     <ConnectorTestsTable
       label={t("providers.render.renderTests")}
+      checkAction="always"
       running={running}
       rows={rows.map((row) => ({
         ...row,

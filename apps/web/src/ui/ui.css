@@ -3594,3 +3594,8 @@ th[aria-sort] .oc-register-sort > button {
 .oc-compact-row > .oc-written-text {
   line-height: var(--spacing-5);
 }
+/* Leave room for glyphs that extend beyond the line box in a wide register. */
+[data-oc-whole-words] .oc-compact-row {
+  box-sizing: border-box;
+  padding-inline-end: var(--spacing-2);
+}
