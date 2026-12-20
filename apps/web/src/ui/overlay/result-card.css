@@ -1,3 +1,6 @@
+.oc-panel:has(.oc-result-card) :is(.astryx-layout-header, .astryx-layout-footer) {
+  border-block: 0;
+}
 .oc-panel:has(.oc-result-card) .astryx-layout-header h2 {
   font-size: 1.125rem;
   font-weight: var(--font-weight-semibold);
@@ -92,9 +95,7 @@
   margin: 0;
 }
 .oc-result-items {
-  border-radius: var(--radius-element);
-  background: color-mix(in srgb, var(--color-background-surface) 70%, transparent);
-  padding: var(--spacing-2) var(--spacing-3);
+  min-inline-size: 0;
 }
 .oc-result-items ul {
   list-style: none;
@@ -103,11 +104,10 @@
 }
 .oc-result-items li {
   display: flex;
-  min-inline-size: 0;
   align-items: flex-start;
   gap: var(--spacing-2);
   line-height: var(--spacing-6);
-  font-size: 0.8125rem;
+  font-size: var(--text-body-size);
 }
 .oc-result-items bdi {
   min-inline-size: 0;
@@ -132,15 +132,17 @@
 }
 .oc-peek-band > h3 {
   box-sizing: border-box;
-  min-block-size: var(--spacing-5);
-  font-size: var(--text-label-size);
+  min-block-size: var(--spacing-9);
+  font-size: var(--peek-caption);
   font-weight: var(--font-weight-semibold);
   line-height: var(--spacing-5);
   margin: 0;
-  padding: 0;
+  padding: var(--spacing-1) var(--spacing-4);
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
 }
 .oc-peek-band > div {
-  padding: var(--spacing-3) 0 0;
+  padding: var(--spacing-3) var(--spacing-4) 0;
   font-size: var(--text-body-size);
   line-height: var(--peek-reading-line);
   overflow-wrap: anywhere;
@@ -158,8 +160,9 @@
   display: grid;
   min-inline-size: 0;
   gap: var(--spacing-3);
-  padding-block-start: var(--oc-panel-gap);
-  border-block-start: var(--border-width) solid var(--color-border);
+  padding: var(--spacing-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
   overflow-wrap: anywhere;
 }
 .oc-peek-details > h3 {
@@ -180,7 +183,7 @@
 .oc-peek-band .oc-facts > dl {
   margin: 0;
   display: grid;
-  gap: var(--spacing-3) 0;
+  gap: var(--spacing-4) 0;
 }
 .oc-peek-band .oc-facts > dl > div,
 .oc-test-properties > div {
@@ -194,7 +197,7 @@
   align-items: center;
 }
 .oc-test-properties > div:not([data-stacked]) {
-  padding-inline: 0;
+  padding-inline: var(--spacing-4);
 }
 .oc-test-properties :is(dt, dd),
 .oc-peek-band .oc-facts > dl > div > :is(dt, dd) {
@@ -279,14 +282,14 @@
   .oc-result-card {
     padding: var(--spacing-4);
   }
-  .oc-result-actions > .astryx-button {
-    white-space: normal;
-    overflow-wrap: anywhere;
-    min-block-size: var(--spacing-11);
-    flex: 1 0 auto;
+  .oc-result-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
-  .oc-result-actions:has(> :nth-child(3)) > :first-child {
-    flex-basis: 100%;
+  .oc-result-actions > .astryx-button {
+    inline-size: 100%;
+    min-block-size: var(--spacing-11);
+    white-space: normal;
   }
   .oc-test-properties > div[data-stacked] {
     padding: 0.875rem var(--spacing-3) var(--spacing-2);
@@ -294,10 +297,4 @@
   .oc-test-properties [data-stacked] .oc-actions {
     gap: 0 var(--spacing-3);
   }
-}
-
-/* Keep the same inset on both sides of the section boundary. */
-.oc-panel .oc-peek-blocks:has(.oc-result-card) > :is(.oc-peek-details, .oc-peek-band) + .oc-peek-band {
-  border-block-start: var(--border-width) solid var(--color-border);
-  padding-block-start: var(--oc-panel-gap);
 }
