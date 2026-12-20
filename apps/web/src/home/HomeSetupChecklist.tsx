@@ -284,7 +284,7 @@ function StepRow({ step, access }: { step: RoadmapStep; access: WorkspaceAccess 
       status={actionable && <RowGoEnd />}
       body={action && (restricted
         ? <Text type="supporting" color="secondary">{action.otherRole ?? t("setup.anOperatorWithAccessToIt")}</Text>
-        : <ActionLink isFlush href={action.href} label={action.label} />)}
+        : <ActionLink isFlush tone="accent" href={action.href} label={action.label} />)}
     />
   );
 }

@@ -1315,6 +1315,7 @@ ol.oc-rows {
 
 .oc-step-group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--spacing-1);
   padding-block-start: var(--spacing-2);
 }
@@ -1354,7 +1355,6 @@ ol.oc-rows {
 }
 
 .oc-list-row-item[data-rows-kind="steps"] .oc-action-link a[href] {
-  color: var(--oc-current-ink);
   font-size: var(--text-supporting-size);
 }
 
