@@ -151,7 +151,7 @@
 .oc-peek-band .oc-rows li + li {
   margin-block-start: var(--spacing-3);
 }
-.oc-panel .oc-peek-blocks > .oc-peek-details {
+.oc-panel .oc-peek-blocks:has(.oc-result-card) > .oc-peek-details {
   display: grid;
   min-inline-size: 0;
   gap: var(--spacing-3);
@@ -180,27 +180,29 @@
   display: grid;
   gap: var(--spacing-4) 0;
 }
-.oc-peek-band .oc-facts > dl,
+.oc-peek-band .oc-facts > dl > div,
 .oc-test-properties > div {
   display: grid;
   grid-template-columns: var(--peek-label-width) minmax(0, 1fr);
+  min-inline-size: 0;
+  gap: 0;
   align-items: baseline;
 }
-.oc-peek-band .oc-facts > dl {
+.oc-peek-band .oc-facts > dl > div {
   align-items: center;
 }
 .oc-test-properties > div:not([data-stacked]) {
   padding-inline: var(--spacing-3);
 }
 .oc-test-properties :is(dt, dd),
-.oc-peek-band .oc-facts > dl > :is(dt, dd) {
+.oc-peek-band .oc-facts > dl > div > :is(dt, dd) {
   margin: 0;
   font-size: var(--peek-caption);
   line-height: var(--spacing-5);
   min-inline-size: 0;
 }
 .oc-test-properties dt,
-.oc-peek-band .oc-facts > dl > dt {
+.oc-peek-band .oc-facts > dl > div > dt {
   color: var(--color-text-secondary);
 }
 .oc-test-properties dd,
