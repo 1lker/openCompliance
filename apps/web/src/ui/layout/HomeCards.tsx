@@ -55,9 +55,9 @@ export function HomeCard({
         <PageSlot name="status">
           <span className="oc-home-card-jump">
             <Button
-              variant="secondary"
+              variant="primary"
               label={jumpLabel}
-              endContent={<Icon icon="arrowDown" />}
+              endContent={<Icon icon="arrowDown" color="inherit" />}
               onClick={() => {
                 card.current?.focus({ preventScroll: true });
                 card.current?.scrollIntoView({ block: "start" });
@@ -361,8 +361,7 @@ export function HomeSummaryTile({ label, value, unit, featured, tone = "neutral"
 }
 
 /**
- * A titled stack of cards with no frame of its own: the heading and its link sit on the page above the cards they
- * name (Home's work, each group of it a card). The heading names the region.
+ * The heading names the region. On the operator dashboard one frame contains the heading and all work groups.
  */
 export function HomeStack({ title, headingId, meta, actions, children }: {
   title: string;

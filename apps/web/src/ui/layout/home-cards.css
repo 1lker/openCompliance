@@ -83,13 +83,40 @@
   container: setup-rail / inline-size;
 }
 
-/* The dashboard is already a panel. Use the shared heading and body, without a second frame. */
+/* A single contact shadow per dashboard section. Keep the groups and states inside it flat. */
+.oc-home-focus[data-has-summary] {
+  --oc-home-inset: var(--spacing-4);
+}
+
+@media (width < 40rem) {
+  .oc-home-focus[data-has-summary] {
+    --oc-home-inset: var(--spacing-2);
+  }
+}
+
+.oc-home-focus[data-has-summary] :is(.oc-home-summary, .oc-home-stack, .oc-home-card) {
+  box-shadow: var(--oc-shadow-contact);
+}
+
+.oc-home-focus[data-has-summary] .oc-home-stack {
+  background: var(--color-background-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+  padding: var(--oc-home-inset);
+  gap: var(--spacing-2);
+}
+
+.oc-home-focus[data-has-summary] .oc-home-stack > :is(.oc-home-panel, .oc-home-card) {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
 .oc-home-focus[data-has-summary] .oc-home-card {
   --oc-row-inset: var(--spacing-2);
   --oc-row-reach: 0px;
-  border: 0;
-  border-radius: 0;
-  overflow: visible;
+  padding: var(--oc-home-inset);
 }
 
 .oc-home-focus[data-has-summary] .oc-home-card-head {
@@ -104,11 +131,11 @@
 }
 
 .oc-home-focus[data-has-summary] .oc-home-card-body {
-  padding: var(--spacing-3) 0;
+  padding: var(--spacing-2) 0 0;
 }
 
 .oc-home-focus[data-has-summary] .oc-home-card-foot {
-  padding-inline: var(--oc-row-inset);
+  padding: var(--spacing-2) var(--oc-row-inset) 0;
   border: 0;
 }
 
@@ -836,10 +863,6 @@
 .oc-home-panel[data-flush="true"]:has(> .oc-home-group) {
   display: grid;
   gap: var(--spacing-3);
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  overflow: visible;
 }
 
 /* ── Dashboard columns ── */
@@ -916,11 +939,6 @@
     font-size: var(--font-size-2xl);
     line-height: var(--text-heading-1-leading);
   }
-}
-
-/* The work title and its action stay together when room allows. */
-.oc-home-focus[data-has-summary] .oc-home-stack {
-  gap: var(--spacing-2);
 }
 
 @media (width >= 64rem) {

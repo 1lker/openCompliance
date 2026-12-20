@@ -18,14 +18,18 @@ const phaseByStep = {
   training_completed: "bringTeam",
   evidence_collected: "closeGaps",
   reviews_scheduled: "closeGaps",
-  vendors_tiered: "closeGaps",
+  vendors_tiered: null, // Available in the full stage view only.
   risks_assessed: "closeGaps",
   risks_approved: "closeGaps",
   auditor_invited: "prepareAudit",
   auditor_request_list_ready: "prepareAudit",
-} as const satisfies Record<StepKey, Phase>;
+} as const satisfies Record<StepKey, Phase | null>;
 
 export const STEP_KEYS = Object.keys(phaseByStep) as StepKey[];
+
+export function isRoadmapStep(key: StepKey) {
+  return phaseByStep[key] !== null;
+}
 
 export function phaseSteps(phase: Phase) {
   return STEP_KEYS.filter((key) => phaseByStep[key] === phase);

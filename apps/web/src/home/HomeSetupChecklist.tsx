@@ -21,7 +21,7 @@ import { SetupStageText, SetupStepMark, type SetupStageState } from "../ui/statu
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
 import { LoadedAt, useHomeRead } from "./homeReads";
-import { phaseSteps, SETUP_PHASES, SETUP_PHASE_ROWS } from "./setupPhases";
+import { isRoadmapStep, phaseSteps, SETUP_PHASES, SETUP_PHASE_ROWS } from "./setupPhases";
 import {
   rememberedComplete,
   rememberComplete,
@@ -425,11 +425,15 @@ export default function SetupChecklist({ access, onAccessChange }: {
   if (hidden) return null;
   if (loading) return <HomeSetupSkeleton phases={SETUP_PHASE_ROWS} />;
 
-  const groups = data ? data.stages.flatMap((stage) => {
-    const rows = stage.steps.filter((step) => step.state !== "not_available").map((step) => stepOf(step, data));
+  // The progress bar covers all stages. The phase counts and next action follow the visible steps.
+  const stages = data?.stages.filter((stage) => stage.steps.some((step) => step.state !== "not_available")) ?? [];
+  const done = stages.filter((stage) => stageState(stage) === "done").length;
+  const groups = data ? stages.flatMap((stage) => {
+    const rows = stage.steps
+      .filter((step) => step.state !== "not_available" && (byStage || isRoadmapStep(step.key)))
+      .map((step) => stepOf(step, data));
     return rows.length ? [{ stage, rows }] : [];
   }) : [];
-  const done = groups.filter(({ stage }) => stageState(stage) === "done").length;
   const rows = groups.flatMap((group) => group.rows);
   if (profile.step) rows.unshift(profile.step);
   const stepCount = t("setup.totalSteps", {
@@ -442,13 +446,18 @@ export default function SetupChecklist({ access, onAccessChange }: {
       headingId={HEADING_ID}
       jumpLabel={t("setup.jumpToSetup")}
       meta={data && (failed && loadedAt ? <LoadedAt value={loadedAt} /> : stepCount)}
-      footer={groups.length > 0 && (
-        <Button
-          variant="secondary"
-          label={byStage ? t("setup.showFewerDetails") : t("setup.show", { count: groups.length, value: formatCount(groups.length) })}
-          aria-expanded={byStage}
-          onClick={() => onNavigateSearch(search, { hash: byStage ? HEADING_ID : "setup-stages" })}
-        />
+      footer={stages.length > 0 && (
+        <>
+          {!byStage && done < stages.length && !groups.some((group) => group.rows.some((row) => row.action)) && (
+            <Text type="supporting" color="secondary">{t("setup.nextStep")}</Text>
+          )}
+          <Button
+            variant="secondary"
+            label={byStage ? t("setup.showFewerDetails") : t("setup.show", { count: stages.length, value: formatCount(stages.length) })}
+            aria-expanded={byStage}
+            onClick={() => onNavigateSearch(search, { hash: byStage ? HEADING_ID : "setup-stages" })}
+          />
+        </>
       )}
     >
       {!data ? (
@@ -463,9 +472,9 @@ export default function SetupChecklist({ access, onAccessChange }: {
           <ProgressBar
             label={t("setup.setupProgress")}
             value={done}
-            max={Math.max(groups.length, 1)}
+            max={Math.max(stages.length, 1)}
             hasValueLabel
-            formatValueLabel={() => t("setup.done", { done: formatCount(done), total: formatCount(groups.length) })}
+            formatValueLabel={() => t("setup.done", { done: formatCount(done), total: formatCount(stages.length) })}
           />
           <ChecklistRows groups={groups} profile={profile.step} access={access} byStage={byStage} />
         </>

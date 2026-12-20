@@ -341,7 +341,9 @@ test(
       expect(fresh.stages).toHaveLength(9);
       expect(fresh.stages.flatMap((stage) => stage.steps.map((step) => step.key)).sort()).toEqual([...STEP_KEYS].sort());
       for (const key of AVAILABLE_STEPS) {
-        await expect(stepRow(page, setup.step[key]).getByRole("link")).toHaveCount(1);
+        const row = stepRow(page, setup.step[key]);
+        if (key === "vendors_tiered") await expect(row).toHaveCount(0);
+        else await expect(row.getByRole("link")).toHaveCount(1);
         expect(stepOf(fresh, key).state, `${key} starts to_do`).toBe("to_do");
       }
       for (const key of NOT_AVAILABLE_STEPS) {
@@ -349,6 +351,7 @@ test(
       }
 
       await showAllStages(page);
+      await expect(stepRow(page, setup.step.vendors_tiered).getByRole("link")).toHaveCount(1);
 
       // 1a. Frameworks and scope -> activate a framework by importing a custom 1-requirement pack.
       await clickStepAction(page, setup.step.frameworks_active, /\/frameworks$/);
