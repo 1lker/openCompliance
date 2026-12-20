@@ -286,8 +286,9 @@ pub(crate) async fn disconnect(
     Ok(deleted.rows_affected() == 1)
 }
 
-/// The workspaces that connect with an API key of their own and have a scheduled run due, the one
-/// due longest first.
+/// The workspaces that connect with an API key of their own and have a scheduled run that can start
+/// now, the one due longest first. One that is running or turned off keeps its due time, so it would
+/// come first in every pass.
 pub(crate) async fn due_workspaces(
     executor: impl sqlx::PgExecutor<'_>,
 ) -> Result<Vec<String>, sqlx::Error> {
@@ -295,7 +296,14 @@ pub(crate) async fn due_workspaces(
         saved_settings::in_use_sql("c.workspace_id", Provider::Jumpcloud, super::API_KEY_FILE);
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT c.workspace_id FROM jumpcloud_connections c
-          WHERE c.enabled AND c.next_due_at <= statement_timestamp() AND {in_use}
+          WHERE c.enabled AND c.next_due_at <= statement_timestamp()
+            AND (c.lease_until IS NULL OR c.lease_until <= statement_timestamp())
+            AND NOT EXISTS (
+                SELECT 1 FROM connector_inventory i
+                WHERE i.workspace_id = c.workspace_id AND i.provider = 'jumpcloud'
+                  AND i.disconnected_at IS NOT NULL
+            )
+            AND {in_use}
           ORDER BY c.next_due_at, c.workspace_id"
     )))
     .fetch_all(executor)
