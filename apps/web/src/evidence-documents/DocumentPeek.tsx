@@ -9,7 +9,7 @@ import type { WorkspaceAccess } from "../api";
 import { useInfinitePageNumber } from "../data/useInfinitePageNumber";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { useRecordRetentionStatus } from "../evidence-retention/queries";
-import { KEPT_INDEFINITELY } from "../evidence-retention/types";
+import { blockerLabel, blockerReason } from "../evidence-retention/types";
 import { RetentionScopeError } from "../evidence-retention/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -99,11 +99,12 @@ function DocumentVersionRow({
         {t("evidence.heldBy")}{" "}
         {blockers.map((blocker, index) => {
           const href = retentionHolderHref(blocker, access);
+          const label = blockerLabel(blocker);
           return (
             <Fragment key={`${blocker.kind}:${blocker.id}`}>
               {index > 0 ? ", " : null}
-              {href ? <Link href={href} type="inherit">{blocker.label}</Link> : blocker.label}
-              {blocker.reason ? ` — ${blocker.reason}` : ""}
+              {href ? <Link href={href} type="inherit">{label}</Link> : label}
+              {blocker.reason ? ` — ${blockerReason(blocker)}` : ""}
             </Fragment>
           );
         })}
@@ -145,7 +146,7 @@ function DocumentVersionRow({
               items={[
                 retentionDueAt
                   ? <Fragment key="due">{t("evidence.retentionDue")} <DateText value={retentionDueAt} withTime /></Fragment>
-                  : KEPT_INDEFINITELY,
+                  : t("workspace-admin:retention.kept"),
                 holderSummary,
               ]}
             />
