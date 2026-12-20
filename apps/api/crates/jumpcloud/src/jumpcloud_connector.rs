@@ -21,6 +21,7 @@ use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use ring::aead::LessSafeKey;
 use serde::{Deserialize, Serialize};
+use sqlx::{PgConnection, PgExecutor};
 use url::Url;
 use utoipa::ToSchema;
 
@@ -28,6 +29,9 @@ use self::client::{ApiKey, JumpCloud};
 use crate::{
     access,
     config::{Lookup, setting},
+    connector_contract::Provider,
+    connector_inventory::SecretReference,
+    saved_settings::{self, Candidate, WorkspaceSecrets},
     server_secret::{self, EncryptionSecret, Purpose},
 };
 
@@ -61,6 +65,8 @@ pub enum Region {
 }
 
 impl Region {
+    const ALL: [Self; 3] = [Self::Us, Self::Eu, Self::In];
+
     pub(crate) fn parse(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
             "us" => Some(Self::Us),
@@ -163,29 +169,48 @@ impl ApiKeySeal {
     }
 }
 
-/// The JumpCloud connection settings of this installation. The API key lives in a server-side
-/// secret file read at connect time and sealed at rest in PostgreSQL; it never passes through
-/// browser requests, responses, logs, checks or receipts.
+/// Which workspaces a server collects for, and where a workspace's region and API key are read.
+enum Serves {
+    /// `single` mode: the workspace the connector's settings name, its region and its key file.
+    Workspace {
+        id: String,
+        region: Region,
+        api_key_file: PathBuf,
+    },
+    /// `multi` mode: every workspace that saved an API key of its own.
+    EachWorkspace(Box<WorkspaceSecrets>),
+}
+
+/// The JumpCloud connection settings of this server. An API key is read once, when an
+/// administrator connects, and sealed at rest in PostgreSQL; it never passes through responses,
+/// logs, checks or receipts.
 pub struct Config {
-    workspace: String,
-    region: Region,
-    api_key_file: PathBuf,
+    serves: Serves,
     seal: ApiKeySeal,
-    jumpcloud: JumpCloud,
+    /// One client for each of [`Region::ALL`], in that order.
+    clients: [JumpCloud; Region::ALL.len()],
 }
 
 impl fmt::Debug for Config {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Config")
-            .field("workspace", &self.workspace)
-            .field("region", &self.region)
-            .finish_non_exhaustive()
+        let mut shown = formatter.debug_struct("Config");
+        if let Serves::Workspace { id, region, .. } = &self.serves {
+            shown.field("workspace", id).field("region", region);
+        }
+        shown.finish_non_exhaustive()
     }
 }
 
-impl Config {
-    pub fn workspace(&self) -> &str {
+/// JumpCloud as one workspace has it set up on this server.
+#[derive(Clone, Debug)]
+pub struct WorkspaceConfig {
+    server: Arc<Config>,
+    workspace: String,
+    region: Region,
+}
+
+impl WorkspaceConfig {
+    pub(crate) fn workspace(&self) -> &str {
         &self.workspace
     }
 
@@ -193,21 +218,161 @@ impl Config {
         self.region
     }
 
-    /// Where the API key is read from at connect time; the key itself never prints.
-    pub fn api_key_file(&self) -> String {
-        self.api_key_file.display().to_string()
-    }
-
-    pub(crate) fn api_key_path(&self) -> &PathBuf {
-        &self.api_key_file
-    }
-
     pub(crate) fn seal(&self) -> &ApiKeySeal {
-        &self.seal
+        &self.server.seal
     }
 
     pub(crate) fn jumpcloud(&self) -> &JumpCloud {
-        &self.jumpcloud
+        &self.server.clients[self.region as usize]
+    }
+
+    /// Safe metadata describing where the API key is read from; never contains a secret.
+    pub fn secret_reference(&self) -> SecretReference {
+        match self.server.api_key_file() {
+            Some(path) => SecretReference::file(path),
+            None => SecretReference::setting(API_KEY_FILE),
+        }
+    }
+
+    /// The API key to connect with: from the operator's file, or the one the workspace saved for
+    /// itself. `None` when there is none that can be read.
+    pub(crate) async fn read_api_key<'e>(
+        &self,
+        executor: impl PgExecutor<'e>,
+    ) -> Result<Option<ApiKey>, sqlx::Error> {
+        match &self.server.serves {
+            Serves::Workspace { api_key_file, .. } => {
+                let raw = tokio::fs::read_to_string(api_key_file).await.ok();
+                Ok(raw.and_then(|value| ApiKey::parse(&value)))
+            }
+            Serves::EachWorkspace(secrets) => {
+                secrets
+                    .read(
+                        executor,
+                        &self.workspace,
+                        Provider::Jumpcloud,
+                        API_KEY_FILE,
+                        ApiKey::parse,
+                    )
+                    .await
+            }
+        }
+    }
+
+    /// Whether the workspace still has JumpCloud set up in the same region.
+    pub(crate) async fn still_set_up(
+        &self,
+        connection: &mut PgConnection,
+    ) -> Result<bool, sqlx::Error> {
+        let now = self.server.set_up_for(connection, &self.workspace).await?;
+        Ok(now.is_some_and(|now| now.region == self.region))
+    }
+
+    /// Whether `key`, read before the network call, and this region are still the ones the
+    /// workspace connects with. A key the workspace saved stays locked until the caller's
+    /// transaction ends, so a change of its settings waits and then finds this connection.
+    pub(crate) async fn still_connects_with(
+        &self,
+        connection: &mut PgConnection,
+        key: &ApiKey,
+    ) -> Result<bool, sqlx::Error> {
+        if let Serves::Workspace { .. } = self.server.serves {
+            return Ok(true);
+        }
+        Ok(self
+            .read_api_key(&mut *connection)
+            .await?
+            .is_some_and(|saved| saved == *key)
+            && self.still_set_up(connection).await?)
+    }
+}
+
+/// Whether the region in `changes`, if there is one, is a region of JumpCloud.
+pub fn valid_region(changes: &Candidate<'_>) -> bool {
+    changes
+        .get(REGION)
+        .is_none_or(|value| Region::parse(value).is_some())
+}
+
+impl Config {
+    /// The one workspace a server in `single` mode collects for; none in `multi` mode.
+    pub fn workspace(&self) -> Option<&str> {
+        match &self.serves {
+            Serves::Workspace { id, .. } => Some(id),
+            Serves::EachWorkspace(_) => None,
+        }
+    }
+
+    /// The path of the operator's API key file; none when each workspace saves its own key.
+    pub fn api_key_file(&self) -> Option<String> {
+        match &self.serves {
+            Serves::Workspace { api_key_file, .. } => Some(api_key_file.display().to_string()),
+            Serves::EachWorkspace(_) => None,
+        }
+    }
+
+    fn of(self: &Arc<Self>, workspace: &str, region: Region) -> WorkspaceConfig {
+        WorkspaceConfig {
+            server: self.clone(),
+            workspace: workspace.to_owned(),
+            region,
+        }
+    }
+
+    /// The region `workspace` reads JumpCloud in, or `None` when that is not known: the settings
+    /// name another workspace, or this one saved a value that names no region.
+    async fn region_of(
+        &self,
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Option<Region>, sqlx::Error> {
+        match &self.serves {
+            Serves::Workspace { id, region, .. } => Ok((id == workspace).then_some(*region)),
+            Serves::EachWorkspace(_) => {
+                Ok(
+                    saved_settings::own_value(connection, workspace, Provider::Jumpcloud, REGION)
+                        .await?
+                        .map_or(Some(Region::default()), |value| Region::parse(&value)),
+                )
+            }
+        }
+    }
+
+    /// JumpCloud as `workspace` has it set up on this server now: it is the workspace the settings
+    /// name, or it saved an API key of its own and did not turn the connector off.
+    pub(crate) async fn set_up_for(
+        self: &Arc<Self>,
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Option<WorkspaceConfig>, sqlx::Error> {
+        if let Serves::EachWorkspace(_) = self.serves
+            && !saved_settings::in_use(
+                &mut *connection,
+                workspace,
+                Provider::Jumpcloud,
+                API_KEY_FILE,
+            )
+            .await?
+        {
+            return Ok(None);
+        }
+        let region = self.region_of(connection, workspace).await?;
+        Ok(region.map(|region| self.of(workspace, region)))
+    }
+
+    /// JumpCloud as it would be set up for `workspace` with the settings in `candidate`, to check
+    /// them before they are saved. `None` when this server does not serve the workspace.
+    pub(crate) async fn proposed_for(
+        self: &Arc<Self>,
+        connection: &mut PgConnection,
+        workspace: &str,
+        candidate: &Candidate<'_>,
+    ) -> Result<Option<WorkspaceConfig>, sqlx::Error> {
+        let region = match candidate.get(REGION) {
+            Some(value) => Region::parse(value),
+            None => self.region_of(connection, workspace).await?,
+        };
+        Ok(region.map(|region| self.of(workspace, region)))
     }
 
     /// Reads the settings at startup. `None` when no JumpCloud setting is present. Refuses to
@@ -259,19 +424,36 @@ impl Config {
                 "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is required to seal the JumpCloud API key",
             ));
         };
-        let api_origin =
-            Url::parse(region.api_origin()).map_err(|_| invalid("invalid JumpCloud API origin"))?;
-        let insights_origin = Url::parse(region.insights_origin())
-            .map_err(|_| invalid("invalid JumpCloud Directory Insights origin"))?;
-        let jumpcloud = JumpCloud::new(api_origin, insights_origin)
-            .map_err(|_| invalid("no HTTPS client for JumpCloud"))?;
+        let clients =
+            production_clients().ok_or_else(|| invalid("no HTTPS client for JumpCloud"))?;
         Ok(Some(Arc::new(Self {
-            workspace,
-            region,
-            api_key_file,
+            serves: Serves::Workspace {
+                id: workspace,
+                region,
+                api_key_file,
+            },
             seal: ApiKeySeal::new(&secret),
-            jumpcloud,
+            clients,
         })))
+    }
+
+    /// The configuration of a server in `multi` mode: each workspace's administrator saves that
+    /// workspace's own API key and region, and no environment setting or file is read.
+    pub fn for_each_workspace(secret: &EncryptionSecret) -> io::Result<Arc<Self>> {
+        let clients = production_clients()
+            .ok_or_else(|| io::Error::other("The HTTPS client for JumpCloud could not be built"))?;
+        Ok(Self::each_workspace(secret, clients))
+    }
+
+    fn each_workspace(
+        secret: &EncryptionSecret,
+        clients: [JumpCloud; Region::ALL.len()],
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            serves: Serves::EachWorkspace(Box::new(WorkspaceSecrets::new(secret))),
+            seal: ApiKeySeal::new(secret),
+            clients,
+        })
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -281,14 +463,41 @@ impl Config {
         insights_origin: Url,
         api_key_file: PathBuf,
     ) -> Arc<Self> {
+        let client = JumpCloud::new(api_origin, insights_origin).unwrap();
         Arc::new(Self {
-            workspace: workspace.to_owned(),
-            region: Region::Us,
-            api_key_file,
+            serves: Serves::Workspace {
+                id: workspace.to_owned(),
+                region: Region::Us,
+                api_key_file,
+            },
             seal: ApiKeySeal::new(&EncryptionSecret::from_bytes(&[9; 32])),
-            jumpcloud: JumpCloud::new(api_origin, insights_origin).unwrap(),
+            clients: Region::ALL.map(|_| client.clone()),
         })
     }
+
+    /// Test helper: [`Config::for_each_workspace`] reading each region from the Console API and
+    /// Directory Insights origins that `origins` names for it.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture_for_each_workspace(
+        secret: &EncryptionSecret,
+        origins: impl Fn(Region) -> (Url, Url),
+    ) -> Arc<Self> {
+        let clients = Region::ALL.map(|region| {
+            let (api, insights) = origins(region);
+            JumpCloud::new(api, insights).unwrap()
+        });
+        Self::each_workspace(secret, clients)
+    }
+}
+
+/// The clients for JumpCloud's own origins, in the order of [`Region::ALL`].
+fn production_clients() -> Option<[JumpCloud; Region::ALL.len()]> {
+    let client = |region: Region| {
+        let api = Url::parse(region.api_origin()).ok()?;
+        JumpCloud::new(api, Url::parse(region.insights_origin()).ok()?).ok()
+    };
+    let [us, eu, india] = Region::ALL.map(client);
+    Some([us?, eu?, india?])
 }
 
 #[cfg(test)]

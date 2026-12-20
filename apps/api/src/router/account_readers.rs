@@ -1,12 +1,12 @@
 //! Bind the platform's review contract to the same typed configurations installed
 //! for the connector routes. No credential, resource or raw receipt reaches the browser.
-use axum::http::Extensions;
+use axum::{Extension, http::Extensions};
 use open_compliance_connectors::{
     ReviewIdentity,
     connector_contract::Provider,
-    connector_inventory::accounts::{Inventory, Read},
+    connector_inventory::accounts::{Inventory, Read, Target},
 };
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use std::sync::Arc;
 
 struct Configs(Extensions);
@@ -16,7 +16,31 @@ pub(super) fn registry(extensions: &Extensions) -> Box<dyn Inventory> {
 }
 
 impl Inventory for Configs {
-    fn target(&self, workspace: &str, provider: Provider) -> Option<String> {
+    fn target<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: &'a str,
+        provider: Provider,
+    ) -> Target<'a> {
+        Box::pin(async move {
+            if provider != Provider::Jumpcloud {
+                return Ok(self.bound_target(workspace, provider));
+            }
+            let config = self.0.get().cloned().map(Extension);
+            let set_up =
+                crate::jumpcloud_connector::routes::configured_for(&config, db, workspace).await?;
+            Ok(set_up.map(|_| String::new()))
+        })
+    }
+
+    fn read<'a>(&'a self, pool: &'a PgPool, workspace: &'a str, provider: Provider) -> Read<'a> {
+        Box::pin(self.live(pool, workspace, provider))
+    }
+}
+
+impl Configs {
+    /// The target of a provider whose settings name one workspace of this server.
+    fn bound_target(&self, workspace: &str, provider: Provider) -> Option<String> {
         macro_rules! bound {
             ($name:ident) => {{
                 let c = self.0.get::<Arc<crate::$name::Config>>()?;
@@ -44,7 +68,6 @@ impl Inventory for Configs {
             Provider::Snowflake => bound!(snowflake).account().to_owned(),
             Provider::Pagerduty => bound!(pagerduty_connector).target_id(),
             Provider::Slack => bound!(slack_connector).team_id().to_owned(),
-            Provider::Jumpcloud => installed!(jumpcloud_connector),
             Provider::Render => installed!(render_connector),
             Provider::MongodbAtlas => installed!(mongodb_atlas_connector),
             Provider::Bitbucket => installed!(bitbucket),
@@ -54,19 +77,13 @@ impl Inventory for Configs {
         })
     }
 
-    fn read<'a>(&'a self, pool: &'a PgPool, workspace: &'a str, provider: Provider) -> Read<'a> {
-        Box::pin(self.live(pool, workspace, provider))
-    }
-}
-
-impl Configs {
     async fn live(
         &self,
         pool: &PgPool,
         workspace: &str,
         provider: Provider,
     ) -> Option<Vec<ReviewIdentity>> {
-        self.target(workspace, provider)?;
+        self.bound_target(workspace, provider)?;
         match provider {
             Provider::Slack => {
                 crate::slack_connector::schedule::review_accounts(

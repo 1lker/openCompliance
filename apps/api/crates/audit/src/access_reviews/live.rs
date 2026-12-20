@@ -126,7 +126,8 @@ impl Connections {
             }
             _ => self
                 .inventory
-                .target(workspace, provider)
+                .target(&mut *db, workspace, provider)
+                .await?
                 .map(|target| vec![target]),
         };
         accounts::Reader::open(

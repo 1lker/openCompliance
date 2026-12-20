@@ -349,7 +349,11 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = jumpcloud_connector::routes::configured_for(jumpcloud, workspace) {
+    if let Some(config) =
+        jumpcloud_connector::routes::configured_for(jumpcloud, database, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    {
         // The key is saved on the server; JumpCloud is connected once its screen verified the key
         // and chose the organisation, which stores the connection. Until then that screen asks
         // for its Connect step, and the inventory says the same.
@@ -364,7 +368,7 @@ async fn bootstraps(
             provider: Provider::Jumpcloud,
             resources: vec!["jumpcloud".to_owned()],
             selected_by_id: false,
-            secret: SecretReference::file(config.api_key_file()),
+            secret: config.secret_reference(),
             runtime_changes: false,
             collected: None,
             rotatable: false,
@@ -439,7 +443,9 @@ async fn bootstraps(
         });
     }
     if let Some(config) =
-        digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
+        digitalocean_connector::routes::configured_for(&platforms.digitalocean, database, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
     {
         let target = connected_target(database, Provider::Digitalocean, workspace).await?;
         items.push(Bootstrap {

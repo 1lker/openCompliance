@@ -44,8 +44,9 @@ pub(crate) async fn maybe_run(arguments: &[String]) -> Option<i32> {
     })
 }
 
-/// Whether this server serves the address its settings choose: a Trust Center listener with no
-/// fixed origin, outside shared hosting. The running server decides the same way.
+/// Whether this server serves the one address its settings choose: a Trust Center listener with
+/// no fixed origin, as the running server decides it. A shared installation can serve one for
+/// each workspace, and leaves their certificates to the operator's proxy.
 fn takes_address_from_settings() -> bool {
     config::setting("OPEN_COMPLIANCE_TRUST_CENTER_BIND").is_some()
         && config::setting("OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN").is_none()

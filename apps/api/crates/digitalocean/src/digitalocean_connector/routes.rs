@@ -11,7 +11,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 pub use super::store::{Run, RunCheck};
@@ -37,15 +37,35 @@ use crate::{
 
 type Digitalocean = Option<Extension<Arc<Config>>>;
 
-/// Returns the DigitalOcean [`Config`] for `workspace`, hiding any other workspace's config.
-pub fn configured_for(ext: &Digitalocean, workspace: &str) -> Option<Arc<Config>> {
+/// Returns the DigitalOcean [`Config`] that checks a new token for `workspace`'s connection. Where
+/// workspaces save their own tokens it does not ask for a saved one: this one is about to be.
+pub fn checking_for(ext: &Digitalocean, workspace: &str) -> Option<Arc<Config>> {
     ext.as_ref()
         .map(|Extension(config)| config.clone())
-        .filter(|config| config.workspace() == workspace)
+        .filter(|config| config.workspace().is_none_or(|id| id == workspace))
+}
+
+/// Returns the DigitalOcean [`Config`] when `workspace` has the connector set up on this server,
+/// hiding that another workspace does.
+pub async fn configured_for(
+    ext: &Digitalocean,
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Arc<Config>>, sqlx::Error> {
+    let Some(Extension(config)) = ext else {
+        return Ok(None);
+    };
+    let set_up = config.set_up_for(connection, workspace).await?;
+    Ok(set_up.then(|| config.clone()))
 }
 
 /// Check a candidate without changing the connection or recording a health observation.
-pub async fn replacement(config: &Config, target: &str, value: &str) -> Option<Vec<u8>> {
+pub async fn replacement(
+    config: &Config,
+    workspace: &str,
+    target: &str,
+    value: &str,
+) -> Option<Vec<u8>> {
     let token = client::AccessToken::parse(value)?;
     let identity = config
         .client()
@@ -55,12 +75,13 @@ pub async fn replacement(config: &Config, target: &str, value: &str) -> Option<V
     if identity.target_id != target {
         return None;
     }
-    config.seal().seal(config.workspace(), target, &token)
+    config.seal().seal(workspace, target, &token)
 }
 
 /// Request body to connect or update the DigitalOcean connector parameters.
 /// Credentials are NEVER accepted in the request body; the server reads the PAT strictly from
-/// `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.
+/// `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` or, when it hosts several workspaces, from the token
+/// this workspace saved.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = DigitaloceanConnectRequest)]
@@ -216,7 +237,7 @@ async fn read_connection(
         access: member.clone(),
         configured: true,
         has_token_file: true,
-        secret_reference: Some(config.secret_reference().reference().to_owned()),
+        secret_reference: config.token_file(),
         health,
         disconnected,
         connection: stored.map(|s| ConnectionDetails {
@@ -245,7 +266,15 @@ async fn admit_before_network(
     state.access.require_private_mode()?;
     state.access.require_origin(headers)?;
     let member = access::current_member(state, headers).await?;
-    let config = configured_for(ext, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let mut connection = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let config = configured_for(ext, &mut connection, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     Ok((member, config))
 }
 
@@ -281,7 +310,9 @@ pub async fn read(
 ) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&ext, &member.workspace_id);
+    let config = configured_for(&ext, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let response = read_connection(&mut tx, config.as_deref(), &member)
         .await
         .map_err(errors::database_unavailable)?;
@@ -321,8 +352,9 @@ pub async fn connect(
     let plan = payload.plan.unwrap_or(Plan::Standard);
 
     let token = config
-        .read_token_file()
+        .read_token(&state.pool, &member.workspace_id)
         .await
+        .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::DigitaloceanTokenUnreadable))?;
 
     // Upstream HTTP verification with NO database transaction open.
@@ -343,6 +375,13 @@ pub async fn connect(
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    if !config
+        .still_connects_with(&mut tx, &member.workspace_id, &token)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+    }
 
     let resources = vec![identity.target_id.clone()];
     let _ = connector_inventory::store::lock(
@@ -628,7 +667,7 @@ pub async fn run_now(
     };
 
     // Perform read-only upstream HTTP collection with NO database transaction open.
-    let collected = collect_for_stored(&config, &stored, run_deadline).await;
+    let collected = collect_for_stored(&config, &member.workspace_id, &stored, run_deadline).await;
 
     let write_outcome: Result<Connection, AppError> = async {
         let mut tx = state
@@ -640,6 +679,7 @@ pub async fn run_now(
         match store_collected_run(
             &mut tx,
             RunWrite {
+                config: &config,
                 workspace: &member.workspace_id,
                 claim: &claim,
                 connection_fence: stored.claim_fence,
@@ -713,7 +753,10 @@ pub async fn configure_schedule(
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&ext, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&ext, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
@@ -778,7 +821,10 @@ pub async fn disconnect(
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&ext, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&ext, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
 
     if let Some(existing) =
         connector_inventory::store::read(&mut tx, &member.workspace_id, Provider::Digitalocean)

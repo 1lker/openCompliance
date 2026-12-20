@@ -706,19 +706,20 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    let jumpcloud_connected =
-        if jumpcloud_connector::routes::configured_for(jumpcloud, workspace).is_some() {
-            connector_inventory::collection_state(tx, workspace, Provider::Jumpcloud, true)
-                .await
-                .map_err(errors::database_unavailable)?
-                == CollectionState::Connected
-                && jumpcloud_connector::store::connected_org(tx, workspace)
-                    .await
-                    .map_err(errors::database_unavailable)?
-                    .is_some()
-        } else {
-            false
-        };
+    let jumpcloud_configured =
+        jumpcloud_connector::routes::configured_for(jumpcloud, tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+            .is_some();
+    let jumpcloud_connected = jumpcloud_configured
+        && connector_inventory::collection_state(tx, workspace, Provider::Jumpcloud, true)
+            .await
+            .map_err(errors::database_unavailable)?
+            == CollectionState::Connected
+        && jumpcloud_connector::store::connected_org(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+            .is_some();
     let jumpcloud = if jumpcloud_connected {
         match health::current(tx, workspace, Provider::Jumpcloud)
             .await
@@ -791,9 +792,12 @@ pub(crate) async fn sources(
         "render_check_schedules",
     )
     .await?;
-    // DigitalOcean: configured by the deployment for this workspace and connected with a sealed token.
+    // DigitalOcean: set up for this workspace, by the deployment or by its own saved token, and
+    // connected with a sealed token.
     let digitalocean_configured =
-        digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
+        digitalocean_connector::routes::configured_for(&platforms.digitalocean, tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
             .is_some();
     let digitalocean_connected: bool = if digitalocean_configured {
         sqlx::query_scalar(
