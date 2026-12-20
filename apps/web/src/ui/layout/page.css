@@ -1194,15 +1194,6 @@ ol.oc-rows {
     order: 3;
   }
 
-  .oc-list-row-head > .oc-list-row-menu[data-empty="true"] {
-    inline-size: var(--spacing-11);
-  }
-
-  /* When a status shares the line with variable-length facts, keep the chip at the start. */
-  .oc-list-row-status > .oc-inline-row > .oc-facts-line:first-child:has(~ .oc-status-text, ~ .oc-status-badge) {
-    order: 1;
-  }
-
   /* The date takes its own line under the meta line, so neither is cut to a few letters. */
   .oc-list-row-meta-line:has(> .oc-list-row-meta) {
     flex-wrap: wrap;
@@ -1278,7 +1269,7 @@ ol.oc-rows {
  * Columns on a wide register (`RowSummary columns`, set by `RegisterTable` from the width of its box): the row is one
  * line, and each fact has a place of a fixed width between the title and the status, so the same fact stands at one x
  * down the list and across the tables of a grouped list. The status keeps a place wide enough for the longest chip
- * and starts at the same edge on every row. A fact longer than its place is cut with an ellipsis; the title wraps.
+ * and ends where it always did. A fact longer than its place is cut with an ellipsis; the title wraps.
  */
 .oc-list-row-head[data-oc-row-columns] {
   gap: var(--spacing-4);
@@ -1389,7 +1380,7 @@ ol.oc-rows {
 .oc-list-row-head[data-oc-row-columns] > .oc-list-row-status {
   inline-size: 9rem;
   flex-wrap: nowrap;
-  justify-content: flex-start;
+  justify-content: flex-end;
   white-space: nowrap;
 }
 
@@ -1891,7 +1882,7 @@ button.oc-list-row-trigger {
 @media (width >= 40rem) {
   .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)):has(> .oc-list-row-head:not([data-oc-row-columns])) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--oc-row-status-track, auto) var(--oc-row-action-track, auto) auto;
+    grid-template-columns: minmax(0, 1fr) repeat(3, auto);
     column-gap: 0;
     row-gap: var(--spacing-0-5);
   }
@@ -1916,7 +1907,6 @@ button.oc-list-row-trigger {
   .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > :is(.oc-list-row-status, .oc-list-row-action, .oc-list-row-menu) {
     grid-row: 1 / span 2;
     align-self: center;
-    justify-self: start;
     margin-inline-start: var(--spacing-2);
   }
 

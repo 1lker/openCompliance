@@ -14,7 +14,6 @@ import { formatCount } from "../format";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
 import "./page.css";
-import { alignRowStatus, alignRowAction } from "./alignRowSlot";
 import { withDestructiveLast } from "./menuOrder";
 import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
@@ -414,7 +413,7 @@ export function RowSummary({
             ))}
           </div>
           {statusSize !== "none" && <span className="oc-list-row-status" id={statusId}>{status}</span>}
-          {action && <span ref={alignRowAction} className="oc-list-row-action">{action}</span>}
+          {action && <span className="oc-list-row-action">{action}</span>}
           {menu ? (
             <div className="oc-list-row-menu">
               <RowHoverActions>{menu}</RowHoverActions>
@@ -431,8 +430,8 @@ export function RowSummary({
     <div className="oc-list-row-summary">
       <div className="oc-list-row-head">
         <div className="oc-list-row-title">{title}</div>
-        {status && <span ref={alignRowStatus} className="oc-list-row-status" id={statusId}>{status}</span>}
-        {action && <span ref={alignRowAction} className="oc-list-row-action">{action}</span>}
+        {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}
+        {action && <span className="oc-list-row-action">{action}</span>}
         {menu ? (
           <div className="oc-list-row-menu">
             <RowHoverActions>{menu}</RowHoverActions>
