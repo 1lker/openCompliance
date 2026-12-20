@@ -756,15 +756,20 @@ async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
     );
     assert!(csv.contains("Service account revoked"), "{csv}");
 
-    // Once the person is linked to a member, the roster's email adds nobody else's accounts.
-    sqlx::query(
+    // Once the person is linked to a member, the roster's email adds nobody else's accounts. Ada's
+    // own entry in the directory gives the link up first: a member has one.
+    for link in [
+        "UPDATE policy_directory_people SET member_id = NULL
+         WHERE workspace_id = $1 AND member_id = 'ada'",
         "UPDATE policy_directory_people SET member_id = 'ada'
          WHERE workspace_id = $1 AND external_ref = 'rippling:2071'",
-    )
-    .bind(&f.workspace)
-    .execute(&f.pool)
-    .await
-    .unwrap();
+    ] {
+        sqlx::query(link)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
     let record = f.record(departure).await;
     let items = services(&record);
     let names: Vec<_> = items.iter().map(|item| item["name"].clone()).collect();
