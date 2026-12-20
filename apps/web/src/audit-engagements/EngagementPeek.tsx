@@ -33,7 +33,7 @@ import {
   type EngagementSectionId,
 } from "./helpers";
 import { getAuditEngagement } from "./transport";
-import type { AuditEngagement, AuditEngagementDetail } from "./types";
+import type { AuditEngagement, AuditEngagementDetail, EngagementListParams } from "./types";
 import { PeekNotFound } from "../ui/states";
 
 type PeekLoad =
@@ -49,6 +49,7 @@ type PeekLoad =
 export function EngagementPeek({
   access,
   peekId,
+  register,
   summary,
   onClose,
   onPrevious,
@@ -60,6 +61,7 @@ export function EngagementPeek({
 }: {
   access: WorkspaceAccess;
   peekId: string;
+  register: EngagementListParams & { after?: string };
   summary?: AuditEngagement;
   onClose: () => void;
   onPrevious?: () => void;
@@ -164,7 +166,7 @@ export function EngagementPeek({
     return () => controller.abort();
   }, [access.memberId, access.role, access.workspaceId, detailLoaded, draft, onAuthFailure, peekId]);
 
-  const fullRecordHref = engagementHref({ engagementId: peekId });
+  const fullRecordHref = engagementHref({ ...register, engagementId: peekId });
   function openSection(section?: EngagementSectionId) {
     return (event: MouseEvent) => {
       if (!isPlainLinkClick(event)) return;
@@ -362,7 +364,7 @@ export function EngagementPeek({
                       <ListRow
                         key={section.label}
                         title={section.label}
-                        href={engagementHref({ engagementId: peekId, section: section.section })}
+                        href={engagementHref({ ...register, engagementId: peekId, section: section.section })}
                         onActivate={() => onOpenFullRecord(section.section)}
                         status={typeof section.count === "string"
                           ? <Text type="supporting" color="secondary" hasTabularNumbers>{section.count}</Text>

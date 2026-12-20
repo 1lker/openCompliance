@@ -139,6 +139,11 @@ pub fn redact_check_payload(evidence: &Value, fields: &[String]) -> (Value, bool
         }
     }
 
+    // A finding can repeat a name from any masked observation or target. Do not carry
+    // the sample into a redacted copy, even for selectors written before findings existed.
+    if changed && let Some(check) = redacted.as_object_mut() {
+        check.remove("finding");
+    }
     redacted.sort_all_objects();
     (redacted, changed)
 }

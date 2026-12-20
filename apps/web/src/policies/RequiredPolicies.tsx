@@ -7,7 +7,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useRef } from "react";
-import { EmptyState, InlineFacts, PageFailure, RegisterTable, RowSummary } from "../ui/layout";
+import { EmptyState, InlineFacts, PageFailure, RegisterTable, RowSummary, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
@@ -113,7 +113,7 @@ function rowAction(item: ListedRow, templateId: string | undefined, { actionLabe
     <Button
       label={label}
       aria-label={translate("policies.actionLabel", { action: label, title: rowTitleOf(item) })}
-      variant="ghost"
+      variant="secondary"
       isDisabled={!canAct}
       onClick={(event) => {
         if (item.kind === "not_adopted") onAddStarter(item.policy.starterEntryId, event.currentTarget);
@@ -207,19 +207,19 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
     const listedFor = item.kind === "adopted" ? item.row : item.policy;
     const [first, ...others] = item.kind === "adopted" ? item.row.policies : [];
     const codes = codesText(listedFor.requirements, namesFramework);
-    if (!first) {
-      return (
-        <InlineFacts items={[codes, namesNeed && needText(listedFor.needs)]} />
-      );
-    }
     return (
-      <InlineFacts
-        items={[
-          codes,
-          <bdi key="policy">{others.length > 0 ? t("policies.linkedPolicies", { title: first.policy.title, count: others.length, value: formatInlineCount(others.length) }) : first.policy.title}</bdi>,
-          <LinkedPolicyFact key="state" policy={first.policy} />,
-        ]}
-      />
+      <TightStack>
+        {first && (
+          <InlineFacts items={[
+            <bdi key="policy">{others.length > 0
+              ? t("policies.linkedPolicies", { title: first.policy.title, count: others.length, value: formatInlineCount(others.length) })
+              : first.policy.title}</bdi>,
+            <LinkedPolicyFact key="state" policy={first.policy} />,
+          ]} />
+        )}
+        {codes && <Text as="span" type="supporting" color="secondary">{codes}</Text>}
+        {!first && namesNeed && <Text as="span" type="supporting" color="secondary">{needText(listedFor.needs)}</Text>}
+      </TightStack>
     );
   };
 
@@ -245,6 +245,9 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
         <RowSummary
           title={title(item)}
           status={<RowStatus row={item.kind === "adopted" ? item.row : undefined} />}
+          statusSize="long"
+          wrapFacts
+          keepsActionSlot
           meta={meta(item)}
           action={rowAction(item, templateId, { actionLabel, canAct, onAct, onAddStarter, onUseTemplate })}
           menu={menuOf(item, templateId)}

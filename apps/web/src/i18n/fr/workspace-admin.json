@@ -931,6 +931,24 @@
     "clerkEmpty": "Aucun administrateur trouvé dans les organisations du personnel.",
     "clerkRefused": "Vérifiez l’ID d’instance et la clé secrète, puis relancez le test.",
     "clerkRequired": "Connectez une instance Clerk pour vérifier la MFA des administrateurs d’organisation.",
+    "dopplerMfaRule": "MFA des membres Doppler",
+    "dopplerTokensRule": "Jetons des comptes de service Doppler",
+    "dopplerWorkplace": "ID du workplace",
+    "dopplerSaml": "SAML SSO",
+    "dopplerScim": "Provisionnement SCIM",
+    "dopplerOn": "Activé",
+    "dopplerSetup": "Le jeton d’audit est en lecture seule et ne voit aucun secret. Le jeton de compte de service, facultatif, liste uniquement les comptes de service et leurs jetons.",
+    "dopplerRefused": "Vérifiez l’ID du workplace et les jetons, puis relancez les tests.",
+    "dopplerRequired": "Connectez un workplace Doppler pour vérifier la MFA des membres et les jetons des comptes de service.",
+    "dopplerTokensSummary": "{{number}} sur {{total}} conformes à la politique",
+    "dopplerIdle": "Nombre maximal de jours sans utilisation d’un jeton",
+    "dopplerRole": {
+      "owner": "Propriétaire",
+      "admin": "Administrateur",
+      "collaborator": "Collaborateur",
+      "viewer": "Lecteur",
+      "no_access": "Aucun accès"
+    },
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Liaisons cluster-admin",
     "kubernetesPolicies": "NetworkPolicies dans chaque namespace",
@@ -1394,6 +1412,14 @@
     "clerk": {
       "label": "Clé secrète de l’instance Clerk",
       "purpose": "Lire l’identité de l’instance, les appartenances aux organisations et l’inscription MFA des administrateurs. Clerk ne propose pas de clé d’instance en lecture seule. Le connecteur n’utilise que GET."
+    },
+    "dopplerAudit": {
+      "label": "Jeton d’audit Doppler",
+      "purpose": "Lit le workplace ainsi que le rôle, la MFA et l’état d’authentification unique de chaque membre. Les jetons d’audit sont en lecture seule et ne voient aucun secret."
+    },
+    "dopplerServiceAccounts": {
+      "label": "Jeton de compte de service (facultatif)",
+      "purpose": "Liste les comptes de service ainsi que l’expiration et la dernière utilisation de leurs jetons d’API. Ne donnez au compte aucun accès aux projets, afin qu’il ne puisse lire aucun secret."
     },
     "fleet": {
       "label": "Observer",
@@ -2318,6 +2344,7 @@
     "removeHolder": "Retirer le titulaire",
     "responsibility": "Responsabilité",
     "since": "Depuis",
+    "unknownRole": "Rôle inconnu",
     "starterControls": "Mesures initiales",
     "actions": "Actions",
     "when": "Date",
@@ -2432,6 +2459,17 @@
     "firstDay": "Premier jour dans le périmètre (UTC)",
     "reasonHint": "Le motif apparaît ici et dans le journal d’activité.",
     "confirmRetire": "Retirer {{name}} ?",
+    "link": {
+      "title": "Lier des mesures",
+      "submit": "Enregistrer l’affectation au périmètre",
+      "risks": "Risques",
+      "riskStep": "Pour lier un risque, réévaluez-le dans <riskLink>{{risks}}</riskLink>.",
+      "risksHint": "Réévaluez ce risque pour y associer des systèmes, entités ou environnements du périmètre.",
+      "choose": "Choisissez une mesure de sécurité.",
+      "control": "Mesure de sécurité",
+      "empty": "Non lié",
+      "saved": "Lien avec {{value}} créé."
+    },
     "retireHint": "À partir de cette date, cette entrée ne pourra plus être affectée à des mesures ni à des risques.",
     "retireHelp": "Les périodes passées, les affectations et les preuves sont conservées et vous pouvez gérer les demandes ouvertes depuis les mesures concernées.",
     "dateHint": "Dans le périmètre depuis le {{date}}.",

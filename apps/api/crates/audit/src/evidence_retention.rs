@@ -1,6 +1,18 @@
 //! Evidence retention rules, hold evaluation, deletion-to-tombstone engine, capability-gated
 //! legal holds, scheduled retention job, and Activity lifecycle logging (IAN-75).
 
+// Migration 0573 hides a removed check immediately. Its protected payload remains
+// subject to retention until the deletion transaction clears the archive record.
+macro_rules! check_has_evidence {
+    () => {
+        "(checks.tombstoned_at IS NULL OR EXISTS (
+            SELECT 1 FROM removed_connector_check_records removed
+            WHERE (removed.workspace_id, removed.check_id) = (checks.workspace_id, checks.id)
+              AND removed.record IS NOT NULL
+        ))"
+    };
+}
+
 pub mod activity;
 pub mod engine;
 pub mod holders;

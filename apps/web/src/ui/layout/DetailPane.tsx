@@ -61,7 +61,7 @@ export function PaneHeader({ title, status, actions, wayfinding, children }: Pan
 export function PaneProperties({ children }: { children: ReactNode }) {
   return (
     <section className="oc-record-properties" aria-label={commonText("record.properties")}>
-      <RecordPropertiesContext.Provider value={true}>{children}</RecordPropertiesContext.Provider>
+      <RecordPropertiesContext.Provider value="peek">{children}</RecordPropertiesContext.Provider>
     </section>
   );
 }

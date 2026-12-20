@@ -65,3 +65,19 @@
     justify-content: start;
   }
 }
+
+.oc-peek-block:has(> .oc-markdown-text) {
+  padding: var(--spacing-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+  background-color: var(--color-background-surface);
+}
+
+.oc-peek-block > .oc-markdown-text [role="paragraph"] {
+  font-size: 0.9375rem;
+  line-height: var(--spacing-6);
+}
+
+.oc-peek-block > .oc-markdown-text [role="paragraph"] + [role="paragraph"] {
+  margin-block-start: var(--spacing-3);
+}

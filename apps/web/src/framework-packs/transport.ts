@@ -290,13 +290,16 @@ export type { ImportSource };
  */
 export async function activatePacks(
   access: WorkspaceAccess, packs: readonly PackKey[], requestIds: Map<string, string>, signal: AbortSignal,
+  onActivated?: (pack: PackSummary) => void,
 ): Promise<PackSummary[]> {
   const activated: PackSummary[] = [];
   for (const pack of packs) {
     const key = packKey(pack);
     const requestId = requestIds.get(key) ?? createRequestId();
     requestIds.set(key, requestId);
-    activated.push(await setActivation(access, pack, true, requestId, signal));
+    const saved = await setActivation(access, pack, true, requestId, signal);
+    activated.push(saved);
+    onActivated?.(saved);
     requestIds.delete(key);
   }
   return activated;

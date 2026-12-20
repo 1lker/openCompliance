@@ -1,5 +1,22 @@
 {
   "evidence": {
+    "finding": {
+      "rowFailed": "{{failing}} failed: {{items}}",
+      "row": "{{failing}} of {{total}} · {{items}}",
+      "bucket": "S3 buckets that failed the check ({{failing}} of {{total}}): {{items}}.",
+      "unreadBuckets": "S3 buckets with incomplete evidence ({{failing}} of {{total}}): {{items}}.",
+      "resource": "{{failing}} of {{total}} failed: {{items}}.",
+      "resourceUnknownTotal": "{{failing}} failed: {{items}}.",
+      "region": "The check failed in {{failing}} of {{total}} regions: {{items}}.",
+      "unreadRegions": "Evidence is incomplete in {{failing}} of {{total}} regions: {{items}}.",
+      "consoleUser_one": "{{failing}} of {{total}} IAM users with a console password has no MFA: {{items}}.",
+      "consoleUser_other": "{{failing}} of {{total}} IAM users with a console password have no MFA: {{items}}.",
+      "administrator_one": "{{failing}} of {{total}} IAM administrators has no MFA: {{items}}.",
+      "administrator_other": "{{failing}} of {{total}} IAM administrators have no MFA: {{items}}.",
+      "policy_one": "{{failing}} of {{total}} policies allows all actions on every resource: {{items}}.",
+      "policy_other": "{{failing}} of {{total}} policies allow all actions on every resource: {{items}}.",
+      "more": "+{{amount}} more"
+    },
     "checks_one": "{{total}} check",
     "checks_other": "{{total}} checks",
     "documents_one": "{{total}} document",
@@ -98,6 +115,7 @@
     "subject": "Subject",
     "summary": "Summary",
     "rule": "Rule",
+    "peekDescription": "Check description",
     "observations": "Observations",
     "maskedObservations": "Masked observations",
     "redactedJSON": "Redacted JSON",
@@ -741,7 +759,9 @@
     "openAnthropic": "Open Anthropic",
     "anthropicResources": "Members, invitations, workspaces and API keys",
     "openClerk": "Open Clerk",
+    "openDoppler": "Open Doppler",
     "clerkResources": "Organization administrators and MFA",
+    "dopplerResources": "Workplace",
     "openKubernetes": "Open Kubernetes",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Cluster access, namespaces and pods",
@@ -772,6 +792,7 @@
     "openaiResources": "Users, invitations and project API keys",
     "openOpenai": "Open OpenAI",
     "clerk": "Clerk",
+    "doppler": "Doppler",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1458,6 +1479,18 @@
       "CLERK_SECRET_KEY_FILE": {
         "label": "Secret key",
         "hint": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests."
+      },
+      "DOPPLER_WORKPLACE_ID": {
+        "label": "Workplace ID",
+        "hint": "The part after dashboard.doppler.com/workplace/ in your Doppler address."
+      },
+      "DOPPLER_AUDIT_TOKEN_FILE": {
+        "label": "Audit token",
+        "hint": "Starts with dp.audit. Read-only: it cannot see secrets or change anything."
+      },
+      "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
+        "label": "Service account token",
+        "hint": "Starts with dp.sa. Only for the token test; its role needs only View Service Accounts and View Service Account API Tokens."
       },
       "KUBERNETES_URL": {
         "label": "API server",
@@ -3360,6 +3393,7 @@
       "thisDomainNeverSendsMail": "This domain never sends mail",
       "thisIsNotAPassALookupFailed": "This is not a pass. A lookup failed or timed out, or the records could not be decided until a later run reads every record.",
       "validated": "Validated",
+      "dnsRecords": "DNS records",
       "viewRecords": "View records"
     },
     "entra": {
