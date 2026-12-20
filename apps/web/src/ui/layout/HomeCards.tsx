@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { formatCount } from "../format";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -6,8 +7,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { Mark } from "../marks/Mark";
-import { ListRow, type ListRowProps } from "./Rows";
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { PageSlot } from "./PageSlot";
+import { GroupBand, ListRow, type ListRowProps } from "./Rows";
+import { useId, useRef, type ReactNode } from "react";
 import "../ui.css";
 import "./home-cards.css";
 
@@ -27,6 +29,7 @@ export type HomeTone = "danger" | "attention" | "neutral";
 export function HomeCard({
   title,
   headingId,
+  jumpLabel,
   level = 2,
   meta,
   actions,
@@ -35,6 +38,8 @@ export function HomeCard({
 }: {
   title: string;
   headingId?: string;
+  /** Offer keyboard and phone users a shortcut to a card below the work queue. */
+  jumpLabel?: string;
   level?: 2 | 3;
   meta?: ReactNode;
   actions?: ReactNode;
@@ -43,8 +48,24 @@ export function HomeCard({
 }) {
   const generatedId = useId();
   const id = headingId ?? generatedId;
+  const card = useRef<HTMLElement>(null);
   return (
-    <section className="oc-home-card" aria-labelledby={id}>
+    <section className="oc-home-card" aria-labelledby={id} ref={card} tabIndex={jumpLabel ? -1 : undefined}>
+      {jumpLabel && (
+        <PageSlot name="status">
+          <span className="oc-home-card-jump">
+            <Button
+              variant="primary"
+              label={jumpLabel}
+              endContent={<Icon icon="arrowDown" color="inherit" />}
+              onClick={() => {
+                card.current?.focus({ preventScroll: true });
+                card.current?.scrollIntoView({ block: "start" });
+              }}
+            />
+          </span>
+        </PageSlot>
+      )}
       <div className="oc-home-card-head">
         <span className="oc-home-card-title">
           <Text as={level === 2 ? "h2" : "h3"} id={id} type="label" weight="semibold" display="block">{title}</Text>
@@ -86,10 +107,12 @@ export function HomeGroup({
     <div role="group" className="oc-home-group" data-tone={tone} data-open={isOpen ? "true" : "false"} aria-labelledby={headId}>
       <h3 className="oc-home-group-head" id={headId}>
         <button type="button" className="oc-home-group-trigger" aria-expanded={isOpen} aria-controls={bodyId} onClick={() => onOpenChange(!isOpen)}>
-          <Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />
-          <span className="oc-home-group-dot" data-tone={tone} aria-hidden />
-          <span className="oc-home-group-label">{label}</span>
-          {count !== undefined && <>{" "}<span className="oc-home-group-count">{formatCount(count)}</span></>}
+          <GroupBand
+            leading={<span className="oc-home-group-dot" data-tone={tone} aria-hidden />}
+            label={label}
+            count={count !== undefined ? formatCount(count) : undefined}
+            end={<Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />}
+          />
         </button>
       </h3>
       <div id={bodyId} className="oc-home-group-body" hidden={!isOpen}>
@@ -295,10 +318,12 @@ export function HomeSummary({ label, children }: { label: string; children?: Rea
  * One figure of the summary band: a quiet label, the figure with its unit, then a few quiet lines (`details`) and
  * a small chart (`chart`). With `href` the whole tile is the link to the records counted.
  */
-export function HomeSummaryTile({ label, value, unit, tone = "neutral", details, chart, action, href, linkLabel }: {
+export function HomeSummaryTile({ label, value, unit, featured, tone = "neutral", details, chart, action, href, linkLabel }: {
   label: string;
   value?: ReactNode;
   unit?: ReactNode;
+  /** Give a wide timeline its own row when the summary is narrow. */
+  featured?: boolean;
   tone?: HomeSummaryTone;
   /** One line each; absent lines (`false`, `null`) are left out. */
   details?: readonly ReactNode[];
@@ -328,7 +353,7 @@ export function HomeSummaryTile({ label, value, unit, tone = "neutral", details,
     </span>
   );
   return (
-    <div className="oc-home-summary-tile">
+    <div className="oc-home-summary-tile" data-featured={featured || undefined}>
       {href ? <Link href={href} color="inherit" label={linkLabel}>{body}</Link> : body}
       {action && <span className="oc-home-summary-action">{action}</span>}
     </div>
@@ -336,8 +361,7 @@ export function HomeSummaryTile({ label, value, unit, tone = "neutral", details,
 }
 
 /**
- * A titled stack of cards with no frame of its own: the heading and its link sit on the page above the cards they
- * name (Home's work, each group of it a card). The heading names the region.
+ * The heading names the region. On the operator dashboard one frame contains the heading and all work groups.
  */
 export function HomeStack({ title, headingId, meta, actions, children }: {
   title: string;
@@ -402,7 +426,7 @@ export function HomeFocus({ summary, main, coverage, coverageLabel, setup, activ
   );
 }
 
-/** Keep the source available on the link, adding the title only when the row cannot show it all. */
+/** The title wraps in the row. The tooltip names the full source. */
 export function HomeFailedCheckRow({ title, provider, source, ...row }: Pick<ListRowProps, "titleId" | "status" | "onActivate" | "isCurrent"> & {
   href: string;
   title: string;
@@ -410,19 +434,7 @@ export function HomeFailedCheckRow({ title, provider, source, ...row }: Pick<Lis
   source: string;
 }) {
   const link = useRef<HTMLAnchorElement>(null);
-  const label = useRef<HTMLSpanElement>(null);
-  const [clipped, setClipped] = useState(false);
-  useLayoutEffect(() => {
-    const element = label.current;
-    if (!element) return;
-    const measure = () => setClipped(element.scrollWidth > element.clientWidth);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [title, provider]);
-
-  const name = <span className="oc-home-failed-title" ref={label}>{title}</span>;
+  const name = <span className="oc-home-failed-title">{title}</span>;
   return (
     <>
       <ListRow
@@ -430,7 +442,7 @@ export function HomeFailedCheckRow({ title, provider, source, ...row }: Pick<Lis
         triggerRef={link}
         title={provider ? <Mark inline kind="connector" id={provider}>{name}</Mark> : name}
       />
-      <Tooltip anchorRef={link} content={clipped ? `${title} · ${source}` : source} />
+      <Tooltip anchorRef={link} content={source ? `${title} · ${source}` : title} />
     </>
   );
 }

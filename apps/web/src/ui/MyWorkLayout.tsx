@@ -41,6 +41,12 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   training: GraduationCap, mention: AtSign, ad_hoc_task: CircleCheck, offboarding_overdue: UserMinus,
 };
 
+/** Use the same work-kind mark in the Home queue and My work. */
+export function WorkGlyph({ kind }: { kind: string }) {
+  const Glyph = WORK_GLYPHS[kind] ?? CircleCheck;
+  return <Glyph size={16} strokeWidth={1.75} aria-hidden="true" />;
+}
+
 /** The queue's groups, one under the other. */
 export function WorkGroups({ children }: { children: ReactNode }) {
   return <div className="work-groups">{children}</div>;
@@ -129,7 +135,6 @@ export function WorkListRow({
   // Reuse the title trigger so the menu follows the same link, peek or drawer and focus path.
   const open = () => document.getElementById(titleId)?.click();
   const label = detail ? t("myWork.row.detail", { title, detail }) : title;
-  const Glyph = glyph ? WORK_GLYPHS[glyph] ?? CircleCheck : null;
   return (
     <ListRow
       titleId={titleId}
@@ -137,7 +142,7 @@ export function WorkListRow({
         <span className="work-title" title={label}>
           {mark ? <Mark inline kind="connector" id={mark}>{title}</Mark> : (
             <>
-              {Glyph && <span className="work-glyph" aria-hidden="true"><Glyph size={16} strokeWidth={1.75} /></span>}
+              {glyph && <span className="work-glyph"><WorkGlyph kind={glyph} /></span>}
               <span className="work-name">{title}</span>
             </>
           )}

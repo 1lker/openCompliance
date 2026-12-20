@@ -14,7 +14,8 @@ import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
-import { WorkList, WorkListRow } from "../ui/MyWorkLayout";
+import { useIsNarrow } from "../ui/breakpoints";
+import { WorkGlyph, WorkList, WorkListRow } from "../ui/MyWorkLayout";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import {
   isBulkSelectable,
@@ -346,6 +347,7 @@ export function WorkRows({
   const [openKey, setOpenKey] = useState<string | null>(null);
   const opened = openKey && !activePeekKey ? accounts.get(openKey) : undefined;
   if (openKey && !accounts.has(openKey)) setOpenKey(null);
+  const narrow = useIsNarrow();
   const List = isHome ? Rows : WorkList;
   const list = (
     <List aria-labelledby={headingId} aria-busy={isBusy}>
@@ -465,13 +467,18 @@ export function WorkRows({
             />
           );
         }
+        // On a phone a plain deadline can share the owner line. Never replace a separate date or a reason.
+        const inlineDue = narrow && !isIssue && !date && !hasReason(item, showOwner) && Boolean(status);
+        if (inlineDue) metaFacts.push(status);
         return (
           <ListRow
             key={item.rowKey}
             titleId={workTitleId(item.rowKey)}
+            leading={!isIssue && <WorkGlyph kind={item.kind} />}
+            wrapMeta
             title={source ? <Mark inline kind="connector" id={source.provider}>{title}</Mark>
               : item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
-            status={status}
+            status={inlineDue ? undefined : status}
             date={date}
             meta={metaFacts.length > 0 ? <InlineFacts items={metaFacts} /> : undefined}
             metaTitle={metaFacts.length > 0 ? metaText.join(" · ") : undefined}

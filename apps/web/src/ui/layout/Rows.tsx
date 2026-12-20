@@ -18,7 +18,49 @@ import { withDestructiveLast } from "./menuOrder";
 import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 
-export type RowsKind = "records" | "log" | "settings" | "links" | "assignments" | "instructions";
+/** The same column for the leading mark and text in static and interactive group headers.
+ * A long count stays with the label when the two wrap onto separate lines. */
+export function GroupBand({ leading, label, count, end, current }: {
+  leading: ReactNode;
+  label: string;
+  count?: ReactNode;
+  end?: ReactNode;
+  current?: boolean;
+}) {
+  return (
+    <span className="oc-group-band" data-current={current || undefined}>
+      <span className="oc-group-band-slot">{leading}</span>
+      <span className="oc-group-band-text">
+        <span>{label}</span>
+        {count != null && <>{" "}<span className="oc-group-band-count">{count}</span></>}
+      </span>
+      {end && <span className="oc-group-band-slot">{end}</span>}
+    </span>
+  );
+}
+
+/** Stage title and state start at the step text column, leaving the icon column clear. */
+export function StepGroup({ title, status, hint, children }: {
+  title: string;
+  status?: ReactNode;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="oc-step-group">
+      {hint && <Text type="supporting" weight="medium" color="secondary">{hint}</Text>}
+      {status && (
+        <div className="oc-step-group-title">
+          <Text type="label">{title}</Text>
+          {status}
+        </div>
+      )}
+      <Rows kind="steps" aria-label={title}>{children}</Rows>
+    </div>
+  );
+}
+
+export type RowsKind = keyof typeof densityByKind;
 
 const RowsKindContext = createContext<RowsKind>("records");
 
@@ -28,6 +70,7 @@ const densityByKind = {
   log: "compact",
   settings: "spacious",
   links: "compact",
+  steps: "compact",
   assignments: "compact",
 } as const;
 
@@ -465,6 +508,13 @@ export function RowSummary({
 }
 
 export type ListRowProps = {
+  "aria-label"?: string;
+  /** Fixed leading status column for two-line steps. */
+  leading?: ReactNode;
+  /** Delegate the row to its one visible action link when the label belongs below the facts. */
+  hasBodyLink?: boolean;
+  /** Keep inline facts visible on as many lines as they need. */
+  wrapMeta?: boolean;
   /** Primary row lead (title, kind, or status); a long title wraps. When `onActivate` or `href` is set, rendered as the primary row trigger. */
   title: ReactNode;
   /** Optional status mark in the end slot of the title line, so status marks share one x down a list. */
@@ -523,6 +573,10 @@ export type ListRowProps = {
  * - Links inside `body` use primary ink with the link hover fill (never an underline) and clean word wrapping.
  */
 export function ListRow({
+  "aria-label": ariaLabel,
+  leading,
+  hasBodyLink,
+  wrapMeta,
   title,
   status,
   meta,
@@ -542,13 +596,13 @@ export function ListRow({
   keepsMenuSlot,
 }: ListRowProps) {
   const kind = useContext(RowsKindContext);
-  const interactive = Boolean(href || onActivate);
+  const interactive = Boolean(href || onActivate || hasBodyLink);
 
   const handleRowClick = (event: MouseEvent<HTMLLIElement>) => {
     if (!interactive) return;
     const row = event.currentTarget;
     if (isSyntheticRowDelegation(row)) return;
-    const trigger = row.querySelector<HTMLElement>(".oc-list-row-trigger");
+    const trigger = row.querySelector<HTMLElement>(hasBodyLink ? ".oc-list-row-body a[href]" : ".oc-list-row-trigger");
     if (!trigger) return;
     activateRowTarget(event, row, trigger);
   };
@@ -601,12 +655,15 @@ export function ListRow({
   return (
     <li
       className="oc-list-row-item"
+      aria-label={ariaLabel}
       data-rows-kind={kind}
+      data-wrap-meta={wrapMeta || undefined}
       data-interactive={interactive ? "true" : undefined}
       data-current={isCurrent ? "true" : undefined}
       data-has-selection={selection !== undefined ? "true" : undefined}
       onClick={interactive ? handleRowClick : undefined}
     >
+      {leading && <span className="oc-list-row-leading">{leading}</span>}
       {selection !== undefined && <span className="oc-list-row-select">{selection}</span>}
       <div className="oc-list-row">
         <RowSummary title={lead} status={status} meta={meta} metaTitle={metaTitle} date={date} menu={menu} keepsMenuSlot={keepsMenuSlot} />
