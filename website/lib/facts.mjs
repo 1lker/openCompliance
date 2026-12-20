@@ -15,7 +15,7 @@ export const facts = {
   release,
   frameworks: frameworks.length,
   // Connectors and file imports on Connectors: one setup guide each in docs/connectors, plus Prowler.
-  connectors: 56,
+  connectors: 57,
   starterControls: json("apps/api/starter-controls/library.json").entries.length,
   policyTemplates: json("apps/api/policy-templates/policy-templates.json").templates.length,
   // Seeded by migration 0241_starter_risks.sql.

@@ -91,7 +91,7 @@ Grouped the way the app's sidebar is.
 
 **Evidence**
 
-- **56 read-only connectors.** AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API.
+- **57 read-only connectors.** AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API.
 - **Checks, tests and documents.** Every check stores what it observed and which rule version judged it. Evidence requests, uploaded documents, retention and a vulnerability register sit beside them.
 
 **Program**
@@ -157,9 +157,9 @@ The interface ships in English, Turkish, German, French, Spanish, Italian, Brazi
 You need Docker Engine 28 or newer with Compose. This runs the published image of the latest release, with the Compose files of the same release, so nothing is built on your machine:
 
 ```sh
-git clone --depth 1 --branch v0.1.4 https://github.com/1lker/openCompliance.git
+git clone --depth 1 --branch v0.1.5 https://github.com/1lker/openCompliance.git
 cd openCompliance
-export OPEN_COMPLIANCE_VERSION=0.1.4
+export OPEN_COMPLIANCE_VERSION=0.1.5
 export OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)
 docker compose -f compose.yaml -f compose.image.yaml up -d
 ```
