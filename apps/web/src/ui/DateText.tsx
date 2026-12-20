@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
@@ -63,6 +64,7 @@ export function DateText({
   withTime = false,
   timeOnly = false,
   relative = false,
+  hasRelativeHint = false,
   showsRecordedValue = false,
 }: {
   value: string;
@@ -70,6 +72,7 @@ export function DateText({
   withTime?: boolean | "whenSet";
   timeOnly?: boolean;
   relative?: boolean;
+  hasRelativeHint?: boolean;
   /**
    * The tooltip is the value as recorded (`2026-12-17T11:52:47.301976Z`), for every viewer: the activity log, where
    * the recorded instant is quoted to the fraction of a second.
@@ -77,6 +80,7 @@ export function DateText({
   showsRecordedValue?: boolean;
 }) {
   const { t } = useTranslation();
+  const { t: timeText } = useTranslation("shell-home");
   const instant = parseInstant(value);
   if (!instant) return <>{t("date.unavailable")}</>;
   if (relative) return <RelativeTime value={value} isCompact showsRecordedValue={showsRecordedValue} />;
@@ -88,10 +92,15 @@ export function DateText({
     return <TimeElement value={value} inUtc={inUtc} className="oc-date-part">{clock ?? date}</TimeElement>;
   }
   return (
-    <TimeElement value={value} inUtc={inUtc}>
+    <TimeElement value={value} inUtc={hasRelativeHint ? [relativePhrase(instant, Date.now(), timeText), inUtc].filter(Boolean).join(" · ") : inUtc}>
       <span className="oc-date-part">{date},</span>{" "}<span className="oc-date-part">{clock}</span>
     </TimeElement>
   );
+}
+
+function relativePhrase(at: Date, now: number, t: TFunction<"shell-home">) {
+  const minutes = Math.max(0, Math.round((now - at.getTime()) / 60000));
+  return minutes < 1 ? t("shell.justNow") : minutes < 60 ? t("time.min", { value: formatCount(minutes) }) : minutes < 60 * 24 ? t("time.h", { value: formatCount(Math.round(minutes / 60)) }) : t("time.d", { value: formatCount(Math.round(minutes / 1440)) });
 }
 
 /**
@@ -113,8 +122,7 @@ export function RelativeTime({ value, now = Date.now(), isCompact = false, shows
   const { t } = useTranslation("shell-home");
   const at = parseInstant(value);
   if (!at) return <>{t("setup.notAvailable")}</>;
-  const minutes = Math.max(0, Math.round((now - at.getTime()) / 60000));
-  const ago = minutes < 1 ? t("shell.justNow") : minutes < 60 ? t("time.min", { value: formatCount(minutes) }) : minutes < 60 * 24 ? t("time.h", { value: formatCount(Math.round(minutes / 60)) }) : t("time.d", { value: formatCount(Math.round(minutes / 1440)) });
+  const ago = relativePhrase(at, now, t);
   const text = formatDateTime(value);
   const inUtc = utcTooltip(value) ?? undefined;
   if (isCompact) {

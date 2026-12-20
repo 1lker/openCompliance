@@ -7,7 +7,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { runNeedsSettings, resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { intervalText } from "../connectors/ScheduleDialog";
 import { ApiError } from "../shared/apiError";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
@@ -405,6 +405,7 @@ export default function JiraConnection({ access }: {
     <ConnectorScreen
       provider="jira"
       health={disconnected ? "not_configured" : connection.health}
+      settingsMissing={!disconnected && runNeedsSettings(testRows)}
       actions={headerActions}
       notice={<JiraNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}

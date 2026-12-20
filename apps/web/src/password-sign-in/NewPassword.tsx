@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -90,7 +91,7 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
           <Notice status="warning" title={t("signIn.resetLinkGone")} description={t("signIn.resetLinkGoneNext")} />
           <Actions>
             {onAskAgain && <Button ref={goneAction} variant={primary} label={t("signIn.sendNewLink")} onClick={onAskAgain} />}
-            <Button ref={onAskAgain ? undefined : goneAction} variant="secondary" label={t("signIn.backToSignIn")} onClick={onSignIn} />
+            <BackLink ref={onAskAgain ? undefined : goneAction} variant="secondary" label={t("signIn.backToSignIn")} onClick={onSignIn} />
           </Actions>
         </ContentStack>
       </Region>
@@ -145,7 +146,7 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
                   setCode("");
                   setError(null);
                 }} />
-              <Button variant="secondary" label={t("signIn.backToSignIn")} isDisabled={busy} onClick={onSignIn} />
+              <BackLink variant="secondary" label={t("signIn.backToSignIn")} isDisabled={busy} onClick={onSignIn} />
             </Actions>
           </TightStack>
         </ContentStack>

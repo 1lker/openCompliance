@@ -1,5 +1,22 @@
 {
   "evidence": {
+    "finding": {
+      "rowFailed": "{{failing}} mislukt: {{items}}",
+      "row": "{{failing}} van {{total}} · {{items}}",
+      "bucket": "S3-buckets waarvoor de controle is mislukt ({{failing}} van {{total}}): {{items}}.",
+      "unreadBuckets": "S3-buckets met onvolledig bewijs ({{failing}} van {{total}}): {{items}}.",
+      "resource": "De controle is mislukt voor {{failing}} van {{total}} bronnen: {{items}}.",
+      "resourceUnknownTotal": "De controle is mislukt voor {{failing}} bronnen: {{items}}.",
+      "region": "De controle is mislukt in {{failing}} van {{total}} regio’s: {{items}}.",
+      "unreadRegions": "Het bewijs is onvolledig in {{failing}} van {{total}} regio’s: {{items}}.",
+      "consoleUser_one": "IAM-gebruikers met een consolewachtwoord zonder MFA ({{failing}} van {{total}}): {{items}}.",
+      "consoleUser_other": "IAM-gebruikers met een consolewachtwoord zonder MFA ({{failing}} van {{total}}): {{items}}.",
+      "administrator_one": "IAM-beheerders zonder MFA ({{failing}} van {{total}}): {{items}}.",
+      "administrator_other": "IAM-beheerders zonder MFA ({{failing}} van {{total}}): {{items}}.",
+      "policy_one": "Beleidsregels die alle acties op alle bronnen toestaan ({{failing}} van {{total}}): {{items}}.",
+      "policy_other": "Beleidsregels die alle acties op alle bronnen toestaan ({{failing}} van {{total}}): {{items}}.",
+      "more": "+{{amount}} meer"
+    },
     "checks_one": "{{total}} controle",
     "checks_other": "{{total}} controles",
     "documents_one": "{{total}} document",
@@ -98,6 +115,7 @@
     "subject": "Onderwerp",
     "summary": "Samenvatting",
     "rule": "Regel",
+    "peekDescription": "Beschrijving van de controle",
     "observations": "Waarnemingen",
     "maskedObservations": "Gemaskeerde waarnemingen",
     "redactedJSON": "Afgeschermde JSON",
@@ -741,7 +759,9 @@
     "openAnthropic": "Anthropic openen",
     "anthropicResources": "Leden, uitnodigingen, workspaces en API-sleutels",
     "openClerk": "Clerk openen",
+    "openDoppler": "Doppler openen",
     "clerkResources": "Organisatiebeheerders en MFA",
+    "dopplerResources": "Workplace",
     "openKubernetes": "Kubernetes openen",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Clustertoegang, namespaces en pods",
@@ -772,6 +792,7 @@
     "openaiResources": "Gebruikers, uitnodigingen en project-API-sleutels",
     "openOpenai": "OpenAI openen",
     "clerk": "Clerk",
+    "doppler": "Doppler",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1826,6 +1847,18 @@
       "CLERK_SECRET_KEY_FILE": {
         "label": "Geheime sleutel",
         "hint": "Clerk heeft geen alleen-lezen instantiesleutel. De geheime sleutel staat ook schrijven toe. Open Compliance verstuurt alleen GET-verzoeken."
+      },
+      "DOPPLER_WORKPLACE_ID": {
+        "label": "Workplace-ID",
+        "hint": "Het deel na dashboard.doppler.com/workplace/ in je Doppler-adres."
+      },
+      "DOPPLER_AUDIT_TOKEN_FILE": {
+        "label": "Audittoken",
+        "hint": "Begint met dp.audit. Alleen-lezen: het ziet geen secrets en wijzigt niets."
+      },
+      "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
+        "label": "Serviceaccounttoken",
+        "hint": "Begint met dp.sa. Alleen voor de tokentest; de rol heeft alleen View Service Accounts en View Service Account API Tokens nodig."
       },
       "KUBERNETES_URL": {
         "label": "API-server",
@@ -3360,6 +3393,7 @@
       "thisDomainNeverSendsMail": "Dit domein verstuurt nooit e-mail",
       "thisIsNotAPassALookupFailed": "Deze controle is niet geslaagd. Een opvraging is mislukt of verlopen, of de records kunnen pas worden beoordeeld als ze bij een latere uitvoering allemaal zijn uitgelezen.",
       "validated": "Gevalideerd",
+      "dnsRecords": "DNS-records",
       "viewRecords": "Records bekijken"
     },
     "entra": {

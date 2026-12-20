@@ -18,15 +18,60 @@ import { withDestructiveLast } from "./menuOrder";
 import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 
-export type RowsKind = "records" | "log" | "settings" | "links";
+/** The same column for the leading mark and text in static and interactive group headers.
+ * A long count stays with the label when the two wrap onto separate lines. */
+export function GroupBand({ leading, label, count, end, current }: {
+  leading: ReactNode;
+  label: string;
+  count?: ReactNode;
+  end?: ReactNode;
+  current?: boolean;
+}) {
+  return (
+    <span className="oc-group-band" data-current={current || undefined}>
+      <span className="oc-group-band-slot">{leading}</span>
+      <span className="oc-group-band-text">
+        <span>{label}</span>
+        {count != null && <>{" "}<span className="oc-group-band-count">{count}</span></>}
+      </span>
+      {end && <span className="oc-group-band-slot">{end}</span>}
+    </span>
+  );
+}
+
+/** Stage title and state start at the step text column, leaving the icon column clear. */
+export function StepGroup({ title, status, hint, children }: {
+  title: string;
+  status?: ReactNode;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="oc-step-group">
+      {hint && <Text type="supporting" weight="medium" color="secondary">{hint}</Text>}
+      {status && (
+        <div className="oc-step-group-title">
+          <Text type="label">{title}</Text>
+          {status}
+        </div>
+      )}
+      <Rows kind="steps" aria-label={title}>{children}</Rows>
+    </div>
+  );
+}
+
+export type RowsKind = keyof typeof densityByKind;
 
 const RowsKindContext = createContext<RowsKind>("records");
 
 const densityByKind = {
   records: "balanced",
+  instructions: "balanced",
   log: "compact",
   settings: "spacious",
   links: "compact",
+  steps: "compact",
+  assignments: "compact",
 } as const;
 
 export type RowsProps = {
@@ -35,6 +80,7 @@ export type RowsProps = {
    * - `"records"` (default): `balanced`
    * - `"log"`: `compact` with `sm` controls ([T:incident-console:369])
    * - `"settings"`: `spacious`
+   * - `"assignments"`: one person with a trailing action, under a shared assignment heading.
    * - `"links"`: `compact`, for rows that only go somewhere (a name, then `RowGoEnd`): one line each, as close as
    *   claude.ai's sidebar rows, so the groups they sit in read apart at the page's region gap
    */
@@ -65,7 +111,7 @@ export function Rows({
     <RowsKindContext.Provider value={kind}>
       <SizeProvider value={kind === "log" ? "sm" : null}>
         <List
-          className="oc-rows"
+          className={kind === "instructions" ? "oc-rows oc-instructions" : "oc-rows"}
           density={densityByKind[kind]}
           hasDividers
           edge="flush"
@@ -211,8 +257,10 @@ export function RowSections({ children, "aria-label": label }: { children?: Reac
 /**
  * Keep the optional create action outside the fold button so it works even on a folded group.
  */
-export function RowSection({ label, count, meta, add, help, defaultIsOpen = true, isOpen, onOpenChange, children }: {
+export function RowSection({ label, count, meta, add, help, compact, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
+  /** A compact band that can place its metadata beneath the label on phones. */
+  compact?: boolean;
   /** How many rows the group holds; left out when that is not known (a group cut short under a filter that no count follows). */
   count?: number;
   /** Muted facts after the label, for a section that is not a group of rows (the risk register's "Risk matrix  3 high"). */
@@ -235,8 +283,8 @@ export function RowSection({ label, count, meta, add, help, defaultIsOpen = true
       chevronPosition="start"
       trigger={(
         // One row, so a label drawn as a status badge keeps its count beside it.
-        <HStack as="span" gap={2} vAlign="center">
-          <Text weight="medium">{label}</Text>
+        <HStack as="span" gap={2} vAlign="center" className={compact ? "oc-compact-group" : undefined}>
+          <Text weight="medium" maxLines={compact && !meta ? 1 : undefined}>{compact && typeof label === "string" ? <span title={label}>{label}</span> : label}</Text>
           {count === undefined ? null : (
             <>
               {" "}
@@ -357,6 +405,10 @@ export type RowSummaryProps = {
    * Use "none" across the list when no row needs the slot.
    */
   statusSize?: "long" | "none";
+  /** Align statuses before variable-width row actions. */
+  keepsActionSlot?: boolean;
+  /** Use when secondary facts need to remain readable across multiple lines. */
+  wrapFacts?: boolean;
   /** The title line's lead: the record's title link or trigger. */
   title: ReactNode;
   /** One status mark in the end slot of the title line. */
@@ -395,15 +447,15 @@ export type RowSummaryProps = {
  * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize,
+  title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts,
 }: RowSummaryProps) {
-  const inColumns = useRowColumns() && columns !== undefined && columns.length > 0;
+  const inColumns = useRowColumns() && (keepsActionSlot || (columns !== undefined && columns.length > 0));
   if (inColumns) {
     return (
-      <div className="oc-list-row-summary">
+      <div className="oc-list-row-summary" data-wrap-facts={wrapFacts || undefined}>
         <div className="oc-list-row-head" data-oc-row-columns="true" data-oc-status-size={statusSize}>
           <div className="oc-list-row-title">{title}</div>
-          <div className="oc-list-row-columns" id={metaId}>
+          {columns && <div className="oc-list-row-columns" id={metaId}>
             {columns.map((column) => (
               <div key={column.key} className="oc-list-row-column" data-oc-fact={column.key} data-size={column.size}>
                 {column.content !== undefined && column.content !== null && column.content !== false && column.content !== "" && (
@@ -411,15 +463,24 @@ export function RowSummary({
                 )}
               </div>
             ))}
-          </div>
+          </div>}
           {statusSize !== "none" && <span className="oc-list-row-status" id={statusId}>{status}</span>}
-          {action && <span className="oc-list-row-action">{action}</span>}
+          {keepsActionSlot ? (
+            <span className="oc-list-row-action" data-reserved="true">
+              {action}
+            </span>
+          ) : action && <span className="oc-list-row-action">{action}</span>}
           {menu ? (
             <div className="oc-list-row-menu">
               <RowHoverActions>{menu}</RowHoverActions>
             </div>
           ) : keepsMenuSlot && <div className="oc-list-row-menu" data-empty="true" aria-hidden="true" />}
         </div>
+        {!columns && meta && (
+          <div className="oc-list-row-meta-line">
+            <div className="oc-list-row-meta" title={metaTitle} id={metaId}>{meta}</div>
+          </div>
+        )}
         {note && (
           <Text type="supporting" color="secondary" maxLines={1} wordBreak="break-word">{note}</Text>
         )}
@@ -427,8 +488,8 @@ export function RowSummary({
     );
   }
   return (
-    <div className="oc-list-row-summary">
-      <div className="oc-list-row-head">
+    <div className="oc-list-row-summary" data-wrap-facts={wrapFacts || undefined}>
+      <div className="oc-list-row-head" data-labeled-action={keepsActionSlot && action ? "true" : undefined}>
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}
         {action && <span className="oc-list-row-action">{action}</span>}
@@ -460,6 +521,13 @@ export function RowSummary({
 }
 
 export type ListRowProps = {
+  "aria-label"?: string;
+  /** Fixed leading status column for two-line steps. */
+  leading?: ReactNode;
+  /** Delegate the row to its one visible action link when the label belongs below the facts. */
+  hasBodyLink?: boolean;
+  /** Keep inline facts visible on as many lines as they need. */
+  wrapMeta?: boolean;
   /** Primary row lead (title, kind, or status); a long title wraps. When `onActivate` or `href` is set, rendered as the primary row trigger. */
   title: ReactNode;
   /** Optional status mark in the end slot of the title line, so status marks share one x down a list. */
@@ -518,6 +586,10 @@ export type ListRowProps = {
  * - Links inside `body` use primary ink with the link hover fill (never an underline) and clean word wrapping.
  */
 export function ListRow({
+  "aria-label": ariaLabel,
+  leading,
+  hasBodyLink,
+  wrapMeta,
   title,
   status,
   meta,
@@ -537,13 +609,13 @@ export function ListRow({
   keepsMenuSlot,
 }: ListRowProps) {
   const kind = useContext(RowsKindContext);
-  const interactive = Boolean(href || onActivate);
+  const interactive = Boolean(href || onActivate || hasBodyLink);
 
   const handleRowClick = (event: MouseEvent<HTMLLIElement>) => {
     if (!interactive) return;
     const row = event.currentTarget;
     if (isSyntheticRowDelegation(row)) return;
-    const trigger = row.querySelector<HTMLElement>(".oc-list-row-trigger");
+    const trigger = row.querySelector<HTMLElement>(hasBodyLink ? ".oc-list-row-body a[href]" : ".oc-list-row-trigger");
     if (!trigger) return;
     activateRowTarget(event, row, trigger);
   };
@@ -596,17 +668,39 @@ export function ListRow({
   return (
     <li
       className="oc-list-row-item"
+      aria-label={ariaLabel}
       data-rows-kind={kind}
+      data-wrap-meta={wrapMeta || undefined}
       data-interactive={interactive ? "true" : undefined}
       data-current={isCurrent ? "true" : undefined}
       data-has-selection={selection !== undefined ? "true" : undefined}
       onClick={interactive ? handleRowClick : undefined}
     >
+      {leading && <span className="oc-list-row-leading">{leading}</span>}
       {selection !== undefined && <span className="oc-list-row-select">{selection}</span>}
       <div className="oc-list-row">
         <RowSummary title={lead} status={status} meta={meta} metaTitle={metaTitle} date={date} menu={menu} keepsMenuSlot={keepsMenuSlot} />
         {body && <div className="oc-list-row-body">{body}</div>}
       </div>
     </li>
+  );
+}
+
+/** Reserve each action's place even when a row cannot offer it. */
+export function RowActionSlots({ children, more }: { children: ReactNode; more?: ReactNode }) {
+  return (
+    <div className="oc-row-action-slots" data-stacked={more ? true : undefined}>
+      {Children.map(children, (action) => <span>{action}</span>)}
+      {more && <span>{more}</span>}
+    </div>
+  );
+}
+
+/** Shared column labels for a grouped register. Stacked rows carry their own labels. */
+export function RowColumnHeadings({ kind, labels }: { kind: RowsKind; labels: readonly string[] }) {
+  return (
+    <div className="oc-row-column-headings" data-rows-kind={kind} aria-hidden="true">
+      {labels.map((label) => <span key={label}>{label}</span>)}
+    </div>
   );
 }

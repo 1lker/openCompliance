@@ -356,6 +356,9 @@
     "reports_many": "{{value}} collaborateurs directs"
   },
   "peopleList": {
+    "departmentOrEmail": "Service ou e-mail",
+    "accessRole": "Rôle d’accès",
+    "assignments": "Affectations",
     "active": "Actives",
     "left": "Parties",
     "activeAndLeft": "Personnes actives et parties",
@@ -803,6 +806,9 @@
     "couldNotLoadTheFrameworks": "Impossible de charger les référentiels",
     "loadingTheFrameworks": "Chargement des référentiels...",
     "alreadyActive": "Déjà actif : {{names}}.",
+    "starterResources": "Ressources de démarrage",
+    "otherFrameworks": "Autres référentiels",
+    "noFrameworksSelected": "Aucun référentiel sélectionné",
     "frameworksToActivate": "Référentiels à activer",
     "signInTools": "Comment l’équipe se connecte-t-elle aux outils de travail ?",
     "whereDoYouHostApplicationsAndData": "Où hébergez-vous les applications et les données ?",
@@ -820,6 +826,7 @@
     "openPolicies": "Ouvrir les politiques",
     "askAnAdministratorToSetThisUp": "Demander à un administrateur de terminer la configuration",
     "goToHome": "Retour à l’accueil",
+    "activationPartial": "Nous n’avons pas pu activer {{pending}}. L’activation de {{active}} est conservée. Réessayez.",
     "activationFailed": "Certains référentiels n’ont pas pu être activés. Les autres restent actifs. Réessayez.",
     "setup": "Configurer {{provider}}",
     "setupGuide": "Guide de configuration de {{provider}}",

@@ -29,7 +29,7 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { ReviewStatus } from "./AccessReviewList";
 import { DecideAccountDialog, RecordCompletionDialog } from "./AccountDialogs";
 import { accessReviewKeys, accessReviewQuery, rememberAccessReview } from "./queries";
-import { accessReviewsHref } from "./route";
+import { accessReviewsHref, type AccessReviewRoute } from "./route";
 import { StatusMark } from "../ui/status/StatusMark";
 import { Mark } from "../ui/marks/Mark";
 import { systemLabel } from "./systems";
@@ -132,10 +132,12 @@ function accountTitle(account: AccessReviewAccount, byName: boolean): string | u
 export default function AccessReviewRecord({
   access,
   reviewId,
+  route,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   reviewId: string;
+  route: AccessReviewRoute;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("access-reviews");
@@ -165,7 +167,7 @@ export default function AccessReviewRecord({
 
   const crumbs = (title: string) => (
     <Breadcrumbs label={t("navigation")}>
-      <BreadcrumbItem href={accessReviewsHref()}>{t("reviews")}</BreadcrumbItem>
+      <BreadcrumbItem href={accessReviewsHref({ ...route, reviewId: null })}>{t("reviews")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
     </Breadcrumbs>
   );
@@ -174,7 +176,7 @@ export default function AccessReviewRecord({
     if (failure instanceof ApiError && failure.status === 404) {
       return (
         <Page type="record" title={t("review")} breadcrumbs={crumbs(t("review"))}>
-          <RecordNotFound title={t("notFound")} back={{ href: accessReviewsHref(), label: t("back") }} />
+          <RecordNotFound title={t("notFound")} back={{ href: accessReviewsHref({ ...route, reviewId: null }), label: t("back") }} />
         </Page>
       );
     }
@@ -285,7 +287,7 @@ export default function AccessReviewRecord({
         <RowSummary
           title={action ? (
             <Link
-              href={accessReviewsHref({ reviewId })}
+              href={accessReviewsHref(route)}
               onClick={(event) => {
                 event.preventDefault();
                 setOpened(action);
@@ -418,10 +420,10 @@ export default function AccessReviewRecord({
         <ViewTabs
           label={t("accounts")}
           tabs={[
-            ...(open ? [{ id: "to_decide", label: t("toDecide"), endContent: <TabCount value={counts.to_decide} />, href: accessReviewsHref({ reviewId }) }] : []),
-            { id: "changed", label: t("changes"), endContent: <TabCount value={counts.changed} />, href: accessReviewsHref({ reviewId }) },
-            { id: "revoked", label: t("revoked"), endContent: <TabCount value={counts.revoked} />, href: accessReviewsHref({ reviewId }) },
-            { id: "kept", label: t("kept"), endContent: <TabCount value={counts.kept} />, href: accessReviewsHref({ reviewId }) },
+            ...(open ? [{ id: "to_decide", label: t("toDecide"), endContent: <TabCount value={counts.to_decide} />, href: accessReviewsHref(route) }] : []),
+            { id: "changed", label: t("changes"), endContent: <TabCount value={counts.changed} />, href: accessReviewsHref(route) },
+            { id: "revoked", label: t("revoked"), endContent: <TabCount value={counts.revoked} />, href: accessReviewsHref(route) },
+            { id: "kept", label: t("kept"), endContent: <TabCount value={counts.kept} />, href: accessReviewsHref(route) },
           ]}
           currentId={tab}
           onSelect={(id) => setTab(id === "changed" ? "changed" : id === "revoked" ? "revoked" : id === "kept" ? "kept" : "to_decide")}

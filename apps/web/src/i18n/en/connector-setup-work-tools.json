@@ -13,7 +13,7 @@
     "create": "Choose Create GitHub App at the top of this page. Enter the organization's login (leave it blank for a personal account) and a unique App name of up to 34 characters. Choose Continue to GitHub.",
     "save": "On GitHub, check the read-only permissions and choose Create GitHub App. Back here, choose Save to the connection.",
     "install": "Choose Install the App. On GitHub, select your organization or personal account, choose Only select repositories, pick the repositories in scope under Select repositories and choose Install.",
-    "connect": "GitHub returns you here. A single installation connects automatically. If prompted, choose I installed it, connect. For multiple installations, choose Connect GitHub and enter the installation ID for this workspace."
+    "connect": "GitHub returns you here. A single installation connects automatically. If prompted, choose I installed it, connect. For multiple installations, choose {{button}} and enter the installation ID for this workspace."
   },
   "gitlab": {
     "plan": "GitLab.com group and project tokens require Premium or Ultimate. Trials allow one project token and no group tokens. On GitLab.com Free, use a dedicated user’s avatar > Edit profile > Access > Personal access tokens > Generate token > Legacy token. Free lacks project approval rules and settings.",
@@ -94,6 +94,13 @@
     "permissions": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests.",
     "instance": "Copy the instance ID starting with ins_ from the id field of GET /v1/instance on your server.",
     "connect": "Choose Connect Clerk, enter the instance ID and secret key, then save and run the test."
+  },
+  "doppler": {
+    "role": "Sign in to Doppler as a workplace Owner. Only Owners can manage the Audit token, and the Audit API needs the Team plan or higher.",
+    "create": "Open Tokens and choose the Audit tab. Copy the Audit token shown; if none is shown, choose Roll to make one. It starts with dp.audit. An Audit token is read-only. It cannot see secrets or change anything; it reads the workplace and its members.",
+    "workplace": "Copy the workplace ID from your browser's address bar: the part after dashboard.doppler.com/workplace/.",
+    "serviceAccount": "Optional, for the token test (Team or Enterprise plan): under Team → Service Accounts, create an account, give it an inline role with only View Service Accounts and View Service Account API Tokens and no project access, then add an API token for it. It starts with dp.sa.",
+    "connect": "Choose Connect Doppler, enter the workplace ID and the Audit token (and the service account token if you made one), then save and run the tests."
   },
   "kubernetes": {
     "role": "Ask a cluster administrator to create a dedicated ServiceAccount in a namespace you manage.",

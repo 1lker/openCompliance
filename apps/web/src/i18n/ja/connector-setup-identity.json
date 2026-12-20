@@ -1,4 +1,16 @@
 {
+  "headings": {
+    "create": "アプリを作成する",
+    "key": "キーを生成する",
+    "read": "読み取り権限を付与する",
+    "roles": "ロールを割り当てる",
+    "connect": "アカウントを接続する",
+    "register": "アプリを登録する",
+    "add": "アクセス許可を追加する",
+    "consent": "管理者の同意を付与する",
+    "credential": "資格情報を作成する",
+    "permissions": "アクセス許可"
+  },
   "googleWorkspace": {
     "apis": "OAuthクライアントを作成するGoogle Cloudプロジェクトで、Admin SDK、Cloud Identity、Chrome Policy、Chrome Management、Alert Centerの5つのAPIを有効にします。リンクからまとめて有効にできます。またはPROJECT_IDを置き換えて、これをCloud Shellに貼り付けます。",
     "enableApis": "5つのAPIを有効にする",

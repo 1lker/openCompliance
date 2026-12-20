@@ -19,7 +19,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { countedTest } from "./counting";
-import { CONNECTOR_STATES, connectionStatus, notCountedReason, RequirementCodes, setupGuide, UnreadScopes } from "./display";
+import { CONNECTOR_STATES, connectionStatus, settingsMissing, notCountedReason, RequirementCodes, setupGuide, UnreadScopes } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 
@@ -200,7 +200,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
     >
       <Facts placement="peek">
         <MetadataListItem label={t("connectors.connection")}>
-          <ConnectorHealthText state={health} reason={detail} />
+          <ConnectorHealthText state={health} reason={detail} settingsMissing={settingsMissing(connector)} />
         </MetadataListItem>
         <MetadataListItem label={t("connectors.reads")}>
           <Text>{resources}</Text>
