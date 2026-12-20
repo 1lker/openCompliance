@@ -74,11 +74,13 @@ export function ActionLink(props: ActionLinkProps) {
         href={href}
         label={label}
         aria-label={props["aria-label"] ?? (isExternal ? t("link.opensInNewTab", { label }) : undefined)}
-        endContent={mark}
+        endContent={props.tone === "accent" ? undefined : mark}
         target={isExternal ? "_blank" : undefined}
         rel={isExternal ? "noopener noreferrer" : undefined}
         onClick={onClick}
-      />
+      >
+        {props.tone === "accent" ? <span className="oc-guide-label">{label}{"\u00a0"}{mark}</span> : undefined}
+      </Button>
     </span>
   );
 }

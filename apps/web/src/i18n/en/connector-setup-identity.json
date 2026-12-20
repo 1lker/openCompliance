@@ -1,4 +1,16 @@
 {
+  "headings": {
+    "create": "Create the app",
+    "key": "Generate a key",
+    "read": "Grant read access",
+    "roles": "Assign roles",
+    "connect": "Connect the account",
+    "register": "Register the app",
+    "add": "Add permissions",
+    "consent": "Grant admin consent",
+    "credential": "Create a credential",
+    "permissions": "Permissions"
+  },
   "googleWorkspace": {
     "apis": "In your organization's Google Cloud project, enable the Admin SDK, Cloud Identity, Chrome Policy and Chrome Management APIs. The link and command also enable the optional Alert Center API, which needs a separate service account. In Cloud Shell, replace PROJECT_ID first.",
     "enableApis": "Turn on the five APIs",

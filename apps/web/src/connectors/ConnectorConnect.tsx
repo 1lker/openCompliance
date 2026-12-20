@@ -11,7 +11,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
-import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
@@ -246,10 +245,8 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const { mutate: switchConnectorState, isPending: switching } = turn;
   const fields = settings.status === "success" ? settings.data.fields : undefined;
   const turnedOff = settings.data?.turnedOff;
-  const narrow = useIsNarrow();
   const connectLabel = t("connectors.connect", { name: label });
   const turnOffLabel = t("connectors.turnOff");
-  const shortcut = t("connectors.connectDetail");
   const open = useCallback(() => {
     setZendeskMethod("oauth");
     setDraft(draftOf(fields ?? []));
@@ -262,16 +259,14 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
 
   useLayoutEffect(() => {
     if (!setActions || replacing || !fields || turnedOff) return;
-    setActions(narrow ? (
-      <Button data-connector-connect="true" label={shortcut} aria-label={connectLabel} variant="primary" onClick={open} isDisabled={switching} />
-    ) : (
+    setActions(
       <>
-        <Button label={connectLabel} variant="primary" onClick={open} isDisabled={switching} />
         <Button label={turnOffLabel} variant="secondary" isLoading={switching} onClick={() => switchConnectorState(false)} />
-      </>
-    ));
+        <Button label={connectLabel} variant="primary" onClick={open} isDisabled={switching} />
+      </>,
+    );
     return () => setActions(null);
-  }, [connectLabel, fields, narrow, open, replacing, setActions, shortcut, switchConnectorState, switching, turnOffLabel, turnedOff]);
+  }, [connectLabel, fields, open, replacing, setActions, switchConnectorState, switching, turnOffLabel, turnedOff]);
 
   if (settings.status !== "success") return null;
   // Keep target identifiers and authentication modes fixed during replacement.
@@ -453,12 +448,6 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   return (
     <>
       {problems}
-      {narrow && (
-        <Actions>
-          <Button label={connectLabel} variant="secondary" onClick={open} isDisabled={switching} />
-          <Button label={turnOffLabel} variant="secondary" isLoading={switching} onClick={() => switchConnectorState(false)} />
-        </Actions>
-      )}
       {drawer}
     </>
   );

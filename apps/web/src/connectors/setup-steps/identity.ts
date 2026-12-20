@@ -57,13 +57,20 @@ const ENTRA_ADMIN_CENTER = "https://entra.microsoft.com";
 function microsoftSteps(provider: ConnectorProvider, key: "entra" | "intune" | "defender", permissions: string, anchor: string): SetupStep[] {
   return [
     {
+      title: text("headings.register"),
       text: text(`${key}.register`),
       link: { href: ENTRA_ADMIN_CENTER, label: text("microsoft.openAdminCenter") },
     },
-    { text: text(`${key}.permissions`), code: permissions, link: guideLink(anchor) },
-    { text: text("microsoft.consent") },
-    { text: text("microsoft.secret") },
-    connectStep(provider, `${key}.connect`),
+    {
+      title: text("headings.add"),
+      text: text(`${key}.permissions`),
+      codeTitle: text("headings.permissions"),
+      code: permissions,
+      link: guideLink(anchor),
+    },
+    { title: text("headings.consent"), text: text("microsoft.consent") },
+    { title: text("headings.credential"), text: text("microsoft.secret") },
+    { title: text("headings.connect"), ...connectStep(provider, `${key}.connect`) },
   ];
 }
 
@@ -94,11 +101,11 @@ export const identitySetupSteps: SetupSteps = {
   intune: () => microsoftSteps("intune", "intune", INTUNE_PERMISSIONS, "microsoft-intune-permissions"),
   microsoft_defender_endpoint: () => microsoftSteps("microsoft_defender_endpoint", "defender", DEFENDER_PERMISSIONS, "create-the-app-registration-1"),
   okta: () => [
-    { text: text("okta.app"), link: guideLink("create-the-api-service-app") },
-    { text: text("okta.key") },
-    { text: text("okta.scopes"), code: OKTA_SCOPES },
-    { text: text("okta.roles") },
-    connectStep("okta", "okta.connect"),
+    { title: text("headings.create"), text: text("okta.app"), link: guideLink("create-the-api-service-app") },
+    { title: text("headings.key"), text: text("okta.key") },
+    { title: text("headings.read"), text: text("okta.scopes"), codeTitle: text("headings.permissions"), code: OKTA_SCOPES },
+    { title: text("headings.roles"), text: text("okta.roles") },
+    { title: text("headings.connect"), ...connectStep("okta", "okta.connect") },
   ],
   auth0: () => [
     {

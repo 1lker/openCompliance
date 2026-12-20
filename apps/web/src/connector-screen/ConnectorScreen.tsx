@@ -399,13 +399,17 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   const headingId = page.headingId ?? id;
   const mark = useMemo(() => ({ kind: "connector", id: provider }) as const, [provider]);
   const [setupActions, setSetupActions] = useState<ReactNode>(null);
+  const narrow = useIsNarrow();
+  const phoneActions = narrow ? setupActions : null;
+  const headerActions = narrow ? null : setupActions;
   if (denied || failure || setup) {
     return (
       <Page
         type="connection"
         mark={mark}
         title={page.title}
-        actions={setupActions}
+        actions={headerActions}
+        phoneActions={phoneActions}
         headingId={setup ? headingId : page.headingId}
         notice={page.notice}
       >
@@ -423,13 +427,14 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   return (
     <Page
       {...page}
-      actions={setupActions && !page.actions ? setupActions : page.actions}
+      actions={headerActions && !page.actions ? headerActions : page.actions}
+      phoneActions={phoneActions}
       type="connection"
       mark={mark}
       status={health === undefined ? status : <ConnectorHealthText state={health} reason={healthReason} settingsMissing={settingsMissing} />}
     >
-      {/* A provider with its own primary keeps it in the header. The header would fold a second primary into its menu. */}
-      {page.actions && setupActions && <Actions>{setupActions}</Actions>}
+      {/* Keep provider actions visible even when the header would fold a button into its menu. */}
+      {page.actions && headerActions && <Actions>{headerActions}</Actions>}
       <SetupActionsContext.Provider value={setSetupActions}>{page.children}</SetupActionsContext.Provider>
     </Page>
   );

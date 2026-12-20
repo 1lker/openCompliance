@@ -814,21 +814,71 @@
   }
 }
 
-/* The marker starts on the heading edge. A guide's touch padding supplies the end of its row. */
+/* Keep the instructions on the same reading measure as their introduction. */
+.oc-region:has(.oc-instructions) {
+  --oc-instruction-leading: calc(var(--text-body-leading) + var(--spacing-0-5));
+}
+
+.oc-region:has(.oc-instructions) > :not(.oc-region-header),
 ol.oc-instructions {
   max-inline-size: 40rem;
 }
 
+.oc-region:has(.oc-instructions) > .astryx-text,
+ol.oc-instructions .astryx-stack > .astryx-text {
+  line-height: var(--oc-instruction-leading);
+}
+
+ol.oc-instructions > li {
+  padding-block: var(--spacing-3);
+}
+
 ol.oc-instructions > li > span:first-child {
-  justify-content: flex-start;
+  justify-content: center;
+  align-self: start;
+  min-inline-size: var(--spacing-6);
+  line-height: var(--spacing-6);
+  border-radius: var(--radius-full);
+  background: var(--color-background-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+ol.oc-instructions > li > span:first-child::before {
+  margin-inline-start: 0;
+  content: counter(astryx-list);
 }
 
 ol.oc-instructions > li:has(.oc-action-link) {
+  padding-block-end: var(--spacing-1);
+}
+
+ol.oc-instructions pre {
+  margin-block-start: var(--spacing-2);
+}
+
+/* The footer participates in layout. Its own height reserves space for the final controls. */
+.oc-phone-actions {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  margin-inline: calc(-1 * var(--spacing-6));
+  padding: var(--spacing-3) var(--spacing-6) max(var(--spacing-3), env(safe-area-inset-bottom));
+  border-block-start: var(--border-width) solid var(--color-border);
+  background: var(--color-background-surface);
+}
+
+.oc-phone-actions .oc-actions > button:last-child {
+  flex: 1 1 min-content;
+  min-inline-size: 0;
+}
+
+.oc-page-body-narrow:has(> .oc-phone-actions),
+.astryx-layout-content:has(> .oc-page-body-narrow > .oc-phone-actions) {
   padding-block-end: 0;
 }
 
-ol.oc-instructions .astryx-stack {
-  gap: var(--spacing-2);
+.oc-page-body-narrow:has(> .oc-phone-actions) .oc-page-regions :focus {
+  scroll-margin-block-end: calc(var(--spacing-11) + var(--spacing-6) + env(safe-area-inset-bottom));
 }
 
 /*

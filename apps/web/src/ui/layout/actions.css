@@ -13,6 +13,11 @@
   text-decoration: none;
 }
 
+.oc-guide-label svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+
 /* A localized guide label may need two lines beside its external-link mark. */
 .oc-action-link[data-tone="accent"] > a {
   white-space: normal;

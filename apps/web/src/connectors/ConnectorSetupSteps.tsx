@@ -17,7 +17,7 @@ export function hasSetupSteps(provider: ConnectorProvider): boolean {
 
 /**
  * What a person does in the provider's console before choosing Connect (DESIGN.md pattern 18, the not-connected
- * state of a connection page): a short numbered list with the commands to copy, with a shortcut in the header.
+ * state of a connection page): a short numbered list with the commands to copy, with the actions kept in reach.
  */
 export function ConnectorSetupSteps({ provider, consequence }: { provider: ConnectorProvider; consequence: string }) {
   const { t } = useTranslation("evidence-connectors");
@@ -42,10 +42,15 @@ export function ConnectorSetupSteps({ provider, consequence }: { provider: Conne
             <ListItem
               key={step.text}
               align="start"
-              label={<Text>{step.text}</Text>}
+              label={(
+                <TightStack>
+                  {step.title && <Text type="label">{step.title}</Text>}
+                  <Text>{step.text}</Text>
+                </TightStack>
+              )}
               description={(step.code || step.link) ? (
                 <TightStack>
-                  {step.code && <CodeBlock code={step.code} />}
+                  {step.code && <CodeBlock code={step.code} title={step.codeTitle} isWrapped />}
                   {step.link && <ActionLink tone="accent" href={step.link.href} label={step.link.label} isExternal isFlush />}
                 </TightStack>
               ) : undefined}
