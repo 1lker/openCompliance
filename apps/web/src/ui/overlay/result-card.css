@@ -25,7 +25,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--peek-result-gap);
-  padding: 1.125rem;
+  padding: var(--spacing-4);
   border-radius: var(--radius-container);
   background: var(--result-bg);
   overflow-wrap: anywhere;
@@ -103,10 +103,15 @@
 }
 .oc-result-items li {
   display: flex;
+  min-inline-size: 0;
   align-items: flex-start;
   gap: var(--spacing-2);
   line-height: var(--spacing-6);
   font-size: 0.8125rem;
+}
+.oc-result-items bdi {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 .oc-result-items li::before {
   content: "";
@@ -127,17 +132,15 @@
 }
 .oc-peek-band > h3 {
   box-sizing: border-box;
-  min-block-size: var(--spacing-8);
-  font-size: 0.8125rem;
+  min-block-size: var(--spacing-5);
+  font-size: var(--text-label-size);
   font-weight: var(--font-weight-semibold);
   line-height: var(--spacing-5);
   margin: 0;
-  padding: 0 var(--spacing-3);
-  border-radius: var(--radius-element);
-  background: var(--color-background-muted);
+  padding: 0;
 }
 .oc-peek-band > div {
-  padding: var(--spacing-2-5, 0.625rem) var(--spacing-3) 0;
+  padding: var(--spacing-3) 0 0;
   font-size: var(--text-body-size);
   line-height: var(--peek-reading-line);
   overflow-wrap: anywhere;
@@ -155,9 +158,8 @@
   display: grid;
   min-inline-size: 0;
   gap: var(--spacing-3);
-  padding: var(--spacing-4);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
+  padding-block-start: var(--spacing-5);
+  border-block-start: var(--border-width) solid var(--color-border);
   overflow-wrap: anywhere;
 }
 .oc-peek-details > h3 {
@@ -178,7 +180,7 @@
 .oc-peek-band .oc-facts > dl {
   margin: 0;
   display: grid;
-  gap: var(--spacing-4) 0;
+  gap: var(--spacing-3) 0;
 }
 .oc-peek-band .oc-facts > dl > div,
 .oc-test-properties > div {
@@ -192,7 +194,7 @@
   align-items: center;
 }
 .oc-test-properties > div:not([data-stacked]) {
-  padding-inline: var(--spacing-3);
+  padding-inline: 0;
 }
 .oc-test-properties :is(dt, dd),
 .oc-peek-band .oc-facts > dl > div > :is(dt, dd) {
@@ -278,6 +280,8 @@
     padding: var(--spacing-4);
   }
   .oc-result-actions > .astryx-button {
+    white-space: normal;
+    overflow-wrap: anywhere;
     min-block-size: var(--spacing-11);
     flex: 1 0 auto;
   }
@@ -290,4 +294,12 @@
   .oc-test-properties [data-stacked] .oc-actions {
     gap: 0 var(--spacing-3);
   }
+}
+
+
+/* The result, section titles and their values share the panel inset. */
+.oc-peek-details + .oc-peek-band,
+.oc-peek-band + .oc-peek-band {
+  border-block-start: var(--border-width) solid var(--color-border);
+  padding-block-start: var(--spacing-5);
 }

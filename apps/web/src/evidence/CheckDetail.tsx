@@ -54,7 +54,6 @@ import { lacksViewCapability, reachesSection } from "../workspace-session/capabi
 import { providerDisplay } from "../connectors/providerDisplay";
 import { viewForPath } from "../routes/paths";
 import { reasonText } from "../test-catalog/display";
-import { useIsNarrow } from "../ui/breakpoints";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { CheckSourceFacts } from "./CheckSourceFacts";
 import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
@@ -438,7 +437,6 @@ export function CheckDetail({
     }] : []),
   ];
 
-  const narrow = useIsNarrow();
   const needsAttention = check.status === "failed" || check.status === "insufficient_evidence";
   // Why the check could not decide, in the words the test and connector pages use, and where it is fixed.
   const sourceGap = check.status === "insufficient_evidence" && check.source && check.source.coverageReasons.length > 0
@@ -513,7 +511,7 @@ export function CheckDetail({
             </>
           )}
           actions={canExport || checkMenuItems.length > 0 ? (
-            <Actions align={narrow ? "start" : "end"}>
+            <Actions align="end">
               {canExport && (
                 <Button
                   label={t("evidence.downloadEvidence")}
