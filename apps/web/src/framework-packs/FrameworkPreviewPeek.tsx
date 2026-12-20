@@ -30,7 +30,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets } from "../workspace-session/capabilities";
 import { frameworkApplicabilityHref } from "./FrameworkApplicabilitySection";
-import { FrameworkCoverage } from "./FrameworkCoverage";
+import { CoverageText } from "../ui/status/CoverageText";
 import { formatPackEdition, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { ReadinessFigure, readinessWords } from "./Readiness";
 import { packAttributions } from "./packAttributions";
@@ -147,7 +147,6 @@ export function InactivePackPreviewBody({
               placement="peek"
               aria-label={t("frameworkPreviewSummary")}
               items={[
-                { label: t("edition"), value: <Text>{formatPackEdition(pack)}</Text> },
                 { label: t("requirements"), value: <Text hasTabularNumbers>{pack.requirementCount}</Text> },
                 { label: t("status"), value: <LifecycleText kind="framework" state="not_active" /> },
               ]}
@@ -220,11 +219,12 @@ export function InactivePackPreviewBody({
           </ContentStack>
         )}
       </PeekBlock>
-      {includeSummary && (
-        <InlineFacts items={attribution
+      <TightStack>
+        <Text type="supporting" color="secondary">{t("recordEdition", { value: formatPackEdition(pack) })}</Text>
+        {includeSummary && <InlineFacts items={attribution
           ? [t("adaptedFrom12", { value: attribution.source, second: attribution.edition }), attribution.licence]
-          : [pack.sourceNote, pack.licenceNote]} />
-      )}
+          : [pack.sourceNote, pack.licenceNote]} />}
+      </TightStack>
     </ContentStack>
   );
 }
@@ -296,6 +296,14 @@ export function ActiveFrameworkPeek({
   onClose: () => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
+  const without = pack.requirementCount - pack.mappedRequirementCount;
+  const coverage = pack.requirementCount === 0
+    ? <Text color="secondary">{t("noRequirements")}</Text>
+    : without > 0 ? (
+      <CoverageText coverage="no_control" detail={(
+        <Text as="span" hasTabularNumbers>{t("partOfTotal", { value: formatInlineCount(without), second: formatInlineCount(pack.requirementCount) })}</Text>
+      )} />
+    ) : undefined;
   const figure = pack.readiness;
   const readiness = !figure
     ? undefined
@@ -323,9 +331,8 @@ export function ActiveFrameworkPeek({
                   label: t("activeSince"),
                   value: pack.activation ? <Text><DateText value={pack.activation.recordedAt} /></Text> : undefined,
                 },
-                { label: t("edition"), value: <Text>{formatPackEdition(pack)}</Text> },
                 { label: t("readiness"), value: readiness },
-                { label: t("coverage"), value: <FrameworkCoverage pack={pack} /> },
+                { label: t("coverage"), value: coverage },
               ]}
             />
             {(pack.origin === "custom" || pack.assignedIdentifiers) && (
@@ -342,6 +349,7 @@ export function ActiveFrameworkPeek({
             ]}
           />
         )}
+        <Text type="supporting" color="secondary">{t("recordEdition", { value: formatPackEdition(pack) })}</Text>
       </ContentStack>
     </PeekPanel>
   );

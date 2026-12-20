@@ -114,23 +114,6 @@ export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; 
 
 type FrameworkFact = { label: string; value: ReactNode };
 
-export function FrameworkSummary({ label, editionLabel, edition, origin }: {
-  label: string;
-  editionLabel: string;
-  edition: ReactNode;
-  origin?: ReactNode;
-}) {
-  return (
-    <div className="oc-framework-summary">
-      <dl aria-label={label}>
-        <dt><Text type="supporting" color="secondary">{editionLabel}</Text></dt>
-        <dd><Text>{edition}</Text></dd>
-      </dl>
-      {origin}
-    </div>
-  );
-}
-
 export function RequirementSummary({ children }: { children: ReactNode }) {
   return <p className="oc-requirement-summary" dir="auto">{children}</p>;
 }
@@ -138,14 +121,14 @@ export function RequirementSummary({ children }: { children: ReactNode }) {
 /** The bar and unmet action belong to requirements alone. The other counts open their own gap lists. */
 export function ReadinessFacts({ label, requirement, items }: {
   label: string;
-  requirement: FrameworkFact & { detail: ReactNode };
+  requirement: FrameworkFact & { detail: ReactNode; tip: ReactNode };
   items: readonly FrameworkFact[];
 }) {
   return (
     <div className="oc-framework-progress">
       <dl className="oc-readiness-facts" aria-label={label}>
         <div className="oc-readiness-result">
-          <dt>{requirement.label}</dt>
+          <dt>{requirement.label}{requirement.tip}</dt>
           <dd className="oc-readiness-total">{requirement.value}</dd>
           <dd className="oc-readiness-requirement-detail">{requirement.detail}</dd>
         </div>

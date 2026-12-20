@@ -50,7 +50,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { FrameworkSummary, MappedControlFacts, RequirementSummary } from "../ui/layout/ReadinessRows";
+import { MappedControlFacts, RequirementSummary } from "../ui/layout/ReadinessRows";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   ContentStack,
@@ -944,10 +944,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       primaryAction={headerPrimary}
       secondaryActions={headerSecondary}
       notice={notice}
-      facts={(
-        <FrameworkSummary label={t("frameworkSummary")} editionLabel={t("edition")} edition={formatPackEdition(view.pack)}
-          origin={hasOriginLabel && <OriginLabel pack={view.pack} />} />
-      )}
+      facts={hasOriginLabel ? <OriginLabel pack={view.pack} /> : undefined}
       overlays={overlays}
     >
       <ReadinessSummary pack={pack} reading={reading} periods={periods} period={period}
@@ -958,7 +955,10 @@ export default function GapView({ access, pack, requirement, missing, period, se
       )}
       {missingList ?? requirementsRegion}
       {!missingList && unmappedCitations}
-      <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
+      <TightStack>
+        <Text type="supporting" color="secondary">{t("recordEdition", { value: formatPackEdition(view.pack) })}</Text>
+        <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
+      </TightStack>
     </Page>
   );
 }

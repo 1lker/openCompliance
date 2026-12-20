@@ -1332,7 +1332,7 @@ Use to show a framework's requirements, the controls mapped to them, and require
 
 | Region | 1440 px | 360 px |
 | --- | --- | --- |
-| Header | Framework name, edition, `Map control` primary | Same, action full width |
+| Header | Framework name, `Map control` primary | Same, action full width |
 | Page end | Source, edition and licence with a `Licence note` link to the full notes in an `InfoDrawer` | Same, wraps |
 | Filter row | Search + `Status` menu, one row | Stacked |
 | Tree | Left column, about two fifths | Full width |

@@ -1,3 +1,4 @@
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
@@ -234,6 +235,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     ] as const;
     const requirement = {
       label: t("requirementsMet"),
+      tip: <DescriptionTip inline title={t("readiness")} description={t("metWhenMappedControlsHaveCurrentEvidencePassing")} />,
       value: applies
         ? <Text weight="medium" hasTabularNumbers>{t("partOfTotal", { value: figure.met, second: formatInlineCount(figure.applicable) })}</Text>
         : <Text weight="semibold">{t("noRequirementApplies")}</Text>,
@@ -265,12 +267,8 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
       />
     );
   };
-  const asOf = !reading || periodUnavailable ? undefined
-    : reading.period ? <>{t("asOf")} <DateText value={reading.readiness.judgedOn} /></>
-      : <>{t("asOf")} <DateText value={reading.readiness.asOf} withTime /></>;
   return (
-    <Region title={t("readiness")} level={2} headingId="framework-readiness-heading" description={t("metWhenMappedControlsHaveCurrentEvidencePassing")}
-      meta={asOf} actions={selector}>
+    <Region title={t("readiness")} level={2} headingId="framework-readiness-heading" isTitleHidden actions={selector}>
       {body()}
     </Region>
   );
