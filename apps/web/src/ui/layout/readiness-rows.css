@@ -1,11 +1,11 @@
 /* ReadinessRows shares a single set of column tracks across frameworks and their categories. */
 .oc-readiness-rows {
   container-type: inline-size;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
 }
 
 .oc-readiness-table {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) max-content repeat(4, minmax(min-content, max-content)) max-content var(--size-element-md);
   padding: var(--spacing-4) var(--spacing-5);
@@ -79,6 +79,7 @@
   overflow-wrap: anywhere;
 }
 
+.oc-readiness-mobile-caption,
 .oc-readiness-unit { display: none; }
 .oc-readiness-row-evidence { display: contents; }
 
@@ -149,21 +150,42 @@
   .oc-readiness-row[data-nested] { margin-block-start: var(--spacing-2); }
 }
 
+/* A phone card keeps its own requirement label, bar, evidence and next action together. */
 @container (width < 40rem) {
+  .oc-readiness-table { padding: 0; border: 0; }
+  .oc-readiness-head { display: none; }
+  .oc-readiness-group {
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-container);
+    padding: var(--spacing-4);
+  }
+
   .oc-readiness-row {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "name menu" "bar figure" "evidence evidence" "action action";
-    gap: var(--spacing-4) var(--spacing-3);
+    grid-template-areas: "name menu" "caption figure" "bar bar" "evidence evidence" "action action";
+    gap: var(--spacing-2) var(--spacing-3);
+    padding-block: 0;
   }
 
-  .oc-readiness-row-figure {
-    min-inline-size: var(--spacing-11);
-    text-align: end;
+  .oc-readiness-row[data-nested] {
+    grid-template-areas: "name name" "bar figure" "evidence evidence";
+    margin-block-start: var(--spacing-4);
   }
 
+  .oc-readiness-row-action:empty,
+  .oc-readiness-row-menu:empty { display: none; }
+
+  .oc-readiness-mobile-caption {
+    display: block;
+    grid-area: caption;
+    font-weight: var(--font-weight-medium);
+  }
+
+  .oc-readiness-row-figure { text-align: end; }
   .oc-readiness-row-evidence {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: var(--spacing-3);
+    margin-block: var(--spacing-3) var(--spacing-2);
   }
 
   .oc-readiness-row-evidence > div {
@@ -174,16 +196,20 @@
     align-items: baseline;
   }
 
-  .oc-readiness-row-action {
-    justify-content: flex-start;
-    margin-inline-start: calc(-1 * var(--spacing-3));
+  .oc-readiness-unit { align-self: baseline; }
+  .oc-readiness-unit > * {
+    font-size: var(--text-body-size);
+    line-height: var(--text-body-leading);
   }
 
-  .oc-readiness-row-action:empty { display: none; }
-  .oc-readiness-add { margin-block-start: 0; }
-  .oc-readiness-unit { align-self: baseline; }
-  .oc-readiness-unit > * { font-size: var(--text-body-size); line-height: var(--text-body-leading); }
   .oc-readiness-row-evidence > div > :last-child { text-align: end; }
+
+  .oc-readiness-row-action .oc-action-link,
+  .oc-readiness-row-action .oc-action-link > a { inline-size: 100%; }
+  .oc-readiness-row-action .oc-action-link > a {
+    border: var(--border-width) solid var(--color-border);
+  }
+  .oc-readiness-add > div { column-gap: var(--spacing-1); }
 }
 
 .oc-readiness-facts {

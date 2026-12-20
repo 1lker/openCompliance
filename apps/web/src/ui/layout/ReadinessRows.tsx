@@ -47,6 +47,7 @@ export type ReadinessRow = {
 };
 
 function Row({ row, columns, nested }: { row: ReadinessRow; columns: readonly EvidenceCell[]; nested?: boolean }) {
+  const { t } = useTranslation("controls-frameworks");
   return (
     <div className="oc-readiness-row" role="row" data-nested={nested || undefined}>
       <div className="oc-readiness-row-name" role="rowheader">
@@ -56,6 +57,7 @@ function Row({ row, columns, nested }: { row: ReadinessRow; columns: readonly Ev
           {row.meta && <Text type="supporting" color="secondary">{row.meta}</Text>}
         </div>
       </div>
+      {!nested && <span aria-hidden className="oc-readiness-mobile-caption">{t("requirementsMet")}</span>}
       <div className="oc-readiness-row-bar" role="cell">
         <SegmentedBar total={Math.max(row.total, 1)} segments={row.segments} tone="muted" hasLegend={false} />
       </div>
