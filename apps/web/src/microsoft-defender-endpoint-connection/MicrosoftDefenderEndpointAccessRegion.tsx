@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../connectors/ConnectorHelp";
 import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
@@ -8,7 +9,7 @@ import type { ReactNode } from "react";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Identifier } from "../ui/Identifier";
-import { Facts, Region, Rows, TightStack } from "../ui/layout";
+import { Facts, Region, Rows } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CREDENTIAL_LABELS } from "./defenderMeta";
 import type {
@@ -72,15 +73,8 @@ export default function MicrosoftDefenderEndpointAccessRegion({
             return (
               <ListItem
                 key={item.permission}
-                label={<Code size="inherit"><BreakAtSeparators value={item.permission} /></Code>}
-                description={(
-                  <TightStack>
-                    <Text color="secondary">
-                      <BreakAtSeparators value={item.purpose} />
-                    </Text>
-                    {narrow && status}
-                  </TightStack>
-                )}
+                label={<PermissionLabel name={item.permission} purpose={item.purpose}><Code size="inherit"><BreakAtSeparators value={item.permission} /></Code></PermissionLabel>}
+                description={narrow ? status : undefined}
                 endContent={narrow ? undefined : status}
               />
             );

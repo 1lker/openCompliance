@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../connectors/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -449,13 +450,8 @@ export default function RenderConnection({ access }: {
                 <ListItem
                   key={scope.scope}
                   align="first-line"
-                  label={<Text weight="semibold">{scope.scope}</Text>}
-                  description={(
-                    <TightStack>
-                      <Text color="secondary">{scope.purpose}</Text>
-                      {narrow && status}
-                    </TightStack>
-                  )}
+                  label={<PermissionLabel name={scope.scope} purpose={scope.purpose}><Text weight="semibold">{scope.scope}</Text></PermissionLabel>}
+                  description={narrow ? status : undefined}
                   endContent={narrow ? undefined : status}
                 />
               );

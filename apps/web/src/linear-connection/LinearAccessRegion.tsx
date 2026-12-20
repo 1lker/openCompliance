@@ -1,11 +1,11 @@
+import { PermissionLabel, ConnectorHelpRegion } from "../connectors/ConnectorHelp";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
-import { Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { Facts, Rows } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { LinearAuthMode, LinearScope } from "./transport";
 
@@ -42,7 +42,16 @@ export default function LinearAccessRegion({
   const displayedScopes = scopes.length > 0 ? scopes : REQUIRED_LINEAR_SCOPES;
 
   return (
-    <Region
+    <ConnectorHelpRegion
+      notes={(
+        <Text color="secondary">
+          {authMode === "oauth_app"
+            ? t("providers.linear.grantTheOAuthAppAccessToEachConfigured")
+            : authMode === "token_file"
+              ? t("providers.linear.grantTheTokenAccessToEachConfiguredPrivate")
+              : t("providers.linear.worksOnEveryLinearPlanIncludingFreePrivate")}
+        </Text>
+      )}
       title={t("providers.common.access")}
       meta={t("providers.common.scopes", { count: displayedScopes.length, amount: connectorCount(displayedScopes.length) })}
       description={description}
@@ -64,25 +73,13 @@ export default function LinearAccessRegion({
           return (
             <ListItem
               key={item.scope}
-              label={<MachineText><BreakAtSeparators value={item.scope} /></MachineText>}
-              description={(
-                <TightStack>
-                  <Text color="secondary">{item.purpose}</Text>
-                  {narrow && status}
-                </TightStack>
-              )}
+              label={<PermissionLabel name={item.scope} purpose={item.purpose} />}
+              description={narrow ? status : undefined}
               endContent={narrow ? undefined : status}
             />
           );
         })}
       </Rows>
-      <Text color="secondary">
-        {authMode === "oauth_app"
-          ? t("providers.linear.grantTheOAuthAppAccessToEachConfigured")
-          : authMode === "token_file"
-            ? t("providers.linear.grantTheTokenAccessToEachConfiguredPrivate")
-            : t("providers.linear.worksOnEveryLinearPlanIncludingFreePrivate")}
-      </Text>
-    </Region>
+    </ConnectorHelpRegion>
   );
 }

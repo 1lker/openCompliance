@@ -3743,3 +3743,19 @@ th[aria-sort] .oc-register-sort > button {
 .oc-timeline-entry[data-meta-inline] .oc-written-text {
   line-height: var(--spacing-6);
 }
+
+/* Keep help within the row, including for long scope identifiers on phones. */
+.oc-connector-help-label {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  gap: var(--spacing-1);
+  vertical-align: middle;
+}
+.oc-connector-help-label > span:first-child {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.oc-page-type-connection .oc-compact-line:has(> .oc-help-trigger) {
+  flex-wrap: nowrap;
+}

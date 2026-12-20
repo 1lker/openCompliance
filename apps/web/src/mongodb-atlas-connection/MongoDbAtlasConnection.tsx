@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../connectors/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -16,7 +17,6 @@ import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -535,8 +535,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
             {connection.permissions.map((permission) => (
               <ListItem
                 key={permission.roleName}
-                label={<MachineText><BreakAtSeparators value={permission.roleName} /></MachineText>}
-                description={<Text color="secondary">{permission.purpose}</Text>}
+                label={<PermissionLabel name={permission.roleName} purpose={permission.purpose} />}
               />
             ))}
           </Rows>

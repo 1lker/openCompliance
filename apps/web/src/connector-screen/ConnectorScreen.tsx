@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../connectors/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { connectorActions, type ConnectorActions } from "./ConnectorActions";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
@@ -218,13 +219,8 @@ function AccessRegion({ label, grants, noun, description, pressing = false, read
           <ListItem
             key={item.permission}
             align="first-line"
-            label={<MachineText><Breakable value={grantLabel(item.permission)} /></MachineText>}
-            description={(
-              <TightStack>
-                <Text color="secondary">{grantPurpose(item)}</Text>
-                {narrow && status}
-              </TightStack>
-            )}
+            label={<PermissionLabel name={grantLabel(item.permission)} purpose={grantPurpose(item)}><MachineText><Breakable value={grantLabel(item.permission)} /></MachineText></PermissionLabel>}
+            description={narrow ? status : undefined}
             endContent={narrow ? undefined : status}
           />
         );

@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../connectors/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -15,7 +16,6 @@ import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import {
@@ -421,8 +421,7 @@ export default function DigitalOceanConnection({ access }: {
             {connection.scopes.map((scope) => (
               <ListItem
                 key={scope.scope}
-                label={<MachineText><BreakAtSeparators value={scope.scope} /></MachineText>}
-                description={<Text color="secondary">{scope.purpose}</Text>}
+                label={<PermissionLabel name={scope.scope} purpose={scope.purpose} />}
               />
             ))}
           </Rows>

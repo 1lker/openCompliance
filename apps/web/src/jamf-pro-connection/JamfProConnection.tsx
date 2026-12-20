@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../connectors/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -22,7 +23,7 @@ import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-c
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, MachineText, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -229,13 +230,8 @@ function AccessRegion({ privileges, description }: {
           return (
             <ListItem
               key={item.privilege}
-              label={<MachineText>{item.privilege}</MachineText>}
-              description={(
-                <TightStack>
-                  <Text color="secondary">{item.purpose}</Text>
-                  {narrow && status}
-                </TightStack>
-              )}
+              label={<PermissionLabel name={item.privilege} purpose={item.purpose} />}
+              description={narrow ? status : undefined}
               endContent={narrow ? undefined : status}
             />
           );

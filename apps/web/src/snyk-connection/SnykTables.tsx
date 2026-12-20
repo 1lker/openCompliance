@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../connectors/ConnectorHelp";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorCount, connectorText, severityName } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -711,13 +712,8 @@ export function SnykAccessRegion({ permissions }: {
           return (
             <ListItem
               key={item.permission}
-              label={renderPermissionLabel(item.permission)}
-              description={(
-                <TightStack>
-                  <Text color="secondary">{item.purpose}</Text>
-                  {narrow && status}
-                </TightStack>
-              )}
+              label={<PermissionLabel name={item.permission} purpose={item.purpose}>{renderPermissionLabel(item.permission)}</PermissionLabel>}
+              description={narrow ? status : undefined}
               endContent={narrow ? undefined : status}
             />
           );

@@ -1,12 +1,12 @@
+import { PermissionLabel, ConnectorHelpRegion } from "../connectors/ConnectorHelp";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Identifier } from "../ui/Identifier";
-import { Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { Facts, Rows } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { JiraAuthMode, JiraScope } from "./transport";
 
@@ -67,7 +67,12 @@ export default function JiraAccessRegion({
   const hasSiteHost = jiraSiteHost(siteUrl) !== null;
 
   return (
-    <Region
+    <ConnectorHelpRegion
+      notes={(
+        <Text color="secondary">
+          {t("providers.jira.theAtlassianAccountNeedsBrowseProjectsAccessAnd")}
+        </Text>
+      )}
       title={t("providers.common.access")}
       meta={t("providers.common.scopes", { count: displayedScopes.length, amount: connectorCount(displayedScopes.length) })}
       description={description}
@@ -93,21 +98,13 @@ export default function JiraAccessRegion({
           return (
             <ListItem
               key={item.scope}
-              label={<MachineText><BreakAtSeparators value={item.scope} /></MachineText>}
-              description={(
-                <TightStack>
-                  <Text color="secondary">{item.purpose}</Text>
-                  {narrow && status}
-                </TightStack>
-              )}
+              label={<PermissionLabel name={item.scope} purpose={item.purpose} />}
+              description={narrow ? status : undefined}
               endContent={narrow ? undefined : status}
             />
           );
         })}
       </Rows>
-      <Text color="secondary">
-        {t("providers.jira.theAtlassianAccountNeedsBrowseProjectsAccessAnd")}
-      </Text>
-    </Region>
+    </ConnectorHelpRegion>
   );
 }

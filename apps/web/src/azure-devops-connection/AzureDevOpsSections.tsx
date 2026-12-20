@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../connectors/ConnectorHelp";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -581,8 +582,7 @@ export function AccessSection({
         {scopes.map((item) => (
           <ListItem
             key={item.scope}
-            label={<MachineText>{item.scope}</MachineText>}
-            description={<Text color="secondary">{item.purpose}</Text>}
+            label={<PermissionLabel name={item.scope} purpose={item.purpose} />}
           />
         ))}
       </Rows>

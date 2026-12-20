@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../connectors/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -872,8 +873,7 @@ export default function RipplingConnection({ access }: {
           {connection.scopes.map((scope) => (
             <ListItem
               key={scope.scope}
-              label={<MachineText>{scope.scope}</MachineText>}
-              description={scope.purpose}
+              label={<PermissionLabel name={scope.scope} purpose={scope.purpose} />}
               endContent={<LifecycleText kind="connector_scope" state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"} />}
             />
           ))}

@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../connectors/ConnectorHelp";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
@@ -749,10 +750,9 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
               {scopes.map((scope) => (
                 <ListItem
                   key={scope}
-                  label={<MachineText>{scope}</MachineText>}
-                  description={scope === "read_api"
+                  label={<PermissionLabel name={scope} purpose={scope === "read_api"
                     ? t("providers.gitlab.readProjectsProtectedBranchesApprovalRulesAndMerge")
-                    : t("providers.gitlab.scopeReportedOnTheGitLabToken")}
+                    : t("providers.gitlab.scopeReportedOnTheGitLabToken")}><MachineText>{scope}</MachineText></PermissionLabel>}
                   endContent={<LifecycleText kind="connector_scope" state="unchecked" />}
                 />
               ))}
@@ -832,10 +832,9 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
                 {scopes.map((scope) => (
                   <ListItem
                     key={scope}
-                    label={<MachineText>{scope}</MachineText>}
-                    description={scope === "read_api"
+                    label={<PermissionLabel name={scope} purpose={scope === "read_api"
                       ? t("providers.gitlab.readProjectsProtectedBranchesApprovalRulesAndMerge")
-                      : t("providers.gitlab.scopeReportedOnTheGitLabToken")}
+                      : t("providers.gitlab.scopeReportedOnTheGitLabToken")}><MachineText>{scope}</MachineText></PermissionLabel>}
                     endContent={(
                       <LifecycleText
                         kind="connector_scope"

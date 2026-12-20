@@ -7,6 +7,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { failingFinding } from "../evidence/checkFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { gapSteps } from "../test-catalog/gapSteps";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { WrittenText } from "../ui/WrittenText";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
@@ -128,6 +129,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     if (status(row) === "unavailable") return narrow ? null : unavailable;
     if (!row.checkedAt) {
       if (running && (runningFor?.(row.ruleId) ?? true)) return <LifecycleText kind="connector_run" state="running" />;
+      if (row.result === "not_run") return null;
       return checkAction === "always" && row.checkId
         ? null : <Text color="secondary">{labels?.notRun ?? t("providers.common.notRunYet")}</Text>;
     }
@@ -166,10 +168,8 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     const check = row.checkId ? findings.get(row.checkId) : undefined;
     const explanation = check?.explanation;
     const finding = check && explanation && failingFinding({ title: check.title, ...explanation });
-    if (finding && !(explanation?.rule && finding.text.endsWith(explanation.rule))) return finding.text;
-    // Keep the original statement visible without passing it off as a run-specific observation.
-    const statement = finding?.text ?? row.summary;
-    return statement ? `${t("evidence.rule")} · ${statement}` : null;
+    // Observations stay visible. Only the static rule belongs in the help button.
+    return finding?.text ?? null;
   };
 
   const details = (row: T) => {
@@ -193,19 +193,24 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
   const testCell = (row: T, narrow = false) => (
     <CompactRow
       title={(
-        <Link
-          href={testHref(row.ruleId)}
-          type="inherit"
-          color="inherit"
-          weight="medium"
-          onClick={row.openRecords ? (event) => {
-            if (!isPlainLinkClick(event)) return;
-            event.preventDefault();
-            row.openRecords?.();
-          } : undefined}
-        >
-          {row.title}
-        </Link>
+        <>
+          <Link
+            href={testHref(row.ruleId)}
+            type="inherit"
+            color="inherit"
+            weight="medium"
+            onClick={row.openRecords ? (event) => {
+              if (!isPlainLinkClick(event)) return;
+              event.preventDefault();
+              row.openRecords?.();
+            } : undefined}
+          >
+            {row.title}
+          </Link>
+          {showCheckExplanation && row.summary && (
+            <DescriptionTip title={row.title} description={`${t("evidence.rule")} · ${row.summary}`} opensBelow />
+          )}
+        </>
       )}
       detail={(
         <>

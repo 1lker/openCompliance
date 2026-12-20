@@ -1,3 +1,4 @@
+import { ConnectorHelpRegion } from "../connectors/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
@@ -203,28 +204,27 @@ function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null 
   const { t } = useTranslation("evidence-connectors");
   const targetRole = roleName ?? "OpenComplianceReadOnly";
   return (
-    <Region
-      level={2}
+    <ConnectorHelpRegion
       title={t("providers.aws.optionalISM1660ApplicationControlLoggingPolicy")}
-      description={(
-        <>
+      notes={(
+        <ContentStack>
+          <Text color="secondary">
           <Trans ns="evidence-connectors" i18nKey="providers.aws.loggingPolicy" components={{ code: <MachineText color="secondary">{null}</MachineText>, policy: <MachineText color="secondary">{ISM_1660_POLICY_NAME}</MachineText>, role: <MachineText color="secondary">{targetRole}</MachineText> }} />
-        </>
-      )}
-    >
-      <ContentStack>
+          </Text>
         <Text as="p" color="secondary">
           <Trans ns="evidence-connectors" i18nKey="providers.aws.loggingSetup" components={{ code: <MachineText color="secondary">{null}</MachineText>, region: <MachineText color="secondary">{t("providers.aws.regionPlaceholder")}</MachineText>, account: <MachineText color="secondary">{t("providers.aws.accountPlaceholder")}</MachineText>, parameter: <MachineText color="secondary">{t("providers.aws.parameterPlaceholder")}</MachineText>, log: <MachineText color="secondary">{t("providers.aws.logPlaceholder")}</MachineText> }} />
         </Text>
-        <ActionLink isFlush href={testRecordHref(ISM_1660_RULE_ID, "settings")} label={t("providers.aws.openISM1660CloudWatchLoggingSettings")} />
-      </ContentStack>
+        </ContentStack>
+      )}
+    >
+      <ActionLink isFlush href={testRecordHref(ISM_1660_RULE_ID, "settings")} label={t("providers.aws.openISM1660CloudWatchLoggingSettings")} />
       <CodeBlock
         title={ISM_1660_POLICY_NAME}
         language="json"
         isWrapped
         code={ISM_1660_SCOPED_POLICY}
       />
-    </Region>
+    </ConnectorHelpRegion>
   );
 }
 

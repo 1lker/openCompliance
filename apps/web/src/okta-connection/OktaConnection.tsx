@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../connectors/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { DifferenceGroups } from "../connectors/DifferenceGroups";
@@ -693,9 +694,8 @@ export default function OktaConnection({ access }: {
           {connection.scopes.map((scope) => (
             <ListItem
               key={scope.scope}
-              label={<MachineText>{scope.scope}</MachineText>}
+              label={<PermissionLabel name={scope.scope} purpose={scope.purpose} />}
               align="first-line"
-              description={<Text color="secondary">{scope.purpose}</Text>}
               endContent={<LifecycleText kind="connector_scope" state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"} />}
             />
           ))}

@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../connectors/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -20,7 +21,6 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { rosterAction } from "../test-catalog/display";
 import { testRecordHref } from "../test-catalog/route";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -533,13 +533,8 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
                     <ListItem
                       key={scope.scope}
                       align="first-line"
-                      label={<MachineText><BreakAtSeparators value={scope.scope} /></MachineText>}
-                      description={(
-                        <TightStack>
-                          <Text color="secondary">{scope.purpose}</Text>
-                          {narrow && status}
-                        </TightStack>
-                      )}
+                      label={<PermissionLabel name={scope.scope} purpose={scope.purpose} />}
+                      description={narrow ? status : undefined}
                       endContent={narrow ? undefined : status}
                     />
                   );
@@ -834,13 +829,8 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
               <ListItem
                 key={scope.scope}
                 align="first-line"
-                label={<MachineText><BreakAtSeparators value={scope.scope} /></MachineText>}
-                description={(
-                  <TightStack>
-                    <Text color="secondary">{scope.purpose}</Text>
-                    {narrow && status}
-                  </TightStack>
-                )}
+                label={<PermissionLabel name={scope.scope} purpose={scope.purpose} />}
+                description={narrow ? status : undefined}
                 endContent={narrow ? undefined : status}
               />
             );

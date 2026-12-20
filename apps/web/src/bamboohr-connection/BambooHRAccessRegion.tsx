@@ -1,3 +1,4 @@
+import { PermissionLabel, ConnectorHelpRegion } from "../connectors/ConnectorHelp";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
@@ -5,7 +6,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
-import { ContentStack, Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, Rows } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { BamboohrCredentialSource, BamboohrScope } from "./transport";
 
@@ -34,7 +35,20 @@ export default function BambooHRAccessRegion({
   const narrow = useIsNarrow();
 
   return (
-    <Region
+    <ConnectorHelpRegion
+      notes={(
+        <ContentStack>
+          <Text color="secondary">
+            {t("providers.bamboohr.theServerAdministratorConfiguresOneCredentialFileOn")}
+          </Text>
+          <Text color="secondary">
+            {t("providers.bamboohr.readOnlyVerificationCaveatBambooHRSAPIDocumentation")}
+          </Text>
+          <Text color="secondary">
+            {t("providers.bamboohr.bamboohrOffersCoreProAndElitePlansBambooHR")}
+          </Text>
+        </ContentStack>
+      )}
       title={t("providers.common.access")}
       meta={t("providers.common.scopesCount", { count: scopes.length, amount: connectorCount(scopes.length) })}
       description={t("providers.bamboohr.theBambooHRScopesDocumentedForThisConnectorShowing")}
@@ -59,30 +73,14 @@ export default function BambooHRAccessRegion({
             return (
               <ListItem
                 key={item.scope}
-                label={<MachineText><BreakAtSeparators value={item.scope} /></MachineText>}
-                description={(
-                  <TightStack>
-                    <Text color="secondary">{item.purpose}</Text>
-                    {narrow && status}
-                  </TightStack>
-                )}
+                label={<PermissionLabel name={item.scope} purpose={item.purpose} />}
+                description={narrow ? status : undefined}
                 endContent={narrow ? undefined : status}
               />
             );
           })}
         </Rows>
       )}
-      <ContentStack>
-        <Text color="secondary">
-          {t("providers.bamboohr.theServerAdministratorConfiguresOneCredentialFileOn")}
-        </Text>
-        <Text color="secondary">
-          {t("providers.bamboohr.readOnlyVerificationCaveatBambooHRSAPIDocumentation")}
-        </Text>
-        <Text color="secondary">
-          {t("providers.bamboohr.bamboohrOffersCoreProAndElitePlansBambooHR")}
-        </Text>
-      </ContentStack>
-    </Region>
+    </ConnectorHelpRegion>
   );
 }

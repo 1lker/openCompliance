@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../connectors/ConnectorHelp";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount } from "../connectors/connectorText";
@@ -581,13 +582,8 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
             return (
               <ListItem
                 key={scope.scope}
-                label={<MachineText>{scope.scope}</MachineText>}
-                description={(
-                  <TightStack>
-                    <Text color="secondary">{scope.reason}</Text>
-                    {narrow && accessMode}
-                  </TightStack>
-                )}
+                label={<PermissionLabel name={scope.scope} purpose={scope.reason} />}
+                description={narrow ? accessMode : undefined}
                 endContent={narrow ? undefined : accessMode}
               />
             );
