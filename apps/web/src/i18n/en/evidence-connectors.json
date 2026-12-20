@@ -639,6 +639,7 @@
     "settingsCount_other": "{{count}}\u00a0settings",
     "unsetNames": "Not set: {{names}}",
     "noPeopleRoster": "No people roster from an HR system",
+    "noCompleteRun": "No complete run",
     "lastRunIncomplete": "Last run incomplete",
     "theSecretFileCannotBeRead": "The secret file cannot be read.",
     "theSecretReferenceIsNotARegular": "The secret reference is not a regular file inside the secret directory.",

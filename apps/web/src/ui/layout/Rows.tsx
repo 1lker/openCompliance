@@ -421,6 +421,8 @@ export type RowSummaryProps = {
    * Use "none" across the list when no row needs the slot.
    */
   statusSize?: "long" | "none";
+  /** Keep a single state beside a marked title and line up the facts under the name. */
+  statusOnTitleLine?: boolean;
   /** Align statuses before variable-width row actions. */
   keepsActionSlot?: boolean;
   /** Use when secondary facts need to remain readable across multiple lines. */
@@ -465,7 +467,7 @@ export type RowSummaryProps = {
  * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, note, stackedDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts,
+  title, status, meta, metaTitle, date, note, stackedDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts, statusOnTitleLine,
 }: RowSummaryProps) {
   const narrow = useIsNarrow();
   const inColumns = useRowColumns() && (keepsActionSlot || (columns !== undefined && columns.length > 0));
@@ -507,7 +509,7 @@ export function RowSummary({
     );
   }
   return (
-    <div className="oc-list-row-summary" data-wrap-facts={wrapFacts || narrow || undefined} data-stacked-detail={stackedDetail ? "true" : undefined}>
+    <div className="oc-list-row-summary" data-inline-status={statusOnTitleLine || undefined} data-wrap-facts={wrapFacts || narrow || statusOnTitleLine || undefined} data-stacked-detail={stackedDetail ? "true" : undefined}>
       <div className="oc-list-row-head" data-labeled-action={keepsActionSlot && action ? "true" : undefined}>
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}

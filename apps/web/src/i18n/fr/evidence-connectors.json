@@ -650,6 +650,7 @@
     "settingsCount_other": "{{count}}\u00a0paramètres",
     "unsetNames": "Non défini : {{names}}",
     "noPeopleRoster": "Aucune liste du personnel d’un système RH",
+    "noCompleteRun": "Aucune exécution complète",
     "lastRunIncomplete": "Dernière exécution incomplète",
     "theSecretFileCannotBeRead": "Impossible de lire le fichier du secret.",
     "theSecretReferenceIsNotARegular": "La référence du secret ne désigne pas un fichier ordinaire du répertoire des secrets.",
