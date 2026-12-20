@@ -574,7 +574,10 @@ pub async fn create(
         )
         .bind(&member.workspace_id)
         .bind(positive_id(&statement.id)?)
-        .bind(format!("{STATEMENT_REVISION_REQUEST_PREFIX}{}", statement.id))
+        .bind(format!(
+            "{STATEMENT_REVISION_REQUEST_PREFIX}{}",
+            statement.id
+        ))
         .fetch_all(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
