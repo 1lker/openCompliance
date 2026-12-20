@@ -366,3 +366,47 @@
 .oc-peek-band .oc-list-row-body > .oc-test-properties :is(dt, dd) {
   overflow-wrap: anywhere;
 }
+
+.oc-peek-file {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-3);
+  inline-size: 100%;
+}
+
+.oc-peek-file-mark {
+  display: grid;
+  place-items: center;
+  inline-size: var(--spacing-10);
+  block-size: var(--spacing-10);
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+  color: var(--color-text-secondary);
+}
+
+.oc-peek-file-name {
+  display: grid;
+  gap: var(--spacing-1);
+  font-size: var(--text-body-size);
+  line-height: var(--peek-reading-line);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.oc-peek-file-name .oc-facts-line {
+  font-size: var(--peek-caption);
+  font-weight: var(--font-weight-normal);
+}
+
+@media (width < 40rem) {
+  .oc-peek-file {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .oc-peek-file > a.astryx-button {
+    grid-column: 1 / -1;
+    inline-size: 100%;
+    min-block-size: var(--spacing-11);
+  }
+}

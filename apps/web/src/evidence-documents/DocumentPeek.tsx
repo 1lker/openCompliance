@@ -1,11 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useInfinitePageNumber } from "../data/useInfinitePageNumber";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
@@ -20,8 +19,8 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Rows, TruncatedMachineValue } from "../ui/layout";
-import { DownloadAnchor } from "../ui/layout/NavigationLink";
+import { Actions, ContentStack, InlineFacts, TightStack, ListRow, PageFailure, RecordPages, Rows, TruncatedMachineValue } from "../ui/layout";
+import { PeekFile } from "../ui/overlay/PeekFile";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
 import { PeekBand, PeekProperties, PeekPropertyList } from "../ui/overlay/ResultCard";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -46,30 +45,6 @@ import {
 } from "./transport";
 import type { DetailState } from "./useEvidenceDocuments";
 import { PeekNotFound } from "../ui/states";
-
-function VersionHeading({ version, href, downloadLabel }: {
-  version: number;
-  href?: string;
-  downloadLabel: string;
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  return (
-    <InlineRow justify="between">
-      {t("evidence.version", { version })}
-      {href && (
-        <Button
-          as={DownloadAnchor}
-          href={href}
-          variant="secondary"
-          icon={<Icon icon="oc:download" size="sm" />}
-          label={t("evidence.download")}
-          aria-label={downloadLabel}
-          onClick={(event) => event.stopPropagation()}
-        />
-      )}
-    </InlineRow>
-  );
-}
 
 function DocumentVersionRow({
   access,
@@ -102,32 +77,24 @@ function DocumentVersionRow({
   const showRetentionLine = !isTombstoned && (
     retentionDueAt !== null || blockers.length > 0 || (canReadRetention && retentionStatus.isSuccess)
   );
-  const holderSummary = blockers.length > 0
-    ? (
-      <Fragment key="holders">
-        {blockers.map((blocker, index) => {
-          const href = retentionHolderHref(blocker, access);
-          const label = blockerLabel(blocker);
-          return (
-            <Fragment key={`${blocker.kind}:${blocker.id}`}>
-              {index > 0 ? ", " : null}
-              {href ? <Link href={href} type="inherit">{label}</Link> : label}
-              {blocker.reason ? ` — ${blockerReason(blocker)}` : ""}
-            </Fragment>
-          );
-        })}
-      </Fragment>
-    )
-    : false;
+  const holderSummary = blockers.length > 0 && (
+    <TightStack>
+      {blockers.map((blocker) => {
+        const href = retentionHolderHref(blocker, access);
+        const label = blockerLabel(blocker);
+        return (
+          <TightStack key={`${blocker.kind}:${blocker.id}`}>
+            {href ? <Link href={href} type="inherit">{label}</Link> : label}
+            {blocker.reason && <Text color="secondary" type="supporting">{blockerReason(blocker)}</Text>}
+          </TightStack>
+        );
+      })}
+    </TightStack>
+  );
   const canDownload = !isTombstoned && isStorageSetUp;
 
+  const versionLabel = t("evidence.version", { version: version.version });
   const facts = [
-    {
-      label: t("evidence.file"),
-      value: isTombstoned ? t("evidence.deletedUnderRetention") : (
-        <InlineFacts tone="body" items={[<bdi key="file">{version.fileName}</bdi>, formatBytes(version.sizeBytes)]} />
-      ),
-    },
     {
       label: t("evidence.uploadedBy"),
       value: (
@@ -149,7 +116,12 @@ function DocumentVersionRow({
   return (
     <ListRow
       title={(
-        <VersionHeading version={version.version}
+        <PeekFile
+          name={isTombstoned ? versionLabel : version.fileName}
+          facts={isTombstoned
+            ? [t("evidence.file"), t("evidence.deletedUnderRetention")]
+            : [t("evidence.file"), versionLabel, formatBytes(version.sizeBytes)]}
+          label={t("evidence.download")}
           href={canDownload ? downloadHref(documentId, version.version) : undefined}
           downloadLabel={t("evidence.downloadVersion", { version: version.version })} />
       )}
@@ -223,7 +195,10 @@ function DocumentVersionRedactions({
           <ListRow
             key={redaction.id}
             title={(
-              <VersionHeading version={version.version}
+              <PeekFile
+                name={redaction.redactedFileName || t("evidence.version", { version: version.version })}
+                facts={redaction.redactedFileName ? [t("evidence.version", { version: version.version })] : []}
+                label={t("evidence.download")}
                 href={isStorageSetUp ? redactionDownloadHref(documentId, version.version, redaction.id) : undefined}
                 downloadLabel={t("evidence.downloadRedactedCopyOfVersion", { version: version.version })} />
             )}
@@ -231,7 +206,6 @@ function DocumentVersionRedactions({
               <>
                 <InlineFacts
                   items={[
-                    redaction.redactedFileName ? <bdi key="name">{redaction.redactedFileName}</bdi> : false,
                     <TruncatedMachineValue key="redacted" value={redaction.redactedDigest} as="span" />,
                     t("evidence.redactedFields", { value: redaction.redactedFields.join(", ") }),
                     <DateText key="created" value={redaction.createdAt} withTime />,
