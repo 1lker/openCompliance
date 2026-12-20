@@ -4,7 +4,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useInfinitePageNumber } from "../data/useInfinitePageNumber";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
@@ -94,7 +94,7 @@ function DocumentVersionRow({
   const canDownload = !isTombstoned && isStorageSetUp;
 
   const versionLabel = t("evidence.version", { version: version.version });
-  const facts = [
+  const facts: ComponentProps<typeof PeekPropertyList>["rows"] = [
     {
       label: t("evidence.uploadedBy"),
       value: (
