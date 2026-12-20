@@ -638,7 +638,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       : readiness.isPending || readiness.isPlaceholderData ? <MissingListSkeleton part={missing} />
         : undefined;
 
-  // Show Map control once per screen state: in the page header until a mappable requirement detail provides it beside Mapped controls.
+  // For a selected requirement, the mapping action sits beside its controls in the peek.
   const showHeaderMapControl = !detailShown || selected?.state === "section";
   const headerPrimary = !view.superseded && showHeaderMapControl ? (
     <Button label={t("mapControl")} variant="primary"
@@ -734,16 +734,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const requirementsRegion = (
     <ContentStack as="section" aria-label={t("requirements")}>
       {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
-      {tree.length ? (
-        <RequirementOutline key={packKey(view.pack)} items={tree} isFiltered={isFiltering}
-          stateKey={packKey(view.pack)} aria-label={t("requirements")} toolbar={toolbar} />
-      ) : (
-        <>
-          {toolbar()}
-          <EmptyState title={t("noRequirementsMatch")} headingLevel={3}
-            description={t("changeOrClearTheSearchAndFiltersToText")}
-            actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />} />
-        </>
+      <RequirementOutline key={packKey(view.pack)} items={tree} isFiltered={isFiltering}
+        stateKey={packKey(view.pack)} aria-label={t("requirements")} toolbar={toolbar} />
+      {!tree.length && (
+        <EmptyState title={t("noRequirementsMatch")} headingLevel={3}
+          description={t("changeOrClearTheSearchAndFiltersToText")}
+          actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />} />
       )}
       {isFiltering && <FilterFooter total={total} matching={shown} onClear={tree.length ? clearFilters : undefined} />}
     </ContentStack>
@@ -871,7 +867,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       <PeekPanel
         isOpen={Boolean(requirementBody) && !(canOpenControls && !narrow && peekedControlId)}
         title={selected ? `${selected.identifier} ${selected.title}` : t("selectedRequirement")}
-        titleContent={selected && <><RequirementCode>{selected.identifier}</RequirementCode> {selected.title}</>}
+        titleContent={selected && <span><RequirementCode>{selected.identifier}</RequirementCode> · {selected.title}</span>}
         status={selected?.readiness && <ReadinessText state={selected.readiness} />}
         focusKey={selectedId}
         onClose={() => open(null)}

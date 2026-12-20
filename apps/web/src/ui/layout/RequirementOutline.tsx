@@ -218,11 +218,13 @@ export function RequirementOutline({ items, isFiltered = false, stateKey, toolba
   ) : undefined;
   return (
     <>
-      {toolbar?.(expand)}
-      <nav className="oc-outline" data-register={toolbar ? "true" : undefined} aria-label={rest["aria-label"]} onKeyDown={onKeyDown}>
-        {!toolbar && expand && <div className="oc-outline-actions">{expand}</div>}
-        <OutlineList items={items} depth={0} isSectionOpen={isSectionOpen} onToggle={toggle} />
-      </nav>
+      {toolbar && <div className="oc-outline-toolbar">{toolbar(expand)}</div>}
+      {items.length > 0 && (
+        <nav className="oc-outline" data-register={toolbar ? "true" : undefined} aria-label={rest["aria-label"]} onKeyDown={onKeyDown}>
+          {!toolbar && expand && <div className="oc-outline-actions">{expand}</div>}
+          <OutlineList items={items} depth={0} isSectionOpen={isSectionOpen} onToggle={toggle} />
+        </nav>
+      )}
     </>
   );
 }
