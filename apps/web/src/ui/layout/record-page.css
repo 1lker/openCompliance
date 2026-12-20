@@ -207,6 +207,16 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+/* A multi-line run starts with its timestamp. Keep the label on that line
+ * without changing the centring of copy controls in single-value rows. */
+.oc-page-type-connection .oc-properties-strip .oc-facts > dl > div:has(dd time):has(dd .oc-status-text) {
+  align-items: start;
+  padding-block: var(--spacing-1);
+}
+.oc-page-type-connection .oc-record-properties .oc-facts > dl > dt:has(+ dd time):has(+ dd .oc-status-text) {
+  align-self: start;
+}
+
 .oc-properties-strip .oc-facts dt {
   color: var(--color-text-secondary);
   font-size: var(--oc-text-meta-size);

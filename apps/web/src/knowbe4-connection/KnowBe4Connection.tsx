@@ -1,3 +1,4 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
@@ -10,7 +11,7 @@ import { intervalText } from "../connectors/ScheduleDialog";
 import { ApiError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, Region } from "../ui/layout";
+import { ContentStack, Facts } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import KnowBe4AccessRegion from "./KnowBe4AccessRegion";
@@ -219,13 +220,12 @@ export default function KnowBe4Connection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      <ConnectorTestsRegion
+        running={running}
         description={t("providers.knowbe4.theKnowBe4SecurityAwarenessTrainingCheckThatRuns")}
       >
         <KnowBe4TestsTable rows={testRows} running={running} />
-      </Region>
+      </ConnectorTestsRegion>
 
       <KnowBe4PeopleRegion connection={connection} runLabel={runLabel} />
 

@@ -1,11 +1,12 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -21,7 +22,7 @@ import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-c
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, MachineText, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -219,13 +220,8 @@ function AccessRegion({ permissions, description }: {
           return (
             <ListItem
               key={item.permission}
-              label={<MachineText>{item.permission}</MachineText>}
-              description={(
-                <TightStack>
-                  <Text color="secondary">{item.purpose}</Text>
-                  {narrow && status}
-                </TightStack>
-              )}
+              label={<PermissionLabel name={item.permission} purpose={item.purpose} />}
+              description={narrow ? status : undefined}
               endContent={narrow ? undefined : status}
             />
           );
@@ -442,9 +438,9 @@ export default function KandjiConnection({ access }: {
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = scheduledHeader({
+  const headerActions: ConnectorActions = {
     label: t("providers.kandji.kandjiIruConnectionActions"),
-    run: {
+    primary: {
       label: runLabel,
       loading: starting || running,
       disabled: starting || running || disconnected,
@@ -457,23 +453,18 @@ export default function KandjiConnection({ access }: {
       edit: openSchedule,
       disable: () => changeSchedule({ intervalHours, enabled: false }, false),
     },
-    items: [
-      ...credentials.items,
-      { type: "divider" as const },
-      ...(disconnected
-        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-        : [{
-          label: t("providers.common.disconnect"),
-          variant: "destructive" as const,
-          isDisabled: togglingConnection,
-          onClick: () => {
-            setDisconnectError("");
-            setConfirmingDisconnect(true);
-          },
-        }]),
-      ...removal.items(disconnected),
-    ],
-  });
+    items: credentials.items,
+    lifecycle: {
+      disconnected,
+      busy: togglingConnection,
+      reconnect,
+      confirmDisconnect: () => {
+        setDisconnectError("");
+        setConfirmingDisconnect(true);
+      },
+      removal: removal.items(disconnected),
+    },
+  };
 
   const run = connection.latestRun;
   const completedRun = run && !run.failure ? run : null;
@@ -552,13 +543,12 @@ export default function KandjiConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      <ConnectorTestsRegion
+        running={running}
         description={t("providers.kandji.everyTestThatRunsOnKandjiIruOpen")}
       >
         <KandjiTestsTable rows={testRows} running={running} />
-      </Region>
+      </ConnectorTestsRegion>
 
       <KandjiManagedComputers
         parameters={connection.parameters}
