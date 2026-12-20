@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import { connectorText } from "../connectors/connectorText";
 import type {
   GoogleAdministratorRoles,
@@ -53,6 +54,6 @@ export function administratorRoles(roles: GoogleAdministratorRoles): string {
     roles.delegated ? connectorText("providers.googleWorkspace.delegatedAdmin") : null,
   ].filter((role): role is string => role !== null);
   if (held.length === 0) return connectorText("providers.googleWorkspace.noAdministratorRole");
-  const named = held.join(" and ");
+  const named = new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(held);
   return roles.viaGroup ? connectorText("providers.googleWorkspace.throughAGroup3", { v0: named }) : named;
 }

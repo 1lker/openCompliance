@@ -67,6 +67,7 @@ pub const FILEVAULT_CATALOG: CatalogRule = CatalogRule {
         passes_when: "At least one managed Mac is in scope, every page up to totalCount was read in full, every in-scope computer has an inventory report within the operator's window, and every in-scope computer reports partitionFileVault2State = ENCRYPTED.",
         fails_when: "Any in-scope computer with a recent inventory report reports UNENCRYPTED, DECRYPTED, DECRYPTING, DECRYPTING_PAUSED, or INELIGIBLE.",
         insufficient_when: "The API client lacks Read Computers, credentials or token were refused, a page failed or totalCount was not reached, the inventory report age window is not set, no managed Mac is in scope, a computer's inventory report is missing or older than the window, or a computer reports UNKNOWN, ENCRYPTING, ENCRYPTING_PAUSED, OPTIMIZING, RESTART_NEEDED, or no FileVault state.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -80,6 +81,7 @@ pub const ANTIMALWARE_CATALOG: CatalogRule = CatalogRule {
         passes_when: "At least one managed Mac is in scope, every page up to totalCount was read in full, every in-scope computer has an inventory report within the operator's window, and every in-scope computer lists at least one approved anti-malware or EDR application by name or bundle identifier.",
         fails_when: "Any in-scope computer with a recent inventory report lists none of the operator's approved anti-malware or EDR applications.",
         insufficient_when: "The API client lacks Read Computers, credentials or token were refused, a page failed or totalCount was not reached, the inventory report age window or approved anti-malware applications list is unset or empty, no managed Mac is in scope, a computer's inventory report is missing or older than the window, or the APPLICATIONS section is missing.",
+        ..RuleVersion::BASE
     }],
 };
 

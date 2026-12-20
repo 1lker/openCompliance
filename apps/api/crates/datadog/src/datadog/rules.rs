@@ -80,6 +80,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "Log indexes, log archives, and monitors were read in full (and Cloud SIEM security monitoring rules were either read in full or reported as not enabled on the plan), Required log retention period is set, at least one log index exists and every index meets the required retention period, at least one log archive is WORKING or WORKING_AUTH_LEGACY, and at least one Cloud SIEM detection rule is enabled or at least one log, audit, or event alert monitor is active.",
         fails_when: "Readable Datadog configuration shows no log indexes or an index with no retention or effective retention below the operator's required period, no log archives or every configured archive FAILING, or zero enabled Cloud SIEM detection rules and zero active log, audit, or event alert monitors.",
         insufficient_when: "The API or Application key is unreadable or refused, any required permission is missing, Log Management indexes or archives are unlicensed (HTTP 404 or entitlement refusal), pagination is truncated or hits HTTP 429 limits, no archive is WORKING and at least one is in UNKNOWN state, or Required log retention period is unset while no definitive failure was observed.",
+        ..RuleVersion::BASE
     }],
 };
 

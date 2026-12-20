@@ -54,6 +54,7 @@ pub const CHECK_CATALOG: CatalogRule = CatalogRule {
         passes_when: "At least one team member is in scope, the listing completed, and every team member in scope has two-factor authentication turned on.",
         fails_when: "Any team member in scope has two-factor authentication turned off.",
         insufficient_when: "The credential file is unreadable, authentication failed, the account behind the token may not list users (403), the account was not found, requests were rate limited or a page failed, no team member is in scope, or Zendesk reports no two-factor state for a team member in scope (it shows that state to admins only).",
+        ..RuleVersion::BASE
     }],
 };
 

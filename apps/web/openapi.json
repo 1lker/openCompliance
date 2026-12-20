@@ -135347,6 +135347,23 @@
           }
         }
       },
+      "EvidenceCount": {
+        "type": "object",
+        "required": [
+          "met",
+          "total"
+        ],
+        "properties": {
+          "met": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "EvidenceDates": {
         "type": "object",
         "description": "The period an evidence record covers and how long it stays valid. Without a period the\nrecord covers its evidence date only; with one, the evidence date falls within it.",
@@ -136186,6 +136203,30 @@
           "open",
           "not_required"
         ]
+      },
+      "EvidenceProgress": {
+        "type": "object",
+        "description": "The report's four counts without the underlying gap lists.",
+        "required": [
+          "controls",
+          "policies",
+          "evidenceDocuments",
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/EvidenceCount"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/EvidenceCount"
+          },
+          "evidenceDocuments": {
+            "$ref": "#/components/schemas/EvidenceCount"
+          },
+          "policies": {
+            "$ref": "#/components/schemas/EvidenceCount"
+          }
+        }
       },
       "EvidenceRegister": {
         "type": "object",
@@ -167486,6 +167527,17 @@
           "edition": {
             "type": "string"
           },
+          "evidenceProgress": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceProgress",
+                "description": "Evidence counts from the same reading as the active framework list figure."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "framework": {
             "type": "string"
           },
@@ -170923,7 +170975,8 @@
           "outcome",
           "failure",
           "checkId",
-          "assessment"
+          "assessment",
+          "directoryPeople"
         ],
         "properties": {
           "assessment": {
@@ -170931,6 +170984,13 @@
           },
           "checkId": {
             "type": "string"
+          },
+          "directoryPeople": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Workspace directory names for roster differences, keyed by the Personio person ID."
           },
           "failure": {
             "oneOf": [
@@ -202040,6 +202100,12 @@
           },
           "version": {
             "type": "string"
+          },
+          "whyItMatters": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

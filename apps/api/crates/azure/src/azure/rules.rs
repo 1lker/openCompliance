@@ -314,6 +314,7 @@ pub(super) const fn version(
         passes_when,
         fails_when,
         insufficient_when,
+        ..RuleVersion::BASE
     }
 }
 

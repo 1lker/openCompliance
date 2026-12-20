@@ -1,3 +1,4 @@
+import { PeekBand } from "../ui/overlay/ResultCard";
 import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,7 +12,7 @@ import { controlRecordHref } from "../controls/links";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { CommaList, DividerRows, PageFailure, Region, TightStack } from "../ui/layout";
+import { CommaList, DividerRows, PageFailure, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -82,7 +83,7 @@ export default function RequirementControlTests({
   const tests = query.data?.length ? query.data : undefined;
   if (!tests && !failure) return null;
   return (
-    <Region title={t("testsOfMappedControls")} level={3} headingId="framework-control-tests-heading">
+    <PeekBand title={t("testsOfMappedControls")} headingId="framework-control-tests-heading">
       {failure && (tests ? (
         <PageFailure
           kind="refresh"
@@ -141,6 +142,6 @@ export default function RequirementControlTests({
           })}
         </DividerRows>
       )}
-    </Region>
+    </PeekBand>
   );
 }

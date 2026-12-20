@@ -32,7 +32,7 @@
     "access": "Use a Super Administrator account or a member with API Token Provisioning. You can grant only permissions you have.",
     "createToken": "In the Cloudflare dashboard, select your account and go to Manage account > Settings > Account settings > Access management > Account API tokens. Choose Create token, then Start from scratch under Permission policies.",
     "openDashboard": "Open Cloudflare dashboard",
-    "permissions": "For Entire Account, select Account Settings: Read. Add Account WAF: Read only for the Enterprise account-level WAF check. Choose Add policy > All Domains and select Zone: Read, Zone Settings: Read and Zone WAF: Read. Set an expiry, choose Review token > Create token and copy the token. It appears only once.",
+    "permissions": "For Entire Account, select Account Settings: Read. Add Account WAF: Read only for the Enterprise account-level WAF check. Choose Add policy > All Domains and select Zone: Read, Zone Settings: Read and Zone WAF Rules: Read. Set an expiry, choose Review token > Create token and copy the token. It appears only once.",
     "accountId": "Copy the account ID: press Ctrl+K (Cmd+K on a Mac) and choose Copy account ID.",
     "connect": "Choose Connect Cloudflare, enter the account ID and the token, and save."
   },
