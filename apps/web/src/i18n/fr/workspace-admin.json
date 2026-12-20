@@ -2463,6 +2463,7 @@
       "title": "Lier des mesures",
       "submit": "Enregistrer l’affectation au périmètre",
       "risks": "Risques",
+      "riskStep": "Pour lier un risque, réévaluez-le dans <riskLink>{{risks}}</riskLink>.",
       "risksHint": "Réévaluez ce risque pour y associer des systèmes, entités ou environnements du périmètre.",
       "choose": "Choisissez une mesure de sécurité.",
       "control": "Mesure de sécurité",

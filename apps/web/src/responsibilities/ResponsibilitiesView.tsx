@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -21,10 +22,11 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DescriptionTip, usePageHelp } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions, TableRowButton } from "../ui/layout";
+import { EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions, Rows, ListRow, TableRowButton } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { PeekBand, PeekProperties } from "../ui/overlay/ResultCard";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { HolderRow } from "../ui/people/HolderRow";
 import { OwnerField } from "../ui/people/OwnerField";
@@ -258,8 +260,10 @@ export default function ResponsibilitiesView({
   const identity = (entry: ProgramResponsibility) => (
     <InlineRow wrap="nowrap">
       <TableRowButton label={entry.name} selected={entry.key === peekKey} onClick={() => setPeekKey(entry.key)}>
-        <WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>
-        <Icon icon="chevronRight" size="sm" color="secondary" />
+        <InlineRow as="span" wrap="nowrap">
+          <WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>
+          <Icon icon="chevronRight" size="sm" color="secondary" />
+        </InlineRow>
       </TableRowButton>
       <DescriptionTip opensBelow title={entry.name} description={entry.description} />
     </InlineRow>
@@ -320,13 +324,57 @@ export default function ResponsibilitiesView({
   const overlays = (
     <>
       <OverlayPresence value={responsibilities.find((entry) => entry.key === peekKey) ?? null}>
-        {(entry) => (
-          <PeekPanel title={entry.name} isOpen onClose={() => setPeekKey(undefined)}>
-            <WrittenText>{entry.description}</WrittenText>
-            <Person person={entry.holder} emptyLabel={t("responsibilities.noHolder")} />
-            <InlineFacts items={[since(entry), controls(entry)]} />
-          </PeekPanel>
-        )}
+        {(entry) => {
+          const changes = history.filter((change) => change.key === entry.key);
+          return (
+            <PeekPanel
+              title={entry.name}
+              isOpen
+              onClose={() => setPeekKey(undefined)}
+              footer={(
+                <Button
+                  variant="primary"
+                  label={t("responsibilities.editDetails")}
+                  onClick={() => {
+                    setPeekKey(undefined);
+                    setTask({ kind: "edit", responsibility: entry });
+                  }}
+                />
+              )}
+            >
+              <PeekBand title={t("responsibilities.description")}>
+                <WrittenText>{entry.description}</WrittenText>
+              </PeekBand>
+              <PeekProperties rows={[
+                { label: t("responsibilities.holder"), value: <Person person={entry.holder} emptyLabel={t("responsibilities.noHolder")} /> },
+                { label: t("responsibilities.since"), value: since(entry) ?? "—" },
+                { label: t("responsibilities.starterControls"), value: controls(entry) },
+              ]} />
+              <PeekBand title={t("responsibilities.history")}>
+                {changes.length ? (
+                  <Rows aria-label={t("responsibilities.historyTable")}>
+                    {changes.map((change) => (
+                      <ListRow
+                        key={change.revision}
+                        title={changeText(change)}
+                        body={(
+                          <InlineRow>
+                            <Person person={change.changedBy} size="supporting" inline />
+                            <Text type="supporting" color="secondary">
+                              <DateText value={change.changedAt} withTime hasRelativeHint />
+                            </Text>
+                          </InlineRow>
+                        )}
+                      />
+                    ))}
+                  </Rows>
+                ) : (
+                  <EmptyState placement="region" variant="first-use">{t("responsibilities.historyEmpty")}</EmptyState>
+                )}
+              </PeekBand>
+            </PeekPanel>
+          );
+        }}
       </OverlayPresence>
       <OverlayPresence value={editTask}>
         {(active) => (

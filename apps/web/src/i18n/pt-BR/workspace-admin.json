@@ -2463,6 +2463,7 @@
       "title": "Vincular controles",
       "submit": "Salvar atribuição de escopo",
       "risks": "Riscos",
+      "riskStep": "Para vincular um risco, reavalie-o em <riskLink>{{risks}}</riskLink>.",
       "risksHint": "Reavalie este risco para vincular sistemas, entidades ou ambientes no escopo.",
       "choose": "Escolha um controle.",
       "control": "Controle",

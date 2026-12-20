@@ -45,6 +45,7 @@ function BelowTip({ label, description }: { label: string; description: string |
     <>
       <IconButton
         ref={tip.ref}
+        className="oc-help-trigger"
         icon={<Icon icon="info" size="sm" />}
         label={label}
         aria-describedby={tip.describedBy}
@@ -71,6 +72,7 @@ export function usePageHelp(title: string, description: string) {
   return {
     trigger: (
       <IconButton
+        className="oc-help-trigger"
         icon={<Icon icon="info" size="sm" />}
         label={t("descriptionTip.about", { title })}
         aria-expanded={open}

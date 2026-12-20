@@ -2463,6 +2463,7 @@
       "title": "Vincular controles",
       "submit": "Guardar asignación de alcance",
       "risks": "Riesgos",
+      "riskStep": "Para vincular un riesgo, vuelva a evaluarlo en <riskLink>{{risks}}</riskLink>.",
       "risksHint": "Vuelva a evaluar este riesgo para vincular sistemas, entidades o entornos dentro del alcance.",
       "choose": "Seleccione un control.",
       "control": "Control",

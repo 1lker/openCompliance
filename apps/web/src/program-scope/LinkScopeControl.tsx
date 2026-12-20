@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
 import { DescriptionTip } from "../ui/DescriptionTip";
-import { InlineRow } from "../ui/layout";
+import { Text } from "@astryxdesign/core/Text";
 import { TextLink } from "../ui/layout/TextLink";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker } from "../ui/pickers/ControlPicker";
@@ -46,10 +46,12 @@ export default function LinkScopeControl({ access, entry, busy, error, onAccessE
         onChange={setControl}
         onAccessError={onAccessError}
       />
-      <InlineRow>
-        <TextLink href={workspaceHref("risk-register")}>{risks}</TextLink>
-        <DescriptionTip title={risks} description={t("scope.link.risksHint")} />
-      </InlineRow>
+      <Text as="p" color="secondary">
+        <Trans ns="workspace-admin" i18nKey="scope.link.riskStep" values={{ risks }} components={{
+          riskLink: <TextLink href={workspaceHref("risk-register")}>{risks}</TextLink>,
+        }} />
+        <DescriptionTip inline title={risks} description={t("scope.link.risksHint")} />
+      </Text>
     </FormDrawer>
   );
 }

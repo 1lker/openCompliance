@@ -2463,6 +2463,7 @@
       "title": "Collega controlli",
       "submit": "Salva assegnazione all’ambito",
       "risks": "Rischi",
+      "riskStep": "Per collegare un rischio, rivalutalo in <riskLink>{{risks}}</riskLink>.",
       "risksHint": "Rivalutare il rischio per collegare sistemi, entità o ambienti nell’ambito.",
       "choose": "Scegliere un controllo.",
       "control": "Controllo",
