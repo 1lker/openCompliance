@@ -2243,8 +2243,11 @@ button.oc-list-row-trigger {
   gap: var(--spacing-2);
 }
 
+.oc-list-row-summary[data-wrap-facts]:has(.oc-list-row-meta-line) {
+  padding-block: var(--spacing-1);
+}
+
 .oc-list-row-summary[data-wrap-facts] .oc-list-row-meta-line {
-  --text-supporting-leading: var(--spacing-5);
   min-inline-size: 0;
 }
 
@@ -2256,7 +2259,15 @@ button.oc-list-row-trigger {
 }
 
 .oc-list-row-summary[data-wrap-facts] .oc-list-row-meta .oc-facts-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-1) var(--spacing-3);
   line-height: var(--spacing-5);
+}
+
+.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta .oc-facts-line .oc-fact::before {
+  content: none;
 }
 
 .oc-list-row-summary[data-wrap-facts] .oc-list-row-column > * {

@@ -291,3 +291,23 @@
     gap: 0 var(--spacing-3);
   }
 }
+
+/* Property-only peeks can use the longest translated label as the shared column width. */
+.oc-panel:not(:has(.oc-result-card)) .oc-test-properties {
+  grid-template-columns: minmax(var(--peek-label-width), max-content) minmax(0, 1fr);
+  column-gap: var(--spacing-4);
+  padding-inline: var(--spacing-3);
+}
+
+.oc-panel:not(:has(.oc-result-card)) .oc-test-properties > div:not([data-stacked]) {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: inherit;
+  padding-inline: 0;
+}
+
+.oc-panel:not(:has(.oc-result-card)) .oc-test-properties dt {
+  max-inline-size: 12rem;
+  overflow-wrap: normal;
+  hyphens: auto;
+}

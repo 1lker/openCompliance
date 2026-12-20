@@ -3527,6 +3527,10 @@ th[aria-sort] .oc-register-sort > button {
   --oc-panel-gap: var(--spacing-5);
 }
 
+[data-compact-picker] .oc-picker-table .astryx-table {
+  border-spacing: 0 var(--spacing-1);
+}
+
 [data-compact-picker] .oc-picker-table tbody tr:has(input:checked) {
   --oc-row-fill: var(--oc-selected-bg);
 }
