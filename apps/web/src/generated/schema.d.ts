@@ -31125,6 +31125,10 @@ export interface components {
             id: string;
             name: string | null;
         };
+        /** @description Assignment at a verified workflow transition. Null assignee means unassigned. */
+        LinearApprovalAssignment: {
+            assignee: components["schemas"]["LinearActor"] | null;
+        };
         /** @description Full assessment stored in the receipt and returned on the Linear connection view. */
         LinearAssessment: {
             /** Format: int32 */
@@ -31308,6 +31312,7 @@ export interface components {
         };
         /** @description Per-issue evaluation result stored in the receipt and returned by `GET /api/connectors/linear`. */
         LinearTicketResult: {
+            approvalAssignment?: components["schemas"]["LinearApprovalAssignment"] | null;
             /** Format: date-time */
             approvalAt: string | null;
             approver: components["schemas"]["LinearActor"] | null;
@@ -31316,6 +31321,7 @@ export interface components {
             /** @description Configured emergency label matched on this issue, if any. */
             emergencyLabelMatched: string | null;
             identifier: string;
+            implementationAssignment?: components["schemas"]["LinearApprovalAssignment"] | null;
             /** Format: date-time */
             implementedAt: string | null;
             issueId: string;
