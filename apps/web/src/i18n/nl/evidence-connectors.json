@@ -103,6 +103,7 @@
     "subject": "Onderwerp",
     "summary": "Samenvatting",
     "rule": "Regel",
+    "peekDescription": "Beschrijving van de controle",
     "observations": "Waarnemingen",
     "maskedObservations": "Gemaskeerde waarnemingen",
     "redactedJSON": "Afgeschermde JSON",
