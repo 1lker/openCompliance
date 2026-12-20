@@ -1,6 +1,10 @@
 //! Administrator routes that connect a connector from the app: read its connection form, save
 //! its settings (secrets are sealed with the server encryption secret and never sent back), and
 //! turn it off or on. A save or a switch reloads the server's connectors.
+//!
+//! In `multi` mode each workspace has settings of its own, for the connectors in
+//! [`saved_settings::WORKSPACE_PROVIDERS`] only. The server reads those each time it uses them, so
+//! a change there reloads nothing and never touches another workspace's connector.
 
 use std::sync::Arc;
 
@@ -12,6 +16,7 @@ use axum::{
 use open_compliance_connectors::saved_settings::{
     self, Candidate, Change, CredentialUpdate, SaveError, Scope, Source,
 };
+use open_compliance_core::server_secret::EncryptionSecret;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -25,8 +30,26 @@ use crate::{
     test_catalog_routes::{JumpcloudConfig, PlatformConfigs},
 };
 
-/// These routes answer 404 in `multi` mode, so they only ever touch the installation's settings.
-const SCOPE: Scope<'static> = Scope::Installation;
+/// Whose settings these routes read and change: the installation's, or in `multi` mode those of
+/// the administrator's own workspace.
+fn scope<'a>(state: &AppState, workspace: &'a str) -> Scope<'a> {
+    if state.access.multi_workspace {
+        Scope::Workspace(workspace)
+    } else {
+        Scope::Installation
+    }
+}
+
+/// In `multi` mode a connector without settings by workspace has no form.
+fn require_form(state: &AppState, provider_name: &str) -> Result<(), AppError> {
+    let by_workspace = saved_settings::WORKSPACE_PROVIDERS
+        .iter()
+        .any(|provider| provider.as_str() == provider_name);
+    if by_workspace {
+        return Ok(());
+    }
+    state.access.require_single_workspace()
+}
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "connector_settings::routes";
@@ -76,17 +99,21 @@ pub struct Settings {
     /// An administrator turned the connector off.
     turned_off: bool,
     /// Why the server refused the connector's settings at its last start, when it did. Names the
-    /// setting and what is wrong, never its value.
+    /// setting and what is wrong, never its value. Absent on a server that hosts several
+    /// workspaces, which takes no connector settings at its start.
     #[serde(skip_serializing_if = "Option::is_none")]
     refusal: Option<String>,
     /// The server can seal secrets (it has an encryption secret).
     can_save_secrets: bool,
     /// The current connection has a verified account identifier.
     verified_account: bool,
-    /// Saved secrets of this connector that the server could not open at its last start.
+    /// Saved secrets of this connector that the server could not open: at its last start, or now
+    /// for a workspace's own.
     unreadable: Vec<String>,
     /// When the server last loaded its connectors. A save answers before the server loads them
-    /// again; once this changes, `refusal` says whether it took the saved settings.
+    /// again; once this changes, `refusal` says whether it took the saved settings. A server that
+    /// hosts several workspaces reads a workspace's settings each time it uses them, so there this
+    /// is the time of the answer.
     #[schema(required = true)]
     loaded_at: Option<chrono::DateTime<chrono::Utc>>,
 }
@@ -132,18 +159,33 @@ fn require_changeable(state: &AppState) -> Result<(), AppError> {
     Ok(())
 }
 
-fn encryption_secret() -> Option<open_compliance_core::server_secret::EncryptionSecret> {
+/// Loads the server's connectors again after a change to the installation's settings. A workspace's
+/// own settings are read when they are used, and a reload would interrupt every other workspace.
+fn reload(state: &AppState) {
+    if !state.access.multi_workspace {
+        saved_settings::request_reload();
+    }
+}
+
+type Encryption = Option<Extension<Arc<EncryptionSecret>>>;
+
+fn encryption_secret(layered: Encryption) -> Option<Arc<EncryptionSecret>> {
     open_compliance_core::server_secret::configure()
         .ok()
         .flatten()
+        .map(Arc::new)
+        .or_else(|| layered.map(|Extension(secret)| secret))
 }
 
 async fn view(
+    state: &AppState,
     tx: &mut sqlx::PgConnection,
     member: Member,
     connection: &'static saved_settings::Connection,
+    secret: Option<&EncryptionSecret>,
 ) -> Result<Settings, AppError> {
-    let fields = saved_settings::current(&mut *tx, SCOPE, connection)
+    let scope = scope(state, &member.workspace_id);
+    let fields = saved_settings::current(&mut *tx, scope, connection)
         .await
         .map_err(errors::database_unavailable)?
         .into_iter()
@@ -162,13 +204,26 @@ async fn view(
             value: current.value,
         })
         .collect();
-    let turned_off = saved_settings::turned_off(&mut *tx, SCOPE, connection.provider)
+    let turned_off = saved_settings::turned_off(&mut *tx, scope, connection.provider)
         .await
         .map_err(errors::database_unavailable)?;
-    let unreadable = saved_settings::unreadable()
-        .into_iter()
-        .filter(|key| connection.keys().any(|own| own == key))
-        .collect();
+    let (refusal, unreadable, loaded_at) = match scope {
+        Scope::Installation => (
+            saved_settings::refusal(connection),
+            saved_settings::unreadable()
+                .into_iter()
+                .filter(|key| connection.keys().any(|own| own == key))
+                .collect(),
+            saved_settings::loaded_at(),
+        ),
+        Scope::Workspace(workspace) => (
+            None,
+            saved_settings::unreadable_own(&mut *tx, workspace, connection, secret)
+                .await
+                .map_err(errors::database_unavailable)?,
+            Some(chrono::Utc::now()),
+        ),
+    };
     let verified_account = open_compliance_connectors::account_identity::verified(
         tx,
         &member.workspace_id,
@@ -184,10 +239,10 @@ async fn view(
         provider: connection.provider,
         fields,
         turned_off,
-        refusal: saved_settings::refusal(connection),
-        can_save_secrets: encryption_secret().is_some(),
+        refusal,
+        can_save_secrets: secret.is_some(),
         unreadable,
-        loaded_at: saved_settings::loaded_at(),
+        loaded_at,
     })
 }
 
@@ -206,13 +261,15 @@ async fn view(
 )]
 pub async fn read(
     State(state): State<AppState>,
+    encryption: Encryption,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Settings>, AppError> {
-    state.access.require_single_workspace()?;
+    require_form(&state, &provider_name)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let connection = connection(&provider_name)?;
-    let settings = view(&mut tx, member, connection).await?;
+    let secret = encryption_secret(encryption);
+    let settings = view(&state, &mut tx, member, connection, secret.as_deref()).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(settings))
 }
@@ -223,6 +280,7 @@ pub async fn read(
 async fn remove_sealed(
     tx: &mut sqlx::PgConnection,
     member: &Member,
+    scope: Scope<'_>,
     connection: &'static saved_settings::Connection,
     changes: &[(String, Change)],
 ) -> Result<(), AppError> {
@@ -273,7 +331,7 @@ async fn remove_sealed(
         _ => return Err(errors::invalid()),
     }
     .map_err(errors::database_unavailable)?;
-    let fields = saved_settings::current(&mut *tx, SCOPE, connection)
+    let fields = saved_settings::current(&mut *tx, scope, connection)
         .await
         .map_err(errors::database_unavailable)?;
     let saved: std::collections::BTreeSet<_> = fields
@@ -378,9 +436,9 @@ async fn prepare_replacement(
     let sealed = match provider {
         Provider::Digitalocean => {
             let config =
-                digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
+                digitalocean_connector::routes::checking_for(&platforms.digitalocean, workspace)
                     .ok_or_else(unavailable)?;
-            digitalocean_connector::routes::replacement(&config, &target, value).await
+            digitalocean_connector::routes::replacement(&config, workspace, &target, value).await
         }
         _ => return Err(unavailable()),
     }
@@ -406,7 +464,7 @@ async fn prepare_replacement(
     params(("provider" = String, Path, description = "A connector the app can connect, such as datadog")),
     request_body = SaveRequest,
     responses(
-        (status = 200, description = "Saved. The server reloads its connectors. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.", body = Settings),
+        (status = 200, description = "Saved. The server reloads its connectors, unless it hosts several workspaces. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.", body = Settings),
         (status = 400, description = "A value is empty, too long or not one line, or the request is malformed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Administrator access or request origin was refused", body = ApiError),
@@ -418,14 +476,15 @@ pub async fn save(
     State(state): State<AppState>,
     platforms: PlatformConfigs,
     jumpcloud: JumpcloudConfig,
-    encryption: Option<Extension<Arc<open_compliance_core::server_secret::EncryptionSecret>>>,
+    encryption: Encryption,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SaveRequest>, JsonRejection>,
 ) -> Result<Json<Settings>, AppError> {
-    state.access.require_single_workspace()?;
+    require_form(&state, &provider_name)?;
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
+    let scope = scope(&state, &member.workspace_id);
     let connection = connection(&provider_name)?;
     require_changeable(&state)?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
@@ -446,13 +505,18 @@ pub async fn save(
     if connection.provider == Provider::Posthog && !crate::posthog::valid_changes(&changes) {
         return Err(errors::invalid());
     }
+    // No start of the server refuses a workspace's own settings, so the save has to.
+    if matches!(scope, Scope::Workspace(_))
+        && connection.provider == Provider::Jumpcloud
+        && !jumpcloud_connector::valid_region(&Candidate(&changes))
+    {
+        return Err(errors::invalid());
+    }
     let sets_a_value = changes
         .iter()
         .any(|(_, change)| matches!(change, Change::Set(_)));
-    let secret = encryption_secret()
-        .map(Arc::new)
-        .or_else(|| encryption.map(|Extension(secret)| secret));
-    let rows = saved_settings::validate(SCOPE, connection, &changes, secret.as_deref()).map_err(
+    let secret = encryption_secret(encryption);
+    let rows = saved_settings::validate(scope, connection, &changes, secret.as_deref()).map_err(
         |error| match error {
             SaveError::UnknownSetting(_) => errors::not_found(),
             SaveError::SetByEnvironment(_) => {
@@ -505,6 +569,20 @@ pub async fn save(
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    if let Scope::Workspace(workspace) = scope {
+        saved_settings::lock_own(&mut *tx, workspace, connection.provider)
+            .await
+            .map_err(errors::database_unavailable)?;
+        // An account connected since the check above was read with the settings this would change.
+        if replacement.is_none()
+            && !removing
+            && saved_settings::connected(&mut *tx, workspace, connection.provider)
+                .await
+                .map_err(errors::database_unavailable)?
+        {
+            return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+        }
+    }
     if connection.provider == Provider::Zendesk {
         // Settings are installation-wide. Serialize even two first saves with no rows to lock.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext('connector_settings:zendesk'))")
@@ -512,7 +590,7 @@ pub async fn save(
             .await
             .map_err(errors::database_unavailable)?;
         if live.is_none() {
-            let fields = saved_settings::current(&mut *tx, SCOPE, connection)
+            let fields = saved_settings::current(&mut *tx, scope, connection)
                 .await
                 .map_err(errors::database_unavailable)?;
             if !crate::zendesk::valid_setup(&fields, &changes) {
@@ -521,7 +599,7 @@ pub async fn save(
         }
     }
     if removing {
-        remove_sealed(&mut tx, &member, connection, &changes).await?;
+        remove_sealed(&mut tx, &member, scope, connection, &changes).await?;
     }
     if let Some(fence) = &live {
         fence
@@ -549,7 +627,7 @@ pub async fn save(
     }
     saved_settings::save(
         &mut tx,
-        SCOPE,
+        scope,
         connection,
         &member.workspace_id,
         &member.member_id,
@@ -567,7 +645,8 @@ pub async fn save(
         && changes
             .iter()
             .any(|(key, _)| connection.field(key).is_some_and(|field| !field.secret));
-    // The connector reads as soon as the server has loaded it again with these settings.
+    // The connector reads as soon as it is connected and the server has loaded it again with these
+    // settings, where it loads them.
     if sets_a_value && (initial || retargeted) {
         schedule::read_after_save(
             &mut tx,
@@ -587,9 +666,9 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_unavailable)?;
-    let settings = view(&mut tx, member, connection).await?;
+    let settings = view(&state, &mut tx, member, connection, secret.as_deref()).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    saved_settings::request_reload();
+    reload(&state);
     Ok(Json(settings))
 }
 
@@ -601,7 +680,7 @@ pub async fn save(
     params(("provider" = String, Path, description = "A connector the app can connect, such as datadog")),
     request_body = SwitchRequest,
     responses(
-        (status = 200, description = "Turned on or off; the server loads its connectors again when this changed anything", body = Settings),
+        (status = 200, description = "Turned on or off; the server loads its connectors again when this changed anything, unless it hosts several workspaces", body = Settings),
         (status = 400, description = "The request is malformed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Administrator access or request origin was refused", body = ApiError),
@@ -611,11 +690,12 @@ pub async fn save(
 )]
 pub async fn switch(
     State(state): State<AppState>,
+    encryption: Encryption,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SwitchRequest>, JsonRejection>,
 ) -> Result<Json<Settings>, AppError> {
-    state.access.require_single_workspace()?;
+    require_form(&state, &provider_name)?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let connection = connection(&provider_name)?;
@@ -623,7 +703,7 @@ pub async fn switch(
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let changed = saved_settings::switch(
         &mut tx,
-        SCOPE,
+        scope(&state, &member.workspace_id),
         connection.provider,
         payload.on,
         &member.member_id,
@@ -640,10 +720,11 @@ pub async fn switch(
             .await
             .map_err(errors::database_unavailable)?;
     }
-    let settings = view(&mut tx, member, connection).await?;
+    let secret = encryption_secret(encryption);
+    let settings = view(&state, &mut tx, member, connection, secret.as_deref()).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     if changed {
-        saved_settings::request_reload();
+        reload(&state);
     }
     Ok(Json(settings))
 }

@@ -22,6 +22,8 @@ The **Connect DigitalOcean** form asks for one value: **Read-only token**.
 5. In Open Compliance, open **Connectors** > **DigitalOcean**, choose **Connect DigitalOcean**, paste the token and choose **Save and connect**.
 6. On the **DigitalOcean** page, choose **Connect DigitalOcean** once more. Then run the checks.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own team with its own token, and no other workspace can see or use it.
+
 Connected looks like this: the **DigitalOcean** row on **Connectors** reads **Connected**. A check whose scope you did not grant reads insufficient evidence naming the scope.
 
 ## 1. Recommended Starting Scope (Least Permission, $0)

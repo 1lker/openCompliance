@@ -37,7 +37,8 @@ use crate::{
     api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
     trust_center_site::{
-        PageRenderer, PageRequest, Surface, app_page_without_slash, is_public_page,
+        PageRenderer, PageRequest, Source, Surface, TrustCenterSite, app_page_without_slash,
+        is_public_page, requested_host,
     },
 };
 
@@ -957,7 +958,9 @@ impl ApiRoutes {
     /// `/api`, the web app's assets, and the pages `pages` renders. Every other path answers 404,
     /// so sign-in, sessions and the workspace app do not exist on this listener. The site is read
     /// on every request, so an address chosen in the settings is served without a restart, and
-    /// while there is none every API path answers 404. `self` holds public routes only.
+    /// while there is none every API path answers 404. Where workspaces share the listener, the
+    /// request's host name picks the site, and a host without one gets 404 on every path rather
+    /// than another workspace's page. `self` holds public routes only.
     pub fn into_trust_center_site(
         self,
         state: AppState,
@@ -979,22 +982,33 @@ impl ApiRoutes {
             .nest("/api", api)
             .nest_service("/assets", assets_service(web_dist))
             .fallback_service(page)
-            .layer(middleware::from_fn(move |request: Request, next: Next| {
-                let site = policy.trust_center();
-                async move {
-                    let path = request.uri().path();
-                    let api = path == "/api" || path.starts_with("/api/");
-                    let own = site.is_some_and(|site| {
-                        path.strip_prefix("/api/public/trust-center/")
-                            .and_then(|rest| rest.strip_prefix(site.workspace()))
-                            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-                    });
-                    if api && !own {
-                        return api_not_found().await.into_response();
+            .layer(middleware::from_fn(
+                move |mut request: Request, next: Next| {
+                    let site = policy.trust_center_at(requested_host(&request).as_deref());
+                    let shared = policy.trust_center_source() == Source::EachWorkspace;
+                    async move {
+                        let path = request.uri().path();
+                        let api = path == "/api" || path.starts_with("/api/");
+                        let own = site.as_ref().is_some_and(|site| {
+                            path.strip_prefix("/api/public/trust-center/")
+                                .and_then(|rest| rest.strip_prefix(site.workspace()))
+                                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+                        });
+                        if api && !own {
+                            return api_not_found().await.into_response();
+                        }
+                        match site {
+                            // The page is rendered for the site checked here, not read again.
+                            Some(site) => {
+                                request.extensions_mut().insert(site);
+                            }
+                            None if shared => return StatusCode::NOT_FOUND.into_response(),
+                            None => {}
+                        }
+                        next.run(request).await
                     }
-                    next.run(request).await
-                }
-            }))
+                },
+            ))
             .layer(middleware::from_fn(site_robots))
             .layer(middleware::from_fn(move |request: Request, next: Next| {
                 let security_headers = security_headers.clone();
@@ -1355,6 +1369,7 @@ fn page_service(
             {
                 let page = PageRequest {
                     surface,
+                    site: request.extensions().get::<TrustCenterSite>().cloned(),
                     path: request.uri().path().to_owned(),
                     web_dist: web_dist.clone(),
                     email_enabled: request

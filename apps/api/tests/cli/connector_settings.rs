@@ -11,7 +11,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+use axum::http::StatusCode;
 use open_compliance_core::scratch_database::ScratchDatabase;
+use serde_json::{Value, json};
 use url::Url;
 
 use super::check_deployment::{issuer, oidc_settings};
@@ -400,11 +402,560 @@ async fn workspaces_keep_their_own_settings(pool: &sqlx::PgPool) {
     assert!(switch(acme, false).await);
 }
 
+/// A server that hosts several workspaces, with the connector configuration and encryption secret
+/// `layer` adds.
+fn shared_server(
+    pool: &sqlx::PgPool,
+    layer: impl Fn(axum::Router) -> axum::Router,
+) -> axum::Router {
+    use open_compliance_core::{AppState, access::AccessPolicy};
+
+    let mut policy = AccessPolicy::new(SHARED_ORIGIN, false, false).unwrap();
+    policy.multi_workspace = true;
+    layer(open_compliance_api::app(
+        AppState {
+            pool: pool.clone(),
+            access: policy,
+            evidence_store: None,
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    ))
+}
+
+const SHARED_ORIGIN: &str = "http://127.0.0.1:3000";
+
+/// An administrator of one workspace on a shared server, on the routes of one connector.
+struct Admin {
+    app: axum::Router,
+    session: String,
+    connector: &'static str,
+}
+
+impl Admin {
+    async fn sign_in(
+        pool: &sqlx::PgPool,
+        app: &axum::Router,
+        connector: &'static str,
+        workspace: &str,
+        member: &str,
+    ) -> Self {
+        use open_compliance_core::access::{self, Role};
+
+        let mut tx = pool.begin().await.unwrap();
+        access::grant(&mut tx, workspace, member, Role::Operator, None)
+            .await
+            .unwrap();
+        let session = access::open_preview_session(&mut tx, workspace, member)
+            .await
+            .unwrap()
+            .unwrap();
+        tx.commit().await.unwrap();
+        Self {
+            app: app.clone(),
+            session,
+            connector,
+        }
+    }
+
+    async fn call(&self, method: &str, action: &str, body: Value) -> (StatusCode, Value) {
+        let path = format!("/api/connectors/{action}");
+        self.request(method, &path, body).await
+    }
+
+    /// Whether an access review in this workspace can take the connector's accounts.
+    async fn reviewable(&self) -> bool {
+        let (status, body) = self
+            .request("GET", "/api/access-reviews/sources", json!({}))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let sources = body["providers"].as_array().unwrap();
+        sources.iter().any(|provider| provider == self.connector)
+    }
+
+    async fn request(&self, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
+        use axum::{
+            body::{Body, to_bytes},
+            http::{Request, header},
+        };
+        use tower::ServiceExt;
+
+        let response = self
+            .app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header(header::ORIGIN, SHARED_ORIGIN)
+                    .header(
+                        header::COOKIE,
+                        format!("oc_loopback_session={}", self.session),
+                    )
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap_or_default())
+    }
+
+    async fn on_connector(&self, method: &str, action: &str, body: Value) -> (StatusCode, Value) {
+        let action = format!("{}/{action}", self.connector);
+        self.call(method, &action, body).await
+    }
+
+    async fn read(&self) -> Value {
+        let (status, body) = self.call("GET", self.connector, json!({})).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    async fn connect(&self) -> (StatusCode, Value) {
+        self.on_connector("POST", "connect", json!({})).await
+    }
+
+    /// Saves or removes settings; no answer shows a value saved as a secret.
+    async fn save(&self, changes: &[(&str, Option<&str>)], replace: bool) -> (StatusCode, Value) {
+        let listed: Vec<_> = changes
+            .iter()
+            .map(|(key, value)| json!({"key": key, "value": value}))
+            .collect();
+        let body = json!({"replace": replace, "changes": listed});
+        let (status, body) = self.on_connector("PUT", "settings", body).await;
+        for secret in changes
+            .iter()
+            .filter(|(key, _)| key.ends_with("_FILE"))
+            .filter_map(|(_, value)| *value)
+        {
+            assert!(!body.to_string().contains(secret));
+        }
+        (status, body)
+    }
+
+    async fn switch(&self, on: bool) {
+        let (status, body) = self.on_connector("PUT", "switch", json!({"on": on})).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["turnedOff"], !on);
+    }
+}
+
+/// On a shared server two workspaces connect an account of their own each. Neither can see, use or
+/// stop the other's, and the scheduler reads each with its own token. Leaves no saved setting.
+async fn workspaces_connect_their_own_accounts(pool: &sqlx::PgPool) {
+    use open_compliance_connectors::saved_settings;
+    use open_compliance_core::{access, server_secret::EncryptionSecret};
+    use open_compliance_digitalocean::digitalocean_connector::{
+        Config,
+        test_support::{FakeDigitalocean, run_scheduled_once},
+    };
+
+    const KEY: &str = "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE";
+
+    let token = || format!("dop_v1_{}", access::random_token().unwrap());
+    let (north_token, north_next, south_token) = (token(), token(), token());
+    let fake = FakeDigitalocean::start().await;
+    fake.add_account(&north_token, "team-north");
+    fake.add_account(&north_next, "team-north");
+    fake.add_account(&south_token, "team-south");
+    let secret = std::sync::Arc::new(EncryptionSecret::from_bytes(&[7; 32]));
+    let config = Config::fixture_for_each_workspace(fake.origin.clone(), &secret);
+    let app = shared_server(pool, |app| {
+        app.layer(axum::Extension(config.clone()))
+            .layer(axum::Extension(secret.clone()))
+    });
+    let north = Admin::sign_in(pool, &app, "digitalocean", "north", "nora").await;
+    let south = Admin::sign_in(pool, &app, "digitalocean", "south", "sam").await;
+    let all_due = || async {
+        sqlx::query(
+            "UPDATE digitalocean_check_schedules
+                SET next_due_at = statement_timestamp() - interval '1 hour', lease_until = NULL",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+    };
+    // Runs everything due. Returns each workspace with the team its new run read.
+    let collect = || async {
+        let last: i64 = sqlx::query_scalar("SELECT coalesce(max(id), 0) FROM digitalocean_runs")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        while run_scheduled_once(pool, &config).await.unwrap() {}
+        sqlx::query_as::<_, (String, String)>(
+            "SELECT workspace_id, target_id FROM digitalocean_runs
+              WHERE id > $1 AND trigger = 'scheduled' ORDER BY workspace_id",
+        )
+        .bind(last)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+    };
+    let run = |workspace: &str| (workspace.to_owned(), format!("team-{workspace}"));
+    let of = |workspace: &'static str| async move {
+        sqlx::query_scalar::<_, Value>(
+            "SELECT jsonb_build_array(
+                (SELECT jsonb_agg(s) FROM connector_settings s WHERE workspace_id = $1),
+                (SELECT jsonb_agg(c) FROM digitalocean_connections c WHERE workspace_id = $1),
+                (SELECT jsonb_agg(s) FROM digitalocean_check_schedules s WHERE workspace_id = $1),
+                (SELECT jsonb_agg(i) FROM connector_inventory i WHERE workspace_id = $1))",
+        )
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    };
+
+    // A workspace without a token of its own has no connector, whatever another one saved.
+    let mut reloads = saved_settings::reloads();
+    reloads.mark_unchanged();
+    let missing = south.connect().await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    let (status, saved) = north.save(&[(KEY, Some(&north_token))], false).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["fields"][0]["source"], "app");
+    assert_eq!(saved["unreadable"], json!([]));
+    assert_eq!(south.connect().await, missing);
+    assert_eq!(south.read().await["configured"], false);
+    let (_, unset) = south.call("GET", "digitalocean/settings", json!({})).await;
+    assert_eq!(unset["fields"][0]["source"], "unset");
+    // The form learns that its save is in use from a time that moves with every answer.
+    assert!(unset["loadedAt"].is_string() && unset["loadedAt"] != saved["loadedAt"]);
+
+    // Each connects its own account.
+    assert_eq!(north.connect().await.0, StatusCode::OK);
+    assert_eq!(
+        south.save(&[(KEY, Some(&south_token))], false).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(south.connect().await.0, StatusCode::OK);
+    for (admin, workspace) in [(&north, "north"), (&south, "south")] {
+        let read = admin.read().await;
+        assert_eq!(
+            read["connection"]["targetId"],
+            format!("team-{workspace}"),
+            "{read}"
+        );
+        assert_eq!(read["secretReference"], Value::Null);
+        let (_, inventory) = admin.call("GET", "inventory", json!({})).await;
+        let listed = inventory["connectors"].as_array().unwrap();
+        assert!(listed.iter().any(|row| row["provider"] == "digitalocean"));
+    }
+
+    // One pass of the scheduler serves both, each with the token of the workspace it records for.
+    fake.take_tokens();
+    assert_eq!(collect().await, [run("north"), run("south")]);
+    let used: std::collections::BTreeSet<_> = fake.take_tokens().into_iter().collect();
+    assert_eq!(used, [north_token.clone(), south_token.clone()].into());
+    assert_eq!(collect().await, []);
+
+    // Turning one off stops only that one and keeps its schedule due.
+    south.switch(false).await;
+    assert_eq!(south.read().await["configured"], false);
+    assert_eq!(south.connect().await, missing);
+    all_due().await;
+    assert_eq!(collect().await, [run("north")]);
+    south.switch(true).await;
+    assert_eq!(collect().await, [run("south")]);
+
+    // A replacement has to open the same account, and the next run reads with it.
+    let (before, other) = (of("north").await, of("south").await);
+    assert_eq!(
+        north.save(&[(KEY, Some(&south_token))], true).await.0,
+        StatusCode::CONFLICT
+    );
+    assert!(of("north").await == before);
+    assert_eq!(
+        north.save(&[(KEY, Some(&north_next))], true).await.0,
+        StatusCode::OK
+    );
+    assert!(of("north").await != before && of("south").await == other);
+    fake.take_tokens();
+    all_due().await;
+    assert_eq!(collect().await, [run("north"), run("south")]);
+    assert!(!fake.take_tokens().contains(&north_token));
+
+    // A token removed while its account is being checked connects nothing.
+    let (arrived, release) = fake.pause_on("/v2/account");
+    let (connected, _) = tokio::join!(north.connect(), async {
+        arrived.notified().await;
+        assert_eq!(north.save(&[(KEY, None)], false).await.0, StatusCode::OK);
+        release.notify_one();
+    });
+    assert_eq!(connected.0, StatusCode::CONFLICT, "{}", connected.1);
+    assert_eq!(connected.1["error"], "connector_scope_changed");
+    assert!(of("north").await[0].is_null() && of("north").await[1].is_null());
+    assert_eq!(north.connect().await, missing);
+
+    // A connection left without a saved token, as after a change from a server of one workspace,
+    // is used by nobody until its administrator saves one that opens the same account.
+    sqlx::query("DELETE FROM connector_settings WHERE workspace_id = 'south'")
+        .execute(pool)
+        .await
+        .unwrap();
+    all_due().await;
+    assert_eq!(collect().await, []);
+    assert_eq!(
+        south.save(&[(KEY, Some(&north_next))], false).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        south.save(&[(KEY, Some(&south_token))], false).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(collect().await, [run("south")]);
+    assert_eq!(south.save(&[(KEY, None)], false).await.0, StatusCode::OK);
+
+    // None of it loaded the server's connectors again, which would have interrupted every workspace.
+    assert!(!reloads.has_changed().unwrap());
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM connector_settings WHERE provider = 'digitalocean'",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+}
+
+/// The same on JumpCloud, where the region an organisation lives in is a setting of the workspace
+/// too: each is read in its own region with its own key. Leaves no saved setting.
+async fn workspaces_connect_jumpcloud_in_their_own_region(pool: &sqlx::PgPool) {
+    use open_compliance_connectors::saved_settings;
+    use open_compliance_core::{access, server_secret::EncryptionSecret};
+    use open_compliance_jumpcloud::jumpcloud_connector::{
+        Config, Region, schedule,
+        test_support::{FakeJumpCloud, ORG_ID, Reply},
+    };
+
+    const KEY: &str = "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE";
+    const REGION: &str = "OPEN_COMPLIANCE_JUMPCLOUD_REGION";
+    const EU_ORG_ID: &str = "6a2b3c4d5e6f7a8b9c0d1e2f";
+
+    let key = || access::random_token().unwrap();
+    let (north_key, north_next, south_key) = (key(), key(), key());
+    // Each region knows only its own organisation and key.
+    let (us, eu) = (FakeJumpCloud::start().await, FakeJumpCloud::start().await);
+    us.set_expected_key(&north_key);
+    eu.set_expected_key(&south_key);
+    let organization = json!({
+        "_id": EU_ORG_ID,
+        "displayName": "Southwind",
+        "settings": {
+            "requireAdminMFA": true,
+            "features": { "directoryInsights": { "enabled": true } }
+        }
+    });
+    eu.set(
+        "/api/organizations?limit=100&skip=0&sort=_id",
+        Reply::ok(json!({ "totalCount": 1, "results": [organization] })),
+    );
+    eu.set(
+        &format!("/api/organizations/{EU_ORG_ID}"),
+        Reply::ok(organization),
+    );
+    let secret = std::sync::Arc::new(EncryptionSecret::from_bytes(&[7; 32]));
+    let config = Config::fixture_for_each_workspace(&secret, |region| {
+        let fake = if region == Region::Eu { &eu } else { &us };
+        (fake.origin.clone(), fake.insights_origin.clone())
+    });
+    let app = shared_server(pool, |app| {
+        app.layer(axum::Extension(config.clone()))
+            .layer(axum::Extension(secret.clone()))
+    });
+    let north = Admin::sign_in(pool, &app, "jumpcloud", "north", "nora").await;
+    let south = Admin::sign_in(pool, &app, "jumpcloud", "south", "sam").await;
+    let all_due = || async {
+        sqlx::query(
+            "UPDATE jumpcloud_connections
+                SET next_due_at = statement_timestamp() - interval '1 hour', lease_until = NULL",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+    };
+    // Runs everything due. Returns each workspace with the organisation its new run read.
+    let collect = || async {
+        let last: i64 = sqlx::query_scalar("SELECT coalesce(max(id), 0) FROM jumpcloud_runs")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        schedule::run_due(pool, &config).await;
+        sqlx::query_as::<_, (String, String)>(
+            "SELECT workspace_id, org_id FROM jumpcloud_runs
+              WHERE id > $1 AND trigger = 'scheduled' AND failure IS NULL ORDER BY workspace_id",
+        )
+        .bind(last)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+    };
+    let north_run = || ("north".to_owned(), ORG_ID.to_owned());
+    let south_run = || ("south".to_owned(), EU_ORG_ID.to_owned());
+    let of = |workspace: &'static str| async move {
+        sqlx::query_scalar::<_, Value>(
+            "SELECT jsonb_build_array(
+                (SELECT jsonb_agg(s ORDER BY s.setting) FROM connector_settings s
+                  WHERE workspace_id = $1),
+                (SELECT jsonb_agg(c) FROM jumpcloud_connections c WHERE workspace_id = $1))",
+        )
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    };
+    let scheduled = json!({"intervalHours": 6, "enabled": true});
+
+    // A workspace without a key of its own has no connector, whatever another one saved.
+    let mut reloads = saved_settings::reloads();
+    reloads.mark_unchanged();
+    let missing = south.connect().await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    let (status, saved) = north.save(&[(KEY, Some(&north_key))], false).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let connected = north.connect().await;
+    assert_eq!(connected.0, StatusCode::OK, "{}", connected.1);
+    assert_eq!(connected.1["region"], "us");
+    assert_eq!(connected.1["connection"]["orgId"], ORG_ID);
+    assert_eq!(south.read().await["configured"], false);
+    assert_eq!(south.connect().await, missing);
+    assert!(north.reviewable().await && !south.reviewable().await);
+
+    // The second one reads its own region once it names it. A value that names none is not saved.
+    assert_eq!(
+        south.save(&[(KEY, Some(&south_key))], false).await.0,
+        StatusCode::OK
+    );
+    let (_, refused) = south.connect().await;
+    assert_eq!(refused["error"], "jumpcloud_api_key_refused");
+    let saved = of("south").await;
+    assert_eq!(
+        south.save(&[(REGION, Some("mars"))], false).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert!(of("south").await == saved);
+    assert_eq!(
+        south.save(&[(REGION, Some("eu"))], false).await.0,
+        StatusCode::OK
+    );
+
+    // A region changed while its organisation is being read connects nothing.
+    let hold = eu.arm_hold("/api/organizations");
+    let (connected, _) = tokio::join!(south.connect(), async {
+        hold.reached.notified().await;
+        let (status, _) = south.save(&[(REGION, Some("us"))], false).await;
+        assert_eq!(status, StatusCode::OK);
+        hold.release.notify_one();
+    });
+    assert_eq!(connected.0, StatusCode::CONFLICT, "{}", connected.1);
+    assert_eq!(connected.1["error"], "connector_scope_changed");
+    assert_eq!(
+        south.save(&[(REGION, Some("eu"))], false).await.0,
+        StatusCode::OK
+    );
+    let connected = south.connect().await;
+    assert_eq!(connected.0, StatusCode::OK, "{}", connected.1);
+    assert_eq!(connected.1["region"], "eu");
+    assert_eq!(connected.1["connection"]["orgId"], EU_ORG_ID);
+    let (_, inventory) = south.call("GET", "inventory", json!({})).await;
+    let listed = inventory["connectors"].as_array().unwrap();
+    assert!(listed.iter().any(|row| row["provider"] == "jumpcloud"));
+
+    // One pass of the scheduler serves both, each in the region and with the key of its own.
+    for admin in [&north, &south] {
+        let (status, body) = admin
+            .on_connector("POST", "schedule", scheduled.clone())
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let before = (us.seen_api_keys().len(), eu.seen_api_keys().len());
+    assert_eq!(collect().await, [north_run(), south_run()]);
+    for (seen, before, key) in [
+        (us.seen_api_keys(), before.0, &north_key),
+        (eu.seen_api_keys(), before.1, &south_key),
+    ] {
+        assert!(seen.len() > before);
+        assert!(seen[before..].iter().all(|sent| sent.as_ref() == Some(key)));
+    }
+    assert_eq!(collect().await, []);
+
+    // Turning one off stops only that one, also a run that is reading, and keeps its schedule due.
+    assert!(south.reviewable().await);
+    south.switch(false).await;
+    assert_eq!(south.read().await["configured"], false);
+    assert_eq!(south.connect().await, missing);
+    assert!(north.reviewable().await && !south.reviewable().await);
+    all_due().await;
+    let hold = us.arm_hold("/api/organizations/");
+    let (runs, _) = tokio::join!(collect(), async {
+        hold.reached.notified().await;
+        north.switch(false).await;
+        hold.release.notify_one();
+    });
+    assert_eq!(runs, []);
+    north.switch(true).await;
+    south.switch(true).await;
+    assert_eq!(collect().await, [south_run()]);
+
+    // A replacement has to open the same organisation. The region cannot change without a key.
+    let (before, other) = (of("north").await, of("south").await);
+    for (changes, status) in [
+        (
+            &[(KEY, Some(south_key.as_str())), (REGION, Some("eu"))][..],
+            StatusCode::CONFLICT,
+        ),
+        (&[(REGION, Some("eu"))][..], StatusCode::BAD_REQUEST),
+    ] {
+        assert_eq!(north.save(changes, true).await.0, status);
+    }
+    assert!(of("north").await == before);
+    us.set_expected_key(&north_next);
+    let (status, replaced) = north.save(&[(KEY, Some(&north_next))], true).await;
+    assert_eq!(status, StatusCode::OK, "{replaced}");
+    assert!(of("north").await != before && of("south").await == other);
+    all_due().await;
+    assert_eq!(collect().await, [north_run(), south_run()]);
+
+    // Removing one's settings removes its connection and no other.
+    let other = of("north").await;
+    let (status, removed) = south.save(&[(KEY, None), (REGION, None)], false).await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+    assert!(of("south").await == json!([null, null]) && of("north").await == other);
+    assert_eq!(south.read().await["configured"], false);
+
+    // A connection left without a saved key, as after a change from a server of one workspace, is
+    // used by nobody until its administrator saves one that opens the same organisation.
+    sqlx::query("DELETE FROM connector_settings WHERE workspace_id = 'north'")
+        .execute(pool)
+        .await
+        .unwrap();
+    all_due().await;
+    assert_eq!(collect().await, []);
+    assert!(!north.reviewable().await);
+    let changes = [(KEY, Some(north_next.as_str())), (REGION, Some("us"))];
+    assert_eq!(north.save(&changes, false).await.0, StatusCode::OK);
+    assert_eq!(collect().await, [north_run()]);
+    let (status, removed) = north.save(&[(KEY, None), (REGION, None)], false).await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+
+    // None of it loaded the server's connectors again, which would have interrupted every workspace.
+    assert!(!reloads.has_changed().unwrap());
+    let left: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM connector_settings WHERE provider = 'jumpcloud'")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    assert_eq!(left, 0);
+}
+
 // Reuse the migrated, isolated installation after both command-line servers have stopped.
 async fn shared_installation_controls(pool: &sqlx::PgPool) {
     use axum::{
         body::{Body, to_bytes},
-        http::{Request, StatusCode, header},
+        http::{Request, header},
     };
     use open_compliance_connectors::{
         connector_contract::Provider,
@@ -416,7 +967,6 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
         oidc_store,
         server_secret::EncryptionSecret,
     };
-    use serde_json::{Value, json};
     use tower::ServiceExt;
 
     const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -575,6 +1125,8 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     assert!(cleared.is_none());
 
     workspaces_keep_their_own_settings(pool).await;
+    workspaces_connect_their_own_accounts(pool).await;
+    workspaces_connect_jumpcloud_in_their_own_region(pool).await;
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;

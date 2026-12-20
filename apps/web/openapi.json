@@ -24788,7 +24788,7 @@
             }
           },
           "409": {
-            "description": "The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), or orgId is required for a multi-organisation administrator (jumpcloud_org_id_required); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), orgId is required for a multi-organisation administrator (jumpcloud_org_id_required), or the workspace's saved API key or region changed while JumpCloud answered (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -32804,7 +32804,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved. The server reloads its connectors. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.",
+            "description": "Saved. The server reloads its connectors, unless it hosts several workspaces. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.",
             "content": {
               "application/json": {
                 "schema": {
@@ -32896,7 +32896,7 @@
         },
         "responses": {
           "200": {
-            "description": "Turned on or off; the server loads its connectors again when this changed anything",
+            "description": "Turned on or off; the server loads its connectors again when this changed anything, unless it hosts several workspaces",
             "content": {
               "application/json": {
                 "schema": {
@@ -78654,6 +78654,97 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/required-documents": {
+      "get": {
+        "tags": [
+          "control_register::required_documents"
+        ],
+        "operationId": "listRequiredDocuments",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Search item names, controls and providing roles",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active document items by state, required before suggested within each group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequiredDocumentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor or search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Documents unavailable to this role; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Cursor item unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Items could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/retention/legal-holds": {
       "get": {
         "tags": [
@@ -117236,7 +117327,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "When the server last loaded its connectors. A save answers before the server loads them\nagain; once this changes, `refusal` says whether it took the saved settings."
+            "description": "When the server last loaded its connectors. A save answers before the server loads them\nagain; once this changes, `refusal` says whether it took the saved settings. A server that\nhosts several workspaces reads a workspace's settings each time it uses them, so there this\nis the time of the answer."
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
@@ -117246,7 +117337,7 @@
               "string",
               "null"
             ],
-            "description": "Why the server refused the connector's settings at its last start, when it did. Names the\nsetting and what is wrong, never its value."
+            "description": "Why the server refused the connector's settings at its last start, when it did. Names the\nsetting and what is wrong, never its value. Absent on a server that hosts several\nworkspaces, which takes no connector settings at its start."
           },
           "turnedOff": {
             "type": "boolean",
@@ -117257,7 +117348,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Saved secrets of this connector that the server could not open at its last start."
+            "description": "Saved secrets of this connector that the server could not open: at its last start, or now\nfor a workspace's own."
           },
           "verifiedAccount": {
             "type": "boolean",
@@ -126287,7 +126378,7 @@
       },
       "DigitaloceanConnectRequest": {
         "type": "object",
-        "description": "Request body to connect or update the DigitalOcean connector parameters.\nCredentials are NEVER accepted in the request body; the server reads the PAT strictly from\n`OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.",
+        "description": "Request body to connect or update the DigitalOcean connector parameters.\nCredentials are NEVER accepted in the request body; the server reads the PAT strictly from\n`OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` or, when it hosts several workspaces, from the token\nthis workspace saved.",
         "properties": {
           "parameters": {
             "oneOf": [
@@ -151661,7 +151752,7 @@
       },
       "JumpcloudConnectRequest": {
         "type": "object",
-        "description": "Request body for `POST /api/connectors/jumpcloud/connect`. Contains no secret: the API key is\nread from the server-side `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` and sealed at rest.",
+        "description": "Request body for `POST /api/connectors/jumpcloud/connect`. Contains no secret: the API key is\nread from the server-side `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` or, when the server hosts\nseveral workspaces, from the key this workspace saved. It is sealed at rest.",
         "properties": {
           "enabled": {
             "type": "boolean",
@@ -185863,6 +185954,105 @@
           },
           "requesterRef": {
             "type": "string"
+          }
+        }
+      },
+      "RequiredDocument": {
+        "type": "object",
+        "required": [
+          "id",
+          "controlId",
+          "controlTitle",
+          "canPin",
+          "name",
+          "providingRole",
+          "need",
+          "state",
+          "dueOn"
+        ],
+        "properties": {
+          "canPin": {
+            "type": "boolean"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "need": {
+            "$ref": "#/components/schemas/EvidenceItemNeed"
+          },
+          "providingRole": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/EvidenceItemState"
+          }
+        }
+      },
+      "RequiredDocumentCounts": {
+        "type": "object",
+        "description": "Totals for the member's entire list, before taking a cursor page.",
+        "required": [
+          "missing",
+          "dueOrStale",
+          "collected"
+        ],
+        "properties": {
+          "collected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dueOrStale": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "RequiredDocumentPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "items",
+          "counts",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RequiredDocumentCounts"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequiredDocument"
+            }
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

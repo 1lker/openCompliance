@@ -33,6 +33,7 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 - [ ] Can the reader identify the target of every button without clicking? Keep result actions inside the named section with the finding. Verify both the visual boundary and the destination ID against [DESIGN §4.1](../../../DESIGN.md#result-cards-and-actions).
 - [ ] Compare the card, history frames and error banner at both edges. Check button heights, icon centres and text baselines. Wrap long labels and preserve touch targets, including in Turkish.
 - [ ] Header actions `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; a create primary carries `data-create-action="true"` (the plus and the `C` key follow; never inferred from the label).
+- [ ] Check every related pair of mobile text actions in touched screens (DESIGN §4.4). Share one row, secondary then primary, equally where possible. Give longer translations room and stack only when the complete pair cannot fit.
 - [ ] Destructive menu items last, after a divider (`withDestructiveLast`).
 - [ ] Every "on" state (current tab or page, applied filter, pressed toggle, chosen option, selected row) shows the accent (`--oc-current-bg` / `--oc-current-ink`, `--oc-selected-bg`), never a grey fill (DESIGN.md rule 17).
 - [ ] Every status uses a `src/ui/status` family. Avoid adding redundant chips. Keep each existing status with its target.

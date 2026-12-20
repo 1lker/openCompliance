@@ -3,9 +3,10 @@
 //! a random token, and points the domain at this server with an alias (CNAME) or an address
 //! record. Where the server's Trust Center listener is on and no origin is fixed
 //! (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`), the server serves the page there as soon as the
-//! domain is verified, with no restart. An installed server (deploy/cloud) also gets the
-//! domain's certificate itself and reports here how that went; elsewhere TLS stays with the
-//! operator's proxy, as for the app.
+//! domain is verified, with no restart. On a shared installation it does so for every workspace
+//! that verified a domain, told apart by the host name of the request. An installed server
+//! (deploy/cloud) also gets the domain's certificate itself and reports here how that went;
+//! elsewhere TLS stays with the operator's proxy, as for the app.
 
 use std::sync::Arc;
 
@@ -137,16 +138,14 @@ pub(crate) fn view(
     stored: StoredDomain,
 ) -> CustomDomain {
     let source = policy.trust_center_source();
-    let site = policy
-        .trust_center()
-        .filter(|site| site.workspace() == workspace_id);
+    let site = policy.trust_center_of(workspace_id);
     // A fixed site has a host of its own to point at; a chosen domain is the site, and points at
     // the app.
     let alias_target = match &site {
-        Some(site) if source == Source::Fixed => host_of(site.origin()),
+        Some(site) if source == Source::Fixed => site.host().to_owned(),
         _ => host_of(policy.origin()),
     };
-    let serving = site.is_some_and(|site| host_of(site.origin()) == stored.domain);
+    let serving = site.is_some_and(|site| site.host() == stored.domain);
     let managed = source == Source::Settings && gets_certificates() && stored.verified_at.is_some();
     let certificate = match (managed, stored.certificate.as_deref()) {
         (false, _) => Certificate::None,
@@ -187,25 +186,47 @@ async fn chosen(
     .await
 }
 
-/// Points the server's site at the domain the settings choose now. Only a server whose site
-/// comes from settings changes; a server that gets certificates itself waits for the
-/// certificate, so the page's own address never names a host that cannot answer yet.
+/// Every workspace's verified domain, for a shared installation. A domain is verified in one
+/// workspace at a time, which a unique index holds.
+async fn verified(connection: &mut PgConnection) -> Result<Vec<(String, String)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT workspace_id, custom_domain FROM trust_center_settings
+         WHERE custom_domain_verified_at IS NOT NULL AND workspace_id <> $1",
+    )
+    .bind(access::DEMO_WORKSPACE)
+    .fetch_all(connection)
+    .await
+}
+
+/// Points the server's site at the domain the settings choose now, or on a shared installation
+/// each workspace's site at its own. Only a server whose site comes from settings changes; a
+/// server that gets certificates itself waits for the certificate, so the page's own address
+/// never names a host that cannot answer yet. On a shared installation certificates are the
+/// operator's proxy's.
 pub async fn refresh_site(state: &AppState) -> Result<(), sqlx::Error> {
-    if state.access.trust_center_source() != Source::Settings {
+    let source = state.access.trust_center_source();
+    if !source.follows_settings() {
         return Ok(());
     }
     let mut connection = state.pool.acquire().await?;
-    let site = chosen(&mut connection, gets_certificates())
-        .await?
-        .and_then(|(workspace, domain)| {
+    let domains = if source == Source::EachWorkspace {
+        verified(&mut connection).await?
+    } else {
+        let chosen = chosen(&mut connection, gets_certificates()).await?;
+        chosen.into_iter().collect()
+    };
+    let sites = domains
+        .into_iter()
+        .filter_map(|(workspace, domain)| {
             TrustCenterSite::new(
                 &format!("https://{domain}"),
                 &workspace,
                 state.access.origin(),
             )
             .ok()
-        });
-    state.access.choose_trust_center(site);
+        })
+        .collect();
+    state.access.choose_trust_centers(sites);
     Ok(())
 }
 
@@ -224,7 +245,7 @@ pub(crate) async fn settings_after_change(
     workspace_id: &str,
     settings: TrustCenterSettings,
 ) -> Result<TrustCenterSettings, AppError> {
-    if state.access.trust_center_source() != Source::Settings {
+    if !state.access.trust_center_source().follows_settings() {
         return Ok(settings);
     }
     refresh_after_change(state).await;
@@ -242,7 +263,7 @@ pub const SITE_REFRESH: std::time::Duration = std::time::Duration::from_secs(20)
 
 /// Keeps the site's address current until the server stops.
 pub async fn keep_site_current(state: AppState) {
-    if state.access.trust_center_source() != Source::Settings {
+    if !state.access.trust_center_source().follows_settings() {
         return;
     }
     loop {

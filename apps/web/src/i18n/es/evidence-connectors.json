@@ -1,5 +1,15 @@
 {
   "evidence": {
+    "uploadedDocuments": "Documentos cargados",
+    "requiredDocuments": "Documentos requeridos",
+    "missingDocument": "Faltantes",
+    "dueOrStale": "Próximos a vencer o vencidos",
+    "filesCount": "Archivos {{countText}}",
+    "requiredCount": "Requeridos {{countText}}",
+    "uploadNamedItem": "Subir {{name}}",
+    "versionUploadedAt": "Fecha de carga",
+    "versionRetention": "Conservación",
+    "uploadForItem": "Subir",
     "finding": {
       "rowFailed": "{{failing}} fallos: {{items}}",
       "row": "{{failing}} de {{total}} · {{items}}",
@@ -650,6 +660,7 @@
     "settingsCount_other": "{{count}}\u00a0ajustes",
     "unsetNames": "Sin definir: {{names}}",
     "noPeopleRoster": "Sin lista de personal de un sistema de RR. HH.",
+    "noCompleteRun": "Sin ejecuciones completas",
     "lastRunIncomplete": "Última ejecución incompleta",
     "theSecretFileCannotBeRead": "No se puede leer el archivo del secreto.",
     "theSecretReferenceIsNotARegular": "La referencia al secreto no apunta a un archivo normal dentro del directorio de secretos.",

@@ -1,8 +1,15 @@
 //! The public Trust Center site (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`) and the crawlable pages:
 //! the site answers only its workspace's public Trust Center, and both surfaces tell crawlers
-//! what to index.
+//! what to index. On a shared installation several workspaces have such a site on one listener.
 
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
+
+use futures_util::future::BoxFuture;
 use open_compliance_core::trust_center_site::TrustCenterSite;
+use open_compliance_email_domain::email_domain::resolver::{Answer, DnsResolver, Dnssec, Read};
 
 use super::*;
 
@@ -195,6 +202,217 @@ async fn the_site_answers_only_its_workspaces_public_trust_center() {
                 "{method} {path}"
             );
         }
+    }
+
+    workspaces_share_the_listener_by_host_name(&fx).await;
+}
+
+/// The TXT records organisations published, by name.
+#[derive(Default)]
+struct PublishedDns(Mutex<HashMap<String, String>>);
+
+impl DnsResolver for PublishedDns {
+    fn txt<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Read> {
+        let text = self.0.lock().unwrap().get(name).cloned();
+        Box::pin(async move {
+            Ok(text.map_or_else(Answer::none, |text| Answer::texts(&[text.as_str()])))
+        })
+    }
+
+    fn dnssec<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Dnssec> {
+        Box::pin(async { Dnssec::NotDeterminable })
+    }
+
+    fn describe(&self) -> &str {
+        "published"
+    }
+}
+
+async fn at(router: &Router, host: Option<&str>, path: &str) -> (StatusCode, String) {
+    let mut request = Request::get(path);
+    if let Some(host) = host {
+        request = request.header(header::HOST, host);
+    }
+    let request = request.body(Body::empty()).unwrap();
+    let response = router.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), 16 * 1024 * 1024)
+        .await
+        .unwrap();
+    (status, String::from_utf8_lossy(&body).into_owned())
+}
+
+/// One workspace of a shared installation, with a published document and an address of its own.
+struct Tenant {
+    workspace: String,
+    cookie: String,
+    title: &'static str,
+    document: String,
+    host: String,
+}
+
+impl Tenant {
+    fn api(&self) -> String {
+        format!("/api/public/trust-center/{}", self.workspace)
+    }
+
+    fn download(&self) -> String {
+        format!("{}/documents/{}/download", self.api(), self.document)
+    }
+
+    async fn set_domain(&self, app: &Router, domain: Option<&str>) -> Value {
+        let (status, saved) = call_json(
+            app,
+            Method::PUT,
+            "/api/trust-center/settings",
+            Some(&self.cookie),
+            Some(json!({
+                "workspaceId": self.workspace, "memberId": "priya",
+                "subprocessorsEnabled": false, "customDomain": domain,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        saved["settings"].clone()
+    }
+}
+
+/// Two workspaces prove an address each. The host name a request names decides whose Trust Center
+/// answers, and nothing of the other one can be reached there.
+async fn workspaces_share_the_listener_by_host_name(fx: &SiteFixture) {
+    let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    policy.multi_workspace = true;
+    policy.trust_center_from_settings();
+    let state = AppState {
+        pool: fx.pool.clone(),
+        evidence_store: Some(EvidenceStore::open(fx._store_dir.path().to_path_buf()).unwrap()),
+        access: policy,
+        oidc: None,
+        github: None,
+    };
+    let dns = Arc::new(PublishedDns::default());
+    let resolver: Arc<dyn DnsResolver> = dns.clone();
+    let app = crate::app(state.clone(), fx._dist.path()).layer(axum::Extension(resolver));
+    let site = crate::route_guard_app::trust_center_site(state, fx._dist.path());
+
+    let mut tenants = Vec::new();
+    for title in ["Northwind SOC 2", "Southwind SOC 2"] {
+        let workspace = access::random_token().unwrap();
+        let cookie = sign_in_as(&fx.pool, &fx.app, &workspace, "priya", Role::Operator, &[]).await;
+        let tenant = Tenant {
+            document: publish_document(&app, &workspace, &cookie, title).await,
+            host: format!("trust-{}.example.test", &workspace[..12]),
+            workspace,
+            cookie,
+            title,
+        };
+        let saved = tenant.set_domain(&app, Some(&tenant.host)).await;
+        let on_the_app = format!("{ORIGIN}/trust/{}", tenant.workspace);
+        assert_eq!(saved["publicUrl"], on_the_app);
+        let (status, _) = at(&site, Some(&tenant.host), "/").await;
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "an address is served once proved"
+        );
+
+        let proof = |field: &str| saved["customDomain"][field].as_str().unwrap().to_owned();
+        dns.0
+            .lock()
+            .unwrap()
+            .insert(proof("verificationName"), proof("verificationValue"));
+        let (status, checked) = call_json(
+            &app,
+            Method::POST,
+            "/api/trust-center/custom-domain/check",
+            Some(&tenant.cookie),
+            Some(json!({ "workspaceId": tenant.workspace, "memberId": "priya" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{checked}");
+        let settings = &checked["settings"];
+        assert_eq!(settings["customDomain"]["serving"], true, "{checked}");
+        assert_eq!(settings["publicUrl"], format!("https://{}/", tenant.host));
+        tenants.push(tenant);
+    }
+    let [north, south] = &tenants[..] else {
+        unreachable!()
+    };
+
+    for (own, other) in [(north, south), (south, north)] {
+        let host = own.host.as_str();
+        for spelling in [
+            host.to_owned(),
+            format!("{}:443", host.to_uppercase()),
+            format!("{host}."),
+        ] {
+            let (status, page) = at(&site, Some(&spelling), "/").await;
+            assert_eq!(status, StatusCode::OK, "{spelling}: {page}");
+            for expected in [
+                format!("<link rel=\"canonical\" href=\"https://{host}/\" />"),
+                format!(
+                    "<meta name=\"oc-trust-center-site\" content=\"{}\" />",
+                    own.workspace
+                ),
+                own.title.to_owned(),
+            ] {
+                assert!(page.contains(&expected), "{spelling}: {page}");
+            }
+            assert!(!page.contains(other.title) && !page.contains(&other.workspace));
+        }
+        let (_, robots) = at(&site, Some(host), "/robots.txt").await;
+        assert!(robots.contains(&format!("Sitemap: https://{host}/sitemap.xml")));
+        let (_, sitemap) = at(&site, Some(host), "/sitemap.xml").await;
+        assert_eq!(sitemap.matches("<url>").count(), 1, "{sitemap}");
+        assert!(sitemap.contains(&format!("<loc>https://{host}/</loc>")));
+        for (path, expected) in [
+            (own.api(), StatusCode::OK),
+            (own.download(), StatusCode::OK),
+            (other.api(), StatusCode::NOT_FOUND),
+            (other.download(), StatusCode::NOT_FOUND),
+            ("/api/session".to_owned(), StatusCode::NOT_FOUND),
+        ] {
+            assert_eq!(
+                at(&site, Some(host), &path).await.0,
+                expected,
+                "{host} {path}"
+            );
+        }
+        // On the app the page names its site, and only the site lists it.
+        let (_, page) = at(&app, None, &format!("/trust/{}", own.workspace)).await;
+        assert!(
+            page.contains(&format!("href=\"https://{host}/\"")),
+            "{page}"
+        );
+        let (_, sitemap) = at(&app, None, "/sitemap.xml").await;
+        assert!(!sitemap.contains(&own.workspace) && !sitemap.contains(host));
+    }
+
+    // A host nobody proved, and a request that names none, reach nothing at all.
+    for host in [
+        None,
+        Some(""),
+        Some("trust.example.test"),
+        Some("127.0.0.1"),
+    ] {
+        for path in [
+            "/",
+            "/robots.txt",
+            "/sitemap.xml",
+            "/assets/app.js",
+            "/access/token",
+            &north.api(),
+            &north.download(),
+        ] {
+            let (status, body) = at(&site, host, path).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{host:?} {path}: {body}");
+        }
+    }
+
+    // Removing an address takes that site down and leaves the other one up.
+    north.set_domain(&app, None).await;
+    for (tenant, expected) in [(north, StatusCode::NOT_FOUND), (south, StatusCode::OK)] {
+        assert_eq!(at(&site, Some(&tenant.host), "/").await.0, expected);
     }
 }
 

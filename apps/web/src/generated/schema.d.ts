@@ -12170,6 +12170,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/required-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRequiredDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/retention/legal-holds": {
         parameters: {
             query?: never;
@@ -20542,18 +20558,24 @@ export interface components {
             /**
              * Format: date-time
              * @description When the server last loaded its connectors. A save answers before the server loads them
-             *     again; once this changes, `refusal` says whether it took the saved settings.
+             *     again; once this changes, `refusal` says whether it took the saved settings. A server that
+             *     hosts several workspaces reads a workspace's settings each time it uses them, so there this
+             *     is the time of the answer.
              */
             loadedAt: string | null;
             provider: components["schemas"]["ConnectorProvider"];
             /**
              * @description Why the server refused the connector's settings at its last start, when it did. Names the
-             *     setting and what is wrong, never its value.
+             *     setting and what is wrong, never its value. Absent on a server that hosts several
+             *     workspaces, which takes no connector settings at its start.
              */
             refusal?: string | null;
             /** @description An administrator turned the connector off. */
             turnedOff: boolean;
-            /** @description Saved secrets of this connector that the server could not open at its last start. */
+            /**
+             * @description Saved secrets of this connector that the server could not open: at its last start, or now
+             *     for a workspace's own.
+             */
             unreadable: string[];
             /** @description The current connection has a verified account identifier. */
             verifiedAccount: boolean;
@@ -23307,7 +23329,8 @@ export interface components {
         /**
          * @description Request body to connect or update the DigitalOcean connector parameters.
          *     Credentials are NEVER accepted in the request body; the server reads the PAT strictly from
-         *     `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.
+         *     `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` or, when it hosts several workspaces, from the token
+         *     this workspace saved.
          */
         DigitaloceanConnectRequest: {
             parameters?: components["schemas"]["DigitaloceanParameters"] | null;
@@ -30260,7 +30283,8 @@ export interface components {
         };
         /**
          * @description Request body for `POST /api/connectors/jumpcloud/connect`. Contains no secret: the API key is
-         *     read from the server-side `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` and sealed at rest.
+         *     read from the server-side `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` or, when the server hosts
+         *     several workspaces, from the key this workspace saved. It is sealed at rest.
          */
         JumpcloudConnectRequest: {
             /** @description Whether scheduled runs start enabled (requires `intervalHours`). */
@@ -39968,6 +39992,30 @@ export interface components {
             dsrId: string;
             requesterDetails: components["schemas"]["RequesterDetails"] | null;
             requesterRef: string;
+        };
+        RequiredDocument: {
+            canPin: boolean;
+            controlId: string;
+            controlTitle: string;
+            /** Format: date */
+            dueOn: string | null;
+            id: string;
+            name: string;
+            need: components["schemas"]["EvidenceItemNeed"];
+            providingRole: string;
+            state: components["schemas"]["EvidenceItemState"];
+        };
+        /** @description Totals for the member's entire list, before taking a cursor page. */
+        RequiredDocumentCounts: {
+            collected: number;
+            dueOrStale: number;
+            missing: number;
+        };
+        RequiredDocumentPage: {
+            access: components["schemas"]["Member"];
+            counts: components["schemas"]["RequiredDocumentCounts"];
+            items: components["schemas"]["RequiredDocument"][];
+            nextAfter: string | null;
         };
         /** @description A policy an active framework's pack lists, on the adopted starter control that carries it. */
         RequiredPolicy: {
@@ -67899,7 +67947,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), or orgId is required for a multi-organisation administrator (jumpcloud_org_id_required); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), orgId is required for a multi-organisation administrator (jumpcloud_org_id_required), or the workspace's saved API key or region changed while JumpCloud answered (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -74997,7 +75045,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved. The server reloads its connectors. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off. */
+            /** @description Saved. The server reloads its connectors, unless it hosts several workspaces. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -75069,7 +75117,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Turned on or off; the server loads its connectors again when this changed anything */
+            /** @description Turned on or off; the server loads its connectors again when this changed anything, unless it hosts several workspaces */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -110653,6 +110701,76 @@ export interface operations {
                 };
             };
             /** @description Verification could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listRequiredDocuments: {
+        parameters: {
+            query?: {
+                /** @description Use nextAfter from the preceding page */
+                after?: string;
+                /** @description Search item names, controls and providing roles */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active document items by state, required before suggested within each group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequiredDocumentPage"];
+                };
+            };
+            /** @description Invalid cursor or search */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Documents unavailable to this role; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cursor item unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Items could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
