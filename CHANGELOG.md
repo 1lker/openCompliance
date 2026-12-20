@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Updates keep a copy of the database. Before an update applies new migrations, the app copies its database
+  on the same PostgreSQL server as `<database>_before_<migration>` and keeps the newest copy, so an update can
+  be undone by swapping two databases ([Undo an update](docs/workspace-recovery.md#undo-an-update)). If the
+  copy fails, the app stops before migrating and says why. A database role that may not create databases gets
+  no copy and a warning. `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` turns it off.
+
 ## 0.1.5 (2026-12-20)
 
 - Heroku connector removed. Heroku has been in maintenance mode since February 2026 and the connector could

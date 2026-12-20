@@ -103,6 +103,27 @@ Restore verifies the manifest format, SHA-256 checksums for `database.dump` (and
 
 Restore the original server encryption secret before opening traffic. For file deployments supply the matching file through `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. For a managed key service restore the matching ciphertext, key reference and permission to decrypt or unwrap. Without it, signed audit handoff exports fail with `409 handoff_signing_not_configured` (or `handoff_signing_key_unreadable` if a different secret is supplied) and sealed connector credentials cannot be opened.
 
+## Undo an update
+
+Migrations only go forward. Before an update applies new migrations, the app copies its database on the same PostgreSQL server, as `<database>_before_<migration>`: with the bundled database that is `portable_before_576`, for a database that had applied migration 576. Once the migrations have applied, the app drops any older copy, so the server keeps one. The log says when it copies and which copy it keeps.
+
+- The copy is not a backup. It lives on the same server, holds no evidence files and uses as much disk as the database. Keep taking [backups](#take-a-backup).
+- If the copy fails, for example because another connection is open to the database or the disk is full, the app stops before it migrates anything and says why. Fix that and start again, or take a backup and set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` to update without the copy.
+- A database role that may not create databases, or does not own the app's database, gets no copy. The app logs a warning and updates. Managed services usually keep their own snapshots: take one before you update.
+- Set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` to turn the copy off. Any other value than `on` or `off` stops the start.
+
+To go back to the version you had, stop the app, swap the databases and start the previous image. With the bundled database:
+
+```sh
+docker compose stop app
+docker compose exec -T db psql -U portable -d postgres \
+  -c 'ALTER DATABASE portable RENAME TO portable_after_update' \
+  -c 'ALTER DATABASE portable_before_576 RENAME TO portable'
+OPEN_COMPLIANCE_VERSION=0.1.5 docker compose -f compose.yaml -f compose.image.yaml up -d
+```
+
+Records written after the update are only in `portable_after_update`. Drop it with `DROP DATABASE portable_after_update` once you no longer need it.
+
 ## Verify an isolated restore
 
 If a managed key cannot be unwrapped, the command stops before producing a report. Resolve access and configuration errors before proceeding.

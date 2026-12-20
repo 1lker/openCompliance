@@ -1,5 +1,6 @@
 //! Command-line dispatch for operator subcommands and server entry point.
 
+mod database_copy;
 mod key_service;
 mod schedulers;
 mod server;
@@ -200,11 +201,20 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
     let log_format = logging::LogFormat::configure()?;
     logging::init(log_format);
     let options = database_options()?;
+    let known: Vec<i64> = open_compliance_migrations::MIGRATOR
+        .iter()
+        .map(|migration| migration.version)
+        .collect();
+    // Before the pool connects: the copy needs no one connected to the database it copies.
+    let copy = database_copy::before_migrations(&options, &known).await?;
     let pool = database_pool()
         .connect_with(options)
         .await
         .map_err(|_| io::Error::other("Could not connect to the configured PostgreSQL database"))?;
     migrate(&pool).await?;
+    if let Some(copy) = copy {
+        copy.drop_older().await;
+    }
 
     if let Some(command) = command {
         return run_access_command(&pool, command).await;
