@@ -64,7 +64,7 @@ Each pack's licence note matches the legal terms of its source:
 
 The framework identifier of a shipped pack is the one its mark is filed under (`tr-kvkk`, `tr-big-rehberi`, `au-essential-eight`), so its rows show the same tile as everywhere else. The guide's identifier and name follow its own title, Bilgi ve İletişim Güvenliği Rehberi (BİG Rehberi); BGYS names an ISO/IEC 27001 management system, not this guide.
 
-A framework's page shows one line under its title: what the pack is adapted from, its edition and its licence, with a `Licence note` link that opens the pack's full licence and source notes. An imported pack shows the link alone.
+A framework's page ends with one line: what the pack is adapted from, its edition and its licence, with a `Licence note` link that opens the pack's full licence and source notes. An imported pack shows the link alone.
 
 ## File format
 

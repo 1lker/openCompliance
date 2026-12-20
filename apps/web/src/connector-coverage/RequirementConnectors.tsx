@@ -1,3 +1,4 @@
+import { PeekBand } from "../ui/overlay/ResultCard";
 import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -6,7 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
-import { ContentStack, DividerRows, Region, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { NO_AUTOMATED_TEST } from "./counting";
@@ -48,7 +49,7 @@ export default function RequirementConnectors({ access, framework, edition, iden
     : workspaceHref("connector-coverage");
 
   return (
-    <Region title={t("automatedTests")} level={3} headingId="framework-tested-by-heading">
+    <PeekBand title={t("automatedTests")} headingId="framework-tested-by-heading">
       {testers.length === 0 ? (
         <Text color="secondary">{NO_AUTOMATED_TEST}{t("soItStaysManualEvidence")}</Text>
       ) : (
@@ -83,6 +84,6 @@ export default function RequirementConnectors({ access, framework, edition, iden
           )}
         </ContentStack>
       )}
-    </Region>
+    </PeekBand>
   );
 }

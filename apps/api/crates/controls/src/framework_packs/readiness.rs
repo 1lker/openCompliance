@@ -407,7 +407,33 @@ pub struct FrameworkReadiness {
     requirements: Vec<RequirementGap>,
 }
 
+#[derive(Serialize, ToSchema)]
+struct EvidenceCount {
+    met: i64,
+    total: i64,
+}
+
+/// The report's four counts without the underlying gap lists.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct EvidenceProgress {
+    controls: EvidenceCount,
+    policies: EvidenceCount,
+    evidence_documents: EvidenceCount,
+    checks: EvidenceCount,
+}
+
 impl FrameworkReadiness {
+    pub(super) fn evidence_progress(&self) -> EvidenceProgress {
+        let count = |(met, total)| EvidenceCount { met, total };
+        EvidenceProgress {
+            controls: count((self.controls.met, self.controls.total)),
+            policies: count(self.policies_in_force()),
+            evidence_documents: count(self.documents_collected()),
+            checks: count((self.checks.met, self.checks.total)),
+        }
+    }
+
     /// The headline figure, as the framework list and Home show it.
     pub fn figure(&self) -> &ReadinessFigure {
         &self.figure

@@ -95,12 +95,17 @@ export function canonicalViewSearch(search: string): string {
  * - `document` on `evidence` (`section=documents`) and `trust-center`
  * - `finding` on `prowler-scans`
  * - `entry`, `snapshot`, `risk` on `iso27001-isms`
+ * - `requirement` on a framework, unless a control peek sits above it
  */
 export function listSearchWithoutPeek(canonicalSearch: string): { hasPeek: boolean; listSearch: string } {
   const params = new URLSearchParams(canonicalSearch);
   const view = parseView(canonicalSearch);
   let hasPeek = false;
 
+  if (view === "frameworks" && params.has("pack") && params.has("requirement") && !params.has("peek")) {
+    hasPeek = true;
+    params.delete("requirement");
+  }
   if (params.has("peek")) {
     hasPeek = true;
     params.delete("peek");
