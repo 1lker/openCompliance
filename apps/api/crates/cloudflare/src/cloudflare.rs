@@ -10,7 +10,12 @@ pub mod rules;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
-use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    fmt, io,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -34,8 +39,10 @@ use crate::{
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
     },
-    connector_inventory,
+    connector_inventory::{self, SecretReference},
     hr_roster::{self, Recorded},
+    saved_settings::{self, Candidate, Change, Current, WorkspaceSecrets},
+    server_secret::EncryptionSecret,
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE";
@@ -61,12 +68,149 @@ pub fn valid_account_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
-/// The Cloudflare connection settings of this installation. The Account API Token is read from
-/// its file when a run starts, so a rotated token needs no restart; it never prints.
+/// Whether a workspace can connect with its own settings once `changes` are saved over `fields`.
+/// No start of the server would report that the account ID is not one, or that a token has none.
+pub fn valid_setup(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    let set = |key| saved_settings::set_after(fields, changes, key);
+    Candidate(changes)
+        .get(ACCOUNT_ID)
+        .is_none_or(valid_account_id)
+        && (!set(TOKEN_FILE) || set(ACCOUNT_ID))
+}
+
+/// The Cloudflare connector of this server. It keeps no connection of its own: every run reads its
+/// account with the settings as they stand.
+pub enum Connector {
+    /// `single` mode: the account the connector's settings name, for the workspace they name.
+    Workspace(Arc<Config>),
+    /// `multi` mode: every workspace that saved an account ID and a token of its own.
+    EachWorkspace {
+        pool: PgPool,
+        secrets: Arc<WorkspaceSecrets>,
+        cloudflare: Cloudflare,
+    },
+}
+
+impl Connector {
+    /// See [`Config::load`].
+    pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
+        Ok(Config::load(policy, shared_oidc)?.map(Self::of))
+    }
+
+    /// The connector of a server in `single` mode.
+    pub fn of(config: Arc<Config>) -> Arc<Self> {
+        Arc::new(Self::Workspace(config))
+    }
+
+    /// The connector of a server in `multi` mode: each workspace's administrator saves that
+    /// workspace's own account ID and token, and no environment setting or file is read.
+    pub fn for_each_workspace(secret: &EncryptionSecret, pool: PgPool) -> io::Result<Arc<Self>> {
+        Ok(Self::each_workspace(secret, pool, production()?))
+    }
+
+    fn each_workspace(
+        secret: &EncryptionSecret,
+        pool: PgPool,
+        cloudflare: Cloudflare,
+    ) -> Arc<Self> {
+        Arc::new(Self::EachWorkspace {
+            pool,
+            secrets: Arc::new(WorkspaceSecrets::new(secret)),
+            cloudflare,
+        })
+    }
+
+    /// Test helper: [`Self::for_each_workspace`] reading Cloudflare from `origin`.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture_for_each_workspace(
+        origin: Url,
+        secret: &EncryptionSecret,
+        pool: PgPool,
+    ) -> Arc<Self> {
+        Self::each_workspace(secret, pool, fixture_client(origin))
+    }
+
+    /// The one workspace a server in `single` mode collects for; none in `multi` mode.
+    pub fn workspace(&self) -> Option<&str> {
+        match self {
+            Self::Workspace(config) => Some(config.workspace()),
+            Self::EachWorkspace { .. } => None,
+        }
+    }
+
+    /// What `workspace` reads its account with now; none when the settings name another workspace,
+    /// or when it saved no account and token of its own or turned the connector off.
+    pub async fn for_workspace(
+        &self,
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Option<Arc<Config>>, sqlx::Error> {
+        match self {
+            Self::Workspace(config) => {
+                Ok((config.workspace() == workspace).then(|| config.clone()))
+            }
+            Self::EachWorkspace {
+                pool,
+                secrets,
+                cloudflare,
+            } => Ok(own_account(connection, workspace).await?.map(|account_id| {
+                Arc::new(Config {
+                    workspace: workspace.to_owned(),
+                    account_id,
+                    token: TokenSource::Saved {
+                        pool: pool.clone(),
+                        secrets: secrets.clone(),
+                    },
+                    cloudflare: cloudflare.clone(),
+                })
+            })),
+        }
+    }
+}
+
+/// The account `workspace` saved for itself, while its own settings are in use.
+async fn own_account(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    let provider = Provider::Cloudflare;
+    if !saved_settings::in_use(&mut *connection, workspace, provider, TOKEN_FILE).await? {
+        return Ok(None);
+    }
+    saved_settings::own_value(connection, workspace, provider, ACCOUNT_ID).await
+}
+
+/// Cloudflare's own API.
+fn production() -> io::Result<Cloudflare> {
+    let origin = Url::parse(client::API_ORIGIN).map_err(io::Error::other)?;
+    Cloudflare::new(origin).map_err(|_| io::Error::other("no HTTPS client for Cloudflare"))
+}
+
+/// A synthetic Cloudflare API in tests.
+#[cfg(any(test, feature = "test-support"))]
+fn fixture_client(origin: Url) -> Cloudflare {
+    Cloudflare::new(origin)
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1))
+}
+
+/// Where a run reads the Account API Token.
+enum TokenSource {
+    /// The file the settings name, or the secret an administrator of the installation saved.
+    File(PathBuf),
+    /// The secret the workspace saved for itself.
+    Saved {
+        pool: PgPool,
+        secrets: Arc<WorkspaceSecrets>,
+    },
+}
+
+/// The Cloudflare account of one workspace. The Account API Token is read when a run starts, so a
+/// rotated token needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     account_id: String,
-    token_file: PathBuf,
+    token: TokenSource,
     cloudflare: Cloudflare,
 }
 
@@ -104,9 +248,52 @@ impl Config {
         &self.account_id
     }
 
-    /// Where the Account API Token is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
+    /// The file the Account API Token is read from; none when the workspace saved the token itself.
+    pub fn token_file(&self) -> Option<&Path> {
+        match &self.token {
+            TokenSource::File(path) => Some(path),
+            TokenSource::Saved { .. } => None,
+        }
+    }
+
+    /// Where the Account API Token is kept; the token itself stays in memory only.
+    pub fn secret_reference(&self) -> SecretReference {
+        match self.token_file() {
+            Some(path) => SecretReference::file(path.display().to_string()),
+            None => SecretReference::setting(TOKEN_FILE),
+        }
+    }
+
+    /// The Account API Token as it stands now, if it can be read.
+    async fn read_token(&self) -> Option<Token> {
+        match &self.token {
+            TokenSource::File(path) => {
+                saved_settings::credential(Provider::Cloudflare, TOKEN_FILE, path, Token::new).await
+            }
+            TokenSource::Saved { pool, secrets } => secrets
+                .read(
+                    pool,
+                    &self.workspace,
+                    Provider::Cloudflare,
+                    TOKEN_FILE,
+                    Token::new,
+                )
+                .await
+                .ok()?,
+        }
+    }
+
+    /// Whether the workspace still reads this account: it did not remove its own settings, save
+    /// another account or turn the connector off. The operator's settings change with a restart or
+    /// a reload, which replaces this configuration.
+    async fn still_set_up(&self, connection: &mut PgConnection) -> Result<bool, sqlx::Error> {
+        match &self.token {
+            TokenSource::File(_) => Ok(true),
+            TokenSource::Saved { .. } => {
+                Ok(own_account(connection, &self.workspace).await?.as_deref()
+                    == Some(self.target()))
+            }
+        }
     }
 
     /// Reads the settings at startup. `None` when no Cloudflare setting is present. A connector
@@ -158,14 +345,11 @@ impl Config {
                     "must name the Cloudflare Account API Token file on the server",
                 )
             })?;
-        let origin = Url::parse(client::API_ORIGIN).map_err(io::Error::other)?;
-        let cloudflare = Cloudflare::new(origin)
-            .map_err(|_| io::Error::other("no HTTPS client for Cloudflare"))?;
         Ok(Some(Arc::new(Self {
             workspace,
             account_id,
-            token_file,
-            cloudflare,
+            token: TokenSource::File(token_file),
+            cloudflare: production()?,
         })))
     }
 
@@ -175,10 +359,8 @@ impl Config {
         Arc::new(Self {
             workspace: workspace.to_owned(),
             account_id: target.to_owned(),
-            token_file,
-            cloudflare: Cloudflare::new(origin)
-                .unwrap()
-                .with_backoff_unit(Duration::from_millis(1)),
+            token: TokenSource::File(token_file),
+            cloudflare: fixture_client(origin),
         })
     }
 
@@ -192,7 +374,7 @@ impl Config {
         Arc::new(Self {
             workspace: self.workspace.clone(),
             account_id: self.account_id.clone(),
-            token_file: self.token_file.clone(),
+            token: TokenSource::File(self.token_file().unwrap().to_owned()),
             cloudflare: self.cloudflare.with_origin(origin),
         })
     }
@@ -320,13 +502,7 @@ pub async fn observe_latest<'a>(
         account_waf_error: None,
     };
 
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Cloudflare,
-        TOKEN_FILE,
-        &config.token_file,
-        Token::new,
-    )
-    .await;
+    let token = config.read_token().await;
 
     let failure = match token {
         None => {
@@ -567,7 +743,8 @@ pub struct Claim {
 
 /// Stores one run in the caller's transaction: all 10 checks through the connector contract,
 /// connection health, the `cloudflare_runs` row with its receipt, and for a manual run an
-/// Activity event. Refused when the connector was disconnected while the run read.
+/// Activity event. Refused when the connector was disconnected while the run read, or when the
+/// workspace no longer reads this account.
 pub async fn store_run(
     connection: &mut PgConnection,
     config: &Config,
@@ -577,6 +754,7 @@ pub async fn store_run(
 ) -> Result<i64, RunError> {
     if connector_inventory::disconnected_held(connection, &config.workspace, Provider::Cloudflare)
         .await?
+        || !config.still_set_up(connection).await?
     {
         return Err(RunError::Disconnected);
     }
@@ -680,13 +858,17 @@ pub async fn run(
             Err(error) => Err(error),
         };
         if released.is_err() {
-            tracing::error!("Cloudflare run lease could not be released");
+            tracing::error!(
+                workspace = %claim.workspace,
+                "Cloudflare run lease could not be released"
+            );
         }
     }
     recorded
 }
 
-/// [`run`], with its outcome logged: a failed run is recorded and the schedule carries on.
+/// [`run`], with its outcome logged: a failed run is recorded and the schedule carries on. Returns
+/// whether the database took what the run had to say.
 pub async fn run_logged(
     pool: &PgPool,
     config: &Config,
@@ -694,15 +876,23 @@ pub async fn run_logged(
     deadline: tokio::time::Instant,
     trigger: Trigger,
     member: Option<&str>,
-) {
+) -> bool {
     match run(pool, config, claim, deadline, trigger, member).await {
-        Ok(_) | Err(RunError::Disconnected) => {}
+        Ok(_) | Err(RunError::Disconnected) => true,
         Err(RunError::Superseded) => {
             tracing::warn!(
+                workspace = %claim.workspace,
                 "Cloudflare run outlived its lease and a later run took it; it recorded nothing"
             );
+            true
         }
-        Err(RunError::Store) => tracing::error!("Cloudflare run could not be recorded"),
+        Err(RunError::Store) => {
+            tracing::error!(
+                workspace = %claim.workspace,
+                "Cloudflare run could not be recorded"
+            );
+            false
+        }
     }
 }
 
@@ -710,28 +900,48 @@ pub async fn run_logged(
 const TAKE: &str = "claim_fence = cloudflare_check_schedules.claim_fence + 1,
      lease_until = statement_timestamp() + make_interval(secs => $1)";
 
-/// Claims the workspace's schedule when an operator enabled it, a run is due and no run holds the
-/// lease. A workspace whose schedule was never enabled is never due.
-pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
+/// Claims a schedule that an operator enabled, when its run is due and no run holds the lease. A
+/// workspace whose schedule was never enabled is never due. `only` is the one workspace the server
+/// serves. Without it, the claim takes the schedule due longest among the workspaces that connect
+/// with a token of their own.
+pub async fn claim_due(pool: &PgPool, only: Option<&str>) -> Result<Option<Claim>, sqlx::Error> {
+    // The same conditions pick a schedule among several and guard the update.
+    let due = |schedule: &str| {
+        format!(
+            "{schedule}.enabled AND {schedule}.next_due_at <= statement_timestamp()
+           AND ({schedule}.lease_until IS NULL OR {schedule}.lease_until <= statement_timestamp())"
+        )
+    };
+    let workspace = match only {
+        Some(_) => "$2".to_owned(),
+        None => format!(
+            "(SELECT s.workspace_id FROM cloudflare_check_schedules s
+              WHERE {} AND {}
+              ORDER BY s.next_due_at, s.workspace_id LIMIT 1 FOR UPDATE OF s SKIP LOCKED)",
+            due("s"),
+            saved_settings::in_use_sql("s.workspace_id", Provider::Cloudflare, TOKEN_FILE),
+        ),
+    };
     let mut tx = pool.begin().await?;
     if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
         return Ok(None);
     }
-    let claim = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
+    let statement = format!(
         "UPDATE cloudflare_check_schedules
          SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
-           AND (lease_until IS NULL OR lease_until <= statement_timestamp())
-         RETURNING claim_fence"
-    )))
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(workspace)
-    .fetch_optional(&mut *tx)
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-    });
+         WHERE workspace_id = {workspace} AND {}
+         RETURNING workspace_id, claim_fence",
+        due("cloudflare_check_schedules"),
+    );
+    let mut query = sqlx::query_as::<_, (String, i64)>(sqlx::AssertSqlSafe(statement))
+        .bind(f64::from(LEASE_SECONDS));
+    if let Some(only) = only {
+        query = query.bind(only);
+    }
+    let claim = query
+        .fetch_optional(&mut *tx)
+        .await?
+        .map(|(workspace, fence)| Claim { workspace, fence });
     tx.commit().await?;
     Ok(claim)
 }
@@ -779,20 +989,46 @@ async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sql
     Ok(())
 }
 
-/// Runs the checks whenever the operator's schedule is due. A failed run is recorded and the
-/// schedule carries on; only an operator turns it off.
-pub async fn schedule(pool: PgPool, config: Arc<Config>) {
-    let mut tick = tokio::time::interval(POLL_INTERVAL);
-    loop {
-        tick.tick().await;
-        let deadline = deadline();
-        match claim_due(&pool, &config.workspace).await {
-            Ok(Some(claim)) => {
-                run_logged(&pool, &config, &claim, deadline, Trigger::Scheduled, None).await;
-            }
-            Ok(None) => {}
-            Err(_) => tracing::error!("Cloudflare schedule could not be read"),
+/// Runs one schedule that is due, with several workspaces the one due longest. Returns whether
+/// another one may be due. A failure to record says no: the next claim would meet the same database.
+pub(crate) async fn run_due(pool: &PgPool, connector: &Connector) -> Result<bool, sqlx::Error> {
+    let deadline = deadline();
+    let Some(claim) = claim_due(pool, connector.workspace()).await? else {
+        return Ok(false);
+    };
+    let config = {
+        let mut connection = pool.acquire().await?;
+        let config = connector
+            .for_workspace(&mut connection, &claim.workspace)
+            .await?;
+        if config.is_none() {
+            // Removed or turned off since the claim.
+            release(&mut connection, &claim).await?;
         }
+        config
+    };
+    let recorded = match config {
+        Some(config) => run_logged(pool, &config, &claim, deadline, Trigger::Scheduled, None).await,
+        None => true,
+    };
+    Ok(recorded && connector.workspace().is_none())
+}
+
+/// Runs the checks whenever an operator's schedule is due, each workspace's with its own account. A
+/// failed run is recorded and the schedule carries on; only an operator turns it off.
+pub async fn schedule(pool: PgPool, connector: Arc<Connector>) {
+    let mut tick = tokio::time::interval(POLL_INTERVAL);
+    let mut more = false;
+    loop {
+        // A claim moves its schedule on, so every workspace that is due gets its turn before the
+        // next wait.
+        if !more {
+            tick.tick().await;
+        }
+        more = run_due(&pool, &connector).await.unwrap_or_else(|_| {
+            tracing::error!("Cloudflare schedule could not be read");
+            false
+        });
     }
 }
 

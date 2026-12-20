@@ -402,12 +402,16 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = cloudflare::routes::configured_for(&platforms.cloudflare, workspace) {
+    if let Some(config) =
+        cloudflare::routes::configured_for(&platforms.cloudflare, database, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    {
         items.push(Bootstrap {
             provider: Provider::Cloudflare,
             resources: vec![config.target().to_owned()],
             selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
+            secret: config.secret_reference(),
             runtime_changes: false,
             collected: None,
             rotatable: false,
@@ -428,7 +432,11 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = render_connector::routes::configured_for(&platforms.render, workspace) {
+    if let Some(config) =
+        render_connector::routes::configured_for(&platforms.render, database, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    {
         let target = connected_target(database, Provider::Render, workspace).await?;
         items.push(Bootstrap {
             provider: Provider::Render,
@@ -460,8 +468,13 @@ async fn bootstraps(
             secret_problem: None,
         });
     }
-    if let Some(config) =
-        mongodb_atlas_connector::routes::configured_for(&platforms.mongodb_atlas, workspace)
+    if let Some(config) = mongodb_atlas_connector::routes::configured_for(
+        &platforms.mongodb_atlas,
+        database,
+        workspace,
+    )
+    .await
+    .map_err(errors::database_unavailable)?
     {
         let target = connected_target(database, Provider::MongodbAtlas, workspace).await?;
         items.push(Bootstrap {
