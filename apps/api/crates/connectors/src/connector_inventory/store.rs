@@ -230,6 +230,30 @@ pub async fn set_connected(
     Ok(())
 }
 
+/// The name the latest recorded result gave `resource`, unless that name only repeats its
+/// identifier (a result recorded before the connector read the account's name).
+pub(crate) async fn resource_name(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    resource: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    let name: Option<String> = sqlx::query_scalar(
+        "SELECT record.target_name
+         FROM connector_check_records record
+         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+         WHERE record.workspace_id = $1 AND record.provider = $2 AND record.target_id = $3
+         ORDER BY checks.checked_at DESC, record.check_id DESC
+         LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(resource)
+    .fetch_optional(connection)
+    .await?;
+    Ok(name.filter(|name| !name.contains(resource)))
+}
+
 #[derive(Default, sqlx::FromRow)]
 pub(crate) struct RunTimes {
     pub(crate) last_attempt_at: Option<DateTime<Utc>>,

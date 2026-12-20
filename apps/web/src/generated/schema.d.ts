@@ -20467,6 +20467,12 @@ export interface components {
             /** @description The reference replaced by the last rotation, kept until the new one completes a run. */
             previousSecretReference: string | null;
             provider: components["schemas"]["ConnectorProvider"];
+            /**
+             * @description The name the source last reported for the first resource (an organization's name), so a
+             *     screen names the account rather than show its identifier. Null when the recorded results
+             *     carry only the identifier.
+             */
+            resourceName: string | null;
             /** @description Repositories for GitHub; the customer for Google Workspace. */
             resources: string[];
             /** Format: date-time */

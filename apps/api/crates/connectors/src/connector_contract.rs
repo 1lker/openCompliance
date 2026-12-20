@@ -188,6 +188,26 @@ pub struct Target {
     pub name: String,
 }
 
+/// The longest target name a record keeps (`connector_check_records.target_name`).
+pub const TARGET_NAME_MAX: usize = 256;
+
+impl Target {
+    /// A target under the name its source reported for it (an organization's name), so people
+    /// can tell which account it is, or under `fallback` when the source reported no name that
+    /// fits: empty, too long or holding control characters.
+    pub fn named(id: String, reported: Option<&str>, fallback: String) -> Self {
+        let name = reported
+            .map(str::trim)
+            .filter(|name| {
+                !name.is_empty()
+                    && name.chars().count() <= TARGET_NAME_MAX
+                    && !name.chars().any(char::is_control)
+            })
+            .map_or(fallback, str::to_owned);
+        Self { id, name }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CollectionRun {

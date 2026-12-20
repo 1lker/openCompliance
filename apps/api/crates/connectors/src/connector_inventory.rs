@@ -339,6 +339,11 @@ pub struct Connector {
     health_reason: Option<CoverageReason>,
     /// Repositories for GitHub; the customer for Google Workspace.
     resources: Vec<String>,
+    /// The name the source last reported for the first resource (an organization's name), so a
+    /// screen names the account rather than show its identifier. Null when the recorded results
+    /// carry only the identifier.
+    #[schema(required = true)]
+    resource_name: Option<String>,
     secret_reference: SecretReference,
     /// The reference replaced by the last rotation, kept until the new one completes a run.
     #[schema(required = true)]
@@ -427,6 +432,10 @@ pub async fn describe(
     let row = store::read(connection, workspace, provider).await?;
     let (resources, secret_reference) = bootstrap.effective(row.as_ref());
     let times = store::run_times(connection, workspace, provider, &bootstrap.resources).await?;
+    let resource_name = match resources.first() {
+        Some(resource) => store::resource_name(connection, workspace, provider, resource).await?,
+        None => None,
+    };
     let disconnected = row.as_ref().and_then(|row| {
         Some(Disconnection {
             at: row.disconnected_at?,
@@ -468,6 +477,7 @@ pub async fn describe(
         health,
         health_reason,
         resources,
+        resource_name,
         secret_reference,
         previous_secret_reference: row
             .as_ref()

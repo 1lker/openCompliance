@@ -53,6 +53,8 @@ impl AuthToken {
 /// The member listing as far as it was read.
 #[derive(Debug)]
 pub struct Listing {
+    /// The instance's environment (`production` or `development`) as Clerk reported it.
+    pub environment: Option<String>,
     pub members: Vec<Member>,
     pub error: Option<SourceError>,
 }
@@ -60,6 +62,9 @@ pub struct Listing {
 #[derive(Deserialize)]
 struct Instance {
     id: String,
+    /// `production` or `development`.
+    #[serde(default)]
+    environment_type: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -216,11 +221,23 @@ impl Clerk {
         deadline: Instant,
     ) -> Listing {
         let mut members = Vec::new();
+        let mut environment = None;
         let error = self
-            .collect(token, instance_id, organizations, deadline, &mut members)
+            .collect(
+                token,
+                instance_id,
+                organizations,
+                deadline,
+                &mut environment,
+                &mut members,
+            )
             .await
             .err();
-        Listing { members, error }
+        Listing {
+            environment,
+            members,
+            error,
+        }
     }
 
     async fn collect(
@@ -229,12 +246,16 @@ impl Clerk {
         instance_id: &str,
         organizations: &[String],
         deadline: Instant,
+        environment: &mut Option<String>,
         members: &mut Vec<Member>,
     ) -> Result<(), SourceError> {
         let instance: Instance = self.get("instance", token, deadline).await?;
         if instance.id != instance_id {
             return Err(SourceError::InvalidResponse);
         }
+        *environment = instance
+            .environment_type
+            .filter(|kind| matches!(kind.as_str(), "production" | "development"));
         let mut admins = BTreeSet::new();
         for organization in organizations {
             if !valid_clerk_id(organization, "org_") {

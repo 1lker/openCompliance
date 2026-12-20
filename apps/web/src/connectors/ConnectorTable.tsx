@@ -144,9 +144,10 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   tailscale: ({ resources }) => resources[0] ?? providerDisplay.tailscale.resources,
   sentinelone: ({ resources }) => resources[0] ?? providerDisplay.sentinelone.resources,
   oci: ({ resources }) => resources[0] ?? providerDisplay.oci.resources,
-  anthropic: ({ resources }) => resources[0] ?? providerDisplay.anthropic.resources,
-  openai: ({ resources }) => resources[0] ?? providerDisplay.openai.resources,
-  clerk: ({ resources }) => resources[0] ?? providerDisplay.clerk.resources,
+  // These read one account whose ID means nothing to a reader: the row names the account, or says what it reads.
+  anthropic: ({ resourceName }) => resourceName ?? providerDisplay.anthropic.resources,
+  openai: ({ resourceName }) => resourceName ?? providerDisplay.openai.resources,
+  clerk: ({ resourceName }) => resourceName ?? providerDisplay.clerk.resources,
   doppler: ({ resources }) => resources[0] ?? providerDisplay.doppler.resources,
   kubernetes: ({ resources }) => resources[0] ?? providerDisplay.kubernetes.resources,
   sentry: ({ resources }) => resources[0] ?? providerDisplay.sentry.resources,
