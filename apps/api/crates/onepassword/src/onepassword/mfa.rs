@@ -59,6 +59,7 @@ pub const CATALOG_MFA: CatalogRule = CatalogRule {
         passes_when: "Both the 1Password user listing (non-empty) and 120-day audit events were read in full, Unlock with SSO enforced is set to false, at least one ACTIVE account was evaluated, no ACTIVE account has an unremediated MFA-disable event, and no account or unattributed disable event is undecided.",
         fails_when: "Both 1Password endpoints were read in full, Unlock with SSO enforced is set to false, and at least one ACTIVE 1Password account has a user.mfa.disable or account.mfa.disable event in the 120-day lookback without a strictly later successful user.mfa.create event.",
         insufficient_when: "The 1Password OAuth app lacks users.view or audit-events.view, the account uses SCIM automated provisioning where the Users API is unsupported, authentication or pagination fails, 1Password returns zero users, Unlock with SSO enforced is unset, there are zero ACTIVE accounts (when SSO is not enforced), an account has an unknown state, missing event timestamps prevent ordering disable and create events, or a user.mfa.disable event cannot be attributed to any user.",
+        ..RuleVersion::BASE
     }],
 };
 

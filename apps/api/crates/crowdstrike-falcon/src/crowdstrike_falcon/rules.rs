@@ -84,6 +84,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "Both the Falcon host listing and the device roster were read in full, at least one computer is in scope, the missing-serial limit and last-seen window are satisfied, and every in-scope managed computer (excluding operator-approved serial numbers) matches a Falcon host whose last_seen is within the operator's window.",
         fails_when: "Both the Falcon host listing and the device roster were read in full, settings allow deciding, and an in-scope managed computer has no matching Falcon host or only a host whose last_seen is older than the operator's window.",
         insufficient_when: "The Falcon API client lacks Hosts: READ, a host listing page fails, loops, truncates or exceeds the 429 retry budget, no device connector has recorded a complete device roster, required operator settings are unset or invalid, more computers than allowed lack a serial number, a computer cannot be matched unambiguously or has an unknown platform or missing last_seen, or no computer is in scope.",
+        ..RuleVersion::BASE
     }],
 };
 

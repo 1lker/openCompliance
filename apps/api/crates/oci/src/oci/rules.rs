@@ -76,6 +76,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             passes_when: "The read is complete and isMfaActivated is true for every active user.",
             fails_when: "The read shows that a user has MFA turned off.",
             insufficient_when: "No active users are observed, isMfaActivated is missing or the user listing is incomplete.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -88,6 +89,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             passes_when: "The read is complete and every key is within the configured maximum age.",
             fails_when: "The read shows that a key is older than the maximum.",
             insufficient_when: "The maximum age is unset, there are no active keys, a creation time is invalid or the listing is incomplete.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -100,6 +102,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             passes_when: "The read is complete and GetBucket reports NoPublicAccess for every bucket.",
             fails_when: "The read shows that a bucket allows ObjectRead or ObjectReadWithoutList.",
             insufficient_when: "No bucket is observed, the compartment or bucket listing is incomplete or a visibility read fails.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -112,6 +115,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             passes_when: "The read is complete and retentionPeriodDays meets the configured minimum.",
             fails_when: "The read shows that retention is shorter than the minimum.",
             insufficient_when: "The minimum is unset, the configuration cannot be read or retentionPeriodDays is missing.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -124,6 +128,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             passes_when: "The read is complete and Cloud Guard reports ENABLED.",
             fails_when: "The read shows that Cloud Guard reports DISABLED.",
             insufficient_when: "The configuration is unavailable or the status is unknown.",
+            ..RuleVersion::BASE
         }],
     },
 ];

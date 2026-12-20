@@ -55,6 +55,7 @@ pub const ALERT_CENTER_ALERTS_TRIAGED_CATALOG: CatalogRule = CatalogRule {
         passes_when: "Alert Center alerts were read to the last page, the minimum severity and required per-severity triage SLA hours are configured, no alert has corrupt/future createTime or unrecognized status/severity, any open alert with empty metadata.severity is governed by an explicit operator policy, and zero non-deleted alerts at or above threshold exceed their triage SLA (or optional IN_PROGRESS limit).",
         fails_when: "At least one non-deleted alert at or above the configured minimum severity remains NOT_STARTED older than its configured severity SLA hours (or IN_PROGRESS older than max_in_progress_hours when configured) measured from createTime.",
         insufficient_when: "Alert Center service-account domain-wide delegation is not configured on the server, the service account lacks https://www.googleapis.com/auth/apps.alerts delegation or the delegated admin lacks Alert Center view privilege (HTTP 403 / unauthorized_client), the Alert Center API is disabled, HTTP 503 quota errors persist past the exponential backoff retry budget, pagination truncates before the last page, required minimum severity or triage SLA settings are unset, an open non-deleted alert has empty metadata.severity with no operator default policy (or the operator chose insufficient-evidence), or an alert carries an unreadable status, severity, or createTime.",
+        ..RuleVersion::BASE
     }],
 };
 

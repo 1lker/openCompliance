@@ -58,6 +58,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "The people listing was read in full with at least one person, every person has a recognized status, and every active person has a start date and work email recorded.",
         fails_when: "The people listing was read in full and at least one person has a missing or unrecognized status, or an active person is missing a start date or work email.",
         insufficient_when: "The Deel API token is unreadable or refused, lacks people:read or worker:read, has redacted or hidden required fields across the listing, hit rate limits or a pagination gap, returned an invalid or truncated listing, or returned zero people.",
+        ..RuleVersion::BASE
     }],
 };
 

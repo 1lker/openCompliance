@@ -25,6 +25,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every active ADMIN member in a team workspace (with at least one active ADMIN) has mfaEnabled true, or owner.twoFactorAuthEnabled is true on a single-user workspace.",
             fails_when: "Any active ADMIN member has mfaEnabled false, or owner.twoFactorAuthEnabled is false on a single-user workspace.",
             insufficient_when: "Workspace or member endpoints cannot be read, the team workspace member list is empty or contains no active ADMIN, or MFA status is absent.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -37,6 +38,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "At least one active member exists and every active member has mfaEnabled true, or owner.twoFactorAuthEnabled is true on a single-user workspace.",
             fails_when: "Any active member has mfaEnabled false, or owner.twoFactorAuthEnabled is false on a single-user workspace.",
             insufficient_when: "Workspace or member endpoints cannot be read, the team workspace has no active members, or MFA status is absent.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -50,6 +52,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "The Render member list and HR roster are complete, leaverGraceDays is set, at least one leaver was judged, and every due leaver is absent or inactive with no undecided leaver.",
                 fails_when: "Any leaver matches an active Render workspace member whose end date plus leaverGraceDays is strictly before the day of the run.",
                 insufficient_when: "The workspace is on the Hobby plan (including tea- Hobby workspaces) or is a personal single-user workspace (out of licence), the Render member list or HR roster is missing or incomplete, leaverGraceDays is unset, or any leaver is undecided (missing email/end date or ambiguous match).",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "render-leavers-removed@1",
@@ -57,6 +60,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "The Render member list and HR roster are complete, leaverGraceDays is set, at least one leaver was judged, and every due leaver is absent or inactive with no undecided leaver.",
                 fails_when: "Any leaver matches an active Render workspace member whose end date plus leaverGraceDays is strictly before the day of the run.",
                 insufficient_when: "The workspace is a single-user Hobby workspace, the Render member list or HR roster is missing or incomplete, leaverGraceDays is unset, or any leaver is undecided (missing email/end date or ambiguous match).",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -70,6 +74,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Workspace audit logs return HTTP 200 with at least one event recorded inside auditLogLookbackDays.",
             fails_when: "Workspace audit logs return HTTP 200 (confirming Pro+ plan and valid permission) yet zero events exist inside auditLogLookbackDays.",
             insufficient_when: "The workspace is on the Hobby plan (out of licence), auditLogLookbackDays is unset or exceeds 90 days, the key lacks Audit logs: Read or ADMIN role (403), or the API cannot be read.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -82,6 +87,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Organization audit logs return HTTP 200 with at least one event recorded inside orgAuditLogLookbackDays.",
             fails_when: "Organization audit logs return HTTP 200 (confirming Scale/Enterprise and valid key) yet zero events exist inside orgAuditLogLookbackDays.",
             insufficient_when: "The workspace is on Hobby or Pro (out of licence), orgId or the Organization Audit log API key is not configured, orgAuditLogLookbackDays is unset or exceeds 90 days, or the endpoint cannot be read.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -95,6 +101,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "At least one bound is configured and the active ADMIN count is within [minAdmins, maxAdmins].",
                 fails_when: "The active ADMIN count is below minAdmins or above maxAdmins.",
                 insufficient_when: "The workspace is on the Hobby plan (including tea- Hobby workspaces) or is a personal single-user workspace (out of licence), the member list cannot be read or is empty, or neither minAdmins nor maxAdmins is configured.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "render-admin-count@1",
@@ -102,6 +109,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "At least one bound is configured and the active ADMIN count is within [minAdmins, maxAdmins].",
                 fails_when: "The active ADMIN count is below minAdmins or above maxAdmins.",
                 insufficient_when: "The workspace is a single-user Hobby workspace, the member list cannot be read or is empty, or neither minAdmins nor maxAdmins is configured.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -116,6 +124,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every active Render workspace member matches an active person on the complete HR roster or appears in approvedExternalEmails.",
                 fails_when: "At least one active Render workspace member matches no active person on the HR roster and is not in approvedExternalEmails.",
                 insufficient_when: "The workspace is on the Hobby plan (including tea- Hobby workspaces) or is a personal single-user workspace (out of licence), the Render member list or HR roster is missing or incomplete, or no active Render members were returned.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "render-members-linked-to-people@1",
@@ -123,6 +132,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every active Render workspace member matches an active person on the complete HR roster or appears in approvedExternalEmails.",
                 fails_when: "At least one active Render workspace member matches no active person on the HR roster and is not in approvedExternalEmails.",
                 insufficient_when: "The workspace is a single-user Hobby workspace, the Render member list or HR roster is missing or incomplete, or no active Render members were returned.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -137,6 +147,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every active member's email domain is in allowedMemberDomains or their full email is in approvedExternalEmails.",
                 fails_when: "At least one active member uses an email domain outside allowedMemberDomains and is not in approvedExternalEmails.",
                 insufficient_when: "The workspace is on the Hobby plan (including tea- Hobby workspaces) or is a personal single-user workspace (out of licence), the member list cannot be read or is empty, or allowedMemberDomains is unset or empty.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "render-members-allowed-domains@1",
@@ -144,6 +155,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every active member's email domain is in allowedMemberDomains or their full email is in approvedExternalEmails.",
                 fails_when: "At least one active member uses an email domain outside allowedMemberDomains and is not in approvedExternalEmails.",
                 insufficient_when: "The workspace is a single-user Hobby workspace, the member list cannot be read or is empty, or allowedMemberDomains is unset or empty.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -158,6 +170,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every returned workspace member has status active.",
                 fails_when: "One or more workspace members have status inactive.",
                 insufficient_when: "The workspace is on the Hobby plan (including tea- Hobby workspaces) or is a personal single-user workspace (out of licence), the member list cannot be read or is empty, or member status is absent.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "render-no-inactive-members@1",
@@ -165,6 +178,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every returned workspace member has status active.",
                 fails_when: "One or more workspace members have status inactive.",
                 insufficient_when: "The workspace is a single-user Hobby workspace, the member list cannot be read or is empty, or member status is absent.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -178,6 +192,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every active in-scope Postgres instance has an empty ipAllowList or only specific approved non-0.0.0.0/0 IPv4 CIDRs.",
             fails_when: "Any active in-scope Postgres instance allows 0.0.0.0/0, a CIDR broader than minAllowedPrefixLength, or a CIDR outside approvedExternalCidrs.",
             insufficient_when: "GET /v1/postgres cannot be read in full or ipAllowList is missing on any returned database.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -190,6 +205,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every active Key Value instance has an empty ipAllowList or only specific approved non-0.0.0.0/0 IPv4 CIDRs.",
             fails_when: "Any active Key Value instance allows 0.0.0.0/0, a CIDR broader than minAllowedPrefixLength, or a CIDR outside approvedExternalCidrs.",
             insufficient_when: "GET /v1/key-value cannot be read in full or ipAllowList is missing on any returned Key Value instance.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -202,6 +218,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every active paid primary Postgres instance reports recoveryStatus AVAILABLE with startsAt present (and satisfies minRecoveryWindowDays when configured).",
             fails_when: "Any active paid primary Postgres instance past initialBackupGraceHours reports NOT_AVAILABLE or BACKUP_NOT_READY, or falls short of minRecoveryWindowDays.",
             insufficient_when: "Any primary Postgres instance is on the Free compute plan (out of licence), a paid instance is still within initialBackupGraceHours, minRecoveryWindowDays > 3 is requested without a confirmed Pro+ workspace plan, or Postgres/recovery endpoints cannot be read.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -214,6 +231,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every active Render Postgres instance runs a major version >= minimumSupportedPostgresMajorVersion.",
             fails_when: "Any active Render Postgres instance runs an end-of-life major version below minimumSupportedPostgresMajorVersion.",
             insufficient_when: "GET /v1/postgres cannot be read in full or a database version is missing or unparseable.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -226,6 +244,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "At least one production environment is matched and every matched environment has protectedStatus protected.",
             fails_when: "Any designated production environment has protectedStatus unprotected.",
             insufficient_when: "Project environments cannot be read in full, no project environments exist, or neither protectedEnvironmentIds nor protectedEnvironmentNamePatterns matches any environment.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -238,6 +257,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "A non-empty workspace default log stream endpoint is configured and no active in-scope non-static resource drops logs.",
             fails_when: "No workspace default log stream is configured (HTTP 404 or empty endpoint), or an active in-scope non-static resource has a drop override.",
             insufficient_when: "Workspace or log stream endpoints fail with 401, 403, 429, or 5xx (note: on Hobby workspaces where per-resource overrides are unavailable, a valid owner log stream passes).",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -250,6 +270,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every in-scope project environment has networkIsolationEnabled true.",
             fails_when: "Pro, Scale, or Enterprise entitlement is confirmed and at least one in-scope project environment has networkIsolationEnabled false.",
             insufficient_when: "The workspace is on Hobby or Pro+ entitlement cannot be confirmed (out of licence), no project environments exist, or GET /v1/environments cannot be read in full.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -262,6 +283,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "approvedPublicServiceIds is configured and every active web_service or static_site appears in it.",
             fails_when: "At least one active web_service or static_site is not listed in approvedPublicServiceIds.",
             insufficient_when: "GET /v1/services cannot be read in full or approvedPublicServiceIds is not configured.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -274,6 +296,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every custom domain attached to an active web service or static site has verificationStatus verified (or zero custom domains are attached).",
             fails_when: "Any custom domain on an active web service or static site is unverified (past verificationGraceHours if configured).",
             insufficient_when: "Services or custom domains cannot be read in full or verificationStatus is absent.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -286,6 +309,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every eligible active primary Postgres instance in scope has highAvailabilityEnabled true.",
             fails_when: "Any eligible active primary Postgres instance in scope has highAvailabilityEnabled false.",
             insufficient_when: "Any in-scope primary Postgres instance runs on a sub-1-CPU plan, Free plan, unconfirmed custom plan, or PostgreSQL < 13 (out of licence), or GET /v1/postgres cannot be read in full.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -298,6 +322,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every persistent disk attached to an active service has a snapshot within maxSnapshotAgeHours (or paid services have zero persistent disks).",
             fails_when: "Any active persistent disk older than maxSnapshotAgeHours has zero snapshots or its newest snapshot is older than maxSnapshotAgeHours.",
             insufficient_when: "Active disk-capable services are on the Free compute plan with no disks (out of licence), a newly created disk is younger than maxSnapshotAgeHours without its first snapshot yet, or disk/snapshot endpoints cannot be read.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -310,6 +335,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "At least one project environment exists and every environment group outside approvedGlobalEnvGroupIds has a non-empty environmentId (or zero environment groups exist).",
             fails_when: "Any environment group outside approvedGlobalEnvGroupIds has no environmentId (shared workspace-wide).",
             insufficient_when: "GET /v1/env-groups or GET /v1/environments cannot be read in full, or the workspace has zero project environments configured.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -322,6 +348,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every active Key Value instance runs major version >= minimumKeyValueMajorVersion.",
             fails_when: "Any active Key Value instance runs legacy Redis 6 or a major version below minimumKeyValueMajorVersion.",
             insufficient_when: "GET /v1/key-value cannot be read in full or a Key Value version string is missing or unparseable.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -334,6 +361,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every active Git-backed production service in scope (non-empty repo) has autoDeployTrigger equal to checksPass or off (or deprecated autoDeploy equal to no).",
             fails_when: "Any active Git-backed production service in scope (non-empty repo) has autoDeployTrigger equal to commit (or deprecated autoDeploy equal to yes).",
             insufficient_when: "GET /v1/services cannot be read in full, or multiple environments exist while neither productionEnvironmentIds nor productionServiceIds is configured.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -347,6 +375,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every designated restricted web service or static site is confirmed restricted from 0.0.0.0/0 and ::/0 by at least one level's valid CIDR allow list (or an empty allow list on a confirmed Scale or Enterprise workspace).",
                 fails_when: "Scale or Enterprise entitlement is confirmed and at least one designated restricted service explicitly permits unrestricted inbound traffic (0.0.0.0/0 or ::/0) across all applicable levels.",
                 insufficient_when: "The workspace is on Hobby or Pro or Scale/Enterprise entitlement cannot be confirmed (out of licence), neither restrictedServiceIds nor restrictedEnvironmentIds is configured, ipAllowList is omitted or contains an unparseable CIDR across applicable levels without any restricting rule, or required endpoints cannot be read.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "render-web-services-ip-allowlist-restricted@1",
@@ -354,6 +383,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every designated restricted web service or static site is effectively restricted from 0.0.0.0/0 by at least one level's IP allow list.",
                 fails_when: "Scale or Enterprise entitlement is confirmed and at least one designated restricted service effectively permits 0.0.0.0/0 across all levels.",
                 insufficient_when: "The workspace is on Hobby or Pro or Scale/Enterprise entitlement cannot be confirmed (out of licence), neither restrictedServiceIds nor restrictedEnvironmentIds is configured, or required endpoints cannot be read.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -367,6 +397,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every active in-scope service with a verified custom domain sets renderSubdomainPolicy to disabled.",
             fails_when: "Any active in-scope service with a verified custom domain leaves renderSubdomainPolicy enabled.",
             insufficient_when: "Services or custom domains cannot be read in full or renderSubdomainPolicy is absent.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -379,6 +410,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every active in-scope static site sets Strict-Transport-Security on path /* with max-age >= minHstsMaxAgeSeconds (or zero static sites are in scope).",
             fails_when: "Any active in-scope static site lacks Strict-Transport-Security on path /* or sets max-age below minHstsMaxAgeSeconds.",
             insufficient_when: "Services or headers cannot be read in full, or active static sites exist while minHstsMaxAgeSeconds is unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -391,6 +423,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every designated stateful Key Value instance runs on a paid plan with persistenceMode in requiredPersistenceModes.",
             fails_when: "Any paid designated stateful Key Value instance has persistenceMode off or outside requiredPersistenceModes.",
             insufficient_when: "GET /v1/key-value cannot be read in full, persistentKeyValueIds is empty, or a designated instance runs on the Free plan (out of licence).",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -404,6 +437,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every active primary in-scope Postgres instance on a flexible paid compute plan has diskAutoscalingEnabled true.",
                 fails_when: "Any active primary in-scope Postgres instance on a flexible paid compute plan has diskAutoscalingEnabled false.",
                 insufficient_when: "Any active primary in-scope Postgres instance runs on Free, legacy fixed-storage (starter, standard, pro, pro_plus), or an unconfirmed custom plan (out of licence), or GET /v1/postgres cannot be read in full.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "render-postgres-storage-autoscaling@1",
@@ -411,6 +445,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every active in-scope Postgres instance on a flexible paid compute plan has diskAutoscalingEnabled true.",
                 fails_when: "Any active in-scope Postgres instance on a flexible paid compute plan has diskAutoscalingEnabled false.",
                 insufficient_when: "Any in-scope Postgres instance runs on Free, legacy fixed-storage (starter, standard, pro, pro_plus), or an unconfirmed custom plan (out of licence), or GET /v1/postgres cannot be read in full.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -424,6 +459,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             passes_when: "Every active primary Postgres instance has a default Render-managed credential within maxCredentialAgeDays and no stale zero-connection non-default credential past staleCredentialGraceDays.",
             fails_when: "Any active primary Postgres instance's default credential exceeds maxCredentialAgeDays, or a zero-connection non-default credential remains past staleCredentialGraceDays after rotation.",
             insufficient_when: "GET /v1/postgres fails, Render denies GET /v1/postgres/{postgresId}/credentials (HTTP 403) under Postgres > Postgres instances: Read (other Postgres checks remain unaffected; do not grant Postgres credentials and connection details: Read because it exposes plaintext passwords on /connection-info), default credential timestamps are missing, or a zero-connection non-default credential exists while staleCredentialGraceDays is unset.",
+            ..RuleVersion::BASE
         }],
     },
 ];

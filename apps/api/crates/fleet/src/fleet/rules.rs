@@ -56,6 +56,7 @@ pub const ENCRYPTION_CATALOG: CatalogRule = CatalogRule {
         passes_when: "At least one computer is in scope, the host listing completed, and every computer in scope was seen within the operator's window and reports disk encryption enabled.",
         fails_when: "Any computer in scope that was seen within the operator's window reports disk encryption disabled.",
         insufficient_when: "The API token file is unreadable, the token was refused (401), the user lacks the Observer role (403), requests were rate limited or a page failed, the Last seen window is unset, no computer is in scope, or a computer in scope has an unknown platform, was not seen within the window, or does not report its disk encryption.",
+        ..RuleVersion::BASE
     }],
 };
 

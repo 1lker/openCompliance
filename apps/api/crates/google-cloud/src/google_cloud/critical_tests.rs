@@ -163,6 +163,7 @@ pub const CATALOG_AUDIT_LOGS_DATA_ACCESS: CatalogRule = CatalogRule {
         passes_when: "Every required audit log type is enabled under allServices across the readable policies, no audit log configuration lists any exemptedMembers, and every policy in scope was read.",
         fails_when: "Any audit log configuration at any level lists exemptedMembers, or, when all policies in scope were read, at least one required log type is missing from allServices.",
         insufficient_when: "The project's allow policy could not be read, an inherited folder or organization allow policy could not be read (including when a missing log type might be covered by an unread ancestor), or no required audit log types are configured.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -176,6 +177,7 @@ pub const CATALOG_IAM_SA_NO_ADMIN_ROLES: CatalogRule = CatalogRule {
         passes_when: "No user-created service account holds roles/owner, roles/editor, or an admin role in any policy read, and both service accounts and all policies in scope were read in full.",
         fails_when: "At least one user-created service account holds roles/owner, roles/editor, or an admin role on the project or an inherited folder or organization; each account, role, and resource is listed.",
         insufficient_when: "The IAM API is not enabled, the project or an inherited allow policy could not be read, service accounts could not be listed to their last page, or the service account lacks a permission.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -189,6 +191,7 @@ pub const CATALOG_FW_NO_PUBLIC_ALL_PORTS: CatalogRule = CatalogRule {
         passes_when: "Every enabled, non-exempt ingress firewall rule stays within the allowed public protocols and ports for public source ranges and does not open all TCP or all UDP ports to any non-private CIDR range.",
         fails_when: "At least one enabled, non-exempt ingress firewall rule exposes disallowed protocols or ports to a public source range, or allows all TCP or all UDP ports from a non-private CIDR range.",
         insufficient_when: "The Compute Engine API is not enabled, the service account lacks compute.firewalls.list, Google limited requests, or the firewall listing was incomplete.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -202,6 +205,7 @@ pub const CATALOG_RUN_NO_PUBLIC_INVOKER: CatalogRule = CatalogRule {
         passes_when: "Every Cloud Run service has a specified ingress setting, every service and region policy was read, and no service outside the intentionally public list permits public invocation with public ingress.",
         fails_when: "At least one Cloud Run service outside the intentionally public list allows public invocation (allUsers, allAuthenticatedUsers, or invokerIamDisabled) with ingress outside the non-public ingress list.",
         insufficient_when: "The Cloud Run Admin API is not enabled, any region or service IAM policy could not be read, a listing was incomplete, or a service reports INGRESS_TRAFFIC_UNSPECIFIED.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -215,6 +219,7 @@ pub const CATALOG_FUNCTIONS_NO_PUBLIC_INVOKER: CatalogRule = CatalogRule {
         passes_when: "The Cloud Functions API is enabled, v1 and v2 listings agree with no unreachable locations, all function and backing Cloud Run services and policies were read with specified backing ingress, and no HTTP function outside the intentionally public list permits public invocation while exposed by its own or its backing Cloud Run ingress.",
         fails_when: "At least one HTTP-triggered Cloud Function outside the intentionally public list grants public invocation (allUsers, allAuthenticatedUsers, or backing Cloud Run invokerIamDisabled) while either its ingressSettings or (for 2nd gen) its backing Cloud Run ingress allows public traffic.",
         insufficient_when: "The Cloud Functions API is disabled, any listing has gaps or unreachable locations, v1 and v2 listings disagree on a 1st gen function, a backing Cloud Run service reports INGRESS_TRAFFIC_UNSPECIFIED, or a function or backing Cloud Run service or IAM policy could not be read.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -228,6 +233,7 @@ pub const CATALOG_SQL_AUTOMATED_BACKUPS: CatalogRule = CatalogRule {
         passes_when: "Every evaluated Cloud SQL primary instance has automated backups enabled and meets any configured minimum retained backup count, or the project has no evaluated primary instances.",
         fails_when: "At least one evaluated Cloud SQL primary instance has automated backups disabled, or retains fewer backups than the operator-configured minimum.",
         insufficient_when: "The Cloud SQL Admin API is not enabled, the service account lacks cloudsql.instances.list, Google marked the instance listing incomplete, or retainedBackups is unreadable when a minimum count is configured.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -241,6 +247,7 @@ pub const CATALOG_KMS_KEY_NOT_PUBLIC: CatalogRule = CatalogRule {
         passes_when: "All Cloud KMS locations, key rings, crypto keys, and IAM policies were read in full and none grants access to allUsers or allAuthenticatedUsers.",
         fails_when: "At least one Cloud KMS key ring or crypto key grants IAM access to allUsers or allAuthenticatedUsers; each resource and public binding is listed.",
         insufficient_when: "The Cloud KMS API is not enabled, the service account lacks a cloudkms list or getIamPolicy permission, any location, key ring, or key listing was incomplete, or any IAM policy could not be read.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -254,6 +261,7 @@ pub const CATALOG_BQ_DATASET_NOT_PUBLIC: CatalogRule = CatalogRule {
         passes_when: "All BigQuery datasets and their access controls were read in full and none grants access to allUsers or allAuthenticatedUsers.",
         fails_when: "At least one BigQuery dataset grants access to allUsers or allAuthenticatedUsers via specialGroup or iamMember; each dataset and public access entry is listed.",
         insufficient_when: "The BigQuery API is not enabled, the service account lacks bigquery.datasets.get (roles/bigquery.metadataViewer), Google limited requests, or a dataset listing or get request was incomplete.",
+        ..RuleVersion::BASE
     }],
 };
 

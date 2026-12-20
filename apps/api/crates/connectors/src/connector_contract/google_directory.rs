@@ -77,6 +77,7 @@ pub const ALL_USERS_2SV_CATALOG: CatalogRule = CatalogRule {
             passes_when: "The user list was read in full, at least one active user was judged, and every active user outside the excluded accounts is enrolled in 2-Step Verification.",
             fails_when: "An active user outside the excluded accounts is not enrolled in 2-Step Verification.",
             insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, the list is empty, or no active user was left to judge; an active user is not enrolled while the excluded accounts are not set, because that user could be one the operator excludes; or the record cannot fit in one portable export even in its smallest form.",
+            ..RuleVersion::BASE
         },
         RuleVersion {
             version: ALL_USERS_2SV_V1.version,
@@ -84,6 +85,7 @@ pub const ALL_USERS_2SV_CATALOG: CatalogRule = CatalogRule {
             passes_when: "The user list was read in full, at least one active user was judged, and every active user outside the excluded accounts is enrolled in 2-Step Verification.",
             fails_when: "An active user outside the excluded accounts is not enrolled in 2-Step Verification.",
             insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, the list is empty, or no active user was left to judge.",
+            ..RuleVersion::BASE
         },
     ],
 };
@@ -121,6 +123,7 @@ pub const SUPER_ADMIN_COUNT_CATALOG: CatalogRule = CatalogRule {
             passes_when: "The user list was read in full and the number of counted super admins is at least the minimum and at most the maximum of the range, which is 2 to 8 by the CISA SCuBA baseline until the operator sets another.",
             fails_when: "The number of counted super admins is below the minimum or above the maximum.",
             insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, or the list is empty; the break-glass accounts are not set and leaving some of the counted accounts out could change the verdict; or the record cannot fit in one portable export even in its smallest form.",
+            ..RuleVersion::BASE
         },
         RuleVersion {
             version: SUPER_ADMIN_COUNT_V1.version,
@@ -128,6 +131,7 @@ pub const SUPER_ADMIN_COUNT_CATALOG: CatalogRule = CatalogRule {
             passes_when: "The user list was read in full and the number of counted super admins is at least the minimum and at most the maximum the operator set, which are 2 and 8 until the operator changes them.",
             fails_when: "The number of counted super admins is below the minimum or above the maximum.",
             insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, or the list is empty.",
+            ..RuleVersion::BASE
         },
     ],
 };
@@ -164,6 +168,7 @@ pub const ENFORCEMENT_POLICY_CATALOG: CatalogRule = CatalogRule {
             passes_when: "The policy list and the user list were read in full, an organizational unit has an enforcement policy of its own, every organizational unit and group with a policy of its own has an enforcement start time in the past, and every active user outside the excluded accounts reports enforcement on.",
             fails_when: "A unit or group has an enforcement start time in the future, none, or one at the start of 1970, which means enforcement is off; only groups have an enforcement policy and no organizational unit does; an active user outside the excluded accounts reports enforcement off; or no enforcement policy exists and the user list was not read. A failure found while the other list could not be read is still a failure.",
             insufficient_when: "The policy list or the user list could not be read in full, a scope was not granted, the consenting account is not a super administrator, the policies of one unit disagree or a start time cannot be read, or the lists contradict each other; the excluded accounts are not set and leaving out the active users without enforcement could change the verdict; or the record cannot fit in one portable export even in its smallest form.",
+            ..RuleVersion::BASE
         },
         RuleVersion {
             version: ENFORCEMENT_POLICY_V1.version,
@@ -171,6 +176,7 @@ pub const ENFORCEMENT_POLICY_CATALOG: CatalogRule = CatalogRule {
             passes_when: "The policy list and the user list were read in full, an organizational unit has an enforcement policy of its own, every organizational unit and group with a policy of its own has an enforcement start time in the past, and every active user outside the excluded accounts reports enforcement on.",
             fails_when: "A unit or group has an enforcement start time in the future, none, or one at the start of 1970, which means enforcement is off; only groups have an enforcement policy and no organizational unit does; an active user outside the excluded accounts reports enforcement off; or no enforcement policy exists and the user list was not read. A failure found while the other list could not be read is still a failure.",
             insufficient_when: "The policy list or the user list could not be read in full, a scope was not granted, the consenting account is not a super administrator, the policies of one unit disagree or a start time cannot be read, or the lists contradict each other.",
+            ..RuleVersion::BASE
         },
     ],
 };
