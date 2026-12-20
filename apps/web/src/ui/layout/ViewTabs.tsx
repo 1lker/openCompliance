@@ -1,6 +1,21 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AreaNav, type AreaNavItem } from "./AreaNav";
 import "./inner-nav.css";
+
+// On phones a register can have a second view switch after its area navigation.
+// Keep the tab row's tools after both choices in reading and keyboard order.
+const PhoneTools = createContext<HTMLDivElement | null | undefined>(undefined);
+
+export function PhoneRegisterTabs({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  return (
+    <PhoneTools value={slot}>
+      {children}
+      <div className="oc-phone-register-tools" ref={setSlot} />
+    </PhoneTools>
+  );
+}
 
 export type ViewTab = AreaNavItem;
 
@@ -31,6 +46,7 @@ export type ViewTabsProps = {
  * the right end either way.
  */
 export function ViewTabs({ label, tabs, currentId, onSelect, end, level = "primary" }: ViewTabsProps) {
+  const phoneTools = useContext(PhoneTools);
   const hasTabs = tabs.length > 1;
   const hasEnd = end !== undefined && end !== null && end !== false;
   const rowRef = useRef<HTMLDivElement>(null);
@@ -56,6 +72,7 @@ export function ViewTabs({ label, tabs, currentId, onSelect, end, level = "prima
     };
   }, [hasTabs, hasEnd]);
 
+  const tools = hasEnd && <div className="oc-view-tabs-end">{end}</div>;
   return (
     <div
       ref={rowRef}
@@ -64,7 +81,7 @@ export function ViewTabs({ label, tabs, currentId, onSelect, end, level = "prima
       data-level={level === "secondary" ? "secondary" : undefined}
     >
       {hasTabs && <AreaNav label={label} items={tabs} currentId={currentId} onSelect={onSelect} />}
-      {hasEnd && <div className="oc-view-tabs-end">{end}</div>}
+      {phoneTools === undefined || !hasTabs ? tools : phoneTools && createPortal(tools, phoneTools)}
     </div>
   );
 }

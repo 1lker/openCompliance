@@ -134,7 +134,14 @@ test("operators add a member without typing an ID and see the one-time code once
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, tester, former], writes);
   await page.goto("/?view=members");
-  await expect(page.getByRole("heading", { name: "Members", exact: true, level: 1 })).toBeVisible();
+  const heading = page.getByRole("heading", { name: "Members", exact: true, level: 1 });
+  await expect(heading).toBeVisible();
+  if ((page.viewportSize()?.width ?? 1440) < 640) {
+    // A full-screen Settings sheet shares the page heading even with an action beside it.
+    await expect(heading).toHaveCSS("font-size", "22px");
+    await expect(heading).toHaveCSS("line-height", "28px");
+    await expect.poll(() => heading.boundingBox()).toMatchObject({ x: 24, y: 72 });
+  }
   const table = memberList(page);
   const selfRow = table.getByRole("row").filter({ hasText: "Olivia Operator" });
   await expect(selfRow.getByRole("link", { name: "Olivia Operator", exact: true })).toBeVisible();

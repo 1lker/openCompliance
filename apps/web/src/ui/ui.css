@@ -259,6 +259,17 @@ body {
     --oc-page-title-size: 1.375rem;
     --oc-page-title-leading: 1.75rem;
   }
+
+  /* Status and help buttons align with the title without adding their touch
+   * padding to the line. Leave room for that padding when a button wraps. */
+  .oc-page-header .oc-header-title-row:has(> button, > .oc-portal-slot > .oc-home-card-jump) {
+    row-gap: var(--spacing-4);
+  }
+
+  .oc-page-header .oc-header-title-row > button,
+  .oc-page-header .oc-header-title-row > .oc-portal-slot > .oc-home-card-jump {
+    margin-block: min(var(--spacing-0), calc((var(--oc-page-title-leading) - var(--spacing-11)) / 2));
+  }
 }
 
 .oc-page-header h1.oc-header-heading:not(.oc-header-heading-section) {
@@ -647,7 +658,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 .oc-actions-stretched > .oc-actions > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
 .oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
 .oc-actions-stretched > .oc-portal-slot > .oc-actions > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
-  flex: 1 1 100%;
+  flex: 1 1 var(--oc-action-basis, 100%);
   inline-size: 100%;
 }
 

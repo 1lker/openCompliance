@@ -2612,3 +2612,38 @@ button.oc-list-row-trigger {
 .oc-roster-end:has(> button[aria-haspopup]) {
   block-size: var(--spacing-5);
 }
+
+/* Keep one scroll owner. Reserve the measured action height for the last row,
+ * even when a translation wraps or the device has a bottom safe area. */
+@media (width < 40rem) {
+  .oc-register-actions {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 3;
+    padding: var(--spacing-3) var(--spacing-6) max(var(--spacing-3), env(safe-area-inset-bottom));
+    background-color: var(--color-background-surface);
+    border-block-start: var(--border-width) solid var(--color-border);
+  }
+
+  .oc-register-actions:not(:has(button, a[href])) {
+    display: none;
+  }
+
+  .oc-page-body-narrow:has(> .oc-register-actions) {
+    padding-block-end: var(--oc-register-clearance, 0px);
+  }
+
+  .oc-register-actions .oc-actions-stretched > .astryx-button {
+    --oc-action-basis: 0px;
+    min-inline-size: max-content;
+  }
+
+  .oc-page-type-register:has(.oc-register-actions) .oc-page-regions :focus {
+    scroll-margin-block-end: var(--oc-register-clearance, 0px);
+  }
+
+  .oc-page-type-register:has(.oc-register-actions) .oc-selection-toolbar {
+    inset-block-end: calc(var(--oc-register-clearance, 0px) + var(--spacing-2));
+  }
+}

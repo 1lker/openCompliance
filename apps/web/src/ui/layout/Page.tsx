@@ -4,7 +4,7 @@ import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListProps, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { cloneElement, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { cloneElement, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport, useIsNarrow, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -15,6 +15,7 @@ import {
 import "../ui.css";
 import "./page.css";
 import "./record-page.css";
+import { PhoneRegisterTabs } from "./ViewTabs";
 import { HeaderShortcuts } from "./HeaderShortcuts";
 import { ArrivalBackLink } from "./ArrivalBackLink";
 import { RecordPropertiesContext } from "./Facts";
@@ -362,7 +363,7 @@ export function Page(props: PageProps | StandaloneProps) {
  * Responsive contract (LAYOUT-SPEC §6):
  * - Navigation: >=1024 sidebar | <1024 the same sidebar in a sheet from the start edge (`AppShell mobileNav.breakpoint="lg"`)
  * - Page header pinning: >=40rem wide and >=40rem tall pinned | <40rem wide or <40rem tall scrolls with content (`useIsAutoHeightViewport` in `Page`, `SplitView`, `SelectionToolbarSlot`, `SelectionToolbarFrame`)
- * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
+ * - Page header actions: >=640 on title row | <640 register bar or stacked header (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Centre the header, tabs and content as one column in the space remaining beside the rail and any peek.
  * - Record header pinning: pins breadcrumb, title, actions and tabs; the record summary and the content scroll
@@ -602,19 +603,36 @@ function WorkspacePage({
   ].filter(Boolean).join(" ");
 
   const headerRef = useRef<HTMLDivElement>(null);
-  const pagePadding = narrow && effectiveType === "dashboard" ? 4 : 6;
+  const mobileRegister = narrow && isAutoHeight && effectiveType === "register" && type === "register"
+    && trailTarget !== undefined && !resolvedArrivalBack && !resolvedMark && !status && !slotClaims.status
+    && showHeader && !pendingHeader && !phoneActions;
+  const registerTabs = mobileRegister && pageTabs ? <PhoneRegisterTabs>{pageTabs}</PhoneRegisterTabs> : pageTabs;
+  const [registerBar, setRegisterBar] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const frame = registerBar?.closest<HTMLElement>(".oc-page-layout");
+    if (!frame || !registerBar) return;
+    const measure = () => frame.style.setProperty("--oc-register-clearance", `${registerBar.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(registerBar);
+    return () => {
+      observer.disconnect();
+      frame.style.removeProperty("--oc-register-clearance");
+    };
+  }, [registerBar]);
   const headerSlot = showHeader && (!embedded || hasTools) ? (
     <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
-      padding={pagePadding}
+      padding={6}
       paddingBlockEnd={3}
       className={headerClassName}
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
-      <VStack ref={headerRef} gap={4}>
+      <VStack ref={headerRef} gap={mobileRegister ? 2 : 4}>
         {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           isRecord={isRecord}
           compactActions={compactOnPhone}
+          registerActions={mobileRegister ? registerBar : undefined}
           title={resolvedTitle}
           mark={resolvedMark}
           status={status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined)}
@@ -625,22 +643,22 @@ function WorkspacePage({
           actions={resolvedActions}
           headingId={resolvedHeadingId}
           headingRef={headingRef}
-          titleSize={activeHost?.titleSize}
+          titleSize={narrow ? "page" : activeHost?.titleSize}
           areaRefs={areaRefs}
         />))}
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
-            <div ref={setTabsContainer} className={tabsWrapperClass}>{pageTabs}</div>
+            <div ref={setTabsContainer} className={tabsWrapperClass}>{registerTabs}</div>
           </VStack>
         ) : resolvedAreaTabs ? (
           <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
         ) : resolvedTabs ? (
-          <div ref={setTabsContainer} className={tabsWrapperClass}>{pageTabs}</div>
+          <div ref={setTabsContainer} className={tabsWrapperClass}>{registerTabs}</div>
         ) : null}
         {toolbar}
       </VStack>
-      {!embedded && <HeaderShortcuts header={headerRef} />}
+      {!embedded && <HeaderShortcuts header={headerRef} actions={registerBar} />}
     </LayoutHeader>
     </TrailTargetProvider>
   ) : undefined;
@@ -668,7 +686,7 @@ function WorkspacePage({
   ) : (
     <LayoutContent
       ref={setScrollEl}
-      padding={pagePadding}
+      padding={6}
       className={contentClassName}
       isScrollable={!isAutoHeight}
       role={contentRole}
@@ -690,6 +708,7 @@ function WorkspacePage({
             </div>
           ) : tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
         </VStack>
+        {mobileRegister && <div className="oc-register-actions oc-page-header" ref={setRegisterBar} />}
         {narrow && phoneActions && (
           <div className="oc-phone-actions">
             <Actions align="end">{phoneActions}</Actions>
