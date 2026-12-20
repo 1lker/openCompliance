@@ -40,7 +40,9 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
 - `OverlayFooterActions` builds it: `Cancel` (outlined secondary), any secondary (`Back`, `Save changes`), the primary
   last, named verb + object. Never `Submit`, never a ghost `Cancel` (lint).
 - `disabledReason` is a full sentence that says how to unblock ("Enter a title to add the risk."); from 640 px it
-  sits at the start of the footer row, below 640 px above the stacked buttons.
+  sits at the start of the footer row, below 640 px above the buttons.
+- For two related text actions follow DESIGN §4.4. Use `Actions sharePair` in peeks and
+  `inlineFooterActions="share"` in form drawers. Check equal widths, long translations and keyboard order.
 - Dirty close asks `Discard changes?` / `Keep editing`.
 
 ## Fields
@@ -74,5 +76,5 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
 
 ## Check
 
-360 px: panels fill the width, buttons stack full width, the reason sits above them. Keyboard: Esc closes the topmost
+360 px: panels fill the width. Pairs share a row when both labels fit. The reason sits above them. Keyboard: Esc closes the topmost
 layer and focus returns to the opener.

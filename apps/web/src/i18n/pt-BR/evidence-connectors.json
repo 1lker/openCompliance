@@ -1,5 +1,15 @@
 {
   "evidence": {
+    "uploadedDocuments": "Documentos enviados",
+    "requiredDocuments": "Documentos necessários",
+    "missingDocument": "Ausentes",
+    "dueOrStale": "Próximos do vencimento ou vencidos",
+    "filesCount": "Arquivos {{countText}}",
+    "requiredCount": "Obrigatórios {{countText}}",
+    "uploadNamedItem": "Enviar {{name}}",
+    "versionUploadedAt": "Enviado em",
+    "versionRetention": "Retenção",
+    "uploadForItem": "Enviar",
     "finding": {
       "rowFailed": "Falhas ({{failing}}): {{items}}",
       "row": "{{failing}} de {{total}} · {{items}}",

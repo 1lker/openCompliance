@@ -2503,6 +2503,46 @@ button.oc-list-row-trigger {
   border-radius: var(--radius-element);
 }
 
+/* Keep linked facts readable in compact registers with a trailing action. */
+.oc-compact-meta .oc-register-reference {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.oc-compact-meta:has(.oc-register-reference) .oc-facts-line {
+  align-items: baseline;
+  row-gap: var(--spacing-1);
+}
+
+.oc-register-name {
+  color: var(--color-text-primary);
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.oc-register-table tbody td a.oc-register-reference {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-register-note,
+.oc-compact-meta:has(.oc-register-reference) .oc-facts-line {
+  color: var(--color-text-secondary);
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
+}
+
+.oc-compact-line > .oc-register-upload {
+  flex: none;
+}
+
+.astryx-segmented-control:has([data-value="files"]):has([data-value="required"]) [aria-checked="true"] {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+  border-radius: var(--radius-full);
+}
+
 @media (width < 40rem) {
   .oc-page-content-after-header:has(.oc-page-regions > .oc-region[data-title-hidden="true"]:first-child .oc-holder-row) {
     padding-block-start: var(--spacing-1);

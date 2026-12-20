@@ -78654,6 +78654,97 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/required-documents": {
+      "get": {
+        "tags": [
+          "control_register::required_documents"
+        ],
+        "operationId": "listRequiredDocuments",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Search item names, controls and providing roles",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active document items by state, required before suggested within each group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequiredDocumentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor or search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Documents unavailable to this role; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Cursor item unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Items could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/retention/legal-holds": {
       "get": {
         "tags": [
@@ -185903,6 +185994,105 @@
           },
           "requesterRef": {
             "type": "string"
+          }
+        }
+      },
+      "RequiredDocument": {
+        "type": "object",
+        "required": [
+          "id",
+          "controlId",
+          "controlTitle",
+          "canPin",
+          "name",
+          "providingRole",
+          "need",
+          "state",
+          "dueOn"
+        ],
+        "properties": {
+          "canPin": {
+            "type": "boolean"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "need": {
+            "$ref": "#/components/schemas/EvidenceItemNeed"
+          },
+          "providingRole": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/EvidenceItemState"
+          }
+        }
+      },
+      "RequiredDocumentCounts": {
+        "type": "object",
+        "description": "Totals for the member's entire list, before taking a cursor page.",
+        "required": [
+          "missing",
+          "dueOrStale",
+          "collected"
+        ],
+        "properties": {
+          "collected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dueOrStale": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "RequiredDocumentPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "items",
+          "counts",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RequiredDocumentCounts"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequiredDocument"
+            }
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

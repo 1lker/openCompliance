@@ -12170,6 +12170,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/required-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRequiredDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/retention/legal-holds": {
         parameters: {
             query?: never;
@@ -39974,6 +39990,30 @@ export interface components {
             dsrId: string;
             requesterDetails: components["schemas"]["RequesterDetails"] | null;
             requesterRef: string;
+        };
+        RequiredDocument: {
+            canPin: boolean;
+            controlId: string;
+            controlTitle: string;
+            /** Format: date */
+            dueOn: string | null;
+            id: string;
+            name: string;
+            need: components["schemas"]["EvidenceItemNeed"];
+            providingRole: string;
+            state: components["schemas"]["EvidenceItemState"];
+        };
+        /** @description Totals for the member's entire list, before taking a cursor page. */
+        RequiredDocumentCounts: {
+            collected: number;
+            dueOrStale: number;
+            missing: number;
+        };
+        RequiredDocumentPage: {
+            access: components["schemas"]["Member"];
+            counts: components["schemas"]["RequiredDocumentCounts"];
+            items: components["schemas"]["RequiredDocument"][];
+            nextAfter: string | null;
         };
         /** @description A policy an active framework's pack lists, on the adopted starter control that carries it. */
         RequiredPolicy: {
@@ -110659,6 +110699,76 @@ export interface operations {
                 };
             };
             /** @description Verification could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listRequiredDocuments: {
+        parameters: {
+            query?: {
+                /** @description Use nextAfter from the preceding page */
+                after?: string;
+                /** @description Search item names, controls and providing roles */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active document items by state, required before suggested within each group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequiredDocumentPage"];
+                };
+            };
+            /** @description Invalid cursor or search */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Documents unavailable to this role; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cursor item unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Items could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
