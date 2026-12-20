@@ -398,6 +398,7 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   const id = useId();
   const headingId = page.headingId ?? id;
   const mark = useMemo(() => ({ kind: "connector", id: provider }) as const, [provider]);
+  const { t } = useTranslation("workspace-admin");
   const [setupActions, setSetupActions] = useState<ReactNode>(null);
   const narrow = useIsNarrow();
   const phoneActions = narrow ? setupActions : null;
@@ -427,14 +428,18 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   return (
     <Page
       {...page}
-      actions={headerActions && !page.actions ? headerActions : page.actions}
+      actions={headerActions && page.actions ? (
+        // Group the provider action with setup so both secondary labels stay visible before Connect.
+        <Actions align="end" aria-label={t("connections.actions", { label: providerDisplay[provider].label })}>
+          {page.actions}
+          {headerActions}
+        </Actions>
+      ) : headerActions ?? page.actions}
       phoneActions={phoneActions}
       type="connection"
       mark={mark}
       status={health === undefined ? status : <ConnectorHealthText state={health} reason={healthReason} settingsMissing={settingsMissing} />}
     >
-      {/* Keep provider actions visible even when the header would fold a button into its menu. */}
-      {page.actions && headerActions && <Actions>{headerActions}</Actions>}
       <SetupActionsContext.Provider value={setSetupActions}>{page.children}</SetupActionsContext.Provider>
     </Page>
   );

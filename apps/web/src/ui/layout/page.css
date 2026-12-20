@@ -814,14 +814,9 @@
   }
 }
 
-/* Keep the instructions on the same reading measure as their introduction. */
+/* Instructions and their introduction share the connection column and reading rhythm. */
 .oc-region:has(.oc-instructions) {
   --oc-instruction-leading: calc(var(--spacing-5) + var(--spacing-0-5));
-}
-
-.oc-region:has(.oc-instructions) > :not(.oc-region-header),
-ol.oc-instructions {
-  max-inline-size: 40rem;
 }
 
 .oc-region:has(.oc-instructions) > .astryx-stack > .astryx-text,

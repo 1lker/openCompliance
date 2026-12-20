@@ -245,7 +245,8 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const { mutate: switchConnectorState, isPending: switching } = turn;
   const fields = settings.status === "success" ? settings.data.fields : undefined;
   const turnedOff = settings.data?.turnedOff;
-  const connectLabel = t("connectors.connect", { name: label });
+  const connectLabel = t("connectors.connectDetail");
+  const connectName = t("connectors.connect", { name: label });
   const turnOffLabel = t("connectors.turnOff");
   const open = useCallback(() => {
     setZendeskMethod("oauth");
@@ -262,11 +263,11 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
     setActions(
       <>
         <Button label={turnOffLabel} variant="secondary" isLoading={switching} onClick={() => switchConnectorState(false)} />
-        <Button label={connectLabel} variant="primary" onClick={open} isDisabled={switching} />
+        <Button label={connectLabel} aria-label={connectName} variant="primary" onClick={open} isDisabled={switching} />
       </>,
     );
     return () => setActions(null);
-  }, [connectLabel, fields, open, replacing, setActions, switchConnectorState, switching, turnOffLabel, turnedOff]);
+  }, [connectLabel, connectName, fields, open, replacing, setActions, switchConnectorState, switching, turnOffLabel, turnedOff]);
 
   if (settings.status !== "success") return null;
   // Keep target identifiers and authentication modes fixed during replacement.
@@ -354,7 +355,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const drawer = (
       <FormDrawer
         isOpen={isOpen}
-        title={retargeting ? t("connectors.editConnection") : replacing ? t("connectors.changeCredentials") : t("connectors.connect", { name: label })}
+        title={retargeting ? t("connectors.editConnection") : replacing ? t("connectors.changeCredentials") : connectName}
         submitLabel={retargeting ? t("connectors.saveConnection") : replacing ? t("connectors.saveCredentials") : t("connectors.saveAndConnect")}
         isSubmitting={save.isPending}
         isDirty={isDirty}
