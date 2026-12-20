@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -19,9 +18,9 @@ import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, ListRow, PageFailure, RecordPages, Rows, TruncatedMachineValue } from "../ui/layout";
+import { Actions, ContentStack, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Rows, TruncatedMachineValue } from "../ui/layout";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekBand, PeekProperties } from "../ui/overlay/ResultCard";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -44,6 +43,24 @@ import {
 } from "./transport";
 import type { DetailState } from "./useEvidenceDocuments";
 import { PeekNotFound } from "../ui/states";
+
+function VersionHeading({ version, href, downloadLabel }: {
+  version: number;
+  href?: string;
+  downloadLabel: string;
+}) {
+  const { t } = useTranslation("evidence-connectors");
+  return (
+    <InlineRow justify="between">
+      {t("evidence.version", { version })}
+      {href && (
+        <Link href={href} download aria-label={downloadLabel} onClick={(event) => event.stopPropagation()}>
+          {t("evidence.download")}
+        </Link>
+      )}
+    </InlineRow>
+  );
+}
 
 function DocumentVersionRow({
   access,
@@ -97,7 +114,11 @@ function DocumentVersionRow({
 
   return (
     <ListRow
-      title={t("evidence.version", { version: version.version })}
+      title={(
+        <VersionHeading version={version.version}
+          href={canDownload ? downloadHref(documentId, version.version) : undefined}
+          downloadLabel={t("evidence.downloadVersion", { version: version.version })} />
+      )}
       status={isTombstoned
         ? <LifecycleText kind="retention" state="tombstoned" />
         : hasLegalHold
@@ -105,10 +126,11 @@ function DocumentVersionRow({
           : undefined}
       body={(
         <>
+          {!isTombstoned && (
+            <InlineFacts tone="body" items={[<bdi key="file">{version.fileName}</bdi>, formatBytes(version.sizeBytes)]} />
+          )}
           <InlineFacts
             items={[
-              !isTombstoned && <bdi key="file">{version.fileName}</bdi>,
-              !isTombstoned && formatBytes(version.sizeBytes),
               <Fragment key="uploader">
                 {t("evidence.uploadedBy")} <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
                 <ThroughApiToken name={version.uploadedThrough} />
@@ -130,16 +152,6 @@ function DocumentVersionRow({
           )}
         </>
       )}
-      menu={canDownload ? (
-        <Link
-          href={downloadHref(documentId, version.version)}
-          download
-          aria-label={t("evidence.downloadVersion", { version: version.version })}
-          onClick={(event) => event.stopPropagation()}
-        >
-          {t("evidence.download")}
-        </Link>
-      ) : undefined}
     />
   );
 }
@@ -198,7 +210,11 @@ function DocumentVersionRedactions({
         {redactions.map((redaction) => (
           <ListRow
             key={redaction.id}
-            title={t("evidence.version", { version: version.version })}
+            title={(
+              <VersionHeading version={version.version}
+                href={isStorageSetUp ? redactionDownloadHref(documentId, version.version, redaction.id) : undefined}
+                downloadLabel={t("evidence.downloadRedactedCopyOfVersion", { version: version.version })} />
+            )}
             body={(
               <>
                 <InlineFacts
@@ -212,16 +228,6 @@ function DocumentVersionRedactions({
                 <Text color="secondary">{t("evidence.reasonLabel")} {redaction.reason}</Text>
               </>
             )}
-            menu={isStorageSetUp ? (
-              <Link
-                href={redactionDownloadHref(documentId, version.version, redaction.id)}
-                download
-                aria-label={t("evidence.downloadRedactedCopyOfVersion", { version: version.version })}
-                onClick={(event) => event.stopPropagation()}
-              >
-                {t("evidence.download")}
-              </Link>
-            ) : undefined}
           />
         ))}
       </Rows>
@@ -283,20 +289,12 @@ function DocumentPeekBody({
           onRetry={onRetry}
         />
       )}
-      <PeekBlock>
-        <Facts placement="peek">
-          <MetadataListItem label={t("evidence.owner")}>
-            <MemberPerson person={document.owner} />
-          </MetadataListItem>
-          <MetadataListItem label={t("evidence.classification")}>
-            <Text>{classificationLabels[document.classification]}</Text>
-          </MetadataListItem>
-          <MetadataListItem label={t("evidence.lastUploaded")}>
-            <Text><DateText value={document.currentVersion.uploadedAt} withTime /></Text>
-          </MetadataListItem>
-        </Facts>
-      </PeekBlock>
-      <PeekBlock title={t("evidence.versions")}>
+      <PeekProperties rows={[
+        { label: t("evidence.owner"), value: <MemberPerson person={document.owner} /> },
+        { label: t("evidence.classification"), value: classificationLabels[document.classification] },
+        { label: t("evidence.lastUploaded"), value: <DateText value={document.currentVersion.uploadedAt} withTime /> },
+      ]} />
+      <PeekBand title={t("evidence.versions")}>
         <Rows aria-label={t("evidence.versions")}>
           {detail.versions.map((version) => (
             <DocumentVersionRow
@@ -315,9 +313,9 @@ function DocumentPeekBody({
             <Button label={t("evidence.showMore")} variant="secondary" isLoading={isLoadingMoreVersions} onClick={onLoadMoreVersions} />
           </Actions>
         )}
-      </PeekBlock>
+      </PeekBand>
       {access && canReadRedactions && (
-        <PeekBlock
+        <PeekBand
           title={t("evidence.redactedCopies")}
           actions={canCreateRedaction && isStorageSetUp && defaultTargetVersion ? (
             <Button
@@ -341,23 +339,18 @@ function DocumentPeekBody({
               onAccessChange={onAccessChange}
             />
           ))}
-        </PeekBlock>
+        </PeekBand>
       )}
-      <PeekBlock title={t("evidence.details")}>
-        <Facts placement="peek">
-          {detail.versions.map((version) => (
-            <MetadataListItem key={version.version} label={t("evidence.versionFingerprint", { version: version.version })}>
-              <Identifier value={version.digest} label={t("evidence.versionFingerprintLabel", { version: version.version })} />
-            </MetadataListItem>
-          ))}
-        </Facts>
-      </PeekBlock>
+      <PeekProperties title={t("evidence.details")} rows={detail.versions.map((version) => ({
+        label: t("evidence.versionFingerprint", { version: version.version }),
+        value: <Identifier value={version.digest} label={t("evidence.versionFingerprintLabel", { version: version.version })} />,
+      }))} />
     </>
   );
 }
 
 /**
- * Light-record peek for one evidence document (DESIGN.md 1.2 & 1.3): facts in one MetadataList,
+ * Document peek (DESIGN.md 1.2 & 1.3): properties above the version history,
  * three-layer version rows without ID chips, redacted copy links, and version fingerprints
  * in Details so the fingerprint and its copy control fit cleanly even at 360 px.
  */

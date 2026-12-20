@@ -57,10 +57,16 @@ export function ResultCard({ result, ran, lastComplete, sentence, items, remaini
   );
 }
 
-export function PeekBand({ title, children, tip }: { title: string; children: ReactNode; tip?: string }) {
+export function PeekBand({ title, children, tip, actions }: {
+  title: string;
+  children: ReactNode;
+  tip?: string;
+  actions?: ReactNode;
+}) {
+  const heading = <h3>{title}{tip && <DescriptionTip title={title} description={tip} />}</h3>;
   return (
-    <section className="oc-peek-band">
-      <h3>{title}{tip && <DescriptionTip title={title} description={tip} />}</h3>
+    <section className="oc-peek-band" aria-label={title}>
+      {actions ? <header>{heading}{actions}</header> : heading}
       <div>{children}</div>
     </section>
   );
@@ -75,12 +81,13 @@ export function PeekDetails({ title, children }: { title: string; children: Reac
   );
 }
 
-export function PeekProperties({ rows }: {
+export function PeekProperties({ rows, title }: {
+  title?: string;
   rows: { label: string; value: ReactNode; stacked?: boolean; status?: ReactNode }[];
 }) {
   const { t } = useTranslation("shell-home");
   return (
-    <PeekBand title={t("shell.properties")}>
+    <PeekBand title={title ?? t("shell.properties")}>
       <dl className="oc-test-properties">
         {rows.map(({ label, value, stacked, status }) => (
           <div key={label} data-stacked={stacked || undefined}>
