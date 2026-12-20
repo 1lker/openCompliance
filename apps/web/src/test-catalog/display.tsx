@@ -12,7 +12,6 @@ import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/st
 import { LIFECYCLES, LifecycleText } from "../ui/status/LifecycleText";
 import type { TestStatusFilter } from "./route";
 import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestRuleVersion, TestRun, TestScopeState } from "./transport";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 const REASON_LABELS: Record<CoverageReason, string> = {
   missing_permission: "tests.missingPermission",
@@ -204,19 +203,14 @@ export function undecidedReason(entry: TestCatalogEntry, reviewer = false): stri
 /** Disabled and never run are not outcomes: neither is shown as a pass. */
 export function EntryState({
   entry,
-  settingsHref,
-  fix,
   guidance,
   singleResultInHeading = false,
   reviewer = false,
 }: {
   entry: TestCatalogEntry;
-  settingsHref?: string;
   /** A single scope can put its badge beside the property title. Multiple scopes always keep their own badges. */
   singleResultInHeading?: boolean;
   guidance?: ReactNode;
-  /** Where the source's gap is fixed (its connector screen), shown when the latest run could not read everything. */
-  fix?: { href: string; label: string };
   reviewer?: boolean;
 }) {
   const { t } = useTranslation("security-operations");
@@ -235,17 +229,6 @@ export function EntryState({
     }
   }
   if (entry.state === "never_run" || entry.scopes.length === 0) return <CheckResultBadge result="not_run" />;
-  const settingsLink = settingsHref && entry.scopes.some((scope) =>
-    scope.coverageReasons.includes("setting_not_set") || scope.coverageReasons.includes("overlapping_settings"))
-    ? settingsHref
-    : undefined;
-  // A gap the connection causes (a refused permission, an unreachable source) is fixed on the connector's screen.
-  // A missing people roster is fixed by connecting an HR system, not here.
-  const fixLink = fix && entry.scopes.some((scope) =>
-    scope.result !== "passed" && scope.coverageReasons.some((reason) =>
-      reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster"))
-    ? fix
-    : undefined;
   return (
     <TightStack>
       {entry.scopes.map((scope) => (
@@ -258,8 +241,6 @@ export function EntryState({
         />
       ))}
       {guidance}
-      {settingsLink && <ActionLink isFlush href={settingsLink} label={t("tests.openSettings")} />}
-      {!settingsLink && fixLink && <ActionLink isFlush href={fixLink.href} label={fixLink.label} />}
     </TightStack>
   );
 }

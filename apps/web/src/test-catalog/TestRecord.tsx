@@ -797,15 +797,19 @@ export default function TestRecord({
             <TightStack>
               <EntryState
                 entry={entry}
+                guidance={showGap && <GapGuidance entry={entry} />}
+                reviewer={reviewer}
+              />
+              <LatestFinding
+                access={access}
+                entry={entry}
+                primary={!connectorAction}
                 settingsHref={settingsHref}
                 fix={connects && setup.href && !connectorAction ? {
                   href: setup.href,
                   label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector"),
                 } : undefined}
-                guidance={showGap && <GapGuidance entry={entry} />}
-                reviewer={reviewer}
               />
-              <LatestFinding access={access} entry={entry} primary={!connectorAction} />
             </TightStack>
           </MetadataListItem>
         </Facts>
