@@ -357,10 +357,17 @@
   border-radius: var(--radius-element);
   background: var(--color-background-muted);
 }
-/* A wrapped action needs room on both sides of the touch target. */
-.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :has(> .astryx-heading):has(> .oc-actions-stretched) {
-  padding-block: var(--spacing-3);
-  row-gap: var(--spacing-3);
+/* Taller content needs breathing room beyond the standard single-line band. */
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :has(> .astryx-heading):has(> .oc-actions:not(:empty)),
+.oc-detail-pane > .oc-region:not([data-title-hidden="true"]) > .oc-region-header:has(.oc-region-tools .astryx-button) {
+  padding-block: var(--spacing-2);
+}
+@media (width < 40rem) {
+  .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :has(> .astryx-heading):has(> .oc-actions-stretched),
+  .oc-detail-pane > .oc-region:not([data-title-hidden="true"]) > .oc-region-header:has(.oc-region-tools .astryx-button, .oc-region-title-group) {
+    padding-block: var(--spacing-3);
+    row-gap: var(--spacing-3);
+  }
 }
 /* A region's header is a block: its rows stand centred in the band. A pane's own heading row keeps its own direction. */
 :is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
