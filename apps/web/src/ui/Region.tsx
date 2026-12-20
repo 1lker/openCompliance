@@ -48,6 +48,7 @@ export function Region({
   pairActionsOnPhone = false,
   menu,
   selection,
+  banner,
   isFocusTarget = false,
   "aria-busy": ariaBusy,
   children,
@@ -87,6 +88,8 @@ export function Region({
    * row titles.
    */
   selection?: ReactNode;
+  /** A banner spanning the region, outside the inset for prose and rows. */
+  banner?: ReactNode;
   /** Script moves focus to the title to announce the region; the title is never in the Tab order. */
   isFocusTarget?: boolean;
   /** Explicit busy state forwarded onto the region section when a region reports loading state. */
@@ -182,6 +185,7 @@ export function Region({
         </div>
       )}
       {paired && <div className="oc-region-action-pair">{actions}</div>}
+      {banner}
       {(bodyDescription || hasBody) && (
         <VStack gap={4}>
           {bodyDescription && <div className="oc-region-body-description">{bodyDescription}</div>}

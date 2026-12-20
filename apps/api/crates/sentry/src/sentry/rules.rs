@@ -57,6 +57,7 @@ pub const CHECK_CATALOG: CatalogRule = CatalogRule {
         passes_when: "At least one member is in scope, the member listing completed, and every member in scope has two-factor authentication turned on, or is linked to the organization's SSO provider where this test's settings confirm that the provider enforces multi-factor authentication.",
         fails_when: "Any member in scope has two-factor authentication turned off and is not linked to the organization's SSO provider.",
         insufficient_when: "The auth token file is unreadable, the token was refused (401), the token lacks the member:read scope (403), the organization was not found, requests were rate limited or a page failed, no member is in scope, Sentry reports no two-factor state for a member in scope, or a member without two-factor authentication signs in through SSO and the settings do not confirm that the provider enforces multi-factor authentication.",
+        ..RuleVersion::BASE
     }],
 };
 

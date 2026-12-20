@@ -1247,19 +1247,33 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   padding-inline-end: calc(var(--oc-row-reach, 0px) + var(--oc-row-inset, var(--spacing-3)));
 }
 
+/* Framed rows and record cards include the painted border in the same text inset.
+ * At 1× the browser rounds a fractional border up to a whole pixel. */
+.oc-register-table[data-oc-frame-rows], .oc-record-tile {
+  --oc-frame-width: var(--border-width);
+}
+@media (resolution: 1dppx) {
+  .oc-register-table[data-oc-frame-rows], .oc-record-tile {
+    --oc-frame-width: round(up, var(--border-width), 1px);
+  }
+}
+
 /* Run history groups each timestamp, target and result without ruling ordinary lists. */
 .oc-register-table[data-oc-frame-rows] table {
   border-spacing: 0 var(--spacing-2);
 }
 .oc-register-table[data-oc-frame-rows] tbody tr > td {
   --oc-row-radius: var(--radius-container);
+  --oc-frame-inset: calc(var(--oc-row-reach, 0px) + var(--oc-row-inset, var(--spacing-3)) - var(--oc-frame-width));
   padding-block: var(--spacing-3);
   border-block: var(--border-width) solid var(--color-border);
 }
 .oc-register-table[data-oc-frame-rows] tbody tr > td:first-child {
+  padding-inline-start: var(--oc-frame-inset);
   border-inline-start: var(--border-width) solid var(--color-border);
 }
 .oc-register-table[data-oc-frame-rows] tbody tr > td:last-child {
+  padding-inline-end: var(--oc-frame-inset);
   border-inline-end: var(--border-width) solid var(--color-border);
 }
 

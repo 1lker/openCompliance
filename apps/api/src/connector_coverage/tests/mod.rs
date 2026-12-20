@@ -79,6 +79,7 @@ fn catalog_rule(rule: RuleIdentity) -> CatalogRule {
         passes_when: "Every inactive account was reviewed.",
         fails_when: "An inactive account was not reviewed.",
         insufficient_when: "The sign-in history could not be read.",
+        ..RuleVersion::BASE
     }];
     CatalogRule {
         rule,

@@ -59,6 +59,7 @@ pub const FILEVAULT_CATALOG: CatalogRule = CatalogRule {
         passes_when: "At least one managed Mac is in scope, both Prism listings completed without pagination or permission gaps, every in-scope Mac has a non-empty serial number and a check-in within the operator's window, every in-scope Mac reports FileVault status = true without key_escrowed = false, and no FileVault device is missing from the managed device roster.",
         fails_when: "Any in-scope managed Mac with a recent check-in reports FileVault status = false, reports key_escrowed = false, or has no FileVault status report when the FileVault listing completed, or any FileVault Mac record is absent from a complete device_information roster.",
         insufficient_when: "The API token file is unreadable, the token was refused (401), a read permission is missing (403), requests were rate-limited or a page failed, the check-in age window is unset, no managed Mac is in scope, a device omits mdm_enabled or device__family, or an in-scope Mac has a missing/stale check-in, missing serial number, or unknown FileVault status.",
+        ..RuleVersion::BASE
     }],
 };
 

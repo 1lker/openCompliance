@@ -215,6 +215,7 @@ pub const CATALOG_SERVICE_ONCALL_COVERAGE: CatalogRule = CatalogRule {
         passes_when: "All five PagerDuty listings were read in full, at least one enabled service exists, and every enabled service has an escalation policy targeting an on-call schedule with at least one active on-call responder.",
         fails_when: "All five PagerDuty listings were read in full and at least one enabled service is missing its escalation policy, references an escalation policy with no valid on-call schedule (such as direct-user-only targets), or has no active on-call responder on its schedule at the observation time.",
         insufficient_when: "Credentials were refused or unreadable, a required scope was not granted, PagerDuty rate-limited requests beyond the retry budget, a listing truncated or exceeded PagerDuty's 10,000-record classic pagination ceiling, PagerDuty was unreachable or returned invalid data, or the account has zero enabled services.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -228,6 +229,7 @@ pub const CATALOG_INCIDENT_TIMINGS: CatalogRule = CatalogRule {
         passes_when: "The incident listing and required log entry reads completed in full with valid timestamp ordering, and every resolved incident records both acknowledgement and resolution timestamps while every acknowledged incident records an acknowledgement timestamp (0 incidents in a complete listing also passes).",
         fails_when: "The incident listing and log entry reads completed in full, and at least one resolved incident is missing an acknowledgement or resolution timestamp, or an acknowledged incident is missing an acknowledgement timestamp.",
         insufficient_when: "Credentials were refused or unreadable, incidents.read was not granted, PagerDuty rate-limited requests beyond the retry budget, the incident listing or log entry fan-out truncated, timed out, or exceeded PagerDuty's 10,000-record ceiling, or PagerDuty returned an unknown status or impossible timestamp ordering (such as resolved_at before acknowledged_at).",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -241,6 +243,7 @@ pub const CATALOG_POST_INCIDENT_REVIEWS: CatalogRule = CatalogRule {
         passes_when: "Incident, Post-Incident Review, and action-item listings all completed in full with consistent provider data, and every resolved major incident in the window has a completed review with all follow-up action items completed (0 resolved major incidents in complete listings also passes).",
         fails_when: "All listings completed in full and at least one resolved major incident has no Post-Incident Review, has a review that is not completed, or has one or more incomplete follow-up action items.",
         insufficient_when: "Post-Incident Reviews are not included on the connected PagerDuty plan (HTTP 402, error code 2014, or plan-gating 403), credentials were refused or unreadable, incidents.read or incident_reviews.read was not granted, a listing failed, truncated, looped, or timed out, or PagerDuty returned conflicting duplicate reviews, an unrecognized review status, or impossible action-item counts.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -254,6 +257,7 @@ pub const CATALOG_AUDIT_TRAIL: CatalogRule = CatalogRule {
         passes_when: "GET /audit/records completed cleanly to its final page, confirming the PagerDuty account audit trail is enabled and readable.",
         fails_when: "This check verifies audit trail plan availability and readability and does not emit a failed outcome.",
         insufficient_when: "Audit trail is not included on the connected PagerDuty plan (HTTP 402, error code 2014, or plan-gating 403), audit_records.read was not granted, credentials were refused or unreadable, PagerDuty rate-limited requests beyond the retry budget, cursor pagination failed or looped, or the API was unavailable.",
+        ..RuleVersion::BASE
     }],
 };
 

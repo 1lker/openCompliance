@@ -120,6 +120,7 @@ pub const CATALOG_M365_SHAREPOINT_EXTERNAL_SHARING: CatalogRule = CatalogRule {
         passes_when: "SharePoint tenant settings were read in full, all three operator policy settings are set, sharingCapability is at or stricter than the configured maximum, any required domain restriction mode has at least one configured domain (or external sharing is disabled), and legacy authentication protocols are disabled when required.",
         fails_when: "SharePoint tenant settings were read and all three operator policy settings are set, and sharingCapability is more permissive than the configured maximum (including anonymous guest links), required domain restrictions are absent or have an empty domain list while external sharing is enabled, or legacy authentication protocols are enabled when required disabled.",
         insufficient_when: "SharePointTenantSettings.Read.All was not granted or the tenant lacks a SharePoint Online licence (403/404), the access token was rejected (401), Microsoft Graph rate-limited the request or returned an unreadable payload, any of the three operator policy settings is not set, or Microsoft Graph omitted a required field (sharingDomainRestrictionMode or isLegacyAuthProtocolsEnabled).",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -133,6 +134,7 @@ pub const CATALOG_M365_SECURITY_ALERTS_TRIAGE: CatalogRule = CatalogRule {
         passes_when: "Unresolved security alerts were listed in full, alert severities and maximum open alert age are set, no alert has unclassified status/severity or a missing/corrupt/future createdDateTime, and every active in-scope alert is within the configured maximum open age (or none are open).",
         fails_when: "Alert severities and maximum open alert age are set, and at least one observed active security alert in a configured severity has remained open longer than the configured maximum age in hours (including on partial pagination).",
         insufficient_when: "SecurityAlert.Read.All was not granted or the tenant lacks Microsoft Defender XDR / Microsoft 365 Defender (403/404), the access token was rejected (401), pagination stopped before the last page without observing an overdue in-scope alert, any alert had unknown/future status or severity or a missing/unparseable/future createdDateTime, or either operator policy setting is unset or empty.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -146,6 +148,7 @@ pub const CATALOG_M365_SECURE_SCORE_CONTROLS: CatalogRule = CatalogRule {
         passes_when: "Both Secure Score endpoints were read in full with no conflicting duplicate control entries, required controls and maximum snapshot age are set, the latest snapshot is fresh, and every required control is present, non-deprecated, has Default portal control state (no non-default controlStateUpdates override), and scores full points (score == maxScore > 0).",
         fails_when: "Both Secure Score endpoints were read, operator settings are set, the latest snapshot is fresh, and at least one required non-deprecated control scores fewer points than its positive maxScore.",
         insufficient_when: "SecurityEvents.Read.All was not granted or Secure Score returned 403/404 or an empty snapshot list (unlicensed / not enabled), the access token was rejected (401), profiles failed or truncated, duplicate control entries conflicted, the snapshot timestamp is missing, corrupt, future, or older than max_snapshot_age_days, a required control is missing, deprecated, corrupt, has zero maxScore, or has a non-default or corrupt portal controlStateUpdates override, or either operator setting is unset or empty.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -159,6 +162,7 @@ pub const CATALOG_M365_AUDIT_LOG_ACTIVITY: CatalogRule = CatalogRule {
         passes_when: "Queries and scanned records were read in full with zero truncated scanned queries (isRecordCountLimitExceeded=false) and zero corrupt or future timestamps, required workloads and activity window are set, and every required workload has at least one verified audit record within audit_activity_window_days.",
         fails_when: "This check never records Failed on empty or missing search results because Microsoft Graph GET /v1.0/security/auditLog/queries cannot distinguish disabled Unified Audit Logging from low activity, query truncation (isRecordCountLimitExceeded), or missing app-context search jobs.",
         insufficient_when: "AuditLogsQuery-*.Read.All permissions were not granted or the tenant lacks Microsoft Purview Audit or is outside the global cloud (403/404), the access token was rejected (401), a query ID was invalid, pagination failed, any scanned query was truncated (isRecordCountLimitExceeded=true), any record had a missing/corrupt/future createdDateTime, no succeeded app-context queries or records covered a required workload within the window, or either operator setting is unset or empty.",
+        ..RuleVersion::BASE
     }],
 };
 

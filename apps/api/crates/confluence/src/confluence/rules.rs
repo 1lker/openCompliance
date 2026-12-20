@@ -53,6 +53,7 @@ pub const CHECK_CATALOG: CatalogRule = CatalogRule {
         passes_when: "At least one space is in scope, the space listing completed, the permission assignments of every space in scope were read, and none grants a permission to anonymous visitors.",
         fails_when: "Any space in scope grants a permission to anonymous visitors.",
         insufficient_when: "The API token file is unreadable, the email address and token were refused (401), the account may not use Confluence (403), the site was not found, requests were rate limited or a page failed, no space is in scope, or the permission assignments of a space in scope could not be read.",
+        ..RuleVersion::BASE
     }],
 };
 

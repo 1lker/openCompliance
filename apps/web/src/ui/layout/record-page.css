@@ -233,6 +233,27 @@
 .oc-record-main > [role="tabpanel"] {
   gap: var(--spacing-4);
 }
+.oc-record-main .oc-record-tile {
+  padding-inline: calc(var(--spacing-3) - var(--oc-frame-width));
+}
+/* Align the result content with the text inside the summary and framed runs. */
+.oc-record-main .oc-result-card {
+  padding-inline: var(--spacing-3);
+  gap: var(--spacing-2);
+}
+.oc-record-main .oc-result-title {
+  margin: 0;
+  font-size: var(--text-label-size);
+  line-height: var(--spacing-5);
+  font-weight: var(--font-weight-semibold);
+  color: var(--result-ink);
+}
+.oc-record-tile .oc-written-text {
+  line-height: calc(var(--spacing-5) + var(--spacing-0-5));
+}
+.oc-record-main > [role="tabpanel"]:has(> .oc-record-tile) {
+  gap: var(--spacing-5);
+}
 /* Properties are a frameless column beside the content, as in Linear (product owner, 18 Dec 2026): no card, no hairlines. */
 .oc-record-properties {
   display: flex;
