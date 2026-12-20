@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { shortcuts } from "../ui/shortcuts";
 import { RegisterPins } from "./PinnedGovernanceRecords";
 import { LinkedAssessments } from "../assessments/Assessments";
@@ -902,7 +903,7 @@ export function EngagementDetailSheet({
               title={auditT("engagementUnavailable")}
               description={auditT("thisEngagementCouldNotBeFoundOrIsNo")}
               headingLevel={1}
-              actions={<ActionLink href={workspaceHref("engagements")} label={auditT("backToEngagements")} />}
+              actions={<BackLink href={workspaceHref("engagements")} label={auditT("backToEngagements")} />}
             />
           </ContentStack>
         </Page>

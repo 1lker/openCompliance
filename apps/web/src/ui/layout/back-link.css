@@ -1,0 +1,25 @@
+/* Keep Astryx's focus, hover, disabled and hit-area behaviour. A longer label can use a second line. */
+.astryx-button.oc-back-link {
+  gap: var(--spacing-1);
+  block-size: auto;
+  min-block-size: var(--size-element-md);
+  padding-block: var(--spacing-1);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  text-decoration: none;
+}
+
+/* The sm chevron starts 6px into its 16px box. Hang only that inset and the leading hit padding. */
+.astryx-button.oc-back-link[data-flush] {
+  --oc-chevron-inset: var(--spacing-1-5);
+  --oc-back-padding: var(--spacing-1);
+  padding-inline: var(--oc-back-padding) var(--spacing-2);
+  margin-inline-start: calc(-1 * (var(--oc-back-padding) + var(--oc-chevron-inset)));
+  justify-content: flex-start;
+}
+
+.oc-back-link[data-flush]:not(:hover, :focus-visible, :disabled),
+.oc-arrival-back .oc-back-link:not(:hover, :focus-visible) {
+  color: var(--color-text-secondary);
+}

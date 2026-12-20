@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { BackLink } from "./BackLink";
 import "../icons";
 import "../ui.css";
 import "./actions.css";
@@ -33,11 +34,10 @@ export type ActionLinkProps = {
   }
 );
 
-type Direction = "forward" | "back" | "out" | "more";
+type Direction = "forward" | "out" | "more";
 
 const ICONS: Record<Direction, IconName | `oc:${string}`> = {
   forward: "oc:goTo",
-  back: "oc:goBack",
   out: "externalLink",
   more: "chevronDown",
 };
@@ -59,7 +59,10 @@ export function ActionLink(props: ActionLinkProps) {
   const { t } = useTranslation("common");
   // A label that says "Back …" in English or in the language shown (`link.backPattern`, such as "… dön" in Turkish).
   const isBack = /^Back\b/.test(label) || new RegExp(t("link.backPattern"), "u").test(label);
-  const direction: Direction = href === undefined ? "more" : isBack ? "back" : isExternal ? "out" : "forward";
+  if (href && isBack && !isExternal) {
+    return <BackLink label={label} href={href} aria-label={props["aria-label"]} onClick={onClick} isFlush={isFlush} />;
+  }
+  const direction: Direction = href === undefined ? "more" : isExternal ? "out" : "forward";
   const mark = <Icon icon={ICONS[direction]} />;
   // `oc-action-fixed`: an action row never stretches it across a narrow screen, where a full-width
   // quiet button would float its label in the middle; it keeps its own width at the row's end.
@@ -70,8 +73,7 @@ export function ActionLink(props: ActionLinkProps) {
         href={href}
         label={label}
         aria-label={props["aria-label"] ?? (isExternal ? t("link.opensInNewTab", { label }) : undefined)}
-        icon={direction === "back" ? mark : undefined}
-        endContent={direction === "back" ? undefined : mark}
+        endContent={mark}
         target={isExternal ? "_blank" : undefined}
         rel={isExternal ? "noopener noreferrer" : undefined}
         onClick={onClick}

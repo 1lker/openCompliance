@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
 import { formatInlineCount, translate } from "../i18n/privacy";
@@ -21,7 +22,6 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, InlineFacts, Page, PageFailure, PageHeaderMenu, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
-import { ActionLink } from "../ui/layout/ActionLink";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -157,7 +157,7 @@ export default function QuestionnaireRecord({
             headingLevel={2}
             title={t("questionnaires.unavailable")}
             description={t("questionnaires.missing")}
-            actions={<ActionLink href={questionnairesHref()} label={t("questionnaires.back")} />}
+            actions={<BackLink href={questionnairesHref()} label={t("questionnaires.back")} />}
           />
         </Page>
       );

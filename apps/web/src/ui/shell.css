@@ -218,7 +218,7 @@ dialog.oc-command-menu::backdrop {
 
 /*
  * The way back to where the user came from ("‹ Home", `TopBarBack`) sits here, before the workspace's name, and never
- * above the page's title: the back link, a hairline, then where the page sits. A long origin shortens with an ellipsis.
+ * above the page's title: the back link, a hairline, then where the page sits. A long origin wraps within the space left by the other controls.
  */
 .oc-inset-back {
   display: flex;
@@ -239,11 +239,14 @@ dialog.oc-command-menu::backdrop {
   min-inline-size: 0;
 }
 
-/* A long origin shortens with an ellipsis; the link itself is never clipped, so its focus ring keeps its room. */
-.oc-inset-back .oc-arrival-back-label {
-  max-inline-size: 16rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.oc-inset-header:has(.oc-back-link) {
+  block-size: auto;
+  min-block-size: var(--oc-inset-header-size);
+}
+
+.oc-inset-header .oc-inset-back {
+  flex-shrink: 1;
+  white-space: normal;
 }
 
 .oc-inset-back::after {
@@ -393,10 +396,6 @@ a.oc-inset-crumb-root > svg {
   .oc-inset-trail > .oc-breadcrumbs > ol > li:not(:last-child),
   .oc-inset-trail .oc-breadcrumbs li > span[aria-hidden="true"] {
     display: none;
-  }
-
-  .oc-inset-back {
-    flex-shrink: 1;
   }
 
   .oc-inset-trail {

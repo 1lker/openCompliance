@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -472,7 +473,7 @@ export default function AssignedPolicies({
     <Page type="register">
       <ContentStack>
         <Actions>
-          <Button label={t("ack.backToAssigned")} variant="ghost" onClick={model.back} />
+          <BackLink label={t("ack.backToAssigned")} variant="ghost" onClick={model.back} />
         </Actions>
         {screen.kind === "opening" && <RegionSkeleton label={t("ack.loadingAssignedRevision")} />}
         {screen.kind === "reading-error" && (
