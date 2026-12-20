@@ -1,23 +1,15 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorCount, connectorText } from "../connectors/connectorText";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
-import { evidenceHref } from "../overview-workflow/workflowState";
-import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
-import { DateText } from "../ui/DateText";
-import { Facts, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Facts } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
 import type { EntraCatalogState } from "./useEntraConnection";
-import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 const coverageKinds: Record<EntraResult["coverage"], Coverage> = {
   complete: "covered",
@@ -67,7 +59,8 @@ function buildTestRows(
     ? {
       result: connection.result.result,
       coverage: coverageKinds[connection.result.coverage],
-      coverageReasons: connection.result.coverageReasons,
+      coverageReasons: connection.result.coverageReasons.filter((reason) =>
+        reason !== "unconfirmed_roster" || !connection.result?.evidence?.differences.length),
       checkedAt: connection.result.checkedAt,
       checkId: connection.result.checkId,
     }
@@ -126,76 +119,12 @@ export default function EntraResultRegion({
   const running = connection.lastRun?.running ?? false;
   const rows = buildTestRows(connection, catalogEntries);
 
-  // Why the result is short of decided, under the test's title (one chip in the result column).
-  const reasonLine = (row: TestRow) => (
-    row.outcome && row.outcome.coverageReasons.length > 0
-      ? <Text type="supporting" color="secondary">{reasonText(row.outcome.coverageReasons, row.outcome.unsetSettings)}</Text>
-      : null
-  );
-
-  const resultCell = (row: TestRow) => (
-    row.outcome
-      ? <TestResultCell result={row.outcome.result} coverage={row.outcome.coverage} />
-      : <CheckResultBadge result="not_run" />
-  );
-
-  const checkedTime = (row: TestRow) => (
-    row.outcome
-      ? <DateText value={row.outcome.checkedAt} withTime />
-      : running
-        ? <LifecycleText kind="connector_run" state="running" />
-        : null
-  );
-
-  const checkedCell = (row: TestRow) => (
-    row.outcome ? (
-      (row.outcome.checkId ? <TextLink href={evidenceHref(row.outcome.checkId)}><DateText value={row.outcome.checkedAt} withTime /><VisuallyHidden>{` · ${t("providers.common.openCheck2")}`}</VisuallyHidden></TextLink> : <DateText value={row.outcome.checkedAt} withTime />)
-    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
-  );
-
-  const narrowColumns: TableColumn<TestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => {
-      const time = checkedTime(row);
-      return (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {reasonLine(row)}
-          {time && <Text type="supporting" color="secondary">{time}</Text>}
-          <InlineRow>
-            {resultCell(row)}
-            {row.outcome?.checkId && <ActionLink href={evidenceHref(row.outcome.checkId)} label={t("providers.common.openCheck2")} />}
-          </InlineRow>
-        </TightStack>
-      );
-    },
-  }];
-
-  const columns: TableColumn<TestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {reasonLine(row)}
-        </TightStack>
-      ),
-    },
-    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
-  ];
-
   const scheduleOn = connection.schedule?.enabled ?? false;
   const anyOutcome = rows.some((row) => row.outcome !== null);
   return (
-    <Region
+    <ConnectorTestsRegion
       isDescriptionShown
-      title={t("providers.common.tests")}
-      meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      running={running}
       description={!anyOutcome
         ? running
           ? t("providers.common.theFirstRunIsInProgressResultsAppear")
@@ -204,17 +133,19 @@ export default function EntraResultRegion({
             : t("providers.entra.noResultYetRunNowOrEnableThe3")
         : t("providers.entra.theLatestResultsForTheTenantOpenA")}
     >
-      <RegisterTable
-        kind="log"
-        aria-label={t("providers.entra.microsoftEntraIDTests")}
-        data={rows}
-        idKey="ruleId"
-        columns={columns}
-        narrowColumns={narrowColumns}
+      <ConnectorTestsTable
+        label={t("providers.entra.microsoftEntraIDTests")}
+        labels={{ openCheck: t("providers.common.openCheck2") }}
+        running={running}
+        rows={rows.map(({ ruleId, title, outcome }) => ({
+          ruleId, title, result: outcome?.result ?? "not_run",
+          checkedAt: outcome?.checkedAt ?? null, checkId: outcome?.checkId ?? null,
+          coverage: outcome?.coverage, coverageReasons: outcome?.coverageReasons, unsetSettings: outcome?.unsetSettings,
+        }))}
       />
       {catalogState === "loading" && (
         <RegionSkeleton label={t("providers.entra.loadingAdditionalMicrosoftEntraIDAndMicrosoft365")} />
       )}
-    </Region>
+    </ConnectorTestsRegion>
   );
 }

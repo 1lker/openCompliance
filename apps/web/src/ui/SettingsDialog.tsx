@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
+import { BackLink } from "./layout/BackLink";
 import { Divider } from "@astryxdesign/core/Divider";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
@@ -242,7 +242,9 @@ export function SettingsDialog({
       if (!dialog || event.defaultPrevented || !dialog.contains(event.target as Node)) return;
       if ((event.target as Element).closest(LAYER_SELECTOR) !== dialog) return;
       if (event.key === "Escape") {
-        // Escape closes the top layer first: an open menu, or a peek or drawer drawn over Settings.
+        // Let the focused info button's tooltip handle Escape before closing Settings.
+        const controlled = (event.target as Element).getAttribute("aria-controls");
+        if (controlled && document.getElementById(controlled)?.getAttribute("role") === "tooltip") return;
         if (hasOpenMenuOrListbox() || hasOpenLayerOver()) return;
         event.preventDefault();
         onClose();
@@ -384,10 +386,9 @@ export function SettingsDialog({
         >
           <div className="oc-settings-dialog-header">
             {isSheet && sheetLevel === "section" && !isPeekOpen ? (
-              <Button
+              <BackLink
+                isFlush
                 label={t("settings.title")}
-                variant="ghost"
-                icon={<Icon icon="chevronLeft" />}
                 onClick={() => setSheetLevel("list")}
               />
             ) : title}

@@ -45,11 +45,21 @@ function packPath(pack: PackKey, suffix: string) {
   return `${packsPath}/${pack.origin}/${encodeURIComponent(pack.framework)}/${encodeURIComponent(pack.edition)}/${suffix}`;
 }
 
+function isEvidenceCount(value: unknown) {
+  return isRecord(value) && isCount(value.met) && isCount(value.total);
+}
+
+function isEvidenceProgress(value: unknown) {
+  return isRecord(value) && isEvidenceCount(value.controls) && isEvidenceCount(value.policies)
+    && isEvidenceCount(value.evidenceDocuments) && isEvidenceCount(value.checks);
+}
+
 function isPack(value: unknown): value is PackSummary {
   return isRecord(value) && (value.origin === "shipped" || value.origin === "custom")
     && typeof value.framework === "string" && typeof value.edition === "string" && typeof value.name === "string"
     && typeof value.requirementCount === "number" && typeof value.mappedRequirementCount === "number"
     && (value.superseded === undefined || typeof value.superseded === "boolean")
+    && (value.evidenceProgress == null || isEvidenceProgress(value.evidenceProgress))
     && typeof value.active === "boolean" && (value.readiness == null || isReadinessFigure(value.readiness));
 }
 
@@ -280,13 +290,16 @@ export type { ImportSource };
  */
 export async function activatePacks(
   access: WorkspaceAccess, packs: readonly PackKey[], requestIds: Map<string, string>, signal: AbortSignal,
+  onActivated?: (pack: PackSummary) => void,
 ): Promise<PackSummary[]> {
   const activated: PackSummary[] = [];
   for (const pack of packs) {
     const key = packKey(pack);
     const requestId = requestIds.get(key) ?? createRequestId();
     requestIds.set(key, requestId);
-    activated.push(await setActivation(access, pack, true, requestId, signal));
+    const saved = await setActivation(access, pack, true, requestId, signal);
+    activated.push(saved);
+    onActivated?.(saved);
     requestIds.delete(key);
   }
   return activated;

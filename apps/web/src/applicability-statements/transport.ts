@@ -26,9 +26,42 @@ export type Statement = OptionalPeople<
   "createdBy"
 >;
 export type StatementEntry = Detail["get"]["responses"][200]["content"]["application/json"]["entries"][number];
-export type StatementInput = Pick<Create, "title" | "entries">;
+export type StatementInput = Pick<Create, "title" | "entries" | "applicabilityChanges">;
 type Implementation = NonNullable<StatementEntry["implementationStatus"]>;
-export type DraftEntry = { control: Control; rationale: string; implementationStatus: Implementation | null };
+export type DraftEntry = {
+  control: Control;
+  rationale: string;
+  implementationStatus: Implementation | null;
+  /**
+   * Applicability chosen in the statement form. When it differs from the control's, saving the statement first
+   * revises the control (applicability lives on the control), then pins the new revision.
+   */
+  applicability?: Control["applicability"];
+  /** The control's applicability rationale chosen in the form; required when the control is excluded. */
+  applicabilityRationale?: string;
+}
+
+/** Whether the form changes the control's applicability or its rationale. */
+export function changesApplicability(entry: DraftEntry): boolean {
+  const applicability = entry.applicability ?? entry.control.applicability;
+  const rationale = trimProgramText(entry.applicabilityRationale ?? entry.control.applicabilityRationale ?? "");
+  return applicability !== entry.control.applicability
+    || (applicability === "excluded" && rationale !== (entry.control.applicabilityRationale ?? ""));
+}
+
+/** Only applicability belongs to this edit. The server retains the locked control's other fields. */
+export function statementChange(entry: DraftEntry) {
+  const { control } = entry;
+  const applicability = entry.applicability ?? control.applicability;
+  const rationale = trimProgramText(entry.applicabilityRationale ?? control.applicabilityRationale ?? "");
+  return {
+    controlId: control.id,
+    expectedRevision: control.revision,
+    applicability,
+    applicabilityRationale: applicability === "excluded" ? rationale : null,
+  };
+}
+
 export const implementationLabels: Record<Implementation, string> = {
   get not_implemented() { return auditText("notImplemented"); }, get in_progress() { return auditText("inProgress"); }, get implemented() { return auditText("implemented"); },
 };
@@ -141,7 +174,7 @@ export function verifyStatementExport(text: string, selected: Statement, known: 
 }
 
 /** The statement form's fields that a check can name; a rationale is named by its control. */
-export type StatementField = "title" | "entries" | `rationale:${string}`;
+export type StatementField = "title" | "entries" | `rationale:${string}` | `applicability:${string}`;
 
 export function normalizeStatement(
   rawTitle: string, selected: readonly DraftEntry[],
@@ -159,7 +192,8 @@ export function normalizeStatement(
     return { error: { field: `rationale:${tooLong.controlId}`, message: auditText("rationaleLimit", { limit: formatCount(SHORT_REASON_MAX) }) } };
   }
   entries.sort((left, right) => Number(BigInt(left.controlId) - BigInt(right.controlId)));
-  return { value: { title, entries } };
+  const applicabilityChanges = selected.filter(changesApplicability).map(statementChange);
+  return { value: { title, entries, applicabilityChanges } };
 }
 
 export function listStatements(access: WorkspaceAccess, before: string | null, signal: AbortSignal) {

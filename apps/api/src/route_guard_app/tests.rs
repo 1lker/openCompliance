@@ -1151,12 +1151,16 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
     Box::pin(platform::exercise(&pool)).await;
     // Isolate the installation-wide mail budget and approval queue from concurrent tests.
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    open_compliance_core::scratch_database::ScratchDatabase::run(
+    open_compliance_core::scratch_database::ScratchDatabase::run_scratch_pool(
         &url,
         "signup_matrix",
-        |db| async move {
-            open_compliance_migrations::MIGRATOR.run(&db).await.unwrap();
-            Box::pin(signup::exercise(&db)).await;
+        5,
+        |scratch| async move {
+            let db = scratch.pool();
+            open_compliance_migrations::MIGRATOR.run(db).await.unwrap();
+            Box::pin(signup::exercise(db)).await;
+            // Fault injection on the audit tables requires an isolated database.
+            Box::pin(platform::exports(&scratch)).await;
         },
     )
     .await;
@@ -1443,7 +1447,6 @@ const KNOWN_FILES: [&str; 65] = [
     "crates/google-cloud/src/google_cloud.rs",
     "crates/google-workspace/src/google_workspace.rs",
     "crates/google/src/google_routes.rs",
-    "crates/heroku/src/heroku_connector.rs",
     "crates/hr/src/rippling.rs",
     "crates/identity/src/members.rs",
     "crates/intune/src/intune.rs",
@@ -1460,6 +1463,7 @@ const KNOWN_FILES: [&str; 65] = [
     "crates/anthropic/src/anthropic.rs",
     "crates/openai/src/openai.rs",
     "crates/clerk/src/clerk.rs",
+    "crates/doppler/src/doppler.rs",
     "crates/kubernetes/src/kubernetes.rs",
     "crates/sentry/src/sentry.rs",
     "crates/posthog/src/posthog.rs",
@@ -1659,6 +1663,9 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
 const PUBLIC_ROUTES: &[(&str, &str)] = &[
+    // Directory-only recipients present a one-use proof to read and accept one policy revision.
+    ("POST", "/public/policy-acknowledgements/read"),
+    ("POST", "/public/policy-acknowledgements/accept"),
     // Browser proof precedes the session and never carries the backend credential.
     ("GET", "/embed/start"),
     ("POST", "/embed/finish"),

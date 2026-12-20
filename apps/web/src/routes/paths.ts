@@ -51,7 +51,6 @@ export const viewPaths = {
   vercel: "/vercel",
   cloudflare: "/cloudflare",
   netlify: "/netlify",
-  heroku: "/heroku",
   render: "/render",
   digitalocean: "/digitalocean",
   "mongodb-atlas": "/mongodb-atlas",
@@ -81,6 +80,7 @@ export const viewPaths = {
   anthropic: "/anthropic",
   openai: "/openai",
   clerk: "/clerk",
+  doppler: "/doppler",
   kubernetes: "/kubernetes",
   sentry: "/sentry",
   posthog: "/posthog",
@@ -146,6 +146,9 @@ const legacyProwlerScanRecordPathPrefix = "/prowler-scans/";
 const legacyProcessingActivitiesPrefix = "/processing-activities/";
 
 const LEGACY_REDIRECT_VIEW_BY_PATH: ReadonlyMap<string, WorkspaceView> = new Map<string, WorkspaceView>([
+  ["/risks", "risk-register"],
+  ["/policy", "policies"],
+  ["/vendor", "vendors"],
   ["/setup-check", "setup-check"],
   ["/settings/account", "settings"],
   ["/members", "members"],

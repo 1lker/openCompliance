@@ -1,3 +1,4 @@
+import { SETUP_PHASES } from "./home/setupPhases";
 import { i18n } from "./i18n";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { isSettingsView } from "./settings/sections";
@@ -70,7 +71,6 @@ const labels: Record<WorkspaceView, string> = {
   get vercel() { return t("loading.loadingTheVercelConnection"); },
   get cloudflare() { return t("loading.loadingTheCloudflareConnection"); },
   get netlify() { return t("loading.loadingTheNetlifyConnection"); },
-  get heroku() { return t("loading.loadingTheHerokuConnection"); },
   get render() { return t("loading.loadingTheRenderConnection"); },
   get digitalocean() { return t("loading.loadingTheDigitalOceanConnection"); },
   get "mongodb-atlas"() { return t("loading.loadingTheMongoDBAtlasConnection"); },
@@ -100,6 +100,7 @@ const labels: Record<WorkspaceView, string> = {
   get anthropic() { return t("loading.anthropic"); },
   get openai() { return t("loading.openai"); },
   get clerk() { return t("loading.clerk"); },
+  get doppler() { return t("loading.doppler"); },
   get kubernetes() { return t("loading.kubernetes"); },
   get sentry() { return t("loading.sentry"); },
   get posthog() { return t("loading.posthog"); },
@@ -201,7 +202,6 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   vercel: { kind: "connection" },
   cloudflare: { kind: "connection" },
   netlify: { kind: "connection" },
-  heroku: { kind: "connection" },
   render: { kind: "connection" },
   digitalocean: { kind: "connection" },
   "mongodb-atlas": { kind: "connection" },
@@ -231,6 +231,7 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   anthropic: { kind: "connection" },
   openai: { kind: "connection" },
   clerk: { kind: "connection" },
+  doppler: { kind: "connection" },
   kubernetes: { kind: "connection" },
   sentry: { kind: "connection" },
   posthog: { kind: "connection" },
@@ -293,6 +294,7 @@ export function WorkspacePending({ view, record = false }: { view?: WorkspaceVie
   return (
     <PageSkeleton
       kind={kind}
+      setupPhases={kind === "dashboard" && manager ? SETUP_PHASES : undefined}
       label={labels[view]}
       rows={rows}
       toolbar={toolbar}

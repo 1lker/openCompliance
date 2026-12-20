@@ -7,7 +7,7 @@ import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
 import { useActionToast } from "../feedback";
 import { Person, personName, type PersonRecord } from "../Person";
-import { PersonPicker } from "../pickers/PersonPicker";
+import { PersonPicker, type ReadRoleLabels } from "../pickers/PersonPicker";
 import "./owner-field.css";
 
 /**
@@ -32,12 +32,16 @@ export type OwnerFieldProps = {
   role?: AssignmentRole;
   /** The roles an owner may hold, when more than one may: it replaces `role`. */
   roles?: readonly AssignmentRole[];
+  readRoleLabels?: ReadRoleLabels;
+  isBoundedToCell?: boolean;
   /** What the field names: `Owner` unless the record calls it something else, such as `Holder`. */
   label?: string;
   /** Localized sentences for records that use a role-specific label. */
   messages?: { updated: string; stale: string; failed: string; current: string };
   /** What the field reads with nobody chosen. */
   emptyLabel?: string;
+  /** When unset, show the picker action itself in place of a missing-owner status. */
+  emptyAction?: string;
   /** The owner's text step: `"supporting"` where the field leads a stacked row's supporting line. */
   size?: "body" | "supporting";
   onAuthFailure?: (error?: ApiError) => void;
@@ -66,9 +70,12 @@ export function OwnerField({
   onReload,
   role = "operator",
   roles,
+  readRoleLabels,
+  isBoundedToCell,
   label: fieldLabel,
   messages,
   emptyLabel: empty,
+  emptyAction,
   size = "body",
   onAuthFailure,
 }: OwnerFieldProps) {
@@ -113,7 +120,7 @@ export function OwnerField({
     }
   }
 
-  const name = owner ? personName(owner) : emptyLabel;
+  const name = owner ? personName(owner) : emptyAction ?? emptyLabel;
 
   return (
     <ComplexSelector<string>
@@ -126,11 +133,14 @@ export function OwnerField({
       value={owner?.id ?? ""}
       isLoading={busy}
       isDisabled={busy}
-      triggerLabel={<Person person={owner} operator={operator} size={size} emptyLabel={emptyLabel} inline />}
-      controlClassName="oc-owner-field"
+      triggerLabel={!owner && emptyAction
+        ? <span className="oc-owner-action">{emptyAction}</span>
+        : <Person person={owner} operator={operator} size={size} emptyLabel={emptyLabel} inline />}
+      controlClassName={isBoundedToCell ? "oc-owner-field oc-owner-field-bounded" : "oc-owner-field"}
     >
       {(_value, _commit, close) => (
         <div
+          className="oc-owner-search"
           // One Escape closes the whole picker, list included, and focus goes back to the owner.
           onKeyDownCapture={(event: KeyboardEvent<HTMLDivElement>) => {
             if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
@@ -139,10 +149,12 @@ export function OwnerField({
           }}
         >
           <PersonPicker
+            readRoleLabels={readRoleLabels}
             access={access}
             {...(roles ? { roles } : { role })}
             label={label}
             value=""
+            currentOwnerId={owner?.id ?? ""}
             onAuthFailure={(error) => {
               close();
               onAuthFailure?.(error);

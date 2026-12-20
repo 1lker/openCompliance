@@ -1,3 +1,5 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -5,14 +7,11 @@ import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { evidenceHref } from "../overview-workflow/workflowState";
-import { testHref } from "../test-catalog/display";
-import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineRow, Region, RegisterTable, TightStack, TruncatedMachineValue } from "../ui/layout";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { ContentStack, Facts, Region, RegisterTable, TightStack, TruncatedMachineValue } from "../ui/layout";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { CoverageText } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import GoogleAccountName from "./GoogleAccountName";
@@ -27,24 +26,15 @@ import type {
   GoogleDirectoryObservation,
   GoogleExportErrorKind,
   GoogleExportState,
+  GoogleRosterDifferenceView,
   GoogleTwoStepPart,
   NarrowedGoogleAdminReceipt,
   NarrowedGoogleRecordedRun,
   NarrowedGoogleSelectedListRun,
 } from "./types";
-import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 const ADMIN_2SV_RULE_ID = "google-workspace.selected-super-admin-2sv";
 const admin2SvTitleText = () => connectorText("providers.googleWorkspace.superAdmin2StepVerification");
-
-type TestRow = {
-  ruleId: string;
-  title: string;
-  outcome: CheckResult;
-  checkedAt: string | null;
-  checkId: string | null;
-};
 
 const EXPORT_ERRORS: Record<
   GoogleExportErrorKind,
@@ -96,6 +86,7 @@ export const COVERAGE_REASONS: Record<GoogleAdminCoverageReason, string> = {
   get unconfirmed_roster() { return connectorText("providers.googleWorkspace.anAdministratorDifferenceIsNotYetAcceptedOr"); },
   get setting_not_set() { return connectorText("providers.googleWorkspace.aRequiredTestSettingIsNotSet"); },
   get overlapping_settings() { return connectorText("providers.googleWorkspace.configuredTestSettingsOverlap"); },
+  get no_people_roster() { return connectorText("connectors.noPeopleRoster"); },
 };
 
 function partDetail(part: GoogleTwoStepPart): string {
@@ -104,65 +95,19 @@ function partDetail(part: GoogleTwoStepPart): string {
 
 function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
   const { t } = useTranslation("evidence-connectors");
-  const row: TestRow = {
-    ruleId: ADMIN_2SV_RULE_ID,
-    title: admin2SvTitleText(),
-    outcome: (latest?.receipt.check.outcome ?? "not_run") as CheckResult,
-    checkedAt: latest?.recordedAt ?? null,
-    checkId: latest?.checkId ?? null,
-  };
-  const narrowColumns: TableColumn<TestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (item) => (
-      <TightStack>
-        <TextLink href={testHref(item.ruleId)}>{item.title}</TextLink>
-        <InlineRow>
-          <CheckResultBadge result={item.outcome} />
-          {item.checkedAt && <Text type="supporting" color="secondary"><DateText value={item.checkedAt} withTime /></Text>}
-          {item.checkId && <ActionLink href={evidenceHref(item.checkId)} label={t("providers.common.openCheck2")} />}
-        </InlineRow>
-      </TightStack>
-    ),
-  }];
-  const columns: TableColumn<TestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2.2, { minWidth: 0 }),
-      renderCell: (item) => <TextLink href={testHref(item.ruleId)}>{item.title}</TextLink>,
-    },
-    {
-      key: "result",
-      header: t("providers.common.result"),
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-      renderCell: (item) => <CheckResultBadge result={item.outcome} />,
-    },
-    {
-      key: "checked",
-      header: t("providers.common.checked"),
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (item) => (
-        item.checkedAt ? (
-          <TightStack>
-            <DateText value={item.checkedAt} withTime />
-            {item.checkId && <ActionLink isFlush href={evidenceHref(item.checkId)} label={t("providers.common.openCheck2")} />}
-          </TightStack>
-        ) : (
-          <Text color="secondary">{t("providers.common.notRunYet")}</Text>
-        )
-      ),
-    },
-  ];
   return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.googleWorkspace.googleWorkspaceTests")}
-      data={[row]}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
+    <ConnectorTestsTable
+      label={t("providers.googleWorkspace.googleWorkspaceTests")}
+      labels={{ openCheck: t("providers.common.openCheck2") }}
+      running={false}
+      checkAction="always"
+      rows={[{
+        ruleId: ADMIN_2SV_RULE_ID,
+        title: admin2SvTitleText(),
+        result: (latest?.receipt.check.outcome ?? "not_run") as CheckResult,
+        checkedAt: latest?.recordedAt ?? null,
+        checkId: latest?.checkId ?? null,
+      }]}
     />
   );
 }
@@ -216,9 +161,16 @@ function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
   );
 }
 
-function AdminAccounts({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
+function AdminAccounts({ receipt, openDifferences }: {
+  receipt: NarrowedGoogleAdminReceipt;
+  openDifferences: readonly GoogleRosterDifferenceView[];
+}) {
   const { t } = useTranslation("evidence-connectors");
+  // Keep historical differences that are no longer in the live review queue.
   const differences = new Map(receipt.differences.map((difference) => [difference.userId, difference.kind]));
+  for (const { userId, kind } of openDifferences) {
+    if (differences.get(userId) === kind) differences.delete(userId);
+  }
   if (receipt.observations.length === 0) {
     return (
       <Region level={3} title={t("providers.googleWorkspace.rosterAccounts")}>
@@ -368,25 +320,27 @@ function AccountObservationsSection({ run }: { run: NarrowedGoogleSelectedListRu
 
 export default function GoogleDirectoryRunSection({
   latest,
+  openDifferences,
   exportState,
   onExport,
 }: {
   latest: NarrowedGoogleRecordedRun | null;
+  openDifferences: readonly GoogleRosterDifferenceView[];
   exportState: GoogleExportState;
   onExport: (run: NarrowedGoogleSelectedListRun) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
   if (!latest) {
     return (
-      <Region title={t("providers.common.tests")}>
+      <ConnectorTestsRegion>
         <TestsTable latest={null} />
-      </Region>
+      </ConnectorTestsRegion>
     );
   }
 
   if (!isSelectedListRun(latest)) {
     return (
-      <Region title={t("providers.common.tests")}>
+      <ConnectorTestsRegion>
         <TestsTable latest={latest} />
         {/* What the run read: open when the run failed (which accounts failed), folded when the page notice says why it could not decide. */}
         <Collapsible
@@ -396,10 +350,10 @@ export default function GoogleDirectoryRunSection({
         >
           <ContentStack>
             <AdminSummary receipt={latest.receipt} />
-            <AdminAccounts receipt={latest.receipt} />
+            <AdminAccounts receipt={latest.receipt} openDifferences={openDifferences} />
           </ContentStack>
         </Collapsible>
-      </Region>
+      </ConnectorTestsRegion>
     );
   }
 
@@ -412,8 +366,7 @@ export default function GoogleDirectoryRunSection({
       : undefined;
 
   return (
-    <Region
-      title={t("providers.common.tests")}
+    <ConnectorTestsRegion
       meta={t("providers.googleWorkspace.collection", { v0: latest.id })}
       actions={(
         <Button
@@ -469,6 +422,6 @@ export default function GoogleDirectoryRunSection({
       <Text as="p" color="secondary">
         {t("providers.googleWorkspace.theExportHoldsTheCustomerAndAccountIDs")}
       </Text>
-    </Region>
+    </ConnectorTestsRegion>
   );
 }

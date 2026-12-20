@@ -233,11 +233,16 @@
   max-inline-size: 40rem;
 }
 
+/* Astryx lists clip inline overflow. Keep the focus ring inside the rounded row at both edges. */
+.astryx-checkbox-list .astryx-list-item:has(:focus-visible) {
+  outline-offset: calc(-1 * var(--focus-outline-width));
+}
+
 .oc-choice-grid {
   container-type: inline-size;
 }
 @container (min-width: 34rem) {
-  .oc-choice-grid .astryx-checkbox-list .astryx-list {
+  .oc-choice-grid:not([data-single-column]) .astryx-checkbox-list .astryx-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--spacing-4);
@@ -254,4 +259,11 @@
 .oc-current-selector .astryx-selector[data-variant="ghost"] {
   background-color: var(--oc-current-bg);
   color: var(--oc-current-ink);
+}
+
+/* Centre the touch target on the label without increasing the label-to-field gap. */
+@media (width < 40rem), (pointer: coarse) {
+  :is(.oc-inline-field-tip, [data-compact-picker]) .astryx-field-label + button {
+    margin-block: calc((var(--spacing-5) - var(--spacing-11)) / 2);
+  }
 }

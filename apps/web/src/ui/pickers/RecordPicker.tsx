@@ -1,3 +1,4 @@
+import { FilterBar } from "../layout/FilterBar";
 import { translate } from "../../i18n/controlsFrameworks";
 import { formatCount } from "../format";
 import { Button } from "@astryxdesign/core/Button";
@@ -141,6 +142,8 @@ const LOADING_ROWS = ["first", "second", "third"] as const;
 export function RecordPicker({
   label,
   columns,
+  selectAllLabel,
+  compactFilters = false,
   resultKind = "status",
   records,
   selectedKeys,
@@ -171,6 +174,10 @@ export function RecordPicker({
   columns?: PickerColumns;
   /** Content kind of the second column (`record.result`). Default `"status"` sizes status and date columns to their content; `"prose"` gives a descriptive second column balanced width alongside the title. */
   resultKind?: "status" | "prose";
+  /** Keep labeled search and facet controls together in the drawer. */
+  compactFilters?: boolean;
+  /** A drawer with a persistent selection count can use a plain select-all label. */
+  selectAllLabel?: string;
   records: readonly PickerRecord[];
   selectedKeys: ReadonlySet<string>;
   /** Rows whose choice is still being confirmed by the server. */
@@ -304,42 +311,54 @@ export function RecordPicker({
     }
   }
 
+  const searchField = (
+    <TextInput
+      label={searchLabel}
+      labelTooltip={searchDescription}
+      type="search"
+      enterKeyHint="search"
+      startIcon="search"
+      hasClear
+      value={draft}
+      isDisabled={isDisabled}
+      onChange={(text) => {
+        setDraft(text);
+        if (text === "") onSearch("");
+      }}
+      onEnter={() => onSearch(draft.trim())}
+      onKeyDown={(event) => {
+        // The picker sits inside its host's form: Enter searches and never submits that form.
+        if (event.key === "Enter") event.preventDefault();
+      }}
+    />
+  );
+  const facets = filters.map((filter) => (
+    <MultiSelector
+      key={filter.label}
+      label={filter.label}
+      options={filter.options.map((option) => ({ ...option }))}
+      value={filter.value}
+      onChange={filter.onChange}
+      placeholder={filter.placeholder ?? translate("any")}
+      hasClear
+      isDisabled={isDisabled}
+    />
+  ));
   return (
-    <VStack as="section" gap={3} aria-label={translate("chooseRecords", { noun })}>
-      <TextInput
-        label={searchLabel}
-        labelTooltip={searchDescription}
-        type="search"
-        enterKeyHint="search"
-        startIcon="search"
-        hasClear
-        value={draft}
-        isDisabled={isDisabled}
-        onChange={(text) => {
-          setDraft(text);
-          if (text === "") onSearch("");
-        }}
-        onEnter={() => onSearch(draft.trim())}
-        onKeyDown={(event) => {
-          // The picker sits inside its host's form: Enter searches and never submits that form.
-          if (event.key === "Enter") event.preventDefault();
-        }}
-      />
-      {filters.length > 0 && (
-        <HStack gap={2} wrap="wrap">
-          {filters.map((filter) => (
-            <MultiSelector
-              key={filter.label}
-              label={filter.label}
-              options={filter.options.map((option) => ({ ...option }))}
-              value={filter.value}
-              onChange={filter.onChange}
-              placeholder={filter.placeholder ?? translate("any")}
-              hasClear
-              isDisabled={isDisabled}
-            />
-          ))}
-        </HStack>
+    <VStack
+      as="section"
+      gap={3}
+      aria-label={translate("chooseRecords", { noun })}
+      data-compact-picker={compactFilters || undefined}
+      data-has-query={compactFilters && draft.length > 0 ? "true" : undefined}
+    >
+      {compactFilters ? (
+        <FilterBar label={label} committedSearch={liveSearch ? "" : undefined}>{searchField}{facets}</FilterBar>
+      ) : (
+        <>
+          {searchField}
+          {filters.length > 0 && <HStack gap={2} wrap="wrap">{facets}</HStack>}
+        </>
       )}
       {error && (
         <Notice
@@ -355,14 +374,14 @@ export function RecordPicker({
         </VStack>
       ) : records.length === 0 ? (
         !error && (narrowed
-          ? <EmptyState variant="no-results" placement="region">{noMatchText}</EmptyState>
+          ? <EmptyState variant="no-results" placement={compactFilters ? "page" : "region"}>{noMatchText}</EmptyState>
           : <EmptyState variant="first-use" placement="region">{emptyText}</EmptyState>)
       ) : (
         <>
           {(limit === undefined || limit > 1) && totalSelectable > 0 && (
             <CheckboxInput
               className="oc-picker-checkbox"
-              label={translate("selectShown", { value: formatCount(totalSelectable) })}
+              label={selectAllLabel ?? translate("selectShown", { value: formatCount(totalSelectable) })}
               value={allShown ? true : shownSelected > 0 ? "indeterminate" : false}
               isDisabled={isDisabled || (shownSelected === 0 && !canAddAll)}
               disabledMessage={shownSelected === 0 && !canAddAll && addable.length > 0 && limit !== undefined
@@ -378,7 +397,7 @@ export function RecordPicker({
             {useContentSizedColumns ? (
               <Table
                 aria-label={label}
-                density="compact"
+                density={compactFilters ? "balanced" : "compact"}
                 dividers="rows"
                 hasHover
                 verticalAlign="middle"
@@ -406,7 +425,7 @@ export function RecordPicker({
                 data={[...records]}
                 columns={tableColumns}
                 idKey="key"
-                density="compact"
+                density={compactFilters ? "balanced" : "compact"}
                 dividers="rows"
                 hasHover
                 verticalAlign="middle"

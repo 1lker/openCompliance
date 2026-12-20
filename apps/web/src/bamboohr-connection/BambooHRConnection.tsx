@@ -1,6 +1,7 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
-import { connectorCount, connectorText } from "../connectors/connectorText";
+import { connectorText } from "../connectors/connectorText";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -12,7 +13,7 @@ import { ApiError } from "../shared/apiError";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, Region } from "../ui/layout";
+import { ContentStack, Facts } from "../ui/layout";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -64,7 +65,6 @@ type BamboohrTestRow = {
   ruleId: string;
   title: string;
   relation: string;
-  summary: string | null;
   status: "ready" | "loading" | "unavailable";
   result: CheckResult | null;
   coverage: Coverage | null;
@@ -108,9 +108,6 @@ function buildTestRows(
     const isOwnRule = ruleId === ROSTER_COMPLETE_RULE_ID;
     const scope = latestScope(entry, isOwnRule ? connection.subdomain : null);
     const run = isOwnRule ? connection.latestRun : null;
-    const summary = isOwnRule && run && run.failure === null && run.assessment.rosterComplete
-      ? connectorText("providers.common.peopleMissing", { count: run.assessment.totalPeople, amount: connectorCount(run.assessment.totalPeople), missing: connectorCount(run.assessment.peopleWithMissingFields) })
-      : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
     if (run && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
@@ -118,7 +115,6 @@ function buildTestRows(
         ruleId,
         title: entry?.title ?? fallbackTitle,
         relation,
-        summary,
         status: "ready",
         result: run.assessment.outcome,
         coverage: COVERAGE_KINDS[run.assessment.coverage],
@@ -133,7 +129,6 @@ function buildTestRows(
         ruleId,
         title: entry?.title ?? fallbackTitle,
         relation,
-        summary: null,
         status: "ready",
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
@@ -149,7 +144,6 @@ function buildTestRows(
         ruleId,
         title: fallbackTitle,
         relation,
-        summary: null,
         status: "ready",
         result: "not_run",
         coverage: null,
@@ -164,7 +158,6 @@ function buildTestRows(
         ruleId,
         title: entry?.title ?? fallbackTitle,
         relation,
-        summary: null,
         status: catalogState === "loading" ? "loading" : "unavailable",
         result: null,
         coverage: null,
@@ -178,7 +171,6 @@ function buildTestRows(
       ruleId,
       title: entry?.title ?? fallbackTitle,
       relation,
-      summary: null,
       status: "ready",
       result: "not_run",
       coverage: null,
@@ -222,14 +214,6 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
     }
   }
   return enabled ? connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain") : connectorText("providers.common.theScheduleCouldNotBeTurnedOffTry");
-}
-
-function peopleFactValue(connection: Connection): string {
-  const run = connection.latestRun;
-  if (!run) return connectorText("providers.common.noRosterYet");
-  if (run.failure !== null || !run.assessment.rosterComplete) return connectorText("providers.common.rosterIncomplete");
-  const { active, leavers } = run.assessment;
-  return connectorText("providers.common.activeLeavers", { count: leavers, amount: connectorCount(leavers), active: connectorCount(active) });
 }
 
 /** The BambooHR company this workspace reads: its roster check, people roster, joiners/leavers, and scopes. */
@@ -417,9 +401,6 @@ export default function BambooHRConnection({ access }: {
             ? <DateText value={connection.nextRunAt} withTime />
             : disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
-        <MetadataListItem label={t("providers.common.people")}>
-          {peopleFactValue(connection)}
-        </MetadataListItem>
       </Facts>
     </ContentStack>
   );
@@ -433,13 +414,12 @@ export default function BambooHRConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      <ConnectorTestsRegion
+        running={running}
         description={t("providers.bamboohr.theBambooHRRosterTestAndRelatedOffboardingTests")}
       >
         <BambooHRTestsTable rows={testRows} running={running} />
-      </Region>
+      </ConnectorTestsRegion>
 
       <HrRosterRegion
         providerName="BambooHR"

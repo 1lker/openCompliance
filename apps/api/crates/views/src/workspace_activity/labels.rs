@@ -113,6 +113,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "platform_service_account_created",
         "First service account created",
     ),
+    (
+        "workspace_export_queued",
+        "Workspace recovery export queued",
+    ),
     ("platform_request_refused", "Platform request refused"),
     ("service_token_rotated", "Service account token rotated"),
     (
@@ -720,6 +724,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("openai_collected", "OpenAI check run"),
     ("clerk_collected", "Clerk check run"),
     ("clerk_schedule_configured", "Clerk schedule updated"),
+    ("doppler_collected", "Doppler check run"),
+    ("doppler_schedule_configured", "Doppler schedule updated"),
     ("kubernetes_collected", "Kubernetes check run"),
     ("sentry_collected", "Sentry check run"),
     ("posthog_collected", "PostHog check run"),

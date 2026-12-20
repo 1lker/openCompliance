@@ -1,4 +1,7 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { ConnectorFindingScope } from "../connectors/rowFindings";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -6,7 +9,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -16,7 +18,6 @@ import { useCredentialChange } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
-import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -27,13 +28,11 @@ import {
   MachineText,
   PageFailure,
   Region,
-  RegisterTable,
   Rows,
   TightStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { views } from "../workspace-nav";
@@ -47,7 +46,6 @@ import type {
   AzureVerification,
 } from "./transport";
 import { useAzureConnection, type AzureVerificationState } from "./useAzureConnection";
-import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const credentialLabels: Record<AzureCredentialSource, string> = {
@@ -182,59 +180,20 @@ function VerificationPanel({ verification }: { verification: AzureVerificationSt
   return <VerificationResult result={verification.result} />;
 }
 
-function TestTitle({ test }: { test: AzureTestResult }) {
-  return <TextLink href={testHref(test.ruleId)}>{test.title}</TextLink>;
-}
-
-function ResultCell({ test }: { test: AzureTestResult }) {
-  return <CheckResultBadge result={test.result} />;
-}
-
-function CoverageCell({ test }: { test: AzureTestResult }) {
-  return (
-    <CoverageText coverage={coverageKinds[test.coverage]}
-      detail={test.coverageReasons.length > 0 ? reasonText(test.coverageReasons) : undefined} />
-  );
-}
-
-function CheckedCell({ test }: { test: AzureTestResult }) {
-  return <Text type="supporting"><DateText value={test.checkedAt} withTime /></Text>;
-}
-
 function SubscriptionResults({ subscription }: { subscription: AzureSubscriptionResults }) {
   const { t } = useTranslation("evidence-connectors");
-  const narrowColumns: TableColumn<AzureTestResult>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (test) => (
-      <TightStack>
-        <TestTitle test={test} />
-        <ResultCell test={test} />
-        <CoverageCell test={test} />
-        <CheckedCell test={test} />
-      </TightStack>
-    ),
-  }];
-  const columns: TableColumn<AzureTestResult>[] = [
-    { key: "test", header: t("providers.common.test"), width: proportional(2, { minWidth: 0 }), renderCell: (test) => <TestTitle test={test} /> },
-    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: (test) => <ResultCell test={test} /> },
-    { key: "coverage", header: t("providers.common.coverage"), width: proportional(1.1, { minWidth: 0 }), renderCell: (test) => <CoverageCell test={test} /> },
-    { key: "checked", header: t("providers.common.checked"), width: proportional(1, { minWidth: 0 }), renderCell: (test) => <CheckedCell test={test} /> },
-  ];
   return (
     <Region
       level={3}
       title={subscription.subscriptionName}
       meta={<MachineText type="supporting" color="secondary">{subscription.subscriptionId}</MachineText>}
     >
-      <RegisterTable
-        kind="log"
-        aria-label={t("providers.azure.testsIn", { v0: subscription.subscriptionName })}
-        data={subscription.tests}
-        idKey="ruleId"
-        columns={columns}
-        narrowColumns={narrowColumns}
+      <ConnectorTestsTable
+        detailColumn="coverage"
+        checkAction="date"
+        label={t("providers.azure.testsIn", { v0: subscription.subscriptionName })}
+        rows={subscription.tests.map((test) => ({ ...test, coverage: coverageKinds[test.coverage] }))}
+        running={false}
       />
     </Region>
   );
@@ -250,11 +209,11 @@ function NotConfigured({ connection, access }: {
       provider="azure"
       setup={{ access, consequence: t("providers.azure.theAzureSecurityTestsDoNotRunUntil") }}
     >
-      <Region title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
+      <ConnectorTestsRegion title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
         <Rows aria-label={t("providers.azure.azureTests")}>
           {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{test.title}</Text>} />)}
         </Rows>
-      </Region>
+      </ConnectorTestsRegion>
     </ConnectorScreen>
   );
 }
@@ -330,9 +289,9 @@ export default function AzureConnection({ access }: {
     if (error) toast.failed(error);
   }
 
-  const headerActions = scheduledHeader({
+  const headerActions: ConnectorActions = {
     label: t("providers.azure.azureConnectionActions"),
-    run: {
+    primary: {
       label: connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow"),
       loading: starting || running,
       disabled: connection.disconnected || running || starting,
@@ -345,21 +304,18 @@ export default function AzureConnection({ access }: {
       edit: openSchedule,
       disable: () => void submitSchedule(false, intervalHours),
     },
-    items: [
-      ...credentials.items,
-      { type: "divider" as const },
-      ...(connection.disconnected
-        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: () => void reconnect() }]
-        : [{
-          label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
-          onClick: () => {
-            setDisconnectError("");
-            setConfirmingDisconnect(true);
-          },
-        }]),
-      ...removal.items(connection.disconnected),
-    ],
-  });
+    items: credentials.items,
+    lifecycle: {
+      disconnected: connection.disconnected,
+      busy: togglingConnection,
+      reconnect,
+      confirmDisconnect: () => {
+        setDisconnectError("");
+        setConfirmingDisconnect(true);
+      },
+      removal: removal.items(connection.disconnected),
+    },
+  };
 
   const notice = connection.disconnected ? (
     <Banner
@@ -409,8 +365,7 @@ export default function AzureConnection({ access }: {
       facts={<AzureFacts connection={connection} />}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
+      <ConnectorTestsRegion
         meta={t("providers.azure.subscriptionTests", { count: connection.subscriptions.length, amount: connectorCount(connection.subscriptions.length), tests: connectorCount(connection.tests.length) })}
         description={t("providers.azure.eachTestSLatestResultPerSubscriptionA")}
       >
@@ -427,13 +382,15 @@ export default function AzureConnection({ access }: {
             {running ? t("providers.azure.theFirstRunIsInProgress") : t("providers.common.noResultsYet")}
           </EmptyState>
         ) : (
-          <ContentStack>
-            {connection.results.map((subscription) => (
-              <SubscriptionResults key={subscription.subscriptionId} subscription={subscription} />
-            ))}
-          </ContentStack>
+          <ConnectorFindingScope rows={connection.results.flatMap((subscription) => subscription.tests)}>
+            <ContentStack>
+              {connection.results.map((subscription) => (
+                <SubscriptionResults key={subscription.subscriptionId} subscription={subscription} />
+              ))}
+            </ContentStack>
+          </ConnectorFindingScope>
         )}
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region
         title={t("providers.common.access")}

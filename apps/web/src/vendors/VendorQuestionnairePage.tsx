@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { WebsiteSuggestions } from "./WebsiteSuggestions";
 import { reachesSection } from "../workspace-session/capabilities";
 import { useTranslation } from "react-i18next";
@@ -92,7 +93,6 @@ import {
   type DocumentVersionChoice,
 } from "../controls/DocumentVersionPicker";
 import { ReviewDrawer, TierDrawer } from "./VendorDrawers";
-import { ActionLink } from "../ui/layout/ActionLink";
 import { Notice, RecordNotFound } from "../ui/states";
 
 const QUESTIONNAIRE_DOCUMENT_FIELD_ID = "vendor-questionnaire-document";
@@ -866,7 +866,7 @@ function LoadedQuestionnairePage({
           headingLevel={2}
           title={tVendor("vendorNotFound")}
           description={tVendor("missingHint")}
-          actions={<ActionLink href={listHref} label={tVendor("backToVendors")} />}
+          actions={<BackLink href={listHref} label={tVendor("backToVendors")} />}
         />
       ) : effectivePhase === "failed" || !vm.data ? (
         <PageFailure

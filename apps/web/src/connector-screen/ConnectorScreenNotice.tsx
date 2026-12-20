@@ -1,3 +1,4 @@
+import { SettingsNoticeBody } from "../connectors/SettingsNoticeBody";
 import { grantLabel } from "./grants";
 import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -7,6 +8,7 @@ import { testRecordHref } from "../test-catalog/route";
 import { PageFailure, SettingCode } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
 import { views } from "../workspace-nav";
+import { translate } from "../i18n/workspaceAdmin";
 import type { BaseConnection, ConnectorScreenDefinition } from "./definition";
 
 export type DataFailure = {
@@ -18,13 +20,16 @@ export type DataFailure = {
   retry: () => void;
 };
 
-/** The first test whose run reports a required setting not set: the one the notice names. */
-function firstMissingSettingsRule<C extends BaseConnection>(definition: ConnectorScreenDefinition<C>, connection: C): string | null {
+/** Every test whose latest run reports a required setting not set, in the page's order, with those settings' keys. */
+function missingSettingsTests<C extends BaseConnection>(
+  definition: ConnectorScreenDefinition<C>, connection: C,
+): { ruleId: string; title: string; missing: readonly string[] }[] {
   const run = connection.latestRun;
-  if (!run) return null;
-  return definition.tests.find((test) => (
-    definition.runResult(run as NonNullable<C["latestRun"]>, test.ruleId)?.missingParameters ?? []
-  ).length > 0)?.ruleId ?? null;
+  if (!run) return [];
+  return definition.tests.flatMap((test) => {
+    const missing = definition.runResult(run as NonNullable<C["latestRun"]>, test.ruleId)?.missingParameters ?? [];
+    return missing.length > 0 ? [{ ruleId: test.ruleId, title: translate(test.titleKey), missing }] : [];
+  });
 }
 
 /** Whether a notice above the missing-settings one (a failure, a disconnection, a refusal) takes the page's notice. */
@@ -46,17 +51,33 @@ export function hasPressingNotice<C extends BaseConnection>(
   definition: ConnectorScreenDefinition<C>, connection: C, dataFailure: DataFailure | null,
 ): boolean {
   return hasNoticeAboveMissingSettings(definition, connection, dataFailure)
-    || firstMissingSettingsRule(definition, connection) !== null;
+    || missingSettingsTests(definition, connection).length > 0;
 }
 
 /**
- * The test whose unset settings the page's notice names, so that test's row need not say them again; `null` when the
- * notice says something else. The notice names one test's settings, so every other test's row still names its own.
+ * The tests whose unset settings the page's notice names, so their rows need not say them again; empty when the
+ * notice says something else. The notice names every test's unset settings at once.
  */
 export function missingSettingsNamedFor<C extends BaseConnection>(
   definition: ConnectorScreenDefinition<C>, connection: C, dataFailure: DataFailure | null,
-): string | null {
-  return hasNoticeAboveMissingSettings(definition, connection, dataFailure) ? null : firstMissingSettingsRule(definition, connection);
+): ReadonlySet<string> {
+  return hasNoticeAboveMissingSettings(definition, connection, dataFailure)
+    ? new Set()
+    : new Set(missingSettingsTests(definition, connection).map(({ ruleId }) => ruleId));
+}
+
+/**
+ * Whether the page's notice explains why the latest run could not read its source (a refused permission or the
+ * server's own diagnostic), so the test rows and regions need not repeat a vaguer reason for it.
+ */
+export function sourceGapNamed<C extends BaseConnection>(
+  definition: ConnectorScreenDefinition<C>, connection: C, dataFailure: DataFailure | null,
+): boolean {
+  const pressingFailure = dataFailure
+    && (dataFailure.connectionRefetchFailed || dataFailure.testsRefetchFailed || dataFailure.testsLoadFailed);
+  return !pressingFailure && !connection.disconnected && !connection.latestRun?.failure
+    && (definition.access.grants(connection).some((item) => item.granted === false)
+      || Boolean(connection.healthReason?.trim()));
 }
 
 /**
@@ -118,7 +139,7 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
         title={t("connections.disconnected", { label })}
         description={(
           <Trans ns="workspace-admin" i18nKey="connections.reconnectHint" values={{ label }}
-            components={{ linkTo: <TextLink href={views.connectors.href}>{t("connections.connectorLink")}</TextLink> }} />
+            components={{ linkTo: <TextLink type="inherit" href={views.connectors.href}>{t("connections.connectorLink")}</TextLink> }} />
         )}
       />
     );
@@ -173,26 +194,30 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
     );
   }
 
-  if (run) {
-    for (const test of definition.tests) {
-      const missing = definition.runResult(run as NonNullable<C["latestRun"]>, test.ruleId)?.missingParameters ?? [];
-      if (missing.length === 0) continue;
-      const names = missing.map((name) => definition.parameterNames[name] ?? name);
-      return (
-        <Banner
-          status="warning"
-          role="status"
-          title={t("connections.missingSettings", { names: listFormat.format(names) })}
-          description={(
-            <Trans ns="workspace-admin" i18nKey="connections.setMissing" count={names.length}
-              values={{ advice: definition.unsetParameterAdvice }}
-              components={{ linkTo: <TextLink href={testRecordHref(test.ruleId, "settings")}>
-                {t("connections.settingsLink")}
-              </TextLink> }} />
-          )}
-        />
-      );
-    }
+  const unset = missingSettingsTests(definition, connection);
+  const [onlyTest] = unset;
+  if (onlyTest) {
+    const names = [...new Set(unset.flatMap(({ missing }) => missing))]
+      .map((name) => definition.parameterNames[name] ?? name);
+    const title = t("connections.missingSettings", { names: listFormat.format(names) });
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title={title}
+        description={(
+          <SettingsNoticeBody tests={unset}>
+            {unset.length === 1 ? (
+              <Trans ns="workspace-admin" i18nKey="connections.setMissing" count={names.length}
+                values={{ advice: definition.unsetParameterAdvice }}
+                components={{ linkTo: <TextLink type="inherit" href={testRecordHref(onlyTest.ruleId, "settings")}>
+                  {t("connections.settingsLink")}
+                </TextLink> }} />
+            ) : t("connections.setMissingTests", { count: unset.length })}
+          </SettingsNoticeBody>
+        )}
+      />
+    );
   }
 
   const advisory = definition.advisory?.(connection);

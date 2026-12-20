@@ -417,17 +417,6 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM netlify_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
-        Provider::Heroku => {
-            "SELECT
-                (SELECT max(finished_at) FROM heroku_runs WHERE workspace_id = $1)
-                    AS last_attempt_at,
-                (SELECT max(finished_at) FROM heroku_runs WHERE workspace_id = $1 AND complete)
-                    AS last_complete_run_at,
-                (SELECT complete FROM heroku_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
-                    AS last_run_complete,
-                (SELECT next_due_at FROM heroku_check_schedules
-                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
-        }
         Provider::Render => {
             "SELECT
                 (SELECT max(finished_at) FROM render_runs WHERE workspace_id = $1)
@@ -876,6 +865,19 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM clerk_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Doppler => {
+            "SELECT
+                (SELECT max(finished_at) FROM doppler_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM doppler_runs
+                 WHERE workspace_id = $1 AND target = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM doppler_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM doppler_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::Kubernetes => {
             "SELECT
                 (SELECT max(finished_at) FROM kubernetes_runs
@@ -988,6 +990,7 @@ pub(crate) async fn run_times(
         | Provider::Anthropic
         | Provider::Openai
         | Provider::Clerk
+        | Provider::Doppler
         | Provider::Kubernetes
         | Provider::Sentry
         | Provider::Posthog

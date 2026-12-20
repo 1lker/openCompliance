@@ -1,14 +1,12 @@
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorCount, connectorText, severityName } from "../connectors/connectorText";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { hasCompleteCollection } from "../connectors/runCoverage";
-import { evidenceHref } from "../overview-workflow/workflowState";
-import { reasonText, testHref } from "../test-catalog/display";
 import { testRecordHref } from "../test-catalog/route";
 import type { CoverageReason } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -24,7 +22,7 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { CHECK_RESULT_COLUMN_WIDTH,  type CheckResult } from "../ui/status/CheckResultBadge";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText, type LifecycleState } from "../ui/status/LifecycleText";
 import { views } from "../workspace-nav";
@@ -42,7 +40,6 @@ import {
   type VulnerabilityFeedSyncSummary,
 } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
-import { TextLink } from "../ui/layout/TextLink";
 
 export type SnykTestRow = {
   ruleId: string;
@@ -203,77 +200,7 @@ function sameStringList(a: readonly string[], b: readonly string[]): boolean {
 /** The two shipped Snyk checks with results, coverage reasons, and check links. */
 export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]; running: boolean }) {
   const { t } = useTranslation("evidence-connectors");
-  // Why the result is short of decided, under the test's title (one chip in the result column).
-  const reasonLine = (row: SnykTestRow) => {
-    const reason = row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined;
-    return reason ? <Text type="supporting" color="secondary">{reason}</Text> : null;
-  };
-
-  const resultCell = (row: SnykTestRow) => (
-    <TestResultCell result={row.result} coverage={row.coverage} />
-  );
-
-  const checkedTime = (row: SnykTestRow) => (
-    row.checkedAt
-      ? <DateText value={row.checkedAt} withTime />
-      : running
-        ? <LifecycleText kind="connector_run" state="running" />
-        : null
-  );
-
-  const checkedCell = (row: SnykTestRow) => (
-    row.checkedAt ? (
-      (row.checkId ? <TextLink href={evidenceHref(row.checkId)}><DateText value={row.checkedAt} withTime /><VisuallyHidden>{` · ${t("providers.common.openCheck")}`}</VisuallyHidden></TextLink> : <DateText value={row.checkedAt} withTime />)
-    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
-  );
-
-  const narrowColumns: TableColumn<SnykTestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => {
-      const time = checkedTime(row);
-      return (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {reasonLine(row)}
-          {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
-          <InlineRow>
-            {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
-          </InlineRow>
-        </TightStack>
-      );
-    },
-  }];
-
-  const columns: TableColumn<SnykTestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {reasonLine(row)}
-          {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
-        </TightStack>
-      ),
-    },
-    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
-  ];
-
-  return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.snyk.snykTests")}
-      data={rows}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
-    />
-  );
+  return <ConnectorTestsTable label={t("providers.snyk.snykTests")} rows={rows} running={running} />;
 }
 
 function RepositoriesTable({
@@ -785,13 +712,8 @@ export function SnykAccessRegion({ permissions }: {
           return (
             <ListItem
               key={item.permission}
-              label={renderPermissionLabel(item.permission)}
-              description={(
-                <TightStack>
-                  <Text color="secondary">{item.purpose}</Text>
-                  {narrow && status}
-                </TightStack>
-              )}
+              label={<PermissionLabel name={item.permission} purpose={item.purpose}>{renderPermissionLabel(item.permission)}</PermissionLabel>}
+              description={narrow ? status : undefined}
               endContent={narrow ? undefined : status}
             />
           );

@@ -1,3 +1,4 @@
+import { DifferenceGroups } from "../connectors/DifferenceGroups";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -10,7 +11,7 @@ import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { isHttpsLink } from "../vendors/catalog";
-import { overlappingJiraAccessStatuses, overlappingJiraStatuses } from "./JiraNotice";
+import { ACCESS_PARAMETER_LABELS, missingParameterNames, overlappingJiraAccessStatuses, overlappingJiraStatuses, PARAMETER_LABELS } from "./JiraNotice";
 import {
   JIRA_ACCESS_RULE_ID,
   JIRA_RULE_ID,
@@ -24,8 +25,7 @@ import {
 import { ActionLink } from "../ui/layout/ActionLink";
 import { TextLink } from "../ui/layout/TextLink";
 
-/** Human-readable ticket approval summary shared by Tests rows and ticket regions. */
-export function approvalSummary(
+function approvalSummary(
   assessment: Pick<JiraAssessment, "approved" | "retrospectivelyApproved" | "sampledTickets">,
 ): string {
   const retrospective = assessment.retrospectivelyApproved ?? 0;
@@ -277,15 +277,8 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
       : <Text color="secondary">{t("providers.common.notRecorded")}</Text>
   );
 
-  const standingCell = (item: JiraTicketResult) => (
-    <LifecycleText
-      kind="ticketing_approval"
-      state={item.standing}
-      detail={!isAccess && item.emergencyLabelMatched && item.standing !== "approved"
-        ? t("providers.common.emergency", { v0: item.emergencyLabelMatched })
-        : undefined}
-    />
-  );
+  const emergency = (item: JiraTicketResult) =>
+    !isAccess && item.standing !== "approved" ? item.emergencyLabelMatched : null;
 
   const narrowColumns: TableColumn<JiraTicketResult>[] = [{
     key: "ticket",
@@ -324,7 +317,6 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
             ]}
           />
           <InlineRow>
-            {standingCell(item)}
             {safeLinks.map((pr, index) => (
               <TextLink key={pr.url} href={pr.url} isExternalLink>
                 {pullRequestLabel(pr, index)}
@@ -341,18 +333,31 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
     { key: "requester", header: t("providers.jira.requester2"), width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
     { key: "approval", header: t("providers.common.approval"), width: proportional(1.15, { minWidth: 0 }), renderCell: approvalCell },
     { key: "implemented", header: completionLabel, width: proportional(0.9, { minWidth: 0 }), renderCell: completionCell },
-    { key: "standing", header: t("providers.common.status"), width: proportional(1.5, { minWidth: 0 }), renderCell: standingCell },
   ];
 
   return (
-    <RegisterTable
-      kind="log"
-      aria-label={isAccess ? t("providers.jira.jiraCloudSampledAccessRequests") : t("providers.jira.jiraCloudSampledChangeTickets")}
-      data={tickets}
-      idKey="key"
-      columns={columns}
-      narrowColumns={narrowColumns}
-    />
+    <DifferenceGroups name={isAccess ? t("providers.jira.jiraCloudSampledAccessRequests") : t("providers.jira.jiraCloudSampledChangeTickets")}
+      rows={tickets}
+      groupKey={(item) => JSON.stringify([item.standing, emergency(item)])}
+      label={(item) => (
+        <LifecycleText
+          kind="ticketing_approval"
+          state={item.standing}
+          detail={emergency(item) ? t("providers.common.emergency", { v0: item.emergencyLabelMatched }) : undefined}
+        />
+      )}
+    >
+      {(group, labelledBy) => (
+        <RegisterTable
+          kind="log"
+          aria-labelledby={labelledBy}
+          data={group}
+          idKey="key"
+          columns={columns}
+          narrowColumns={narrowColumns}
+        />
+      )}
+    </DifferenceGroups>
   );
 }
 
@@ -361,10 +366,15 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
  */
 export default function JiraTicketsRegion({
   connection,
+  settingsNamed = false,
 }: {
   connection: JiraConnection;
+  /** The page's notice names this test's unset or overlapping settings: the region does not repeat them. */
+  settingsNamed?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  // A setting the notice already names as missing is left out here, not said again.
+  const unset = (key: string) => settingsNamed && isMissing(assessment?.missingParameters, key);
   const { parameters, latestRun: run } = connection;
   const assessment = run && (run.failure === null || run.assessment.tickets.length > 0)
     ? run.assessment
@@ -387,18 +397,18 @@ export default function JiraTicketsRegion({
     >
       <Facts placement="page" aria-label={t("providers.common.changeApprovalCheckParameters")}>
         <MetadataListItem label={t("providers.jira.projects")}>
-          <BreakAtSeparators value={listText(parameters.projectKeys, "projects")} />
+          {unset("project_keys") ? null : <BreakAtSeparators value={listText(parameters.projectKeys, "projects")} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.jira.issueTypes2")}>
-          <BreakAtSeparators value={issueTypesText(parameters.issueTypes)} />
+          {unset("issue_types") ? null : <BreakAtSeparators value={issueTypesText(parameters.issueTypes)} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.jira.approvedStatuses")}>
-          <BreakAtSeparators value={listText(parameters.approvedStatuses, "statuses")} />
+          {unset("approved_statuses") ? null : <BreakAtSeparators value={listText(parameters.approvedStatuses, "statuses")} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.jira.implementedStatuses")}>
-          <BreakAtSeparators value={listText(parameters.implementedStatuses, "statuses")} />
+          {unset("implemented_statuses") ? null : <BreakAtSeparators value={listText(parameters.implementedStatuses, "statuses")} />}
         </MetadataListItem>
-        <MetadataListItem label={t("providers.common.auditPeriod")}>{daysText(parameters.lookbackDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.auditPeriod")}>{unset("lookback_days") ? null : daysText(parameters.lookbackDays)}</MetadataListItem>
       </Facts>
 
       {emergencyPolicy && (
@@ -407,7 +417,11 @@ export default function JiraTicketsRegion({
 
       {tickets.length > 0 ? (
         <TicketsTable tickets={tickets} kind="change" />
-      ) : (
+      ) : settingsNamed && assessment?.missingParameters.length ? (
+        <Text color="secondary">
+          {t("connectors.unsetNames", { names: missingParameterNames(assessment.missingParameters, PARAMETER_LABELS) })}
+        </Text>
+      ) : settingsNamed ? null : (
         <Text color="secondary">{changeEmptyReason(connection)}</Text>
       )}
 
@@ -425,10 +439,15 @@ export default function JiraTicketsRegion({
  */
 export function JiraAccessRequestsRegion({
   connection,
+  settingsNamed = false,
 }: {
   connection: JiraConnection;
+  /** The page's notice names this test's unset or overlapping settings: the region does not repeat them. */
+  settingsNamed?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  // A setting the notice already names as missing is left out here, not said again.
+  const unset = (key: string) => settingsNamed && isMissing(assessment?.missingParameters, key);
   const { accessRequestParameters: parameters, latestRun: run } = connection;
   const accessRun = run?.accessRequests ?? null;
   const assessment = accessRun && (run?.failure === null || accessRun.assessment.tickets.length > 0)
@@ -451,25 +470,35 @@ export function JiraAccessRequestsRegion({
     >
       <Facts placement="page" aria-label={t("providers.common.accessRequestApprovalCheckParameters")}>
         <MetadataListItem label={t("providers.jira.projects")}>
-          <BreakAtSeparators value={listText(parameters.projectKeys, "projects")} />
+          {unset("project_keys") ? null : <BreakAtSeparators value={listText(parameters.projectKeys, "projects")} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.jira.issueTypes2")}>
-          <BreakAtSeparators value={issueTypesText(parameters.issueTypes)} />
+          {unset("issue_types") ? null : <BreakAtSeparators value={issueTypesText(parameters.issueTypes)} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.jira.approvedStatuses")}>
-          <BreakAtSeparators value={listText(parameters.approvedStatuses, "statuses")} />
+          {unset("approved_statuses") ? null : <BreakAtSeparators value={listText(parameters.approvedStatuses, "statuses")} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.jira.grantedStatuses")}>
-          <BreakAtSeparators value={listText(parameters.grantedStatuses, "statuses")} />
+          {unset("granted_statuses") ? null : <BreakAtSeparators value={listText(parameters.grantedStatuses, "statuses")} />}
         </MetadataListItem>
-        <MetadataListItem label={t("providers.common.auditPeriod")}>{daysText(parameters.lookbackDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.auditPeriod")}>{unset("lookback_days") ? null : daysText(parameters.lookbackDays)}</MetadataListItem>
       </Facts>
 
       {tickets.length > 0 ? (
         <TicketsTable tickets={tickets} kind="access" />
-      ) : (
+      ) : settingsNamed && assessment?.missingParameters.length ? (
+        <Text color="secondary">
+          {t("connectors.unsetNames", { names: missingParameterNames(assessment.missingParameters, ACCESS_PARAMETER_LABELS) })}
+        </Text>
+      ) : settingsNamed ? null : (
         <Text color="secondary">{accessEmptyReason(connection)}</Text>
       )}
     </Region>
   );
+}
+
+/** Whether `key` (snake case, as the API names settings) is among the missing settings, also in its camel case form. */
+function isMissing(missing: readonly string[] | undefined, key: string): boolean {
+  const camel = key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+  return missing?.some((name) => name === key || name === camel) ?? false;
 }

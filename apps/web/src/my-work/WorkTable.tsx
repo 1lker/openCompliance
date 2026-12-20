@@ -14,7 +14,8 @@ import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
-import { WorkList, WorkListRow } from "../ui/MyWorkLayout";
+import { useIsNarrow } from "../ui/breakpoints";
+import { WorkGlyph, WorkList, WorkListRow } from "../ui/MyWorkLayout";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import {
   isBulkSelectable,
@@ -346,6 +347,7 @@ export function WorkRows({
   const [openKey, setOpenKey] = useState<string | null>(null);
   const opened = openKey && !activePeekKey ? accounts.get(openKey) : undefined;
   if (openKey && !accounts.has(openKey)) setOpenKey(null);
+  const narrow = useIsNarrow();
   const List = isHome ? Rows : WorkList;
   const list = (
     <List aria-labelledby={headingId} aria-busy={isBusy}>
@@ -431,7 +433,10 @@ export function WorkRows({
         const kindLabel = source ? providerDisplay[source.provider].label : participantStep ?? workKindLabel(item.kind);
         // Home's group already names a connection, and a check or a connection belongs to the workspace, not a person.
         const isIssue = item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention";
-        const namesKind = item.kind !== "connector_attention";
+        const detail = source && detailText ? resourceName(detailText) : detailText;
+        // Keep the account name whole when it already names the provider (e.g. "AWS account …").
+        const namesProvider = source && (detail === kindLabel || detail?.startsWith(`${kindLabel} `));
+        const namesKind = item.kind !== "connector_attention" && !namesProvider;
         const metaFacts: ReactNode[] = namesKind ? [kindLabel] : [];
         const metaText: string[] = namesKind ? [kindLabel] : [];
         if (showOwner && !(isIssue && !item.owner && item.ownerActive !== false)) {
@@ -440,7 +445,7 @@ export function WorkRows({
         }
         if (detailText) {
           // A check's source names its resource at the end of a path; the row shows that name and its tooltip the whole path.
-          metaFacts.push(source ? resourceName(detailText) : detailText);
+          metaFacts.push(detail);
           metaText.push(detailText);
         }
         if (step) {
@@ -462,13 +467,18 @@ export function WorkRows({
             />
           );
         }
+        // On a phone a plain deadline can share the owner line. Never replace a separate date or a reason.
+        const inlineDue = narrow && !isIssue && !date && !hasReason(item, showOwner) && Boolean(status);
+        if (inlineDue) metaFacts.push(status);
         return (
           <ListRow
             key={item.rowKey}
             titleId={workTitleId(item.rowKey)}
+            leading={!isIssue && <WorkGlyph kind={item.kind} />}
+            wrapMeta
             title={source ? <Mark inline kind="connector" id={source.provider}>{title}</Mark>
               : item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
-            status={status}
+            status={inlineDue ? undefined : status}
             date={date}
             meta={metaFacts.length > 0 ? <InlineFacts items={metaFacts} /> : undefined}
             metaTitle={metaFacts.length > 0 ? metaText.join(" · ") : undefined}

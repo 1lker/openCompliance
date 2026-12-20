@@ -45,7 +45,6 @@ COPY apps/api/crates/supabase/Cargo.toml apps/api/crates/supabase/
 COPY apps/api/crates/vercel/Cargo.toml apps/api/crates/vercel/
 COPY apps/api/crates/cloudflare/Cargo.toml apps/api/crates/cloudflare/
 COPY apps/api/crates/netlify/Cargo.toml apps/api/crates/netlify/
-COPY apps/api/crates/heroku/Cargo.toml apps/api/crates/heroku/
 COPY apps/api/crates/render/Cargo.toml apps/api/crates/render/
 COPY apps/api/crates/digitalocean/Cargo.toml apps/api/crates/digitalocean/
 COPY apps/api/crates/mongodb-atlas/Cargo.toml apps/api/crates/mongodb-atlas/
@@ -61,6 +60,7 @@ COPY apps/api/crates/oci/Cargo.toml apps/api/crates/oci/
 COPY apps/api/crates/anthropic/Cargo.toml apps/api/crates/anthropic/
 COPY apps/api/crates/openai/Cargo.toml apps/api/crates/openai/
 COPY apps/api/crates/clerk/Cargo.toml apps/api/crates/clerk/
+COPY apps/api/crates/doppler/Cargo.toml apps/api/crates/doppler/
 COPY apps/api/crates/kubernetes/Cargo.toml apps/api/crates/kubernetes/
 COPY apps/api/crates/sentry/Cargo.toml apps/api/crates/sentry/
 COPY apps/api/crates/posthog/Cargo.toml apps/api/crates/posthog/
@@ -88,7 +88,7 @@ COPY apps/api/crates/parsers/Cargo.toml apps/api/crates/parsers/
 # member gets a stub source so cargo can load the workspace.
 RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
     && touch apps/api/src/lib.rs \
-    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro kandji fleet personio auth0 tailscale sentinelone anthropic oci openai clerk kubernetes sentry posthog notion confluence zendesk azure-devops bitbucket gitlab crowdstrike-falcon microsoft-defender-endpoint datadog knowbe4 onepassword pagerduty jira linear snyk sophos-central snowflake tenable-vm qualys-vmdr parsers; do \
+    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify render digitalocean mongodb-atlas intune jamf-pro kandji fleet personio auth0 tailscale sentinelone anthropic oci openai clerk doppler kubernetes sentry posthog notion confluence zendesk azure-devops bitbucket gitlab crowdstrike-falcon microsoft-defender-endpoint datadog knowbe4 onepassword pagerduty jira linear snyk sophos-central snowflake tenable-vm qualys-vmdr parsers; do \
         mkdir -p apps/api/crates/$member/src && touch apps/api/crates/$member/src/lib.rs; \
     done \
     && cargo build --locked --release -p open-compliance-api \
@@ -102,9 +102,9 @@ RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
         -p open-compliance-okta -p open-compliance-hr -p open-compliance-jumpcloud \
         -p open-compliance-supabase -p open-compliance-vercel \
         -p open-compliance-cloudflare -p open-compliance-netlify \
-        -p open-compliance-heroku -p open-compliance-render \
+        -p open-compliance-render \
         -p open-compliance-digitalocean -p open-compliance-mongodb-atlas \
-        -p open-compliance-intune -p open-compliance-jamf-pro -p open-compliance-kandji -p open-compliance-fleet -p open-compliance-personio -p open-compliance-auth0 -p open-compliance-tailscale -p open-compliance-sentinelone -p open-compliance-anthropic -p open-compliance-oci -p open-compliance-openai -p open-compliance-clerk -p open-compliance-kubernetes -p open-compliance-sentry -p open-compliance-posthog -p open-compliance-notion -p open-compliance-confluence -p open-compliance-zendesk \
+        -p open-compliance-intune -p open-compliance-jamf-pro -p open-compliance-kandji -p open-compliance-fleet -p open-compliance-personio -p open-compliance-auth0 -p open-compliance-tailscale -p open-compliance-sentinelone -p open-compliance-anthropic -p open-compliance-oci -p open-compliance-openai -p open-compliance-clerk -p open-compliance-doppler -p open-compliance-kubernetes -p open-compliance-sentry -p open-compliance-posthog -p open-compliance-notion -p open-compliance-confluence -p open-compliance-zendesk \
         -p open-compliance-azure-devops -p open-compliance-bitbucket -p open-compliance-gitlab \
         -p open-compliance-crowdstrike-falcon -p open-compliance-microsoft-defender-endpoint \
         -p open-compliance-datadog -p open-compliance-knowbe4 \

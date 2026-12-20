@@ -13,7 +13,7 @@
     "create": "このページ上部の「GitHub Appを作成」を選びます。組織のログイン名（個人アカウントなら空欄）と、会社名を含む App 名を入力し、「GitHubに進む」を選びます。",
     "save": "GitHub で読み取り専用の権限を確認し、Create GitHub App を選びます。ここに戻ったら「接続に保存」を選びます。",
     "install": "「アプリをインストール」を選び、組織を選んでから Only select repositories で対象のリポジトリを選び、Install を選びます。",
-    "connect": "インストール ID（GitHub で表示されたアドレス末尾の数字）をコピーします。「GitHubに接続」を選び、貼り付けて保存します。"
+    "connect": "インストール ID（GitHub で表示されたアドレス末尾の数字）をコピーします。「{{button}}」を選び、貼り付けて保存します。"
   },
   "gitlab": {
     "plan": "GitLab.com では、グループとプロジェクトのアクセストークンに Premium または Ultimate が必要です。GitLab.com Free では、代わりに専用ユーザーの個人用アクセストークンを使います。その場合、承認ルールのチェックは証拠不十分になります。",
@@ -95,6 +95,13 @@
     "instance": "サーバーで GET /v1/instance を実行し、id フィールドにある ins_ で始まるインスタンスIDをコピーします。",
     "connect": "「Clerkを接続」を選択し、インスタンスIDとシークレットキーを入力して保存し、テストを実行します。"
   },
+  "doppler": {
+    "role": "ワークプレイスの Owner として Doppler にサインインします。Audit トークンを管理できるのは Owner だけで、Audit API には Team 以上のプランが必要です。",
+    "create": "Tokens を開いて Audit タブを選びます。表示されている Audit トークンをコピーします。表示されていない場合は Roll で作成します。dp.audit. で始まります。Audit トークンは読み取り専用です。シークレットを見ることも何かを変更することもできず、ワークプレイスとそのメンバーを読み取ります。",
+    "workplace": "ブラウザーのアドレスバーからワークプレイス ID をコピーします。dashboard.doppler.com/workplace/ の後ろの部分です。",
+    "serviceAccount": "任意、トークンのテスト用(Team または Enterprise プラン):Team → Service Accounts でアカウントを作成し、View Service Accounts と View Service Account API Tokens だけを持つインラインロールを与え、プロジェクトへのアクセス権は与えずに、API トークンを追加します。dp.sa. で始まります。",
+    "connect": "Doppler を接続 を選び、ワークプレイス ID と Audit トークン(作成した場合はサービスアカウントトークンも)を入力して保存し、テストを実行します。"
+  },
   "kubernetes": {
     "role": "クラスター管理者に依頼して、あなたが管理する名前空間に専用のServiceAccountを作成してもらってください。",
     "create": "ClusterRoleBindingを使って、組み込みのClusterRole viewをすべての名前空間に付与します。コネクタは名前空間、Pod、NetworkPolicyを一覧します。",
@@ -133,7 +140,7 @@
     "teams": "OAuthの場合、アプリは最初は公開チームにのみアクセスできます。最初のトークンが発行されたら、アプリの詳細ページで必要な非公開チームへのアクセスを付与してください。"
   },
   "confluence": {
-    "site": "サイト：Confluence のアドレスの最初の部分です。https://example.atlassian.net なら example。",
+    "site": "Site: Confluence が開くアドレスの先頭部分です。https://example.atlassian.net/wiki なら example。Atlassian Home には表示されません。Atlassian Administration > Apps に各アプリのアドレスが表示されます。",
     "token": "すべてのスペースを閲覧できる専用の Atlassian アカウントでサインインし、Create API token（スコープなしの従来のもの）を選びます。コピーします。",
     "connect": "「Confluenceに接続」を選び、サイト、アカウントのメール、トークンを入力して保存します。"
   }

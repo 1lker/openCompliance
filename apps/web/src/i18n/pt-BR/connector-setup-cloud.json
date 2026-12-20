@@ -32,7 +32,7 @@
     "access": "Para criar um token de API da conta, você precisa da função Super Administrator na conta da Cloudflare.",
     "createToken": "No painel da Cloudflare, abra Manage account > Account API tokens > Create token > Start from scratch.",
     "openDashboard": "Abrir o painel da Cloudflare",
-    "permissions": "Adicione duas políticas: Entire Account com Account Settings: Read, e All Domains com Zone: Read, Zone Settings: Read e Zone WAF: Read. Defina uma validade e crie o token.",
+    "permissions": "Adicione duas políticas: Entire Account com Account Settings: Read, e All Domains com Zone: Read, Zone Settings: Read e Zone WAF Rules: Read. Defina uma validade e crie o token.",
     "accountId": "Copie o ID da conta: pressione Ctrl+K (Cmd+K no Mac) e escolha Copy account ID.",
     "connect": "Escolha Connect Cloudflare, informe o ID da conta e o token e salve."
   },
@@ -41,13 +41,6 @@
     "openTokens": "Abrir tokens de API",
     "scopes": "Defina uma validade, escolha Custom Scopes e marque só estes escopos de leitura. Nunca escolha Read Only nem secret:read: eles podem ler valores secretos.",
     "connect": "Escolha Connect DigitalOcean, cole o token (dop_v1_…) e salve. Depois escolha Connect DigitalOcean mais uma vez nesta página."
-  },
-  "heroku": {
-    "user": "Use um usuário dedicado do Heroku com login multifator, não um usuário de login único.",
-    "installCli": "Instale a CLI do Heroku no seu computador.",
-    "getCli": "Obter a CLI do Heroku",
-    "createToken": "Crie um token somente leitura e copie o Token que ele mostra. Nunca adicione read-protected, global nem um escopo de escrita.",
-    "connect": "Escolha Connect Heroku, cole o token e salve. Depois escolha Connect Heroku mais uma vez nesta página."
   },
   "render": {
     "createKey": "No Render Dashboard, abra Account Settings > API Keys > Create API Key e escolha seu workspace.",

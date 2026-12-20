@@ -1,0 +1,366 @@
+.oc-panel:has(.oc-result-card) {
+  --peek-band-inset: var(--spacing-4);
+}
+.oc-panel:has(.oc-result-card) :is(.astryx-layout-header, .astryx-layout-footer) {
+  border-block: 0;
+}
+.oc-panel:has(.oc-result-card, .oc-peek-band) .astryx-layout-header h2 {
+  font-size: 1.125rem;
+  font-weight: var(--font-weight-semibold);
+}
+.oc-panel:has(.oc-result-card) .oc-panel-meta-text {
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+/* Shared reading rhythm for panels with section bands. */
+.oc-panel:has(.oc-result-card, .oc-peek-band) {
+  --oc-panel-gap: var(--spacing-5);
+  --peek-label-width: 6.5rem;
+  --peek-reading-line: 1.375rem;
+  --peek-caption: 0.8125rem;
+  --peek-result-gap: 0.875rem;
+}
+.oc-panel:has(.oc-result-card, .oc-peek-band) .astryx-layout-content.oc-overlay-body {
+  background-color: var(--color-background-surface);
+}
+
+.oc-result-card {
+  --result-bg: var(--color-background-muted);
+  --result-ink: var(--color-text-secondary);
+  --result-solid: var(--color-text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: var(--peek-result-gap);
+  padding: var(--spacing-4);
+  border-radius: var(--radius-container);
+  background: var(--result-bg);
+  overflow-wrap: anywhere;
+}
+.oc-result-card[data-result="failed"] {
+  --result-bg: var(--oc-red-3);
+  --result-ink: var(--oc-red-11);
+  --result-solid: var(--oc-red-9);
+}
+.oc-result-card[data-result="passed"] {
+  --result-bg: var(--oc-green-3);
+  --result-ink: var(--oc-green-11);
+  --result-solid: var(--oc-green-9);
+}
+.oc-result-card[data-result="insufficient_evidence"] {
+  --result-bg: var(--oc-blue-3);
+  --result-ink: var(--oc-blue-11);
+  --result-solid: var(--oc-blue-9);
+}
+.oc-result-heading, .oc-result-actions, .oc-peek-band > :is(h3, header) {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.oc-result-heading {
+  color: var(--result-ink);
+  flex-wrap: wrap;
+}
+.oc-result-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  background: var(--result-solid);
+  color: var(--color-on-success);
+  inline-size: var(--spacing-7);
+  block-size: var(--spacing-7);
+  border-radius: var(--radius-full);
+}
+.oc-result-word, .oc-result-sentence {
+  font-size: 0.9375rem;
+  line-height: var(--spacing-5);
+  font-weight: var(--font-weight-semibold);
+}
+.oc-result-dates {
+  display: grid;
+  margin-inline-start: auto;
+  text-align: end;
+  min-inline-size: 0;
+  line-height: 1.125rem;
+  gap: var(--border-width);
+}
+.oc-result-time {
+  font-size: var(--peek-caption);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+.oc-result-complete {
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.oc-result-card .oc-result-sentence {
+  font-weight: var(--font-weight-medium);
+  line-height: 1.4375rem;
+  margin: 0;
+}
+.oc-result-items {
+  min-inline-size: 0;
+}
+.oc-result-items ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.oc-result-items li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+  line-height: var(--spacing-6);
+  font-size: var(--text-body-size);
+}
+.oc-result-items bdi {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.oc-result-items li::before {
+  content: "";
+  flex: none;
+  margin-block-start: calc((var(--spacing-6) - var(--spacing-1-5)) / 2);
+  background: var(--result-solid);
+  width: var(--spacing-1-5);
+  height: var(--spacing-1-5);
+  border-radius: var(--radius-full);
+}
+.oc-result-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+.oc-result-actions > .astryx-button {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+/* With three actions, keep the primary above the pair so a long label
+ * never pushes the last secondary action into a wider row by itself. */
+.oc-panel .oc-result-actions > :first-child:nth-last-child(odd) {
+  grid-column: 1 / -1;
+}
+@media (width >= 40rem) {
+  /* Give adjacent record actions equal space without stretching across the page. */
+  .oc-record-main .oc-result-actions {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    inline-size: fit-content;
+    max-inline-size: 100%;
+  }
+}
+.oc-result-actions:empty { display: none; }
+.oc-result-actions :is(button, a) {
+  border-radius: var(--radius-full);
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: normal;
+  word-break: normal;
+  text-wrap: balance;
+  block-size: auto;
+  min-block-size: var(--spacing-8);
+}
+.oc-result-actions .astryx-button span {
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: normal;
+}
+.oc-peek-band > :is(h3, header) {
+  box-sizing: border-box;
+  min-block-size: var(--spacing-8);
+  font-size: var(--peek-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--spacing-5);
+  margin: 0;
+  padding: 0 var(--peek-band-inset, var(--spacing-3));
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+}
+.oc-panel:has(.oc-result-card) .oc-peek-band > h3 {
+  min-block-size: var(--spacing-9);
+}
+.oc-peek-band > div {
+  padding: var(--spacing-2-5, 0.625rem) var(--peek-band-inset, var(--spacing-3)) 0;
+  font-size: var(--text-body-size);
+  line-height: var(--peek-reading-line);
+  overflow-wrap: anywhere;
+}
+.oc-peek-band > div:has(> .oc-test-properties) {
+  padding: var(--spacing-3) 0 0;
+}
+.oc-peek-band .oc-rows {
+  margin-block-start: var(--spacing-1-5);
+}
+.oc-peek-band .oc-rows li + li {
+  margin-block-start: var(--spacing-3);
+}
+.oc-panel .oc-peek-blocks:has(.oc-result-card) > .oc-peek-details {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+  overflow-wrap: anywhere;
+}
+.oc-peek-details > h3 {
+  margin: 0;
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--spacing-5);
+}
+.oc-peek-details > .astryx-text,
+.oc-peek-band .oc-written-text,
+.oc-result-limit {
+  line-height: var(--peek-reading-line);
+  font-size: var(--text-body-size);
+}
+
+/* Property labels have the same left edge and value column in both peeks. */
+.oc-test-properties,
+.oc-peek-band .oc-facts > dl {
+  margin: 0;
+  display: grid;
+  gap: var(--spacing-4) 0;
+}
+.oc-peek-band .oc-facts > dl > div,
+.oc-test-properties > div {
+  display: grid;
+  grid-template-columns: var(--peek-label-width) minmax(0, 1fr);
+  min-inline-size: 0;
+  gap: 0;
+  align-items: baseline;
+}
+.oc-peek-band .oc-facts > dl > div {
+  align-items: center;
+}
+.oc-test-properties > div:not([data-stacked]) {
+  padding-inline: var(--peek-band-inset, var(--spacing-3));
+}
+.oc-test-properties :is(dt, dd),
+.oc-peek-band .oc-facts > dl > div > :is(dt, dd) {
+  margin: 0;
+  font-size: var(--peek-caption);
+  line-height: var(--spacing-5);
+  min-inline-size: 0;
+}
+.oc-test-properties dt,
+.oc-peek-band .oc-facts > dl > div > dt {
+  color: var(--color-text-secondary);
+}
+.oc-test-properties dd,
+.oc-test-properties dd :is(.oc-owner-action, .oc-person-name, .oc-facts-line, .oc-fact, .oc-fact *) {
+  font-size: var(--text-body-size);
+  line-height: var(--peek-reading-line);
+}
+.oc-test-properties > div[data-stacked] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-2-5, 0.625rem);
+  margin-block-start: var(--spacing-1);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+  padding: var(--spacing-4) var(--spacing-4) var(--spacing-2-5, 0.625rem);
+}
+.oc-test-properties [data-stacked] dt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+.oc-test-properties [data-stacked] .oc-machine-text {
+  font-size: var(--peek-caption);
+  color: var(--color-text-primary);
+}
+.oc-test-properties [data-stacked] dd > .astryx-stack {
+  gap: var(--spacing-2);
+}
+/* Align the labels with the finding and leave room for the focus ring inside the card. */
+.oc-test-properties [data-stacked] .oc-actions-flush {
+  margin-inline: calc(-1 * var(--spacing-2));
+  gap: var(--spacing-2);
+}
+.oc-test-properties [data-stacked] .oc-action-link > .astryx-button {
+  padding-inline: var(--spacing-2);
+}
+.oc-result-word { min-inline-size: 0; }
+
+.oc-panel:has(.oc-result-card) .astryx-layout-header:has(.oc-mark) .oc-panel-meta {
+  padding-inline-start: calc(var(--spacing-6) + var(--spacing-2));
+}
+.oc-panel:has(.oc-result-card) .oc-panel-meta-text {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+.oc-test-properties dd .oc-facts-line,
+.oc-test-properties dd .oc-facts-line * {
+  color: var(--color-text-primary);
+}
+@media (hover: none), (pointer: coarse), (width < 40rem) {
+  .oc-peek-band > h3 button,
+  .oc-result-limit a {
+    min-inline-size: var(--spacing-8);
+    min-block-size: var(--spacing-8);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+@media (width < 40rem) {
+  .oc-panel:has(.oc-result-card, .oc-peek-band) {
+    --peek-label-width: 6rem;
+    --peek-result-gap: var(--spacing-3);
+  }
+  .oc-panel:has(.oc-result-card) .astryx-layout-content.oc-overlay-body,
+  .oc-result-card {
+    padding: var(--spacing-4);
+  }
+  .oc-result-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .oc-result-actions > .astryx-button {
+    min-block-size: var(--spacing-11);
+  }
+  .oc-test-properties > div[data-stacked] {
+    padding: 0.875rem var(--spacing-4) var(--spacing-2);
+  }
+}
+
+.oc-peek-band > header {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-block: var(--spacing-1);
+}
+
+.oc-peek-band > header > h3 {
+  font: inherit;
+  margin: 0;
+}
+
+.oc-panel:has(.oc-peek-band):not(:has(.oc-result-card)) .oc-test-properties > div {
+  align-items: center;
+  column-gap: var(--spacing-3);
+}
+
+.oc-peek-band .oc-test-properties[aria-label] > div {
+  padding-inline: 0;
+}
+
+/* Keep the two sets of values on one edge when a panel includes longer evidence labels. */
+.oc-panel:has(.oc-test-properties[aria-label]) .oc-test-properties > div {
+  grid-template-columns: min(calc(50% - var(--spacing-2)), calc(2 * var(--peek-label-width))) minmax(0, 1fr);
+}
+
+.oc-peek-band .oc-test-properties[aria-label] :is(dt, dd) {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.oc-peek-band .oc-test-properties[aria-label] dd {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}

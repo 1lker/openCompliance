@@ -16,6 +16,10 @@ use std::{
 
 use aws_lc_rs::signature::{KeyPair as _, ML_DSA_65_SIGNING, PqdsaKeyPair};
 use futures_util::FutureExt;
+use open_compliance_connectors::{
+    connector_contract::Provider,
+    saved_settings::{self, Change, Scope},
+};
 use open_compliance_core::{
     access,
     evidence_store::EvidenceStore,
@@ -197,6 +201,8 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
             .run(&src_pool)
             .await
             .unwrap();
+
+        open_compliance_audit::workspace_export::assert_inventory(&src_pool).await;
 
         let temp = tempfile::tempdir().unwrap();
         let src_evidence_dir = temp.path().join("src-evidence");
@@ -802,6 +808,7 @@ async fn verify_recovery_verifies_notification_sealed_secrets_and_detects_tamper
             let slack_url_text = "https://hooks.slack.com/services/T000/B000/ian777-sentinel";
             let webhook_url_text = "https://hooks.example.com/compliance/ian777-sentinel";
             let webhook_secret_text = "whsec-ian777-signing-secret-sentinel-must-not-leak";
+            let connector_key_text = "connector-key-ian777-sentinel-must-not-leak";
 
             let good_secret_file = temp.path().join("good-secret");
             let wrong_secret_file = temp.path().join("wrong-secret");
@@ -818,6 +825,7 @@ async fn verify_recovery_verifies_notification_sealed_secrets_and_detects_tamper
                 slack_url_text,
                 webhook_url_text,
                 webhook_secret_text,
+                connector_key_text,
             ];
             let check_verify = |secret_file: Option<&std::path::Path>,
                                 expected_status: &str,
@@ -954,10 +962,51 @@ async fn verify_recovery_verifies_notification_sealed_secrets_and_detects_tamper
             .await
             .unwrap();
 
+            // The installation and the workspace each keep a key for the same connector setting,
+            // sealed differently, and the rotation at the end re-seals both.
+            let connector = saved_settings::connection(Provider::Datadog).unwrap();
+            for scope in [Scope::Installation, Scope::Workspace(workspace)] {
+                let rows = saved_settings::validate(
+                    scope,
+                    connector,
+                    &[(
+                        "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE".into(),
+                        Change::Set(connector_key_text.into()),
+                    )],
+                    Some(&good_secret),
+                )
+                .unwrap();
+                let mut tx = pool.begin().await.unwrap();
+                saved_settings::save(&mut tx, scope, connector, workspace, "admin", rows)
+                    .await
+                    .unwrap();
+                tx.commit().await.unwrap();
+            }
+
             check_verify(None, "secret_required", true);
             check_verify(Some(&short_secret_file), "invalid_secret", true);
             check_verify(Some(&wrong_secret_file), "unverified", true);
             check_verify(Some(&good_secret_file), "verified", false);
+
+            // A workspace's key moved to another workspace no longer opens.
+            sqlx::query("INSERT INTO workspaces (id) VALUES ('ws-ian777-other')")
+                .execute(&pool)
+                .await
+                .unwrap();
+            for (from, to, status) in [
+                (workspace, "ws-ian777-other", "unverified"),
+                ("ws-ian777-other", workspace, "verified"),
+            ] {
+                sqlx::query(
+                    "UPDATE connector_settings SET workspace_id = $2 WHERE workspace_id = $1",
+                )
+                .bind(from)
+                .bind(to)
+                .execute(&pool)
+                .await
+                .unwrap();
+                check_verify(Some(&good_secret_file), status, status == "unverified");
+            }
 
             // 3. Tamper workspace_smtp_config.sealed_password (ciphertext flip + wrong AAD).
             let tampered_smtp = tamper_byte(&sealed_smtp_password);

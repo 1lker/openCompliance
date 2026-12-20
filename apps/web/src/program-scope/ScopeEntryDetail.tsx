@@ -2,16 +2,16 @@ import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { meets } from "../workspace-session/capabilities";
+import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import ScopeEntryControlEvidence from "../scoped-control-evidence/ScopeEntryControlEvidence";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, InlineFact, InlineFacts, PageFailure, Rows, TightStack } from "../ui/layout";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { InlineFact, InlineFacts, PageFailure, Rows, TightStack } from "../ui/layout";
+import { PeekBand, PeekProperties } from "../ui/overlay/ResultCard";
+import { WrittenText } from "../ui/WrittenText";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -73,42 +73,55 @@ function PeriodItem({ period }: { period: ScopePeriod }) {
   );
 }
 
-function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections }, revisions } }: {
+function Loaded({ access, onLink, state: { detail: { entry, periods, firstDayCorrections }, revisions } }: {
   access: WorkspaceAccess;
+  onLink: () => void;
   state: Extract<DetailState, { status: "ready" }>;
 }) {
   const { t } = useTranslation("workspace-admin");
   useRecordTitle(entry.name);
+  const controls = entry.linkedControls ? t("scope.controls", { count: entry.linkedControls, value: formatInlineCount(entry.linkedControls) }) : "";
+  const risks = entry.linkedRisks ? t("scope.risks", { count: entry.linkedRisks, value: formatInlineCount(entry.linkedRisks) }) : "";
+  const canLink = (entry.status === "active" || entry.status === "retiring") && meets(access, MANAGE_CONTROL_REQUIRES);
+  const revisionShown = (revisions.length > 1 && revisions.some((item) => item.revision === entry.revision)) || periods.some((period) =>
+    period.enteredByMemberId === entry.revisedByMemberId && period.enteredAt === entry.revisedAt);
+
   const { t: tRoot } = useTranslation();
   return (
     <>
-      <ContentStack>
-        <Facts placement="peek">
-          <MetadataListItem label={t("scope.inScope")}>
-            <InScope entry={entry} periods={periods} />
-          </MetadataListItem>
-          <MetadataListItem label={t("scope.linked")}>
-            {t("scope.linkedCounts", {
-              controls: t("scope.controls", { count: entry.linkedControls, value: formatInlineCount(entry.linkedControls) }),
-              risks: t("scope.risks", { count: entry.linkedRisks, value: formatInlineCount(entry.linkedRisks) }),
-            })}
-          </MetadataListItem>
-          <MetadataListItem label={t("scope.revision")}>
-            {t("scope.revisionNumber", { value: formatInlineCount(entry.revision) })} · <bdi>{personInSentence(entry.revisedBy ?? entry.revisedByMemberId)}</bdi> ·{" "}
-            <CheckTimestamp value={entry.revisedAt} />
-          </MetadataListItem>
-        </Facts>
-        <PeekBlock title={tRoot("scopeReturn.descriptionTitle")}>
-          <Text as="p">{entry.description}</Text>
-        </PeekBlock>
-      </ContentStack>
-      <PeekBlock title={t("scope.periods")}>
+      <PeekBand title={tRoot("scopeReturn.descriptionTitle")}>
+        <WrittenText>{entry.description}</WrittenText>
+      </PeekBand>
+      <PeekProperties
+        actions={canLink && <Button variant="secondary" label={t("scope.link.title")} onClick={onLink} />}
+        rows={[
+          ...(periods.length !== 1 ? [{
+            label: t("scope.inScope"),
+            value: <InScope entry={entry} periods={periods} />,
+          }] : []),
+          {
+            label: t("scope.linked"),
+            value: controls && risks ? t("scope.linkedCounts", { controls, risks }) : controls || risks || t("scope.link.empty"),
+          },
+          {
+            label: t("scope.revision"),
+            value: (
+              <InlineFacts tone="body" items={[
+                formatInlineCount(entry.revision),
+                !revisionShown && <bdi>{personInSentence(entry.revisedBy ?? entry.revisedByMemberId)}</bdi>,
+                !revisionShown && <CheckTimestamp value={entry.revisedAt} />,
+              ]} />
+            ),
+          },
+        ]}
+      />
+      <PeekBand title={t("scope.periods")}>
         <Rows aria-label={t("scope.periods")}>
           {periods.map((period) => <PeriodItem key={period.id} period={period} />)}
         </Rows>
-      </PeekBlock>
+      </PeekBand>
       {firstDayCorrections.length > 0 && (
-        <PeekBlock title={t("scope.corrections")}>
+        <PeekBand title={t("scope.corrections")}>
           <Rows aria-label={t("scope.corrections")}>
             {firstDayCorrections.map((correction) => (
               <ListItem
@@ -135,10 +148,10 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
               />
             ))}
           </Rows>
-        </PeekBlock>
+        </PeekBand>
       )}
       {revisions.length > 1 && (
-        <PeekBlock title={t("scope.history")}>
+        <PeekBand title={t("scope.history")}>
           <Rows aria-label={t("scope.history")}>
             {revisions.map((revision) => (
               <ListItem
@@ -157,7 +170,7 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
               />
             ))}
           </Rows>
-        </PeekBlock>
+        </PeekBand>
       )}
       <ScopeEntryControlEvidence access={access} scopeEntryId={entry.id} />
     </>
@@ -166,7 +179,7 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
 
 /** Light-record peek holding the entire scope entry: lifecycle, facts, in-scope periods, history, control evidence and actions. */
 export default function ScopeEntryDetail({
-  access, isOpen, focusKey, state, preview, busy, onClose, onPrevious, onNext, hasNavigation, onEdit, onCorrectFirstDay, onReenter, onRetire, onRetry,
+  access, isOpen, focusKey, state, preview, busy, onClose, onPrevious, onNext, hasNavigation, onLink, onEdit, onCorrectFirstDay, onReenter, onRetire, onRetry,
 }: {
   access: WorkspaceAccess;
   isOpen: boolean;
@@ -178,6 +191,7 @@ export default function ScopeEntryDetail({
   onPrevious?: () => void;
   onNext?: () => void;
   hasNavigation?: boolean;
+  onLink: () => void;
   onEdit: () => void;
   onCorrectFirstDay: () => void;
   onReenter: () => void;
@@ -256,7 +270,7 @@ export default function ScopeEntryDetail({
       {isOpen && state.status === "missing" && (
         <PeekNotFound title={t("scope.notFound")} description={t("scope.notFoundHint")} />
       )}
-      {isOpen && ready && <Loaded access={access} state={ready} />}
+      {isOpen && ready && <Loaded access={access} onLink={onLink} state={ready} />}
     </PeekPanel>
   );
 }

@@ -16,7 +16,8 @@ use sqlx::PgConnection;
 
 use super::ScopeKind;
 use crate::{
-    anthropic, clerk, confluence, kubernetes, notion, oci, openai, posthog, sentry, zendesk,
+    anthropic, clerk, confluence, doppler, kubernetes, notion, oci, openai, posthog, sentry,
+    zendesk,
 };
 use crate::{
     auth0, azure, azure_devops, bamboohr, bitbucket, cloudflare,
@@ -26,10 +27,10 @@ use crate::{
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
-    google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
-    linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    onepassword, pagerduty_connector, personio, qualys_vmdr, render_connector, rippling,
-    sentinelone, snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
+    google_routes, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
+    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
+    pagerduty_connector, personio, qualys_vmdr, render_connector, rippling, sentinelone, snowflake,
+    snyk, sophos_central, supabase, tailscale, tenable_vm,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
@@ -160,7 +161,6 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Vercel => ScopeKind::Team,
         Provider::Cloudflare => ScopeKind::Account,
         Provider::Netlify => ScopeKind::Team,
-        Provider::Heroku => ScopeKind::Account,
         Provider::Render => ScopeKind::Workspace,
         Provider::Digitalocean => ScopeKind::Team,
         Provider::MongodbAtlas => ScopeKind::Organization,
@@ -176,6 +176,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Anthropic => ScopeKind::Server,
         Provider::Openai => ScopeKind::Server,
         Provider::Clerk => ScopeKind::Server,
+        Provider::Doppler => ScopeKind::Server,
         Provider::Kubernetes => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
         Provider::Posthog => ScopeKind::Server,
@@ -232,6 +233,7 @@ pub(super) struct Configured {
     anthropic_decided: BTreeSet<&'static str>,
     openai_decided: BTreeSet<&'static str>,
     clerk_decided: BTreeSet<&'static str>,
+    doppler_decided: BTreeSet<&'static str>,
     kubernetes_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
     posthog_decided: BTreeSet<&'static str>,
@@ -571,6 +573,19 @@ impl Configured {
             }
         }
         listed.push((Provider::Clerk, Listed::Only(clerk_scopes)));
+        let mut doppler_scopes = BTreeSet::new();
+        let mut doppler_decided = BTreeSet::new();
+        if let Some(config) = doppler::routes::configured_for(&platforms.doppler, workspace) {
+            doppler_scopes.insert(config.target().to_owned());
+            for rule in doppler::rules::RULES {
+                if doppler::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    doppler_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Doppler, Listed::Only(doppler_scopes)));
         let mut kubernetes_scopes = BTreeSet::new();
         let mut kubernetes_decided = BTreeSet::new();
         if let Some(config) = kubernetes::routes::configured_for(&platforms.kubernetes, workspace) {
@@ -986,36 +1001,6 @@ impl Configured {
             );
             listed.push((Provider::Slack, Listed::Only(BTreeSet::from([team_id]))));
         }
-        let heroku_scopes =
-            if heroku_connector::routes::configured_for(&platforms.heroku, workspace).is_some()
-                && connector_inventory::collection_state(
-                    connection,
-                    workspace,
-                    Provider::Heroku,
-                    true,
-                )
-                .await?
-                    == CollectionState::Connected
-            {
-                connected_target(connection, "heroku_connections", workspace)
-                    .await?
-                    .into_iter()
-                    .map(|(target_id, target_name)| {
-                        names.insert(
-                            (
-                                Provider::Heroku.as_str(),
-                                ScopeKind::Account,
-                                target_id.clone(),
-                            ),
-                            target_name,
-                        );
-                        target_id
-                    })
-                    .collect()
-            } else {
-                BTreeSet::new()
-            };
-        listed.push((Provider::Heroku, Listed::Only(heroku_scopes)));
         let render_scopes =
             if render_connector::routes::configured_for(&platforms.render, workspace).is_some()
                 && connector_inventory::collection_state(
@@ -1205,6 +1190,7 @@ impl Configured {
             anthropic_decided,
             openai_decided,
             clerk_decided,
+            doppler_decided,
             kubernetes_decided,
             sentry_decided,
             posthog_decided,
@@ -1273,6 +1259,7 @@ impl Configured {
             Provider::Anthropic => self.anthropic_decided.contains(rule_id),
             Provider::Openai => self.openai_decided.contains(rule_id),
             Provider::Clerk => self.clerk_decided.contains(rule_id),
+            Provider::Doppler => self.doppler_decided.contains(rule_id),
             Provider::Kubernetes => self.kubernetes_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
             Provider::Posthog => self.posthog_decided.contains(rule_id),
@@ -1471,7 +1458,7 @@ async fn slack_team(
         .await
 }
 
-/// The target ID and display name of a workspace-connected platform connector (`heroku`, `render`,
+/// The target ID and display name of a workspace-connected platform connector (`render`,
 /// `digitalocean`, or `mongodb_atlas`), or `None` when not connected.
 async fn connected_target(
     connection: &mut PgConnection,
@@ -1479,9 +1466,6 @@ async fn connected_target(
     workspace: &str,
 ) -> Result<Option<(String, String)>, sqlx::Error> {
     let sql = match table {
-        "heroku_connections" => {
-            "SELECT target_id, target_name FROM heroku_connections WHERE workspace_id = $1"
-        }
         "render_connections" => {
             "SELECT target_id, target_name FROM render_connections WHERE workspace_id = $1"
         }

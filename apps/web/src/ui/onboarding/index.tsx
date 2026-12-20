@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { WorkspaceBrandMark } from "../layout/BrandMark";
+import { Page } from "../layout/Page";
 import "./onboarding.css";
 
 /**
@@ -19,14 +20,14 @@ export function OnboardingFrame({ productName, progress, exit, preview, onClick,
 }) {
   return (
     <div className="oc-ob" onClick={onClick}>
-      <main className="oc-ob-form">
+      <Page type="setup">
         <header className="oc-ob-top">
           <span className="oc-ob-brand"><WorkspaceBrandMark /><span>{productName}</span></span>
           <span>{progress}</span>
           <span>{exit}</span>
         </header>
         {children}
-      </main>
+      </Page>
       {preview}
     </div>
   );

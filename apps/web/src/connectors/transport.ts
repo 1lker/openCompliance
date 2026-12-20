@@ -22,7 +22,7 @@ export const INVENTORY_PATH = "/api/connectors/inventory";
 export const INVENTORY_PROVIDERS = [
   "github", "google_workspace", "azure", "aws", "google_cloud", "entra", "okta", "rippling", "jumpcloud",
   "supabase", "vercel", "cloudflare", "netlify",
-  "heroku", "render", "digitalocean", "mongodb_atlas",
+  "render", "digitalocean", "mongodb_atlas",
   "intune", "jamf_pro", "kandji",
   "azure_devops", "bitbucket", "gitlab",
   "crowdstrike_falcon", "microsoft_defender_endpoint", "datadog", "knowbe4", "onepassword", "pagerduty",
@@ -36,6 +36,7 @@ export const INVENTORY_PROVIDERS = [
   "anthropic",
   "openai",
   "clerk",
+  "doppler",
   "kubernetes",
   "sentry",
   "posthog",
@@ -72,7 +73,7 @@ const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degra
 const secretProblems: readonly SecretProblem[] = ["unreadable", "refused", "invalid_key"];
 const healthReasons: readonly HealthReason[] = [
   "missing_permission", "pagination_gap", "rate_limit", "source_unavailable",
-  "out_of_licence", "unconfirmed_roster", "setting_not_set", "overlapping_settings",
+  "out_of_licence", "unconfirmed_roster", "setting_not_set", "overlapping_settings", "no_people_roster",
 ];
 
 function isCollectionState(value: unknown): value is ConnectorCollectionState {

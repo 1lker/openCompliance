@@ -1,17 +1,18 @@
 //! OpenAPI paths for external connector integrations.
 
 use crate::{
-    anthropic, clerk, confluence, kubernetes, notion, oci, openai, posthog, sentry, zendesk,
+    anthropic, clerk, confluence, doppler, kubernetes, notion, oci, openai, posthog, sentry,
+    zendesk,
 };
 use crate::{
     auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare, crowdstrike_falcon,
     datadog, deel, digitalocean_connector, email_domain, entra, fleet, github_remediation,
     github_repositories, github_routes, github_schedule, github_tests, gitlab, google_cloud,
-    google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
-    linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    onepassword, pagerduty_connector, people_joins, personio, qualys_vmdr, render_connector,
-    rippling, sentinelone, slack_connector, snowflake, snyk, sophos_central, supabase, tailscale,
-    tenable_vm, vercel,
+    google_routes, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
+    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
+    pagerduty_connector, people_joins, personio, qualys_vmdr, render_connector, rippling,
+    sentinelone, slack_connector, snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
+    vercel,
 };
 
 define_openapi! {
@@ -102,12 +103,6 @@ define_openapi! {
         netlify::routes::read,
         netlify::routes::run_now,
         netlify::routes::configure_schedule,
-        heroku_connector::routes::read,
-        heroku_connector::routes::connect,
-        heroku_connector::routes::verify,
-        heroku_connector::routes::run_now,
-        heroku_connector::routes::configure_schedule,
-        heroku_connector::routes::disconnect,
         render_connector::routes::read,
         render_connector::routes::connect,
         render_connector::routes::verify,
@@ -156,6 +151,9 @@ define_openapi! {
         clerk::routes::read,
         clerk::routes::run_now,
         clerk::routes::configure_schedule,
+        doppler::routes::read,
+        doppler::routes::run_now,
+        doppler::routes::configure_schedule,
         kubernetes::routes::read,
         sentry::routes::read,
         posthog::routes::read,

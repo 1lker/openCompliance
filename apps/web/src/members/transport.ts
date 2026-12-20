@@ -70,6 +70,12 @@ export function presetLabels(presets: readonly MemberPreset[] | undefined, custo
   return labels.join(", ");
 }
 
+/** The role under the name: an operator's presets name what they do. */
+export function memberRoleLabel(member: Pick<MemberRow, "role" | "presets" | "customRoleName">) {
+  if (!member.role) return translate("members.noRole");
+  return member.role === "operator" && member.presets?.length ? presetLabels(member.presets, member.customRoleName) : memberRoles[member.role];
+}
+
 const membersPath = "/api/members";
 
 /** The groups of the member list, in the order the API lists their members. */
@@ -134,11 +140,13 @@ export async function listMembers(
   after: string | null,
   signal: AbortSignal,
   search?: string,
+  ids?: readonly string[],
 ): Promise<MemberDirectory> {
   const params = new URLSearchParams();
   if (after) params.set("after", after);
   const trimmed = search?.trim();
   if (trimmed) params.set("search", trimmed);
+  if (ids) params.set("ids", ids.join(","));
   const query = params.toString();
   const path = query ? `${membersPath}?${query}` : membersPath;
   const payload = await requestControlPayload(path, access, { signal });

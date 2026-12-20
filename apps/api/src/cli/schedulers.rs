@@ -14,15 +14,16 @@ use crate::{
     bamboohr, bitbucket, check_drafts, cloudflare, config::DueSoonWindow, control_register,
     crowdstrike_falcon, datadog, deel, digitalocean_connector, email_domain, entra,
     evidence_documents, evidence_retention, fleet, github_routes, github_schedule, gitlab,
-    google_cloud, google_routes, google_schedule, handoff_package, heroku_connector, intune,
-    jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
+    google_cloud, google_routes, google_schedule, handoff_package, intune, jamf_pro, jira,
+    jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
     mongodb_atlas_connector, netlify, notifications, offboarding, okta_connector, onepassword,
     ops_metrics, pagerduty_connector, personio, platform_migration, qualys_vmdr, render_connector,
     rippling, sentinelone, signin_throttle, slack_connector, snowflake, snyk, sophos_central,
     supabase, tailscale, tenable_vm, test_owners, vercel,
 };
 use crate::{
-    anthropic, clerk, confluence, kubernetes, notion, oci, openai, posthog, sentry, zendesk,
+    anthropic, clerk, confluence, doppler, kubernetes, notion, oci, openai, posthog, sentry,
+    zendesk,
 };
 
 pub(super) struct StartupExtensions {
@@ -249,13 +250,6 @@ pub(super) async fn start_and_layer(
     let netlify_schedule = netlify
         .clone()
         .map(|config| tokio::spawn(netlify::schedule(state.pool.clone(), config)));
-    let heroku = enabled_or_off(
-        "Heroku",
-        heroku_connector::Config::load(&state.access, oidc),
-    );
-    let heroku_schedule = heroku
-        .clone()
-        .map(|config| tokio::spawn(heroku_connector::schedule(state.pool.clone(), config)));
     let render = enabled_or_off(
         "Render",
         render_connector::Config::load(&state.access, oidc),
@@ -334,6 +328,10 @@ pub(super) async fn start_and_layer(
     let clerk_schedule = clerk
         .clone()
         .map(|config| tokio::spawn(clerk::schedule(state.pool.clone(), config)));
+    let doppler = enabled_or_off("Doppler", doppler::Config::load(&state.access, oidc));
+    let doppler_schedule = doppler
+        .clone()
+        .map(|config| tokio::spawn(doppler::schedule(state.pool.clone(), config)));
     let kubernetes = enabled_or_off("Kubernetes", kubernetes::Config::load(&state.access, oidc));
     let kubernetes_schedule = kubernetes
         .clone()
@@ -660,9 +658,6 @@ pub(super) async fn start_and_layer(
     if let Some(config) = netlify {
         router = router.layer(Extension(config));
     }
-    if let Some(config) = heroku {
-        router = router.layer(Extension(config));
-    }
     if let Some(config) = render {
         router = router.layer(Extension(config));
     }
@@ -706,6 +701,9 @@ pub(super) async fn start_and_layer(
         router = router.layer(Extension(config));
     }
     if let Some(config) = clerk {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = doppler {
         router = router.layer(Extension(config));
     }
     if let Some(config) = kubernetes {
@@ -814,7 +812,6 @@ pub(super) async fn start_and_layer(
         vercel_schedule,
         cloudflare_schedule,
         netlify_schedule,
-        heroku_schedule,
         render_schedule,
         digitalocean_schedule,
         mongodb_atlas_schedule,
@@ -830,6 +827,7 @@ pub(super) async fn start_and_layer(
         anthropic_schedule,
         openai_schedule,
         clerk_schedule,
+        doppler_schedule,
         kubernetes_schedule,
         sentry_schedule,
         posthog_schedule,

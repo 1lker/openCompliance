@@ -439,6 +439,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "multiFactorAuthRequired is true and no ORG_USERS_WITHOUT_MFA event is newer than the latest ALL_ORG_USERS_HAVE_MFA event (does not evidence IdP MFA for federated SSO users).",
                 fails_when: "multiFactorAuthRequired is false.",
                 insufficient_when: "Organization settings or MFA events could not be read, multiFactorAuthRequired is omitted, or an unresolved ORG_USERS_WITHOUT_MFA event exists while MFA is required.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: ORG_MFA_REQUIRED_V1.version,
@@ -446,6 +447,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "multiFactorAuthRequired is true and no ORG_USERS_WITHOUT_MFA event is newer than the latest ALL_ORG_USERS_HAVE_MFA event.",
                 fails_when: "multiFactorAuthRequired is false.",
                 insufficient_when: "Organization settings or MFA events could not be read, multiFactorAuthRequired is omitted, or an unresolved ORG_USERS_WITHOUT_MFA event exists while MFA is required.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -459,6 +461,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Active human ORG_OWNER count is within [minOrgOwners, maxOrgOwners], every human ORG_OWNER matches approvedOrgOwnerUsernames if set, and no unapproved API key or Service Account holds ORG_OWNER.",
             fails_when: "Active human ORG_OWNER count is outside bounds, an unapproved human holds ORG_OWNER, or an unapproved API key or Service Account holds ORG_OWNER.",
             insufficient_when: "Users, API keys, or Service Accounts could not be read in full, or minOrgOwners/maxOrgOwners are unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -471,6 +474,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "At least one leaver was judged and every leaver past end_date + leaverGraceDays has been removed from Atlas.",
             fails_when: "Any leaver still appears as an ACTIVE or PENDING Atlas organization user (or matched database user when enabled) after end_date + leaverGraceDays.",
             insufficient_when: "No complete HR roster is recorded, leaverGraceDays is unset, Atlas user listings did not complete, or any leaver has missing email, missing end_date while still present, or ambiguous email matches.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -483,6 +487,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "apiAccessListRequired is true and no Service Account or legacy API key access list entry permits a /0 wildcard CIDR.",
             fails_when: "apiAccessListRequired is false or any Service Account or legacy API key access list contains a /0 wildcard CIDR.",
             insufficient_when: "Organization settings, Service Accounts, legacy API keys, or their access lists could not be read in full.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -495,6 +500,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "No unapproved database user holds atlasAdmin, readWriteAnyDatabase, or dbAdminAnyDatabase (directly or via custom role inheritance), and every non-exempt user defines explicit scopes when requireExplicitScopes is true.",
             fails_when: "Any unapproved database user holds a high-privilege role or omits explicit scopes when required.",
             insufficient_when: "Project list, databaseUsers, or customDBRoles/roles could not be read for one or more projects.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -507,6 +513,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every ACTIVE and PENDING user belongs to allowedEmailDomains or is listed in approvedExternalUsernames.",
             fails_when: "At least one ACTIVE or PENDING user uses a domain outside allowedEmailDomains and is not listed in approvedExternalUsernames.",
             insufficient_when: "Organization users could not be read in full or allowedEmailDomains is unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -519,6 +526,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every non-exempt ACTIVE user authenticated within maxUserInactivityDays and every PENDING invitation is within maxPendingInviteDays.",
             fails_when: "Any non-exempt ACTIVE user is dormant past maxUserInactivityDays or any PENDING invitation exceeds maxPendingInviteDays.",
             insufficient_when: "Organization users could not be read in full, thresholds are unset, or lastAuth is absent for an older ACTIVE user.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -531,6 +539,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "maxServiceAccountSecretValidityInHours is within policy, all Service Account secrets are unexpired and within age/inactivity bounds, and all legacy API keys are removed or approved with active access lists.",
             fails_when: "The validity cap is unset or exceeds policy, any Service Account secret is expired, aged, or unused past policy, or unapproved legacy API keys exist.",
             insufficient_when: "Settings, Service Accounts, or API keys could not be read in full, thresholds are unset, or an approved legacy API key has an empty access list.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -544,6 +553,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every unapproved database user across all projects uses $external auth (X.509, AWS IAM, or OIDC) rather than static SCRAM passwords and every Atlas-managed X.509 certificate has at least minCertDaysRemaining left.",
                 fails_when: "An unapproved database user uses static SCRAM password auth or a managed X.509 certificate expires within minCertDaysRemaining.",
                 insufficient_when: "No projects exist, minCertDaysRemaining is unset when evaluating certs, a cert omits notAfter, or databaseUsers/certs API reads fail.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: DATABASE_USERS_AUTH_METHOD_V1.version,
@@ -551,6 +561,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every unapproved database user on eligible projects uses $external auth and every Atlas-managed X.509 certificate has at least minCertDaysRemaining left.",
                 fails_when: "An unapproved user on an eligible project uses static SCRAM password auth or a managed X.509 certificate expires within minCertDaysRemaining.",
                 insufficient_when: "Projects contain only Free (M0), Flex, or pre-7.0.11 clusters (OutOfLicence), minCertDaysRemaining is unset when evaluating certs, or API reads fail.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -565,6 +576,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Atlas UI idle and absolute session timeouts are within configured bounds, securityContact is populated, and restrictEmployeeAccess is true when required.",
                 fails_when: "Idle timeout is unset or exceeds limit, absolute timeout exceeds limit, securityContact is empty, or restrictEmployeeAccess is false when required.",
                 insufficient_when: "Organization settings could not be read or timeout thresholds are unset.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS_V1.version,
@@ -572,6 +584,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Idle and absolute session timeouts are within configured bounds, securityContact is populated, and restrictEmployeeAccess is true when required.",
                 fails_when: "Idle timeout is unset or exceeds limit, absolute timeout exceeds limit, securityContact is empty, or restrictEmployeeAccess is false when required.",
                 insufficient_when: "Organization settings could not be read or timeout thresholds are unset.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -585,6 +598,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "All Activity Feed listings succeed and every tracked weakening event in the lookback window has been superseded by its restoration event.",
             fails_when: "At least one tracked security-weakening event within lookbackDays has no newer corresponding restoration event.",
             insufficient_when: "Organization Activity Feed events could not be read in full or lookbackDays is unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -597,6 +611,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "No unapproved IP access list entry has a CIDR prefix length smaller than minAllowedCidrPrefixLength.",
             fails_when: "At least one project IP access list contains an unapproved /0 CIDR or a CIDR broader than minAllowedCidrPrefixLength.",
             insufficient_when: "Projects or project IP access lists could not be read in full.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -609,6 +624,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every non-paused M10+ dedicated cluster meets or exceeds minimumTlsProtocol and uses DEFAULT or approved custom cipher suites.",
             fails_when: "Any non-paused M10+ dedicated cluster runs a TLS floor below minimumTlsProtocol or uses unapproved custom cipher suites.",
             insufficient_when: "Clusters are Free (M0) or Flex (OutOfLicence: processArgs unavailable), clusters are paused, custom cipher policy is unset, or API reads fail.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -622,6 +638,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every non-paused Atlas Core M10+ cluster and Flex cluster older than 24 hours has backups enabled with a recent completed snapshot within maxSnapshotAgeHours, and every Atlas Infinite cluster runs always-on continuous backups (with recent completed snapshots when returned).",
                 fails_when: "Any non-paused Atlas Core M10+ cluster has backupEnabled false, or any eligible dedicated or Flex cluster lacks a recent completed snapshot (or latest snapshot failed).",
                 insufficient_when: "Free (M0) cluster lacks paid backup add-on (OutOfLicence), cluster is paused, Flex cluster is younger than 24 hours, maxSnapshotAgeHours is unset, or API reads fail.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: CLOUD_BACKUPS_ENABLED_V1.version,
@@ -629,6 +646,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every non-paused M10+ cluster and Flex cluster older than 24 hours has backups enabled and a recent completed snapshot within maxSnapshotAgeHours.",
                 fails_when: "Any non-paused M10+ cluster has backupEnabled false, or any eligible dedicated or Flex cluster lacks a recent completed snapshot (or latest snapshot failed).",
                 insufficient_when: "Free (M0) cluster lacks paid backup add-on (OutOfLicence), cluster is paused, Flex cluster is younger than 24 hours, maxSnapshotAgeHours is unset, or API reads fail.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -642,6 +660,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every non-paused cluster runs a supported MongoDB major version or uses CONTINUOUS / Atlas Infinite automatic upgrades.",
             fails_when: "At least one non-paused cluster runs an unsupported or end-of-life MongoDB major version.",
             insufficient_when: "Clusters, Flex clusters, or mongoDBVersions could not be read in full, or no active clusters exist.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -655,6 +674,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every project with M10+ clusters has an AVAILABLE Private Endpoint Service with attached customer endpoints or an AVAILABLE Network Peering connection and satisfies requirePrivateOnly when enabled.",
                 fails_when: "A project with M10+ clusters has neither an AVAILABLE Private Endpoint Service with attached customer endpoints nor an AVAILABLE Network Peering connection, or keeps public IP entries when requirePrivateOnly is true.",
                 insufficient_when: "Projects host only Free (M0) or Flex clusters (OutOfLicence), no clusters exist, or API reads fail.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: PRIVATE_CONNECTIVITY_V1.version,
@@ -662,6 +682,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every project with M10+ clusters has an AVAILABLE Private Endpoint Service or Network Peering connection and satisfies requirePrivateOnly when enabled.",
                 fails_when: "A project with M10+ clusters has neither an AVAILABLE Private Endpoint Service nor an AVAILABLE Network Peering connection, or keeps public IP entries when requirePrivateOnly is true.",
                 insufficient_when: "Projects host only Free (M0) or Flex clusters (OutOfLicence), no clusters exist, or API reads fail.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -675,6 +696,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every non-paused M10+ cluster uses AWS, AZURE, or GCP CMK with an enabled and valid project KMS binding (and enabledForSearchNodes when required).",
             fails_when: "Any non-paused M10+ cluster uses NONE or points to a disabled/invalid KMS configuration.",
             insufficient_when: "Clusters are Free (M0) or Flex (OutOfLicence; default AES-256 volume encryption still applies), clusters are paused, or API reads fail.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -688,6 +710,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every non-paused M10+ cluster has PITR active, meets minRestoreWindowDays and minSnapshotRetentionDays (evaluating Atlas Infinite's included 24-hour window when backupEnabled is false), and satisfies optional off-primary snapshot and oplog copy requirements.",
                 fails_when: "Any non-paused M10+ cluster lacks PITR, falls short of restore window or retention targets (including Atlas Infinite with backupEnabled false when targets exceed 1 day), or lacks an off-primary copySettings target with shouldCopyOplogs enabled on Atlas Core.",
                 insufficient_when: "Clusters are Free (M0) or Flex (OutOfLicence), requireCrossRegionCopy is enabled on Atlas Infinite public preview (OutOfLicence), primary region metadata or shouldCopyOplogs are omitted/ambiguous (SourceUnavailable), clusters are paused, retention parameters are unset, or API reads fail.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: BACKUP_PITR_AND_RETENTION_V1.version,
@@ -695,6 +718,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 passes_when: "Every non-paused M10+ cluster has PITR enabled and meets minRestoreWindowDays, minSnapshotRetentionDays, and optional cross-region copy requirements.",
                 fails_when: "Any non-paused M10+ cluster lacks PITR, falls short of restore window or retention targets, or lacks required cross-region snapshot copies.",
                 insufficient_when: "Clusters are Free (M0) or Flex (OutOfLicence), clusters are paused, retention parameters are unset, or API reads fail.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -708,6 +732,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "At least one active Atlas Resource Policy is configured and nonCompliantResources is empty.",
             fails_when: "One or more resources violate active Atlas Resource Policies.",
             insufficient_when: "No Atlas Resource Policies are configured (allow-by-default) or the endpoints could not be read.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -720,6 +745,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "All applicable required alert configurations are enabled with notifications and no unacknowledged OPEN security/critical alert exceeds maxOpenAlertAgeDays.",
             fails_when: "A required alert configuration is missing/disabled/silent or an unacknowledged OPEN security/critical alert exceeds maxOpenAlertAgeDays.",
             insufficient_when: "Alert endpoints could not be read, alert parameters are unset, or required M10+-only alert types have no M10+ projects.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -732,6 +758,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "At least one cluster matches inScopeProjectsOrTags and every matched non-paused cluster has terminationProtectionEnabled true.",
             fails_when: "At least one matched in-scope cluster has terminationProtectionEnabled false.",
             insufficient_when: "inScopeProjectsOrTags is unset or matches zero clusters, or cluster listings could not be read.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -744,6 +771,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Restore job history is readable for every in-scope cluster/project and shows a completed restore job within maxRestoreTestAgeDays.",
             fails_when: "Restore job history is readable for an in-scope cluster/project and contains zero completed restore jobs within maxRestoreTestAgeDays.",
             insufficient_when: "HTTP 403 on M10+ restoreJobs (MissingPermission naming Project Backup Manager), Free (M0) clusters (OutOfLicence), parameters unset, or API reads fail.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -756,6 +784,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every non-paused M10+ cluster disables server-side JavaScript, has no unapproved active employee access grant, and satisfies optional log redaction and noTableScan flags.",
             fails_when: "Any non-paused M10+ cluster enables server-side JavaScript, lacks required log redaction/noTableScan, or holds an unapproved active employee access grant.",
             insufficient_when: "Clusters are Free (M0) or Flex (OutOfLicence), requireNoTableScan is enabled on Atlas Infinite preview, clusters are paused, or API reads fail.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -768,6 +797,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "At least one project has AWS KMS or Azure Key Vault CMK enabled and every such project enforces requirePrivateNetworking.",
             fails_when: "Any project with AWS KMS or Azure Key Vault CMK enabled has requirePrivateNetworking set to false.",
             insufficient_when: "No project has AWS KMS or Azure Key Vault CMK enabled (OutOfLicence; Google Cloud KMS has no requirePrivateNetworking flag) or API reads fail.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -780,6 +810,7 @@ pub const CATALOG: &[CatalogRule] = &[
             passes_when: "Every project has isDataExplorerGenAISampleDocumentPassingEnabled set to false and satisfies optional requireGenAiDisabled and requireDataExplorerDisabled flags.",
             fails_when: "At least one project enables GenAI sample document passing or enables disallowed GenAI / Data Explorer features.",
             insufficient_when: "Project settings could not be read for one or more projects.",
+            ..RuleVersion::BASE
         }],
     },
 ];

@@ -421,6 +421,12 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
         labelTooltip={t("subprocessorHint")}
         onChange={(value) => { if (value) set("processingRole")(value as ProcessingRole); }} isDisabled={locked} />
       </FieldPair>
+      {pick.chosen?.category === "ai-providers" && !fields.dataShared && (
+        <Actions>
+          <Text type="supporting" color="secondary">{t("usuallyHandles")}</Text>
+          <Button label={t("personalData")} variant="secondary" isDisabled={locked} onClick={() => set("dataShared")("personal")} />
+        </Actions>
+      )}
       </FormSection>
       <FormSection title={t("agreements")}>
       <FieldPair>
@@ -943,6 +949,7 @@ export function ReviewDrawer({
       onClose={picker ? () => setPicker(null) : onClose}
       onSubmit={pickerUploadUnavailable ? undefined : (picker ? () => void confirmDocument() : submit)}
       submitLabel={pickerUploadUnavailable ? undefined : (picker ? (documentPicker.mode === "upload" ? t("uploadAndUse") : t("useThisVersion")) : t(submitKeys.review))}
+      cancelIsBack={Boolean(picker && !pickerUploadUnavailable)}
       cancelLabel={picker ? (pickerUploadUnavailable ? t("close") : t("back")) : t("cancel")}
       isSubmitting={picker ? documentPicker.uploading : write.busy}
       isSubmitDisabled={picker ? documentPicker.isSubmitDisabled : false}

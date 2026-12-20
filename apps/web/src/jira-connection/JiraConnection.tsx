@@ -1,3 +1,4 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
@@ -7,21 +8,21 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { hasCompleteCollection, resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { runNeedsSettings, resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { intervalText } from "../connectors/ScheduleDialog";
 import { ApiError } from "../shared/apiError";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, MachineText, Region } from "../ui/layout";
+import { ContentStack, Facts, MachineText } from "../ui/layout";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import JiraAccessRegion, { jiraSiteHost } from "./JiraAccessRegion";
-import JiraNotice, { ACCESS_PARAMETER_LABELS, PARAMETER_LABELS, type DataFailure } from "./JiraNotice";
-import JiraTicketsRegion, { approvalSummary, JiraAccessRequestsRegion } from "./JiraTicketsRegion";
+import JiraNotice, { ACCESS_PARAMETER_LABELS, jiraSettingsNamed, PARAMETER_LABELS, type DataFailure } from "./JiraNotice";
+import JiraTicketsRegion, { JiraAccessRequestsRegion } from "./JiraTicketsRegion";
 import { jiraConnectionKeys, jiraConnectionQuery, jiraTestsQuery } from "./queries";
 import {
   JIRA_ACCESS_RULE_ID,
@@ -54,7 +55,6 @@ const SHIPPED_TESTS = [
 type JiraTestRow = {
   ruleId: string;
   title: string;
-  summary: string | null;
   status: "ready" | "loading" | "unavailable";
   result: CheckResult | null;
   coverage: Coverage | null;
@@ -115,13 +115,6 @@ function buildTestRows(
             parameterLabels: ACCESS_PARAMETER_LABELS,
           }
           : null;
-    const summary = runCheck
-      && run
-      && run.failure === null
-      && hasCompleteCollection(runCheck.assessment)
-      && runCheck.assessment.sampledTickets > 0
-      ? approvalSummary(runCheck.assessment)
-      : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
     if (run && runCheck && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
@@ -131,7 +124,6 @@ function buildTestRows(
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
-        summary,
         status: "ready",
         result: runCheck.assessment.outcome,
         coverage: COVERAGE_KINDS[runCheck.assessment.coverage],
@@ -159,7 +151,6 @@ function buildTestRows(
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
-        summary: null,
         status: "ready",
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
@@ -175,7 +166,6 @@ function buildTestRows(
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
-        summary: null,
         status: catalogState === "loading" ? "loading" : "unavailable",
         result: null,
         coverage: null,
@@ -188,7 +178,6 @@ function buildTestRows(
     return {
       ruleId,
       title: entry?.title ?? fallbackTitle,
-      summary: null,
       status: "ready",
       result: "not_run",
       coverage: null,
@@ -211,9 +200,21 @@ function buildTestRows(
   return rows;
 }
 
-function JiraTestsTable({ rows, running }: { rows: readonly JiraTestRow[]; running: boolean }) {
+function JiraTestsTable({ rows, running, settingsNamed }: {
+  rows: readonly JiraTestRow[];
+  running: boolean;
+  /** The tests whose unset or overlapping settings the page's notice names. */
+  settingsNamed: ReadonlySet<string>;
+}) {
   const { t } = useTranslation("evidence-connectors");
-  return <ConnectorTestsTable label={t("providers.jira.jiraCloudTests")} rows={rows} running={running} />;
+  return (
+    <ConnectorTestsTable
+      label={t("providers.jira.jiraCloudTests")}
+      rows={rows}
+      running={running}
+      settingsNamed={(ruleId) => settingsNamed.has(ruleId)}
+    />
+  );
 }
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
@@ -367,6 +368,7 @@ export default function JiraConnection({ access }: {
       retry: retryFailed,
     }
     : null;
+  const settingsNamed = jiraSettingsNamed(connection, dataFailure);
 
   const siteHost = jiraSiteHost(connection.siteUrl);
   const facts = (
@@ -404,22 +406,22 @@ export default function JiraConnection({ access }: {
     <ConnectorScreen
       provider="jira"
       health={disconnected ? "not_configured" : connection.health}
+      settingsMissing={!disconnected && runNeedsSettings(testRows)}
       actions={headerActions}
       notice={<JiraNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      <ConnectorTestsRegion
+        running={running}
         description={t("providers.jira.theJiraCloudChecksThatRunOnThis")}
       >
-        <JiraTestsTable rows={testRows} running={running} />
-      </Region>
+        <JiraTestsTable rows={testRows} running={running} settingsNamed={settingsNamed} />
+      </ConnectorTestsRegion>
 
-      <JiraTicketsRegion connection={connection} />
+      <JiraTicketsRegion connection={connection} settingsNamed={settingsNamed.has(JIRA_RULE_ID)} />
 
-      <JiraAccessRequestsRegion connection={connection} />
+      <JiraAccessRequestsRegion connection={connection} settingsNamed={settingsNamed.has(JIRA_ACCESS_RULE_ID)} />
 
       <JiraAccessRegion
         scopes={connection.scopes}

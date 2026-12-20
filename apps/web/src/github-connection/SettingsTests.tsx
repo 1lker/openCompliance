@@ -1,3 +1,5 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -11,12 +13,11 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { featureOffReason } from "../test-catalog/display";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, EmptyState, InlineRow, MachineText, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, EmptyState, InlineRow, MachineText, PageFailure, RegisterTable, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { evidenceHref } from "../WorkspaceOverview";
 import {
   installationUrl,
   permissionName,
@@ -28,7 +29,6 @@ import {
   type TestTarget,
 } from "./testResults";
 import type { SettingsTests as SettingsTestsHook } from "./useSettingsTests";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 /** The setup guide section describing how to update a self-hosted GitHub App's permissions and accept the request. */
 export const GITHUB_PERMISSIONS_GUIDE = connectorSetupGuide("install-the-app-and-set-the-connection");
@@ -53,40 +53,41 @@ const reasonText: Record<CoverageReason, string> = {
   get unconfirmed_roster() { return connectorText("providers.github.aRosterDifferenceIsNotYetDecided"); },
   get setting_not_set() { return connectorText("providers.github.aTestSettingIsNotSetSetIt"); },
   get overlapping_settings() { return connectorText("providers.github.testSettingsOverlapMakeThemDisjointOnThis"); },
+  get no_people_roster() { return connectorText("connectors.noPeopleRoster"); },
 };
 
 /** Why a result is insufficient, in the words the person acts on. */
-function TestGap({ test }: { test: SettingsTest }) {
+function testGap(test: SettingsTest) {
   if (test.missingPermissions.length > 0) {
-    return (
-      <Text color="secondary">
-        {connectorText("providers.github.acceptPermissions", { permissions: test.missingPermissions.map(permissionName).join(connectorText("providers.github.andJoin")) })}
-      </Text>
-    );
+    return connectorText("providers.github.acceptPermissions", {
+      permissions: test.missingPermissions.map(permissionName).join(connectorText("providers.github.andJoin")),
+    });
   }
-  // A refused read that names no permission (a 403 for a setting the plan lacks) still says why.
   const reason = test.coverageReasons.find((item) => item !== "missing_permission") ?? test.coverageReasons[0];
-  if (reason) return <Text color="secondary">{reasonText[reason]}</Text>;
+  if (reason) return reasonText[reason];
   const offReason = test.outcome === "insufficient_evidence" && test.coverage === "complete"
     ? featureOffReason(test.ruleId)
     : undefined;
-  return offReason ? <Text color="secondary">{`${offReason}.`}</Text> : null;
+  return offReason ? `${offReason}.` : null;
 }
 
-function TestRow({ test }: { test: SettingsTest }) {
+function SettingsChecks({ tests, label }: { tests: SettingsTest[]; label: string }) {
   const { t } = useTranslation("evidence-connectors");
   return (
-    <TightStack>
-      <Text weight="semibold">{test.title}</Text>
-      <InlineRow>
-        <CheckResultBadge result={test.outcome} />
-        <Text type="supporting">{t("providers.common.checked")} <DateText value={test.checkedAt} withTime /></Text>
-      </InlineRow>
-      <TestGap test={test} />
-      <InlineRow>
-        <ActionLink isFlush href={evidenceHref(test.checkId)} label={t("providers.common.openCheck2")} aria-label={t("providers.github.openTheCheck", { v0: test.title })} />
-      </InlineRow>
-    </TightStack>
+    <ConnectorTestsTable
+      label={label}
+      labels={{ openCheck: t("providers.common.openCheck2") }}
+      running={false}
+      checkAction="always"
+      rows={tests.map((test) => ({
+        ...test,
+        coverage: null,
+        result: test.outcome,
+        checkLabel: t("providers.github.openTheCheck", { v0: test.title }),
+        summary: testGap(test),
+      }))}
+      reasonOf={() => null}
+    />
   );
 }
 
@@ -198,9 +199,7 @@ export function SettingsTestsDrawer({ tests }: { tests: SettingsTestsHook }) {
   return (
     <InfoDrawer title={target.name} subtitle={t("providers.github.repositorySettingsTests")} isOpen onClose={() => setOpen(undefined)}>
       <PeekBlock title={t("providers.common.tests")}>
-        <ContentStack>
-          {target.tests.map((test) => <TestRow key={test.ruleId} test={test} />)}
-        </ContentStack>
+        <SettingsChecks tests={target.tests} label={t("providers.github.repositorySettingsTests")} />
       </PeekBlock>
     </InfoDrawer>
   );
@@ -219,7 +218,7 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
   const report = state.kind === "ready" ? state.report : undefined;
   return (
     <>
-      <Region
+      <ConnectorTestsRegion
         title={t("providers.github.repositorySettingsTests")}
         meta={report?.lastRunAt ? <>{t("providers.github.lastRun")} <DateText value={report.lastRunAt} withTime /></> : undefined}
         description={t("providers.github.branchProtectionRequiredReviewsAndStatusChecksCode")}
@@ -257,24 +256,22 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
               {t("providers.github.noRepositorySelected")}
             </EmptyState>
           ))}
-      </Region>
+      </ConnectorTestsRegion>
       {report && (
-        <Region
+        <ConnectorTestsRegion
           title={t("providers.github.organizationTests")}
           meta={report.organization ? <MachineText as="span" type="supporting" color="secondary">{report.organization.name}</MachineText> : undefined}
         >
           {report.organization && report.organization.tests.length > 0
             ? (
-              <ContentStack>
-                {report.organization.tests.map((test) => <TestRow key={test.ruleId} test={test} />)}
-              </ContentStack>
+              <SettingsChecks tests={report.organization.tests} label={t("providers.github.organizationTests")} />
             )
             : (
               <Text as="p" color="secondary">
                 {t("providers.github.notRunYetOrganizationTestsRunForAn")}
               </Text>
             )}
-        </Region>
+        </ConnectorTestsRegion>
       )}
     </>
   );

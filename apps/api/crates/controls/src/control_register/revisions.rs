@@ -478,11 +478,37 @@ pub async fn append(
     }
 
     let head = current_head(&mut tx, &member, id).await?;
-    require_not_retired(&mut tx, &member, id).await?;
-    if head.revision != request.expected_revision {
+    append_locked(
+        &mut tx,
+        &member,
+        id,
+        head,
+        request.expected_revision,
+        &input.definition,
+        &input.request_id,
+    )
+    .await?;
+    let control = by_revision_request(&mut tx, &member, id, &input.request_id, due_soon)
+        .await?
+        .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    finish_write(tx, member, control, &input.definition, StatusCode::CREATED).await
+}
+
+/// Both the revision endpoint and statement creation hold the control lock before reading the head.
+pub(super) async fn append_locked(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    head: CurrentRevision,
+    expected_revision: i32,
+    definition: &ControlDefinition,
+    request_id: &str,
+) -> Result<(), AppError> {
+    require_not_retired(&mut *connection, member, id).await?;
+    if head.revision != expected_revision {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
-    if input.definition == head.definition {
+    if definition == &head.definition {
         return Err(conflict(ErrorCode::ControlUnchanged));
     }
     let revision = head
@@ -490,27 +516,31 @@ pub async fn append(
         .checked_add(1)
         .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
     access::require_admitted_member(
-        &mut tx,
+        &mut *connection,
         &member.workspace_id,
-        &input.definition.owner_member_id,
+        &definition.owner_member_id,
         &CONTROL_OWNERS,
     )
     .await?;
     insert_revision(
-        &mut tx,
-        &member,
+        &mut *connection,
+        member,
         id,
         revision,
-        &input.definition,
+        definition,
         head.review_interval_months,
-        &input.request_id,
+        request_id,
     )
     .await?;
-    record_activity(&mut tx, &member, id, revision, ControlActivity::Revised).await?;
-    let control = by_revision_request(&mut tx, &member, id, &input.request_id, due_soon)
-        .await?
-        .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
-    finish_write(tx, member, control, &input.definition, StatusCode::CREATED).await
+    record_activity(
+        &mut *connection,
+        member,
+        id,
+        revision,
+        ControlActivity::Revised,
+    )
+    .await?;
+    Ok(())
 }
 
 /// The record IDs of an owner batch: 1 to [`PAGE_SIZE`] distinct positive IDs, in request order.

@@ -16,6 +16,7 @@ pub mod processing_activities;
 mod routes;
 pub mod trust_center;
 pub mod vendors;
+pub mod workspace_export_jobs;
 
 use open_compliance_connectors::{checks, connector_contract, test_settings};
 use open_compliance_controls::{
@@ -32,4 +33,8 @@ use open_compliance_github_client::{github_approval, github_source, github_trans
 use open_compliance_identity::{assignment_members, members};
 use open_compliance_remediation::remediation_tasks;
 
-pub use routes::{routes, trust_center_site_routes};
+pub use routes::{routes, trust_center_site_routes, workspace_export_routes};
+
+// Only the recovery schema check consumes the inventory until the format is reviewed.
+#[cfg(any(test, feature = "test-support"))]
+pub mod workspace_export;

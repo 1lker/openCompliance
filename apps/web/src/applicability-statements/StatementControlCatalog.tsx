@@ -1,4 +1,4 @@
-import { formatCount } from "../ui/format";
+import { formatCount, formatDate } from "../ui/format";
 import { auditText } from "../i18n/audit-review";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -8,7 +8,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listControlChoices } from "../controls/controlChoices";
 import OlderControlRevisions from "../controls/OlderControlRevisions";
@@ -26,6 +26,9 @@ import {
 } from "./transport";
 
 export type StatementControlsTab = "controls" | "notes";
+
+/** What the Notes tab changes on one selected control. */
+export type EntryUpdate = Partial<Pick<DraftEntry, "rationale" | "implementationStatus" | "applicability" | "applicabilityRationale">>;
 
 type ControlApplicability = Control["applicability"];
 
@@ -70,6 +73,12 @@ export function useStatementControlCatalog(
     void load(page ? page.nextBefore : null);
   }, [load, page]);
 
+  // Read the whole workspace before choosing the initial selection.
+  const nextBefore = page?.nextBefore ?? null;
+  useEffect(() => {
+    if (active && status === "ready" && nextBefore !== null) void load(nextBefore);
+  }, [active, load, nextBefore, status]);
+
   const loadMore = useCallback(() => {
     if (page?.nextBefore) void load(page.nextBefore);
   }, [load, page]);
@@ -78,6 +87,8 @@ export function useStatementControlCatalog(
     items: page?.items ?? [],
     hasPage: page !== undefined,
     hasMore: page?.nextBefore !== null && page?.nextBefore !== undefined,
+    /** Every page is read: the list is the workspace's whole control set. */
+    complete: page !== undefined && page.nextBefore === null && status === "ready",
     status,
     search,
     setSearch,
@@ -107,11 +118,13 @@ function SelectedControlEditor({
   disabled: boolean;
   problem: FieldProblem<StatementField> | null;
   onReplaceControl: (control: Control) => void;
-  onEditEntry: (id: string, update: Partial<Pick<DraftEntry, "rationale" | "implementationStatus">>) => void;
+  onEditEntry: (id: string, update: EntryUpdate) => void;
   onBlurRationale: (id: string) => void;
   onAccessError: (failure: unknown) => void;
 }) {
   const { t } = useTranslation("audit-review");
+  const { t: tc } = useTranslation("controls-frameworks");
+  const applicability = entry.applicability ?? entry.control.applicability;
   const [showOlder, setShowOlder] = useState(entry.control.revision < latestControl.revision);
   const canChooseEarlier = latestControl.revision > 1;
 
@@ -161,6 +174,26 @@ function SelectedControlEditor({
           </Actions>
         )
       )}
+      {/* Applicability lives on the control: a change here revises the control when the statement is saved. */}
+      <Selector
+        label={tc("applicability")}
+        value={applicability}
+        options={APPLICABILITY_FILTER.map(({ value, label }) => ({ value, label }))}
+        isDisabled={disabled}
+        onChange={(value) => {
+          if (value !== null && isControlApplicability(value)) onEditEntry(entry.control.id, { applicability: value });
+        }}
+      />
+      {applicability === "excluded" && (
+        <TextArea
+          label={tc("applicabilityRationale")}
+          value={entry.applicabilityRationale ?? entry.control.applicabilityRationale ?? ""}
+          onChange={(value) => onEditEntry(entry.control.id, { applicabilityRationale: value })}
+          isDisabled={disabled}
+          rows={2}
+          status={fieldStatus(problem, `applicability:${entry.control.id}`)}
+        />
+      )}
       <TextArea
         label={t("statementRationale")}
         value={entry.rationale}
@@ -192,6 +225,7 @@ export default function StatementControlCatalog({
   access,
   catalog,
   selected,
+  footerNote,
   editingId,
   activeTab,
   onTabChange,
@@ -208,6 +242,7 @@ export default function StatementControlCatalog({
 }: {
   access: WorkspaceAccess;
   catalog: StatementControlCatalogState;
+  footerNote: string;
   selected: ReadonlyMap<string, DraftEntry>;
   editingId?: string;
   activeTab: StatementControlsTab;
@@ -219,10 +254,11 @@ export default function StatementControlCatalog({
   onBulkPin: (controls: Control[]) => void;
   onRemove: (id: string) => void;
   onBulkRemove: (ids: string[]) => void;
-  onEditEntry: (id: string, update: Partial<Pick<DraftEntry, "rationale" | "implementationStatus">>) => void;
+  onEditEntry: (id: string, update: EntryUpdate) => void;
   onBlurRationale: (id: string) => void;
   onSelectEditing: (id: string | undefined) => void;
 }) {
+  const { t: tc } = useTranslation("controls-frameworks");
   const { t } = useTranslation("audit-review");
   const baseId = useId();
   const controlsTabId = `${baseId}-controls-tab`;
@@ -238,24 +274,36 @@ export default function StatementControlCatalog({
   const visibleControls = useMemo(() => catalog.items.filter((control) => {
     const pinned = selected.get(control.id);
     const active = pinned?.control ?? control;
-    if (catalog.applicabilities.length > 0 && !catalog.applicabilities.includes(active.applicability)) return false;
+    if (catalog.applicabilities.length > 0
+      && !catalog.applicabilities.includes(pinned?.applicability ?? active.applicability)) return false;
     return matchesSearch(control, pinned, catalog.search.trim());
   }), [catalog.applicabilities, catalog.items, catalog.search, selected]);
+
+  // The Revised column says something only when the controls were revised on different days.
+  const showRevised = useMemo(
+    () => new Set(catalog.items.map((control) => formatDate(control.revisedAt))).size > 1,
+    [catalog.items],
+  );
+
+  const showApplicability = new Set(catalog.items.map((control) => {
+    const entry = selected.get(control.id);
+    return entry?.applicability ?? entry?.control.applicability ?? control.applicability;
+  })).size > 1;
 
   const records: PickerRecord[] = useMemo(() => visibleControls.map((control) => {
     const pinned = selected.get(control.id);
     const active = pinned?.control ?? control;
     const revisionText = pinned && pinned.control.revision !== control.revision
       ? auditText("revisionOf", { revision: formatCount(pinned.control.revision), total: formatCount(control.revision) })
-      : auditText("revisionNumber", { revision: formatCount(active.revision) });
+      : active.revision > 1 ? auditText("revisionNumber", { revision: formatCount(active.revision) }) : "";
     return {
       key: control.id,
       title: active.title,
       kind: revisionText,
-      result: <Text>{applicabilityLabels[active.applicability]}</Text>,
-      date: <DateText value={active.revisedAt} />,
+      result: showApplicability ? <Text>{applicabilityLabels[pinned?.applicability ?? active.applicability]}</Text> : undefined,
+      date: showRevised ? <DateText value={active.revisedAt} /> : undefined,
     };
-  }), [selected, visibleControls]);
+  }), [selected, showApplicability, showRevised, visibleControls]);
 
   const selectedEntries = useMemo(() => [...selected.values()], [selected]);
   const trayItems: TrayItem[] = useMemo(() => selectedEntries.map(({ control }) => ({
@@ -264,12 +312,12 @@ export default function StatementControlCatalog({
     onRemove: () => onRemove(control.id),
   })), [onRemove, selectedEntries]);
 
-  const selectedOptions = useMemo(() => selectedEntries.map(({ control, rationale, implementationStatus }) => ({
+  const selectedOptions = useMemo(() => selectedEntries.map(({ control, rationale, implementationStatus, applicability }) => ({
     value: control.id,
     label: control.title,
     description: [
-      auditText("revisionNumber", { revision: formatCount(control.revision) }),
-      applicabilityLabels[control.applicability],
+      control.revision > 1 ? auditText("revisionNumber", { revision: formatCount(control.revision) }) : null,
+      applicabilityLabels[applicability ?? control.applicability],
       implementationStatus ? implementationLabels[implementationStatus] : null,
       rationale.trim() ? auditText("rationaleAdded") : null,
     ].filter(Boolean).join(" · "),
@@ -286,6 +334,7 @@ export default function StatementControlCatalog({
   return (
     <>
       <TabList
+        data-picker-tabs="true"
         role="tablist"
         value={activeTab}
         onChange={(value) => onTabChange(value === "notes" ? "notes" : "controls")}
@@ -295,7 +344,7 @@ export default function StatementControlCatalog({
         <Tab
           id={notesTabId}
           value="notes"
-          label={selected.size > 0 ? t("notesCount", { total: formatCount(selected.size) }) : t("notesRevisions")}
+          label={t("notesRevisions")}
           panelId={notesPanelId}
         />
       </TabList>
@@ -303,7 +352,7 @@ export default function StatementControlCatalog({
         <ContentStack id={controlsPanelId} role="tabpanel" aria-labelledby={controlsTabId}>
           <RecordPicker
             label={t("controls")}
-            columns={{ record: t("control"), result: t("applicability"), date: t("revised") }}
+            columns={{ record: t("control"), result: showApplicability ? t("applicability") : null, date: showRevised ? t("revised") : null }}
             records={records}
             selectedKeys={selectedKeys}
             count={selected.size}
@@ -323,6 +372,9 @@ export default function StatementControlCatalog({
                 onBulkRemove(rows.map((row) => row.key));
               }
             }}
+            selectAllLabel={tc("selectAll")}
+            compactFilters
+            liveSearch
             search={catalog.search}
             onSearch={catalog.setSearch}
             searchLabel={t("searchControls")}
@@ -384,7 +436,7 @@ export default function StatementControlCatalog({
         </ContentStack>
       )}
       <FormDrawerFooterContent>
-        <SelectionTray items={trayItems} count={selected.size} isDisabled={disabled} />
+        <SelectionTray note={footerNote} items={trayItems} count={selected.size} isDisabled={disabled} />
       </FormDrawerFooterContent>
     </>
   );

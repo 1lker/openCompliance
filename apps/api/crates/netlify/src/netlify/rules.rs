@@ -201,6 +201,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "The member list was read in full, owner_ids agree with the Owner member set when present, and the Owner count falls within the configured minimum and maximum range.",
             fails_when: "The team has more Owners than the configured maximum, or fewer Owners than the configured minimum on a plan that allows multiple Owners (Pro or Enterprise).",
             insufficient_when: "Allowed Owner count range is not set, the team or member list could not be read in full (for example 403 missing Team Owner role), the member list is empty, owner_ids disagree with the Owner set, or the configured minimum exceeds 1 on a single-Owner plan (Free, Personal, or Legacy Starter).",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -213,6 +214,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "The member list was read in full, Approved Owner emails is set, every Owner member's email appears on the approved list, and no unlisted ID appears in account owner_ids.",
             fails_when: "Any member with the Owner role has an email outside the approved list or no email, or an unlisted account owner_id is present.",
             insufficient_when: "Approved Owner emails is not set, or the team or member list could not be read in full or is empty.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -225,6 +227,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Both the HR roster and Netlify member list were read in full, at least one leaver was judged, and every leaver past their end date plus grace days is absent from the Netlify team.",
             fails_when: "A leaver whose end date plus Leaver grace days is before the run date still appears in the Netlify team member list.",
             insufficient_when: "No complete HR roster exists, the Netlify member list could not be read in full or is empty, an active Netlify member has no email so unmatched leavers cannot be verified, or a leaver is still present while Leaver grace days is unset, their end date or work email is missing, or multiple HR roster people share the same work email.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -237,6 +240,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "The team is on a Pro or Enterprise plan and the audit log returns at least one well-formed event, within Maximum silent days when configured.",
             fails_when: "The team is on a Pro or Enterprise plan and the audit log returns zero valid events, or the newest event is older than Maximum silent days.",
             insufficient_when: "The team is on a Free, Personal, or Legacy Starter plan where Team Audit Logs are not included (out of licence), the token lacks Team Owner audit log read access, or the endpoint could not be read.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -249,6 +253,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "The site list was read in full, at least one active site is in scope, and every active in-scope site reports ssl: true and force_ssl: true with an https:// ssl_url.",
             fails_when: "Any active in-scope site reports ssl: false, force_ssl: false, or a non-HTTPS ssl_url.",
             insufficient_when: "The site list could not be read in full or an active in-scope site omits ssl or force_ssl.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -261,6 +266,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Every active custom-domain site has an active (provisioned, issued, or ready), unexpired TLS certificate covering all configured custom domains and aliases, with remaining validity beyond Minimum certificate days remaining when set.",
             fails_when: "An active custom-domain site has no TLS certificate, a certificate in an error or unprovisioned state, a missing custom domain or alias on the certificate, or a certificate that is expired or expiring within Minimum certificate days remaining (regardless of state).",
             insufficient_when: "The site list or a site's TLS certificate could not be read, or a non-expiring certificate reports an undocumented state or omits expires_at.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -273,6 +279,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Every sensitive-named environment variable outside Non-secret key allowlist (and outside Netlify-documented client-side public prefixes) has is_secret: true, and every active site has an empty legacy build_settings.env.",
             fails_when: "Any sensitive-named environment variable outside Non-secret key allowlist has is_secret: false, or any active site still stores keys in legacy build_settings.env.",
             insufficient_when: "The team, site list, or environment variable metadata could not be read in full, or Team Owner status could not be confirmed via GET /api/v1/user on a plan that supports shared team environment variables.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -285,6 +292,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "No team-level shared variable is marked secret or is a non-allowlisted sensitive key, and no site-level secret or non-allowlisted sensitive variable uses context 'all' or shares a value across production and non-production contexts.",
             fails_when: "A team-level shared variable is marked secret or is a non-allowlisted sensitive key, or a site-level secret or non-allowlisted sensitive variable uses context 'all' or shares a value between production and non-production contexts.",
             insufficient_when: "The team, site list, or environment variable metadata could not be read in full, or Team Owner status could not be confirmed via GET /api/v1/user on a plan that supports shared team environment variables.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -297,6 +305,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Neither Netlify-managed team-level nor site-level environment variables set SECRETS_SCAN_ENABLED to false, and on Personal, Pro, and Enterprise plans none sets SECRETS_SCAN_SMART_DETECTION_ENABLED to false. Repository netlify.toml overrides and omission variable values are outside Netlify API visibility and must be verified via repository review.",
             fails_when: "Netlify-managed team-level or site-level environment variables set SECRETS_SCAN_ENABLED to false, or on a plan that includes smart detection set SECRETS_SCAN_SMART_DETECTION_ENABLED to false.",
             insufficient_when: "The team, site list, or environment variable flags could not be read in full, Team Owner status could not be confirmed via GET /api/v1/user on a plan supporting shared variables, a SECRETS_SCAN_* control variable is marked is_secret: true with a redacted value, or SECRETS_SCAN_SMART_DETECTION_ENABLED=false was observed while the plan tier could not be determined.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -309,6 +318,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "At least one site has a Netlify Database and every such site has a recent completed, unexpired production snapshot within Maximum snapshot age (and meeting Minimum snapshot retention when set and supported by the plan).",
             fails_when: "A site with a provisioned Netlify Database has no valid production snapshot, its newest snapshot exceeds Maximum snapshot age, or its snapshot retention is shorter than Minimum snapshot retention on a plan that supports it.",
             insufficient_when: "The team is on a Legacy pre-credit plan where Netlify Database is unavailable (out of licence), Minimum snapshot retention exceeds the plan's retention ceiling (out of licence), or the site list or snapshot endpoint could not be read.",
+            ..RuleVersion::BASE
         }],
     },
 ];
@@ -2358,7 +2368,10 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             ),
         };
         return not_judged(
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(
+                false,
+                crate::connector_contract::leavers::roster_gap_reason(inputs.hr_roster.is_some()),
+            ),
             vec![obs(
                 "evidence-gap-roster",
                 "Evidence gap",

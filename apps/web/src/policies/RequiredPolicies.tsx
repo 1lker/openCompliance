@@ -7,9 +7,8 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useRef } from "react";
-import { EmptyState, InlineFacts, PageFailure, RegisterTable, RowSummary } from "../ui/layout";
+import { EmptyState, InlineFacts, PageFailure, RegisterTable, RowSummary, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   requirementGroups, type LinkedRequirement, type PolicyNeed, type PolicyStanding, type RequiredPolicy,
@@ -94,35 +93,46 @@ function rowTitleOf(item: ListedRow): string {
   return item.kind === "adopted" ? item.row.title : item.policy.title;
 }
 
-/** A missing row's one main action, always visible after its status: link or create the policy, or add its control. */
-function rowAction(item: ListedRow, { actionLabel, canAct, onAct, onAddStarter }: {
+/**
+ * A missing row's one main action, always visible after its title: start from the template made for it when one
+ * ships, otherwise link or create the policy, or add its control.
+ */
+function rowAction(item: ListedRow, templateId: string | undefined, { actionLabel, canAct, onAct, onAddStarter, onUseTemplate }: {
   actionLabel: string;
   canAct: boolean;
   onAct: (row: RequiredPolicy) => void;
   onAddStarter: (entryId: string, opener: HTMLButtonElement) => void;
+  onUseTemplate: (templateId: string, opener?: HTMLButtonElement | null) => void;
 }) {
   if (item.kind === "adopted" && item.row.status !== "missing") return undefined;
-  const label = item.kind === "not_adopted" ? translate("policies.addControl") : actionLabel;
+  const fromTemplate = item.kind === "adopted" && templateId !== undefined;
+  const label = item.kind === "not_adopted"
+    ? translate("policies.addControl")
+    : fromTemplate ? translate("policies.startFromTemplate") : actionLabel;
   return (
     <Button
       label={label}
       aria-label={translate("policies.actionLabel", { action: label, title: rowTitleOf(item) })}
-      variant="ghost"
+      variant="secondary"
       isDisabled={!canAct}
       onClick={(event) => {
         if (item.kind === "not_adopted") onAddStarter(item.policy.starterEntryId, event.currentTarget);
+        else if (fromTemplate) onUseTemplate(templateId, event.currentTarget);
         else onAct(item.row);
       }}
     />
   );
 }
 
-/** The row's "⋯": start the policy from the starter template made for it, while none is linked. */
-function RowMenu({ item, canAct, templateId, onUseTemplate }: {
+/**
+ * The row's "⋯": the action the main button does not take. A row that starts from its template offers a blank or
+ * linked policy here; a row whose control is not adopted yet offers its template.
+ */
+function RowMenu({ item, canAct, label, onSelect }: {
   item: ListedRow;
   canAct: boolean;
-  templateId: string;
-  onUseTemplate: (templateId: string, opener?: HTMLButtonElement | null) => void;
+  label: string;
+  onSelect: (opener: HTMLButtonElement | null) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -132,7 +142,7 @@ function RowMenu({ item, canAct, templateId, onUseTemplate }: {
       label={t("policies.actionsFor", { title: rowTitleOf(item) })}
       alignment="end"
       isDisabled={!canAct}
-      items={[{ label: t("policies.useTemplate"), onClick: () => onUseTemplate(templateId, triggerRef.current) }]}
+      items={[{ label, onClick: () => onSelect(triggerRef.current) }]}
     />
   );
 }
@@ -178,6 +188,10 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
     return [...listedFor.needs, ...listedFor.requirements].map((entry) => `${frameworkGroup(entry.framework, "").key}/${entry.edition}`);
   }));
   const namesFramework = frameworks.size > 1;
+  // Why the frameworks list a policy is said on the row only when the rows differ; when every row has the same
+  // reason ("Expected by auditors" on all of them) it tells the rows nothing apart.
+  const needTexts = new Set(listed.map((item) => needText((item.kind === "adopted" ? item.row : item.policy).needs)));
+  const namesNeed = needTexts.size > 1;
 
   const templateIdOf = (item: ListedRow) => (item.kind === "not_adopted"
     ? templateOf({ starterEntryId: item.policy.starterEntryId })
@@ -193,26 +207,30 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
     const listedFor = item.kind === "adopted" ? item.row : item.policy;
     const [first, ...others] = item.kind === "adopted" ? item.row.policies : [];
     const codes = codesText(listedFor.requirements, namesFramework);
-    if (!first) {
-      return (
-        <InlineFacts
-          items={[
-            codes,
-            needText(listedFor.needs),
-            <DueText key="review" date={null} state="none" noDateText={t("policies.noReviewDate")} size="supporting" />,
-          ]}
-        />
-      );
-    }
     return (
-      <InlineFacts
-        items={[
-          codes,
-          <bdi key="policy">{others.length > 0 ? t("policies.linkedPolicies", { title: first.policy.title, count: others.length, value: formatInlineCount(others.length) }) : first.policy.title}</bdi>,
-          <LinkedPolicyFact key="state" policy={first.policy} />,
-        ]}
-      />
+      <TightStack>
+        {first && (
+          <InlineFacts items={[
+            <bdi key="policy">{others.length > 0
+              ? t("policies.linkedPolicies", { title: first.policy.title, count: others.length, value: formatInlineCount(others.length) })
+              : first.policy.title}</bdi>,
+            <LinkedPolicyFact key="state" policy={first.policy} />,
+          ]} />
+        )}
+        {codes && <Text as="span" type="supporting" color="secondary">{codes}</Text>}
+        {!first && namesNeed && <Text as="span" type="supporting" color="secondary">{needText(listedFor.needs)}</Text>}
+      </TightStack>
     );
+  };
+
+  /** The ⋯ menu of a missing row: the other way to start it. */
+  const menuOf = (item: ListedRow, templateId: string | undefined) => {
+    if (templateId === undefined) return undefined;
+    if (item.kind === "not_adopted") {
+      return <RowMenu item={item} canAct={canAct} label={t("policies.useTemplate")} onSelect={(opener) => onUseTemplate(templateId, opener)} />;
+    }
+    const { row } = item;
+    return <RowMenu item={item} canAct={canAct} label={actionLabel} onSelect={() => onAct(row)} />;
   };
 
   const hasMenus = listed.some((item) => templateIdOf(item) !== undefined);
@@ -227,11 +245,12 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
         <RowSummary
           title={title(item)}
           status={<RowStatus row={item.kind === "adopted" ? item.row : undefined} />}
+          statusSize="long"
+          wrapFacts
+          keepsActionSlot
           meta={meta(item)}
-          action={rowAction(item, { actionLabel, canAct, onAct, onAddStarter })}
-          menu={templateId !== undefined
-            ? <RowMenu item={item} canAct={canAct} templateId={templateId} onUseTemplate={onUseTemplate} />
-            : undefined}
+          action={rowAction(item, templateId, { actionLabel, canAct, onAct, onAddStarter, onUseTemplate })}
+          menu={menuOf(item, templateId)}
           keepsMenuSlot={hasMenus}
         />
       );

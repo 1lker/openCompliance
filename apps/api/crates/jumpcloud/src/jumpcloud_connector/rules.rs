@@ -172,6 +172,7 @@ const ADMIN_MFA_CATALOG: CatalogRule = CatalogRule {
         passes_when: "settings.requireAdminMFA is true and, on a provider (MSP) tenant, the administrator listing was read in full with at least one active administrator and every active administrator has enableMultiFactor true.",
         fails_when: "settings.requireAdminMFA is false, or on a provider tenant any active administrator has enableMultiFactor false.",
         insufficient_when: "The organisation record or settings.requireAdminMFA could not be read (organizations.readonly missing, key refused, or field absent), a provider tenant's administrator listing could not be read in full (providers.readonly missing) or has an unknown MFA state, or this is a single-organisation tenant where JumpCloud exposes no documented per-administrator listing endpoint (the flag alone never passes as per-administrator proof and asks for a screenshot of the Administrators list as manual evidence).",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -186,6 +187,7 @@ const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
             passes_when: "The user list was read in full, at least one active non-excluded user was judged, and every active user outside operator-listed service accounts has MFA configured, no MFA exclusion in force, and enable_user_portal_multifactor true.",
             fails_when: "Any active user outside operator-listed service accounts has MFA not configured, an MFA exclusion in force, or enable_user_portal_multifactor false.",
             insufficient_when: "The user list could not be read in full (users.readonly missing, key refused, or pagination gap), the list is empty, no active user was left to judge, or an active user record is missing mfa.configured (or has no mfa object without totp_enabled true) or is missing enable_user_portal_multifactor.",
+            ..RuleVersion::BASE
         },
         RuleVersion {
             version: USERS_MFA_CONFIGURED_V1.version,
@@ -193,6 +195,7 @@ const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
             passes_when: "The user list was read in full, at least one active non-excluded user was judged, and every active user outside operator-listed service accounts has MFA configured and no MFA exclusion in force.",
             fails_when: "Any active user outside operator-listed service accounts has MFA not configured or an MFA exclusion in force.",
             insufficient_when: "The user list could not be read in full (users.readonly missing, key refused, or pagination gap), the list is empty, no active user was left to judge, or an active user record is missing mfa.configured (or has no mfa object without totp_enabled true).",
+            ..RuleVersion::BASE
         },
     ],
 };
@@ -207,6 +210,7 @@ const LEAVERS_CATALOG: CatalogRule = CatalogRule {
         passes_when: "The user list and the people roster were read in full, and every person who left has no JumpCloud user or a suspended one, or is not due yet, with at least one person judged.",
         fails_when: "Any person who left still has a JumpCloud user with suspended false after their end date plus the grace days.",
         insufficient_when: "The user list could not be read in full or is empty, no HR connector has recorded a complete people roster, or a person who left has no work email, has an ambiguous match, or has an active user after their end date while no end date or no Leaver grace days setting is recorded.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -220,6 +224,7 @@ const DIRECTORY_INSIGHTS_CATALOG: CatalogRule = CatalogRule {
         passes_when: "settings.features.directoryInsights.enabled is true and the Directory Insights probe succeeds.",
         fails_when: "settings.features.directoryInsights.enabled is false or absent from the organisation record.",
         insufficient_when: "The organisation record could not be read (organizations.readonly missing, key refused, not found, rate-limited or unavailable), or settings.features.directoryInsights.enabled is true while the Directory Insights probe did not run or failed (HTTP 402 / out_of_licence because Directory Insights requires a qualifying JumpCloud package plan, HTTP 403 directoryinsights.readonly missing or Command Runner role, HTTP 401 key refused, HTTP 429 rate-limited, or JumpCloud unavailable or unreadable).",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -233,6 +238,7 @@ const DISK_ENCRYPTION_CATALOG: CatalogRule = CatalogRule {
         passes_when: "At least one managed computer is in scope, Check-in age window is set, /api/systems completed cleanly (and System Insights completed cleanly when any in-scope computer requires it), every in-scope computer has a non-empty serial number and lastContact within the window, every in-scope computer satisfies its platform encryption checks without an unescrowed recovery key on macOS or Windows, and no System Insights computer is missing from /api/systems.",
         fails_when: "Any in-scope computer with a recent lastContact reports fde.active = false, fde.keyPresent = false on macOS or Windows, unencrypted macOS/Linux volumes with no encrypted volume, Windows BitLocker conversion_status in {0, 3, 5} or protection_status = 0 outside in-progress/paused encryption (conversion_status in {2, 4}), or no encryption telemetry when both /api/systems and the relevant System Insights listing completed cleanly, or any non-excluded System Insights system_id is absent from a complete /api/systems listing.",
         insufficient_when: "Check-in age window (max_days_since_last_checkin) is unset, /api/systems returned an error, a System Insights endpoint returned a permission or API error (or the System Insights add-on is not enabled while at least one in-scope Linux computer or computer without reported encryption status requires it), no managed computer is in scope, or an in-scope computer has an unrecognized OS, missing/stale lastContact, missing serial number, or undecided encryption state.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -2369,7 +2375,10 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         };
         return leavers_not_judged(
             inputs,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(
+                false,
+                crate::connector_contract::leavers::roster_gap_reason(inputs.hr_roster.is_some()),
+            ),
             Observation {
                 key: "evidence-gap-roster".to_owned(),
                 label: "Evidence gap".to_owned(),

@@ -50,6 +50,7 @@ pub const CATALOG: [CatalogRule; 2] = [
             passes_when: "The lists and roster are complete, the roster is current, both limits are set, at least one leaver has no access and none has access past the grace period.",
             fails_when: "A leaver still has access or an open invitation after the grace period.",
             insufficient_when: "A page, setting or current roster is missing, or a match is ambiguous. A complete run with no leavers due is not applicable.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -62,6 +63,7 @@ pub const CATALOG: [CatalogRule; 2] = [
             passes_when: "At least one active key was read, every active key has a principal and none exceeds the configured age.",
             fails_when: "An active key has a null principal or exceeds the configured age.",
             insufficient_when: "Collection is incomplete, no key is active, a creation time is in the future, or the age limit is unset and no failure is established.",
+            ..RuleVersion::BASE
         }],
     },
 ];
@@ -193,24 +195,46 @@ impl Outcome {
         self.contract().as_str()
     }
 }
+/// The error that held back the most: a failed organization or member read, else a failed API
+/// key read.
 pub fn primary_source_error(inputs: &Inputs) -> Option<SourceError> {
-    inputs.source_error
+    inputs.source_error.or(inputs.keys_source_error)
 }
 pub fn permission_granted(inputs: &Inputs) -> Option<bool> {
-    match inputs.source_error {
+    match primary_source_error(inputs) {
         None => Some(true),
         Some(SourceError::PermissionDenied | SourceError::Authentication) => Some(false),
         _ => None,
     }
 }
+/// Why the latest run read less than it should, and what to change, with Anthropic's own words
+/// when it refused a read.
+pub fn health_reason(inputs: &Inputs) -> Option<String> {
+    let reason = match (inputs.source_error, inputs.keys_source_error) {
+        (Some(error), _) => source_error_reason(error),
+        (None, Some(SourceError::PermissionDenied)) => KEYS_REFUSED.to_owned(),
+        (None, Some(error)) => source_error_reason(error),
+        (None, None) => return None,
+    };
+    Some(match &inputs.data.refusal {
+        Some(refusal) if !refusal.message.trim().is_empty() => format!(
+            "{reason} Anthropic answered on {}: \"{}\"",
+            refusal.read,
+            refusal.message.trim()
+        ),
+        _ => reason,
+    })
+}
+/// Anthropic read the members but refused the API key list.
+const KEYS_REFUSED: &str = "Anthropic let this key read members but not API keys, so only the leaver test ran. Use an Admin API key from Claude Console > Settings > Admin keys, created by an organization admin.";
 pub fn source_error_reason(error: SourceError) -> String {
     match error {
         SourceError::SecretUnreadable => {
             "The Anthropic Admin API key file is unreadable or invalid."
         }
         SourceError::Authentication => "Anthropic rejected the Admin API key.",
-        SourceError::NotFound => "Verify the Claude Console organization ID and Admin API key.",
-        SourceError::PermissionDenied => "Anthropic denied access to organization data.",
+        SourceError::NotFound => "Anthropic found no organization with this ID for this key. Copy the organization ID from Claude Console > Settings > Organization.",
+        SourceError::PermissionDenied => "Anthropic refused this key access to the organization's members. Use an Admin API key from Claude Console > Settings > Admin keys, created by an organization admin.",
         SourceError::RateLimited => "Anthropic rate limited the collection.",
         SourceError::PaginationGap => "An Anthropic page was missing or repeated.",
         SourceError::InvalidResponse => "Anthropic returned incomplete or invalid fields.",
@@ -228,6 +252,10 @@ pub struct Inputs {
     pub roster: Option<Roster>,
     pub data: Data,
     pub source_error: Option<SourceError>,
+    /// Why the API key list could not be read while the members could; it holds back only the
+    /// API key test.
+    #[serde(default)]
+    pub keys_source_error: Option<SourceError>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -423,6 +451,11 @@ impl Inputs {
                 .coverage
                 .and(!self.data.users.is_empty(), coverage_reason(error));
             e.summary = source_error_reason(error);
+        } else if i == 1
+            && let Some(error) = self.keys_source_error
+        {
+            e.coverage = e.coverage.and(false, coverage_reason(error));
+            e.summary = health_reason(self).unwrap_or_else(|| source_error_reason(error));
         }
         if !self.parameters.missing(i).is_empty() && e.outcome != ContractOutcome::Failed {
             e.coverage = e.coverage.and(true, CoverageReason::SettingNotSet);
@@ -484,7 +517,7 @@ impl Inputs {
                         name: format!("Anthropic {}", self.target),
                     },
                     run: CollectionRun {
-                        requested_scope: ["users", "invites", "workspaces", "api_keys"]
+                        requested_scope: ["users", "invites", "api_keys"]
                             .map(str::to_owned)
                             .to_vec(),
                         window_from: None,

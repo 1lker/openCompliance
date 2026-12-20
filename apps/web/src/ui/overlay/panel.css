@@ -127,7 +127,7 @@
 .oc-form-section,
 .oc-panel-card,
 .oc-panel .oc-peek-blocks .oc-peek-block:not(.oc-peek-block .oc-peek-block, .oc-panel-card .oc-peek-block),
-.oc-panel .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
+.oc-panel:where(:not(.oc-panel-plain)) .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
   box-sizing: border-box;
   min-inline-size: 0;
   padding: var(--oc-panel-card-inset);
@@ -158,6 +158,11 @@
 
 .oc-panel .oc-peek-blocks > :not([hidden]) + :not([hidden]) {
   padding-block-start: 0;
+}
+
+/* A Properties card after another block still needs its inset to offset the heading's negative margin. */
+.oc-panel .oc-peek-blocks > :not([hidden]) + .oc-panel-card {
+  padding-block-start: var(--oc-panel-card-inset);
 }
 
 /* A block inside a card is a sub-heading with its content: no second frame. */
@@ -251,6 +256,10 @@
   gap: var(--spacing-2) var(--spacing-3);
   padding: var(--spacing-3) var(--oc-panel-card-inset);
   border-block-end: var(--border-width) solid var(--color-border);
+}
+
+.oc-form-section:has(> .oc-form-section-fields .oc-inline-field-tip) > .oc-form-section-heading {
+  border-block-end: none;
 }
 
 .oc-form-section-heading-text {
@@ -440,6 +449,10 @@
   text-align: end;
 }
 
+.oc-panel-plain .astryx-layout-content.oc-overlay-body {
+  background-color: var(--color-background-surface);
+}
+
 /* The page is the surface itself: the fields sit on it with no card around them, and the document is the one frame. */
 .oc-panel-page .astryx-layout-content.oc-overlay-body {
   padding-block: var(--oc-panel-page-pad) var(--oc-panel-page-pad-end);
@@ -478,4 +491,8 @@
   .oc-panel-page .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
     background-color: transparent;
   }
+}
+
+dialog.astryx-dialog .astryx-layout-footer {
+  border-block-start: 0;
 }

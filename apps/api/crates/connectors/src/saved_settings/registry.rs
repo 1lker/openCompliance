@@ -466,6 +466,28 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Doppler,
+        "Doppler",
+        "OPEN_COMPLIANCE_DOPPLER_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_DOPPLER_WORKPLACE_ID",
+                "Workplace ID",
+                "The part after dashboard.doppler.com/workplace/ in your Doppler address."
+            ),
+            secret(
+                "OPEN_COMPLIANCE_DOPPLER_AUDIT_TOKEN_FILE",
+                "Audit token",
+                "Starts with dp.audit. Read-only: it cannot see secrets or change anything."
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE",
+                "Service account token",
+                "Starts with dp.sa. Only for the token test; its role needs only View Service Accounts and View Service Account API Tokens."
+            ),
+        ]
+    ),
+    connection!(
         Kubernetes,
         "Kubernetes",
         "OPEN_COMPLIANCE_KUBERNETES_WORKSPACE",
@@ -561,7 +583,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_CONFLUENCE_SITE",
                 "Site",
-                "The first part of your atlassian.net address, such as example"
+                "The first part of your Confluence address, such as example for example.atlassian.net. A pasted address works too."
             ),
             text(
                 "OPEN_COMPLIANCE_CONFLUENCE_EMAIL",
@@ -682,16 +704,6 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Shown with the client ID when the OAuth client is created"
             ),
         ]
-    ),
-    connection!(
-        Heroku,
-        "Heroku",
-        "OPEN_COMPLIANCE_HEROKU_WORKSPACE",
-        [secret(
-            "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
-            "Read-only OAuth token",
-            "With the identity and read scopes only, such as from heroku authorizations:create --scope identity,read"
-        ),]
     ),
     connection!(
         JamfPro,

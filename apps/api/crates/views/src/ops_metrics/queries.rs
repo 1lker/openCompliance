@@ -56,7 +56,6 @@ pub const ALL_PROVIDERS: [Provider; 56] = [
     Provider::Vercel,
     Provider::Cloudflare,
     Provider::Netlify,
-    Provider::Heroku,
     Provider::Render,
     Provider::Digitalocean,
     Provider::MongodbAtlas,
@@ -91,6 +90,7 @@ pub const ALL_PROVIDERS: [Provider; 56] = [
     Provider::Anthropic,
     Provider::Openai,
     Provider::Clerk,
+    Provider::Doppler,
     Provider::Kubernetes,
     Provider::Sentry,
     Provider::Posthog,
@@ -534,34 +534,6 @@ pub(crate) async fn connector_snapshots(
                   SELECT 1 FROM connector_inventory inv
                   WHERE inv.workspace_id = s.workspace_id
                     AND inv.provider = 'netlify'
-                    AND inv.disconnected_at IS NOT NULL
-              )
-        ),
-        heroku_sched AS (
-            SELECT s.workspace_id,
-                   s.next_due_at,
-                   s.lease_until,
-                   (SELECT min(r.started_at)
-                    FROM heroku_runs r
-                    WHERE r.workspace_id = s.workspace_id
-                      AND NOT r.complete
-                      AND r.id > COALESCE(
-                          (SELECT max(done.id)
-                           FROM heroku_runs done
-                           WHERE done.workspace_id = s.workspace_id AND done.complete),
-                          0
-                      )) AS failed_since
-            FROM heroku_check_schedules s
-            WHERE s.enabled
-              AND s.next_due_at IS NOT NULL
-              AND s.workspace_id <> $1
-              AND EXISTS (
-                  SELECT 1 FROM heroku_connections c WHERE c.workspace_id = s.workspace_id
-              )
-              AND NOT EXISTS (
-                  SELECT 1 FROM connector_inventory inv
-                  WHERE inv.workspace_id = s.workspace_id
-                    AND inv.provider = 'heroku'
                     AND inv.disconnected_at IS NOT NULL
               )
         ),
@@ -1407,6 +1379,31 @@ pub(crate) async fn connector_snapshots(
                     AND inv.disconnected_at IS NOT NULL
               )
         ),
+        doppler_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM doppler_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM doppler_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM doppler_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'doppler'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
         kubernetes_sched AS (
             SELECT s.workspace_id,
                    s.next_due_at,
@@ -1934,29 +1931,6 @@ pub(crate) async fn connector_snapshots(
                (SELECT count(*) FROM netlify_runs WHERE workspace_id <> $1 AND NOT complete),
                (SELECT count(*)
                 FROM netlify_sched
-                WHERE next_due_at <= statement_timestamp()
-                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
-
-        UNION ALL
-
-        SELECT 'heroku'::text,
-               COALESCE((
-                   SELECT max(GREATEST(
-                       0.0::double precision,
-                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
-                       COALESCE(
-                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
-                           0.0::double precision
-                       )
-                   ))
-                   FROM heroku_sched
-               ), 0.0::double precision),
-               COALESCE(EXTRACT(EPOCH FROM (
-                   SELECT max(finished_at) FROM heroku_runs WHERE workspace_id <> $1 AND complete
-               ))::double precision, 0.0::double precision),
-               (SELECT count(*) FROM heroku_runs WHERE workspace_id <> $1 AND NOT complete),
-               (SELECT count(*)
-                FROM heroku_sched
                 WHERE next_due_at <= statement_timestamp()
                   AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
 
@@ -2846,6 +2820,32 @@ pub(crate) async fn connector_snapshots(
                 WHERE workspace_id <> $1 AND NOT complete),
                (SELECT count(*)
                 FROM clerk_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+        SELECT 'doppler'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM doppler_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM doppler_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM doppler_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM doppler_sched
                 WHERE next_due_at <= statement_timestamp()
                   AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
 

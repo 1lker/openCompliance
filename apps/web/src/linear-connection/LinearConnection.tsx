@@ -1,40 +1,28 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { hasCompleteCollection, resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { runNeedsSettings, resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { intervalText } from "../connectors/ScheduleDialog";
-import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError } from "../shared/apiError";
-import { reasonText, testHref } from "../test-catalog/display";
+import { reasonText } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import {
-  ContentStack,
-  Facts,
-  InlineFacts,
-  InlineRow,
-  MachineText,
-  Region,
-  RegisterTable,
-  TightStack,
-} from "../ui/layout";
-import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { coverageBesideResult, CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { ContentStack, Facts, MachineText } from "../ui/layout";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
+import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import LinearAccessRegion from "./LinearAccessRegion";
 import LinearNotice, { ACCESS_PARAMETER_LABELS, linearSettingsNamed, PARAMETER_LABELS, type DataFailure } from "./LinearNotice";
-import LinearTicketsRegion, { approvalSummary, LinearAccessRequestsRegion } from "./LinearTicketsRegion";
+import LinearTicketsRegion, { LinearAccessRequestsRegion } from "./LinearTicketsRegion";
 import { linearConnectionKeys, linearConnectionQuery, linearTestsQuery } from "./queries";
 import {
   LINEAR_ACCESS_RULE_ID,
@@ -44,8 +32,6 @@ import {
   type LinearConnection as Connection,
   type LinearRun,
 } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 type Load =
   | { kind: "loading" }
@@ -69,7 +55,6 @@ const SHIPPED_TESTS = [
 type LinearTestRow = {
   ruleId: string;
   title: string;
-  summary: string | null;
   status: "ready" | "loading" | "unavailable";
   result: CheckResult | null;
   coverage: Coverage | null;
@@ -130,13 +115,6 @@ function buildTestRows(
             parameterLabels: ACCESS_PARAMETER_LABELS,
           }
           : null;
-    const summary = runCheck
-      && run
-      && run.failure === null
-      && hasCompleteCollection(runCheck.assessment)
-      && runCheck.assessment.sampledTickets > 0
-      ? approvalSummary(runCheck.assessment)
-      : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
     if (run && runCheck && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
@@ -146,7 +124,6 @@ function buildTestRows(
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
-        summary,
         status: "ready",
         result: runCheck.assessment.outcome,
         coverage: COVERAGE_KINDS[runCheck.assessment.coverage],
@@ -174,7 +151,6 @@ function buildTestRows(
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
-        summary: null,
         status: "ready",
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
@@ -190,7 +166,6 @@ function buildTestRows(
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
-        summary: null,
         status: catalogState === "loading" ? "loading" : "unavailable",
         result: null,
         coverage: null,
@@ -203,7 +178,6 @@ function buildTestRows(
     return {
       ruleId,
       title: entry?.title ?? fallbackTitle,
-      summary: null,
       status: "ready",
       result: "not_run",
       coverage: null,
@@ -226,108 +200,18 @@ function buildTestRows(
   return rows;
 }
 
-/** Why a row's result is short of decided, unless the page's notice already says it (unset or overlapping settings). */
-function rowReason(row: LinearTestRow, settingsNamed: boolean): string | null {
-  if (row.status !== "ready") return null;
-  const reasons = settingsNamed
-    ? row.coverageReasons.filter((reason) => reason !== "setting_not_set" && reason !== "overlapping_settings")
-    : row.coverageReasons;
-  return reasons.length > 0 ? reasonText(reasons, row.unsetSettings, row.overlappingSettings) : null;
-}
-
 function LinearTestsTable({ rows, running, settingsNamed }: {
   rows: readonly LinearTestRow[];
   running: boolean;
-  /** The tests whose settings the page's notice names. */
   settingsNamed: ReadonlySet<string>;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  // One chip: the result, and coverage beside it only when it says something the result does not. Why sits under the title.
-  const resultCell = (row: LinearTestRow) => {
-    if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    return (
-      <InlineRow>
-        <CheckResultBadge result={row.result} />
-        {coverageBesideResult(row.result, row.coverage) && <CoverageText coverage={row.coverage} />}
-      </InlineRow>
-    );
-  };
-
-  const checkedTime = (row: LinearTestRow) => (
-    row.status !== "ready"
-      ? null
-      : row.checkedAt
-        ? <DateText value={row.checkedAt} withTime />
-        : running
-          ? <LifecycleText kind="connector_run" state="running" />
-          : null
-  );
-
-  // The date opens the check it recorded, so the row stays one line.
-  const checkedCell = (row: LinearTestRow) => {
-    if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable") return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    if (row.checkedAt && row.checkId) {
-      return (
-        <TextLink href={evidenceHref(row.checkId)}>
-          <DateText value={row.checkedAt} withTime />
-          <VisuallyHidden>{` · ${t("providers.common.openCheck")}`}</VisuallyHidden>
-        </TextLink>
-      );
-    }
-    return checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
-  };
-
-  const subline = (row: LinearTestRow) => [row.summary, rowReason(row, settingsNamed.has(row.ruleId))]
-    .filter((item): item is string => Boolean(item));
-
-  const narrowColumns: TableColumn<LinearTestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => {
-      const time = checkedTime(row);
-      return (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {(subline(row).length > 0 || time) && <InlineFacts items={[...subline(row), time]} />}
-          <InlineRow>
-            {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
-          </InlineRow>
-        </TightStack>
-      );
-    },
-  }];
-
-  const columns: TableColumn<LinearTestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => {
-        const facts = subline(row);
-        return (
-          <TightStack>
-            <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-            {facts.length > 0 && <InlineFacts items={facts} />}
-          </TightStack>
-        );
-      },
-    },
-    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
-  ];
-
   return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.linear.linearTests")}
-      data={rows}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
+    <ConnectorTestsTable
+      label={t("providers.linear.linearTests")}
+      rows={rows}
+      running={running}
+      settingsNamed={(ruleId) => settingsNamed.has(ruleId)}
     />
   );
 }
@@ -515,18 +399,19 @@ export default function LinearConnection({ access }: {
     <ConnectorScreen
       provider="linear"
       health={disconnected ? "not_configured" : connection.health}
+      settingsMissing={!disconnected && runNeedsSettings(testRows)}
+      healthReason={!disconnected && connection.healthReason ? reasonText([connection.healthReason]) : undefined}
       actions={headerActions}
       notice={<LinearNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      <ConnectorTestsRegion
+        running={running}
         description={t("providers.linear.theLinearChecksThatRunOnThisWorkspace")}
       >
         <LinearTestsTable rows={testRows} running={running} settingsNamed={settingsNamed} />
-      </Region>
+      </ConnectorTestsRegion>
 
       <LinearTicketsRegion connection={connection} settingsNamed={settingsNamed.has(LINEAR_RULE_ID)} />
 

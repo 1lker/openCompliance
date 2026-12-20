@@ -62,6 +62,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "Every active account in the roster has an active factor that proves possession of a device or key, SMS and voice calls included, and every Admin Console rule that admits it requires two factors, and no administrator is outside the roster or an unexpired exclusion.",
         fails_when: "An active account in the roster has no such factor, or an Admin Console rule that admits it allows one factor.",
         insufficient_when: "The roster is empty, a role, group, user, factor or policy listing could not be read in full, a scope was not granted, an administrator is outside the roster, a roster account no longer holds a role, or a rule's verification cannot be decided.",
+        ..RuleVersion::BASE
     }],
 };
 

@@ -14,20 +14,20 @@ function isAdoption(value: unknown): value is RiskAdoption {
 }
 
 /** The starter risk library with each entry's adoption state and the state of the controls it names. */
-export async function readStarterRisks(access: WorkspaceAccess, signal: AbortSignal): Promise<StarterRiskLibrary> {
-  const { payload, status } = await requestControlResponse(libraryPath, access, { signal });
+export async function readStarterRisks(access: WorkspaceAccess, language: string, signal: AbortSignal): Promise<StarterRiskLibrary> {
+  const { payload, status } = await requestControlResponse(libraryPath, access, { signal, headers: { "Accept-Language": language } });
   if (status !== 200 || typeof payload.version !== "number" || !Array.isArray(payload.categories) || !Array.isArray(payload.entries)) {
     throw new ControlScopeError();
   }
   return payload as unknown as StarterRiskLibrary;
 }
 
-/** Creates a draft risk from each selected entry, linked to the controls in the register that the entry names. */
+/** Creates an active risk from each selected entry, linked to the controls in the register that the entry names. */
 export async function adoptStarterRisks(access: WorkspaceAccess, input: {
-  libraryVersion: number; entryIds: string[]; ownerMemberId: string; requestId: string;
+  language: string; libraryVersion: number; entryIds: string[]; ownerMemberId: string; requestId: string;
 }, signal: AbortSignal): Promise<RiskAdoption> {
   const { payload } = await requestControlResponse(`${libraryPath}/adoptions`, access, {
-    method: "POST", headers: { "Content-Type": "application/json" }, signal,
+    method: "POST", headers: { "Content-Type": "application/json", "Accept-Language": input.language }, signal,
     body: JSON.stringify({
       workspaceId: access.workspaceId, memberId: access.memberId, requestId: input.requestId,
       libraryVersion: input.libraryVersion, entryIds: input.entryIds, ownerMemberId: input.ownerMemberId,

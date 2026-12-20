@@ -60,6 +60,7 @@ pub const CATALOG_DISK_ENCRYPTION: CatalogRule = CatalogRule {
         passes_when: "All required parameters are set, the managedDevices listing completed in full, at least one device is in scope, and every device in scope reports isEncrypted = true and synced within the operator's last-sync window.",
         fails_when: "Any device in scope reports isEncrypted = false with a sync within the operator's last-sync window.",
         insufficient_when: "Any required parameter (maxDaysSinceLastSync, includedOwnerTypes, includedPlatforms) is unset or leaves zero devices in scope, DeviceManagementManagedDevices.Read.All is missing, credentials expired, Microsoft Graph returned HTTP 429 or a failed page, or any device in scope has isEncrypted = null, unknown owner type/platform, or a stale/missing/invalid lastSyncDateTime.",
+        ..RuleVersion::BASE
     }],
 };
 

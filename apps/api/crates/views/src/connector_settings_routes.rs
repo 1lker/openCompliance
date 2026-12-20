@@ -10,7 +10,7 @@ use axum::{
     http::HeaderMap,
 };
 use open_compliance_connectors::saved_settings::{
-    self, Candidate, Change, CredentialUpdate, SaveError, Source,
+    self, Candidate, Change, CredentialUpdate, SaveError, Scope, Source,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -20,10 +20,13 @@ use crate::{
     access::{self, Member},
     azure_devops, bitbucket,
     connector_contract::{Provider, schedule},
-    connector_inventory, device_roster, digitalocean_connector, errors, gitlab, heroku_connector,
+    connector_inventory, device_roster, digitalocean_connector, errors, gitlab,
     jumpcloud_connector, mongodb_atlas_connector, render_connector,
     test_catalog_routes::{JumpcloudConfig, PlatformConfigs},
 };
+
+/// These routes answer 404 in `multi` mode, so they only ever touch the installation's settings.
+const SCOPE: Scope<'static> = Scope::Installation;
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "connector_settings::routes";
@@ -140,7 +143,7 @@ async fn view(
     member: Member,
     connection: &'static saved_settings::Connection,
 ) -> Result<Settings, AppError> {
-    let fields = saved_settings::current(&mut *tx, connection)
+    let fields = saved_settings::current(&mut *tx, SCOPE, connection)
         .await
         .map_err(errors::database_unavailable)?
         .into_iter()
@@ -159,7 +162,7 @@ async fn view(
             value: current.value,
         })
         .collect();
-    let turned_off = saved_settings::turned_off(&mut *tx, connection.provider)
+    let turned_off = saved_settings::turned_off(&mut *tx, SCOPE, connection.provider)
         .await
         .map_err(errors::database_unavailable)?;
     let unreadable = saved_settings::unreadable()
@@ -245,7 +248,6 @@ async fn remove_sealed(
         Provider::Digitalocean => {
             digitalocean_connector::disconnect_from_inventory(tx, workspace, actor).await
         }
-        Provider::Heroku => heroku_connector::disconnect_from_inventory(tx, workspace, actor).await,
         Provider::Render => render_connector::disconnect_from_inventory(tx, workspace, actor).await,
         Provider::MongodbAtlas => {
             mongodb_atlas_connector::disconnect_from_inventory(tx, workspace, actor).await
@@ -271,7 +273,7 @@ async fn remove_sealed(
         _ => return Err(errors::invalid()),
     }
     .map_err(errors::database_unavailable)?;
-    let fields = saved_settings::current(&mut *tx, connection)
+    let fields = saved_settings::current(&mut *tx, SCOPE, connection)
         .await
         .map_err(errors::database_unavailable)?;
     let saved: std::collections::BTreeSet<_> = fields
@@ -356,7 +358,6 @@ async fn prepare_replacement(
             .await;
         }
         Provider::Digitalocean => "digitalocean",
-        Provider::Heroku => "heroku",
         _ => return Ok(None),
     };
     let query =
@@ -380,11 +381,6 @@ async fn prepare_replacement(
                 digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
                     .ok_or_else(unavailable)?;
             digitalocean_connector::routes::replacement(&config, &target, value).await
-        }
-        Provider::Heroku => {
-            let config = heroku_connector::routes::configured_for(&platforms.heroku, workspace)
-                .ok_or_else(unavailable)?;
-            heroku_connector::routes::replacement(&config, &target, value).await
         }
         _ => return Err(unavailable()),
     }
@@ -444,6 +440,9 @@ pub async fn save(
             (change.key, value)
         })
         .collect();
+    if connection.provider == Provider::Confluence && !crate::confluence::valid_changes(&changes) {
+        return Err(errors::invalid());
+    }
     if connection.provider == Provider::Posthog && !crate::posthog::valid_changes(&changes) {
         return Err(errors::invalid());
     }
@@ -453,25 +452,21 @@ pub async fn save(
     let secret = encryption_secret()
         .map(Arc::new)
         .or_else(|| encryption.map(|Extension(secret)| secret));
-    let rows =
-        saved_settings::validate(connection, &changes, secret.as_deref()).map_err(|error| {
-            match error {
-                SaveError::UnknownSetting(_) => errors::not_found(),
-                SaveError::SetByEnvironment(_) => {
-                    errors::conflict(ErrorCode::ConnectorSettingSetByEnvironment)
-                }
-                SaveError::InvalidValue(_) => errors::invalid(),
-                SaveError::NoEncryptionSecret => {
-                    errors::conflict(ErrorCode::EncryptionNotConfigured)
-                }
+    let rows = saved_settings::validate(SCOPE, connection, &changes, secret.as_deref()).map_err(
+        |error| match error {
+            SaveError::UnknownSetting(_) => errors::not_found(),
+            SaveError::SetByEnvironment(_) => {
+                errors::conflict(ErrorCode::ConnectorSettingSetByEnvironment)
             }
-        })?;
+            SaveError::InvalidValue(_) => errors::invalid(),
+            SaveError::NoEncryptionSecret => errors::conflict(ErrorCode::EncryptionNotConfigured),
+        },
+    )?;
     let removing = !payload.replace
         && !sets_a_value
         && matches!(
             connection.provider,
             Provider::Digitalocean
-                | Provider::Heroku
                 | Provider::Render
                 | Provider::MongodbAtlas
                 | Provider::Jumpcloud
@@ -517,7 +512,7 @@ pub async fn save(
             .await
             .map_err(errors::database_unavailable)?;
         if live.is_none() {
-            let fields = saved_settings::current(&mut *tx, connection)
+            let fields = saved_settings::current(&mut *tx, SCOPE, connection)
                 .await
                 .map_err(errors::database_unavailable)?;
             if !crate::zendesk::valid_setup(&fields, &changes) {
@@ -554,6 +549,7 @@ pub async fn save(
     }
     saved_settings::save(
         &mut tx,
+        SCOPE,
         connection,
         &member.workspace_id,
         &member.member_id,
@@ -566,8 +562,13 @@ pub async fn save(
             .confirm_identity(&mut tx, &member.workspace_id, connection.provider)
             .await?;
     }
+    // A connected connector whose account fields changed reads the new account as a first run.
+    let retargeted = live.is_some()
+        && changes
+            .iter()
+            .any(|(key, _)| connection.field(key).is_some_and(|field| !field.secret));
     // The connector reads as soon as the server has loaded it again with these settings.
-    if sets_a_value && initial {
+    if sets_a_value && (initial || retargeted) {
         schedule::read_after_save(
             &mut tx,
             connection.provider,
@@ -620,10 +621,15 @@ pub async fn switch(
     let connection = connection(&provider_name)?;
     require_changeable(&state)?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
-    let changed =
-        saved_settings::switch(&mut tx, connection.provider, payload.on, &member.member_id)
-            .await
-            .map_err(errors::database_input)?;
+    let changed = saved_settings::switch(
+        &mut tx,
+        SCOPE,
+        connection.provider,
+        payload.on,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_input)?;
     if changed {
         let kind = if payload.on {
             "connector_turned_on"

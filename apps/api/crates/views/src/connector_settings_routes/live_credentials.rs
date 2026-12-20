@@ -21,7 +21,7 @@ fn changed() -> AppError {
 }
 
 async fn versions(conn: &mut sqlx::PgConnection, provider: Provider) -> Result<Versions, AppError> {
-    sqlx::query_as("SELECT setting, updated_at FROM connector_settings WHERE provider=$1 ORDER BY setting FOR UPDATE")
+    sqlx::query_as("SELECT setting, updated_at FROM connector_settings WHERE workspace_id IS NULL AND provider=$1 ORDER BY setting FOR UPDATE")
         .bind(provider.as_str()).fetch_all(conn).await.map_err(errors::database_unavailable)
 }
 
@@ -63,15 +63,30 @@ impl Fence {
                     .await
                     .map_err(errors::database_unavailable)?
                     != self.identity)
-            || open_compliance_connectors::saved_settings::turned_off(&mut *conn, provider)
-                .await
-                .map_err(errors::database_unavailable)?
+            || open_compliance_connectors::saved_settings::turned_off(
+                &mut *conn,
+                super::SCOPE,
+                provider,
+            )
+            .await
+            .map_err(errors::database_unavailable)?
         {
             return Err(changed());
         }
         Ok(())
     }
 }
+
+/// Connectors whose non-secret settings cannot send the saved secret anywhere but the provider's
+/// own host (a fixed API origin, or a site name under `atlassian.net` or `zendesk.com`), so an
+/// administrator may change them on a connected connector without entering the secret again.
+const RETARGETABLE: [Provider; 5] = [
+    Provider::Anthropic,
+    Provider::Clerk,
+    Provider::Confluence,
+    Provider::Openai,
+    Provider::Zendesk,
+];
 
 pub(super) async fn verify(
     pool: &sqlx::PgPool,
@@ -113,6 +128,7 @@ pub(super) async fn verify(
         Provider::Intune => configs.intune.is_some(),
         Provider::MicrosoftDefenderEndpoint => configs.microsoft_defender_endpoint.is_some(),
         Provider::Clerk => configs.clerk.is_some(),
+        Provider::Doppler => configs.doppler.is_some(),
         Provider::Posthog => configs.posthog.is_some(),
         Provider::Aws => configs.aws.is_some(),
         Provider::Oci => configs.oci.is_some(),
@@ -225,12 +241,13 @@ pub(super) async fn verify(
         } else {
             "OPEN_COMPLIANCE_OCI_FINGERPRINT"
         };
-        let saved_id = open_compliance_connectors::saved_settings::current(pool, connection)
-            .await
-            .map_err(errors::database_unavailable)?
-            .into_iter()
-            .find(|field| field.field.key == id_key)
-            .and_then(|field| field.value);
+        let saved_id =
+            open_compliance_connectors::saved_settings::current(pool, super::SCOPE, connection)
+                .await
+                .map_err(errors::database_unavailable)?
+                .into_iter()
+                .find(|field| field.field.key == id_key)
+                .and_then(|field| field.value);
         let id = proposed
             .get(id_key)
             .or(saved_id.as_deref())
@@ -251,6 +268,19 @@ pub(super) async fn verify(
         if !valid {
             return Err(errors::conflict(ErrorCode::SecretReferenceUnverified));
         }
+        return Ok(Some(fence));
+    }
+    // A connector whose secret can only ever reach its provider's own host may change its account
+    // fields (a Confluence site, an organization ID) and keep, or replace, the saved secret: the
+    // next run reads the new account and says whether the secret works there.
+    if RETARGETABLE.contains(&provider)
+        && changes
+            .iter()
+            .all(|(_, change)| matches!(change, Change::Set(_)))
+        && changes
+            .iter()
+            .any(|(key, _)| connection.field(key).is_some_and(|field| !field.secret))
+    {
         return Ok(Some(fence));
     }
     let [(key, Change::Set(value))] = changes else {
@@ -286,6 +316,11 @@ pub(super) async fn verify(
     }
     let accepted = match provider {
         Provider::Clerk => verify!(clerk),
+        Provider::Doppler => {
+            let config = crate::doppler::routes::configured_for(&configs.doppler, workspace)
+                .ok_or_else(changed)?;
+            Box::pin(config.accepts_replacement(key, value.trim())).await
+        }
         Provider::Azure => verify_file!(crate::azure::routes::configured_for(
             configs.azure.clone(),
             workspace

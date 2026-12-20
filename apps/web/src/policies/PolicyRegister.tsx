@@ -141,19 +141,22 @@ function PolicyTitleLink({
   );
 }
 
-/** The revision number shown beside the state when it is not already the in-force revision named in the meta line. */
+/**
+ * The revision number shown beside the state when it tells something: not when it is the in-force revision named in
+ * the meta line, and not while the policy has only its first revision.
+ */
 function stateRevision(policy: Policy): number | undefined {
+  if (policy.currentRevision === 1) return undefined;
   return policy.currentState === "in_force" && policy.inForceRevision === policy.currentRevision
     ? undefined
     : policy.currentRevision;
 }
 
-/** Which revision is in force, beside the owner: the in-force revision alone when the state already says so. */
+/** Which revision is in force, beside the owner: said only when the policy has had more than one revision. */
 function inForceText(policy: Policy) {
-  // A draft that was never in force says so by being a draft: "Nothing in force" beside it would repeat it.
-  if (policy.inForceRevision === null) {
-    return policy.currentState === "draft" || policy.currentState === "changes_requested" ? undefined : translate("policies.nothingInForce");
-  }
+  // Nothing in force is what the row's Draft, In review or Approved chip already says.
+  if (policy.inForceRevision === null) return undefined;
+  if (policy.inForceRevision === 1 && policy.currentRevision === 1) return undefined;
   return policy.currentState === "in_force"
     ? translate("policies.numberedRevision", { value: formatInlineCount(policy.inForceRevision) })
     : translate("policies.inForceRevision", { value: formatInlineCount(policy.inForceRevision) });
@@ -166,12 +169,14 @@ function inForceText(policy: Policy) {
 /** The state a group's heading already names, so its rows in that state show no status of their own. */
 const GROUP_STATE: Partial<Record<PolicySectionKey, PolicyState>> = { drafts: "draft", in_force: "in_force", retired: "retired" };
 
-function PolicyRow({ policy, commentCounts, hasThreadsColumn, disabled, isCurrent, onSelect, linkRef, groupState }: {
+function PolicyRow({ policy, commentCounts, hasThreadsColumn, hasRevisionColumn, disabled, isCurrent, onSelect, linkRef, groupState }: {
   commentCounts: CommentCounts | undefined;
   /** The state the row's group heading names: a row in that state shows no status. */
   groupState?: PolicyState;
   /** Whether a policy of the list has an open thread: the place for it exists only then. */
   hasThreadsColumn: boolean;
+  /** Whether a policy of the list names a revision: the column exists only then. */
+  hasRevisionColumn: boolean;
   policy: Policy;
   disabled: boolean;
   isCurrent: boolean;
@@ -182,7 +187,7 @@ function PolicyRow({ policy, commentCounts, hasThreadsColumn, disabled, isCurren
   const statusId = useId();
   const factsId = useId();
   const columns: RowColumn[] = [
-    { key: "revision", size: "text", content: inForceText(policy) },
+    ...(hasRevisionColumn ? [{ key: "revision", size: "text" as const, content: inForceText(policy) }] : []),
     { key: "owner", size: "person", content: <bdi>{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi> },
     {
       key: "review",
@@ -195,6 +200,7 @@ function PolicyRow({ policy, commentCounts, hasThreadsColumn, disabled, isCurren
   ];
   return (
     <RowSummary
+      wrapFacts
       title={(
         <PolicyTitleLink
           policy={policy}
@@ -260,6 +266,7 @@ export default function PolicyRegister({
   const narrow = useIsNarrow();
   // One row per policy (list-row spec): the title, its state at the end of the title line, and one muted line with
   // the owner, the revision in force and the next review. Wide screens open the peek; phones open the record.
+  const hasRevisionColumn = policies.some((policy) => inForceText(policy) !== undefined);
   const columnsFor = (section?: PolicySectionKey): TableColumn<Policy>[] => [
     {
       key: "title", header: t("policies.policy"), width: proportional(1, { minWidth: 0 }),
@@ -268,6 +275,7 @@ export default function PolicyRegister({
           groupState={section === undefined ? undefined : GROUP_STATE[section]}
           commentCounts={commentCounts?.get(policy.id)}
           hasThreadsColumn={Boolean(commentCounts && commentCounts.size > 0)}
+          hasRevisionColumn={hasRevisionColumn}
           policy={policy}
           disabled={!canOpen}
           isCurrent={peekId === policy.id}
@@ -278,6 +286,12 @@ export default function PolicyRegister({
     },
   ];
   const columns = columnsFor();
+  const factHeaders = [
+    ...(hasRevisionColumn ? [{ key: "revision", label: t("policies.revision") }] : []),
+    { key: "owner", label: t("policies.owner") },
+    { key: "review", label: t("policies.reviewDate") },
+  ];
+  const firstOpen = sections?.find((section) => section.isOpen);
 
   const hasFacetFilters = stateFilter.length > 0 || ownerFilter.length > 0 || reviewFilter.length > 0;
   const isFiltered = activeQuery.length > 0 || hasFacetFilters;
@@ -337,6 +351,7 @@ export default function PolicyRegister({
                   idKey="id"
                   emptyState={false}
                   columns={columnsFor(section.key)}
+                  factHeaders={section === firstOpen ? factHeaders : undefined}
                   isOneColumnList
                   plugins={tablePlugins}
                   hasSelectAll={false}
@@ -364,6 +379,7 @@ export default function PolicyRegister({
             idKey="id"
             emptyState={false}
             columns={columns}
+            factHeaders={factHeaders}
             isOneColumnList
             plugins={tablePlugins}
             recentlySavedRowId={recentlySavedRowId}

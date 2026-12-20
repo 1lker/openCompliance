@@ -1,13 +1,14 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { ConnectorHelpRegion } from "../ui/layout/ConnectorHelp";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState, type ReactNode } from "react";
@@ -18,30 +19,23 @@ import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { evidenceHref } from "../overview-workflow/workflowState";
-import { FailingFinding } from "../evidence/FailingFinding";
 import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
-import { testHref } from "../test-catalog/display";
 import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
-  InlineRow,
-  ItemLines,
   MachineText,
   PageFailure,
   Region,
-  RegisterTable,
   Rows,
-  TightStack,
   type FactItem,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
@@ -54,7 +48,6 @@ import {
   scheduleAwsTests,
   verifyAwsConnection,
   type AwsConnection as Connection,
-  type AwsTest,
   type AwsVerification,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
@@ -163,96 +156,6 @@ function pageNotice({
 }
 
 /** A test's line under its name: what its failed check found, otherwise the rule it holds the account to. */
-function TestStatement({ access, test }: { access: WorkspaceAccess; test: AwsTest }) {
-  const statement = <Text color="secondary">{test.statement}</Text>;
-  if (test.latest?.outcome !== "failed") return statement;
-  return <FailingFinding access={access} checkId={test.latest.checkId} fallback={statement} />;
-}
-
-function TestsTable({
-  access,
-  tests,
-  finishedAt,
-}: {
-  access: WorkspaceAccess;
-  tests: readonly AwsTest[];
-  finishedAt: string | null;
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  const narrowColumns: TableColumn<AwsTest>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(1),
-      renderCell: (test) => (
-        <ItemLines
-          lead={<Link href={testHref(test.ruleId)} color="inherit">{test.title}</Link>}
-          body={<TestStatement access={access} test={test} />}
-        >
-          {test.latest && test.latest.unreadRegions.length > 0 && (
-            <Text type="supporting" color="secondary">{t("providers.aws.notRead")} {test.latest.unreadRegions.join(", ")}</Text>
-          )}
-          <InlineRow>
-            <CheckResultBadge result={(test.latest?.outcome ?? "not_run") as CheckResult} />
-            {test.latest && finishedAt && (
-              <Text type="supporting" color="secondary"><DateText value={finishedAt} withTime /></Text>
-            )}
-            {test.latest && <ActionLink href={evidenceHref(test.latest.checkId)} label={t("providers.common.openCheck2")} />}
-          </InlineRow>
-        </ItemLines>
-      ),
-    },
-  ];
-  const columns: TableColumn<AwsTest>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2.1, { minWidth: 0 }),
-      renderCell: (test) => (
-        <ItemLines
-          lead={<Link href={testHref(test.ruleId)} color="inherit">{test.title}</Link>}
-          body={<TestStatement access={access} test={test} />}
-        >
-          {test.latest && test.latest.unreadRegions.length > 0 && (
-            <Text type="supporting" color="secondary">{t("providers.aws.notRead")} {test.latest.unreadRegions.join(", ")}</Text>
-          )}
-        </ItemLines>
-      ),
-    },
-    {
-      key: "result",
-      header: t("providers.common.result"),
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-      renderCell: (test) => <CheckResultBadge result={(test.latest?.outcome ?? "not_run") as CheckResult} />,
-    },
-    {
-      key: "checked",
-      header: t("providers.common.checked"),
-      width: proportional(1.1, { minWidth: 0 }),
-      renderCell: (test) => (
-        test.latest ? (
-          <TightStack>
-            {finishedAt && <DateText value={finishedAt} withTime />}
-            <ActionLink isFlush href={evidenceHref(test.latest.checkId)} label={t("providers.common.openCheck2")} />
-          </TightStack>
-        ) : (
-          <Text color="secondary">{t("providers.common.notRunYet")}</Text>
-        )
-      ),
-    },
-  ];
-  return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.aws.awsTests")}
-      data={tests}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
-    />
-  );
-}
-
 const IDENTITY_CENTER_SETTINGS = [
   {
     ruleId: "aws-identity-center-privileged-access-approved",
@@ -301,28 +204,27 @@ function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null 
   const { t } = useTranslation("evidence-connectors");
   const targetRole = roleName ?? "OpenComplianceReadOnly";
   return (
-    <Region
-      level={2}
+    <ConnectorHelpRegion
       title={t("providers.aws.optionalISM1660ApplicationControlLoggingPolicy")}
-      description={(
-        <>
-          <Trans ns="evidence-connectors" i18nKey="providers.aws.loggingPolicy" components={{ code: <MachineText color="secondary">{null}</MachineText>, policy: <MachineText color="secondary">{ISM_1660_POLICY_NAME}</MachineText>, role: <MachineText color="secondary">{targetRole}</MachineText> }} />
-        </>
+      notes={(
+        <ContentStack>
+          <Text color="secondary">
+            <Trans ns="evidence-connectors" i18nKey="providers.aws.loggingPolicy" components={{ code: <MachineText color="secondary">{null}</MachineText>, policy: <MachineText color="secondary">{ISM_1660_POLICY_NAME}</MachineText>, role: <MachineText color="secondary">{targetRole}</MachineText> }} />
+          </Text>
+          <Text as="p" color="secondary">
+            <Trans ns="evidence-connectors" i18nKey="providers.aws.loggingSetup" components={{ code: <MachineText color="secondary">{null}</MachineText>, region: <MachineText color="secondary">{t("providers.aws.regionPlaceholder")}</MachineText>, account: <MachineText color="secondary">{t("providers.aws.accountPlaceholder")}</MachineText>, parameter: <MachineText color="secondary">{t("providers.aws.parameterPlaceholder")}</MachineText>, log: <MachineText color="secondary">{t("providers.aws.logPlaceholder")}</MachineText> }} />
+          </Text>
+        </ContentStack>
       )}
     >
-      <ContentStack>
-        <Text as="p" color="secondary">
-          <Trans ns="evidence-connectors" i18nKey="providers.aws.loggingSetup" components={{ code: <MachineText color="secondary">{null}</MachineText>, region: <MachineText color="secondary">{t("providers.aws.regionPlaceholder")}</MachineText>, account: <MachineText color="secondary">{t("providers.aws.accountPlaceholder")}</MachineText>, parameter: <MachineText color="secondary">{t("providers.aws.parameterPlaceholder")}</MachineText>, log: <MachineText color="secondary">{t("providers.aws.logPlaceholder")}</MachineText> }} />
-        </Text>
-        <ActionLink isFlush href={testRecordHref(ISM_1660_RULE_ID, "settings")} label={t("providers.aws.openISM1660CloudWatchLoggingSettings")} />
-      </ContentStack>
+      <ActionLink isFlush href={testRecordHref(ISM_1660_RULE_ID, "settings")} label={t("providers.aws.openISM1660CloudWatchLoggingSettings")} />
       <CodeBlock
         title={ISM_1660_POLICY_NAME}
         language="json"
         isWrapped
         code={ISM_1660_SCOPED_POLICY}
       />
-    </Region>
+    </ConnectorHelpRegion>
   );
 }
 
@@ -518,9 +420,9 @@ export default function AwsConnection({ access }: {
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
-  const headerActions = scheduledHeader({
+  const headerActions: ConnectorActions = {
     label: t("providers.aws.awsConnectionActions"),
-    run: {
+    primary: {
       label: runLabel,
       loading: starting || running,
       disabled: starting || running || disconnected,
@@ -533,15 +435,15 @@ export default function AwsConnection({ access }: {
       edit: openSchedule,
       disable: () => saveSchedule(intervalHours, false, false),
     },
-    items: [
-      ...credentials.items,
-      { type: "divider" as const },
-      ...(disconnected
-        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-        : [{ label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection, onClick: openDisconnect }]),
-      ...removal.items(disconnected),
-    ],
-  });
+    items: credentials.items,
+    lifecycle: {
+      disconnected,
+      busy: togglingConnection,
+      reconnect,
+      confirmDisconnect: openDisconnect,
+      removal: removal.items(disconnected),
+    },
+  };
 
   const connectionFacts: FactItem[] = [
     {
@@ -639,18 +541,31 @@ export default function AwsConnection({ access }: {
       facts={<Facts placement="page" items={connectionFacts} />}
       overlays={overlays}
     >
-      <Region
+      <ConnectorTestsRegion
         isDescriptionShown
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+        running={running}
         description={running ? t("providers.aws.aRunIsInProgressResultsUpdateHere") : undefined}
       >
-        <TestsTable
-          access={access}
-          tests={connection.tests}
-          finishedAt={latestRun?.finishedAt ?? null}
+        <ConnectorTestsTable
+          label={t("providers.aws.awsTests")}
+          checkAction="always"
+          showCheckExplanation
+          running={false}
+          rows={connection.tests.map(({ ruleId, title, statement, latest }) => ({
+            ruleId,
+            title,
+            summary: statement,
+            coverageReasons: latest?.coverageReasons,
+            coverage: latest?.coverage === "partial" ? "partial" as const : null,
+            result: (latest?.outcome ?? "not_run") as CheckResult,
+            checkId: latest?.checkId ?? null,
+            checkedAt: latest ? latestRun?.finishedAt ?? null : null,
+            facts: latest?.unreadRegions.length
+              ? [`${t("providers.aws.notRead")} ${latest.unreadRegions.join(", ")}`]
+              : [],
+          }))}
         />
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region
         title={t("providers.common.access")}

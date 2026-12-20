@@ -8,10 +8,12 @@ An administrator can connect it from **Connectors** > **Confluence** > **Connect
 
 The **Connect Confluence** form asks for **Site**, **Account email** and **API token**.
 
-1. **Site:** the first part of your Confluence address: `example` for `https://example.atlassian.net`.
+1. **Site:** the first part of the address Confluence opens at: `example` for `https://example.atlassian.net/wiki`. A pasted address works too. Atlassian Home (`home.atlassian.com`) does not show it; [Atlassian Administration](https://admin.atlassian.com) > **Apps** lists each app with its site address. Atlassian deactivates a Free-plan app nobody used for a while: reactivate it there first, or the run reports that Atlassian has deactivated Confluence on the site.
 2. Use a dedicated Atlassian account with [site access (**Can use**)](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-space/) that can [view every space](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-space-permissions/). The site lists only spaces visible to the account.
 3. Sign in as that account and open [API tokens](https://id.atlassian.com/manage-profile/security/api-tokens). Choose **Create API token** (without scopes), name it, set an expiration date (1–365 days) and select **Create**. Select **Copy to clipboard** now. [Atlassian only shows the token once](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/).
 4. In Open Compliance, open **Connectors** > **Confluence**, choose **Connect Confluence**, fill the site, the account's email and the token, and choose **Save and connect**.
+
+To change the site or the account email later, open the connector's **…** menu and choose **Edit connection**. The saved token stays unless you paste a new one, and the connector reads the site again right after you save.
 
 Connected looks like this: the **Confluence** row on **Connectors** reads **Connected** and the anonymous access check shows a result.
 

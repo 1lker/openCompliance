@@ -73,6 +73,7 @@ pub const CHROME_BROWSER_POLICIES_CATALOG: CatalogRule = CatalogRule {
         passes_when: "Every organizational unit has mandatory Chrome policies enforcing all core hardening, ad-blocking, extension-control, and operator-required baseline schemas, with at least one operator-approved ad-blocker extension force-installed and no recommended-only security policies.",
         fails_when: "Any organizational unit omits or weakens Safe Browsing, Site Isolation, intrusive ads blocking, or default extension blocking, allows legacy plugins, sets an enforced security policy as recommended-only, omits a force-installed approved ad-blocking extension, or omits an operator-required mandatory policy schema.",
         insufficient_when: "The OrgUnits or Chrome Policy read-only scope was not granted, Google refused or could not answer, no organizational units or Chrome policies exist in the tenant, or approved ad-blocker extension IDs or required baseline schemas are unset while no other violation was found.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -109,6 +110,7 @@ pub const CHROMEOS_MOBILE_OS_EOL_CATALOG: CatalogRule = CatalogRule {
             passes_when: "Both device inventories were read in full, at least one active device was judged, maximum device sync age is set, every active ChromeOS device has a current or future autoUpdateThrough / autoUpdateExpiration date, and every active ChromeOS and mobile device has fresh lastSync telemetry and an end-of-support date on or after the run's UTC date.",
             fails_when: "Any active ChromeOS device is past its vendor autoUpdateThrough / autoUpdateExpiration date (even when settings are unset or the mobile inventory could not be read), or any active ChromeOS or mobile device runs an operating system whose end-of-support date (from the shipped lifecycle catalog or a workspace override) is earlier than the run's UTC date.",
             insufficient_when: "Either device scope was not granted, Google refused or could not answer, no active managed devices exist, an active device has blank or unparseable autoUpdateThrough / autoUpdateExpiration, OS version, or blank/future/unparseable lastSync, a device's lastSync exceeds the configured sync age, maximum sync age is unset, or an active device runs an OS without a published fixed vendor end-of-support date (such as Android, iOS, or iPadOS without an override) or an unmapped OS.",
+            ..RuleVersion::BASE
         },
         RuleVersion {
             version: CHROMEOS_MOBILE_OS_EOL_V1.version,
@@ -116,6 +118,7 @@ pub const CHROMEOS_MOBILE_OS_EOL_CATALOG: CatalogRule = CatalogRule {
             passes_when: "Both device inventories were read in full, at least one active device was judged, every active ChromeOS device has a current or future autoUpdateThrough / autoUpdateExpiration date, and every active ChromeOS and mobile device has fresh lastSync telemetry and runs a configured supported OS release.",
             fails_when: "Any active ChromeOS device is past its vendor autoUpdateThrough / autoUpdateExpiration date (even when settings are unset or the mobile inventory could not be read), or any active ChromeOS or mobile device runs an OS version outside the configured supported N/N-1 releases for its platform.",
             insufficient_when: "Either device scope was not granted, Google refused or could not answer, no active managed devices exist, an active device has blank or unparseable autoUpdateThrough / autoUpdateExpiration, OS version, or blank/future/unparseable lastSync, a device's lastSync exceeds the configured sync age, or supported OS releases or maximum sync age are unset while no failure was found.",
+            ..RuleVersion::BASE
         },
     ],
 };
@@ -141,6 +144,7 @@ pub const CHROMEOS_MOBILE_OS_RELEASE_CURRENCY_CATALOG: CatalogRule = CatalogRule
         passes_when: "Both device inventories were read in full, at least one active device was judged, maximum device sync age is set, and every active ChromeOS and mobile device has fresh lastSync telemetry and runs an operating system classified as latest or previous (N or N-1).",
         fails_when: "Any active ChromeOS or mobile device runs an operating system classified as older than the vendor's latest or previous (N or N-1) release.",
         insufficient_when: "Either device scope was not granted, Google refused or could not answer, no active managed devices exist, an active device has blank or unparseable OS version or blank/future/unparseable lastSync, a device's lastSync exceeds the configured sync age, maximum sync age is unset, or an active device runs an OS unmapped in the lifecycle catalog without an override.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -177,6 +181,7 @@ pub const CHROME_BROWSER_VERSION_EXTENSIONS_CATALOG: CatalogRule = CatalogRule {
             passes_when: "Both Chrome Management reports were read in full, at least one active managed Chrome browser was reported, every active browser major version has an end-of-support date on or after the run's UTC date, no Adobe Flash Player is installed, and no flagged unsupported Chrome extension is installed (with the unsupported extension list set or confirmed none when extensions are present).",
             fails_when: "Any active managed Chrome browser runs a major version whose end-of-support date (from the shipped lifecycle catalog or a workspace override) is earlier than the run's UTC date, any active install of Adobe Flash Player is present, or any active install matches an operator-flagged unsupported Chrome extension ID.",
             insufficient_when: "The Chrome Management reports read-only scope was not granted, Google refused or could not answer, no active managed Chrome browsers were reported, a browser version cannot be parsed or is unmapped in the lifecycle catalog without an override, or installed extensions exist while the unsupported extension list is unset.",
+            ..RuleVersion::BASE
         },
         RuleVersion {
             version: CHROME_BROWSER_VERSION_EXTENSIONS_V1.version,
@@ -184,6 +189,7 @@ pub const CHROME_BROWSER_VERSION_EXTENSIONS_CATALOG: CatalogRule = CatalogRule {
             passes_when: "Both Chrome Management reports were read in full, at least one active managed Chrome browser was reported, every active browser meets or exceeds the configured supported Chrome major version floor, no Adobe Flash Player is installed, and no flagged unsupported Chrome extension is installed (with the unsupported extension list set or confirmed none when extensions are present).",
             fails_when: "Any active managed Chrome browser runs a major version below the configured supported floor, any active install of Adobe Flash Player is present, or any active install matches an operator-flagged unsupported Chrome extension ID.",
             insufficient_when: "The Chrome Management reports read-only scope was not granted, Google refused or could not answer, no active managed Chrome browsers were reported, a browser version cannot be parsed, the supported Chrome major versions setting is unset or empty, or installed extensions exist while the unsupported extension list is unset.",
+            ..RuleVersion::BASE
         },
     ],
 };

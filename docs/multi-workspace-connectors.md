@@ -19,7 +19,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 
 ## How to read the inventory
 
-- **Server-bound** covers both sources for every row below. [Environment settings](../apps/api/crates/core/src/config.rs) take precedence over [settings saved in the app](../apps/api/crates/connectors/src/saved_settings.rs). A switch can mask both. The form fills in the current workspace unless the environment supplies it. The [database](../apps/api/migrations/0259_connector_settings.sql) keys settings by provider and setting, and switches by provider. A second workspace cannot maintain an independent set.
+- **Server-bound** covers both sources for every row below. [Environment settings](../apps/api/crates/core/src/config.rs) take precedence over [settings saved in the app](../apps/api/crates/connectors/src/saved_settings.rs). A switch can mask both. The form fills in the current workspace unless the environment supplies it. The [database](../apps/api/migrations/0576_connector_settings_by_workspace.sql) can hold one set of settings and switches for the installation and one for each workspace. No form, startup step or worker uses a workspace's own set yet, so a second workspace still cannot connect its own account.
 - The input column lists [form fields](../apps/api/crates/connectors/src/saved_settings/registry.rs) and additional server options. Replace the final `WORKSPACE` in the binding with each suffix. For example, GitHub's `APP_ID` is `OPEN_COMPLIANCE_GITHUB_APP_ID`. Fields ending in `_FILE` name files, including [Compose secret mounts](../deploy/compose/). For form submissions the server seals those fields in `connector_settings` with the server encryption secret, then writes private files under `OPEN_COMPLIANCE_CONNECTOR_RUNTIME_DIRECTORY` at startup or reload. Other form fields are text. **Extra** means outside the form.
 - **Sealed in DB** identifies a second layer of storage in the provider's own database records. For example, [Slack](../apps/api/crates/slack/src/slack_connector.rs) binds a token to workspace and team, and [GitLab](../apps/api/crates/gitlab/src/gitlab.rs) binds one to workspace and base URL. Their initial settings and scheduler still serve one workspace.
 - **Iterates?** asks whether the [scheduled worker](../apps/api/src/cli/schedulers.rs) can claim work across workspaces today. A workspace filter on a claim, a loop over repositories or a per-workspace schedule table alone does not do this. Each **No** needs both workspace-specific settings and a worker that loads the owning workspace's connection for each due job.
@@ -47,7 +47,6 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | GitLab | `TOKEN_FILE`. Sealed in DB — token | `OPEN_COMPLIANCE_GITLAB_WORKSPACE` | No | Preserve the self-managed host and group scope on reconnect. |
 | Google Cloud | `ORGANIZATION_ID`, `PROJECTS`, `CREDENTIALS_FILE`. Extra `SERVICE_ACCOUNT`, `USE_HOST_IDENTITY` | `OPEN_COMPLIANCE_GCP_WORKSPACE` | No | Bind project or organization selection to an explicit identity. Exclude host credentials. |
 | Google Workspace | `CUSTOMER`, `CLIENT_ID`, `CLIENT_SECRET_FILE`. Extra `USER_IDS`, `ALERT_CENTER_CREDENTIALS_FILE`, `ALERT_CENTER_DELEGATED_ADMIN`. Sealed in DB — refresh token for unattended access | `OPEN_COMPLIANCE_GOOGLE_WORKSPACE` | No | Bind consent callbacks, customer, roster and delegated access to the same workspace. |
-| Heroku | `TOKEN_FILE`. Sealed in DB — token | `OPEN_COMPLIANCE_HEROKU_WORKSPACE` | No | Retain the account check on reconnect. |
 | Jamf Pro | `URL`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE` | No | Pair the tenant URL with its client. |
 | Jira | `CLOUD_ID`, `TOKEN_FILE`, `ACCOUNT_EMAIL`, `SITE_URL` | `OPEN_COMPLIANCE_JIRA_WORKSPACE` | No | Scope site, cloud ID and token owner together. |
 | JumpCloud | `API_KEY_FILE`, `REGION`. Sealed in DB — API key | `OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE` | No | Preserve region and selected organization when rotating keys. |
@@ -72,6 +71,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Oracle Cloud Infrastructure | `TENANCY`, `USER`, `REGION`, `FINGERPRINT`, `PRIVATE_KEY_FILE` | `OPEN_COMPLIANCE_OCI_WORKSPACE` | No | Dedicated IAM user with an API signing key. |
 | OpenAI | `ORGANIZATION`, `ADMIN_KEY_FILE` | `OPEN_COMPLIANCE_OPENAI_WORKSPACE` | No | Keep the organization ID with its admin key. |
 | Clerk | `INSTANCE_ID`, `SECRET_KEY_FILE` | `OPEN_COMPLIANCE_CLERK_WORKSPACE` | No | Verify the instance ID before collecting administrator MFA. The secret key also permits writes. |
+| Doppler | `WORKPLACE_ID`, `AUDIT_TOKEN_FILE`, optional `SERVICE_ACCOUNT_TOKEN_FILE` | `OPEN_COMPLIANCE_DOPPLER_WORKSPACE` | No | Verify each token's workplace before collecting member MFA and service account tokens. The Audit token is read-only. |
 | Sentry | `URL`, `ORGANIZATION`, `AUTH_TOKEN_FILE` | `OPEN_COMPLIANCE_SENTRY_WORKSPACE` | No | Keep the Sentry address and organization slug with the token. |
 | Slack | `TEAM_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `TOKEN_FILE`. Sealed in DB — user token | `OPEN_COMPLIANCE_SLACK_WORKSPACE` | No | Bind OAuth state and team verification to the initiating workspace. |
 | Snowflake | `ACCOUNT`, `USER`, `ROLE`, `WAREHOUSE`, `PRIVATE_KEY_FILE` | `OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE` | No | Bind key, user, role and warehouse to the selected account. |
@@ -102,21 +102,27 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 
 ## Design note for connector groups
 
-Keep the settings routes returning 404 in `multi` until the provider supports workspace storage end to end. The first group will migrate the [existing tables](../apps/api/migrations/0259_connector_settings.sql) before enabling any provider.
+Keep the settings routes returning 404 in `multi` until the provider supports workspace storage end to end.
 
-- Add a `workspace_id` foreign key to `connector_settings` and `connector_switches`. Replace the installation-wide primary keys with unique keys on `(workspace_id, provider, setting)` and `(workspace_id, provider)` respectively. Reserve null workspace IDs for existing single-mode rows, enforce uniqueness there with separate partial indexes and update the corresponding upsert targets. Single mode reads and writes only that legacy scope. Multi mode requires a workspace ID on every write and never falls back to null.
-- Keep existing ciphertext and switches in their original scope. An administrator must reconnect explicitly. The startup guard will continue to reject unscoped settings in multi mode. Never infer ownership from a member ID or the first workspace. Bind new ciphertext to workspace, provider and setting using authenticated additional data, with a distinct encoding from legacy rows.
+The storage is in place, and no provider uses it yet:
+
+- `connector_settings` and `connector_switches` have a `workspace_id` foreign key, with unique keys on `(workspace_id, provider, setting)` and `(workspace_id, provider)`. Rows without a workspace are the installation's, unique through separate partial indexes. Every read and write in [saved settings](../apps/api/crates/connectors/src/saved_settings.rs) names its scope, the installation or one workspace, and neither falls back to the other. Single mode reads and writes only the installation's rows.
+- Existing ciphertext and switches keep their original scope. An administrator must reconnect explicitly. The startup guard still rejects the installation's settings in multi mode and lets a workspace's own settings pass. Never infer ownership from a member ID or the first workspace. A workspace's ciphertext is bound to workspace, provider and setting through authenticated additional data, in an encoding that the installation's rows never use. [Secret rotation](encryption-rotation.md) and recovery checks cover both.
+- A workspace's settings and switches are deleted with it and stay out of its [export](design/workspace-export.md).
+
+To enable a provider:
+
 - Take the workspace from the guarded session or the claimed job. Apply it to reads, updates, deletes, switches and connection lookups inside the same transaction. Load credentials for that workspace only, without calling the process-wide settings installer. Enable a provider only after proving that a second workspace can neither read nor replace its account, including during reload, rotation and scheduled collection.
 
 ## Proposed migration groups
 
-Start with the shared storage and scheduler changes above. Each group should prove
+The shared storage above comes first, then the scheduler changes. Each group should prove
 that two workspaces can connect different accounts and rotate or disable them independently.
 
 | Group | Server-bound connectors | Shared work |
 | --- | --- | --- |
-| Existing sealed connections | Heroku, DigitalOcean, JumpCloud, Render, MongoDB Atlas | Pilot on Heroku, then preserve target checks and optional credentials on reconnect. |
-| Account tokens | Cloudflare, Netlify, Supabase, Vercel, Notion, Clerk, OpenAI, Anthropic | Pair each token with the chosen account, team or organization. |
+| Existing sealed connections | DigitalOcean, JumpCloud, Render, MongoDB Atlas | Pilot on DigitalOcean, then preserve target checks and optional credentials on reconnect. |
+| Account tokens | Cloudflare, Netlify, Supabase, Vercel, Notion, Clerk, Doppler, OpenAI, Anthropic | Pair each token with the chosen account, team or organization. |
 | Tenant endpoints | Fleet, Kandji, KnowBe4, SentinelOne, Sentry, PostHog, Confluence | Validate the endpoint and keep team, project and roster filters local. |
 | Paired secrets | Datadog, Tenable VM, Qualys VMDR | Rotate both credentials together. |
 | Client credentials | 1Password, Auth0, CrowdStrike Falcon, Jamf Pro, Sophos Central, Tailscale | Bind the client to its tenant and regional endpoint. |

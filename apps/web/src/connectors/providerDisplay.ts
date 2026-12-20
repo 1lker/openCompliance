@@ -186,12 +186,6 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "cloud",
     get setup() { return connectorSetup("netlify", connectorText("connectors.openNetlify"), "netlify-setup"); },
   },
-  heroku: {
-    get label() { return connectorText("connectors.heroku"); },
-    get resources() { return connectorText("connectors.account"); },
-    category: "cloud",
-    get setup() { return connectorSetup("heroku", connectorText("connectors.openHeroku"), "heroku-setup"); },
-  },
   render: {
     get label() { return connectorText("connectors.render"); },
     get resources() { return connectorText("connectors.workspace"); },
@@ -393,6 +387,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     get resources() { return connectorText("connectors.clerkResources"); },
     category: "identity",
     get setup() { return connectorSetup("clerk", connectorText("connectors.openClerk"), "clerk-setup"); },
+  },
+  doppler: {
+    get label() { return connectorText("connectors.doppler"); },
+    get resources() { return connectorText("connectors.dopplerResources"); },
+    category: "identity",
+    get setup() { return connectorSetup("doppler", connectorText("connectors.openDoppler"), "doppler-setup"); },
   },
   kubernetes: {
     get label() { return connectorText("connectors.kubernetes"); },

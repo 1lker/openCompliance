@@ -52,6 +52,7 @@ use open_compliance_core::{
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_datadog::datadog;
 use open_compliance_digitalocean::digitalocean_connector;
+use open_compliance_doppler::doppler;
 use open_compliance_email_domain::email_domain;
 use open_compliance_entra::entra;
 use open_compliance_fleet::fleet;
@@ -59,7 +60,6 @@ use open_compliance_github::{github_remediation_store, github_store, github_test
 use open_compliance_github_client::github_approval;
 use open_compliance_gitlab::gitlab;
 use open_compliance_google_cloud::google_cloud;
-use open_compliance_heroku::heroku_connector;
 use open_compliance_hr::{bamboohr, deel, rippling};
 use open_compliance_intune::intune;
 use open_compliance_jamf_pro::jamf_pro;

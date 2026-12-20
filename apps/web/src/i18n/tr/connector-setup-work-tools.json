@@ -13,7 +13,7 @@
     "create": "Bu sayfanın üstündeki “GitHub App oluştur”u seçin. Kuruluşun kullanıcı adını (kişisel hesap için boş bırakın) ve en fazla 34 karakterden oluşan benzersiz bir uygulama adı girin. “GitHub ile devam et”i seçin.",
     "save": "GitHub'da salt okunur izinleri kontrol edip Create GitHub App'i seçin. Buraya dönünce “Bağlantıya kaydet”i seçin.",
     "install": "“Uygulamayı yükle”yi seçin. GitHub’da kuruluşunuzu veya kişisel hesabınızı seçin. Only select repositories seçeneğini işaretleyin, Select repositories listesinden kapsamdaki depoları seçip Install’a basın.",
-    "connect": "GitHub sizi bu sayfaya geri getirir. Tek kurulum varsa bağlantı otomatik olarak kurulur. İstenirse “Kurdum, bağlan”ı seçin. Birden fazla kurulum varsa “GitHub bağlantısını kur”u seçip bu çalışma alanına ait kurulum kimliğini girin."
+    "connect": "GitHub sizi bu sayfaya geri getirir. Tek kurulum varsa bağlantı otomatik olarak kurulur. İstenirse “Kurdum, bağlan”ı seçin. Birden fazla kurulum varsa “{{button}}” düğmesini seçip bu çalışma alanına ait kurulum kimliğini girin."
   },
   "gitlab": {
     "plan": "GitLab.com’da grup ve proje belirteçleri için Premium veya Ultimate gerekir. Deneme süresinde yalnızca bir proje belirteci oluşturabilirsiniz. GitLab.com Free’de bu iş için ayrılmış kullanıcının profil resmine tıklayıp Edit profile > Access > Personal access tokens > Generate token > Legacy token yolunu izleyin. Free planında proje onay kuralları ve ayarları yoktur.",
@@ -95,6 +95,13 @@
     "instance": "Sunucunuzda GET /v1/instance yanıtının id alanından ins_ ile başlayan örnek kimliğini kopyalayın.",
     "connect": "Clerk’i bağla seçeneğini seçin, örnek kimliğini ve gizli anahtarı girin, ardından kaydedip testi çalıştırın."
   },
+  "doppler": {
+    "role": "Doppler'a çalışma alanı Owner'ı olarak giriş yapın. Audit token'ını yalnızca Owner'lar yönetebilir ve Audit API Team veya daha üst bir plan gerektirir.",
+    "create": "Tokens sayfasını açıp Audit sekmesini seçin. Gösterilen Audit token'ını kopyalayın; görünmüyorsa Roll ile bir tane oluşturun. dp.audit. ile başlar. Audit token'ı salt okunurdur. Gizli değerleri göremez ve hiçbir şeyi değiştiremez; yalnızca çalışma alanını ve üyelerini okur.",
+    "workplace": "Workplace kimliğini tarayıcınızın adres çubuğundan kopyalayın: dashboard.doppler.com/workplace/ kısmından sonraki bölüm.",
+    "serviceAccount": "İsteğe bağlı, token testi için (Team veya Enterprise planı): Team → Service Accounts altında bir hesap oluşturun, ona yalnızca View Service Accounts ve View Service Account API Tokens izinlerini içeren bir satır içi rol verin ve proje erişimi vermeyin, ardından bir API token'ı ekleyin. dp.sa. ile başlar.",
+    "connect": "Doppler'ı bağla seçeneğini seçin, workplace kimliğini ve Audit token'ını (oluşturduysanız hizmet hesabı token'ını da) girin, ardından kaydedip testleri çalıştırın."
+  },
   "kubernetes": {
     "role": "Küme yöneticisinden yönettiğiniz bir ad alanında bu bağlantıya özel bir ServiceAccount oluşturmasını isteyin.",
     "create": "Yerleşik view rolünü tüm ad alanlarında geçerli olacak şekilde bir ClusterRoleBinding ile atayın. Entegrasyon ad alanlarını, podları ve NetworkPolicy nesnelerini listeler.",
@@ -133,7 +140,7 @@
     "teams": "OAuth uygulaması başlangıçta yalnızca herkese açık takımlara erişebilir. İlk belirteç oluşturulduktan sonra uygulamanın ayrıntılar sayfasından gerekli özel takımlara erişim izni verin."
   },
   "confluence": {
-    "site": "Site: Confluence adresinizin ilk kısmı; https://example.atlassian.net için example.",
+    "site": "Site: Confluence'ın açıldığı adresin ilk kısmı; https://example.atlassian.net/wiki için example. Atlassian Home bunu göstermez: Atlassian Administration > Apps her uygulamayı adresiyle listeler.",
     "token": "Confluence sitesine erişebilen ve tüm alanları görebilen ayrı bir Atlassian hesabıyla oturum açın. Kapsamsız belirteç için Create API token seçeneğini seçin. Belirtece ad verin, son kullanma tarihini belirleyin ve Create düğmesine tıklayın. Belirteci daha sonra görüntüleyemeyeceğiniz için hemen Copy to clipboard ile kopyalayın.",
     "connect": "“Confluence bağlantısını kur”u seçin. Siteyi, hesabın e-posta adresini ve API belirtecini girip “Kaydet ve bağlan”ı seçin."
   }

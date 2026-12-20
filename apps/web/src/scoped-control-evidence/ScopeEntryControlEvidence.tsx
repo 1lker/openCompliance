@@ -1,16 +1,16 @@
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
-import { ContentStack, EmptyState, Facts, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Rows } from "../ui/layout";
+import { ContentStack, EmptyState, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Rows } from "../ui/layout";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { OriginScope } from "../ui/layout/OriginScope";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekBand, PeekPropertyList } from "../ui/overlay/ResultCard";
 import { personName } from "../ui/personName";
 import { ConnectionSkeletonBody, PendingBox } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -138,10 +138,6 @@ function evidenceNote(control: ScopeEvidenceControl): string | null {
   return control.freshness ? null : translate("scope.noEvidence");
 }
 
-function Count({ children }: { children: ReactNode }) {
-  return <Text as="span" hasTabularNumbers>{children}</Text>;
-}
-
 /** The recorded control evidence of one program scope entry, for the entry's peek. */
 export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
   access: WorkspaceAccess;
@@ -162,7 +158,7 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
     : undefined;
 
   return (
-    <PeekBlock
+    <PeekBand
       title={t("scope.controlEvidence")}
       actions={(
         <Button
@@ -199,40 +195,32 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
         )}
         {data && (
           <>
-            <Facts placement="peek" aria-label={t("scope.freshness")}>
-              {freshness && freshnessTotal !== undefined ? (
-                <>
-                  <MetadataListItem label={t("scope.evidenced")}>
-                    <Count>{t("scope.amount", { number: formatInlineCount(freshness.evidenced), total: formatInlineCount(freshnessTotal) })}</Count>
-                  </MetadataListItem>
-                  <MetadataListItem label={t("scope.dueSoon")}><Count>{formatInlineCount(freshness.dueSoon)}</Count></MetadataListItem>
-                  <MetadataListItem label={t("scope.stale")}><Count>{formatInlineCount(freshness.stale)}</Count></MetadataListItem>
-                  <MetadataListItem label={t("scope.neverProvided")}><Count>{formatInlineCount(freshness.neverProvided)}</Count></MetadataListItem>
-                  {freshness.checkNotPassing > 0 && (
-                    <MetadataListItem label={t("scope.heldBack")}><Count>{formatInlineCount(freshness.checkNotPassing)}</Count></MetadataListItem>
-                  )}
-                </>
-              ) : (
-                <MetadataListItem label={t("scope.currentEvidence")}>
-                  <Count>{t("scope.amount", { number: formatInlineCount(data.counts.currentEvidence), total: formatInlineCount(scopedTotal(data.counts)) })}</Count>
-                </MetadataListItem>
-              )}
-            </Facts>
-            <Facts placement="peek" aria-label={t("scope.byRevision")}>
-              {data.counts.currentCheckOutcomes && (
-                <MetadataListItem label={t("scope.pinnedOutcomes")}>
-                  <ScopeCheckOutcomesSummary outcomes={data.counts.currentCheckOutcomes} />
-                </MetadataListItem>
-              )}
-              <MetadataListItem label={t("scope.earlierOnly")}>
-                <Count>{formatInlineCount(data.counts.earlierEvidenceOnly)}</Count>
-              </MetadataListItem>
-              <MetadataListItem label={t("scope.missingEvidence")}><Count>{formatInlineCount(data.counts.noEvidence)}</Count></MetadataListItem>
-              <MetadataListItem label={t("scope.oldLinks")}>
-                <Count>{formatInlineCount(data.counts.earlierScopeOnly)}</Count>
-              </MetadataListItem>
-              <MetadataListItem label={t("scope.asOf")}><CheckTimestamp value={data.asOf} /></MetadataListItem>
-            </Facts>
+            <PeekPropertyList
+              label={t("scope.freshness")}
+              rows={freshness && freshnessTotal !== undefined ? [
+                {
+                  label: t("scope.evidenced"),
+                  value: t("scope.amount", { number: formatInlineCount(freshness.evidenced), total: formatInlineCount(freshnessTotal) }),
+                },
+                { label: t("scope.dueSoon"), value: formatInlineCount(freshness.dueSoon) },
+                { label: t("scope.stale"), value: formatInlineCount(freshness.stale) },
+                { label: t("scope.neverProvided"), value: formatInlineCount(freshness.neverProvided) },
+                ...(freshness.checkNotPassing > 0 ? [{ label: t("scope.heldBack"), value: formatInlineCount(freshness.checkNotPassing) }] : []),
+              ] : [{
+                label: t("scope.currentEvidence"),
+                value: t("scope.amount", { number: formatInlineCount(data.counts.currentEvidence), total: formatInlineCount(scopedTotal(data.counts)) }),
+              }]}
+            />
+            <PeekPropertyList label={t("scope.byRevision")} rows={[
+              ...(data.counts.currentCheckOutcomes ? [{
+                label: t("scope.pinnedOutcomes"),
+                value: <ScopeCheckOutcomesSummary outcomes={data.counts.currentCheckOutcomes} />,
+              }] : []),
+              { label: t("scope.earlierOnly"), value: formatInlineCount(data.counts.earlierEvidenceOnly) },
+              { label: t("scope.missingEvidence"), value: formatInlineCount(data.counts.noEvidence) },
+              { label: t("scope.oldLinks"), value: formatInlineCount(data.counts.earlierScopeOnly) },
+              { label: t("scope.asOf"), value: <CheckTimestamp value={data.asOf} /> },
+            ]} />
 
             {data.controls.length > 0 ? (
               <OriginScope origin={data.scopeEntry.name}>
@@ -275,11 +263,17 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
               </OriginScope>
             ) : data.counts.earlierScopeOnly > 0 ? (
               <EmptyState variant="first-use" placement="region">
-                {t("scope.earlier", {
-                  count: data.counts.earlierScopeOnly,
-                  number: formatInlineCount(data.counts.earlierScopeOnly),
-                })}
-                {controlsLink && <>{" "}<Trans ns="security-operations" i18nKey="scope.update" components={{ controls: controlsLink }} /></>}
+                <Text as="span" color="secondary">
+                  {controlsLink ? <Trans ns="security-operations" i18nKey="scope.update" components={{ controls: controlsLink }} /> : t("scope.oldLinks")}
+                  <DescriptionTip
+                    inline
+                    title={t("scope.oldLinks")}
+                    description={t("scope.earlier", {
+                      count: data.counts.earlierScopeOnly,
+                      number: formatInlineCount(data.counts.earlierScopeOnly),
+                    })}
+                  />
+                </Text>
               </EmptyState>
             ) : (
               <EmptyState variant="first-use" placement="region">
@@ -305,6 +299,6 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
           </>
         )}
       </ContentStack>
-    </PeekBlock>
+    </PeekBand>
   );
 }

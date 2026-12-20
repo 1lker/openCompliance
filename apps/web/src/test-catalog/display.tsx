@@ -1,4 +1,6 @@
 import { formatInlineCount, translate } from "../i18n/securityOperations";
+import type { WorkspaceAccess } from "../api";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { i18n } from "../i18n";
 import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,8 +12,7 @@ import { InlineRow, MachineText, TightStack } from "../ui/layout";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { LIFECYCLES, LifecycleText } from "../ui/status/LifecycleText";
 import type { TestStatusFilter } from "./route";
-import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestRun, TestScopeState } from "./transport";
-import { ActionLink } from "../ui/layout/ActionLink";
+import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestRuleVersion, TestRun, TestScopeState } from "./transport";
 
 const REASON_LABELS: Record<CoverageReason, string> = {
   missing_permission: "tests.missingPermission",
@@ -22,6 +23,7 @@ const REASON_LABELS: Record<CoverageReason, string> = {
   unconfirmed_roster: "tests.unconfirmedRoster",
   setting_not_set: "tests.missingSetting",
   overlapping_settings: "tests.overlappingSettings",
+  no_people_roster: "tests.noPeopleRoster",
 };
 
 function settingNotSetText(unsetSettings?: readonly string[]): string {
@@ -51,6 +53,14 @@ export function setupActionLabel(entry: Pick<TestCatalogEntry, "provider" | "con
   return entry.connectorHealth === "not_configured" ? translate("tests.connect", { provider: provider.label }) : provider.setup.label;
 }
 
+/** Resolve on render so cached catalogue entries follow the interface language. */
+export function whyItMatters(current: TestRuleVersion) {
+  const sentence = current.whyItMatters?.trim();
+  if (!sentence) return undefined;
+  const key = current.version.replaceAll(".", "-");
+  return translate(`tests.rationale.${key}`, { defaultValue: sentence });
+}
+
 export function testHref(ruleId?: string) {
   return workspaceHref("tests", ruleId ? { rule: ruleId } : undefined);
 }
@@ -77,7 +87,8 @@ export function reasonText(
       if (reason === "overlapping_settings") return overlappingSettingsText(overlappingSettings);
       return translate(REASON_LABELS[reason]);
     })
-    .join(", ");
+    // Each reason is a sentence of its own ("A permission is missing"), so they join as sentences.
+    .join(". ");
 }
 
 /** Why a run read only part of its scope, in the GitHub schedule's words when it recorded a reason. */
@@ -117,7 +128,7 @@ export function runInsufficientReason(run: TestRun, ruleId?: string): string | u
 }
 
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
-function scopeReason(scope: TestScopeState, ruleId?: string) {
+export function scopeReason(scope: TestScopeState, ruleId?: string) {
   const reason = partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings, scope.overlappingSettings);
   if (reason) return reason;
   if (scope.coverage === "complete") {
@@ -130,19 +141,23 @@ function scopeReason(scope: TestScopeState, ruleId?: string) {
  * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
  * this release does not describe is said once by its caller, so its version is not repeated.
  */
-export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId }: {
+export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resultInHeading = false }: {
   scope: TestScopeState;
   showTarget: boolean;
+  resultInHeading?: boolean;
   ruleKnown?: boolean;
   ruleId?: string;
 }) {
   const reason = scopeReason(scope, ruleId);
+  if (resultInHeading && !showTarget && !reason && (!ruleKnown || scope.versionKnown)) return null;
   return (
     <TightStack>
-      <InlineRow>
-        <CheckResultBadge result={scope.result} />
-        {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
-      </InlineRow>
+      {(!resultInHeading || showTarget) && (
+        <InlineRow>
+          {!resultInHeading && <CheckResultBadge result={scope.result} />}
+          {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
+        </InlineRow>
+      )}
       {reason && <Text color="secondary">{reason}</Text>}
       {ruleKnown && !scope.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
     </TightStack>
@@ -186,17 +201,21 @@ export function undecidedReason(entry: TestCatalogEntry, reviewer = false): stri
   return undefined;
 }
 
+export function rosterAction(access: WorkspaceAccess | undefined) {
+  return access && !isRoleRestricted(access, "connectors")
+    ? { href: workspaceHref("connectors", { category: "people" }), label: translate("tests.connectHr") }
+    : undefined;
+}
+
 /** Disabled and never run are not outcomes: neither is shown as a pass. */
 export function EntryState({
   entry,
-  settingsHref,
-  fix,
+  singleResultInHeading = false,
   reviewer = false,
 }: {
   entry: TestCatalogEntry;
-  settingsHref?: string;
-  /** Where the source's gap is fixed (its connector screen), shown when the latest run could not read everything. */
-  fix?: { href: string; label: string };
+  /** A single scope can put its badge beside the property title. Multiple scopes always keep their own badges. */
+  singleResultInHeading?: boolean;
   reviewer?: boolean;
 }) {
   const { t } = useTranslation("security-operations");
@@ -215,27 +234,17 @@ export function EntryState({
     }
   }
   if (entry.state === "never_run" || entry.scopes.length === 0) return <CheckResultBadge result="not_run" />;
-  const settingsLink = settingsHref && entry.scopes.some((scope) =>
-    scope.coverageReasons.includes("setting_not_set") || scope.coverageReasons.includes("overlapping_settings"))
-    ? settingsHref
-    : undefined;
-  // A gap the connection causes (a refused permission, an unreachable source) is fixed on the connector's screen.
-  const fixLink = fix && entry.scopes.some((scope) =>
-    scope.result !== "passed" && scope.coverageReasons.some((reason) => reason !== "setting_not_set" && reason !== "overlapping_settings"))
-    ? fix
-    : undefined;
   return (
     <TightStack>
       {entry.scopes.map((scope) => (
         <ScopeResult
           key={scope.targetId}
           scope={scope}
+          resultInHeading={singleResultInHeading && entry.scopes.length === 1}
           showTarget={entry.scopes.length > 1 || entry.provider === "github"}
           ruleId={entry.ruleId}
         />
       ))}
-      {settingsLink && <ActionLink isFlush href={settingsLink} label={t("tests.openSettings")} />}
-      {!settingsLink && fixLink && <ActionLink isFlush href={fixLink.href} label={fixLink.label} />}
     </TightStack>
   );
 }

@@ -4,9 +4,11 @@ import { expect, test, type BrowserContext, type Locator, type Page } from "@pla
 import { signInCodeField } from "./support/signInCode";
 import { followRailLink, navigationToggle } from "./support/workspaceNavigation";
 import { connectorTables, openConnectorGroups } from "./support/connectorList";
+import { STEP_KEYS } from "../src/home/setupPhases";
+import shellHome from "../src/i18n/en/shell-home.json" with { type: "json" };
 import type { components } from "../src/generated/schema";
 import { chooseEvidenceTypes, continueToEvidence } from "./support/engagementPicker";
-import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
+import { checklistRegion, clickStepAction, stepRow } from "./support/firstEngagementStageAction";
 import { peekFooterLink } from "./support/peekFooter";
 import { chosenPerson } from "./support/personPicker";
 import { dismissToasts, notifications } from "./support/toast";
@@ -25,6 +27,8 @@ test.skip(
   !enabled || !apiBin || !databaseUrl,
   "Run scripts/test-first-engagement.sh against a real server and database.",
 );
+
+const { setup } = shellHome;
 
 const NOT_AVAILABLE_STEPS: readonly StepKey[] = [
   "training_completed",
@@ -229,11 +233,11 @@ async function showAllStages(page: Page) {
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 
-async function expectStageDone(page: Page, stageTitle: string) {
-  const row = stageRow(page, stageTitle);
+async function expectStepDone(page: Page, stepTitle: string) {
+  const row = stepRow(page, stepTitle);
   await expect(async () => {
     await expect(row).toBeVisible({ timeout: 1_000 });
-    await expect(row.getByRole("link"), `${stageTitle} should offer no action link once done`).toHaveCount(0, { timeout: 1_000 });
+    await expect(row.getByRole("link"), `${stepTitle} should offer no action link once done`).toHaveCount(0, { timeout: 1_000 });
   }).toPass();
 }
 
@@ -322,17 +326,12 @@ test(
       page.setDefaultTimeout(20_000);
 
       // 0. Sign in to the brand-new workspace and verify Home shows every setup stage to do.
-      const initialChecklistRead = page.waitForResponse(
-        (response) =>
-          new URL(response.url()).pathname === "/api/workspace/setup-checklist"
-          && response.request().method() === "GET"
-          && response.status() === 200,
-      );
       await signInUi(page, "/", operatorCode);
       // A new workspace opens the first sign-in setup over Home; leave it to reach the checklist.
       await page.getByRole("button", { name: "Set up later", exact: true }).click();
       await expect(checklistRegion(page)).toBeVisible();
-      const fresh = (await (await initialChecklistRead).json()) as SetupChecklist;
+      // The sign-in redirect can discard the initial response body. Read the same workspace after Home settles.
+      const fresh = await readChecklist(operatorContext);
       const todayUtc = fresh.asOf.slice(0, 10);
       const nextYearUtc = addDays(todayUtc, 365);
       const periodStartUtc = addDays(todayUtc, -30);
@@ -340,17 +339,22 @@ test(
 
       expect(fresh.complete).toBe(false);
       expect(fresh.stages).toHaveLength(9);
-      await showAllStages(page);
-      await expect(checklistRegion(page).getByRole("list", { name: "Setup checklist" }).getByRole("listitem")).toHaveCount(9);
+      expect(fresh.stages.flatMap((stage) => stage.steps.map((step) => step.key)).sort()).toEqual([...STEP_KEYS].sort());
       for (const key of AVAILABLE_STEPS) {
+        const row = stepRow(page, setup.step[key]);
+        if (key === "vendors_tiered") await expect(row).toHaveCount(0);
+        else await expect(row.getByRole("link")).toHaveCount(1);
         expect(stepOf(fresh, key).state, `${key} starts to_do`).toBe("to_do");
       }
       for (const key of NOT_AVAILABLE_STEPS) {
         expect(stepOf(fresh, key).state, `${key} starts not_available`).toBe("not_available");
       }
 
+      await showAllStages(page);
+      await expect(stepRow(page, setup.step.vendors_tiered).getByRole("link")).toHaveCount(1);
+
       // 1a. Frameworks and scope -> activate a framework by importing a custom 1-requirement pack.
-      await clickStageAction(page, "Frameworks and scope", /\/frameworks$/);
+      await clickStepAction(page, setup.step.frameworks_active, /\/frameworks$/);
       // Wait for FrameworksScreen to replace the route skeleton so the header ImportPackDrawer does not remount.
       await expect(page.getByRole("region", { name: "All frameworks", exact: true })).toBeVisible();
       const importBtn = page.getByRole("button", { name: "Import custom pack", exact: true });
@@ -384,7 +388,7 @@ test(
       expect(afterFramework.complete).toBe(false);
 
       // 1b. Frameworks and scope -> record all three program scope kinds (system, entity, environment).
-      await clickStageAction(page, "Frameworks and scope", /\/settings\/program-scope$/);
+      await clickStepAction(page, setup.step.scope_recorded, /\/settings\/program-scope$/);
       const scopeEntries: ReadonlyArray<readonly [kindLabel: RegExp, name: string, description: string]> = [
         [/^System\b/i, "Payments API", "Production payment service"],
         [/^Organizational entity\b|^Entity\b/i, "Northwind Ltd", "Operating company"],
@@ -434,7 +438,7 @@ test(
       expect(stepOf(afterControl, "requirements_mapped").state).toBe("to_do");
 
       // 2b. Controls and owners -> map OPS-1 to the control via the checklist's stage link.
-      await clickStageAction(page, "Controls and owners", /\/frameworks\?pack=custom%2Finternal-ops%2F2026/);
+      await clickStepAction(page, setup.step.requirements_mapped, /\/frameworks\?pack=custom%2Finternal-ops%2F2026/);
       await page.getByRole("button", { name: "Map control", exact: true }).first().click();
       const mapDrawer = page.getByRole("dialog", { name: "Map control", exact: true });
       await expect(mapDrawer).toBeVisible();
@@ -448,7 +452,7 @@ test(
       expect(stepOf(afterMapping, "responsibilities_assigned").state).toBe("to_do");
 
       // 2c. Controls and owners -> name a holder for every program responsibility via the checklist's stage link.
-      await clickStageAction(page, "Controls and owners", /\/settings\/responsibilities$/);
+      await clickStepAction(page, setup.step.responsibilities_assigned, /\/settings\/responsibilities$/);
       const responsibilities = page.getByRole("table", { name: "Program responsibilities", exact: true });
       const unheld = responsibilities.getByRole("combobox", { name: "Holder: No holder", exact: true });
       await expect(unheld).toHaveCount(5);
@@ -465,12 +469,14 @@ test(
       const afterResponsibilities = await goHomeAndReadChecklist(page);
       expect(stepOf(afterResponsibilities, "responsibilities_assigned").state).toBe("done");
       expect(stepOf(afterResponsibilities, "responsibilities_assigned").counts).toEqual([{ done: 5, total: 5 }]);
-      await expectStageDone(page, "Controls and owners");
+      for (const key of ["requirements_mapped", "responsibilities_assigned", "owners_assigned", "reviews_scheduled"] as const) {
+        await expectStepDone(page, setup.step[key]);
+      }
 
       // 1c. Frameworks and scope -> record Statement of Applicability covering the control.
-      await clickStageAction(
+      await clickStepAction(
         page,
-        "Frameworks and scope",
+        setup.step.applicability_recorded,
         /\/applicability-statements$/,
         /\/frameworks\?tab=applicability$/,
       );
@@ -478,17 +484,19 @@ test(
       const soaDrawer = page.getByRole("dialog", { name: "New statement", exact: true });
       await expect(soaDrawer).toBeVisible();
       await soaDrawer.getByLabel(/^Title/).fill(statementTitle);
-      await soaDrawer.getByRole("button", { name: "Continue", exact: true }).click();
-      await soaDrawer.getByRole("checkbox", { name: controlTitle, exact: true }).check();
+      // Every applicable control starts ticked; the control is one of them.
+      await expect(soaDrawer.getByRole("checkbox", { name: controlTitle, exact: true })).toBeChecked();
       await soaDrawer.getByRole("button", { name: "Save statement", exact: true }).click();
       await expect(soaDrawer).toBeHidden();
 
       const afterSoa = await goHomeAndReadChecklist(page);
       expect(stepOf(afterSoa, "applicability_recorded").state).toBe("done");
-      await expectStageDone(page, "Frameworks and scope");
+      for (const key of ["frameworks_active", "scope_recorded", "applicability_recorded"] as const) {
+        await expectStepDone(page, setup.step[key]);
+      }
 
       // 3. Policies -> create a policy, link it to the control, submit and approve it in force.
-      await clickStageAction(page, "Policies", /\/policies$/);
+      await clickStepAction(page, setup.step.policies_in_force, /\/policies$/);
       await page.getByRole("button", { name: "New policy", exact: true }).click();
       const policyDrawer = page.getByRole("dialog", { name: "New policy", exact: true });
       await expect(policyDrawer).toBeVisible();
@@ -526,10 +534,10 @@ test(
 
       const afterPolicy = await goHomeAndReadChecklist(page);
       expect(stepOf(afterPolicy, "policies_in_force").state).toBe("done");
-      await expectStageDone(page, "Policies");
+      await expectStepDone(page, setup.step.policies_in_force);
 
       // 4. Evidence -> add a required evidence item on the control, upload a PDF document and link it.
-      await clickStageAction(page, "Evidence", /\/controls$/);
+      await clickStepAction(page, setup.step.evidence_collected, /\/controls$/);
       await openRecord(page, controlTitle);
       await page.getByRole("button", { name: "Add evidence", exact: true }).click();
       const itemDrawer = page.getByRole("dialog", { name: "Add evidence item", exact: true });
@@ -545,7 +553,7 @@ test(
       expect(stepOf(afterItem, "evidence_collected").state).toBe("to_do");
       expect(stepOf(afterItem, "evidence_collected").counts).toMatchObject([{ done: 0, total: 1 }]);
       // With a required item missing its document, the Evidence stage now opens the pack's missing documents view.
-      await expect(stageRow(page, "Evidence").getByRole("link")).toHaveAttribute(
+      await expect(stepRow(page, setup.step.evidence_collected).getByRole("link")).toHaveAttribute(
         "href",
         /\/frameworks\?pack=custom%2Finternal-ops%2F2026&missing=documents/,
       );
@@ -588,10 +596,10 @@ test(
 
       const afterEvidence = await goHomeAndReadChecklist(page);
       expect(stepOf(afterEvidence, "evidence_collected").state).toBe("done");
-      await expectStageDone(page, "Evidence");
+      await expectStepDone(page, setup.step.evidence_collected);
 
       // 5. People -> assign policy acknowledgement to the participant and have them acknowledge it.
-      await clickStageAction(page, "People", /\/policies$/);
+      await clickStepAction(page, setup.step.policies_acknowledged, /\/policies$/);
       await page.getByRole("link", { name: policyTitle, exact: true }).click();
       if ((page.viewportSize()?.width ?? 1440) >= 640) {
         await page.getByRole("dialog", { name: policyTitle }).getByRole("link", { name: "Open full record", exact: true }).click();
@@ -641,10 +649,10 @@ test(
       const afterAck = await goHomeAndReadChecklist(page);
       expect(stepOf(afterAck, "policies_acknowledged").state).toBe("done");
       expect(stepOf(afterAck, "training_completed").state).toBe("not_available");
-      await expectStageDone(page, "People");
+      await expectStepDone(page, setup.step.policies_acknowledged);
 
       // 6. Vendors -> add a vendor and answer its tier questions.
-      await clickStageAction(page, "Vendors", /\/vendors$/);
+      await clickStepAction(page, setup.step.vendors_tiered, /\/vendors$/);
       await page.getByRole("button", { name: "Add vendor", exact: true }).first().click();
       const vendorDrawer = page.getByRole("dialog", { name: "Add vendor", exact: true });
       await expect(vendorDrawer).toBeVisible();
@@ -660,7 +668,7 @@ test(
       expect(stepOf(afterVendorAdded, "vendors_tiered").state).toBe("to_do");
       expect(stepOf(afterVendorAdded, "vendors_tiered").counts).toEqual([{ done: 0, total: 1 }]);
 
-      await clickStageAction(page, "Vendors", /\/vendors$/);
+      await clickStepAction(page, setup.step.vendors_tiered, /\/vendors$/);
       await openRecord(page, vendorName);
       await page.getByRole("button", { name: "Answer tier questions", exact: true }).click();
       const tierDrawer = page.getByRole("dialog", { name: "Answer tier questions", exact: true });
@@ -676,10 +684,10 @@ test(
 
       const afterVendorTiered = await goHomeAndReadChecklist(page);
       expect(stepOf(afterVendorTiered, "vendors_tiered").state).toBe("done");
-      await expectStageDone(page, "Vendors");
+      await expectStepDone(page, setup.step.vendors_tiered);
 
       // 7. Risks -> add and assess a risk with likelihood, impact and treatment.
-      await clickStageAction(page, "Risks", /\/risk-register$/);
+      await clickStepAction(page, setup.step.risks_assessed, /\/risk-register$/);
       await page.getByRole("button", { name: "Add risk", exact: true }).first().click();
       const riskDrawer = page.getByRole("dialog", { name: "Add risk", exact: true });
       await expect(riskDrawer).toBeVisible();
@@ -696,10 +704,10 @@ test(
       const afterRisk = await goHomeAndReadChecklist(page);
       expect(stepOf(afterRisk, "risks_assessed").state).toBe("done");
       expect(stepOf(afterRisk, "risks_approved").state).toBe("not_available");
-      await expectStageDone(page, "Risks");
+      await expectStepDone(page, setup.step.risks_assessed);
 
       // 8a. Audit -> create the first engagement (without a reviewer yet) and confirm Audit stays open.
-      await clickStageAction(page, "Audit", /\/audits\/engagements$/);
+      await clickStepAction(page, setup.step.auditor_invited, /\/audits\/engagements$/);
       await page.getByRole("button", { name: "New engagement", exact: true }).click();
       const engagementDrawer = page.getByRole("dialog", { name: "Create audit engagement", exact: true });
       await expect(engagementDrawer).toBeVisible();
@@ -722,7 +730,7 @@ test(
       await expect(checklistRegion(page)).toBeVisible();
 
       // 8b. Audit -> invite the auditor to the engagement; every stage except Systems is now done.
-      await clickStageAction(page, "Audit", /\/audits\/engagements$/);
+      await clickStepAction(page, setup.step.auditor_invited, /\/audits\/engagements$/);
       await openRecord(page, engagementTitle);
       await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Audit team\b/ }).click();
       await page.getByRole("button", { name: "Invite reviewer", exact: true }).click();
@@ -736,7 +744,7 @@ test(
       expect(stepOf(afterAuditorInvited, "auditor_invited").state).toBe("done");
       expect(stepOf(afterAuditorInvited, "auditor_invited").counts).toEqual([{ done: 1, total: 1 }]);
       expect(stepOf(afterAuditorInvited, "auditor_request_list_ready").state).toBe("not_available");
-      await expectStageDone(page, "Audit");
+      await expectStepDone(page, setup.step.auditor_invited);
       expect(afterAuditorInvited.complete).toBe(false);
       for (const stage of afterAuditorInvited.stages) {
         const expectedDone = stage.key !== "systems";
@@ -766,7 +774,7 @@ test(
       expect(reviewerChecklistResponse.status()).toBe(403);
 
       // 9. Systems -> configure Email domains (parked RFC 6761 .invalid domain) and complete a real run.
-      await clickStageAction(page, "Systems", /\/connectors$/);
+      await clickStepAction(page, setup.step.connectors_working, /\/connectors$/);
       await openConnector(page, "Email domains", /\/email-domains$/);
       await page.getByRole("button", { name: "Add domain", exact: true }).click();
       const domainDrawer = page.getByRole("dialog", { name: "Add domain", exact: true });
@@ -780,7 +788,7 @@ test(
       expect(stepOf(afterDomainAdded, "connectors_working").state).toBe("to_do");
       expect(stepOf(afterDomainAdded, "connectors_working").counts).toEqual([{ done: 0, total: 1 }]);
 
-      await clickStageAction(page, "Systems", /\/connectors$/);
+      await clickStepAction(page, setup.step.connectors_working, /\/connectors$/);
       await openConnector(page, "Email domains", /\/email-domains$/);
       const runStarted = page.waitForResponse(
         (response) =>

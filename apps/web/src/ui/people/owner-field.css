@@ -16,3 +16,103 @@
 .astryx-table-cell .oc-owner-field {
   outline-offset: -2px;
 }
+
+/* Keep the trigger and its chevron inside the holder column, including the negative start inset. */
+.astryx-table-cell .astryx-field:has(.oc-owner-field-bounded) {
+  max-inline-size: 100%;
+}
+
+.astryx-table-cell .oc-owner-field-bounded {
+  max-inline-size: calc(100% + var(--spacing-3));
+}
+
+.oc-holder-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--spacing-1);
+  inline-size: 100%;
+}
+
+/* Preserve full names and dates. Let the facts wrap together below a long holder. */
+.oc-holder-line {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding-block: var(--spacing-1) var(--spacing-4);
+}
+
+@media (width < 40rem) {
+  .oc-holder-line {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.oc-owner-field-bounded .oc-person-text,
+.oc-owner-results .oc-person-picker-option span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.oc-owner-field:has([aria-expanded="true"]) {
+  background: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+}
+
+.oc-owner-results .astryx-typeahead-option:has(.oc-current-owner) {
+  background: var(--oc-selected-bg);
+}
+
+.oc-current-owner {
+  display: flex;
+  color: var(--oc-current-ink);
+}
+
+.oc-owner-search .astryx-typeahead-popup:empty,
+.oc-owner-results:empty {
+  display: none;
+}
+
+@media (width < 40rem) {
+  [popover]:has(> .astryx-complex-selector-popup .oc-owner-search) {
+    inline-size: calc(100vw - var(--spacing-8));
+  }
+}
+
+/* The touch targets already provide the space above the name. */
+.oc-register-table[data-oc-kind] tbody tr > td:has(.oc-holder-row) {
+  padding-block: var(--spacing-1) 0;
+}
+
+.oc-holder-row .oc-owner-field-bounded {
+  padding-inline: var(--spacing-2);
+  margin-inline-start: calc(-1 * var(--spacing-2));
+  max-inline-size: calc(100% + var(--spacing-2));
+  border-radius: var(--radius-full);
+}
+
+.oc-holder-facts {
+  min-inline-size: 0;
+  --color-text-secondary: var(--oc-gray-11);
+}
+
+.oc-owner-results .astryx-typeahead-option:has(.oc-current-owner) .oc-person-picker-option {
+  opacity: 1;
+}
+
+/* If the facts take another line, keep the picker below them. */
+.oc-register-table:has(.oc-holder-row) [popover]:has(> .astryx-complex-selector-popup .oc-owner-search) {
+  translate: 0 var(--spacing-6);
+}
+
+.oc-holder-row .oc-row-hover-actions {
+  margin-inline-end: calc(-1 * var(--spacing-3));
+}
+
+.oc-owner-action {
+  color: var(--oc-current-ink);
+  font-weight: var(--font-weight-semibold);
+}

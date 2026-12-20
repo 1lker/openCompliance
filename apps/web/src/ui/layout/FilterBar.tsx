@@ -8,7 +8,7 @@ import {
   type MultiSelectorSelectedItem,
 } from "@astryxdesign/core/MultiSelector";
 import { Popover } from "@astryxdesign/core/Popover";
-import { SegmentedControl } from "@astryxdesign/core/SegmentedControl";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector, type SelectorOptionType, type SelectorProps } from "@astryxdesign/core/Selector";
 import { TextInput, type TextInputProps } from "@astryxdesign/core/TextInput";
 import { Text } from "@astryxdesign/core/Text";
@@ -496,6 +496,8 @@ export function FilterFooter({ total, matching, onClear }: {
 }
 
 export type FilterBarProps = {
+  /** Keep wide-screen facets visible when trailing actions need a second line. */
+  wrapFacets?: boolean;
   /** Fold facets into Filters below 40rem, keeping search and count inline. */
   foldOnNarrow?: boolean;
   /** Filters outside the standard selectors, such as a selected matrix cell. */
@@ -528,7 +530,7 @@ export type FilterBarProps = {
  *   under the row names every applied filter, including the ones behind the overflow button.
  * - A first and a last day are one filter, `DateRangeFilter`, never two date fields.
  */
-export function FilterBar({ label, extraFilters, committedSearch, count, endContent, children, overflowLabels, foldOnNarrow }: FilterBarProps) {
+export function FilterBar({ label, extraFilters, committedSearch, count, endContent, children, overflowLabels, foldOnNarrow, wrapFacets }: FilterBarProps) {
   const narrow = useIsNarrow();
   // Keep page shortcuts available when a filter leaves no rows.
   useListKeyboard();
@@ -575,7 +577,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
     };
   }, [children]);
 
-  const canManageOverflow = !narrow && !insideFilterBar && (filterItems.length > 0 || sortItems.length > 0);
+  const canManageOverflow = !wrapFacets && !narrow && !insideFilterBar && (filterItems.length > 0 || sortItems.length > 0);
   const [isNarrowPane, setIsNarrowPane] = useState(false);
   const [visibleFilterCount, setVisibleFilterCount] = useState<number>(filterItems.length);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -908,5 +910,31 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
         {applied.length > 0 && <AppliedFilters applied={applied} />}
       </div>
     </InsideFilterBarContext.Provider>
+  );
+}
+
+
+/** A searchable list with a grouping choice. Keep both controls on one phone line. */
+export function GroupedFilterBar({ label, searchLabel, search, options, value, onChange }: {
+  label: string;
+  searchLabel: string;
+  search: Pick<TextInputProps, "value" | "onChange" | "onKeyDown">;
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const narrow = useIsNarrow();
+  return (
+    <FilterBar label={searchLabel} foldOnNarrow>
+      <TextInput {...search} type="search" label={searchLabel} isLabelHidden startIcon="search"
+        placeholder={narrow ? translate("filterSearch") : searchLabel} />
+      {narrow ? (
+        <FilterSelector isScope isViewSwitch isLabelHidden label={label} options={options} value={value} onChange={onChange} />
+      ) : (
+        <SegmentedControl label={label} value={value} onChange={onChange}>
+          {options.map((option) => <SegmentedControlItem key={option.value} {...option} />)}
+        </SegmentedControl>
+      )}
+    </FilterBar>
   );
 }

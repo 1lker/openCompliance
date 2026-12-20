@@ -10,15 +10,18 @@ import { useCallback, useEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
-import { ProfilePromptRow } from "../program-profile/ProfilePromptRow";
+import { firstOpenStep, programProfileQuery } from "../program-profile/transport";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionLink, DividerRow, DividerRows, HomeCard, InlineFacts, InlineRow, ItemLines, RowWithAction, TightStack } from "../ui/layout";
-import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
-import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
+import { ActionLink, HomeCard, ListRow, RowGoEnd, Rows, StepGroup, TightStack } from "../ui/layout";
+import { SetupGroupHeading } from "../ui/Setup";
+import { PageFailure } from "../ui/states/PageFailure";
+import { HomeSetupSkeleton } from "../ui/states/PageSkeleton";
+import { SetupStageText, SetupStepMark, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
 import { LoadedAt, useHomeRead } from "./homeReads";
+import { isRoadmapStep, phaseSteps, SETUP_PHASES } from "./setupPhases";
 import {
   rememberedComplete,
   rememberComplete,
@@ -33,8 +36,6 @@ import {
 
 const t = i18n.getFixedT(null, "shell-home");
 
-/** The open stages the card lists before `Show all`: the next one only. */
-const PREVIEW_SIZE = 1;
 const HEADING_ID = "home-setup-heading";
 
 const stageTitles: Record<StageKey, string> = {
@@ -223,7 +224,7 @@ function frameworksActiveFact(count: SetupCount, checklist: Checklist) {
 }
 
 /**
- * One fact per step so every stage reads in three layers at most whatever the number of active frameworks.
+ * Each roadmap step keeps one fact regardless of the number of active frameworks.
  * When several frameworks are active, a framework step summarizes how many frameworks are complete; the
  * per-framework detail stays on the page the stage opens. A step the product cannot do yet gives no fact.
  */
@@ -251,13 +252,52 @@ function stepFacts(step: SetupStep, checklist: Checklist): string[] {
   return [summary(done)];
 }
 
-function isOpen(step: SetupStep) {
-  return step.state === "to_do";
+type RoadmapStep = {
+  key: StepKey | "company_profile";
+  state: SetupStageState;
+  fact: string;
+  action?: Action;
+};
+
+function stepOf(step: SetupStep, checklist: Checklist): RoadmapStep {
+  const started = step.counts.some((count) => count.done > 0);
+  return {
+    key: step.key,
+    state: step.state === "done" ? "done" : started ? "in_progress" : "not_started",
+    fact: stepFacts(step, checklist).join(" "),
+    action: step.state === "to_do" ? actionOf(step, checklist) : undefined,
+  };
 }
 
-/** A stage with nothing the product can do yet is left out of the list and the count. */
-function hasAvailableStep(stage: SetupStage) {
-  return stage.steps.some((step) => step.state !== "not_available");
+function StepRow({ step, access, compact }: { step: RoadmapStep; access: WorkspaceAccess; compact?: boolean }) {
+  const title = t(`setup.step.${step.key}`);
+  const { action } = step;
+  const restricted = action && lacksViewCapability(access, action.view);
+  const actionable = Boolean(action && !restricted);
+  if (compact && action && !restricted) {
+    return (
+      <ListRow
+        leading={<SetupStepMark state={step.state} />}
+        href={action.href}
+        title={action.label}
+        meta={step.key === "company_profile" ? <>{title} · {step.fact}</> : step.fact}
+        status={<RowGoEnd />}
+      />
+    );
+  }
+  return (
+    <ListRow
+      aria-label={title}
+      leading={<SetupStepMark state={step.state} />}
+      title={title}
+      meta={step.fact}
+      hasBodyLink={actionable}
+      status={actionable && <RowGoEnd />}
+      body={action && (restricted
+        ? <Text type="supporting" color="secondary">{action.otherRole ?? t("setup.anOperatorWithAccessToIt")}</Text>
+        : <ActionLink isFlush tone="accent" href={action.href} label={action.label} />)}
+    />
+  );
 }
 
 function stageState(stage: SetupStage): SetupStageState {
@@ -267,37 +307,88 @@ function stageState(stage: SetupStage): SetupStageState {
   return started ? "in_progress" : "not_started";
 }
 
-function StageRow({ stage, checklist, access, expanded }: { expanded: boolean; stage: SetupStage; checklist: Checklist; access: WorkspaceAccess }) {
-  const open = stage.steps.find(isOpen);
-  const action = open && actionOf(open, checklist);
-  const title = stageTitles[stage.key];
-  const headingId = `setup-stage-${stage.key}`;
-  const summary = (
-    <ItemLines
-      lead={(
-        <InlineRow>
-          <Text as="span" type="label" id={headingId}>{title}</Text>
-          <SetupStageText state={stageState(stage)} />
-        </InlineRow>
-      )}
-      supporting={expanded && (
-        <InlineFacts
-          items={stage.steps.flatMap((step) => stepFacts(step, checklist)).map((fact, index) => (
-            <Text key={index} type="supporting" color="secondary" hasTabularNumbers>{fact}</Text>
-          ))}
-        />
-      )}
-    />
+type StageGroup = { stage: SetupStage; rows: RoadmapStep[] };
+
+/** Each stage owns one chip. Its review step belongs to Close gaps in the phase view. */
+function ChecklistRows({ groups, profile, access, byStage }: {
+  groups: StageGroup[];
+  profile?: RoadmapStep;
+  access: WorkspaceAccess;
+  byStage: boolean;
+}) {
+  const next = groups.flatMap(({ rows }) => rows).find((row) => row.action);
+  const profileRow = profile && (
+    <Rows kind="steps" aria-label={t("nav.companyProfile")}>
+      <StepRow step={profile} access={access} />
+    </Rows>
   );
-  const act = action && (lacksViewCapability(access, action.view)
-    ? <Text type="supporting" color="secondary">{action.otherRole ?? t("setup.anOperatorWithAccessToIt")}</Text>
-    : <ActionLink href={action.href} label={action.label} />);
-  return <RowWithAction summary={summary} action={act} />;
+  if (byStage) {
+    return (
+      <>
+        {profileRow}
+        {groups.map(({ stage, rows }) => (
+          <StepGroup
+            key={stage.key}
+            title={stageTitles[stage.key]}
+            hint={next && rows.includes(next) ? t("setup.nextStep") : undefined}
+            status={<SetupStageText state={stageState(stage)} />}
+          >
+            {rows.map((row) => <StepRow key={row.key} step={row} access={access} />)}
+          </StepGroup>
+        ))}
+      </>
+    );
+  }
+
+  const steps = new Map(groups.flatMap((group) => group.rows.map((row) => [row.key, row] as const)));
+  const current = SETUP_PHASES.find((phase) =>
+    (phase === "getSetUp" && profile?.action) || phaseSteps(phase).some((key) => steps.get(key)?.action));
+  return (
+    <>
+      {SETUP_PHASES.map((phase) => {
+        const rows = phaseSteps(phase).flatMap((key) => steps.get(key) ?? []);
+        if (phase === "getSetUp" && profile) rows.unshift(profile);
+        if (!rows.length) return null;
+        const open = rows.filter((row) => row.state !== "done");
+        const done = rows.length - open.length;
+        return (
+          <TightStack key={phase}>
+            <SetupGroupHeading
+              label={t(`setup.${phase}`)}
+              state={done === rows.length ? "done" : current === phase ? "in_progress" : "not_started"}
+              count={`${formatCount(done)}/${formatCount(rows.length)}`}
+            />
+            {open.length > 0 && (
+              <Rows kind="steps" aria-label={t(`setup.${phase}`)}>
+                {open.map((row) => <StepRow key={row.key} step={row} access={access} compact />)}
+              </Rows>
+            )}
+          </TightStack>
+        );
+      })}
+    </>
+  );
+}
+
+function useProfileStep(access: WorkspaceAccess, enabled: boolean) {
+  const canRead = enabled && !lacksViewCapability(access, "program-profile");
+  const profile = useQuery({ ...programProfileQuery(access), enabled: canRead });
+  if (!canRead || !profile.isSuccess) return { loading: canRead && profile.isPending };
+  const done = !firstOpenStep(profile.data);
+  const state = done ? "done" : profile.data ? "in_progress" : "not_started";
+  const label = profile.data ? t("home.continueProfile") : t("home.startProfile");
+  const step: RoadmapStep = {
+    key: "company_profile",
+    state,
+    fact: done ? t("setup.profileSaved") : profile.data ? t("home.inProgress") : t("home.notStarted"),
+    action: done ? undefined : { label, view: "program-profile", href: workspaceHref("program-profile") },
+  };
+  return { loading: false, step };
 }
 
 /**
  * The checklist's read. Only a refused session asks the workspace to check it again; an answer that is not a checklist
- * takes the checklist away and leaves the rest of Home alone.
+ * takes the checklist away and leaves the rest of Home alone. Initial failures and Retry stay together in the card.
  */
 function useSetupChecklist(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const checklist = useQuery(setupChecklistQuery(access));
@@ -316,79 +407,87 @@ function useSetupChecklist(access: WorkspaceAccess, onAccessChange: (error?: Api
   const { refetch } = checklist;
   const retry = useCallback(() => void refetch(), [refetch]);
   // A completed workspace shows no checklist, so a failed refresh of it has no heading to point the banner at.
-  useHomeRead("checklist", { failed: failed && !complete, hasResult: Boolean(checklist.data), retry });
+  useHomeRead("checklist", { failed: failed && Boolean(checklist.data) && !complete, hasResult: Boolean(checklist.data), retry });
   return {
     data: checklist.data,
+    retry,
     failed,
     withdrawn,
     loadedAt: checklist.dataUpdatedAt ? new Date(checklist.dataUpdatedAt).toISOString() : undefined,
   };
 }
 
-/**
- * The setup checklist (IAN-147): the stages of a first audit, each counted from the workspace's records with one action
- * that opens the page where its work is done. Home shows it while a step is still to do, and goes back to its queue once
- * every step that can be done is.
- */
+/** Pattern 4 keeps setup in the rail. The stage view includes completed steps and their details. */
 export default function SetupChecklist({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { data, failed, withdrawn, loadedAt } = useSetupChecklist(access, onAccessChange);
+  const { data, failed, withdrawn, loadedAt, retry } = useSetupChecklist(access, onAccessChange);
   const { search, onNavigateSearch } = useWorkspaceRoute();
-  const expanded = useRouterState({ select: (state) => state.location.hash === "setup-stages" });
-  // A workspace that completed its checklist when Home last read it does not show a loading checklist first.
-  if (withdrawn || data?.complete || (!data && !failed && rememberedComplete(access))) return null;
-  const stages = data?.stages.filter(hasAvailableStep) ?? [];
-  const isStageDone = (stage: SetupStage) => stage.steps.every((step) => step.state !== "to_do");
-  const openStages = stages.filter((stage) => !isStageDone(stage));
-  const doneStages = stages.filter(isStageDone);
-  const visibleStages = expanded ? stages : openStages.slice(0, PREVIEW_SIZE);
-  const stageRows = (checklist: Checklist) => (
-    <DividerRows as="ol" aria-labelledby={HEADING_ID}>
-      {visibleStages.map((stage) => (
-        <DividerRow key={stage.key} aria-labelledby={`setup-stage-${stage.key}`}>
-          <StageRow stage={stage} checklist={checklist} access={access} expanded={expanded} />
-        </DividerRow>
-      ))}
-    </DividerRows>
-  );
+  const byStage = useRouterState({ select: (state) => state.location.hash === "setup-stages" });
+  const hidden = withdrawn || data?.complete || (!data && !failed && rememberedComplete(access));
+  const profile = useProfileStep(access, !hidden);
+  const loading = !failed && (!data || profile.loading);
+  useEffect(() => {
+    if (byStage && !hidden && !loading) document.getElementById(HEADING_ID)?.scrollIntoView();
+  }, [byStage, hidden, loading]);
+  if (hidden) return null;
+  if (loading) return <HomeSetupSkeleton phases={SETUP_PHASES} />;
+
+  // The meter follows the active view, including the profile in the default step total.
+  const stages = data?.stages.filter((stage) => stage.steps.some((step) => step.state !== "not_available")) ?? [];
+  const done = stages.filter((stage) => stageState(stage) === "done").length;
+  const groups = data ? stages.flatMap((stage) => {
+    const rows = stage.steps
+      .filter((step) => step.state !== "not_available" && (byStage || isRoadmapStep(step.key)))
+      .map((step) => stepOf(step, data));
+    return rows.length ? [{ stage, rows }] : [];
+  }) : [];
+  const rows = groups.flatMap((group) => group.rows);
+  if (profile.step) rows.unshift(profile.step);
+  const completed = rows.filter((row) => row.state === "done").length;
+  const stepCount = t("setup.totalSteps", {
+    done: formatCount(completed),
+    total: formatCount(rows.length),
+  });
   return (
     <HomeCard
       title={t("setup.setupChecklist")}
       headingId={HEADING_ID}
-      meta={data && failed && loadedAt ? <LoadedAt value={loadedAt} /> : undefined}
+      jumpLabel={t("setup.jumpToSetup")}
+      meta={data && (failed && loadedAt ? <LoadedAt value={loadedAt} /> : stepCount)}
       footer={stages.length > 0 && (
-        <Button
-          variant="secondary"
-          label={expanded ? t("setup.showFewerDetails") : t("setup.show", { count: stages.length, value: formatCount(stages.length) })}
-          aria-expanded={expanded}
-          onClick={() => onNavigateSearch(search, { hash: expanded ? HEADING_ID : "setup-stages" })}
-        />
+        <>
+          {!byStage && done < stages.length && !groups.some((group) => group.rows.some((row) => row.action)) && (
+            <Text type="supporting" color="secondary">{t("setup.nextStep")}</Text>
+          )}
+          <Button
+            variant="secondary"
+            label={byStage ? t("setup.showFewerDetails") : t("setup.show", { count: stages.length, value: formatCount(stages.length) })}
+            aria-expanded={byStage}
+            onClick={() => onNavigateSearch(search, { hash: byStage ? HEADING_ID : "setup-stages" })}
+          />
+        </>
       )}
     >
       {!data ? (
-        failed ? (
-          <Text color="secondary">{t("setup.notAvailable")}</Text>
-        ) : (
-          <DividerRowsSkeleton as="ol" label={t("setup.loadingTheSetupChecklist")} rows={expanded ? 9 : PREVIEW_SIZE} />
-        )
+        <PageFailure
+          kind="load"
+          title={t("states.failed", { names: t("home.theSetupChecklist") })}
+          description={t("setup.notAvailable")}
+          onRetry={retry}
+        />
       ) : (
         <>
           <ProgressBar
             label={t("setup.setupProgress")}
-            value={doneStages.length}
-            max={Math.max(stages.length, 1)}
-            hasValueLabel
-            formatValueLabel={() => t("setup.done", { done: formatCount(doneStages.length), total: formatCount(stages.length) })}
+            value={byStage ? done : completed}
+            max={Math.max(byStage ? stages.length : rows.length, 1)}
+            isLabelHidden={!byStage}
+            hasValueLabel={byStage}
+            formatValueLabel={() => byStage ? t("setup.done", { done: formatCount(done), total: formatCount(stages.length) }) : stepCount}
           />
-          <ProfilePromptRow access={access} />
-          {visibleStages.length > 0 && (
-            <TightStack>
-              {!expanded && <Text type="supporting" weight="medium" color="secondary">{t("setup.nextStep")}</Text>}
-              {stageRows(data)}
-            </TightStack>
-          )}
+          <ChecklistRows groups={groups} profile={profile.step} access={access} byStage={byStage} />
         </>
       )}
     </HomeCard>

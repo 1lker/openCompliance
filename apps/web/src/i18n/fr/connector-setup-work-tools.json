@@ -13,7 +13,7 @@
     "create": "Choisissez « Créer une GitHub App » en haut de cette page. Saisissez le login de l’organisation (vide pour un compte personnel) et un nom d’App contenant celui de votre entreprise, puis « Continuer vers GitHub ».",
     "save": "Sur GitHub, vérifiez les autorisations en lecture seule et choisissez Create GitHub App. De retour ici, choisissez « Enregistrer dans la connexion ».",
     "install": "Choisissez « Installer l’application », votre organisation, puis Only select repositories avec les dépôts du périmètre, et Install.",
-    "connect": "Copiez l’ID d’installation : le nombre à la fin de l’adresse GitHub où vous arrivez. Choisissez « Connecter GitHub », collez-le et enregistrez."
+    "connect": "Copiez l’ID d’installation : le nombre à la fin de l’adresse GitHub où vous arrivez. Choisissez « {{button}} », collez-le et enregistrez."
   },
   "gitlab": {
     "plan": "Sur GitLab.com, les jetons d’accès de groupe et de projet exigent Premium ou Ultimate. Sur GitLab.com Free, utilisez plutôt le jeton d’accès personnel d’un utilisateur dédié : les contrôles des règles d’approbation lisent alors des preuves insuffisantes.",
@@ -95,6 +95,13 @@
     "instance": "Copiez l’ID d’instance commençant par ins_ depuis le champ id de GET /v1/instance sur votre serveur.",
     "connect": "Choisissez Connecter Clerk, saisissez l’ID d’instance et la clé secrète, puis enregistrez et exécutez le test."
   },
+  "doppler": {
+    "role": "Connectez-vous à Doppler en tant qu’Owner du workplace. Seuls les Owners gèrent le jeton d’audit, et l’Audit API nécessite l’offre Team ou supérieure.",
+    "create": "Ouvrez Tokens et choisissez l’onglet Audit. Copiez le jeton d’audit affiché ; s’il n’y en a aucun, choisissez Roll pour en créer un. Il commence par dp.audit. Un jeton d’audit est en lecture seule. Il ne voit aucun secret et ne modifie rien ; il lit le workplace et ses membres.",
+    "workplace": "Copiez l’ID du workplace depuis la barre d’adresse du navigateur : la partie après dashboard.doppler.com/workplace/.",
+    "serviceAccount": "Facultatif, pour le test des jetons (offre Team ou Enterprise) : dans Team → Service Accounts, créez un compte, donnez-lui un rôle intégré avec uniquement View Service Accounts et View Service Account API Tokens et aucun accès aux projets, puis ajoutez un jeton d’API. Il commence par dp.sa.",
+    "connect": "Choisissez Connecter Doppler, saisissez l’ID du workplace et le jeton d’audit (et le jeton de compte de service si vous l’avez créé), puis enregistrez et lancez les tests."
+  },
   "kubernetes": {
     "role": "Demandez à un administrateur du cluster de créer un ServiceAccount dédié dans un namespace que vous gérez.",
     "create": "Utilisez un ClusterRoleBinding pour accorder la ClusterRole intégrée view dans tous les namespaces. Le connecteur liste les namespaces, les pods et les NetworkPolicies.",
@@ -133,7 +140,7 @@
     "teams": "Avec OAuth, l’application a d’abord accès aux équipes publiques. Après l’émission du premier jeton, accordez l’accès aux équipes privées nécessaires sur la page de détails de l’application."
   },
   "confluence": {
-    "site": "Site : la première partie de votre adresse Confluence, example pour https://example.atlassian.net.",
+    "site": "Site : la première partie de l'adresse où s'ouvre Confluence, example pour https://example.atlassian.net/wiki. Atlassian Home ne l'affiche pas : Atlassian Administration > Apps liste chaque app avec son adresse.",
     "token": "Connectez-vous avec un compte Atlassian dédié qui voit chaque espace, et choisissez Create API token (le classique, sans scopes). Copiez-le.",
     "connect": "Choisissez « Connecter Confluence », remplissez le site, l’e-mail du compte et le jeton, et enregistrez."
   }

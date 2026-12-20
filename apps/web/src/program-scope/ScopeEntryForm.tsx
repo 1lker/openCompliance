@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/workspaceAdmin";
-import { Text } from "@astryxdesign/core/Text";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -57,7 +56,8 @@ export function ScopeEntryFields({
       <TextInput label={t("scope.name")} value={name} onChange={onNameChange} isRequired isDisabled={busy} data-autofocus
         placeholder={example?.name}
         status={submitted && !inputValid && name.trim() === "" ? { type: "error", message: t("scope.enterName") } : undefined} />
-      <TextArea label={t("scope.description")} value={description} onChange={onDescriptionChange} isRequired isDisabled={busy}
+      <TextArea label={t("scope.description")} labelTooltip={editing ? t("scope.earlierRevisionsStay") : undefined}
+        value={description} onChange={onDescriptionChange} isRequired isDisabled={busy}
         placeholder={example?.description}
         status={submitted && !inputValid && description.trim() === "" ? { type: "error", message: t("scope.enterDescription") } : undefined} />
       {!editing && onInScopeFromChange && (
@@ -104,6 +104,7 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
     || (editing === undefined && inScopeFrom !== today);
   return (
     <FormDrawer
+      isFrameless={!editing}
       cancelLabel={t("cancel")}
       title={title}
       subtitle={editing
@@ -133,7 +134,6 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
         onDescriptionChange={setDescription}
         onInScopeFromChange={setInScopeFrom}
       />
-      {editing && <Text color="secondary">{t("scope.earlierRevisionsStay")}</Text>}
     </FormDrawer>
   );
 }

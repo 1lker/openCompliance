@@ -1,3 +1,8 @@
+import { Icon } from "@astryxdesign/core/Icon";
+import { useIsNarrow } from "../ui/breakpoints";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { withoutTitleHeading } from "../ui/forms/markdownSource";
+import { BackLink } from "../ui/layout/BackLink";
 import { SignatureRequests } from "./SignatureRequests";
 import { Trans, useTranslation } from "react-i18next";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
@@ -117,6 +122,7 @@ export default function PolicyRecord({
   /** A banner about how the policy came to be, shown while no refusal or failure takes its place. */
   notice?: ReactNode;
 }) {
+  const narrow = useIsNarrow();
   const { t } = useTranslation("policies-risks-checks");
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
@@ -222,6 +228,7 @@ export default function PolicyRecord({
   const main = waitingForSignatures ? undefined : mainAction(detail, { canManage, canReview, canPublish });
   const disabled = !vm.canChoose;
   const retired = policy.retiredAt !== null;
+  const participantsEditable = canManage && isDraft && !disabled && !retired;
   const saveOwner = usePolicyOwnerSave(access);
   const controls = useLinkQuery(
     policyLinkKeys.policyControls(access, policy.id),
@@ -407,14 +414,17 @@ export default function PolicyRecord({
               />
             ) : <MemberPerson person={policy.owner} />,
           },
-          ...(["approver", "signatory"] as const).map((duty) => ({
+          // A duty no one holds is said only where it can still be filled: on a read-only revision "None assigned"
+          // repeats what the sign-off below already shows.
+          ...(["approver", "signatory"] as const).filter((duty) => participantsEditable
+            || currentRevision.participants?.some((participant) => participant.duty === duty)).map((duty) => ({
             label: duty === "approver" ? t("policies.approvers") : t("policies.signatories"),
             value: (
               <ParticipantField
                 duty={duty}
                 access={access}
                 revision={currentRevision}
-                editable={canManage && isDraft && !disabled && !retired}
+                editable={participantsEditable}
                 onRefresh={vm.reload}
                 onAuthFailure={vm.rejectScope}
               />
@@ -462,11 +472,11 @@ export default function PolicyRecord({
         panelId={panelId("acknowledgements")}
         value="acknowledgements"
         label={t("policies.acknowledgements")}
-        endContent={<TabCount value={recipients} />}
+        endContent={<TabCount value={recipients || undefined} />}
       />
-      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label={t("policies.controls")} endContent={<TabCount value={controls.data?.filter((link) => !link.unlinkedAt).length} />} />
+      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label={t("policies.controls")} endContent={<TabCount value={controls.data?.filter((link) => !link.unlinkedAt).length || undefined} />} />
       <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("policies.history")} />
-      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label={t("policies.comments")} endContent={<CommentCount access={access} kind="policy" recordId={policy.id} />} />
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label={t("policies.comments")} endContent={<CommentCount hideZero access={access} kind="policy" recordId={policy.id} />} />
     </TabList>
   );
 
@@ -630,6 +640,27 @@ export default function PolicyRecord({
     </>
   );
 
+  const revisionText = (
+    <ProseMeasure>
+        <ContentStack>
+          {/* Where the policy came from belongs with its text; the facts strip keeps its five facts (DESIGN.md 4.1). */}
+          {/* A template of the policy's own name would only repeat the title, unless a newer version waits. */}
+          {policy.template && (policy.template.title !== policy.title || hasNewerTemplate(policy.template)) && (
+            <InlineFacts
+              items={[
+                t("policies.startedFrom", { title: policy.template.title ?? t("policies.aTemplateThisReleaseNoLongerShips") }),
+                t("policies.templateVersion", { value: formatInlineCount(policy.template.version) }),
+                hasNewerTemplate(policy.template) ? t("policies.versionAvailable", { value: formatInlineCount(policy.template.latestVersion) }) : undefined,
+              ]}
+            />
+          )}
+          <PeekBlock isFramed>
+            <MarkdownText text={withoutTitleHeading(shown.content, shown.title)} placeholders={placeholders} />
+          </PeekBlock>
+        </ContentStack>
+      </ProseMeasure>
+  );
+
   return (
     <Page
       type="record"
@@ -654,6 +685,10 @@ export default function PolicyRecord({
             <Button
               data-create-action={main.action === "revise" ? "true" : undefined}
               label={main.label}
+              data-record-action-row={narrow && main.action === "revise" ? "true" : undefined}
+              isIconOnly={narrow && main.action === "revise"}
+              icon={narrow && main.action === "revise" ? <Icon icon="oc:add" /> : undefined}
+              tooltip={narrow && main.action === "revise" ? main.label : undefined}
               variant="primary"
               isDisabled={disabled}
               onClick={(event) => run(main.action, event)}
@@ -661,7 +696,7 @@ export default function PolicyRecord({
           )}
         </>
       )}
-      secondaryActions={historical ? <Button variant="secondary" label={t("policies.backToLatest")} onClick={() => setEarlier(undefined)} /> : secondaryHeaderActions}
+      secondaryActions={historical ? <BackLink variant="secondary" label={t("policies.backToLatest")} onClick={() => setEarlier(undefined)} /> : secondaryHeaderActions}
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       facts={facts}
@@ -670,27 +705,15 @@ export default function PolicyRecord({
     >
       {tab === "revision" && (
         <ContentStack as="section" aria-label={historical ? t("policies.earlierRevision") : t("policies.currentRevision")}>
-          <Region title={t(historical ? "policies.readOnlyRevision" : "policies.numberedRevision", { value: formatInlineCount(shown.revision) })}
-            actions={currentRevision.revision > 1 && (
-              <RevisionSelector access={access} latest={currentRevision} onSelect={setEarlier} onAccessError={vm.rejectScope} />
-            )}>
-            <ProseMeasure>
-              <ContentStack>
-                {/* Where the policy came from belongs with its text; the facts strip keeps its five facts (DESIGN.md 4.1). */}
-                {/* A template of the policy's own name would only repeat the title, unless a newer version waits. */}
-                {policy.template && (policy.template.title !== policy.title || hasNewerTemplate(policy.template)) && (
-                  <InlineFacts
-                    items={[
-                      t("policies.startedFrom", { title: policy.template.title ?? t("policies.aTemplateThisReleaseNoLongerShips") }),
-                      t("policies.templateVersion", { value: formatInlineCount(policy.template.version) }),
-                      hasNewerTemplate(policy.template) ? t("policies.versionAvailable", { value: formatInlineCount(policy.template.latestVersion) }) : undefined,
-                    ]}
-                  />
-                )}
-                <MarkdownText text={shown.content} placeholders={placeholders} />
-              </ContentStack>
-            </ProseMeasure>
-          </Region>
+          {/* One revision needs no "Revision 1" heading of its own: the page title already names the document. */}
+          {historical || currentRevision.revision > 1 ? (
+            <Region title={t(historical ? "policies.readOnlyRevision" : "policies.numberedRevision", { value: formatInlineCount(shown.revision) })}
+              actions={currentRevision.revision > 1 && (
+                <RevisionSelector access={access} latest={currentRevision} onSelect={setEarlier} onAccessError={vm.rejectScope} />
+              )}>
+              {revisionText}
+            </Region>
+          ) : revisionText}
           <PolicySignOff revision={shown} policy={policy} />
           {shown.publication && <SignatureRequests access={access} policy={{ id: policy.id, title: shown.title, revision: shown.revision }}
             onAuthFailure={canManage ? vm.rejectScope : undefined} />}

@@ -9,6 +9,7 @@ import { testRecordHref } from "../test-catalog/route";
 import { formatNumber } from "../i18n";
 import { Facts, InlineRow, MachineText, Region, StatTile, TileGrid } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { useRunNotice } from "./runNotice";
 
 export function daysText(days: number | null | undefined): string {
   if (days === null || days === undefined) return translate("connections.notSet");
@@ -77,7 +78,7 @@ export function Quiet({ children }: { children: ReactNode }) {
  * One region of what the latest run read: the test's settings as facts, then the run's figures and rows, or one muted
  * line while there is no run to show. `Test settings` opens the test's Settings tab, where the parameters are set.
  */
-export function RunRegion({ provider, title, ruleId, parameters, hasRun, disconnected, unsetNamed = false, suggestion, children }: {
+export function RunRegion({ provider, title, ruleId, parameters, hasRun, disconnected, unsetNamed = false, hasSettings = true, suggestion, children }: {
   provider: ConnectorProvider;
   title: string;
   /** The test whose settings the parameters belong to. */
@@ -88,11 +89,14 @@ export function RunRegion({ provider, title, ruleId, parameters, hasRun, disconn
   disconnected: boolean;
   /** The run reported this region's unset settings, so the page's notice or the test row names them: not again here. */
   unsetNamed?: boolean;
+  /** False when the test has no settings at all, so `Test settings` would open a tab the test does not have. */
+  hasSettings?: boolean;
   /** A one-press way to set a setting the run needs, shown before `Test settings`. */
   suggestion?: ReactNode;
   children?: ReactNode;
 }) {
   const { t } = useTranslation("workspace-admin");
+  const { running } = useRunNotice();
   const label = providerDisplay[provider].label;
   const setParameters = unsetNamed ? parameters.filter((item) => !item.isUnset) : parameters;
   return (
@@ -101,11 +105,11 @@ export function RunRegion({ provider, title, ruleId, parameters, hasRun, disconn
       actions={(
         <>
           {suggestion}
-          <ActionLink href={testRecordHref(ruleId, "settings")} label={t("connections.testSettings")} />
+          {hasSettings && <ActionLink href={testRecordHref(ruleId, "settings")} label={t("connections.testSettings")} />}
         </>
       )}
     >
-      {hasRun ? children : (
+      {hasRun ? children : running ? null : (
         <Quiet>
           {disconnected
             ? t("connections.reconnectRun", { label })

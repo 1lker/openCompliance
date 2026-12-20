@@ -1,3 +1,4 @@
+import { BackLink } from "../layout/BackLink";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -112,14 +113,15 @@ export function FormDrawerHeaderContent({ children }: { children: ReactNode }) {
  * while the document scrolls. Below 640 px it keeps the footer every drawer has there.
  */
 export function FormDrawer({
-  title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = i18n.t("shell-home:dialog.cancel"), isSubmitting,
-  isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef,
+  title, subtitle, size = "default", isFrameless, isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = i18n.t("shell-home:dialog.cancel"), cancelIsBack, isSubmitting,
+  isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, inlineFooterActions, secondaryActions, controlSize, onFormChange, formRef,
   returnFocusFallbackRef, stepKey, onBack, backLabel = commonText("dialog.back"), isBackDisabled = false, children,
 }: {
   title: string;
   /** The line under the title: a short phrase, or one line of facts (`InlineFacts`), such as a reference and its kind. */
   subtitle?: ReactNode;
   size?: "default" | "wide" | "page";
+  isFrameless?: boolean;
   isOpen?: boolean;
   onClose: () => void;
   /** Absent when the drawer only shows a record and offers no single save. */
@@ -127,6 +129,8 @@ export function FormDrawer({
   submitLabel?: string;
   /** The ghost button that closes the drawer: `Close` where nothing is left to cancel. */
   cancelLabel?: string;
+  /** Closing this nested step returns to the form it came from. */
+  cancelIsBack?: boolean;
   isSubmitting: boolean;
   /** True while a footer action other than the primary saves, such as "Save & submit". It is held like `isSubmitting` when a save is refused. */
   isSecondarySubmitting?: boolean;
@@ -138,6 +142,7 @@ export function FormDrawer({
   disabledReason?: string;
   /** Keeps the primary from submitting while something loads and nothing is missing. */
   isSubmitDisabled?: boolean;
+  inlineFooterActions?: boolean;
   /** Actions between Cancel and the primary, such as `Back` in a stepped drawer. */
   secondaryActions?: ReactNode;
   /** Sizes the fields; the footer buttons keep the default size. */
@@ -515,8 +520,10 @@ export function FormDrawer({
       title,
       subtitle,
       size,
+      isFrameless,
       submitLabel,
       cancelLabel,
+      cancelIsBack,
       error,
       disabledReason,
       secondaryActions,
@@ -530,10 +537,9 @@ export function FormDrawer({
   const blocked = Boolean(retained.disabledReason) || isSubmitDisabled;
   const refusalHeld = effectiveOpen && (authError !== null || (retryFailed && !isSubmitting && !isSecondarySubmitting));
   const backAction = onBack ? (
-    <Button
-      type="button"
+    <BackLink
       label={backLabel}
-      variant="ghost"
+      variant="secondary"
       isDisabled={isSubmitting || isSecondarySubmitting || isBackDisabled || refusalHeld}
       aria-describedby={refusalHeld ? BACK_HELD_NOTE_ID : undefined}
       onClick={onBack}
@@ -636,6 +642,7 @@ export function FormDrawer({
   const isPage = retained.size === "page";
   /** A page keeps its actions in the header bar while there is room beside the title. */
   const actionsInHeader = isPage && !isNarrow;
+  const CancelAction = retained.cancelIsBack ? BackLink : Button;
   const actions = (
     <VStack gap={2}>
       <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
@@ -652,8 +659,9 @@ export function FormDrawer({
           <Text type="supporting" color="secondary" role="status" className="oc-overlay-footer-reason">{retained.disabledReason}</Text>
         )}
         <OverlayFooterActions
+          inlinePair={inlineFooterActions}
           cancelAction={
-            <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
+            <CancelAction label={retained.cancelLabel} variant="secondary" isDisabled={isSubmitting} onClick={requestClose} />
           }
           secondaryActions={backAction ? <>{backAction}{retained.secondaryActions}</> : retained.secondaryActions}
           primaryAction={retained.hasSubmit && retained.submitLabel ? (
@@ -666,7 +674,7 @@ export function FormDrawer({
   const drawerWidth = isPage ? PAGE_DRAWER_WIDTH : retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined;
 
   const drawerNode = (
-    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="info" side="end" className={isPage ? "oc-panel oc-panel-form oc-panel-page" : "oc-panel oc-panel-form"} width={drawerWidth}
+    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="info" side="end" className={isPage ? "oc-panel oc-panel-form oc-panel-page" : retained.isFrameless ? "oc-panel oc-panel-form oc-panel-plain" : "oc-panel oc-panel-form"} width={drawerWidth}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <OverlayPresenceReset>
         <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={handleFormChange} onClickCapture={handleClickCapture} {...noValidate}>

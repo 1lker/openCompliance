@@ -297,10 +297,6 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 
 ## [Netlify setup](connectors/netlify-setup.md)
 
-## [Heroku setup](connectors/heroku-setup.md)
-
-### [Read-only OAuth scopes and RBAC presets](connectors/heroku-setup.md#read-only-oauth-scopes-and-rbac-presets)
-
 ## [Render setup](connectors/render-setup.md)
 
 ### [1. Create a fine-grained workspace-scoped API key](connectors/render-setup.md#1-create-a-fine-grained-workspace-scoped-api-key)
@@ -400,6 +396,10 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 ## [OpenAI setup](connectors/openai-setup.md)
 
 ## [Clerk setup](connectors/clerk-setup.md)
+
+## [Doppler setup](connectors/doppler-setup.md)
+
+### [Connect Doppler step by step](connectors/doppler-setup.md#connect-doppler-step-by-step)
 
 ## [Kubernetes setup](connectors/kubernetes-setup.md)
 

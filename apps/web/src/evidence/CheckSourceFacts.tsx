@@ -26,6 +26,7 @@ const reasons: Record<CheckSource["coverageReasons"][number], string> = {
   get unconfirmed_roster() { return translate("undecidedRosterDifference"); },
   get setting_not_set() { return translate("testSettingNotSet"); },
   get overlapping_settings() { return translate("overlappingTestSettings"); },
+  get no_people_roster() { return translate("noPeopleRoster"); },
 };
 
 
@@ -109,7 +110,6 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   vercel: { get label() { return translate("vercelTeam"); }, identifier: false },
   cloudflare: { get label() { return translate("cloudflareAccount"); }, identifier: false },
   netlify: { get label() { return translate("netlifyTeam"); }, identifier: false },
-  heroku: { get label() { return translate("herokuAccount"); }, identifier: false },
   render: { get label() { return translate("renderWorkspace"); }, identifier: false },
   digitalocean: { get label() { return translate("digitaloceanTeam"); }, identifier: false },
   mongodb_atlas: { get label() { return translate("mongodbAtlasOrganization"); }, identifier: false },
@@ -140,6 +140,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   anthropic: { get label() { return translate("anthropicOrganization"); }, identifier: false },
   openai: { get label() { return translate("openaiOrganization"); }, identifier: false },
   clerk: { get label() { return translate("clerkInstance"); }, identifier: false },
+  doppler: { get label() { return translate("dopplerWorkplace"); }, identifier: false },
   kubernetes: { get label() { return translate("kubernetesCluster"); }, identifier: false },
   sentry: { get label() { return translate("sentryOrganization"); }, identifier: false },
   posthog: { get label() { return translate("posthogProject"); }, identifier: false },

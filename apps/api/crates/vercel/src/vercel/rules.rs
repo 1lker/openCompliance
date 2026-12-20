@@ -213,6 +213,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "The team is on Pro or Enterprise, the full member list was read, Allowed team Owners is set, and the confirmed OWNER count is within the configured minimum and maximum inclusive.",
             fails_when: "The confirmed OWNER count is below the configured minimum or above the configured maximum.",
             insufficient_when: "The team is on the Hobby plan, Allowed team Owners is not set, team metadata or member pagination could not be read in full, or a permission was denied.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -225,6 +226,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "The team is on Pro or Enterprise, the Vercel member list and HR roster were read in full, at least one leaver was judged, and every due leaver has been removed from the team and pending invitations.",
             fails_when: "A person who left still appears in team members or holds an unexpired invitation after their end date plus the configured grace days.",
             insufficient_when: "The team is on Hobby, the Vercel member list is empty or incomplete, no complete HR roster is recorded, or a leaver is undecided because Leaver grace days, work email or end date is missing or the match is ambiguous.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -237,6 +239,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "The team reports an active SAML connection with saml.enforced set to true.",
             fails_when: "SAML configuration is visible on Enterprise or SAML-enabled Pro and either saml.enforced is false or the SAML connection is absent or not active.",
             insufficient_when: "The team is on Hobby, the team is on Pro without the SAML add-on, or the saml object is omitted or hidden by the token's role permissions.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -249,6 +252,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "On Enterprise, at least one enabled drain covers schemas.audit_log and does not report failing delivery.",
             fails_when: "On Enterprise, no drain covers schemas.audit_log, or every audit_log drain is disabled, errored or reporting failing delivery.",
             insufficient_when: "The team is on Hobby or Pro (Audit Log Drains are Enterprise-only), or the token lacks drain:list,read permission or could not read drains.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -262,6 +266,7 @@ pub const CATALOG: [CatalogRule; 10] = [
                 passes_when: "Every project in the team was listed and reports firewallEnabled: true with at least one active enforcing OWASP Core Ruleset group (action deny), enforcing Managed Ruleset (action deny or challenge), active enforcing custom rule (deny, challenge, enforcing rate_limit — excluding rateLimit.action log — or redirect), or enforcing IP block (deny or challenge).",
                 fails_when: "Any project reports firewallEnabled: false, or an Enterprise project or Pro Priority/Critical project reports firewallEnabled: true with zero active enforcing rules, IP blocks, managed rulesets, or OWASP Core Ruleset groups (including log-only configurations).",
                 insufficient_when: "The project list is empty or incomplete, any project's active firewall configuration could not be read (for example HTTP 403 missing ipBlocking:list,read) or omitted firewallEnabled, a Hobby or standard Pro project has firewallEnabled: true with no active enforcing rules (OWASP Core Ruleset is out of licence on Hobby and standard Pro), or team plan could not be verified when a project has no active enforcing rules.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: WAF_ENABLED_V1.version,
@@ -269,6 +274,7 @@ pub const CATALOG: [CatalogRule; 10] = [
                 passes_when: "Every project in the team was listed and reports firewallEnabled: true in its active firewall configuration.",
                 fails_when: "Any project reports firewallEnabled: false in its active firewall configuration.",
                 insufficient_when: "The project list is empty or incomplete, or any project's active firewall configuration could not be read (for example HTTP 403 missing ipBlocking:list,read) or omitted firewallEnabled.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -282,6 +288,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Every project outside Public preview projects protects preview deployments.",
             fails_when: "Public preview projects is set (or confirmed none) and at least one non-exempt project leaves preview deployments unprotected.",
             insufficient_when: "The project list is empty or incomplete, or at least one project leaves preview deployments unprotected while Public preview projects is not set.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -294,6 +301,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Every Git-connected project reports gitForkProtection: true.",
             fails_when: "Any Git-connected project reports gitForkProtection: false.",
             insufficient_when: "The project list could not be read in full, or a Git-connected project omitted gitForkProtection.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -306,6 +314,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Every verified custom domain has a covering certificate and every active certificate expires after the run time (and beyond Minimum certificate days remaining when configured).",
             fails_when: "A verified custom domain has no covering certificate, or an active certificate is expired or within the configured Minimum certificate days remaining.",
             insufficient_when: "Certificates, projects or project domains could not be read in full, or the team has no verified custom domains and no certificates.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -319,6 +328,7 @@ pub const CATALOG: [CatalogRule; 10] = [
                 passes_when: "All project and shared environment variable metadata was read in full with zero hidden production variables and no flagged readable or plaintext secret.",
                 fails_when: "Any non-system non-exempt variable carries readable-secret in securityIssues, has a non-public-prefix credential-like key stored with type plain or readable instead of write-only sensitive/secret, or uses type plain without Config visibility or a browser-public prefix.",
                 insufficient_when: "Projects, project environment variables or shared environment variables could not be read in full (for example HTTP 403 missing projectEnvVars:list,read or sharedEnvVars:list,read), or hiddenProductionEnvCount is greater than zero.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: ENV_NO_READABLE_SECRETS_V1.version,
@@ -326,6 +336,7 @@ pub const CATALOG: [CatalogRule; 10] = [
                 passes_when: "All project and shared environment variable metadata was read in full with zero hidden production variables and no flagged readable or plaintext secret.",
                 fails_when: "Any non-system non-exempt variable carries readable-secret in securityIssues, uses type plain, or has a non-public-prefix credential-like key stored readable instead of sensitive/secret.",
                 insufficient_when: "Projects, project environment variables or shared environment variables could not be read in full (for example HTTP 403 missing projectEnvVars:list,read or sharedEnvVars:list,read), or hiddenProductionEnvCount is greater than zero.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -339,6 +350,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Team disjunctiveProductionSecretPolicy is 'on', all project and shared environment variable metadata was read in full with zero hidden production variables, and no non-exempt secret variable is shared across production and non-production targets.",
             fails_when: "Team disjunctiveProductionSecretPolicy is not 'on' on a team plan, or any non-exempt secret or sensitive variable carries flags-secret-needs-split or targets production together with preview or development.",
             insufficient_when: "Team metadata, projects, project environment variables or shared environment variables could not be read in full (for example HTTP 403 missing projectEnvVars:list,read or sharedEnvVars:list,read), hiddenProductionEnvCount is greater than zero, or disjunctiveProductionSecretPolicy is absent (including on Hobby personal accounts).",
+            ..RuleVersion::BASE
         }],
     },
 ];
@@ -1886,7 +1898,10 @@ fn eval_leavers_removed(
             ),
         };
         return not_judged(
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(
+                false,
+                crate::connector_contract::leavers::roster_gap_reason(inputs.hr_roster.is_some()),
+            ),
             vec![ctx.observation(
                 "evidence-gap-roster",
                 "Evidence gap",

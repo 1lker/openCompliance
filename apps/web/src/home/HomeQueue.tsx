@@ -1,3 +1,4 @@
+import { Link } from "@astryxdesign/core/Link";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
@@ -243,11 +244,12 @@ function sectionRows(sections: readonly QueueSection[]): QueueRow[][] {
   });
 }
 
-/** A section that lists fewer records than it counts ends with a link to the rest, by their number when known. */
+/** A section that lists fewer records than it counts has a header link to the rest, by their number when known. */
 function MoreLink({ section, listed }: { section: QueueSection; listed: readonly QueueRow[] }) {
-  if (section.count === null) return <ActionLink href={section.href} label={t("home.moreInMyWork")} />;
-  const more = section.count - records(listed);
-  return more > 0 ? <ActionLink href={section.href} label={t("home.more", { more: formatCount(more) })} /> : null;
+  const more = section.count === null ? null : section.count - records(listed);
+  if (more !== null && more <= 0) return null;
+  const label = more === null ? t("home.viewAll") : t("moreTabs", { value: formatCount(more) });
+  return <Link href={section.href} label={`${section.label} · ${label}`}>{label}</Link>;
 }
 
 export default function HomeQueue({
@@ -344,7 +346,7 @@ export default function HomeQueue({
         tone={key === "overdue" ? "danger" : key === "due" ? "attention" : "neutral"}
         isOpen={holdsPeek || groupOpen(key, isOpen)}
         onOpenChange={(open) => toggleGroup(key, open)}
-        footer={<MoreLink section={sections[index]!} listed={sectionListed} />}
+        action={<MoreLink section={sections[index]!} listed={sectionListed} />}
       >
         <WorkRows
           rows={sectionListed}

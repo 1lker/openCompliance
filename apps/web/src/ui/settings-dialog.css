@@ -125,6 +125,7 @@
   flex: 1 1 auto;
   flex-direction: column;
   min-inline-size: 0;
+  max-inline-size: var(--oc-page-standard);
   min-block-size: 0;
 }
 
@@ -168,15 +169,27 @@
   box-shadow: none;
 }
 
+/* The full-screen sheet replaces the workspace bar on a phone. */
+.oc-settings-layer[data-sheet="true"] .oc-settings-dialog-header {
+  min-block-size: var(--oc-inset-header-size, var(--spacing-12));
+  padding-block: 0;
+  border-block-end: 0;
+  box-shadow: inset 0 -1px 0 var(--color-border);
+}
+
 .oc-settings-layer[data-sheet="true"] .oc-settings-dialog-nav {
   flex: 1 1 auto;
   inline-size: 100%;
   border-inline-end: 0;
 }
 
-/* Its header and body start on the pane's own inset, where the section's title and content start. */
-:root .oc-peek-in-pane .oc-peek-header-stacked {
-  padding-inline: var(--spacing-6);
+/* Each level shares the section title's inset, including the sheet and the embedded peek's body. */
+.oc-settings-dialog-header:has(.oc-back-link) {
+  padding-inline-start: var(--spacing-6);
+}
+
+:root .oc-peek-in-pane {
+  --oc-panel-inset: var(--spacing-6);
 }
 
 :root:has(.oc-settings-layer[data-sheet="true"]) .oc-peek-in-pane {

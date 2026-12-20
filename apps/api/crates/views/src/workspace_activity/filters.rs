@@ -193,7 +193,7 @@ impl ActivityRecordType {
                 "a.kind IN ('access_issued', 'access_revoked', 'member_added', 'member_role_changed', 'break_glass_sign_in', 'saml_settings_changed', 'sign_in_providers_changed', 'signed_in', 'signed_out', 'oidc_identity_linked', 'example_role_switched', 'sign_in_throttled', 'oidc_policy_invalidated')"
             }
             Self::Connector => {
-                "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'kandji_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%' OR a.kind LIKE 'datadog_%' OR a.kind LIKE 'knowbe4_%' OR a.kind LIKE 'onepassword_%' OR a.kind LIKE 'pagerduty_%' OR a.kind LIKE 'bamboohr_%' OR a.kind LIKE 'deel_%' OR a.kind LIKE 'jira_%' OR a.kind LIKE 'linear_%' OR a.kind LIKE 'snyk_%' OR a.kind LIKE 'sophos_central_%' OR a.kind LIKE 'snowflake_%' OR a.kind LIKE 'people_joins_%' OR a.kind LIKE 'tenable_vm_%' OR a.kind LIKE 'qualys_vmdr_%' OR a.kind LIKE 'fleet_%' OR a.kind LIKE 'personio_%' OR a.kind LIKE 'auth0_%' OR a.kind LIKE 'anthropic_%' OR a.kind LIKE 'oci_%' OR a.kind LIKE 'openai_%' OR a.kind LIKE 'clerk_%' OR a.kind LIKE 'kubernetes_%' OR a.kind LIKE 'sentry_%' OR a.kind LIKE 'posthog_%' OR a.kind LIKE 'notion_%' OR a.kind LIKE 'confluence_%' OR a.kind LIKE 'zendesk_%' OR a.kind LIKE 'tailscale_%' OR a.kind LIKE 'sentinelone_%')"
+                "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'kandji_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%' OR a.kind LIKE 'datadog_%' OR a.kind LIKE 'knowbe4_%' OR a.kind LIKE 'onepassword_%' OR a.kind LIKE 'pagerduty_%' OR a.kind LIKE 'bamboohr_%' OR a.kind LIKE 'deel_%' OR a.kind LIKE 'jira_%' OR a.kind LIKE 'linear_%' OR a.kind LIKE 'snyk_%' OR a.kind LIKE 'sophos_central_%' OR a.kind LIKE 'snowflake_%' OR a.kind LIKE 'people_joins_%' OR a.kind LIKE 'tenable_vm_%' OR a.kind LIKE 'qualys_vmdr_%' OR a.kind LIKE 'fleet_%' OR a.kind LIKE 'personio_%' OR a.kind LIKE 'auth0_%' OR a.kind LIKE 'anthropic_%' OR a.kind LIKE 'oci_%' OR a.kind LIKE 'openai_%' OR a.kind LIKE 'clerk_%' OR a.kind LIKE 'doppler_%' OR a.kind LIKE 'kubernetes_%' OR a.kind LIKE 'sentry_%' OR a.kind LIKE 'posthog_%' OR a.kind LIKE 'notion_%' OR a.kind LIKE 'confluence_%' OR a.kind LIKE 'zendesk_%' OR a.kind LIKE 'tailscale_%' OR a.kind LIKE 'sentinelone_%')"
             }
             Self::Test => "(a.test_rule_id IS NOT NULL OR commented.record_kind = 'test')",
             Self::RestoreDrill => "a.restore_drill_id IS NOT NULL",
@@ -281,6 +281,7 @@ pub struct ParsedActivityFilters {
 /// Raw query parameters fed into [`ParsedActivityFilters::parse`].
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RawActivityFilterParams<'a> {
+    pub multi_workspace: bool,
     pub actor: Option<&'a str>,
     pub record_type: Option<&'a str>,
     pub record_id: Option<&'a str>,
@@ -295,6 +296,7 @@ pub struct RawActivityFilterParams<'a> {
 impl ParsedActivityFilters {
     pub fn parse(raw: RawActivityFilterParams<'_>) -> Result<Self, AppError> {
         let RawActivityFilterParams {
+            multi_workspace,
             actor,
             record_type,
             record_id,
@@ -315,21 +317,15 @@ impl ParsedActivityFilters {
         let record_types = parse_csv_tokens(record_type, |token| {
             ActivityRecordType::parse(token).ok_or_else(invalid)
         })?;
-        let kinds = parse_csv_tokens(kind, |token| {
-            if is_known_kind(token) {
+        let parse_kind = |token: &str| {
+            if (multi_workspace || token != "workspace_export_queued") && is_known_kind(token) {
                 Ok(token.to_owned())
             } else {
                 Err(invalid())
             }
-        })?;
-
-        let excluded_kinds = parse_csv_tokens(exclude_kind, |token| {
-            if is_known_kind(token) {
-                Ok(token.to_owned())
-            } else {
-                Err(invalid())
-            }
-        })?;
+        };
+        let kinds = parse_csv_tokens(kind, parse_kind)?;
+        let excluded_kinds = parse_csv_tokens(exclude_kind, parse_kind)?;
 
         let parsed_record_id = match record_id.map(str::trim).filter(|value| !value.is_empty()) {
             None => None,

@@ -52,7 +52,6 @@ pub(crate) struct Report {
     vercel: OptionalConfiguration,
     cloudflare: OptionalConfiguration,
     netlify: OptionalConfiguration,
-    heroku: OptionalConfiguration,
     render: OptionalConfiguration,
     digitalocean: OptionalConfiguration,
     mongodb_atlas: OptionalConfiguration,
@@ -68,6 +67,7 @@ pub(crate) struct Report {
     anthropic: OptionalConfiguration,
     openai: OptionalConfiguration,
     clerk: OptionalConfiguration,
+    doppler: OptionalConfiguration,
     kubernetes: OptionalConfiguration,
     sentry: OptionalConfiguration,
     posthog: OptionalConfiguration,
@@ -121,7 +121,6 @@ impl Report {
             && self.vercel.valid()
             && self.cloudflare.valid()
             && self.netlify.valid()
-            && self.heroku.valid()
             && self.render.valid()
             && self.digitalocean.valid()
             && self.mongodb_atlas.valid()
@@ -137,6 +136,7 @@ impl Report {
             && self.anthropic.valid()
             && self.openai.valid()
             && self.clerk.valid()
+            && self.doppler.valid()
             && self.kubernetes.valid()
             && self.sentry.valid()
             && self.posthog.valid()
@@ -304,6 +304,7 @@ pub(crate) async fn inspect() -> Report {
         anthropic,
         openai,
         clerk,
+        doppler,
         kubernetes,
         sentry,
         posthog,
@@ -326,9 +327,8 @@ pub(crate) async fn inspect() -> Report {
         tenable_vm,
         qualys_vmdr,
     } = inspect_async_connectors().await;
-    let (heroku, render, digitalocean, mongodb_atlas) = match runtime_access_configuration() {
+    let (render, digitalocean, mongodb_atlas) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
-            OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
@@ -337,10 +337,6 @@ pub(crate) async fn inspect() -> Report {
             Ok(_) => {
                 let oidc = live::SHARED_OIDC;
                 (
-                    OptionalConfiguration::from_result(crate::heroku_connector::Config::load(
-                        &runtime.policy,
-                        oidc,
-                    )),
                     OptionalConfiguration::from_result(crate::render_connector::Config::load(
                         &runtime.policy,
                         oidc,
@@ -357,11 +353,9 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
-                OptionalConfiguration::NotChecked,
             ),
         },
         Err(_) => (
-            OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
@@ -446,7 +440,6 @@ pub(crate) async fn inspect() -> Report {
         vercel,
         cloudflare,
         netlify,
-        heroku,
         render,
         digitalocean,
         mongodb_atlas,
@@ -462,6 +455,7 @@ pub(crate) async fn inspect() -> Report {
         anthropic,
         openai,
         clerk,
+        doppler,
         kubernetes,
         sentry,
         posthog,

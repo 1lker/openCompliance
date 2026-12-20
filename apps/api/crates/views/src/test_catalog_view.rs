@@ -67,9 +67,6 @@ pub struct Sources {
     pub vercel_interval_hours: Option<i32>,
     pub cloudflare_interval_hours: Option<i32>,
     pub netlify_interval_hours: Option<i32>,
-    /// The interval of the Heroku schedule, when the connector is connected and an operator
-    /// turned the schedule on.
-    pub heroku_interval_hours: Option<i32>,
     /// The interval of the Render schedule, when the connector is connected and an operator
     /// turned the schedule on.
     pub render_interval_hours: Option<i32>,
@@ -166,6 +163,9 @@ pub struct Sources {
     /// The interval of the Clerk schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub clerk_interval_hours: Option<i32>,
+    /// The interval of the Doppler schedule, when the connector is configured and connected and an
+    /// operator turned the schedule on.
+    pub doppler_interval_hours: Option<i32>,
     /// The interval of the Kubernetes schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub kubernetes_interval_hours: Option<i32>,
@@ -234,7 +234,6 @@ impl Sources {
             &mut self.vercel_interval_hours,
             &mut self.cloudflare_interval_hours,
             &mut self.netlify_interval_hours,
-            &mut self.heroku_interval_hours,
             &mut self.render_interval_hours,
             &mut self.digitalocean_interval_hours,
             &mut self.mongodb_atlas_interval_hours,
@@ -268,6 +267,7 @@ impl Sources {
             &mut self.anthropic_interval_hours,
             &mut self.openai_interval_hours,
             &mut self.clerk_interval_hours,
+            &mut self.doppler_interval_hours,
             &mut self.kubernetes_interval_hours,
             &mut self.sentry_interval_hours,
             &mut self.posthog_interval_hours,
@@ -781,7 +781,6 @@ fn entry(
         Provider::Vercel => sources.vercel_interval_hours,
         Provider::Cloudflare => sources.cloudflare_interval_hours,
         Provider::Netlify => sources.netlify_interval_hours,
-        Provider::Heroku => sources.heroku_interval_hours,
         Provider::Render => sources.render_interval_hours,
         Provider::Digitalocean => sources.digitalocean_interval_hours,
         Provider::MongodbAtlas => sources.mongodb_atlas_interval_hours,
@@ -815,6 +814,7 @@ fn entry(
         Provider::Anthropic => sources.anthropic_interval_hours,
         Provider::Openai => sources.openai_interval_hours,
         Provider::Clerk => sources.clerk_interval_hours,
+        Provider::Doppler => sources.doppler_interval_hours,
         Provider::Kubernetes => sources.kubernetes_interval_hours,
         Provider::Sentry => sources.sentry_interval_hours,
         Provider::Posthog => sources.posthog_interval_hours,

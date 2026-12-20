@@ -66,6 +66,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "All four KnowBe4 endpoints and the HR people roster were read in full without anonymized or unidentifiable records, at least one active person is in scope, and every in-scope active person (excluding operator-approved work emails) either has a Completed or Passed training enrolment within the training window with no Past Due or unknown-status enrolment, or has no completions yet and is within onboarding grace.",
         fails_when: "All four KnowBe4 endpoints and the HR people roster were read in full, settings allow deciding (including excluded work emails set or confirmed none), and an in-scope active person has a Past Due enrolment, has no qualifying completion within the training window, or is past onboarding grace without completing training.",
         insufficient_when: "The KnowBe4 Reporting API key is unreadable or revoked, the account plan does not include the Reporting API, KnowBe4 refuses access or rate-limits past the retry budget, cursor pagination fails, loops, or truncates, the KnowBe4 console returns anonymized or unidentifiable records, no HR connector has recorded a complete people roster, required operator settings are unset, an active person has no work email, ambiguous email match, unknown enrolment status, or undated completion blocking judgment, or no active person is in scope.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -1037,7 +1038,10 @@ fn evaluate_detailed(
         .as_ref()
         .filter(|recorded| recorded.roster.complete)
     else {
-        let coverage = Coverage::interrupted(false, CoverageReason::SourceUnavailable);
+        let coverage = Coverage::interrupted(
+            false,
+            crate::connector_contract::leavers::roster_gap_reason(inputs.roster.is_some()),
+        );
         return (
             empty_assessment(
                 &coverage,

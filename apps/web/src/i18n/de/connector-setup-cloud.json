@@ -32,7 +32,7 @@
     "access": "Für ein Konto-API-Token brauchen Sie die Rolle Super Administrator im Cloudflare-Konto.",
     "createToken": "Öffnen Sie im Cloudflare-Dashboard Manage account > Account API tokens > Create token > Start from scratch.",
     "openDashboard": "Cloudflare-Dashboard öffnen",
-    "permissions": "Fügen Sie zwei Richtlinien hinzu: Entire Account mit Account Settings: Read und All Domains mit Zone: Read, Zone Settings: Read und Zone WAF: Read. Legen Sie ein Ablaufdatum fest und erstellen Sie das Token.",
+    "permissions": "Fügen Sie zwei Richtlinien hinzu: Entire Account mit Account Settings: Read und All Domains mit Zone: Read, Zone Settings: Read und Zone WAF Rules: Read. Legen Sie ein Ablaufdatum fest und erstellen Sie das Token.",
     "accountId": "Kopieren Sie die Konto-ID: Drücken Sie Strg+K (Cmd+K auf dem Mac) und wählen Sie Copy account ID.",
     "connect": "Wählen Sie Connect Cloudflare, geben Sie Konto-ID und Token ein und speichern Sie."
   },
@@ -41,13 +41,6 @@
     "openTokens": "API-Tokens öffnen",
     "scopes": "Legen Sie ein Ablaufdatum fest, wählen Sie Custom Scopes und kreuzen Sie nur diese Lese-Scopes an. Wählen Sie nie Read Only oder secret:read: Sie können geheime Werte lesen.",
     "connect": "Wählen Sie Connect DigitalOcean, fügen Sie das Token (dop_v1_…) ein und speichern Sie. Wählen Sie dann auf dieser Seite noch einmal Connect DigitalOcean."
-  },
-  "heroku": {
-    "user": "Verwenden Sie einen eigenen Heroku-Benutzer mit Mehrfaktor-Anmeldung, keinen Single-Sign-on-Benutzer.",
-    "installCli": "Installieren Sie die Heroku CLI auf Ihrem Computer.",
-    "getCli": "Heroku CLI holen",
-    "createToken": "Erstellen Sie ein schreibgeschütztes Token und kopieren Sie den ausgegebenen Token. Fügen Sie nie read-protected, global oder einen Schreib-Scope hinzu.",
-    "connect": "Wählen Sie Connect Heroku, fügen Sie das Token ein und speichern Sie. Wählen Sie dann auf dieser Seite noch einmal Connect Heroku."
   },
   "render": {
     "createKey": "Öffnen Sie im Render Dashboard Account Settings > API Keys > Create API Key und wählen Sie Ihren Workspace.",

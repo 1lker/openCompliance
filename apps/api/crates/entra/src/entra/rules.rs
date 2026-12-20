@@ -232,6 +232,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "Every enabled member account in the confirmed roster that holds a role is MFA capable and MFA is enforced for it, every part was read in full, and no roster difference is open.",
         fails_when: "An enabled selected account that holds a role is not MFA capable, or neither security defaults nor any enabled Conditional Access policy requires MFA for it.",
         insufficient_when: "A role listing, a group, an account, its registration details or the enforcement data could not be read, for example without the permission or the licence it needs; an undecided roster difference is open; or no roster account holds a role.",
+        ..RuleVersion::BASE
     }],
 };
 

@@ -1,7 +1,7 @@
 import { shortcuts } from "../shortcuts";
 import { ShortcutTooltip } from "../ShortcutTooltip";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
+import { BackLink } from "../layout/BackLink";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { Heading } from "@astryxdesign/core/Heading";
 import { useFocusTrap } from "@astryxdesign/core/hooks";
@@ -58,7 +58,7 @@ const TRANSIENT_OPENER_SELECTOR = `dialog, [popover], ${MENU_OR_LISTBOX_SELECTOR
 const INTERACTIVE_OPENER_SELECTOR =
   'a[href], button, summary, input, select, textarea, [role="button"], [role="link"]';
 const CURRENT_ROW_OPENER_SELECTOR =
-  '.oc-register-table [aria-current="true"]:not(.oc-row-trigger)';
+  '.oc-register-table [aria-current="true"]:not(.oc-row-trigger), .oc-outline [data-tree-id][aria-current="true"]';
 
 function isInteractiveOpener(element: HTMLElement): boolean {
   if (element.matches(INTERACTIVE_OPENER_SELECTOR)) return true;
@@ -798,11 +798,10 @@ export function PeekPanel({
     <LayoutHeader hasDivider={false} padding={0}>
       <VStack gap={1} className="oc-peek-header-stacked">
         <HStack gap={2} justify="between" vAlign="center">
-          <Button
+          <BackLink
+            isFlush
             label={pane.backLabel}
             aria-label={commonText("dialog.backTo", { label: pane.backLabel })}
-            variant="ghost"
-            icon={<Icon icon="chevronLeft" />}
             isDisabled={isBusy}
             onClick={() => close(false)}
           />

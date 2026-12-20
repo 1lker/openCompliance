@@ -40,6 +40,7 @@ mod database;
 pub(crate) mod datadog;
 pub(crate) mod deel;
 pub(crate) mod digitalocean;
+pub(crate) mod doppler;
 pub(crate) mod entra;
 mod evidence;
 pub(crate) mod fleet;
@@ -47,7 +48,6 @@ pub(crate) mod github;
 pub(crate) mod gitlab;
 pub(crate) mod google;
 pub(crate) mod google_cloud;
-pub(crate) mod heroku;
 pub(crate) mod intune;
 pub(crate) mod jamf_pro;
 pub(crate) mod jira;
@@ -129,8 +129,6 @@ pub(crate) enum ProbeId {
     CloudflareWorkspace,
     NetlifyConnection,
     NetlifyWorkspace,
-    HerokuConnection,
-    HerokuWorkspace,
     RenderConnection,
     RenderWorkspace,
     DigitaloceanConnection,
@@ -159,7 +157,9 @@ pub(crate) enum ProbeId {
     AnthropicWorkspace,
     OpenaiConnection,
     ClerkConnection,
+    DopplerConnection,
     ClerkWorkspace,
+    DopplerWorkspace,
     KubernetesConnection,
     SentryConnection,
     PosthogConnection,
@@ -411,7 +411,6 @@ pub(crate) struct Target {
     pub(crate) vercel: ConnectorSetup<Arc<crate::vercel::Config>, vercel::Issue>,
     pub(crate) cloudflare: ConnectorSetup<Arc<crate::cloudflare::Config>, cloudflare::Issue>,
     pub(crate) netlify: ConnectorSetup<Arc<crate::netlify::Config>, netlify::Issue>,
-    pub(crate) heroku: ConnectorSetup<Arc<crate::heroku_connector::Config>, heroku::Issue>,
     pub(crate) render: ConnectorSetup<Arc<crate::render_connector::Config>, render::Issue>,
     pub(crate) digitalocean:
         ConnectorSetup<Arc<crate::digitalocean_connector::Config>, digitalocean::Issue>,
@@ -429,6 +428,7 @@ pub(crate) struct Target {
     pub(crate) anthropic: ConnectorSetup<Arc<crate::anthropic::Config>, anthropic::Issue>,
     pub(crate) openai: ConnectorSetup<Arc<crate::openai::Config>, openai::Issue>,
     pub(crate) clerk: ConnectorSetup<Arc<crate::clerk::Config>, clerk::Issue>,
+    pub(crate) doppler: ConnectorSetup<Arc<crate::doppler::Config>, doppler::Issue>,
     pub(crate) kubernetes: ConnectorSetup<Arc<crate::kubernetes::Config>, kubernetes::Issue>,
     pub(crate) sentry: ConnectorSetup<Arc<crate::sentry::Config>, sentry::Issue>,
     pub(crate) posthog: ConnectorSetup<Arc<crate::posthog::Config>, posthog::Issue>,
@@ -490,7 +490,6 @@ impl Target {
             vercel: vercel::load(policy),
             cloudflare: cloudflare::load(policy),
             netlify: netlify::load(policy),
-            heroku: heroku::load(policy),
             render: render::load(policy),
             digitalocean: digitalocean::load(policy),
             mongodb_atlas: mongodb_atlas::load(policy),
@@ -506,6 +505,7 @@ impl Target {
             anthropic: anthropic::load(policy),
             openai: openai::load(policy),
             clerk: clerk::load(policy),
+            doppler: doppler::load(policy),
             kubernetes: kubernetes::load(policy),
             sentry: sentry::load(policy),
             posthog: posthog::load(policy),
@@ -621,7 +621,6 @@ async fn identity_and_platform_probes(
         vercel,
         cloudflare,
         netlify,
-        heroku,
         render,
         digitalocean,
         mongodb_atlas,
@@ -634,7 +633,6 @@ async fn identity_and_platform_probes(
         vercel::probes(&target.vercel, scope),
         cloudflare::probes(&target.cloudflare, scope),
         netlify::probes(&target.netlify, scope),
-        Box::pin(heroku::probes(&target.heroku, scope, paused)),
         Box::pin(render::probes(&target.render, scope, paused)),
         Box::pin(digitalocean::probes(&target.digitalocean, scope, paused)),
         Box::pin(mongodb_atlas::probes(&target.mongodb_atlas, scope, paused)),
@@ -648,7 +646,6 @@ async fn identity_and_platform_probes(
     probes.extend(vercel);
     probes.extend(cloudflare);
     probes.extend(netlify);
-    probes.extend(heroku);
     probes.extend(render);
     probes.extend(digitalocean);
     probes.extend(mongodb_atlas);
@@ -669,6 +666,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         anthropic,
         openai,
         clerk,
+        doppler,
         kubernetes,
         sentry,
         posthog,
@@ -695,6 +693,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         anthropic::probes(&target.anthropic, scope),
         openai::probes(&target.openai, scope),
         clerk::probes(&target.clerk, scope),
+        doppler::probes(&target.doppler, scope),
         kubernetes::probes(&target.kubernetes, scope),
         sentry::probes(&target.sentry, scope),
         posthog::probes(&target.posthog, scope),
@@ -722,6 +721,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(anthropic);
     probes.extend(openai);
     probes.extend(clerk);
+    probes.extend(doppler);
     probes.extend(kubernetes);
     probes.extend(sentry);
     probes.extend(posthog);

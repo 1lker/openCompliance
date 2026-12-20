@@ -1,3 +1,6 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -6,8 +9,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -16,29 +17,16 @@ import { CONNECTOR_RETURNS, ownReason, roleNotAllowedMessage, sessionEndedMessag
 import { intervalText } from "../connectors/ScheduleDialog";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS, MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawer";
-import { evidenceHref } from "../overview-workflow/workflowState";
-import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import {
-  EmptyState,
-  Facts,
-  InlineRow,
-  MachineText,
-  PageFailure,
-  PageHeaderMenu,
-  Region,
-  RegisterTable,
-  Rows,
-  TightStack,
-} from "../ui/layout";
+import { EmptyState, Facts, MachineText, PageFailure, Region, Rows } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { slackConnectionKeys, slackConnectionQuery } from "./queries";
@@ -53,8 +41,6 @@ import {
   type SlackSchedule,
   type SlackTestResult,
 } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 const TEST_NAMES: Record<string, string> = {
   get "slack.admins-2fa-or-sso"() { return connectorText("providers.slack.ownersAndAdminsUseTwoFactorAuthentication"); },
@@ -229,69 +215,14 @@ function ResultsTable({
   finishedAt: string | null;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const rows = buildTestRows(results);
-  const narrowColumns: TableColumn<TestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => (
-      <TightStack>
-        <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-        {row.result && <Text color="secondary">{row.result.description}</Text>}
-        <InlineRow>
-          <CheckResultBadge result={(row.result?.outcome ?? "not_run") as CheckResult} />
-          {row.result && finishedAt && (
-            <Text type="supporting" color="secondary"><DateText value={finishedAt} withTime /></Text>
-          )}
-          {row.result && <ActionLink href={evidenceHref(row.result.checkId)} label={t("providers.common.openCheck")} />}
-        </InlineRow>
-      </TightStack>
-    ),
-  }];
-  const columns: TableColumn<TestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2.4, { minWidth: 0 }),
-      renderCell: (row) => (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {row.result && <Text color="secondary">{row.result.description}</Text>}
-        </TightStack>
-      ),
-    },
-    {
-      key: "result",
-      header: t("providers.common.result"),
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-      renderCell: (row) => <CheckResultBadge result={(row.result?.outcome ?? "not_run") as CheckResult} />,
-    },
-    {
-      key: "checked",
-      header: t("providers.common.checked"),
-      width: proportional(1.1, { minWidth: 0 }),
-      renderCell: (row) => (
-        row.result && finishedAt ? (
-          <TightStack>
-            <DateText value={finishedAt} withTime />
-            <ActionLink isFlush href={evidenceHref(row.result.checkId)} label={t("providers.common.openCheck")} />
-          </TightStack>
-        ) : (
-          <Text color="secondary">{t("providers.common.notRunYet")}</Text>
-        )
-      ),
-    },
-  ];
-  return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.slack.slackTests")}
-      data={rows}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
-    />
-  );
+  const rows = buildTestRows(results).map(({ ruleId, title, result }) => ({
+    ruleId, title,
+    result: (result?.outcome ?? "not_run") as CheckResult,
+    checkedAt: result ? finishedAt : null,
+    checkId: result?.checkId ?? null,
+    summary: result?.description,
+  }));
+  return <ConnectorTestsTable label={t("providers.slack.slackTests")} rows={rows} running={false} checkAction="always" />;
 }
 
 /** What each action says when it succeeds, and when it fails in place. */
@@ -386,38 +317,27 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
   const connected = connection.connection ?? null;
   const hasLatestRun = connection.latestRun !== null && connection.latestRun !== undefined;
   const runLabel = hasLatestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
-  const headerActions = !connected ? (
-    <>
-      <Button
-        label={t("providers.slack.connectSlack")}
-        variant="primary"
-        isDisabled={busy !== ""}
-        onClick={() => { setDrawerError(""); setDrawer("connect"); }}
-      />
-      <PageHeaderMenu label={t("providers.slack.slackConnectionActions")} items={connectionHeaderLinks} />
-    </>
-  ) : (
-    <>
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={busy === "run"}
-        isDisabled={busy !== ""}
-        onClick={() => { mutate({ kind: "run", action: runSlackTests }); }}
-      />
-      <PageHeaderMenu
-        label={t("providers.slack.slackConnectionActions")}
-        items={[
-          { label: t("providers.common.verifyConnection"), isDisabled: busy !== "", onClick: () => { mutate({ kind: "verify", action: verifySlackConnection }); } },
-          { label: t("providers.common.editSchedule"), isDisabled: busy !== "", onClick: () => { setDrawerError(""); setDrawer("schedule"); } },
-          { type: "divider" as const },
-          ...connectionHeaderLinks,
-          { type: "divider" as const },
-          { label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: busy !== "", onClick: () => setConfirming(true) },
-        ]}
-      />
-    </>
-  );
+  const headerActions: ConnectorActions = {
+    label: t("providers.slack.slackConnectionActions"),
+    primary: connected ? {
+      label: runLabel,
+      loading: busy === "run",
+      disabled: busy !== "",
+      start: () => { mutate({ kind: "run", action: runSlackTests }); },
+    } : {
+      label: t("providers.slack.connectSlack"),
+      disabled: busy !== "",
+      start: () => { setDrawerError(""); setDrawer("connect"); },
+    },
+    items: connected ? [
+      { label: t("providers.common.verifyConnection"), isDisabled: busy !== "", onClick: () => { mutate({ kind: "verify", action: verifySlackConnection }); } },
+      { label: t("providers.common.editSchedule"), isDisabled: busy !== "", onClick: () => { setDrawerError(""); setDrawer("schedule"); } },
+      { type: "divider" as const },
+      ...connectionHeaderLinks,
+      { type: "divider" as const },
+      { label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: busy !== "", onClick: () => setConfirming(true) },
+    ] : connectionHeaderLinks,
+  };
 
   const save = (schedule: SlackSchedule) => {
     if (drawer === "schedule") {
@@ -527,9 +447,8 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
 
       {connected ? (
         <>
-          <Region
+          <ConnectorTestsRegion
             isDescriptionShown
-            title={t("providers.common.tests")}
             description={!connected.enterpriseInstall && !(connected.ssoNotUsed && connected.plan !== "enterprise")
               ? t("providers.slack.slackShowsSSOSignInOnlyToAn")
               : undefined}
@@ -538,7 +457,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
               results={results}
               finishedAt={connection.latestRun?.finishedAt ?? null}
             />
-          </Region>
+          </ConnectorTestsRegion>
 
           <Region
             title={t("providers.common.access")}

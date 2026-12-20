@@ -13,7 +13,7 @@
     "create": "Scegliere «Crea GitHub App» in cima a questa pagina. Inserire il login dell’organizzazione (vuoto per un account personale) e un nome di App con quello della propria azienda, poi «Continua su GitHub».",
     "save": "Su GitHub, controllare i permessi di sola lettura e scegliere Create GitHub App. Una volta tornati qui, scegliere «Salva nella connessione».",
     "install": "Scegliere «Installa app», la propria organizzazione, poi Only select repositories con i repository nel perimetro, e Install.",
-    "connect": "Copiare l’ID di installazione: il numero alla fine dell’indirizzo GitHub su cui si arriva. Scegliere «Connetti GitHub», incollarlo e salvare."
+    "connect": "Copiare l’ID di installazione: il numero alla fine dell’indirizzo GitHub su cui si arriva. Scegliere «{{button}}», incollarlo e salvare."
   },
   "gitlab": {
     "plan": "Su GitLab.com i token di accesso di gruppo e di progetto richiedono Premium o Ultimate. Su GitLab.com Free usare invece il token di accesso personale di un utente dedicato: i controlli sulle regole di approvazione leggono allora prove insufficienti.",
@@ -95,6 +95,13 @@
     "instance": "Copiare l’ID istanza che inizia con ins_ dal campo id di GET /v1/instance sul proprio server.",
     "connect": "Scegliere Connetti Clerk, inserire l’ID istanza e la chiave segreta, poi salvare ed eseguire il test."
   },
+  "doppler": {
+    "role": "Accedi a Doppler come Owner del workplace. Solo gli Owner gestiscono il token di audit, e l’Audit API richiede il piano Team o superiore.",
+    "create": "Apri Tokens e scegli la scheda Audit. Copia il token di audit mostrato; se non ne vedi nessuno, scegli Roll per crearne uno. Inizia con dp.audit. Un token di audit è di sola lettura. Non vede i segreti e non modifica nulla; legge il workplace e i suoi membri.",
+    "workplace": "Copia l’ID del workplace dalla barra degli indirizzi del browser: la parte dopo dashboard.doppler.com/workplace/.",
+    "serviceAccount": "Facoltativo, per il test dei token (piano Team o Enterprise): in Team → Service Accounts crea un account, assegnagli un ruolo inline con solo View Service Accounts e View Service Account API Tokens e nessun accesso ai progetti, poi aggiungi un token API. Inizia con dp.sa.",
+    "connect": "Scegli Collega Doppler, inserisci l’ID del workplace e il token di audit (e il token dell’account di servizio se l’hai creato), poi salva ed esegui i test."
+  },
   "kubernetes": {
     "role": "Chiedere a un amministratore del cluster di creare un ServiceAccount dedicato in un namespace gestito da voi.",
     "create": "Usare un ClusterRoleBinding per concedere la ClusterRole predefinita view in tutti i namespace. Il connettore elenca namespace, pod e NetworkPolicy.",
@@ -133,7 +140,7 @@
     "teams": "Con OAuth, l’app ha inizialmente accesso ai team pubblici. Dopo l’emissione del primo token, concedere l’accesso ai team privati necessari nella pagina dei dettagli dell’app."
   },
   "confluence": {
-    "site": "Sito: la prima parte dell'indirizzo Confluence, example per https://example.atlassian.net.",
+    "site": "Sito: la prima parte dell'indirizzo in cui si apre Confluence, example per https://example.atlassian.net/wiki. Atlassian Home non lo mostra: Atlassian Administration > Apps elenca ogni app con il suo indirizzo.",
     "token": "Accedere con un account Atlassian dedicato che veda ogni spazio e scegliere Create API token (quello classico, senza scope). Copiarlo.",
     "connect": "Scegliere «Connetti Confluence», compilare il sito, l’email dell’account e il token, e salvare."
   }

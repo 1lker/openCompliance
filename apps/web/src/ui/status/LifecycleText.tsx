@@ -84,6 +84,7 @@ export const LIFECYCLES = {
     get unsigned() { return plain(recordText("seals.unsigned")); },
   },
   policy_acknowledgement: {
+    get overdue() { return attention(recordText("ack.overdue")); },
     get pending() { return progress(recordText("ack.pending")); },
     get acknowledged() { return done(recordText("ack.acknowledged")); },
     get excluded() { return plain(recordText("ack.excluded")); },
@@ -348,6 +349,7 @@ export const LIFECYCLES = {
     get granted() { return done(adminText("lifecycle.connector_scope.granted")); },
     get missing() { return attention(adminText("lifecycle.connector_scope.missing")); },
     get unchecked() { return plain(adminText("lifecycle.connector_scope.unchecked")); },
+    get unread() { return plain(adminText("lifecycle.connector_scope.unread")); },
   },
   entra_roster: {
     get not_evaluated() { return attention(commonText("lifecycle.entra_roster.not_evaluated")); },
@@ -794,5 +796,11 @@ export function LifecycleText<K extends LifecycleKind>({ kind, state, date, deta
   const label = date ? <>{entry.label} <DateText value={date} /></> : entry.label;
   return entry.form === "plain"
     ? <StatusMark form="plain" label={label} icon={entry.icon} detail={detail} size={size} />
-    : <StatusMark form={entry.form} label={label} detail={detail} size={size} />;
+    : <StatusMark
+      form={entry.form}
+      label={label}
+      detail={detail}
+      size={size}
+      symbol={entry.form === "done" && (state === "completed" || state === "done" || state === "verified") ? "complete" : undefined}
+    />;
 }

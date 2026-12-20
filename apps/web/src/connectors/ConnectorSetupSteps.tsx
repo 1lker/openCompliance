@@ -2,8 +2,10 @@ import { useTranslation } from "react-i18next";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
+import { setupGuide } from "../connector-coverage/display";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { ActionLink } from "../ui/layout/ActionLink";
-import { Region, Rows, TightStack } from "../ui/layout";
+import { PageSlot, Region, Rows, TightStack } from "../ui/layout";
 import { providerDisplay } from "./providerDisplay";
 import { SETUP_STEPS } from "./setup-steps";
 import type { ConnectorProvider } from "./transport";
@@ -15,29 +17,47 @@ export function hasSetupSteps(provider: ConnectorProvider): boolean {
 
 /**
  * What a person does in the provider's console before choosing Connect (DESIGN.md pattern 18, the not-connected
- * state of a connection page): a short numbered list with the commands to copy, above the Connect action.
+ * state of a connection page): a short numbered list with the commands to copy, with the actions kept in reach.
  */
-export function ConnectorSetupSteps({ provider }: { provider: ConnectorProvider }) {
+export function ConnectorSetupSteps({ provider, consequence }: { provider: ConnectorProvider; consequence: string }) {
   const { t } = useTranslation("evidence-connectors");
-  const steps = SETUP_STEPS[provider]?.();
-  if (!steps) return null;
+  const name = providerDisplay[provider].label;
+  const steps = SETUP_STEPS[provider]?.() ?? [];
+  const guide = setupGuide(provider).site;
+  // Prefer a step's deep link, including sections with a provider-specific label.
+  const guidePage = guide.split("#")[0];
+  const hasGuide = steps.some(({ link }) => link?.href.split("#")[0] === guidePage);
   return (
-    <Region title={t("setupSteps.title")}>
-      <Rows listStyle="decimal" aria-label={t("connectors.stepsFor", { name: providerDisplay[provider].label })}>
-        {steps.map((step) => (
-          <ListItem
-            key={step.text}
-            align="start"
-            label={<Text>{step.text}</Text>}
-            description={(step.code || step.link) ? (
-              <TightStack>
-                {step.code && <CodeBlock code={step.code} />}
-                {step.link && <ActionLink href={step.link.href} label={step.link.label} isExternal isFlush />}
-              </TightStack>
-            ) : undefined}
-          />
-        ))}
-      </Rows>
+    <Region
+      title={t("setupSteps.title")}
+      description={t("connectors.adminConnect")}
+    >
+      <PageSlot name="status"><ConnectorHealthText state="not_configured" /></PageSlot>
+      <Text>{t("setupSteps.intro", { name })}</Text>
+      <Text>{consequence}</Text>
+      {!hasGuide && <ActionLink tone="accent" href={guide} label={t("setupSteps.openSetupGuide")} isExternal isFlush />}
+      {steps.length > 0 && (
+        <Rows kind="instructions" listStyle="decimal" aria-label={t("connectors.stepsFor", { name })}>
+          {steps.map((step) => (
+            <ListItem
+              key={step.text}
+              align="start"
+              label={(
+                <TightStack>
+                  {step.title && <Text type="label">{step.title}</Text>}
+                  <Text>{step.text}</Text>
+                </TightStack>
+              )}
+              description={(step.code || step.link) ? (
+                <TightStack>
+                  {step.code && <CodeBlock code={step.code} title={step.codeTitle} isWrapped />}
+                  {step.link && <ActionLink tone="accent" href={step.link.href} label={step.link.label} isExternal isFlush />}
+                </TightStack>
+              ) : undefined}
+            />
+          ))}
+        </Rows>
+      )}
     </Region>
   );
 }

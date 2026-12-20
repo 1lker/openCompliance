@@ -353,6 +353,9 @@
     "organisationChartPages": "Pagina’s van het organogram"
   },
   "peopleList": {
+    "departmentOrEmail": "Afdeling of e-mail",
+    "accessRole": "Toegangsrol",
+    "assignments": "Toewijzingen",
     "active": "Actief",
     "left": "Uit dienst",
     "activeAndLeft": "Actief en uit dienst",
@@ -443,6 +446,7 @@
     "offboardingSettings": "Instellingen voor uitdiensttreding",
     "systemsDeadline": "Systemen en termijn",
     "groupsExclusions": "Groepen en uitsluitingen",
+    "addPerson": "Persoon toevoegen",
     "exportCSV": "CSV exporteren",
     "peopleViews": "Weergaven van Personen"
   },
@@ -790,6 +794,9 @@
     "couldNotLoadTheFrameworks": "Kan de normenkaders niet laden",
     "loadingTheFrameworks": "Normenkaders laden…",
     "alreadyActive": "Al actief: {{names}}.",
+    "starterResources": "Starthulpmiddelen",
+    "otherFrameworks": "Andere normenkaders",
+    "noFrameworksSelected": "Geen normenkaders geselecteerd",
     "frameworksToActivate": "Te activeren normenkaders",
     "signInTools": "Hoe meldt het team zich aan bij werktools?",
     "whereDoYouHostApplicationsAndData": "Waar host je applicaties en gegevens?",
@@ -807,6 +814,7 @@
     "openPolicies": "Beleid openen",
     "askAnAdministratorToSetThisUp": "Vraag een beheerder om dit in te stellen",
     "goToHome": "Naar Start",
+    "activationPartial": "We konden {{pending}} niet activeren. De activering van {{active}} blijft gelden. Probeer het opnieuw.",
     "activationFailed": "Kan niet alle normenkaders activeren. Geactiveerde normenkaders blijven actief. Probeer het opnieuw.",
     "setup": "{{provider}} instellen",
     "setupGuide": "Installatiegids voor {{provider}}"

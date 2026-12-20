@@ -1,3 +1,4 @@
+import { BackLink } from "../layout/BackLink";
 import { i18n } from "../../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -341,10 +342,11 @@ export type ConfirmDialogProps = {
   onClose: () => void;
   title: string;
   /** Consequence sentence(s) describing what changes and what stays. */
-  description: string;
+  description: ReactNode;
   actionLabel: string;
   actionVariant?: "primary" | "destructive";
   cancelLabel?: string;
+  cancelIsBack?: boolean;
   isBusy?: boolean;
   /** Optional error message displayed in an error Banner above the actions when a confirm action fails. */
   error?: string;
@@ -365,6 +367,7 @@ export function ConfirmDialog({
   description,
   actionLabel,
   actionVariant,
+  cancelIsBack,
   cancelLabel = i18n.t("shell-home:dialog.cancel"),
   isBusy = false,
   error,
@@ -386,14 +389,15 @@ export function ConfirmDialog({
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
-    { title, description, actionLabel, actionVariant, cancelLabel, error },
+    { title, description, actionLabel, actionVariant, cancelLabel, cancelIsBack, error },
     renderedOpen,
   );
 
+  const CancelAction = retained.cancelIsBack ? BackLink : Button;
   const cancelButton = (
-    <Button
+    <CancelAction
       label={retained.cancelLabel}
-      variant="ghost"
+      variant="secondary"
       isDisabled={isBusy || isClosing}
       data-autofocus=""
       onClick={() => { if (!isBusy && !isClosing) onClose(); }}
@@ -433,7 +437,7 @@ export function ConfirmDialog({
               </LayoutContent>
             )}
             footer={(
-              <LayoutFooter>
+              <LayoutFooter hasDivider={false}>
                 <OverlayFooterActions cancelAction={cancelButton} primaryAction={actionButton} />
               </LayoutFooter>
             )}

@@ -283,6 +283,7 @@ const labels = new Map<string, () => string>([
   ["anthropic_collected", () => translate("events.anthropic_collected")],
   ["openai_collected", () => translate("events.openai_collected")],
   ["clerk_collected", () => translate("events.clerk_collected")],
+  ["doppler_collected", () => translate("events.doppler_collected")],
   ["kubernetes_collected", () => translate("events.kubernetes_collected")],
   ["sentry_collected", () => translate("events.sentry_collected")],
   ["posthog_collected", () => translate("events.posthog_collected")],
@@ -302,6 +303,7 @@ const labels = new Map<string, () => string>([
   ["anthropic_schedule_configured", () => translate("events.anthropic_schedule_configured")],
   ["openai_schedule_configured", () => translate("events.openai_schedule_configured")],
   ["clerk_schedule_configured", () => translate("events.clerk_schedule_configured")],
+  ["doppler_schedule_configured", () => translate("events.doppler_schedule_configured")],
   ["kubernetes_schedule_configured", () => translate("events.kubernetes_schedule_configured")],
   ["sentry_schedule_configured", () => translate("events.sentry_schedule_configured")],
   ["posthog_schedule_configured", () => translate("events.posthog_schedule_configured")],
@@ -589,6 +591,7 @@ const apiTokenRefusalLabels: Record<ApiTokenRefusal, string> = {
 const REVISION_FINGERPRINT = /^sha256:[0-9a-f]{64}$/;
 
 export function actionLabel(event: ActivityEvent): string {
+  if (event.typedName) return translate("events.policyByLink");
   if (event.auditPhaseChange) {
     const { kind, assuranceType } = event.auditPhaseChange;
     return translate("phaseDatesChanged", { phase: phaseName(kind, assuranceType) });
@@ -613,6 +616,8 @@ export function actionLabel(event: ActivityEvent): string {
 }
 
 export function eventKindLabel(kind: string): string {
+  // This event exists only in multi mode. Keep it out of the shared filter choices.
+  if (kind === "workspace_export_queued") return translate("events.workspace_export_queued");
   if (kind === "cookie_banner_published") return i18n.t("cookies.publicationEvent");
   const label = labels.get(kind);
   return label?.() ?? translate("recordedActivity");
@@ -640,6 +645,7 @@ export function systemActorLabel(id: string): string | null {
 
 /** Who performed the event: the operator who changed a membership, otherwise the recorded member. */
 export function eventActor(event: ActivityEvent) {
+  if (event.typedName) return { id: event.memberId, displayName: event.typedName };
   if (event.actorMemberId !== null) {
     if (event.actorMemberId === SYSTEM_RETENTION_ACTOR) {
       return { id: SYSTEM_RETENTION_ACTOR, displayName: i18n.t("workspace-admin:retention.scheduler") };
