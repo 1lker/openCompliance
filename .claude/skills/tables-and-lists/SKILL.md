@@ -14,7 +14,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 - Records with columns: `RegisterTable kind="records"`; logs and run histories: `kind="log"`. One line per record:
   `Rows` + `ListRow` / `RowSummary`. Static entries: `DividerRows`. Never Astryx `Table` (lint) or `List` in a screen.
-- For test runs, use `RegisterTable kind="log" frameRows` inside the Runs region. Keep the timestamp, target and result in each frame. Pass the pagination failure to `Region notice` so it spans the same width as the rows. See [DESIGN §4.1](../../../DESIGN.md#result-cards-and-actions).
+- For test runs, use `RegisterTable kind="log" frameRows` inside the Runs region. Keep the timestamp, target and result in each frame. Pass the pagination failure to `Region banner` so it spans the same width as the rows. See [DESIGN §4.1](../../../DESIGN.md#result-cards-and-actions).
 - The wrapper owns density, dividers, hover, control size and stacking; a screen passes no `density` or `size`.
 
 ## Rows
