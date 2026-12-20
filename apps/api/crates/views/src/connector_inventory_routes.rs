@@ -464,8 +464,13 @@ async fn bootstraps(
             secret_problem: None,
         });
     }
-    if let Some(config) =
-        mongodb_atlas_connector::routes::configured_for(&platforms.mongodb_atlas, workspace)
+    if let Some(config) = mongodb_atlas_connector::routes::configured_for(
+        &platforms.mongodb_atlas,
+        database,
+        workspace,
+    )
+    .await
+    .map_err(errors::database_unavailable)?
     {
         let target = connected_target(database, Provider::MongodbAtlas, workspace).await?;
         items.push(Bootstrap {

@@ -68,6 +68,7 @@ impl<'a> Scope<'a> {
 pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Digitalocean,
     Provider::Jumpcloud,
+    Provider::MongodbAtlas,
     Provider::Render,
 ];
 

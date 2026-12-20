@@ -8,7 +8,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Render
-  account from Connectors, with its own organization audit log key if it has one.
+  account from Connectors, with its own organization audit log key if it has one, and its own MongoDB Atlas
+  organization.
 
 ## 0.1.5 (2026-12-20)
 

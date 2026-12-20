@@ -507,8 +507,11 @@ pub async fn save(
     }
     // No start of the server refuses a workspace's own settings, so the save has to.
     if matches!(scope, Scope::Workspace(_))
-        && connection.provider == Provider::Jumpcloud
-        && !jumpcloud_connector::valid_region(&Candidate(&changes))
+        && !match connection.provider {
+            Provider::Jumpcloud => jumpcloud_connector::valid_region(&Candidate(&changes)),
+            Provider::MongodbAtlas => mongodb_atlas_connector::valid_ids(&Candidate(&changes)),
+            _ => true,
+        }
     {
         return Err(errors::invalid());
     }

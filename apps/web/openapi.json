@@ -26429,7 +26429,7 @@
             }
           },
           "409": {
-            "description": "MongoDB Atlas refused the Service Account credentials or permissions; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed while Atlas was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -159559,21 +159559,21 @@
       },
       "MongodbAtlasConnectRequest": {
         "type": "object",
-        "description": "Request body for `POST /api/connectors/mongodb-atlas/connect`.\nCredentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on\nthe server and never accepted in HTTP request bodies.",
+        "description": "Request body for `POST /api/connectors/mongodb-atlas/connect`.\nCredentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on\nthe server or, when it hosts several workspaces, from the secret this workspace saved, and\nnever accepted in HTTP request bodies.",
         "properties": {
           "clientId": {
             "type": [
               "string",
               "null"
             ],
-            "description": "OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`."
+            "description": "OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`\nor the one this workspace saved."
           },
           "orgId": {
             "type": [
               "string",
               "null"
             ],
-            "description": "MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID`."
+            "description": "MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID` or the\none this workspace saved."
           },
           "parameters": {
             "oneOf": [
@@ -159675,7 +159675,8 @@
             ]
           },
           "secretReference": {
-            "type": "string"
+            "type": "string",
+            "description": "The path of the secret file on the server; empty when this workspace saved the secret."
           }
         }
       },

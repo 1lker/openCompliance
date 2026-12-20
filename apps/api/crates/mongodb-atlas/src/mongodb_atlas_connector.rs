@@ -14,7 +14,12 @@ mod tests;
 
 pub use self::store::{Run, TestResult};
 
-use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    fmt, io,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use chrono::{DateTime, Utc};
 use ring::aead::LessSafeKey;
@@ -45,6 +50,7 @@ use crate::{
     },
     hr_roster,
     http_defaults::REQUEST_TIMEOUT,
+    saved_settings::{self, Candidate, WorkspaceSecrets},
     server_secret::{self, EncryptionSecret, Purpose},
 };
 
@@ -131,26 +137,52 @@ pub(crate) fn valid_client_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_graphic() && byte != b':')
 }
 
-/// Deployment-level configuration for the MongoDB Atlas connector.
-/// The OAuth 2.0 Service Account client secret is read exclusively from `secret_file` on the
-/// server and never accepted in HTTP request bodies.
+/// Which workspaces a server collects for, and where a workspace's Service Account is read when an
+/// administrator connects it.
+enum Serves {
+    /// `single` mode: the workspace the connector's settings name, its default organization and
+    /// client ID, and the file with the client secret.
+    Workspace {
+        id: String,
+        org_id: Option<String>,
+        client_id: Option<String>,
+        secret_file: PathBuf,
+    },
+    /// `multi` mode: every workspace that saved a Service Account of its own.
+    EachWorkspace(Box<WorkspaceSecrets>),
+}
+
+/// Configuration of the MongoDB Atlas connector on this server.
+/// The OAuth 2.0 Service Account client secret is read from a file on the server or from the
+/// settings a workspace saved, and is never accepted in a connect request.
 pub struct Config {
-    workspace: String,
-    org_id: Option<String>,
-    client_id: Option<String>,
-    secret_file: PathBuf,
+    serves: Serves,
     seal: TokenSeal,
     atlas: MongodbAtlas,
 }
 
 impl fmt::Debug for Config {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Config")
-            .field("workspace", &self.workspace)
-            .field("org_id", &self.org_id)
-            .finish_non_exhaustive()
+        let mut shown = formatter.debug_struct("Config");
+        if let Serves::Workspace { id, org_id, .. } = &self.serves {
+            shown.field("workspace", id).field("org_id", org_id);
+        }
+        shown.finish_non_exhaustive()
     }
+}
+
+/// What a workspace connects MongoDB Atlas with. A client secret that cannot be read is absent.
+#[derive(PartialEq, Eq)]
+pub(crate) struct Credentials {
+    pub(crate) org_id: Option<String>,
+    pub(crate) client_id: Option<String>,
+    pub(crate) secret: Option<ClientSecret>,
+}
+
+/// Whether the organization and client ID in `candidate`, where it changes them, can be ones.
+pub fn valid_ids(candidate: &Candidate<'_>) -> bool {
+    candidate.get(ORG_ID).is_none_or(valid_atlas_id)
+        && candidate.get(CLIENT_ID).is_none_or(valid_client_id)
 }
 
 impl Config {
@@ -247,48 +279,175 @@ impl Config {
         let atlas = MongodbAtlas::production()
             .map_err(|_| io::Error::other("no HTTPS client for MongoDB Atlas"))?;
         Ok(Some(Arc::new(Self {
-            workspace,
-            org_id,
-            client_id,
-            secret_file,
+            serves: Serves::Workspace {
+                id: workspace,
+                org_id,
+                client_id,
+                secret_file,
+            },
             seal: TokenSeal::new(&encryption_secret),
             atlas,
         })))
     }
 
-    pub fn workspace(&self) -> &str {
-        &self.workspace
+    /// The configuration of a server in `multi` mode: each workspace's administrator saves that
+    /// workspace's own Service Account, and no environment setting or file is read.
+    pub fn for_each_workspace(secret: &EncryptionSecret) -> io::Result<Arc<Self>> {
+        let atlas = MongodbAtlas::production()
+            .map_err(|_| io::Error::other("no HTTPS client for MongoDB Atlas"))?;
+        Ok(Self::each_workspace(secret, atlas))
     }
 
-    pub(crate) fn org_id(&self) -> Option<&str> {
-        self.org_id.as_deref()
+    fn each_workspace(secret: &EncryptionSecret, atlas: MongodbAtlas) -> Arc<Self> {
+        Arc::new(Self {
+            serves: Serves::EachWorkspace(Box::new(WorkspaceSecrets::new(secret))),
+            seal: TokenSeal::new(secret),
+            atlas,
+        })
     }
 
-    pub(crate) fn client_id(&self) -> Option<&str> {
-        self.client_id.as_deref()
+    /// The one workspace a server in `single` mode collects for; none in `multi` mode.
+    pub fn workspace(&self) -> Option<&str> {
+        match &self.serves {
+            Serves::Workspace { id, .. } => Some(id),
+            Serves::EachWorkspace(_) => None,
+        }
     }
 
-    /// Reference to the server-side file holding the OAuth 2.0 Service Account client secret.
+    /// Whether `workspace` has MongoDB Atlas set up on this server now: it is the one the settings
+    /// name, or it saved a client secret of its own and did not turn the connector off.
+    pub(crate) async fn set_up_for(
+        &self,
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<bool, sqlx::Error> {
+        match &self.serves {
+            Serves::Workspace { id, .. } => Ok(id == workspace),
+            Serves::EachWorkspace(_) => {
+                saved_settings::in_use(
+                    connection,
+                    workspace,
+                    Provider::MongodbAtlas,
+                    CLIENT_SECRET_FILE,
+                )
+                .await
+            }
+        }
+    }
+
+    /// The organization `workspace` connects when its administrator names no other.
+    pub(crate) async fn default_org_id(
+        &self,
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Option<String>, sqlx::Error> {
+        match &self.serves {
+            Serves::Workspace { org_id, .. } => Ok(org_id.clone()),
+            Serves::EachWorkspace(_) => {
+                saved_settings::own_value(connection, workspace, Provider::MongodbAtlas, ORG_ID)
+                    .await
+            }
+        }
+    }
+
+    /// The path of the operator's client secret file; none when each workspace saves its own
+    /// secret.
+    pub(crate) fn secret_file(&self) -> Option<String> {
+        match &self.serves {
+            Serves::Workspace { secret_file, .. } => Some(secret_file.display().to_string()),
+            Serves::EachWorkspace(_) => None,
+        }
+    }
+
+    /// Where the OAuth 2.0 Service Account client secret is kept, never the secret itself.
     pub fn secret_reference(&self) -> SecretReference {
-        SecretReference::file(self.secret_file.display().to_string())
+        match self.secret_file() {
+            Some(path) => SecretReference::file(path),
+            None => SecretReference::setting(CLIENT_SECRET_FILE),
+        }
     }
 
-    pub(crate) async fn read_secret_file(&self) -> Option<ClientSecret> {
-        let raw = secret_reference::read_path(&self.secret_file).await.ok()?;
-        let parsed = ClientSecret::parse(&raw);
-        let mut raw_bytes = raw.into_bytes();
-        raw_bytes.fill(0);
-        parsed
+    /// What to connect `workspace` with: the operator's settings and file, or the settings the
+    /// workspace saved for itself.
+    pub(crate) async fn read_credentials(
+        &self,
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Credentials, sqlx::Error> {
+        match &self.serves {
+            Serves::Workspace {
+                org_id,
+                client_id,
+                secret_file,
+                ..
+            } => Ok(Credentials {
+                org_id: org_id.clone(),
+                client_id: client_id.clone(),
+                secret: read_secret_file(secret_file).await,
+            }),
+            Serves::EachWorkspace(secrets) => {
+                let provider = Provider::MongodbAtlas;
+                let secret = secrets
+                    .read(
+                        &mut *connection,
+                        workspace,
+                        provider,
+                        CLIENT_SECRET_FILE,
+                        ClientSecret::parse,
+                    )
+                    .await?;
+                let org_id =
+                    saved_settings::own_value(&mut *connection, workspace, provider, ORG_ID)
+                        .await?;
+                let client_id =
+                    saved_settings::own_value(&mut *connection, workspace, provider, CLIENT_ID)
+                        .await?;
+                Ok(Credentials {
+                    org_id,
+                    client_id,
+                    secret,
+                })
+            }
+        }
+    }
+
+    /// Whether `credentials`, read before the network calls, are still what `workspace` connects
+    /// with. The settings the workspace saved stay locked until the caller's transaction ends, so
+    /// changing them waits and then finds this connection.
+    pub(crate) async fn still_connects_with(
+        &self,
+        connection: &mut PgConnection,
+        workspace: &str,
+        credentials: &Credentials,
+    ) -> Result<bool, sqlx::Error> {
+        if let Serves::Workspace { .. } = self.serves {
+            return Ok(true);
+        }
+        saved_settings::lock_own(&mut *connection, workspace, Provider::MongodbAtlas).await?;
+        Ok(
+            self.read_credentials(&mut *connection, workspace).await? == *credentials
+                && self.set_up_for(connection, workspace).await?,
+        )
     }
 
     /// Re-reads the server-side secret file and, when `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`
     /// is configured, verifies credentials via read-only OAuth 2.0 token exchange (and
     /// `GET /api/atlas/v2/orgs/{orgId}` when `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID` is also set).
+    /// The secrets workspaces save for themselves are not the operator's to probe.
     pub async fn probe_live(&self) -> LiveProbeOutcome {
-        let Some(secret) = self.read_secret_file().await else {
+        let Serves::Workspace {
+            org_id,
+            client_id,
+            secret_file,
+            ..
+        } = &self.serves
+        else {
+            return LiveProbeOutcome::Configured;
+        };
+        let Some(secret) = read_secret_file(secret_file).await else {
             return LiveProbeOutcome::CredentialUnreadable;
         };
-        let Some(client_id) = self.client_id.as_deref() else {
+        let Some(client_id) = client_id.as_deref() else {
             return LiveProbeOutcome::Configured;
         };
         let probe_deadline = Instant::now() + REQUEST_TIMEOUT;
@@ -297,7 +456,7 @@ impl Config {
             .exchange_token(client_id, &secret, probe_deadline)
             .await
         {
-            Ok(token) => match self.org_id.as_deref() {
+            Ok(token) => match org_id.as_deref() {
                 Some(org_id) => match self.atlas.verify_org(&token, org_id, probe_deadline).await {
                     Ok(_) => LiveProbeOutcome::Verified,
                     Err(SourceError::Authentication | SourceError::PermissionDenied) => {
@@ -337,14 +496,30 @@ impl Config {
         #[cfg(not(test))]
         let atlas = MongodbAtlas::new(origin).unwrap();
         Arc::new(Self {
-            workspace: workspace.to_owned(),
-            org_id: org_id.map(str::to_owned),
-            client_id: client_id.map(str::to_owned),
-            secret_file,
+            serves: Serves::Workspace {
+                id: workspace.to_owned(),
+                org_id: org_id.map(str::to_owned),
+                client_id: client_id.map(str::to_owned),
+                secret_file,
+            },
             seal: TokenSeal::new(&EncryptionSecret::from_bytes(&[11; 32])),
             atlas,
         })
     }
+
+    /// Test helper: [`Config::for_each_workspace`] reading MongoDB Atlas from `origin`.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture_for_each_workspace(origin: Url, secret: &EncryptionSecret) -> Arc<Self> {
+        Self::each_workspace(secret, MongodbAtlas::new(origin).unwrap())
+    }
+}
+
+/// Reads the operator's client secret file with the shared non-following regular-file reader.
+async fn read_secret_file(path: &Path) -> Option<ClientSecret> {
+    let raw = secret_reference::read_path(path).await.ok()?;
+    let parsed = ClientSecret::parse(&raw);
+    raw.into_bytes().fill(0);
+    parsed
 }
 
 /// Returns the stored MongoDB Atlas organization ID (`target_id`) when the workspace is connected.
@@ -645,15 +820,14 @@ fn first_unexpected_read_only_error(inputs: &Inputs) -> Option<SourceError> {
 /// Runs one collection against MongoDB Atlas with no database transaction held.
 pub(crate) async fn observe(
     config: &Config,
+    workspace: &str,
     stored: &Stored,
     roster: hr_roster::Latest,
     deadline: Instant,
 ) -> Collected {
-    let secret = config.seal.open(
-        config.workspace(),
-        &stored.target_id,
-        &stored.sealed_client_secret,
-    );
+    let secret = config
+        .seal
+        .open(workspace, &stored.target_id, &stored.sealed_client_secret);
     observe_with_secret_latest(
         config,
         &stored.target_id,
@@ -857,6 +1031,20 @@ pub(crate) async fn store_run(
     Ok((run_id, summaries))
 }
 
+/// Whether a run that has finished reading may no longer be recorded: the connector was
+/// disconnected in the inventory, or `workspace` removed its own secret or turned the connector off.
+pub(crate) async fn disconnected_or_turned_off(
+    connection: &mut PgConnection,
+    config: &Config,
+    workspace: &str,
+) -> Result<bool, sqlx::Error> {
+    Ok(
+        connector_inventory::disconnected_held(&mut *connection, workspace, Provider::MongodbAtlas)
+            .await?
+            || !config.set_up_for(connection, workspace).await?,
+    )
+}
+
 /// Runs one scheduled collection under an already-taken lease claim, releasing the lease on both
 /// success and error.
 pub(crate) async fn run_scheduled(
@@ -865,12 +1053,13 @@ pub(crate) async fn run_scheduled(
     claim: &Claim,
     deadline: Instant,
 ) -> Result<i64, RunError> {
+    let workspace = claim.workspace.as_str();
     let outcome = async {
         let (stored, roster) = {
             let mut connection = pool.acquire().await?;
             if connector_inventory::collection_state(
                 &mut connection,
-                config.workspace(),
+                workspace,
                 Provider::MongodbAtlas,
                 true,
             )
@@ -879,30 +1068,22 @@ pub(crate) async fn run_scheduled(
             {
                 return Err(RunError::Disconnected);
             }
-            let Some(stored) =
-                store::connection(&mut connection, config.workspace(), false).await?
-            else {
+            let Some(stored) = store::connection(&mut connection, workspace, false).await? else {
                 return Err(RunError::NotConnected);
             };
-            let roster = hr_roster::latest(&mut connection, config.workspace()).await?;
+            let roster = hr_roster::latest(&mut connection, workspace).await?;
             (stored, roster)
         };
 
-        let collected = observe(config, &stored, roster, deadline).await;
+        let collected = observe(config, workspace, &stored, roster, deadline).await;
 
         let mut tx = pool.begin().await?;
-        if connector_inventory::disconnected_held(
-            &mut tx,
-            config.workspace(),
-            Provider::MongodbAtlas,
-        )
-        .await?
-        {
+        if disconnected_or_turned_off(&mut tx, config, workspace).await? {
             return Err(RunError::Disconnected);
         }
         // Follow the canonical lock order:
         // `connector_inventory` -> `mongodb_atlas_connections` -> `mongodb_atlas_check_schedules`.
-        if !store::still_connected(&mut tx, config.workspace(), stored.claim_fence).await? {
+        if !store::still_connected(&mut tx, workspace, stored.claim_fence).await? {
             return Err(RunError::NotConnected);
         }
         if !store::lock_claim(&mut tx, claim).await? {
@@ -910,7 +1091,7 @@ pub(crate) async fn run_scheduled(
         }
         let (run_id, _) = store_run(
             &mut tx,
-            config.workspace(),
+            workspace,
             stored.claim_fence,
             Trigger::Scheduled,
             None,
@@ -929,33 +1110,50 @@ pub(crate) async fn run_scheduled(
             Err(error) => Err(error),
         };
         if released.is_err() {
-            tracing::error!("MongoDB Atlas run lease could not be released");
+            tracing::error!(workspace = %workspace, "MongoDB Atlas run lease could not be released");
         }
     }
     outcome
 }
 
-/// Background polling loop that executes due MongoDB Atlas schedules for `config.workspace()`.
+/// Background polling loop that executes due MongoDB Atlas schedules. With several workspaces it
+/// serves the one due longest first, each with its own connection.
 pub async fn schedule(pool: PgPool, config: Arc<Config>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut more = false;
     loop {
-        tick.tick().await;
-        let run_deadline = deadline();
-        match store::claim_due(&pool, config.workspace()).await {
-            Ok(Some(claim)) => match run_scheduled(&pool, &config, &claim, run_deadline).await {
-                Ok(_) | Err(RunError::Disconnected | RunError::NotConnected) => {}
-                Err(RunError::Superseded) => {
-                    tracing::warn!(
-                        "MongoDB Atlas scheduled run outlived its lease and recorded nothing"
-                    );
-                }
-                Err(RunError::Store) => {
-                    tracing::error!("MongoDB Atlas scheduled run could not be recorded");
-                }
-            },
-            Ok(None) => {}
-            Err(_) => tracing::error!("MongoDB Atlas schedule could not be read"),
+        // A claim moves its schedule on, so every workspace that is due gets its turn before the
+        // next wait. A failure to record waits: the next claim would meet the same database.
+        if !more {
+            tick.tick().await;
         }
+        let run_deadline = deadline();
+        more = match store::claim_due(&pool, config.workspace()).await {
+            Ok(Some(claim)) => {
+                let run = run_scheduled(&pool, &config, &claim, run_deadline).await;
+                match &run {
+                    Ok(_) | Err(RunError::Disconnected | RunError::NotConnected) => {}
+                    Err(RunError::Superseded) => {
+                        tracing::warn!(
+                            workspace = %claim.workspace,
+                            "MongoDB Atlas scheduled run outlived its lease and recorded nothing"
+                        );
+                    }
+                    Err(RunError::Store) => {
+                        tracing::error!(
+                            workspace = %claim.workspace,
+                            "MongoDB Atlas scheduled run could not be recorded"
+                        );
+                    }
+                }
+                config.workspace().is_none() && !matches!(run, Err(RunError::Store))
+            }
+            Ok(None) => false,
+            Err(_) => {
+                tracing::error!("MongoDB Atlas schedule could not be read");
+                false
+            }
+        };
     }
 }
