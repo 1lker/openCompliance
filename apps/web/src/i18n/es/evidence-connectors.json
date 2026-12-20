@@ -125,6 +125,7 @@
     "subject": "Sujeto",
     "summary": "Resumen",
     "rule": "Regla",
+    "peekDescription": "Descripción de la comprobación",
     "observations": "Observaciones",
     "maskedObservations": "Observaciones con datos ocultos",
     "redactedJSON": "JSON con datos ocultos",
