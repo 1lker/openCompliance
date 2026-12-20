@@ -107,8 +107,7 @@ function leadingGap(pack: PackSummary, detail?: FrameworkReadiness) {
 
 /**
  * One active framework in the Frameworks card, as the Frameworks page lists it (SOC 2 once, over its active
- * categories): its mark and name (the link to the framework) with the percentage at the end, its readiness bar, and the
- * count the percentage stands for; at 0% what most of its unmet requirements lack.
+ * categories). Keep the gap explanation at zero and the fallback when no requirement applies.
  */
 function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry: FrameworkEntry; pack: PackSummary }) {
   const figure = entryReadiness(entry);
@@ -144,7 +143,7 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
           {name}
         </Link>
       )}
-      // No percentage at the end: the bar draws the share and the line under it gives the count.
+      inlineCount={figure && hasPercent ? `${formatCount(figure.met)}/${formatCount(figure.applicable)}` : undefined}
       bar={figure && values
         ? (
           <SegmentedBar
@@ -160,7 +159,7 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
           />
         )
         : undefined}
-      detail={gap ? t("home.gap", { countText: count, gap }) : count}
+      detail={hasPercent ? gap : count}
     />
   );
 }
@@ -351,7 +350,7 @@ export function HomeFrameworks({ access, onAccessChange }: {
         </EmptyState>
       )}
       {loaded && active.length > 0 && (
-        <MeterList label={t("home.readiness")}>
+        <MeterList label={t("home.readiness")} heading={i18n.t("controls-frameworks:requirementsMet")}>
           {frameworkEntries(active).filter(isEntryActive).map((entry) => {
             const pack = entryPack(entry);
             return pack && <FrameworkLine key={entry.key} access={access} entry={entry} pack={pack} />;

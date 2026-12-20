@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { translate } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -557,7 +558,7 @@ export function FollowUpThreadPanel({
       level={headingLevel}
       isFocusTarget
       meta={threadTurnState && <FollowUpTurnStateText state={threadTurnState} />}
-      actions={<Button label={auditT("backToFeedback")} variant="ghost" onClick={onClose} />}
+      actions={<BackLink label={auditT("backToFeedback")} variant="ghost" onClick={onClose} />}
     >
       <ContentStack>
         {loading && <RegionSkeleton label={auditT("loadingFollowUpThread")} rows={3} />}
@@ -568,7 +569,7 @@ export function FollowUpThreadPanel({
             description={auditT("thisFollowUpCouldNotBeFoundInThe")}
             headingLevel={3}
             isCompact
-            actions={<Button label={auditT("backToReviewerFeedback")} variant="secondary" onClick={onClose} />}
+            actions={<BackLink label={auditT("backToReviewerFeedback")} variant="secondary" onClick={onClose} />}
           />
         )}
 

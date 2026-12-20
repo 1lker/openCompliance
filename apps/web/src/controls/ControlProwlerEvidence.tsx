@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
@@ -612,7 +613,7 @@ export default function ControlProwlerEvidence({
               }
               endContent={
                 vm.attachAvailability.canReturnToCurrent ? (
-                  <Button
+                  <BackLink
                     label={t("returnToCurrentRevision")}
                     variant="secondary"
                     onClick={() => vm.changeRevisionFilter("current")}

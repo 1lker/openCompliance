@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { evidenceText } from "./messages";
 import { useTranslation } from "react-i18next";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -20,6 +21,7 @@ import {
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
+import { FindingSentence } from "./FailingFinding";
 import { failingFinding, restatesTest } from "./checkFinding";
 import { controlRecordHref } from "../controls/links";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
@@ -451,6 +453,10 @@ export function CheckDetail({
       })
       : finding.text
     : undefined;
+  const headline = sourceGap ?? failedHeadline ?? check.description;
+  const explanation = sourceGap || (finding && finding.observations.length > 0 && !restatesTest(check))
+    ? check.description
+    : undefined;
   const sourceSetup = check.source ? providerDisplay[check.source.provider].setup : null;
   const sourceView = sourceSetup?.href ? viewForPath(sourceSetup.href) : undefined;
   const roster = sourceGap && check.source?.coverageReasons.includes("no_people_roster")
@@ -488,9 +494,11 @@ export function CheckDetail({
         <PaneHeader
           wayfinding={showBack ? (
             <Breadcrumbs label={t("evidence.checkNavigation")}>
-              <BreadcrumbItem href={checksHref} onClick={(event) => {
-                if (isPlainLinkClick(event)) rememberReturnFocus(check.id);
-              }}>{t("evidence.checks")}</BreadcrumbItem>
+              <BreadcrumbItem isCurrent={false}>
+                <BackLink isFlush label={t("evidence.checks")} href={checksHref} onClick={(event) => {
+                  if (isPlainLinkClick(event)) rememberReturnFocus(check.id);
+                }} />
+              </BreadcrumbItem>
             </Breadcrumbs>
           ) : undefined}
           title={(
@@ -533,15 +541,13 @@ export function CheckDetail({
         {needsAttention && (
           <Notice
             status={check.status === "failed" ? "error" : "warning"}
-            title={sourceGap ?? failedHeadline ?? check.description}
-            description={sourceGap || (finding && finding.observations.length > 0 && !restatesTest(check))
-              ? check.description
-              : undefined}
+            title={check.finding ? <FindingSentence check={check} /> : headline}
+            description={check.finding ? [headline, explanation].filter(Boolean).join(" ") : explanation}
             action={roster || (fixesSource && sourceSetup?.href) ? (
-              <>
-                {roster && <ActionLink {...roster} />}
+              <Actions isFlush>
+                {roster && <ActionLink tone="accent" {...roster} />}
                 {fixesSource && sourceSetup?.href && <ActionLink href={sourceSetup.href} label={sourceSetup.label} />}
-              </>
+              </Actions>
             ) : undefined}
             announcement="none"
           />

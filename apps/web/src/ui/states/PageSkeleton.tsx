@@ -8,6 +8,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { TileGrid } from "../layout/Grids";
+import { ListRow, Rows } from "../layout/Rows";
 import { HomeFocus } from "../layout/HomeCards";
 import { Page, type PageType } from "../layout/Page";
 import { useIsInsidePage, useShellPageContext } from "../layout/PageContext";
@@ -374,16 +375,46 @@ function HomeRowsCardSkeleton({ rows, titleWidth, hasAction = false, hasStatus =
   );
 }
 
-/** Home's summary band: four tiles, each a label, a figure and a line. */
+/** Reserve the checklist meter, phase bands and steps in the same rail slot as the loaded card. */
+type SetupPhases = readonly string[];
+
+export function HomeSetupSkeleton({ phases }: { phases: SetupPhases }) {
+  const { t } = useTranslation("shell-home");
+  const narrow = useIsNarrow();
+  const actionHeight = narrow ? "var(--spacing-11)" : "var(--size-element-md)";
+  return (
+    <section className="oc-home-card" aria-busy="true" aria-label={t("setup.loadingTheSetupChecklist")}>
+      <HomeCardHead width="7.5rem" />
+      <div className="oc-home-card-body">
+        <Skeleton width="100%" height="var(--spacing-2)" radius="rounded" />
+        {phases.map((key, phase) => (
+          <VStack key={key} gap={1}>
+            <Control width="100%" height="var(--oc-setup-band-height)" />
+            <Rows kind="steps">
+              <ListRow
+                leading={<Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius="rounded" />}
+                title={<Line width={rowWidths(phase)[0]} />}
+                meta={<Line size="meta" width={rowWidths(phase)[1]} />}
+              />
+            </Rows>
+          </VStack>
+        ))}
+      </div>
+      <div className="oc-home-card-foot"><Control width="8rem" height={actionHeight} isPill /></div>
+    </section>
+  );
+}
+
+/** Home's summary band: three tiles, each a label, a figure and a line. */
 function HomeSummarySkeleton() {
   return (
     <div className="oc-home-summary">
-      {["5rem", "4rem", "6rem", "6.5rem"].map((width, index) => (
-        <div key={index} className="oc-home-summary-tile">
+      {["5rem", "4rem", "6rem"].map((width, index) => (
+        <div key={index} className="oc-home-summary-tile" data-featured={index === 0 || undefined}>
           <span className="oc-home-summary-tile-body">
             <Line size="meta" width={width} />
             <Line size="display" width="4.5rem" />
-            <Line size="meta" width="min(80%, 10rem)" />
+            <span className="oc-home-summary-detail"><Line size="meta" width="min(80%, 10rem)" /></span>
           </span>
         </div>
       ))}
@@ -396,7 +427,7 @@ function HomeSummarySkeleton() {
  * (`HomeFocus`), the work as one titled card of rows, beside it the rail of the program's cards (the frameworks, the
  * recent record). Below 1024 px one column in Home's order.
  */
-function DashboardSkeletonBody() {
+function DashboardSkeletonBody({ setupPhases }: { setupPhases?: SetupPhases }) {
   const { t } = useTranslation("shell-home");
   return (
     <HomeFocus
@@ -412,7 +443,7 @@ function DashboardSkeletonBody() {
         </section>
       )}
       coverage={<HomeMetersCardSkeleton />}
-      setup={<HomeRowsCardSkeleton rows={5} titleWidth="7.5rem" hasAction hasStatus={false} />}
+      setup={setupPhases && <HomeSetupSkeleton phases={setupPhases} />}
     />
   );
 }
@@ -452,6 +483,26 @@ export function CheckDetailSkeletonBody() {
         <Line width="min(70%, 8.5rem)" />
         <SkeletonRows count={2} />
       </VStack>
+    </VStack>
+  );
+}
+
+/** The setup band and the first instruction blocks, before the workspace identity resolves. */
+export function SetupSkeletonBody() {
+  return (
+    <VStack gap={5}>
+      <Bar height={9} />
+      <Line width="min(100%, 24rem)" />
+      {[0, 1, 2].map((step) => (
+        <HStack key={step} gap={3} vAlign="start">
+          <Control width="var(--spacing-6)" height="var(--spacing-6)" isPill />
+          <VStack gap={1} width="100%">
+            <Line width="min(60%, 12rem)" />
+            <Line />
+            <Line width="80%" />
+          </VStack>
+        </HStack>
+      ))}
     </VStack>
   );
 }
@@ -518,8 +569,8 @@ function SettingsSkeletonBody({ rows }: { rows: number }) {
 }
 
 /**
- * Companion skeleton for a stepped settings form (Company profile): the four steps of its `Stepper` (side by side, or
- * stacked where the window is narrow), then its first questions, each a label over its choices.
+ * Companion skeleton for a stepped settings form (Company profile): the four steps of its `Stepper` side by side,
+ * then its first questions, each a label over its choices.
  */
 function StepsSkeletonBody() {
   return (
@@ -528,8 +579,8 @@ function StepsSkeletonBody() {
         {["4.5rem", "6rem", "4.5rem", "5.5rem"].map((width, index) => (
           <span key={index} className="oc-skeleton-step">
             <span className="oc-skeleton-step-bar"><Skeleton width="100%" height="var(--spacing-1)" radius="rounded" /></span>
-            <span className="oc-skeleton-step-dot"><Skeleton width="var(--spacing-6)" height="var(--spacing-6)" radius="rounded" /></span>
-            <Line width={width} />
+            <span className="oc-skeleton-step-dot"><Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius="rounded" /></span>
+            <Line width={`min(100%, ${width})`} />
           </span>
         ))}
       </div>
@@ -764,8 +815,7 @@ export type OverviewSkeletonLayout = "tiles" | "catalogue";
 /**
  * Full-page companion skeleton (DESIGN.md 4.5, "Skeletons and loading states"). It has the shape of the page that
  * replaces it, so nothing moves when the data arrives:
- * - every kind sits in its page type's frame and column (`Page`: register, overview and settings 960 px, a record with
- *   its Properties panel and the dashboard 1200 px, a form 640 px), under the header the shell already knows;
+ * - the same `Page` kind selects the column while loading and after the content arrives;
  * - `register`: the filter row (view tabs, search, filters, sort) on one line with its hairline, then rows at the
  *   register's row height, as many as fill the window (`rows` when the count is known);
  * - `record`: the header (wayfinding line, title bar, actions), the tab row, the summary line (`hasSummary`), the
@@ -776,6 +826,7 @@ export type OverviewSkeletonLayout = "tiles" | "catalogue";
  */
 export function PageSkeleton({
   kind,
+  setupPhases,
   label,
   rows,
   toolbar = "tabs-filters",
@@ -794,6 +845,7 @@ export function PageSkeleton({
   overlays,
 }: {
   kind: PageSkeletonKind;
+  setupPhases?: SetupPhases;
   label: string;
   /** How many rows the list will show when that is known; otherwise the rows fill the window. */
   rows?: number;
@@ -816,7 +868,7 @@ export function PageSkeleton({
    * level with the title. Only where the shell draws no action for the view; a record's header has its own.
    */
   headerActions?: readonly HeaderActionSkeleton[];
-  /** Whether the record has the Properties panel beside its content (1200 frame); without it the frame is 960. */
+  /** Whether the record has the Properties panel beside its content. */
   hasProperties?: boolean;
   /** A record's content: sections, or the count tiles of a record that opens on its overview (ISO 27001). */
   recordBody?: "regions" | "tiles";
@@ -849,7 +901,7 @@ export function PageSkeleton({
       {kind === "overview" ? (
         overview === "catalogue" ? <CatalogueSkeletonBody /> : <OverviewSkeletonBody tiles={tiles} />
       ) : kind === "dashboard" ? (
-        <DashboardSkeletonBody />
+        <DashboardSkeletonBody setupPhases={setupPhases} />
       ) : kind === "connection" ? (
         <ConnectionPageSkeletonBody />
       ) : kind === "record" ? (

@@ -374,6 +374,9 @@ fn event_action(event: &ActivityEvent) -> &'static str {
     if event.kind == "example_role_switched" && event.previous_member_id.is_none() {
         return event_label("signed_in");
     }
+    if event.typed_name.is_some() {
+        return "Policy acknowledged by link";
+    }
     event_label(&event.kind)
 }
 
@@ -387,7 +390,10 @@ fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()
         (Some(id), None) => (id.as_str(), ""),
         (None, _) => (event.member_id.as_str(), event.member.display_name.as_str()),
     };
-    let actor_name = csv_person_name(actor_id, raw_actor_name);
+    let actor_name = event
+        .typed_name
+        .as_deref()
+        .unwrap_or_else(|| csv_person_name(actor_id, raw_actor_name));
     let member_name = csv_person_name(&event.member_id, &event.member.display_name);
     let (record_type, record_id, record_title) = primary_record(event);
     let engagement_id = event.audit_engagement_id.as_deref().unwrap_or("");
@@ -927,6 +933,8 @@ mod tests {
             applicability_statement_id: None,
             policy_id: None,
             policy_revision: None,
+            typed_name: None,
+            acknowledged_revision_digest: None,
             actor_member_id: None,
             previous_role: None,
             role: None,

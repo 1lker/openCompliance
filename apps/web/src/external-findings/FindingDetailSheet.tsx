@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
@@ -251,7 +252,7 @@ export function FindingDetailSheet({
           title={t("findingUnavailable")}
           description={t("thisFindingCouldNotBeFoundOr")}
           headingLevel={2}
-          actions={<Button label={t("backToFindings")} variant="secondary" href={listHref} />}
+          actions={<BackLink label={t("backToFindings")} variant="secondary" href={listHref} />}
         />
       </Page>
     );

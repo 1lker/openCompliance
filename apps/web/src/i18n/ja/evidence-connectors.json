@@ -1,5 +1,22 @@
 {
   "evidence": {
+    "finding": {
+      "rowFailed": "{{failing}} 件失敗：{{items}}",
+      "row": "{{total}} 件中 {{failing}} 件 · {{items}}",
+      "bucket": "S3 バケット {{total}} 件のうち {{failing}} 件がチェックに失敗しました（{{items}}）。",
+      "unreadBuckets": "S3 バケット {{total}} 件のうち {{failing}} 件で証拠が不足しています（{{items}}）。",
+      "resource": "{{total}} 件中 {{failing}} 件がチェックに失敗しました（{{items}}）。",
+      "resourceUnknownTotal": "{{failing}} 件がチェックに失敗しました（{{items}}）。",
+      "region": "{{total}} リージョン中 {{failing}} 件でチェックに失敗しました（{{items}}）。",
+      "unreadRegions": "{{total}} リージョン中 {{failing}} 件で証拠が不足しています（{{items}}）。",
+      "consoleUser_one": "コンソールパスワードを持つ IAM ユーザー {{total}} 人のうち {{failing}} 人が MFA を設定していません（{{items}}）。",
+      "consoleUser_other": "コンソールパスワードを持つ IAM ユーザー {{total}} 人のうち {{failing}} 人が MFA を設定していません（{{items}}）。",
+      "administrator_one": "IAM 管理者 {{total}} 人のうち {{failing}} 人が MFA を設定していません（{{items}}）。",
+      "administrator_other": "IAM 管理者 {{total}} 人のうち {{failing}} 人が MFA を設定していません（{{items}}）。",
+      "policy_one": "{{total}} 件中 {{failing}} 件のポリシーが全リソースへの全操作を許可しています（{{items}}）。",
+      "policy_other": "{{total}} 件中 {{failing}} 件のポリシーが全リソースへの全操作を許可しています（{{items}}）。",
+      "more": "ほか {{amount}} 件"
+    },
     "checks_one": "チェック{{total}}件",
     "checks_other": "チェック{{total}}件",
     "documents_one": "文書{{total}}件",
@@ -98,6 +115,7 @@
     "subject": "対象",
     "summary": "概要",
     "rule": "ルール",
+    "peekDescription": "チェックの説明",
     "observations": "観測事項",
     "maskedObservations": "マスキング済みの観測事項",
     "redactedJSON": "マスキング済みJSON",
@@ -745,7 +763,9 @@
     "openAnthropic": "Anthropicを開く",
     "anthropicResources": "メンバー、招待、ワークスペース、APIキー",
     "openClerk": "Clerkを開く",
+    "openDoppler": "Doppler を開く",
     "clerkResources": "組織の管理者とMFA",
+    "dopplerResources": "ワークプレイス",
     "openKubernetes": "Kubernetesを開く",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "クラスターへのアクセス、名前空間、Pod",
@@ -776,6 +796,7 @@
     "openaiResources": "ユーザー、招待、プロジェクトAPIキー",
     "openOpenai": "OpenAIを開く",
     "clerk": "Clerk",
+    "doppler": "Doppler",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1830,6 +1851,18 @@
       "CLERK_SECRET_KEY_FILE": {
         "label": "シークレットキー",
         "hint": "Clerkには読み取り専用のインスタンスキーがありません。シークレットキーでは書き込みも可能です。Open ComplianceはGETリクエストのみを送信します。"
+      },
+      "DOPPLER_WORKPLACE_ID": {
+        "label": "ワークプレイス ID",
+        "hint": "Doppler のアドレスの dashboard.doppler.com/workplace/ の後ろの部分です。"
+      },
+      "DOPPLER_AUDIT_TOKEN_FILE": {
+        "label": "Audit トークン",
+        "hint": "dp.audit. で始まります。読み取り専用で、シークレットを見ることも何かを変更することもできません。"
+      },
+      "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
+        "label": "サービスアカウントトークン",
+        "hint": "dp.sa. で始まります。トークンのテスト専用です。ロールには View Service Accounts と View Service Account API Tokens だけが必要です。"
       },
       "KUBERNETES_URL": {
         "label": "APIサーバー",
@@ -3364,6 +3397,7 @@
       "thisDomainNeverSendsMail": "このドメインからはメールを送信しません",
       "thisIsNotAPassALookupFailed": "合格ではありません。照会が失敗またはタイムアウトしたか、以後の実行ですべてのレコードを読み取るまで判定できない状態です。",
       "validated": "検証済み",
+      "dnsRecords": "DNS レコード",
       "viewRecords": "レコードを表示"
     },
     "entra": {

@@ -1,3 +1,4 @@
+import { CHECKED_COLUMN_WIDTH, ConnectorTestsTable } from "./ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "./connectorText";
 import { Link } from "@astryxdesign/core/Link";
@@ -13,6 +14,7 @@ import { Identifier } from "../ui/Identifier";
 import { ActionLink, ContentStack, Facts, InlineRow, MachineText, PageFailure, PageSlot, Region, RegisterTable, TightStack } from "../ui/layout";
 import { SegmentedBar } from "../ui/SegmentedBar";
 import { CHECK_RESULT_COLUMN_WIDTH, CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { runNeedsSettings } from "./runCoverage";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { Notice } from "../ui/states/Notice";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -65,6 +67,11 @@ function resourceFacts(provider: ConnectorProvider, resources: readonly string[]
 /** Worst result first: what failed, what could not be read in full, what has not run, then what passed. */
 const RESULT_ORDER: readonly CheckResult[] = ["failed", "insufficient_evidence", "not_run", "not_applicable", "passed"];
 
+/** Examples use the same check links as their connected tables. */
+const CLOUD_TEST_TABLES: readonly ConnectorProvider[] = [
+  "aws", "azure", "google_cloud", "render", "digitalocean", "mongodb_atlas",
+];
+
 type TestRow = { ruleId: string; title: string; result: CheckResult; checkedAt: string | null };
 
 /**
@@ -95,7 +102,7 @@ function TestsTable({ rows, label }: { rows: readonly TestRow[]; label: string }
       width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: (row) => <CheckResultBadge result={row.result} size="supporting" />,
     },
-    { key: "checked", header: t("providers.common.checked"), width: pixel(104), align: "end", renderCell: checked },
+    { key: "checked", header: t("providers.common.checked"), width: pixel(CHECKED_COLUMN_WIDTH), align: "end", renderCell: checked },
   ];
   const narrowColumns: TableColumn<TestRow>[] = [
     {
@@ -129,10 +136,11 @@ function ExampleNotice() {
 }
 
 /** The synthetic connection's health as the inventory reports it; connected when the inventory does not list it. */
-function ExampleHealth({ connector }: { connector: Connector | undefined }) {
+function ExampleHealth({ connector, settingsMissing }: { connector: Connector | undefined; settingsMissing: boolean }) {
   return (
     <ConnectorHealthText
       state={connector ? INVENTORY_HEALTH[connector.health] : "verified"}
+      settingsMissing={settingsMissing}
       reason={connector?.healthReason ? reasonText([connector.healthReason]) : undefined}
     />
   );
@@ -153,9 +161,11 @@ export function ExampleConnectorSummary({ provider, access }: {
   const inventory = useQuery(exampleInventoryQuery(access, true));
   const catalog = useQuery(exampleTestsQuery(access, true));
   const connector = inventory.data?.find((item) => item.provider === provider);
+  const entries = testsOf(catalog.data?.entries, provider);
+  const settingsMissing = !connector?.disconnected && runNeedsSettings(entries.flatMap((entry) => entry.scopes));
   const header = (
     <>
-      {!inventory.isPending && <PageSlot name="status"><ExampleHealth connector={connector} /></PageSlot>}
+      {!inventory.isPending && <PageSlot name="status"><ExampleHealth connector={connector} settingsMissing={settingsMissing} /></PageSlot>}
       <PageSlot name="notice"><ExampleNotice /></PageSlot>
     </>
   );
@@ -174,15 +184,26 @@ export function ExampleConnectorSummary({ provider, access }: {
     );
   }
   const display = providerDisplay[provider];
-  const entries = testsOf(catalog.data.entries, provider);
+  const noRunYet = t("connectors.noRunYet");
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
-  const rows: TestRow[] = entries
-    .map((entry) => ({
-      ruleId: entry.ruleId,
-      title: titleWithoutProvider(entry.title, display.label),
-      result: testEntryResult(entry) ?? "not_run",
-      checkedAt: latestCheckedAt([entry]),
-    }))
+  const sharedTable = CLOUD_TEST_TABLES.includes(provider);
+  const rows = entries
+    .map((entry) => {
+      const result = testEntryResult(entry) ?? "not_run";
+      // A newer pass in another scope must not link a failure to the wrong check.
+      const scope = sharedTable
+        ? entry.scopes.filter((item) => item.result === result).sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))[0]
+        : undefined;
+      return {
+        ruleId: entry.ruleId,
+        title: titleWithoutProvider(entry.title, display.label),
+        result,
+        checkedAt: latestCheckedAt([entry]),
+        checkId: scope?.checkId ?? null,
+        coverageReasons: scope?.coverageReasons,
+        coverage: scope?.coverage === "partial" ? "partial" as const : null,
+      };
+    })
     // Catalog order within each result: `sort` is stable.
     .sort((a, b) => RESULT_ORDER.indexOf(a.result) - RESULT_ORDER.indexOf(b.result));
   const count = (result: CheckResult) => rows.filter((row) => row.result === result).length;
@@ -198,7 +219,7 @@ export function ExampleConnectorSummary({ provider, access }: {
               {connector?.nextRunAt ? intervalText(24) : t("connectors.onRequest")}
             </MetadataListItem>
             <MetadataListItem label={t("connectors.latestRun")}>
-              {latestRun ? <DateText value={latestRun} withTime /> : t("connectors.noRunYet")}
+              {latestRun ? <DateText value={latestRun} withTime /> : noRunYet}
             </MetadataListItem>
             {connector?.nextRunAt && (
               <MetadataListItem label={t("connectors.nextRun")}>
@@ -228,7 +249,18 @@ export function ExampleConnectorSummary({ provider, access }: {
               ] as const).map(([result, variant]) => ({ label: CHECK_RESULT_FORMS[result].label, count: count(result), variant }))
                 .filter((segment) => segment.count > 0)}
             />
-            <TestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} />
+            {sharedTable ? (
+              <ConnectorTestsTable
+                relativeTime
+                checkAction="date"
+                rows={rows}
+                label={t("connectors.providerTests", { provider: display.label })}
+                labels={{ notRun: noRunYet }}
+                running={false}
+              />
+            ) : (
+              <TestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} />
+            )}
           </ContentStack>
         )}
       </Region>

@@ -36,6 +36,7 @@ import {
   Facts,
   InlineFact,
   InlineFacts,
+  InlineRow,
   ItemLines,
   MachineText,
   Page,
@@ -226,14 +227,15 @@ function Runs({
     <ItemLines
       lead={<RunLink run={run} href={runHref(run.checkId)} />}
       supporting={(
-        <InlineFacts>
-          <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
-          {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
-        </InlineFacts>
+        <InlineRow justify="between">
+          <InlineFacts>
+            <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
+            {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
+          </InlineFacts>
+          {result}
+        </InlineRow>
       )}
-    >
-      {result}
-    </ItemLines>
+    />
   );
   const narrowColumns: TableColumn<TestRun>[] = [{
     key: "checkedAt",
@@ -248,8 +250,8 @@ function Runs({
   return (
     <RegisterTable
       kind="log"
+      frameRows
       aria-label={t("tests.runs")}
-      verticalAlign="top"
       data={runs}
       idKey="checkId"
       emptyState={<NoRuns entry={entry} connects={connects} screenHref={screenHref} reviewer={reviewer} setupNote={setupNote} />}

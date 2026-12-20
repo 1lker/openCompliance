@@ -76,6 +76,8 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
    * - `"log"`: `density="compact"`, in-row controls `size="sm"` for logs and run histories.
    */
   kind?: RegisterTableKind;
+  /** Group the cells of each event into a separate frame. */
+  frameRows?: boolean;
   data: readonly T[];
   columns: TableColumn<T>[];
   /**
@@ -106,6 +108,8 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
    */
   isOneColumnList?: boolean;
   sortHeaders?: RegisterSort;
+  /** Plain headings follow the same positions as sortable facts and are shown only in columns. */
+  factHeaders?: { key: string; label: string }[];
   /**
    * Whether the header row offers select-all (default). A list drawn as several tables, one for each `RowSection`,
    * passes false and puts one `SelectAllRow` above its groups: each table's header row then holds no checkbox and,
@@ -125,7 +129,11 @@ type SavedRowHtmlProps = HTMLAttributes<HTMLTableRowElement> & {
 };
 
 function findPrimaryRowTarget(row: HTMLTableRowElement): HTMLElement | null {
-  const titleCell = row.querySelector<HTMLTableCellElement>(":scope > td:not(.oc-selection-cell)");
+  const primary = row.querySelector<HTMLElement>('[data-oc-row-primary] :is(a[href], button:not(:disabled))');
+  if (primary) return primary;
+  // A leading status column can precede the title. Ordinary registers keep the first data cell.
+  const titleCell = row.querySelector<HTMLElement>("[data-oc-row-title]")
+    ?? row.querySelector<HTMLTableCellElement>(":scope > td:not(.oc-selection-cell)");
   if (!titleCell) return null;
   return titleCell.querySelector<HTMLElement>(
     'a[href], .oc-row-trigger, button:not([aria-haspopup="menu"]):not([disabled])',
@@ -479,6 +487,7 @@ function wideTableOverflows(container: HTMLElement, checkCells: boolean): boolea
  */
 export function RegisterTable<T extends Record<string, unknown>>({
   kind = "records",
+  frameRows = false,
   data,
   columns,
   narrowColumns,
@@ -497,7 +506,8 @@ export function RegisterTable<T extends Record<string, unknown>>({
   tableRef,
   pagination,
   isOneColumnList = false,
-  sortHeaders,
+  sortHeaders: sortable,
+  factHeaders,
   hasSelectAll = true,
   recentlySavedRowId,
   onRecentlySavedEnd,
@@ -543,6 +553,9 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const columnsScopeId = useId();
   const reportColumns = columnsScope?.report;
   const showsRowColumns = boxFitsColumns && !forcedNarrow && columnsCutAt === null && !columnsScope?.isBlocked;
+  const sortHeaders = useMemo(() => sortable ?? (showsRowColumns && factHeaders
+    ? { facts: factHeaders, title: undefined }
+    : undefined), [sortable, showsRowColumns, factHeaders]);
   const hasPagination = Boolean(pagination);
   const checkRowColumnsRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
@@ -551,6 +564,14 @@ export function RegisterTable<T extends Record<string, unknown>>({
       if (!container) return;
       const width = boxWidth(container);
       if (width <= 0) return;
+      if (showsRowColumns) {
+        const actions = container.querySelectorAll<HTMLElement>(".oc-list-row-action[data-reserved] > button");
+        if (actions.length) {
+          // Reserve only the widest translated action, including on rows without one.
+          const width = Math.max(...Array.from(actions, (action) => action.offsetWidth));
+          container.style.setProperty("--oc-row-action-width", `${width}px`);
+        }
+      }
       if (sortHeaders?.facts.length) alignSortHeader(container);
       const wide = width >= ROW_COLUMNS_MIN_PX;
       // The rows' titles are the same in both layouts, so they say when the table holds other records. No titles
@@ -936,6 +957,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         ref={observeContainer}
         className="oc-whole-times oc-register-table"
         data-oc-kind={kind}
+        data-oc-frame-rows={frameRows && data.length > 0 ? "true" : undefined}
         data-oc-column-headers={hidesHeaderRow || hidesHeaderLabel ? undefined : "true"}
         data-oc-gutter-selection={gutterSelection ? "true" : undefined}
         data-oc-select-all-only={hidesHeaderLabel ? "true" : undefined}

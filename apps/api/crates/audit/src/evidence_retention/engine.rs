@@ -352,15 +352,15 @@ async fn due_candidates(
     for &class in classes {
         match class {
             EvidenceRetentionClass::ConnectorReceipts => {
-                let rows: Vec<TextPkCandidateRow> = sqlx::query_as(
+                let rows: Vec<TextPkCandidateRow> = sqlx::query_as(concat!(
                     "SELECT id AS pk_text, title AS label, checked_at AS recorded_at, retention_due_at
                      FROM checks
                      WHERE workspace_id = $1
-                       AND tombstoned_at IS NULL
+                       AND ", check_has_evidence!(), "
                        AND retention_due_at IS NOT NULL
                        AND retention_due_at <= statement_timestamp()
-                     ORDER BY retention_due_at ASC, id COLLATE \"C\" ASC",
-                )
+                     ORDER BY retention_due_at ASC, id COLLATE \"C\" ASC"
+                ))
                 .bind(workspace_id)
                 .fetch_all(&mut *connection)
                 .await?;
@@ -962,12 +962,13 @@ pub async fn compute_original_digest(
         EvidenceRetentionClass::ConnectorReceipts => {
             match parse_connector_receipt_record_id(record_id) {
                 Some(ConnectorReceiptRecordRef::Check(check_id)) => {
-                    let Some(check) = sqlx::query_as::<_, CheckHashRow>(
+                    let Some(check) = sqlx::query_as::<_, CheckHashRow>(concat!(
                         "SELECT id, title, description, repository, checked_at,
                             status::text AS status, rule, retention_due_at
                      FROM checks
-                     WHERE workspace_id = $1 AND id = $2 AND tombstoned_at IS NULL",
-                    )
+                     WHERE workspace_id = $1 AND id = $2 AND ",
+                        check_has_evidence!()
+                    ))
                     .bind(workspace_id)
                     .bind(check_id)
                     .fetch_optional(&mut *connection)
@@ -1671,12 +1672,15 @@ pub async fn delete_record_to_tombstone(
         EvidenceRetentionClass::ConnectorReceipts => {
             match parse_connector_receipt_record_id(params.record_id) {
                 Some(ConnectorReceiptRecordRef::Check(check_id)) => {
-                    let Some(row) = sqlx::query_as::<_, LockStateRow>(
-                        "SELECT tombstoned_at, retention_due_at, statement_timestamp() AS now_ts
+                    let Some(row) = sqlx::query_as::<_, LockStateRow>(concat!(
+                        "SELECT CASE WHEN ",
+                        check_has_evidence!(),
+                        " THEN NULL ELSE tombstoned_at END AS tombstoned_at,
+                             retention_due_at, statement_timestamp() AS now_ts
                      FROM checks
                      WHERE workspace_id = $1 AND id = $2
-                     FOR UPDATE",
-                    )
+                     FOR UPDATE"
+                    ))
                     .bind(params.workspace_id)
                     .bind(check_id)
                     .fetch_optional(&mut *tx)
@@ -1816,6 +1820,17 @@ pub async fn delete_record_to_tombstone(
                 .execute(&mut *tx)
                 .await
                 .map_err(database_unavailable)?;
+
+                    // Keep the removal marker used to close disconnected tasks.
+                    sqlx::query(
+                        "UPDATE removed_connector_check_records SET record = NULL
+                         WHERE workspace_id = $1 AND check_id = $2 AND record IS NOT NULL",
+                    )
+                    .bind(params.workspace_id)
+                    .bind(check_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(database_unavailable)?;
 
                     sqlx::query(
                         "DELETE FROM custom_rule_results WHERE workspace_id = $1 AND check_id = $2",
@@ -1994,7 +2009,7 @@ pub async fn delete_record_to_tombstone(
 
                     sqlx::query(
                         "UPDATE checks
-                     SET tombstoned_at = statement_timestamp(),
+                     SET tombstoned_at = COALESCE(tombstoned_at, statement_timestamp()),
                          description = '[Deleted under retention]',
                          repository = '[deleted]'
                      WHERE workspace_id = $1 AND id = $2",

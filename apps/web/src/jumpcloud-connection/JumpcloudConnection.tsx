@@ -308,7 +308,7 @@ function PageNotice({
         status="warning"
         title={t("connectors.noPeopleRoster")}
         description={t("connectors.rosterConsequence")}
-        action={roster && <ActionLink {...roster} />}
+        action={roster && <ActionLink tone="accent" {...roster} />}
       />
     );
   }

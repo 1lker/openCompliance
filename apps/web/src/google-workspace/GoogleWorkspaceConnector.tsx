@@ -196,7 +196,7 @@ function PageNotice({
         title={reasonText([...reasons])}
         description={reasons.map((reason) => reason === "no_people_roster"
           ? t("connectors.rosterConsequence") : COVERAGE_REASONS[reason]).join(" ")}
-        action={roster ? <InlineRow><ActionLink {...roster} />{reconnect}</InlineRow> : reconnect}
+        action={roster ? <InlineRow><ActionLink tone="accent" {...roster} />{reconnect}</InlineRow> : reconnect}
       />
     );
   }

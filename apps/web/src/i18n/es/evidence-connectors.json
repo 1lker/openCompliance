@@ -1,5 +1,22 @@
 {
   "evidence": {
+    "finding": {
+      "rowFailed": "{{failing}} fallos: {{items}}",
+      "row": "{{failing}} de {{total}} · {{items}}",
+      "bucket": "Buckets de S3 que no pasaron la comprobación ({{failing}} de {{total}}): {{items}}.",
+      "unreadBuckets": "Buckets de S3 con evidencias incompletas ({{failing}} de {{total}}): {{items}}.",
+      "resource": "Fallos en {{failing}} de {{total}} recursos: {{items}}.",
+      "resourceUnknownTotal": "Fallos en {{failing}} recursos: {{items}}.",
+      "region": "La comprobación falló en {{failing}} de {{total}} regiones: {{items}}.",
+      "unreadRegions": "Faltan evidencias en {{failing}} de {{total}} regiones: {{items}}.",
+      "consoleUser_one": "Usuarios de IAM con contraseña de consola sin MFA ({{failing}} de {{total}}): {{items}}.",
+      "consoleUser_other": "Usuarios de IAM con contraseña de consola sin MFA ({{failing}} de {{total}}): {{items}}.",
+      "administrator_one": "Administradores de IAM sin MFA ({{failing}} de {{total}}): {{items}}.",
+      "administrator_other": "Administradores de IAM sin MFA ({{failing}} de {{total}}): {{items}}.",
+      "policy_one": "Políticas que permiten todas las acciones en todos los recursos ({{failing}} de {{total}}): {{items}}.",
+      "policy_other": "Políticas que permiten todas las acciones en todos los recursos ({{failing}} de {{total}}): {{items}}.",
+      "more": "+{{amount}} más"
+    },
     "checks_one": "{{total}} comprobación",
     "checks_many": "{{total}} comprobaciones",
     "checks_other": "{{total}} comprobaciones",
@@ -108,6 +125,7 @@
     "subject": "Sujeto",
     "summary": "Resumen",
     "rule": "Regla",
+    "peekDescription": "Descripción de la comprobación",
     "observations": "Observaciones",
     "maskedObservations": "Observaciones con datos ocultos",
     "redactedJSON": "JSON con datos ocultos",
@@ -756,7 +774,9 @@
     "openAnthropic": "Abrir Anthropic",
     "anthropicResources": "Miembros, invitaciones, espacios de trabajo y claves de API",
     "openClerk": "Abrir Clerk",
+    "openDoppler": "Abrir Doppler",
     "clerkResources": "Administradores de la organización y MFA",
+    "dopplerResources": "Workplace",
     "openKubernetes": "Abrir Kubernetes",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Acceso al clúster, namespaces y pods",
@@ -787,6 +807,7 @@
     "openaiResources": "Usuarios, invitaciones y claves de API de proyecto",
     "openOpenai": "Abrir OpenAI",
     "clerk": "Clerk",
+    "doppler": "Doppler",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1860,6 +1881,18 @@
       "CLERK_SECRET_KEY_FILE": {
         "label": "Clave secreta",
         "hint": "Clerk no tiene una clave de instancia de solo lectura. La clave secreta también permite escribir. Open Compliance solo envía solicitudes GET."
+      },
+      "DOPPLER_WORKPLACE_ID": {
+        "label": "ID del workplace",
+        "hint": "La parte después de dashboard.doppler.com/workplace/ en tu dirección de Doppler."
+      },
+      "DOPPLER_AUDIT_TOKEN_FILE": {
+        "label": "Token de auditoría",
+        "hint": "Empieza por dp.audit. Solo lectura: no puede ver secretos ni cambiar nada."
+      },
+      "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
+        "label": "Token de cuenta de servicio",
+        "hint": "Empieza por dp.sa. Solo para la prueba de tokens; su rol solo necesita View Service Accounts y View Service Account API Tokens."
       },
       "KUBERNETES_URL": {
         "label": "Servidor de API",
@@ -3428,6 +3461,7 @@
       "thisDomainNeverSendsMail": "Este dominio nunca envía correo",
       "thisIsNotAPassALookupFailed": "La comprobación no se ha superado. Una consulta falló o agotó el tiempo de espera, o no se pudo determinar el resultado hasta que otra ejecución lea todos los registros.",
       "validated": "Validado",
+      "dnsRecords": "Registros DNS",
       "viewRecords": "Ver registros"
     },
     "entra": {

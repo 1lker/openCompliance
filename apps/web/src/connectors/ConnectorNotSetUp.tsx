@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../api";
 import { setupGuide } from "../connector-coverage/display";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { ContentStack, FoldedRows } from "../ui/layout";
+import { PendingBox, SetupSkeletonBody } from "../ui/states/PageSkeleton";
 import { NotSetUp } from "../ui/NotSetUp";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { ConnectorConnect } from "./ConnectorConnect";
@@ -31,7 +32,11 @@ export function ConnectorNotSetUp({
   const { isExampleWorkspace, settled } = useExampleIdentity(access);
   // The example workspace's server answers every connector as connected to a synthetic account: show that
   // connection and its tests, not the steps that turn the connector on.
-  if (!settled) return null;
+  if (!settled) return (
+    <PendingBox label={t("setupSteps.title")}>
+      <SetupSkeletonBody />
+    </PendingBox>
+  );
   if (isExampleWorkspace && access) return <ExampleConnectorSummary provider={provider} access={access} />;
   const isOperator = access !== undefined && access.workspaceId !== "demo" && !isRoleRestricted(access, "setup-check");
   return (

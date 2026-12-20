@@ -121,7 +121,7 @@ export function runInsufficientReason(run: TestRun, ruleId?: string): string | u
 }
 
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
-function scopeReason(scope: TestScopeState, ruleId?: string) {
+export function scopeReason(scope: TestScopeState, ruleId?: string) {
   const reason = partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings, scope.overlappingSettings);
   if (reason) return reason;
   if (scope.coverage === "complete") {
@@ -134,19 +134,23 @@ function scopeReason(scope: TestScopeState, ruleId?: string) {
  * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
  * this release does not describe is said once by its caller, so its version is not repeated.
  */
-export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId }: {
+export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resultInHeading = false }: {
   scope: TestScopeState;
   showTarget: boolean;
+  resultInHeading?: boolean;
   ruleKnown?: boolean;
   ruleId?: string;
 }) {
   const reason = scopeReason(scope, ruleId);
+  if (resultInHeading && !showTarget && !reason && (!ruleKnown || scope.versionKnown)) return null;
   return (
     <TightStack>
-      <InlineRow>
-        <CheckResultBadge result={scope.result} />
-        {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
-      </InlineRow>
+      {(!resultInHeading || showTarget) && (
+        <InlineRow>
+          {!resultInHeading && <CheckResultBadge result={scope.result} />}
+          {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
+        </InlineRow>
+      )}
       {reason && <Text color="secondary">{reason}</Text>}
       {ruleKnown && !scope.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
     </TightStack>
@@ -202,11 +206,14 @@ export function EntryState({
   entry,
   settingsHref,
   fix,
+  singleResultInHeading = false,
   reviewer = false,
 }: {
   access: WorkspaceAccess;
   entry: TestCatalogEntry;
   settingsHref?: string;
+  /** A single scope can put its badge beside the property title. Multiple scopes always keep their own badges. */
+  singleResultInHeading?: boolean;
   /** Where the source's gap is fixed (its connector screen), shown when the latest run could not read everything. */
   fix?: { href: string; label: string };
   reviewer?: boolean;
@@ -247,11 +254,12 @@ export function EntryState({
         <ScopeResult
           key={scope.targetId}
           scope={scope}
+          resultInHeading={singleResultInHeading && entry.scopes.length === 1}
           showTarget={entry.scopes.length > 1 || entry.provider === "github"}
           ruleId={entry.ruleId}
         />
       ))}
-      {roster && <ActionLink isFlush accent {...roster} />}
+      {roster && <ActionLink isFlush tone="accent" {...roster} />}
       {settingsLink && <ActionLink isFlush href={settingsLink} label={t("tests.openSettings")} />}
       {!settingsLink && fixLink && <ActionLink isFlush href={fixLink.href} label={fixLink.label} />}
     </TightStack>
