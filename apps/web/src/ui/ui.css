@@ -1225,6 +1225,29 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   padding-inline-end: calc(var(--oc-row-reach, 0px) + var(--oc-row-inset, var(--spacing-3)));
 }
 
+/* Run history groups each timestamp, target and result without ruling ordinary lists. */
+.oc-register-table[data-oc-frame-rows] table {
+  border-spacing: 0 var(--spacing-2);
+}
+.oc-register-table[data-oc-frame-rows] tbody tr > td {
+  --oc-row-radius: var(--radius-container);
+  padding-block: var(--spacing-3);
+  border-block: var(--border-width) solid var(--color-border);
+}
+.oc-register-table[data-oc-frame-rows] tbody tr > td:first-child {
+  border-inline-start: var(--border-width) solid var(--color-border);
+}
+.oc-register-table[data-oc-frame-rows] tbody tr > td:last-child {
+  border-inline-end: var(--border-width) solid var(--color-border);
+}
+
+/* A phone link already has a full touch target above the metadata. */
+@media (width < 40rem) {
+  .oc-register-table[data-oc-frame-rows] tbody tr > td:only-child:has(a[href]) {
+    padding-block-start: 0;
+  }
+}
+
 /*
  * Column headers (tables spec; Linear, 18 Dec 2026): the supporting step (12 px), normal weight, secondary ink, with no
  * rule; the header row is a label for the columns, never louder than a row's title.

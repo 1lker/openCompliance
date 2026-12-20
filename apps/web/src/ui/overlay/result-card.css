@@ -126,12 +126,24 @@
   border-radius: var(--radius-full);
 }
 .oc-result-actions {
-  flex-wrap: wrap;
+  align-items: stretch;
 }
 .oc-result-actions:empty { display: none; }
 .oc-result-actions :is(button, a) {
   border-radius: var(--radius-full);
-  white-space: nowrap;
+  min-inline-size: min-content;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: normal;
+  word-break: normal;
+  text-wrap: balance;
+  block-size: auto;
+  min-block-size: var(--spacing-8);
+}
+.oc-result-actions .astryx-button span {
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: normal;
 }
 .oc-peek-band > :is(h3, header) {
   box-sizing: border-box;
@@ -246,16 +258,19 @@
 .oc-test-properties [data-stacked] dd > .astryx-stack {
   gap: var(--spacing-2);
 }
-.oc-test-properties [data-stacked] .oc-actions {
-  margin-inline: 0;
-  gap: var(--spacing-2) var(--spacing-5);
+/* Align the labels with the finding and leave room for the focus ring inside the card. */
+.oc-test-properties [data-stacked] .oc-actions-flush {
+  margin-inline: calc(-1 * var(--spacing-2));
+  gap: var(--spacing-2);
 }
-.oc-test-properties [data-stacked] :is(.oc-action-link, .oc-action-link .astryx-button) {
-  margin-inline: 0;
-  padding-inline: 0;
+.oc-test-properties [data-stacked] .oc-action-link > .astryx-button {
+  padding-inline: var(--spacing-2);
 }
 .oc-result-word { min-inline-size: 0; }
-.oc-result-card .oc-result-actions > * { max-inline-size: 100%; }
+.oc-result-card .oc-result-actions > * {
+  flex: 1 1 auto;
+  max-inline-size: 100%;
+}
 
 .oc-panel:has(.oc-result-card) .astryx-layout-header:has(.oc-mark) .oc-panel-meta {
   padding-inline-start: calc(var(--spacing-6) + var(--spacing-2));
@@ -298,10 +313,7 @@
     white-space: normal;
   }
   .oc-test-properties > div[data-stacked] {
-    padding: 0.875rem var(--spacing-3) var(--spacing-2);
-  }
-  .oc-test-properties [data-stacked] .oc-actions {
-    gap: 0 var(--spacing-3);
+    padding: 0.875rem var(--spacing-4) var(--spacing-2);
   }
 }
 
