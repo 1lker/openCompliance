@@ -21,7 +21,7 @@ fn changed() -> AppError {
 }
 
 async fn versions(conn: &mut sqlx::PgConnection, provider: Provider) -> Result<Versions, AppError> {
-    sqlx::query_as("SELECT setting, updated_at FROM connector_settings WHERE provider=$1 ORDER BY setting FOR UPDATE")
+    sqlx::query_as("SELECT setting, updated_at FROM connector_settings WHERE workspace_id IS NULL AND provider=$1 ORDER BY setting FOR UPDATE")
         .bind(provider.as_str()).fetch_all(conn).await.map_err(errors::database_unavailable)
 }
 
@@ -63,9 +63,13 @@ impl Fence {
                     .await
                     .map_err(errors::database_unavailable)?
                     != self.identity)
-            || open_compliance_connectors::saved_settings::turned_off(&mut *conn, provider)
-                .await
-                .map_err(errors::database_unavailable)?
+            || open_compliance_connectors::saved_settings::turned_off(
+                &mut *conn,
+                super::SCOPE,
+                provider,
+            )
+            .await
+            .map_err(errors::database_unavailable)?
         {
             return Err(changed());
         }
@@ -237,12 +241,13 @@ pub(super) async fn verify(
         } else {
             "OPEN_COMPLIANCE_OCI_FINGERPRINT"
         };
-        let saved_id = open_compliance_connectors::saved_settings::current(pool, connection)
-            .await
-            .map_err(errors::database_unavailable)?
-            .into_iter()
-            .find(|field| field.field.key == id_key)
-            .and_then(|field| field.value);
+        let saved_id =
+            open_compliance_connectors::saved_settings::current(pool, super::SCOPE, connection)
+                .await
+                .map_err(errors::database_unavailable)?
+                .into_iter()
+                .find(|field| field.field.key == id_key)
+                .and_then(|field| field.value);
         let id = proposed
             .get(id_key)
             .or(saved_id.as_deref())

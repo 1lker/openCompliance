@@ -1,4 +1,4 @@
-//! Snapshot boundary at migration 0575. Every identifier is explicit.
+//! Snapshot boundary at migration 0576. Every identifier is explicit.
 //! A schema change requires review even when the whole table is excluded.
 use super::{Class::*, Field::*, Owner::*, Reason::*, Table};
 
@@ -582,12 +582,13 @@ pub(super) const TABLES: &[Table] = &[
         Never(Secret) => [secret_reference, previous_secret_reference],
         Never(Operational) => [connection_generation],
     ),
+    // Connections are made again after a recovery, so a workspace's own settings stay out too.
     table!(connector_settings, InstallationLevel,
-        InstallationLevel => [provider, setting, updated_by_member_id, updated_at],
+        InstallationLevel => [provider, setting, updated_by_member_id, updated_at, workspace_id],
         Never(Secret) => [value, sealed_value],
     ),
     table!(connector_switches, InstallationLevel,
-        InstallationLevel => [provider, updated_by_member_id, updated_at],
+        InstallationLevel => [provider, updated_by_member_id, updated_at, workspace_id],
     ),
     table!(connector_test_selections, Export(Workspace),
         Export(Portable) => [workspace_id, provider, mode, changed_by_member_id, changed_at],

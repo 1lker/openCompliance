@@ -174,13 +174,16 @@ pub(crate) fn require_unbound_connectors() -> io::Result<()> {
     Ok(())
 }
 
-// The current table has no workspace key. Never open a sealed value or install a
-// process-wide override in multi mode, including on reload after a mode change.
+// A setting without a workspace was saved for the whole installation, and nothing says which
+// workspace it belongs to. Never open its sealed value or install a process-wide override in
+// multi mode, including on reload after a mode change. A workspace's own settings are no reason
+// to refuse.
 pub(crate) async fn saved_connector_setting(
     db: impl sqlx::PgExecutor<'_>,
 ) -> Result<Option<&'static str>, sqlx::Error> {
     let setting: Option<String> = sqlx::query_scalar(
-        "SELECT setting FROM connector_settings ORDER BY provider, setting LIMIT 1",
+        "SELECT setting FROM connector_settings WHERE workspace_id IS NULL
+          ORDER BY provider, setting LIMIT 1",
     )
     .fetch_optional(db)
     .await?;

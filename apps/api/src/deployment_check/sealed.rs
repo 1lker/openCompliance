@@ -1,5 +1,6 @@
 //! One inventory of ciphertext and authenticated context for recovery and rotation.
 //! Only compile-time identifiers and SQL expressions may enter these queries.
+use open_compliance_connectors::saved_settings::WORKSPACE_AAD;
 use open_compliance_core::server_secret::Purpose;
 use sqlx::PgConnection;
 
@@ -173,15 +174,26 @@ impl Column {
         db: &mut PgConnection,
         include_retired: bool,
     ) -> Result<Vec<SealedRecord>, sqlx::Error> {
-        let aad = self
-            .context
-            .iter()
-            .map(|field| match *field {
-                "public_key" | "ml_dsa_public_key" => field.to_string(),
-                _ => format!("convert_to({field}, 'UTF8')"),
-            })
-            .collect::<Vec<_>>()
-            .join(" || decode('00','hex') || ");
+        let bound = |context: &[&str]| {
+            context
+                .iter()
+                .map(|field| match *field {
+                    "public_key" | "ml_dsa_public_key" => field.to_string(),
+                    _ => format!("convert_to({field}, 'UTF8')"),
+                })
+                .collect::<Vec<_>>()
+                .join(" || decode('00','hex') || ")
+        };
+        let mut aad = bound(self.context);
+        if self.table == "connector_settings" {
+            // A workspace's own setting is bound to that workspace too, as `saved_settings::aad` does.
+            let version = format!("'{WORKSPACE_AAD}'");
+            let own = [&[version.as_str(), "workspace_id"], self.context].concat();
+            aad = format!(
+                "CASE WHEN workspace_id IS NULL THEN {aad} ELSE {} END",
+                bound(&own)
+            );
+        }
         let filter = match self.purpose {
             MemberTotpSecret => " AND totp_sealed",
             SignInProviderSecret => " AND secret_sealed",

@@ -114,7 +114,13 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         ];
         assert!(crate::zendesk::valid_setup(&fields, &changes));
         let key = EncryptionSecret::from_bytes(&[7; 32]);
-        let rows = saved_settings::validate(connection, &changes, Some(&key)).unwrap();
+        let rows = saved_settings::validate(
+            saved_settings::Scope::Installation,
+            connection,
+            &changes,
+            Some(&key),
+        )
+        .unwrap();
         assert!(rows[2].1.is_some() && rows[2].2.is_none());
         changes.push((
             "OPEN_COMPLIANCE_ZENDESK_EMAIL".to_owned(),
