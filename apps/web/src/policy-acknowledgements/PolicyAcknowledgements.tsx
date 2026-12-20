@@ -1,5 +1,7 @@
+import { AssignmentControls } from "./AssignmentControls";
+import { reminderSummaryMessage } from "./reminderSummary";
 import { Trans, useTranslation } from "react-i18next";
-import { formatInlineCount, formatInlineDate, translate } from "../i18n/policiesRisksChecks";
+import { formatInlineCount, formatInlineDate } from "../i18n/policiesRisksChecks";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -45,6 +47,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
+import { useCopyAcknowledgementLink } from "./CopyAcknowledgementLink";
 import ReassignRecipientDialog from "./ReassignRecipientDialog";
 import {
   addPolicyRoundRecipients,
@@ -149,19 +152,7 @@ function todayUtcIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function reminderSummaryMessage(reminded: number, alreadyToday: number, suppressed: number, skippedClosed: number): string {
-  const parts: string[] = [];
-  if (reminded > 0) parts.push(translate("ack.queuedReminders", { count: reminded, value: formatInlineCount(reminded) }));
-  if (alreadyToday > 0) parts.push(translate("ack.alreadyReminded", { value: formatInlineCount(alreadyToday) }));
-  if (suppressed > 0) parts.push(translate("ack.noEmail", { value: formatInlineCount(suppressed) }));
-  if (skippedClosed > 0) parts.push(translate("ack.alreadyClosed", { value: formatInlineCount(skippedClosed) }));
-  return parts.length > 0 ? translate("ack.reminderSummary", { summary: parts.join(" · ") }) : translate("ack.noReminders");
-}
-
 function RecipientStatusCell({ recipient }: { recipient: PolicyDistributionRecipient }) {
-  if (recipient.state === "overdue") {
-    return <DueText date={recipient.dueOn} state="overdue" />;
-  }
   return <LifecycleText kind="policy_acknowledgement" state={recipient.state} />;
 }
 
@@ -211,43 +202,6 @@ function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecip
       />
     );
   }
-  if (recipient.state === "overdue") {
-    return (
-      <ItemLines
-        lead={
-          recipient.lastRemindedAt ? (
-            <Text color="secondary">
-              <Trans
-                ns="policies-risks-checks"
-                i18nKey="ack.remindedDate"
-                values={{ value: formatInlineCount(recipient.reminderCount) }}
-                components={{ date: <DateText value={recipient.lastRemindedAt} /> }}
-              />
-            </Text>
-          ) : (
-            <Text color="secondary">
-              <Trans
-                ns="policies-risks-checks"
-                i18nKey="ack.addedDate"
-                components={{ date: <DateText value={recipient.addedAt} /> }}
-              />
-            </Text>
-          )
-        }
-        supporting={
-          recipient.lastRemindedAt ? (
-            <Text type="supporting" color="secondary">
-              <Trans
-                ns="policies-risks-checks"
-                i18nKey="ack.addedDate"
-                components={{ date: <DateText value={recipient.addedAt} /> }}
-              />
-            </Text>
-          ) : undefined
-        }
-      />
-    );
-  }
   return (
     <ItemLines
       lead={
@@ -259,26 +213,19 @@ function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecip
           />
         </Text>
       }
-      supporting={
-        recipient.lastRemindedAt ? (
-          <Text type="supporting" color="secondary">
-            <Trans
-              ns="policies-risks-checks"
-              i18nKey="ack.remindedDate"
-              values={{ value: formatInlineCount(recipient.reminderCount) }}
-              components={{ date: <DateText value={recipient.lastRemindedAt} /> }}
-            />
-          </Text>
-        ) : (
-          <Text type="supporting" color="secondary">
-            <Trans
-              ns="policies-risks-checks"
-              i18nKey="ack.addedDate"
-              components={{ date: <DateText value={recipient.addedAt} /> }}
-            />
-          </Text>
-        )
-      }
+      supporting={(
+        <Text type="supporting" color="secondary">
+          <Trans ns="policies-risks-checks" i18nKey="ack.addedDate"
+            components={{ date: <DateText value={recipient.addedAt} /> }} />
+        </Text>
+      )}
+      body={recipient.lastRemindedAt && (
+        <Text type="supporting" color="secondary">
+          <Trans ns="policies-risks-checks" i18nKey="ack.remindedDate"
+            values={{ value: formatInlineCount(recipient.reminderCount) }}
+            components={{ date: <DateText value={recipient.lastRemindedAt} /> }} />
+        </Text>
+      )}
     />
   );
 }
@@ -1233,6 +1180,10 @@ export default function PolicyAcknowledgements({
     }
   }
 
+  const { copy, copying } = useCopyAcknowledgementLink({
+    access, onScopeError, onRefresh: () => { if (activeRound) loadRound(activeRound.id); },
+  });
+
   const menuItems: DropdownMenuOption[] = [];
   if (activeRound && !isLegacyView) {
     menuItems.push(
@@ -1284,12 +1235,17 @@ export default function PolicyAcknowledgements({
         </Text>
       );
     }
-    return (
+    const menu = (
       <MoreMenu
         ref={bindRowMenuRef(recipient.id)}
         label={t("ack.actionsFor", { name: recipient.displayName })}
         alignment="end"
         items={[
+          ...(!recipient.memberId && activeRound ? [{
+            label: t("ack.copyLink"),
+            isDisabled: Boolean(copying),
+            onClick: () => void copy(recipient.id),
+          }] : []),
           {
             label: t("ack.reassignOrChange"),
             onClick: () => {
@@ -1320,13 +1276,23 @@ export default function PolicyAcknowledgements({
         ]}
       />
     );
+    if (!activeRound || !inForceRevision) return menu;
+    return (
+      <AssignmentControls access={access} more={menu} onScopeError={onScopeError}
+        onRefresh={() => loadRound(activeRound.id)}
+        row={{
+          id: recipient.id, policyId: policy.id, title: inForceRevision.title, revision: inForceRevision.revision,
+          displayName: recipient.displayName, roundId: activeRound.id, dueOn: recipient.dueOn,
+          directoryOnly: !recipient.memberId, hasEmail: !!recipient.email,
+        }} />
+    );
   };
 
   const recipientWideColumns: TableColumn<PolicyDistributionRecipient>[] = [
     {
       key: "person",
       header: t("ack.person"),
-      width: proportional(2.5, { minWidth: 224 }),
+      width: proportional(2.15, { minWidth: 176 }),
       renderCell: (recipient) => (
         <Person
           person={{ id: recipient.memberId ?? recipient.personId, displayName: recipient.displayName }}
@@ -1337,7 +1303,7 @@ export default function PolicyAcknowledgements({
     {
       key: "source",
       header: t("ack.source"),
-      width: proportional(1.0, { minWidth: 100 }),
+      width: proportional(1.0, { minWidth: 84 }),
       renderCell: (recipient) => (
         <Text>
           {recipient.sourceKind === "group" && recipient.sourceGroupName
@@ -1349,13 +1315,13 @@ export default function PolicyAcknowledgements({
     {
       key: "status",
       header: t("ack.status"),
-      width: proportional(1.45, { minWidth: 136 }),
+      width: proportional(1.45, { minWidth: 128 }),
       renderCell: (recipient) => <RecipientStatusCell recipient={recipient} />,
     },
     {
       key: "detail",
       header: t("ack.dueOrRecorded"),
-      width: proportional(1.55, { minWidth: 144 }),
+      width: proportional(1.75, { minWidth: 144 }),
       renderCell: (recipient) => <RecipientDetailCell recipient={recipient} />,
     },
     ...(canManage
@@ -1363,7 +1329,7 @@ export default function PolicyAcknowledgements({
           {
             key: "actions",
             header: t("ack.actions"),
-            width: pixel(108),
+            width: pixel(152),
             renderCell: recipientRowMenu,
           },
         ]
@@ -1623,6 +1589,7 @@ export default function PolicyAcknowledgements({
         title={t("ack.distribution")}
         headingId="policy-acknowledgements-heading"
         actions={regionActions}
+        pairActionsOnPhone
         menu={
           menuItems.length > 0 ? (
             <MoreMenu ref={sectionMenuRef} label={t("ack.moreActions")} alignment="end" items={menuItems} />

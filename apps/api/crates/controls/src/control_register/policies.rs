@@ -24,6 +24,7 @@ use crate::{
     valid_id,
 };
 
+pub mod acknowledgement_links;
 pub mod acknowledgements;
 pub mod audience;
 pub mod comparison;
@@ -43,6 +44,8 @@ pub use open_compliance_parsers::control_register::policies::{CONTENT_MAX, allow
 pub const TITLE_MAX: usize = super::TITLE_MAX;
 /// Maximum number of target identifiers accepted in one batch audience or reminder request.
 pub const MAX_BATCH_IDS: usize = 500;
+/// A copied or mailed acknowledgement link is valid for this many days.
+pub const ACKNOWLEDGEMENT_LINK_DAYS: i32 = 30;
 
 fn revision_select_body() -> String {
     let independent =
