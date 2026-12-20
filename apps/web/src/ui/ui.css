@@ -121,8 +121,10 @@ body {
   block-size: auto !important;
 }
 
-/* Capped reading measure for prose inside full-width register tables (DESIGN.md §3.1: 42rem). */
-.oc-prose-measure {
+/* The reading measure belongs to long register prose. Record summaries and facts use the full column. */
+.oc-prose-measure,
+.oc-page-type-register .oc-page-regions p.oc-written-text,
+.oc-page-type-register .oc-detail-pane .oc-written-text {
   max-inline-size: 42rem;
   min-inline-size: 0;
 }

@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -261,7 +262,7 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   const footer = (
     <Actions>
       {active > 0 && (
-        <Button label={t("programProfileView.back")} variant="secondary" isDisabled={busy} onClick={() => { setFailure(undefined); setActive(active - 1); }} />
+        <BackLink label={t("programProfileView.back")} variant="secondary" isDisabled={busy} onClick={() => { setFailure(undefined); setActive(active - 1); }} />
       )}
       <Button type="submit" variant="primary" label={t("programProfileView.continue")} isLoading={busy} isDisabled={!packsReady} />
     </Actions>
@@ -399,7 +400,7 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
               ))}
             </DividerRows>
             <Actions>
-              <Button label={t("programProfileView.back")} variant="secondary" onClick={() => setActive(NEXT_STEPS_INDEX - 1)} />
+              <BackLink label={t("programProfileView.back")} variant="secondary" onClick={() => setActive(NEXT_STEPS_INDEX - 1)} />
               <Button label={t("programProfileView.goToHome")} variant="primary" href={workspaceHref("overview")} />
             </Actions>
           </ContentStack>

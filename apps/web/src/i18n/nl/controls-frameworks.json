@@ -1731,6 +1731,7 @@
   "anthropicOrganization": "Anthropic-organisatie",
   "openaiOrganization": "OpenAI-organisatie",
   "clerkInstance": "Clerk-instantie",
+  "dopplerWorkplace": "Doppler-workplace",
   "kubernetesCluster": "Kubernetes-cluster",
   "sentryOrganization": "Sentry-organisatie",
   "notionWorkspace": "Notion-workspace",

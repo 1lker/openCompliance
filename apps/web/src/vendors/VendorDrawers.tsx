@@ -949,6 +949,7 @@ export function ReviewDrawer({
       onClose={picker ? () => setPicker(null) : onClose}
       onSubmit={pickerUploadUnavailable ? undefined : (picker ? () => void confirmDocument() : submit)}
       submitLabel={pickerUploadUnavailable ? undefined : (picker ? (documentPicker.mode === "upload" ? t("uploadAndUse") : t("useThisVersion")) : t(submitKeys.review))}
+      cancelIsBack={Boolean(picker && !pickerUploadUnavailable)}
       cancelLabel={picker ? (pickerUploadUnavailable ? t("close") : t("back")) : t("cancel")}
       isSubmitting={picker ? documentPicker.uploading : write.busy}
       isSubmitDisabled={picker ? documentPicker.isSubmitDisabled : false}

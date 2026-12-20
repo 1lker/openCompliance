@@ -8,7 +8,7 @@ import { packHref } from "../framework-packs/pack-display";
 import { workspaceHref } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
 import { isOneOf } from "../shared/decoders";
-import { ContentStack, Facts, FoldedRows, InlineFacts, InlineRow, ListRow, Region, RowGoEnd, Rows } from "../ui/layout";
+import { TightStack, Facts, FoldedRows, InlineFacts, InlineRow, ListRow, Region, RowGoEnd, Rows } from "../ui/layout";
 import { ParentViewLink } from "../ui/layout/ArrivalBackLink";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { ReadinessText } from "../ui/status/ReadinessText";
@@ -142,7 +142,7 @@ export default function ClausesSection({
 
   if (view) {
     return (
-      <ContentStack>
+      <TightStack>
         <ParentViewLink
           label={t("clauses410")}
           href={iso27001Href(viewRoute(null))}
@@ -158,7 +158,7 @@ export default function ClausesSection({
         ) : (
           <Objectives access={access} canManageObjectives={canManageObjectives} onAccessChange={onAccessChange} />
         )}
-      </ContentStack>
+      </TightStack>
     );
   }
 
