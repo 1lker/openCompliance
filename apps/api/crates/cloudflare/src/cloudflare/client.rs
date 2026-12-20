@@ -113,9 +113,32 @@ struct Envelope<T> {
     result_info: Option<ResultInfo>,
 }
 
+/// Cloudflare error codes that mean the zone's plan does not include the feature.
+const PLAN_GATE_CODES: [i64; 2] = [20001, 1207];
+
+/// Cloudflare error codes that mean the token lacks a permission, or (told apart by the message)
+/// that the token itself was refused.
+const PERMISSION_CODES: [i64; 2] = [9109, 10000];
+
+/// Cloudflare error codes that only ever mean the token itself was refused: 6003 from
+/// `GET /accounts/{account_id}` and 9106 from `/members`, both for a malformed token.
+const TOKEN_REFUSED_CODES: [i64; 2] = [6003, 9106];
+
+/// Lowercase fragments of the messages Cloudflare sends with 9109 or 10000 when it refused the token
+/// rather than a permission. Observed live; a reworded message falls back to a missing permission,
+/// which never passes a check either.
+const TOKEN_REFUSED_MESSAGES: [&str; 2] = [
+    "invalid access token",
+    "bearer token type is no longer supported",
+];
+
+fn has_code(item: &ApiErrorItem, codes: &[i64]) -> bool {
+    item.code.is_some_and(|code| codes.contains(&code))
+}
+
 fn is_plan_gate_error(errors: &[ApiErrorItem]) -> bool {
     errors.iter().any(|item| {
-        if matches!(item.code, Some(20001 | 1207)) {
+        if has_code(item, &PLAN_GATE_CODES) {
             return true;
         }
         item.message.as_deref().is_some_and(|message| {
@@ -132,9 +155,7 @@ fn is_plan_gate_error(errors: &[ApiErrorItem]) -> bool {
 }
 
 fn is_permission_error_code(errors: &[ApiErrorItem]) -> bool {
-    errors
-        .iter()
-        .any(|item| matches!(item.code, Some(9109 | 10000)))
+    errors.iter().any(|item| has_code(item, &PERMISSION_CODES))
 }
 
 /// Whether Cloudflare refused the token itself rather than one resource. Only some endpoints answer
@@ -143,11 +164,12 @@ fn is_permission_error_code(errors: &[ApiErrorItem]) -> bool {
 /// 9109 and 10000 also mean a missing permission, so those two are told apart by their message.
 fn is_token_refused(errors: &[ApiErrorItem]) -> bool {
     errors.iter().any(|item| {
-        matches!(item.code, Some(6003 | 9106))
+        has_code(item, &TOKEN_REFUSED_CODES)
             || item.message.as_deref().is_some_and(|message| {
                 let lower = message.to_ascii_lowercase();
-                lower.contains("invalid access token")
-                    || lower.contains("bearer token type is no longer supported")
+                TOKEN_REFUSED_MESSAGES
+                    .iter()
+                    .any(|fragment| lower.contains(fragment))
             })
     })
 }
