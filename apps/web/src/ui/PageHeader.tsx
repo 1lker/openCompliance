@@ -173,7 +173,7 @@ export function PageHeader({
   collectActionNodes(actions, "actions", "a", nodes);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   // A record with just Copy link keeps the icon on the title line.
-  const compact = narrow && compactActions && (!isRecord || nodes.length > 0 || !!areaRefs);
+  const compact = narrow && compactActions && (!isRecord || nodes.length > 0);
   const stack = narrow && !compact;
   const arranged = arrangeActions(nodes, stack, title, menuTrigger, isRecord);
   const menu = compact && arranged.menu ? cloneElement(arranged.menu, { variant: "ghost" }) : arranged.menu;
