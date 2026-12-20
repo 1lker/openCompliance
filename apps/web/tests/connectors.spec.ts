@@ -190,7 +190,7 @@ test("lists every connector with its state, and its name opens its own page", as
   const table = connectorTables(page);
   const row = (name: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
   const state = (name: string) => row(name).locator("[data-status-form]").first();
-  // Each row stands in the group of its state, and the group's header says the state once: its rows do not repeat it.
+  // A group and each row agree on the connection state, including the disconnected account.
   const expected: [name: string, href: string, group: string][] = [
     ["GitHub", "/github", "Connected"],
     ["Google Workspace", "/google-workspace", "Not connected"],
@@ -210,8 +210,8 @@ test("lists every connector with its state, and its name opens its own page", as
   ];
   for (const [name, href, group] of expected) {
     await expect(page.getByRole("table", { name: group, exact: true }).getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
-    await expect(state(name)).toHaveCount(0);
-    await expect(row(name).getByText(notEnabled, { exact: true })).toHaveCount(0);
+    await expect(state(name)).toHaveText(group);
+    await expect(row(name).getByText(notEnabled, { exact: true })).toHaveCount(group === notEnabled ? 1 : 0);
   }
   // Only GitHub and Google Cloud are connected; every other connector, whether this server has its keys or not, is listed under Not connected.
   await expect(page.getByRole("table", { name: "Not connected", exact: true }).getByRole("row").filter({ has: page.getByRole("cell") }))

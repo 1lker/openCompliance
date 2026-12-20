@@ -182,7 +182,7 @@ function Pending() {
  * only, and these must not read as quiet facts beside it.
  */
 function AttentionFact({ form, children }: { form: SummaryTone; children: string }) {
-  return <StatusMark form={form} appearance="plain" size="supporting" label={children} />;
+  return <StatusMark form={form} appearance="plain" size="supporting" label={<Text type="supporting" color="secondary">{children}</Text>} />;
 }
 
 /**
@@ -202,10 +202,8 @@ function FileImportStatus({ row }: { row: FileImportRow }) {
  * The row's one status, at the end of its title line: connection health as a mark, or, for a connector this server has
  * not connected, a quiet "Not connected" (a badge only for a state that needs action).
  */
-function RowStatus({ row, groupId }: { row: ConnectorListRow; groupId?: string }) {
-  // A group named by a state says it once, in its header: its rows do not repeat it (DESIGN.md 4.3, "Groups in a
-  // list"; product owner, 18 Dec 2026, for the Connected group). Every other state keeps its mark.
-  const notConnected = groupId === "not_connected" ? null : <Text type="supporting" color="secondary">{connectorText("connectors.notConnected")}</Text>;
+function RowStatus({ row }: { row: ConnectorListRow }) {
+  const notConnected = <ConnectorHealthText state="not_configured" size="supporting" appearance="plain" />;
   if (row.kind === "file_import") return <FileImportStatus row={row} />;
   if (row.kind === "task_sync" && row.connected.length === 0) return notConnected;
   if (row.kind === "not_enabled" && row.refusal !== undefined) return <ConnectorHealthText state="failing" size="supporting" />;
@@ -213,12 +211,7 @@ function RowStatus({ row, groupId }: { row: ConnectorListRow; groupId?: string }
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
   if (health === "failed") return <Text type="supporting" color="secondary">{connectorText("connectors.notAvailable")}</Text>;
-  // A working connection whose last run did not read everything is listed under Needs attention, and the row's own
-  // fact says why ("Last run incomplete"). Its connection is healthy, so it gets no health mark: never "Connected"
-  // under Needs attention, and never a health warning for what is a coverage gap (AGENTS.md, health and coverage
-  // apart).
-  if (health === "verified" && row.kind === "inventory" && lastRunIncomplete(row.connector)) return null;
-  if ((health === "verified" && groupId === "connected") || (health === "not_configured" && groupId === "not_connected")) return null;
+  // Health stays visible even when the group names it or the last run was incomplete.
   return <ConnectorHealthText state={health} size="supporting" />;
 }
 
@@ -268,7 +261,7 @@ function lastRunFact(row: ConnectorListRow): ReactNode {
   if (row.kind === "inventory") {
     return row.connector.lastCompleteRunAt
       ? <>{connectorText("connectors.lastCompleteRun")} <DateText value={row.connector.lastCompleteRunAt} /></>
-      : undefined;
+      : <Text type="supporting" color="secondary">{connectorText("connectors.noCompleteRun")}</Text>;
   }
   if (row.kind !== "own") return undefined;
   if (row.read.status === "failed") return connectorText("connectors.lastRunStatus", { status: connectorText("connectors.notAvailable") });
@@ -298,7 +291,8 @@ function TestsFact({
 }) {
   const { t } = useTranslation("evidence-connectors");
   const testsLabel = testCountLabel(summary.testCount);
-  if (!onInspect) return <>{testsLabel}</>;
+  const count = <Text type="supporting" color="secondary">{testsLabel}</Text>;
+  if (!onInspect) return count;
   return (
     <Link
       href={connectorPeekHref(provider)}
@@ -312,7 +306,7 @@ function TestsFact({
         onInspect(provider);
       }}
     >
-      {testsLabel}
+      {count}
     </Link>
   );
 }
@@ -526,7 +520,7 @@ export default function ConnectorTable({
     ];
   };
   const anyMenu = rows.some((row) => rowItems(row).length > 0);
-  const columnFor = (groupId?: string): TableColumn<ConnectorListRow> => ({
+  const column: TableColumn<ConnectorListRow> = {
     key: "connector",
     header: t("connectors.connector"),
     width: proportional(1, { minWidth: 0 }),
@@ -535,7 +529,7 @@ export default function ConnectorTable({
       const coverage = row.kind === "file_import" || row.kind === "task_sync" ? undefined : coverageByProvider?.get(row.provider);
       const items = rowItems(row);
       const detail = statusDetail(row);
-      const status = <RowStatus row={row} groupId={groupId} />;
+      const status = <RowStatus row={row} />;
       const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
         : row.kind === "own" && row.read.status === "ready" ? row.read.connection.lastRunAt : null;
       const lastImport = fileImport && row.read.status === "ready" ? row.read.lastImportAt : null;
@@ -570,14 +564,14 @@ export default function ConnectorTable({
       // On a wide list the row is one line (DESIGN.md 4.3, "Columns on a wide register"; Linear's one-line rows): the
       // state that needs a look, the tests, what it reads and when it last ran, each in its own place. Every fact of
       // the meta line below is in one of them.
-      const ran = state ? undefined : ranAt && ranRecently(ranAt)
+      const ran = ranAt && ranRecently(ranAt)
         ? <><VisuallyHidden>{`${ranLabel} `}</VisuallyHidden><RelativeTime value={ranAt} isCompact /></>
         : lastRunFact(row);
       const columns = connected ? [
         {
-          // What needs a look, or, with nothing to report, how long ago it last ran.
+          // A collection gap never replaces the time of the last complete run.
           key: "state",
-          size: "time" as const,
+          size: "long-time" as const,
           content: <InlineFacts items={[
             summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined,
             state,
@@ -586,15 +580,16 @@ export default function ConnectorTable({
           ]} />,
         },
         { key: "tests", size: "short" as const, content: tests },
-        { key: "reads", size: "long-time" as const, content: summaryTone ? undefined : summary },
+        { key: "reads", size: "content" as const, content: summaryTone ? undefined : summary },
       ] : [
-        { key: "state", size: "time" as const, content: <InlineFacts items={[state ?? lastRunFact(row), detail?.note]} /> },
+        { key: "state", size: "long-time" as const, content: <InlineFacts items={[state, detail?.note, ran]} /> },
         { key: "tests", size: "short" as const, content: tests },
-        { key: "reads", size: "long-time" as const, content: <InlineFacts items={[requirements, summary, effort]} /> },
+        { key: "reads", size: "content" as const, content: <InlineFacts items={[requirements, summary, effort]} /> },
       ];
       return (
         <RowSummary
           columns={columns}
+          statusOnTitleLine={!coverage?.settingsMissing}
           title={<ConnectorTitle row={row} />}
           status={coverage?.settingsMissing ? (
             <InlineRow as="span">{status}<MissingSettingsText size="supporting" /></InlineRow>
@@ -609,18 +604,17 @@ export default function ConnectorTable({
           ].filter(Boolean).join(" · ")}
           meta={(
             <InlineFacts
-              // A fact that asks someone to act leads the line, so a narrow row does not cut it off.
+              // Keep the cause and the last completed run together, including on phones.
               items={connected ? [
                 summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined,
                 state,
                 detail?.note,
+                ran,
                 tests,
                 summaryTone ? undefined : summary,
-                // No state to report: the row ends with how long ago it last ran, named for a screen reader; from seven
-                // days on it is the labelled date again.
-                ran,
               ] : [
-                state ?? lastRunFact(row),
+                state,
+                ran,
                 detail?.note,
                 tests,
                 requirements,
@@ -636,7 +630,7 @@ export default function ConnectorTable({
         />
       );
     },
-  });
+  };
   if (sections && sections.length > 0) {
     return (
       <RowSections>
@@ -654,7 +648,7 @@ export default function ConnectorTable({
               data={section.rows}
               idKey="provider"
               verticalAlign="top"
-              columns={[columnFor(section.id)]}
+              columns={[column]}
               isOneColumnList
             />
           </RowSection>
@@ -669,7 +663,7 @@ export default function ConnectorTable({
       data={rows}
       idKey="provider"
       verticalAlign="top"
-      columns={[columnFor()]}
+      columns={[column]}
       isOneColumnList
       emptyState={emptyState}
     />
