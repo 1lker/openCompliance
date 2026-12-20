@@ -158,7 +158,7 @@
   display: grid;
   min-inline-size: 0;
   gap: var(--spacing-3);
-  padding-block-start: var(--spacing-5);
+  padding-block-start: var(--oc-panel-gap);
   border-block-start: var(--border-width) solid var(--color-border);
   overflow-wrap: anywhere;
 }
@@ -296,10 +296,8 @@
   }
 }
 
-
-/* The result, section titles and their values share the panel inset. */
-.oc-peek-details + .oc-peek-band,
-.oc-peek-band + .oc-peek-band {
+/* Keep the same inset on both sides of the section boundary. */
+.oc-panel .oc-peek-blocks:has(.oc-result-card) > :is(.oc-peek-details, .oc-peek-band) + .oc-peek-band {
   border-block-start: var(--border-width) solid var(--color-border);
-  padding-block-start: var(--spacing-5);
+  padding-block-start: var(--oc-panel-gap);
 }
