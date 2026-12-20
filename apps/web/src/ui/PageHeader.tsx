@@ -203,7 +203,7 @@ export function PageHeader({
     >
       <StackItem size="fill" className="oc-header-title-slot">{titleRow}</StackItem>
       {hasActions && (
-        <HStack vAlign="center" className="oc-header-actions" style={firstLine}>
+        <HStack vAlign="center" className="oc-header-actions" style={compact ? undefined : firstLine}>
           <Actions align="end">
             {stack ? null : arranged.lead}
             {stack ? null : arranged.secondaries}

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { keepWholeUnitsInNode, useInWideRegister } from "../wholeUnits";
+import { COMPACT_BREAKPOINT_PX } from "../breakpoints";
 import { formatDateTime } from "../format";
 import { RelativeTime } from "../DateText";
 import "../ui.css";
@@ -28,16 +29,19 @@ export function StatusColumnScope({ children }: { children: ReactNode }) {
 }
 
 /** Remeasure when the set of labels changes, or when fonts or responsive layout resize the table. */
-export function useStatusColumnWidth(initial: number, contentKey: string) {
+export function useCompactRegisterLayout(initial: number, contentKey: string) {
   const id = useId();
   const report = useContext(Report);
   const widest = useContext(Widest);
   const tableRef = useRef<HTMLTableElement>(null);
+  const [hasActionSpace, setHasActionSpace] = useState(false);
   const [measurement, setMeasurement] = useState({ key: contentKey, width: initial });
   useLayoutEffect(() => {
     const table = tableRef.current;
     if (!table) return;
     const measure = () => {
+      // Use the table box because the rail can leave a desktop window with a tablet-sized register.
+      setHasActionSpace(table.clientWidth >= COMPACT_BREAKPOINT_PX);
       let measured = 0;
       for (const content of table.querySelectorAll<HTMLElement>(".oc-compact-status")) {
         const cell = content.closest("td,th");
@@ -61,7 +65,11 @@ export function useStatusColumnWidth(initial: number, contentKey: string) {
       report?.(id);
     };
   }, [contentKey, id, report]);
-  return { tableRef, width: Math.max(widest, measurement.key === contentKey ? measurement.width : initial) };
+  return {
+    tableRef,
+    hasActionSpace,
+    statusWidth: Math.max(widest, measurement.key === contentKey ? measurement.width : initial),
+  };
 }
 
 export function CompactStatus({ children }: { children: ReactNode }) {
@@ -76,25 +84,27 @@ export function CompactDate({ value, children }: { value: string; children?: Rea
   );
 }
 
-/** Keep all title and supporting text visible. Long facts move below the title before it wraps. */
-export function CompactRow({ title, detail, actions, meta, finding }: {
+/** Keep the identity, recorded finding and context on separate lines, in reading order. */
+export function CompactRow({ title, detail, actions, meta, footer, finding }: {
   title: ReactNode;
   detail?: ReactNode;
   actions?: ReactNode;
   meta?: ReactNode;
+  footer?: ReactNode;
   finding?: string;
 }) {
   const wide = useInWideRegister();
   const fact = finding && <span className="oc-compact-fact">{wide ? keepWholeUnitsInNode(finding) : finding}</span>;
   return (
-    <div className="oc-compact-row">
+    <div className="oc-compact-row" data-oc-row-title="">
       <div className="oc-compact-line">
         {wide ? keepWholeUnitsInNode(title) : title}
         {actions}
-        {!meta && fact}
       </div>
+      {meta && <div className="oc-compact-line oc-compact-meta">{meta}</div>}
+      {fact}
       {wide ? keepWholeUnitsInNode(detail) : detail}
-      {meta && <div className="oc-compact-line oc-compact-meta">{meta}{fact}</div>}
+      {footer && <div className="oc-compact-line oc-compact-footer">{footer}</div>}
     </div>
   );
 }

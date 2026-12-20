@@ -6,6 +6,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { failingFinding } from "../evidence/checkFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { gapSteps } from "../test-catalog/gapSteps";
+import { WrittenText } from "../ui/WrittenText";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
 import { useRowFindings } from "./rowFindings";
@@ -13,7 +15,7 @@ import { formatCount } from "../ui/format";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { DateText, RelativeTime } from "../ui/DateText";
 import { ActionLink, RegisterTable } from "../ui/layout";
-import { CompactDate, CompactRow, CompactStatus, useStatusColumnWidth } from "../ui/layout/CompactRegister";
+import { CompactDate, CompactRow, CompactStatus, useCompactRegisterLayout } from "../ui/layout/CompactRegister";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, type CheckResult } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
@@ -82,10 +84,12 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
   showCheckExplanation?: boolean;
 }) {
   const { t, i18n } = useTranslation("evidence-connectors");
+  const { t: tests } = useTranslation("security-operations");
   const findings = useRowFindings(rows);
   const status = (row: T) => row.status ?? "ready";
   const resultLabels = new Set(rows.map((row) => [status(row), row.result, row.coverage].join("/")));
-  const statusColumn = useStatusColumnWidth(CHECK_RESULT_COLUMN_WIDTH, [i18n.language, ...resultLabels].join(","));
+  const { tableRef, statusWidth, hasActionSpace } = useCompactRegisterLayout(CHECK_RESULT_COLUMN_WIDTH, [i18n.language, ...resultLabels].join(","));
+  const separateCheckAction = checkAction === "always" && hasActionSpace && rows.some((row) => row.checkId);
   const test = labels?.test ?? t("providers.common.test");
   const openCheck = labels?.openCheck ?? t("providers.common.openCheck");
   const unavailable = <Text color="secondary">{labels?.unavailable ?? t("providers.common.notAvailable")}</Text>;
@@ -112,7 +116,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     if (status(row) === "unavailable") return narrow ? null : unavailable;
     if (!row.checkedAt) {
       if (running && (runningFor?.(row.ruleId) ?? true)) return <LifecycleText kind="connector_run" state="running" />;
-      return (narrow && !relativeTime) || (checkAction === "always" && row.checkId)
+      return checkAction === "always" && row.checkId
         ? null : <Text color="secondary">{labels?.notRun ?? t("providers.common.notRunYet")}</Text>;
     }
     const time = relativeTime ? <RelativeTime value={row.checkedAt} isCompact /> : <DateText value={row.checkedAt} withTime />;
@@ -145,14 +149,32 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
   };
 
   const description = (row: T) => {
-    const check = showCheckExplanation && row.checkId ? findings.get(row.checkId) : undefined;
-    if (!check?.explanation) return row.summary;
-    return failingFinding({ title: check.title, ...check.explanation })?.text ?? row.summary;
+    if (!showCheckExplanation) return row.summary;
+    const check = row.checkId ? findings.get(row.checkId) : undefined;
+    const explanation = check?.explanation;
+    const finding = check && explanation && failingFinding({ title: check.title, ...explanation });
+    if (finding && !(explanation?.rule && finding.text.endsWith(explanation.rule))) return finding.text;
+    // Keep the original statement visible without passing it off as a run-specific observation.
+    const statement = finding?.text ?? row.summary;
+    return statement ? `${t("evidence.rule")} · ${statement}` : null;
   };
 
   const details = (row: T) => {
-    const facts = [...(row.facts ?? []), description(row), reason(row)].filter(Boolean);
-    return facts.length ? <Text type="supporting" color="secondary">{facts.join(" · ")}</Text> : null;
+    const summary = description(row);
+    const why = reason(row);
+    return (
+      <>
+        {row.facts?.map((fact, index) => fact && <WrittenText key={index} type="supporting" color="secondary">{fact}</WrittenText>)}
+        {summary && <WrittenText color="secondary">{summary}</WrittenText>}
+        {why && <WrittenText color="secondary">{why}</WrittenText>}
+      </>
+    );
+  };
+
+  const guidance = (row: T) => {
+    if (row.result !== "insufficient_evidence" || status(row) !== "ready") return null;
+    const steps = new Set((row.coverageReasons ?? []).map((code) => gapSteps[code]).filter(Boolean));
+    return [...steps].map((key) => <WrittenText key={key}>{tests(key)}</WrittenText>);
   };
 
   const testCell = (row: T, narrow = false) => (
@@ -172,15 +194,22 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
           {row.title}
         </Link>
       )}
-      detail={narrow || detailColumn === "test" ? details(row) : null}
+      detail={(
+        <>
+          {(narrow || detailColumn === "test") && details(row)}
+          {guidance(row)}
+        </>
+      )}
       finding={findingFor(row)}
       actions={narrow && actions?.(row)}
+      footer={narrow && checkAction !== "date" && (
+        <>{checkedCell(row, true)}{checkLink(row)}</>
+      )}
       meta={narrow && (
         <>
           {resultCell(row)}
           {detailColumn === "coverage" && coverageCell(row)}
-          {checkedCell(row, true)}
-          {checkAction !== "date" && checkLink(row)}
+          {checkAction === "date" && checkedCell(row, true)}
         </>
       )}
     />
@@ -190,13 +219,13 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     key: "test", header: test, width: proportional(1), renderCell: (row) => testCell(row, true),
   }];
   const columns: TableColumn<T>[] = [
-    { key: "test", header: test, width: proportional(2, { minWidth: 0 }), renderCell: (row) => testCell(row) },
     {
       key: "result",
       header: <CompactStatus>{labels?.result ?? t("providers.common.result")}</CompactStatus>,
-      width: pixel(statusColumn.width),
+      width: pixel(statusWidth),
       renderCell: (row) => <>{resultCell(row)}{detailColumn === "result" && details(row)}</>,
     },
+    { key: "test", header: test, width: proportional(2, { minWidth: 0 }), renderCell: (row) => testCell(row) },
   ];
   if (detailColumn === "coverage") {
     columns.push({
@@ -209,8 +238,14 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     header: labels?.checked ?? t("providers.common.checked"),
     width: pixel(relativeTime ? CHECKED_COLUMN_WIDTH : CHECK_RESULT_COLUMN_WIDTH),
     align: relativeTime ? "end" : "start",
-    renderCell: (row) => <>{checkedCell(row)}{checkAction === "always" && checkLink(row)}</>,
+    renderCell: (row) => <>{checkedCell(row)}{checkAction === "always" && !separateCheckAction && checkLink(row)}</>,
   });
+  if (separateCheckAction) {
+    columns.push({
+      key: "checkAction", header: t("providers.common.actions"), width: pixel(CHECK_RESULT_COLUMN_WIDTH),
+      align: "end", renderCell: checkLink,
+    });
+  }
   if (actions) {
     columns.push({
       key: "actions", header: <VisuallyHidden>{t("providers.common.actions")}</VisuallyHidden>,
@@ -221,7 +256,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     <RegisterTable
       kind="log"
       verticalAlign="top"
-      tableRef={statusColumn.tableRef}
+      tableRef={tableRef}
       aria-label={label}
       data={rows}
       idKey={(row) => row.id ?? row.ruleId}

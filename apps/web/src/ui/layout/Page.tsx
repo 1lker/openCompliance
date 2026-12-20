@@ -421,9 +421,11 @@ function WorkspacePage({
     setSlotClaims((claims) => ({ ...claims, [name]: claims[name] + 1 }));
     return () => setSlotClaims((claims) => ({ ...claims, [name]: claims[name] - 1 }));
   }, []);
+  const isConnector = type === "connection" && mark?.kind === "connector";
+  const propertiesPlacement = isConnector && !narrow ? "strip" : "peek";
   const slots = useMemo<PageSlotsValue>(
-    () => ({ claim: claimSlot, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
-    [claimSlot, statusSlot, noticeSlot, factsSlot],
+    () => ({ claim: claimSlot, propertiesPlacement, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
+    [claimSlot, propertiesPlacement, statusSlot, noticeSlot, factsSlot],
   );
 
   useEffect(() => {
@@ -571,7 +573,6 @@ function WorkspacePage({
   const pageFacts = facts ?? (slotClaims.facts > 0 ? <div ref={setFactsSlot} className="oc-portal-slot" /> : undefined);
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && pageFacts ? pageFacts : undefined;
   // Keep the connector title and content aligned before and after setup adds Properties.
-  const isConnector = type === "connection" && mark?.kind === "connector";
   const useRecordColumns = Boolean(asideFacts) || isConnector;
   // Settings keep their own measure under area tabs so actions and fields share both edges.
   const wideArea = resolvedAreaTabs && effectiveType !== "settings";
@@ -649,9 +650,9 @@ function WorkspacePage({
 
   const propertiesLast = narrow && compactOnPhone;
   const properties = asideFacts ? (
-    <aside key="properties" className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
+    <aside key="properties" className={propertiesPlacement === "strip" ? "oc-properties-strip" : "oc-record-properties"} aria-labelledby={propertiesHeadingId}>
       <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
-      <RecordPropertiesContext.Provider value={true}>{asideFacts}</RecordPropertiesContext.Provider>
+      <RecordPropertiesContext.Provider value={propertiesPlacement}>{asideFacts}</RecordPropertiesContext.Provider>
     </aside>
   ) : null;
 
@@ -675,7 +676,7 @@ function WorkspacePage({
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
           {useRecordColumns ? (
-            <div className="oc-record-columns">
+            <div className="oc-record-columns" data-properties={propertiesPlacement}>
               {!propertiesLast && properties}
               <div className="oc-record-main">
                 {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}

@@ -32,7 +32,7 @@ export type FactsProps = {
    * its fact needs. The strip measures its own box, not the window: when the row does not fit (a value would wrap
    * onto a second line), the facts are inline "label value" pairs in one column instead, so five facts take about
    * 150 px and no value is crushed. A wider box tries the row again. Inside a record page's Properties panel every
-   * placement reads as `"peek"` (`RecordPropertiesContext`).
+   * placement follows the layout selected by the page (`RecordPropertiesContext`).
    * `"pane"`: auto-reflowing multi-column vertical MetadataList with top labels ([T:table-page:899-903],
    * `columns="multi"`), for record regions where many facts line up in columns.
    * `"strip"`: one wrapping strip for a split-view detail pane: each fact a label over its value at its own width, side
@@ -59,10 +59,11 @@ const LABELS_TOP_ATTRIBUTE = "data-oc-facts-labels-top";
 const LONG_LABEL_SHARE = 0.3;
 
 /**
- * True inside a record page's Properties panel (`Page`): the record's facts there are label and value pairs in one
- * column, as in a peek, whatever placement the screen asked for.
+ * A record sidebar presents label/value pairs. A full-width connector puts those same facts
+ * in a wrapping strip. Facts outside a Properties region keep their requested placement.
  */
-export const RecordPropertiesContext = createContext(false);
+export type PropertiesPlacement = "peek" | "strip";
+export const RecordPropertiesContext = createContext<PropertiesPlacement | undefined>(undefined);
 
 /** Set on a fact of the narrow two-column grid whose value does not fit its column: `ui.css` gives it the whole row. */
 const WIDE_FACT_ATTRIBUTE = "data-oc-fact-wide";
@@ -256,7 +257,7 @@ export function Facts({
 }: FactsProps) {
   const { t } = useTranslation("shell-home");
   const narrow = useIsNarrow();
-  const placement = useContext(RecordPropertiesContext) ? "peek" : requestedPlacement;
+  const placement = useContext(RecordPropertiesContext) ?? requestedPlacement;
   // On a side panel's tinted body the record's facts are its Properties card: a grid of label-over-value cells.
   const asPanelCard = useContext(PanelSurfaceContext) === "root" && placement === "peek";
   const propertiesHeadingId = useId();

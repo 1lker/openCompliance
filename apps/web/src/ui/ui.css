@@ -355,9 +355,10 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
-/* Compact phone headers wrap the action group as a unit without stretching its buttons. */
+/* Compact phone headers give the title and status a full line. Translated actions can
+ * wrap below them, with the height of the group set by its buttons. */
 .oc-page-header-row[data-compact-actions] > .oc-header-title-slot {
-  flex-basis: min-content;
+  flex-basis: 100%;
 }
 .oc-page-header-row[data-compact-actions] > .oc-header-actions {
   max-inline-size: 100%;
@@ -3501,7 +3502,7 @@ th[aria-sort] .oc-register-sort > button {
   display: grid;
   inline-size: 100%;
   grid-template-columns: minmax(0, 1fr);
-  row-gap: var(--spacing-1);
+  row-gap: var(--spacing-1-5);
 }
 .oc-compact-line {
   display: flex;
@@ -3555,7 +3556,7 @@ th[aria-sort] .oc-register-sort > button {
 }
 .oc-compact-fact {
   min-inline-size: 0;
-  flex-shrink: 10;
+  line-height: var(--spacing-5);
   overflow-wrap: anywhere;
 }
 .oc-compact-line > :is(a, button):first-child {
@@ -3576,6 +3577,26 @@ th[aria-sort] .oc-register-sort > button {
   align-items: center;
   block-size: var(--spacing-6);
 }
-.oc-register-table[data-oc-kind] tr:has(.oc-compact-row) > td:not(:first-child):has([aria-haspopup="menu"]) {
-  padding-block: var(--spacing-2);
+
+.oc-compact-footer {
+  justify-content: space-between;
+}
+.oc-compact-footer:empty {
+  display: none;
+}
+
+/* Give separate tests more room than the lines within a single result. */
+.oc-register-table[data-oc-kind] tbody tr:has(.oc-compact-row) > td {
+  padding-block: var(--spacing-4);
+}
+.oc-register-table[data-oc-kind] tbody tr:has(.oc-compact-row) > td:last-child:has(> .oc-action-link, [aria-haspopup="menu"]) {
+  padding-block: var(--spacing-3);
+}
+.oc-compact-row > .oc-written-text {
+  line-height: var(--spacing-5);
+}
+/* Leave room for glyphs that extend beyond the line box in a wide register. */
+[data-oc-whole-words] .oc-compact-row {
+  box-sizing: border-box;
+  padding-inline-end: var(--spacing-2);
 }

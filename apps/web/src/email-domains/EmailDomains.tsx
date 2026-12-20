@@ -495,7 +495,7 @@ export default function EmailDomains({ access }: {
   const runButton = (
     <Button
       label={runLabel}
-      variant={lastRun ? "secondary" : "primary"}
+      variant="primary"
       isLoading={running || vm.busy}
       isDisabled={running || vm.busy}
       onClick={() => void runNow()}
