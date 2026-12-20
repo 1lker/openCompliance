@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -83,8 +84,9 @@ export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, is
       ? t("assistants.adminOff")
       : t("assistants.authorization.answerFailed")
     : undefined;
+  const RefuseAction = problem ? BackLink : Button;
   const refuse = (
-    <Button label={problem ? t("assistants.authorization.back", { clientName }) : t("assistants.authorization.cancel")} variant="secondary" isDisabled={leaving}
+    <RefuseAction label={problem ? t("assistants.authorization.back", { clientName }) : t("assistants.authorization.cancel")} variant="secondary" isDisabled={leaving}
       onClick={() => decide.mutate({ allow: false, ...grants("read") })} />
   );
   let allow;
