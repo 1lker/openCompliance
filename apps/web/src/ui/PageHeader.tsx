@@ -189,7 +189,7 @@ export function PageHeader({
     : titleLine;
   const slot = areaRefs ? <div ref={areaRefs.actions} className="oc-portal-slot" /> : null;
   const mobileRegister = registerActions !== undefined;
-  const menuOnly = mobileRegister && menu && !arranged.titlePrimary && !arranged.primary.length
+  const menuOnly = mobileRegister && !!menu && !arranged.titlePrimary && !arranged.primary.length
     && !arranged.lead.length && !arranged.secondaries.length;
   const hasActions = isRecord || nodes.length > 0 || areaRefs !== undefined;
 
@@ -213,10 +213,15 @@ export function PageHeader({
       data-title-primary={arranged.titlePrimary ? "true" : undefined}
     >
       <StackItem size="fill" className="oc-header-title-slot">
-        {(phoneActions || menuOnly) && menu ? (
+        {phoneActions && !mobileRegister && menu ? (
           <HStack gap={2} vAlign="center" justify="between">{titleRow}{menu}</HStack>
         ) : titleRow}
       </StackItem>
+      {menuOnly && (
+        <HStack vAlign="center" style={titleLine} className="oc-header-actions">
+          <Actions align="end">{menu}</Actions>
+        </HStack>
+      )}
       {hasActions && !mobileRegister && !recordRow && (
         <HStack vAlign="center" className="oc-header-actions" style={compact ? undefined : firstLine}>
           <Actions align="end">
