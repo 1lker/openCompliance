@@ -1,4 +1,16 @@
 {
+  "headings": {
+    "create": "Créer l’application",
+    "key": "Générer une clé",
+    "read": "Accorder l’accès en lecture",
+    "roles": "Attribuer les rôles",
+    "connect": "Connecter le compte",
+    "register": "Inscrire l’application",
+    "add": "Ajouter les autorisations",
+    "consent": "Accorder le consentement administrateur",
+    "credential": "Créer des identifiants",
+    "permissions": "Autorisations"
+  },
   "googleWorkspace": {
     "apis": "Activez cinq API dans le projet Google Cloud où vous créez le client OAuth : Admin SDK, Cloud Identity, Chrome Policy, Chrome Management et Alert Center. Le lien les active toutes ; ou remplacez PROJECT_ID et collez ceci dans Cloud Shell.",
     "enableApis": "Activer les cinq API",

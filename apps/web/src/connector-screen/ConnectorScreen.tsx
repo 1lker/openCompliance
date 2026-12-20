@@ -11,7 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { ConnectorConnect, SetupActionsContext } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { ConnectionSetOnServerError, removeConnection } from "../connectors/connectorSettings";
@@ -29,6 +29,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
+  Actions,
   ContentStack,
   Facts,
   InlineFacts,
@@ -397,19 +398,29 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   const id = useId();
   const headingId = page.headingId ?? id;
   const mark = useMemo(() => ({ kind: "connector", id: provider }) as const, [provider]);
+  const { t } = useTranslation("workspace-admin");
+  const [setupActions, setSetupActions] = useState<ReactNode>(null);
+  const narrow = useIsNarrow();
+  const phoneActions = narrow ? setupActions : null;
+  const headerActions = narrow ? null : setupActions;
   if (denied || failure || setup) {
     return (
       <Page
         type="connection"
         mark={mark}
         title={page.title}
-        actions={null}
+        actions={headerActions}
+        phoneActions={phoneActions}
         headingId={setup ? headingId : page.headingId}
         notice={page.notice}
       >
         {denied && <PageUnavailable reason={denied === "scope" ? "scope" : "role"} />}
         {failure && <PageFailure kind="load" headingLevel={2} {...failure} />}
-        {setup && <ConnectorNotSetUp {...setup} provider={provider} labelledBy={headingId} />}
+        {setup && (
+          <SetupActionsContext.Provider value={setSetupActions}>
+            <ConnectorNotSetUp {...setup} provider={provider} labelledBy={headingId} />
+          </SetupActionsContext.Provider>
+        )}
         {page.children}
       </Page>
     );
@@ -417,10 +428,20 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   return (
     <Page
       {...page}
+      actions={headerActions && page.actions ? (
+        // Group the provider action with setup so both secondary labels stay visible before Connect.
+        <Actions align="end" aria-label={t("connections.actions", { label: providerDisplay[provider].label })}>
+          {page.actions}
+          {headerActions}
+        </Actions>
+      ) : headerActions ?? page.actions}
+      phoneActions={phoneActions}
       type="connection"
       mark={mark}
       status={health === undefined ? status : <ConnectorHealthText state={health} reason={healthReason} settingsMissing={settingsMissing} />}
-    />
+    >
+      <SetupActionsContext.Provider value={setSetupActions}>{page.children}</SetupActionsContext.Provider>
+    </Page>
   );
 }
 
