@@ -841,8 +841,18 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   max-inline-size: 100%;
 }
 
-.oc-setup-action-end .oc-action-link a {
-  margin-inline-end: calc(-1 * var(--spacing-3));
+/* Align the arrow with the column edge without reducing the label's available width. */
+@media (width >= 40rem) {
+  .oc-setup-action-end .oc-action-link {
+    position: relative;
+    inset-inline-end: calc(-1 * var(--spacing-3));
+  }
+}
+
+.oc-setup-action-end a span:not([aria-hidden]) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: end;
 }
 
 .oc-setup-action-row:has(.oc-setup-action-description) {
@@ -876,12 +886,14 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   .oc-setup-steps .astryx-step button {
     min-block-size: var(--spacing-11);
     inline-size: 100%;
-    padding-inline: 0;
+    padding: var(--spacing-1) 0;
     align-items: flex-start;
     justify-content: center;
   }
 
   .oc-setup-steps .astryx-step button > div {
+    inline-size: 100%;
+    min-inline-size: 0;
     flex-direction: column;
     align-items: center;
     gap: var(--spacing-1);
@@ -889,6 +901,7 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
 
   .oc-setup-steps .astryx-step-label {
     text-align: center;
+    hyphens: auto;
     white-space: normal;
     overflow-wrap: anywhere;
     font-size: var(--text-supporting-size);
@@ -929,12 +942,6 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   .oc-setup-action-end a span:not([aria-hidden]),
   .oc-selection-footer [data-type="label"] {
     font-size: var(--text-supporting-size);
-  }
-
-  .oc-setup-action-end a span:not([aria-hidden]) {
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-align: end;
   }
 
   .oc-setup-action-row:has(.oc-setup-action-description) {
