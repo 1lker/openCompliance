@@ -113,6 +113,7 @@
     "subject": "Objeto",
     "summary": "Resumo",
     "rule": "Regra",
+    "peekDescription": "Descrição da verificação",
     "observations": "Observações",
     "maskedObservations": "Observações mascaradas",
     "redactedJSON": "JSON com ocultações",
