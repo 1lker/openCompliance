@@ -912,7 +912,7 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   }
 
   .oc-setup-action-row {
-    grid-template-columns: minmax(0, 1fr) 48%;
+    grid-template-columns: minmax(min-content, 1fr) minmax(0, 48%);
     gap: var(--spacing-0-5) var(--spacing-1);
     padding-block: var(--spacing-2);
     margin-inline-end: calc(-1 * var(--spacing-2));
@@ -920,8 +920,20 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
 
   .oc-setup-action-status {
     grid-area: 2 / 1;
+    min-inline-size: min-content;
     justify-content: start;
     margin-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+  }
+
+  /* Reserve the badge's natural width before wrapping a translated setup action. */
+  .oc-setup-action-status .oc-status-badge {
+    inline-size: max-content;
+    max-inline-size: 45vw;
+  }
+
+  .oc-setup-action-status .oc-status-badge span {
+    white-space: normal;
+    overflow-wrap: break-word;
   }
 
   .oc-setup-action-status + .oc-setup-action-end {
