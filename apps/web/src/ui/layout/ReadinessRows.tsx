@@ -162,3 +162,16 @@ export function ReadinessFacts({ label, requirement, items }: {
     </div>
   );
 }
+
+export function MappedControlFacts({ owner, freshness, children }: {
+  owner: ReactNode;
+  freshness: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="oc-mapped-control-facts">
+      <div>{owner}{freshness}</div>
+      {children}
+    </div>
+  );
+}

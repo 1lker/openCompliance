@@ -1,3 +1,4 @@
+import { PeekBand } from "../ui/overlay/ResultCard";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -49,7 +50,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { FrameworkSummary, RequirementSummary } from "../ui/layout/ReadinessRows";
+import { FrameworkSummary, MappedControlFacts, RequirementSummary } from "../ui/layout/ReadinessRows";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   ContentStack,
@@ -69,7 +70,7 @@ import {
   type OutlineItem,
 } from "../ui/layout";
 import { RecordNotFound } from "../ui/states";
-import { Person, PersonFact, personName, personStatus } from "../ui/Person";
+import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { TextLink } from "../ui/layout/TextLink";
 import { CoverageText } from "../ui/status/CoverageText";
@@ -220,46 +221,26 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
  * A mapped control's evidence today: its freshness, the required documents not collected, then its pinned checks,
  * the worst outcome first. An excluded control is not judged, so it shows none.
  */
-function ControlEvidenceText({ control }: { control: MappedControl }) {
+function ControlEvidenceText({ control, withOwner = false }: { control: MappedControl; withOwner?: boolean }) {
   const { t } = useTranslation("controls-frameworks");
-  const { evidence } = control;
-  if (!evidence || control.applicability === "excluded") return <Text type="supporting" color="secondary">{t("notCounted")}</Text>;
-  const freshness = evidence.evidenceNotDefined
-    ? <StatusMark form="attention" label={t("evidenceNotDefined")} />
-    : <FreshnessText state={evidence.freshness.state} date={evidence.freshness.date} />;
-  const documents = <DocumentsNotCollectedText count={evidence.documentsNotCollected} />;
-  const checks = <PinnedChecksText {...evidence.checks} />;
-  return <TightStack>{freshness}{documents}{checks}</TightStack>;
-}
-
-/** Compact single-line meta items for a mapped control row: owner, applicability, then evidence state. */
-function mappedControlMetaItems(control: MappedControl): ReactNode[] {
-  const items: ReactNode[] = [
-    control.owner ? personName(control.owner) : <PersonFact key="owner" person={null} />,
-    personStatus(control.owner),
-    control.applicability === "excluded" && translate("excluded"),
-  ];
-  const { evidence } = control;
-  if (!evidence || control.applicability === "excluded") {
-    items.push(translate("notCounted"));
-    return items;
-  }
-  items.push(
-    evidence.evidenceNotDefined
-      ? <StatusMark key="freshness" form="attention" label={translate("evidenceNotDefined")} size="supporting" />
-      : <FreshnessText key="freshness" state={evidence.freshness.state} date={evidence.freshness.date} size="supporting" />,
+  const excluded = control.applicability === "excluded";
+  const evidence = excluded ? null : control.evidence;
+  const size = withOwner ? "supporting" : "body";
+  const freshness = !evidence
+    ? <Text type="supporting" color="secondary">{t("notCounted")}</Text>
+    : evidence.evidenceNotDefined
+      ? <StatusMark form="attention" label={t("evidenceNotDefined")} size={size} />
+      : <FreshnessText state={evidence.freshness.state} date={evidence.freshness.date} size={size} />;
+  const documents = evidence && <DocumentsNotCollectedText count={evidence.documentsNotCollected} size={size} />;
+  const checks = evidence && <PinnedChecksText {...evidence.checks} />;
+  if (!withOwner) return <TightStack>{freshness}{documents}{checks}</TightStack>;
+  return (
+    <MappedControlFacts owner={<Person person={control.owner ?? null} inline size="supporting" />} freshness={freshness}>
+      {excluded && <Text type="supporting">{t("excluded")}</Text>}
+      {documents}
+      {checks}
+    </MappedControlFacts>
   );
-  if (evidence.documentsNotCollected > 0) {
-    items.push(<DocumentsNotCollectedText key="documents" count={evidence.documentsNotCollected} size="supporting" />);
-  }
-  const pinned = evidence.checks.passed
-    + evidence.checks.failed
-    + evidence.checks.insufficientEvidence
-    + evidence.checks.notReported;
-  if (pinned > 0) {
-    items.push(<PinnedChecksText key="checks" {...evidence.checks} />);
-  }
-  return items;
 }
 
 function MappedControls({ requirement, canOpenControls, narrow, peekedControlId, onMap, onOpenControl }: {
@@ -292,7 +273,7 @@ function MappedControls({ requirement, canOpenControls, narrow, peekedControlId,
     <Text as="span" dir="auto">{control.title}</Text>
   );
   return (
-    <Region title={t("mappedControls")} level={3} headingId="framework-mapped-heading" actions={mapAction}>
+    <PeekBand title={t("mappedControls")} headingId="framework-mapped-heading" actions={mapAction}>
       <RegisterTable<MappedControl>
         kind="records"
         aria-labelledby="framework-mapped-heading"
@@ -324,14 +305,14 @@ function MappedControls({ requirement, canOpenControls, narrow, peekedControlId,
             key: "title", header: t("control"),
             renderCell: (control) => (
               <TightStack>
-                <Text>{controlLink(control)}</Text>
-                <InlineFacts items={mappedControlMetaItems(control)} />
+                <Text weight="medium">{controlLink(control)}</Text>
+                <ControlEvidenceText control={control} withOwner />
               </TightStack>
             ),
           },
         ]}
       />
-    </Region>
+    </PeekBand>
   );
 }
 
@@ -340,7 +321,7 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
   const { t } = useTranslation("controls-frameworks");
   const { policies } = requirement;
   return (
-    <Region title={t("linkedPolicies")} level={3} headingId="framework-policies-heading">
+    <PeekBand title={t("linkedPolicies")} headingId="framework-policies-heading">
       {policies.length === 0 ? (
         <Text color="secondary">{t("noPolicyIsLinkedToTheControlsMapped")} <TextLink href={workspaceHref("policies")} color="inherit" type="inherit">{t("linkOneFromPolicies")}</TextLink></Text>
       ) : (
@@ -356,7 +337,7 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
           ))}
         </DividerRows>
       )}
-    </Region>
+    </PeekBand>
   );
 }
 
