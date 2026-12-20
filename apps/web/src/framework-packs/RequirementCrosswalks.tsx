@@ -1,3 +1,4 @@
+import { PeekBand } from "../ui/overlay/ResultCard";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { frameworkGroup } from "./frameworkFamilies";
@@ -9,7 +10,7 @@ import type { WorkspaceAccess } from "../api";
 import { controlRecordHref } from "../controls/links";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { DividerRows, FoldedRows, Region, TightStack } from "../ui/layout";
+import { DividerRows, FoldedRows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { packHref } from "./pack-display";
 import { packKeys } from "./queries";
@@ -72,8 +73,8 @@ export default function RequirementCrosswalks({ access, pack, identifier, contro
   if (!data || data.linked.length === 0) return null;
 
   return (
-    <Region title={t("linkedInOtherFrameworks")} level={3} headingId="framework-crosswalks-heading"
-      description={t("fromThePublishersOwnMappingsForInformationOnly")}>
+    <PeekBand title={t("linkedInOtherFrameworks")} headingId="framework-crosswalks-heading"
+      tip={t("fromThePublishersOwnMappingsForInformationOnly")}>
       <>
           <DividerRows aria-label={t("linkedRequirements")}>
             {byFramework(data.linked).map((group) => (
@@ -128,6 +129,6 @@ export default function RequirementCrosswalks({ access, pack, identifier, contro
             ))}
           </TightStack>
       </>
-    </Region>
+    </PeekBand>
   );
 }

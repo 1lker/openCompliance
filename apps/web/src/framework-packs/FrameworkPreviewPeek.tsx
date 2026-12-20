@@ -30,7 +30,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets } from "../workspace-session/capabilities";
 import { frameworkApplicabilityHref } from "./FrameworkApplicabilitySection";
-import { FrameworkCoverage } from "./FrameworkCoverage";
+import { CoverageText } from "../ui/status/CoverageText";
 import { formatPackEdition, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { ReadinessFigure, readinessWords } from "./Readiness";
 import { packAttributions } from "./packAttributions";
@@ -147,21 +147,11 @@ export function InactivePackPreviewBody({
               placement="peek"
               aria-label={t("frameworkPreviewSummary")}
               items={[
-                { label: t("edition"), value: <Text>{formatPackEdition(pack)}</Text> },
                 { label: t("requirements"), value: <Text hasTabularNumbers>{pack.requirementCount}</Text> },
                 { label: t("status"), value: <LifecycleText kind="framework" state="not_active" /> },
               ]}
             />
-            {attribution ? (
-              <InlineFacts
-                items={[
-                  t("adaptedFrom12", { value: attribution.source, second: attribution.edition }),
-                  attribution.licence,
-                ]}
-              />
-            ) : (
-              <InlineFacts items={[<OriginLabel key="origin" pack={pack} />, pack.sourceNote, pack.licenceNote]} />
-            )}
+            {!attribution && <OriginLabel pack={pack} />}
           </TightStack>
         </PeekBlock>
       )}
@@ -188,25 +178,35 @@ export function InactivePackPreviewBody({
           </EmptyState>
         ) : (
           <ContentStack>
-            <FilterBar
-              label={t("filterRequirementsPreview")}
-              count={
-                query.trim()
-                  ? t("filteredRequirements", { count: totalCount, value: formatInlineCount(totalCount), shown: formatInlineCount(matchCount) })
-                  : t("requirementCount", { count: totalCount, value: formatInlineCount(totalCount) })
-              }
-            >
-              <TextInput
-                label={t("searchRequirementsPreview")}
-                isLabelHidden
-                placeholder={t("searchRequirements")}
-                startIcon="search"
-                hasClear
-                value={query}
-                onChange={setQuery}
-              />
-            </FilterBar>
-            {items.length === 0 ? (
+            <RequirementOutline
+              key={packKey(pack)}
+              stateKey={`preview:${packKey(pack)}`}
+              items={items}
+              isFiltered={Boolean(query.trim())}
+              aria-label={t("recordRequirementsPreview", { value: packListName(pack) })}
+              toolbar={(expand) => (
+                <FilterBar
+                  endContent={expand}
+                  label={t("filterRequirementsPreview")}
+                  count={
+                    query.trim()
+                      ? t("filteredRequirements", { count: totalCount, value: formatInlineCount(totalCount), shown: formatInlineCount(matchCount) })
+                      : t("requirementCount", { count: totalCount, value: formatInlineCount(totalCount) })
+                  }
+                >
+                  <TextInput
+                    label={t("searchRequirementsPreview")}
+                    isLabelHidden
+                    placeholder={t("searchRequirements")}
+                    startIcon="search"
+                    hasClear
+                    value={query}
+                    onChange={setQuery}
+                  />
+                </FilterBar>
+              )}
+            />
+            {items.length === 0 && (
               <AstryxEmptyState
                 headingLevel={3}
                 isCompact
@@ -214,19 +214,17 @@ export function InactivePackPreviewBody({
                 description={t("tryAnotherIdentifierOrTitle")}
                 actions={<Button label={t("clearSearch")} variant="secondary" onClick={() => setQuery("")} />}
               />
-            ) : (
-              <RequirementOutline
-                key={packKey(pack)}
-                stateKey={`preview:${packKey(pack)}`}
-                items={items}
-                isFiltered={Boolean(query.trim())}
-                aria-label={t("recordRequirementsPreview", { value: packListName(pack) })}
-              />
             )}
             <FilterFooter total={totalCount} matching={matchCount} onClear={items.length ? () => setQuery("") : undefined} />
           </ContentStack>
         )}
       </PeekBlock>
+      <TightStack>
+        <Text type="supporting" color="secondary">{t("recordEdition", { value: formatPackEdition(pack) })}</Text>
+        {includeSummary && <InlineFacts items={attribution
+          ? [t("adaptedFrom12", { value: attribution.source, second: attribution.edition }), attribution.licence]
+          : [pack.sourceNote, pack.licenceNote]} />}
+      </TightStack>
     </ContentStack>
   );
 }
@@ -298,12 +296,20 @@ export function ActiveFrameworkPeek({
   onClose: () => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
+  const without = pack.requirementCount - pack.mappedRequirementCount;
+  const coverage = pack.requirementCount === 0
+    ? <Text color="secondary">{t("noRequirements")}</Text>
+    : without > 0 ? (
+      <CoverageText coverage="no_control" detail={(
+        <Text as="span" hasTabularNumbers>{t("partOfTotal", { value: formatInlineCount(without), second: formatInlineCount(pack.requirementCount) })}</Text>
+      )} />
+    ) : undefined;
   const figure = pack.readiness;
   const readiness = !figure
     ? undefined
     : figure.percent === null || figure.percent === undefined
       ? <Text color="secondary">{readinessWords(figure, "short")}</Text>
-      : <ReadinessFigure figure={figure} />;
+      : <ReadinessFigure figure={figure} isLabelHidden />;
   return (
     <PeekPanel
       isOpen={isOpen}
@@ -325,9 +331,8 @@ export function ActiveFrameworkPeek({
                   label: t("activeSince"),
                   value: pack.activation ? <Text><DateText value={pack.activation.recordedAt} /></Text> : undefined,
                 },
-                { label: t("edition"), value: <Text>{formatPackEdition(pack)}</Text> },
                 { label: t("readiness"), value: readiness },
-                { label: t("coverage"), value: <FrameworkCoverage pack={pack} /> },
+                { label: t("coverage"), value: coverage },
               ]}
             />
             {(pack.origin === "custom" || pack.assignedIdentifiers) && (
@@ -344,6 +349,7 @@ export function ActiveFrameworkPeek({
             ]}
           />
         )}
+        <Text type="supporting" color="secondary">{t("recordEdition", { value: formatPackEdition(pack) })}</Text>
       </ContentStack>
     </PeekPanel>
   );

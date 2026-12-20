@@ -88,8 +88,7 @@ function description(entry: FrameworkEntry) {
 
 function meta(entry: FrameworkEntry) {
   const count = entryRequirementCount(entry);
-  const mapped = entry.kind === "pack" ? entry.pack.mappedRequirementCount : 0;
-  const requirements = mapped > 0 ? translate("requirementsWithControls", { value: formatInlineCount(mapped), second: formatInlineCount(count) }) : translate("requirementCount", { count, value: formatInlineCount(count) });
+  const requirements = translate("requirementCount", { count, value: formatInlineCount(count) });
   if (entry.kind === "family") return translate("categoriesAndRequirements", { value: entry.members.length, second: requirements });
   const origin = entry.pack.origin === "custom" ? translate("customPack") : entry.pack.assignedIdentifiers ? translate("openComplianceIdentifiers") : undefined;
   return [formatPackEdition(entry.pack), requirements, origin].filter(Boolean).join(" · ");
@@ -113,6 +112,7 @@ function EntryCard({ entry, onPreview, onAdd }: { entry: FrameworkEntry; onPrevi
   const name = entry.kind === "family" ? entry.family.name : entry.pack.name;
   return (
     <CatalogueCard
+      wrapText
       mark={pack ? <Mark kind="framework" id={pack.framework} size="lg">{null}</Mark> : null}
       name={name}
       onOpen={pack ? () => onPreview(pack) : undefined}
