@@ -259,6 +259,16 @@ body {
     --oc-page-title-size: 1.375rem;
     --oc-page-title-leading: 1.75rem;
   }
+
+  /* Status and help buttons align with the title without adding their touch
+   * padding to the line. Leave room for that padding when a button wraps. */
+  .oc-page-header .oc-header-title-row:has(> button) {
+    row-gap: var(--spacing-4);
+  }
+
+  .oc-page-header .oc-header-title-row > button {
+    margin-block: min(var(--spacing-0), calc((var(--oc-page-title-leading) - var(--spacing-11)) / 2));
+  }
 }
 
 .oc-page-header h1.oc-header-heading:not(.oc-header-heading-section) {

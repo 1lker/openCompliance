@@ -620,11 +620,10 @@ function WorkspacePage({
       frame.style.removeProperty("--oc-register-clearance");
     };
   }, [registerBar]);
-  const pagePadding = narrow && effectiveType === "dashboard" ? 4 : 6;
   const headerSlot = showHeader && (!embedded || hasTools) ? (
     <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
-      padding={pagePadding}
+      padding={6}
       paddingBlockEnd={3}
       className={headerClassName}
       data-oc-scrolled={isScrolled ? "true" : undefined}
@@ -644,7 +643,7 @@ function WorkspacePage({
           actions={resolvedActions}
           headingId={resolvedHeadingId}
           headingRef={headingRef}
-          titleSize={activeHost?.titleSize}
+          titleSize={narrow ? "page" : activeHost?.titleSize}
           areaRefs={areaRefs}
         />))}
         {resolvedAreaTabs && resolvedTabs ? (
@@ -687,7 +686,7 @@ function WorkspacePage({
   ) : (
     <LayoutContent
       ref={setScrollEl}
-      padding={pagePadding}
+      padding={6}
       className={contentClassName}
       isScrollable={!isAutoHeight}
       role={contentRole}
