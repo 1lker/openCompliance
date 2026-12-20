@@ -740,15 +740,34 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   border-block-start: 1px solid transparent;
 }
 
-/* Setup uses the list's muted heading without a disclosure. */
+/* The group fill and the choice hover extend one inset beyond the shared text edge. */
+.oc-setup-group-heading,
+.oc-setup-group-heading + .astryx-checkbox-list,
+.oc-selection-footer {
+  margin-inline: calc(-1 * var(--spacing-2));
+}
+
 .oc-setup-group-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--spacing-2);
-  padding: var(--spacing-2) var(--spacing-3);
+  padding: var(--spacing-2);
   border-radius: var(--radius-element);
-  background: var(--color-background-muted);
+  background: color-mix(in srgb, var(--color-background-muted) 70%, var(--color-background-surface));
+}
+
+.oc-setup-group-heading h3,
+.oc-setup-group-heading + .astryx-checkbox-list .oc-mark-name,
+.oc-setup-action-title .astryx-text,
+.oc-setup-action-end .oc-action-link a,
+.oc-selection-footer [data-type="label"] {
+  font-size: calc(var(--text-body-size) - 1px);
+}
+
+/* A reason starts under the name, past the framework mark and its gap. */
+.oc-setup-group-heading + .astryx-checkbox-list .astryx-text[data-type="supporting"] {
+  display: block;
+  padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
 }
 
 .oc-selection-footer {
@@ -759,8 +778,8 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--spacing-3);
-  padding-block: var(--spacing-3);
+  gap: var(--spacing-2);
+  padding: var(--spacing-2);
   border-block-start: 1px solid var(--color-border);
   background: var(--color-background-surface);
   /* Paint through the page's bottom inset while the buttons are pinned. */
@@ -773,25 +792,30 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
 
 .oc-selection-footer > :first-child {
   display: grid;
-  gap: var(--spacing-1);
-  flex: 1 1 50%;
+  flex: 1 1 6rem;
   min-inline-size: 0;
   max-block-size: 20dvh;
   overflow: auto;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
-.oc-divider-rows[data-rows-kind="links"] .oc-divider-row {
-  padding-block: var(--spacing-1);
+.oc-divider-rows:has(.oc-setup-action-row) > .oc-divider-row {
+  padding-block: 0;
+  border-block-start: 0;
 }
 
 .oc-divider-row > .oc-setup-group-heading {
-  margin-block-end: var(--spacing-2);
+  margin-block-end: var(--spacing-1);
+}
+
+.oc-divider-row + .oc-divider-row > .oc-setup-group-heading {
+  margin-block-start: var(--spacing-4);
 }
 
 .oc-setup-action-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   column-gap: var(--spacing-2);
   align-items: center;
   min-block-size: var(--spacing-11);
@@ -817,6 +841,15 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   max-inline-size: 100%;
 }
 
+.oc-setup-action-end .oc-action-link a {
+  margin-inline-end: calc(-1 * var(--spacing-3));
+}
+
+.oc-setup-action-row:has(.oc-setup-action-description) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: var(--spacing-2);
+}
+
 .oc-setup-action-description {
   grid-column: 1;
 }
@@ -825,23 +858,57 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   grid-row: 1 / span 2;
 }
 
-/* Every provider shares the same status axis, independent of the name and action lengths. */
-@media (width >= 40rem) {
-  .oc-setup-action-row:not(:has(.oc-setup-action-description)) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 @media (width < 40rem) {
-  .oc-setup-action-row {
-    grid-template-columns: minmax(0, 1fr) fit-content(48%);
+  .oc-page-regions:has(> .oc-setup-steps) {
+    gap: var(--spacing-4);
+  }
+
+  .oc-setup-steps .astryx-stepper {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: auto;
+  }
+
+  .oc-setup-steps .astryx-step {
+    min-inline-size: 0;
+  }
+
+  .oc-setup-steps .astryx-step button {
+    min-block-size: var(--spacing-11);
+    inline-size: 100%;
+    padding-inline: 0;
+    align-items: flex-start;
+    justify-content: center;
+  }
+
+  .oc-setup-steps .astryx-step button > div {
+    flex-direction: column;
+    align-items: center;
     gap: var(--spacing-1);
-    padding-block: var(--spacing-1);
+  }
+
+  .oc-setup-steps .astryx-step-label {
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: var(--text-supporting-size);
+  }
+
+  .oc-setup-group-heading {
+    padding-block: var(--spacing-1-5);
+  }
+
+  .oc-setup-action-row {
+    grid-template-columns: minmax(0, 1fr) 48%;
+    gap: var(--spacing-0-5) var(--spacing-1);
+    padding-block: var(--spacing-2);
+    margin-inline-end: calc(-1 * var(--spacing-2));
   }
 
   .oc-setup-action-status {
     grid-area: 2 / 1;
     justify-content: start;
+    margin-inline-start: calc(var(--spacing-5) + var(--spacing-2));
   }
 
   .oc-setup-action-status + .oc-setup-action-end {
@@ -849,9 +916,19 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   }
 
   .oc-setup-action-end .oc-action-link,
-  .oc-setup-action-end a {
+  .oc-setup-action-end .oc-action-link a {
     max-inline-size: 100%;
     min-inline-size: 0;
+    margin-inline-end: 0;
+  }
+
+  .oc-setup-action-end .oc-action-link a {
+    padding-inline: var(--spacing-1);
+  }
+
+  .oc-setup-action-end a span:not([aria-hidden]),
+  .oc-selection-footer [data-type="label"] {
+    font-size: var(--text-supporting-size);
   }
 
   .oc-setup-action-end a span:not([aria-hidden]) {
@@ -861,22 +938,18 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   }
 
   .oc-setup-action-row:has(.oc-setup-action-description) {
-    display: flex;
-    flex-wrap: wrap;
-    padding-block: 0;
+    grid-template-columns: minmax(0, 1fr) fit-content(58%);
+    row-gap: 0;
+    padding-block-start: 0;
   }
 
-  .oc-setup-action-end {
-    margin-inline-start: auto;
+  .oc-setup-action-description + .oc-setup-action-end {
+    grid-row: 1;
   }
 
   .oc-setup-action-description {
-    order: 1;
-    flex-basis: 100%;
-  }
-
-  .oc-selection-footer > :first-child {
-    flex-basis: 100%;
+    grid-column: 1 / -1;
+    padding-inline-end: var(--spacing-2);
   }
 }
 

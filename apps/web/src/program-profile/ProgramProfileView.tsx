@@ -6,7 +6,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,11 +26,10 @@ import { setupChecklistKeys } from "../home/setupChecklist";
 import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { useIsCompact } from "../ui/breakpoints";
-import { SetupActionRow, SetupGroupHeading, SelectionFooter } from "../ui/RowWithAction";
+import { SetupActionRow, SetupGroupHeading, SetupSteps, SelectionFooter } from "../ui/Setup";
 import { useActionToast } from "../ui/feedback";
 import {
-  ActionLink, Actions, ContentStack, DividerRow, DividerRows, Page, PageFailure, Region,
+  ActionLink, Actions, ContentStack, DividerRow, DividerRows, Page, PageFailure, Region, TightStack,
 } from "../ui/layout";
 import { packListName } from "../framework-packs/frameworkFamilies";
 import { Mark } from "../ui/marks/Mark";
@@ -135,7 +133,6 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   const { t, i18n } = useTranslation(["people", "shell-home"]);
   const queryClient = useQueryClient();
   const toast = useActionToast();
-  const isWide = !useIsCompact();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [active, setActive] = useState(() => stepIndex(profile));
   const [answers, setAnswers] = useState<ProgramAnswers>(profile?.answers ?? EMPTY_ANSWERS);
@@ -246,17 +243,13 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   const change = (patch: Partial<ProgramAnswers>) => setAnswers((current) => ({ ...current, ...patch }));
 
   const stepper = (
-    <Stepper activeStep={active} label={t("programProfileView.companyProfileSteps")} orientation={isWide ? "horizontal" : "vertical"}
-      onStepClick={(index) => {
+    <SetupSteps label={t("programProfileView.companyProfileSteps")} steps={STEP_LABELS.map((key) => t(key))}
+      active={active} reached={reached} onSelect={(index) => {
         if (index <= reached && !busy) {
           setFailure(undefined);
           setActive(index);
         }
-      }}>
-      {STEP_LABELS.map((label, index) => (
-        <Step key={label} step={index} label={t(label)} isDisabled={index > reached} />
-      ))}
-    </Stepper>
+      }} />
   );
 
   const banner = failure ? <Banner status="error" role="alert" title={failure} /> : undefined;
@@ -292,20 +285,20 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
       if (!group.length) return null;
       const keys = new Set(group.map(packKey));
       return (
-        <ContentStack>
+        <TightStack>
           <SetupGroupHeading label={label} count={group.length} />
           <CheckboxList label={label} isLabelHidden isDisabled={busy} value={selected.filter((key) => keys.has(key))}
             onChange={(next) => setSelected((previous) => [...previous.filter((key) => !keys.has(key)), ...next])}>
             {group.map((pack) => {
               const reason = reasonFor(pack);
               return (
-                <CheckboxListItem key={packKey(pack)} value={packKey(pack)}
+                <CheckboxListItem align="first-line" key={packKey(pack)} value={packKey(pack)}
                   label={<Mark kind="framework" id={pack.framework} inline>{packListName(pack)}</Mark>}
                   description={reason && <Text type="supporting" color="secondary">{reason}</Text>} />
               );
             })}
           </CheckboxList>
-        </ContentStack>
+        </TightStack>
       );
     };
     body = packsFailed ? (
