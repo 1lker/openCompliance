@@ -12,6 +12,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   be undone by swapping two databases ([Undo an update](docs/workspace-recovery.md#undo-an-update)). If the
   copy fails, the app stops before migrating and says why. A database role that may not create databases gets
   no copy and a warning. `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` turns it off.
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Render
+  account from Connectors, with its own organization audit log key if it has one, its own MongoDB Atlas
+  organization and its own Cloudflare account.
 
 ## 0.1.5 (2026-12-20)
 

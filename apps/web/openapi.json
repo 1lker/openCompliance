@@ -26429,7 +26429,7 @@
             }
           },
           "409": {
-            "description": "MongoDB Atlas refused the Service Account credentials or permissions; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed while Atlas was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -29287,7 +29287,7 @@
             }
           },
           "400": {
-            "description": "Invalid parameters, org ID, or unreadable server token file",
+            "description": "Invalid parameters or org ID, or an API key that cannot be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -29327,7 +29327,7 @@
             }
           },
           "409": {
-            "description": "Render refused the API key or required scope; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -115058,7 +115058,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Cloudflare account connected in the deployment settings."
+            "description": "Whether this workspace has a Cloudflare account connected: in the deployment settings or, on\na server that hosts several workspaces, with the account and token it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -159559,21 +159559,21 @@
       },
       "MongodbAtlasConnectRequest": {
         "type": "object",
-        "description": "Request body for `POST /api/connectors/mongodb-atlas/connect`.\nCredentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on\nthe server and never accepted in HTTP request bodies.",
+        "description": "Request body for `POST /api/connectors/mongodb-atlas/connect`.\nCredentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on\nthe server or, when it hosts several workspaces, from the secret this workspace saved, and\nnever accepted in HTTP request bodies.",
         "properties": {
           "clientId": {
             "type": [
               "string",
               "null"
             ],
-            "description": "OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`."
+            "description": "OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`\nor the one this workspace saved."
           },
           "orgId": {
             "type": [
               "string",
               "null"
             ],
-            "description": "MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID`."
+            "description": "MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID` or the\none this workspace saved."
           },
           "parameters": {
             "oneOf": [
@@ -159675,7 +159675,8 @@
             ]
           },
           "secretReference": {
-            "type": "string"
+            "type": "string",
+            "description": "The path of the secret file on the server; empty when this workspace saved the secret."
           }
         }
       },
@@ -183549,14 +183550,14 @@
       },
       "RenderConnectRequest": {
         "type": "object",
-        "description": "Request body for `POST /api/connectors/render/connect`.\n\nCredentials are never accepted in HTTP request bodies; workspace and optional organization\naudit API keys are read strictly from server-configured secret files\n(`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`).",
+        "description": "Request body for `POST /api/connectors/render/connect`.\n\nCredentials are never accepted in HTTP request bodies; workspace and optional organization\naudit API keys are read strictly from server-configured secret files\n(`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`) or, when\nthe server hosts several workspaces, from the keys this workspace saved.",
         "properties": {
           "orgId": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Optional Scale/Enterprise Render organization ID (requires\n`OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server)."
+            "description": "Optional Scale/Enterprise Render organization ID (requires\n`OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server or an audit log key this\nworkspace saved)."
           },
           "ownerId": {
             "type": [

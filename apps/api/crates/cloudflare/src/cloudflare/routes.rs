@@ -10,11 +10,11 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{Postgres, Transaction, types::Json as Stored};
+use sqlx::{PgConnection, Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, Trigger,
+    Config, Connector, Failure, Trigger,
     rules::{self, CheckSummary, Receipt},
 };
 use crate::{
@@ -112,7 +112,8 @@ pub struct Run {
 #[schema(as = CloudflareConnection)]
 pub struct Connection {
     access: Member,
-    /// Whether this workspace has a Cloudflare account connected in the deployment settings.
+    /// Whether this workspace has a Cloudflare account connected: in the deployment settings or, on
+    /// a server that hosts several workspaces, with the account and token it saved.
     configured: bool,
     /// Configured Cloudflare Account ID; null when not configured.
     #[schema(required = true)]
@@ -135,13 +136,18 @@ pub struct Connection {
     latest_run: Option<Run>,
 }
 
-type CloudflareExt = Option<Extension<Arc<Config>>>;
+type CloudflareExt = Option<Extension<Arc<Connector>>>;
 
 /// The configuration of the member's own workspace; any other workspace sees none.
-pub fn configured_for(ext: &CloudflareExt, workspace: &str) -> Option<Arc<Config>> {
-    ext.as_ref()
-        .map(|Extension(config)| config.clone())
-        .filter(|config| config.workspace() == workspace)
+pub async fn configured_for(
+    ext: &CloudflareExt,
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Arc<Config>>, sqlx::Error> {
+    match ext {
+        Some(Extension(connector)) => connector.for_workspace(connection, workspace).await,
+        None => Ok(None),
+    }
 }
 
 /// The request must name the signed-in member; naming anyone else is refused.
@@ -293,7 +299,9 @@ pub async fn read(
     headers: HeaderMap,
 ) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&cloudflare, &member.workspace_id);
+    let config = configured_for(&cloudflare, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, config.as_deref(), member)
         .await
         .map_err(errors::database_unavailable)?;
@@ -326,7 +334,10 @@ pub async fn run_now(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&cloudflare, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&cloudflare, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
     connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Cloudflare)
         .await?;
@@ -379,7 +390,10 @@ pub async fn configure_schedule(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&cloudflare, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&cloudflare, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }

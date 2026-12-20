@@ -23,7 +23,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    azure_devops, bitbucket,
+    azure_devops, bitbucket, cloudflare,
     connector_contract::{Provider, schedule},
     connector_inventory, device_roster, digitalocean_connector, errors, gitlab,
     jumpcloud_connector, mongodb_atlas_connector, render_connector,
@@ -352,6 +352,9 @@ async fn remove_sealed(
 
 mod live_credentials;
 
+/// Whether a workspace can connect with its own settings once the changes are saved over them.
+type ValidSetup = fn(&[saved_settings::Current], &[(String, Change)]) -> bool;
+
 /// First setup has no active row. A replacement must verify against that row and
 /// prepare a fenced update before the settings writer takes any locks.
 async fn prepare_replacement(
@@ -507,8 +510,11 @@ pub async fn save(
     }
     // No start of the server refuses a workspace's own settings, so the save has to.
     if matches!(scope, Scope::Workspace(_))
-        && connection.provider == Provider::Jumpcloud
-        && !jumpcloud_connector::valid_region(&Candidate(&changes))
+        && !match connection.provider {
+            Provider::Jumpcloud => jumpcloud_connector::valid_region(&Candidate(&changes)),
+            Provider::MongodbAtlas => mongodb_atlas_connector::valid_ids(&Candidate(&changes)),
+            _ => true,
+        }
     {
         return Err(errors::invalid());
     }
@@ -553,6 +559,7 @@ pub async fn save(
     };
     let live = live_credentials::verify(
         &state.pool,
+        scope,
         &member.workspace_id,
         connection,
         &changes,
@@ -575,12 +582,27 @@ pub async fn save(
             .map_err(errors::database_unavailable)?;
         // An account connected since the check above was read with the settings this would change.
         if replacement.is_none()
+            && live.is_none()
             && !removing
             && saved_settings::connected(&mut *tx, workspace, connection.provider)
                 .await
                 .map_err(errors::database_unavailable)?
         {
             return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+        }
+        // No start of the server refuses these settings either, so the save has to.
+        let valid_setup = match connection.provider {
+            Provider::Cloudflare => Some(cloudflare::valid_setup as ValidSetup),
+            Provider::Render if !removing => Some(render_connector::valid_setup as ValidSetup),
+            _ => None,
+        };
+        if let Some(valid_setup) = valid_setup {
+            let fields = saved_settings::current(&mut *tx, scope, connection)
+                .await
+                .map_err(errors::database_unavailable)?;
+            if !valid_setup(&fields, &changes) {
+                return Err(errors::invalid());
+            }
         }
     }
     if connection.provider == Provider::Zendesk {
@@ -603,7 +625,7 @@ pub async fn save(
     }
     if let Some(fence) = &live {
         fence
-            .check(&mut tx, &member.workspace_id, connection.provider)
+            .check(&mut tx, scope, &member.workspace_id, connection.provider)
             .await?;
     }
     let initial = replacement.is_none() && live.is_none();

@@ -19833,7 +19833,10 @@ export interface components {
         };
         CloudflareConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Cloudflare account connected in the deployment settings. */
+            /**
+             * @description Whether this workspace has a Cloudflare account connected: in the deployment settings or, on
+             *     a server that hosts several workspaces, with the account and token it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected on the Connectors screen: scheduled runs are
@@ -32457,12 +32460,19 @@ export interface components {
         /**
          * @description Request body for `POST /api/connectors/mongodb-atlas/connect`.
          *     Credentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on
-         *     the server and never accepted in HTTP request bodies.
+         *     the server or, when it hosts several workspaces, from the secret this workspace saved, and
+         *     never accepted in HTTP request bodies.
          */
         MongodbAtlasConnectRequest: {
-            /** @description OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`. */
+            /**
+             * @description OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`
+             *     or the one this workspace saved.
+             */
             clientId?: string | null;
-            /** @description MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID`. */
+            /**
+             * @description MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID` or the
+             *     one this workspace saved.
+             */
             orgId?: string | null;
             parameters?: components["schemas"]["MongodbAtlasParameters"] | null;
         };
@@ -32480,6 +32490,7 @@ export interface components {
             permissions: components["schemas"]["MongodbAtlasPermissionPurpose"][];
             running: boolean;
             schedule: components["schemas"]["MongodbAtlasSchedule"] | null;
+            /** @description The path of the secret file on the server; empty when this workspace saved the secret. */
             secretReference: string;
         };
         MongodbAtlasConnectionDetails: {
@@ -39363,12 +39374,14 @@ export interface components {
          *
          *     Credentials are never accepted in HTTP request bodies; workspace and optional organization
          *     audit API keys are read strictly from server-configured secret files
-         *     (`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`).
+         *     (`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`) or, when
+         *     the server hosts several workspaces, from the keys this workspace saved.
          */
         RenderConnectRequest: {
             /**
              * @description Optional Scale/Enterprise Render organization ID (requires
-             *     `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server).
+             *     `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server or an audit log key this
+             *     workspace saved).
              */
             orgId?: string | null;
             /** @description Optional Render owner ID to select if a key sees more than one workspace. */
@@ -69393,7 +69406,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description MongoDB Atlas refused the Service Account credentials or permissions; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed while Atlas was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -71884,7 +71897,7 @@ export interface operations {
                     "application/json": components["schemas"]["RenderConnection"];
                 };
             };
-            /** @description Invalid parameters, org ID, or unreadable server token file */
+            /** @description Invalid parameters or org ID, or an API key that cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -71920,7 +71933,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Render refused the API key or required scope; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
