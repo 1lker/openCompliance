@@ -508,6 +508,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
           }>
             <ActiveFrameworks
               entries={activeEntries}
+              peekedPack={peekedPack}
               isBusy={busyKey !== undefined || setFamily.isPending}
               onOpen={openFromName}
               onDeactivate={(entry) => {

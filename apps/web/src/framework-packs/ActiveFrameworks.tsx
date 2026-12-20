@@ -22,6 +22,7 @@ type ReadinessFigure = components["schemas"]["ReadinessFigure"];
 
 type Props = {
   entries: FrameworkEntry[];
+  peekedPack?: PackSummary;
   /** A write is running: menus and add buttons wait. */
   isBusy: boolean;
   /** Opens a pack's peek from its name, as a plain click does on the list. */
@@ -36,18 +37,18 @@ type Props = {
 function nextStep(entry: FrameworkEntry, figure?: ReadinessFigure) {
   const pack = entryPack(entry);
   if (!pack) return null;
-  if (figure?.notMet) return <ActionLink href={packHref(pack, undefined, "requirements")} label={translate("reviewGaps")} />;
+  if (figure?.notMet) return <ActionLink tone="accent" href={packHref(pack, undefined, "requirements")} label={translate("reviewGaps")} />;
   if (!pack.superseded && entryMappedCount(entry) < entryRequirementCount(entry)) {
-    return <ActionLink href={workspaceHref("frameworks", { pack: packKey(pack), state: "no_control" })} label={translate("mapControls")} />;
+    return <ActionLink tone="accent" href={workspaceHref("frameworks", { pack: packKey(pack), state: "no_control" })} label={translate("mapControls")} />;
   }
-  return <ActionLink href={workspaceHref("frameworks", { pack: packKey(pack), tab: "requirements" })} label={translate("reviewRequirements")} />;
+  return <ActionLink tone="accent" href={workspaceHref("frameworks", { pack: packKey(pack), tab: "requirements" })} label={translate("reviewRequirements")} />;
 }
 
-function nameLink(entry: FrameworkEntry, onOpen: Props["onOpen"]) {
+function nameLink(entry: FrameworkEntry, { onOpen, peekedPack }: Props) {
   const pack = entryPack(entry);
   const label = entryName(entry);
   if (!pack) return label;
-  return <Link href={packHref(pack)} color="inherit" onClick={(event) => onOpen(pack, event)}>{label}</Link>;
+  return <Link href={packHref(pack)} color="inherit" aria-current={pack === peekedPack ? "true" : undefined} onClick={(event) => onOpen(pack, event)}>{label}</Link>;
 }
 
 function entryMeta(entry: FrameworkEntry): ReactNode {
@@ -131,7 +132,7 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
     key: entry.key,
     label: entryName(entry),
     mark: pack ? <Mark kind="framework" id={pack.framework} size="lg">{null}</Mark> : undefined,
-    name: nameLink(entry, props.onOpen),
+    name: nameLink(entry, props),
     meta: <>{entryMeta(entry)} · {controlNote(entry)}</>,
     total: figure?.applicable ?? 0,
     segments: segments(figure),

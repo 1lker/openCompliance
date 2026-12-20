@@ -113,8 +113,8 @@ function missingHref(pack: PackKey, part: MissingPart, period: string | null) {
 }
 
 /**
- * A link to one missing list. The list that is open marks its link current (DESIGN.md 1.5): the primary text colour
- * and a heavier weight, where the others are plain links (no link is underlined, DESIGN.md 4.10).
+ * A link to one missing list. The list that is open marks its link current (DESIGN.md 1.5): the accent
+ * marks the current count and the other links keep their ordinary text colour.
  */
 function MissingLink({ pack, period, part, active, label, type, children }: {
   pack: PackKey;
@@ -147,7 +147,7 @@ function PartLink({ pack, period, part, active, met, total, label }: {
   const { t } = useTranslation("controls-frameworks");
   return (
     <MissingLink pack={pack} period={period} part={part} active={active} label={t("namedRatio", { value: label, second: met, third: formatInlineCount(total) })}>
-      <Text hasTabularNumbers weight={part === active ? "semibold" : undefined}>{t("partOfTotal", { value: met, second: formatInlineCount(total) })}</Text>
+      <Text color="inherit" hasTabularNumbers weight={part === active ? "semibold" : undefined}>{t("partOfTotal", { value: met, second: formatInlineCount(total) })}</Text>
     </MissingLink>
   );
 }
@@ -230,7 +230,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     const requirement = {
       label: t("requirementsMet"),
       value: applies
-        ? <Text hasTabularNumbers>{t("partOfTotal", { value: figure.met, second: formatInlineCount(figure.applicable) })}</Text>
+        ? <Text weight="medium" hasTabularNumbers>{t("partOfTotal", { value: figure.met, second: formatInlineCount(figure.applicable) })}</Text>
         : <Text weight="semibold">{t("noRequirementApplies")}</Text>,
       detail: (
         <TightStack>

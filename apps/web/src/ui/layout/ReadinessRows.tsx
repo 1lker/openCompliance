@@ -75,7 +75,7 @@ function Row({ row, columns, nested }: { row: ReadinessRow; columns: readonly Ev
               {cell && (
                 <>
                   <span className="oc-readiness-unit"><Text type="supporting">{label}</Text></span>
-                  <Text color="secondary" hasTabularNumbers>{cell.count}</Text>
+                  <Text hasTabularNumbers>{cell.count}</Text>
                 </>
               )}
             </div>
@@ -97,8 +97,7 @@ export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; 
       <div className="oc-readiness-table" role="presentation">
         <div className="oc-readiness-head" role="row">
           <div role="columnheader">{t("framework")}</div>
-          <div role="columnheader" />
-          <div className="oc-readiness-caption" role="columnheader">{t("requirementsMet")}</div>
+          <div className="oc-readiness-caption" role="columnheader" aria-colspan={2}>{t("requirementsMet")}</div>
           {columns.map(({ key, description, header }) => (
             <div key={key} role="columnheader" aria-label={description}>{header}</div>
           ))}

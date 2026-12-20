@@ -7,8 +7,8 @@
 
 .oc-readiness-table {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) repeat(5, minmax(min-content, max-content)) max-content var(--size-element-md);
-  padding: var(--spacing-3) var(--spacing-5);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) max-content repeat(4, minmax(min-content, max-content)) max-content var(--size-element-md);
+  padding: var(--spacing-4) var(--spacing-5);
   column-gap: var(--spacing-4);
 }
 
@@ -23,11 +23,13 @@
 
 .oc-readiness-head {
   min-block-size: var(--size-element-md);
-  color: var(--oc-placeholder-ink);
+  color: var(--color-text-secondary);
   font-size: var(--text-supporting-size);
   font-weight: var(--font-weight-normal);
   line-height: var(--text-supporting-leading);
 }
+
+.oc-readiness-caption { grid-column: span 2; }
 
 .oc-readiness-head > :not(:first-child),
 .oc-readiness-row-figure,
@@ -36,11 +38,17 @@
 }
 
 .oc-readiness-row {
-  min-block-size: var(--size-element-lg);
+  padding: var(--spacing-2);
+  margin-inline: calc(-1 * var(--spacing-2));
+  border-radius: var(--radius-element);
+}
+
+.oc-readiness-row:has(.oc-readiness-row-name a[aria-current]) {
+  background: var(--oc-selected-bg);
 }
 
 .oc-readiness-group + .oc-readiness-group {
-  margin-block-start: var(--spacing-3);
+  margin-block-start: var(--spacing-4);
 }
 
 .oc-readiness-row-name {
@@ -60,6 +68,7 @@
 .oc-readiness-row-title {
   display: flex;
   flex-direction: column;
+  gap: var(--spacing-1);
   flex: 1 1 auto;
   min-inline-size: 0;
 }
@@ -67,6 +76,7 @@
 .oc-readiness-row-title > * {
   inline-size: 100%;
   min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .oc-readiness-unit { display: none; }
@@ -89,29 +99,30 @@
 
 .oc-readiness-add {
   grid-column: 1 / -1;
+  margin-block-start: var(--spacing-1);
 }
 
 .oc-readiness-add > div {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-1);
+  gap: var(--spacing-1) var(--spacing-3);
   margin-inline-start: calc(-1 * var(--spacing-3));
 }
 
 /* The action spans two tracks so it cannot squeeze the name beside the menu. */
-@container (width < 50rem) {
+@container (width < 64rem) {
   .oc-readiness-table {
     display: block;
-    padding: var(--spacing-4);
+    padding: var(--spacing-5) var(--spacing-4);
   }
   .oc-readiness-group { display: block; }
-  .oc-readiness-head { display: block; min-block-size: auto; margin-block-end: var(--spacing-2); }
+  .oc-readiness-head { display: block; min-block-size: auto; margin-block-end: var(--spacing-3); }
   .oc-readiness-head > :not(.oc-readiness-caption) { display: none; }
   .oc-readiness-head > .oc-readiness-caption { text-align: start; }
   .oc-readiness-row {
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas: "name name menu" "bar bar bar" "figure action action" "evidence evidence evidence";
-    gap: var(--spacing-2);
+    gap: var(--spacing-3) var(--spacing-2);
   }
   .oc-readiness-row-name { grid-area: name; }
   .oc-readiness-row-bar { grid-area: bar; }
@@ -122,23 +133,38 @@
   .oc-readiness-row-evidence {
     grid-area: evidence;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--spacing-1) var(--spacing-3);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--spacing-3) var(--spacing-4);
   }
   .oc-readiness-row-evidence[data-empty] { display: none; }
   .oc-readiness-row-evidence > div {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--spacing-1);
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: var(--spacing-1);
     text-align: start;
   }
-  .oc-readiness-row-evidence > div > :last-child {
-    font-size: var(--text-supporting-size);
-    line-height: var(--text-supporting-leading);
+  .oc-readiness-unit { align-self: end; }
+  .oc-readiness-add { padding-inline-start: 0; margin-block-start: var(--spacing-2); }
+  .oc-readiness-row[data-nested] { margin-block-start: var(--spacing-2); }
+}
+
+@container (width < 40rem) {
+  .oc-readiness-row-evidence {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--spacing-2);
   }
-  .oc-readiness-add { padding-inline-start: 0; }
-  .oc-readiness-row[data-nested] { margin-block-start: var(--spacing-3); }
+
+  .oc-readiness-row-evidence > div {
+    grid-row: auto;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    grid-template-rows: auto;
+    align-items: baseline;
+  }
+
+  .oc-readiness-unit { align-self: baseline; }
+  .oc-readiness-row-evidence > div > :last-child { text-align: end; }
 }
 
 .oc-readiness-facts {
@@ -146,8 +172,9 @@
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   grid-template-rows: auto auto auto;
-  gap: var(--spacing-1) var(--spacing-4);
+  gap: var(--spacing-2) var(--spacing-5);
   margin: 0;
+  padding-block: var(--spacing-2);
 }
 
 .oc-readiness-facts > div {
@@ -158,6 +185,19 @@
 
 .oc-readiness-facts dt { align-self: end; }
 
+.oc-readiness-facts a[aria-current] {
+  color: var(--oc-current-ink);
+  background-color: var(--oc-current-bg);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-1) var(--spacing-2);
+  margin: calc(-1 * var(--spacing-1)) calc(-1 * var(--spacing-2));
+}
+
+.oc-readiness-facts a[aria-current]:focus-visible {
+  outline: var(--border-width) solid var(--color-accent);
+  outline-offset: var(--spacing-0-5);
+}
+
 .oc-readiness-facts dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
@@ -167,7 +207,7 @@
   .oc-readiness-facts {
     grid-auto-flow: row;
     grid-template-rows: none;
-    gap: var(--spacing-1);
+    gap: var(--spacing-2);
   }
   .oc-readiness-facts > div {
     grid-row: auto;
@@ -180,7 +220,10 @@
   .oc-readiness-facts dd > span {
     display: inline-flex;
     align-items: center;
-    padding-block: var(--spacing-0-5);
+    padding-block: var(--spacing-1);
   }
-  .oc-readiness-requirement-detail { grid-column: 1 / -1; }
+  .oc-readiness-requirement-detail {
+    grid-column: 1 / -1;
+    margin-block-end: var(--spacing-2);
+  }
 }
