@@ -867,7 +867,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       <PeekPanel
         isOpen={Boolean(requirementBody) && !(canOpenControls && !narrow && peekedControlId)}
         title={selected ? `${selected.identifier} ${selected.title}` : t("selectedRequirement")}
-        titleContent={selected && <span><RequirementCode>{selected.identifier}</RequirementCode> · {selected.title}</span>}
+        titleContent={selected && <Text as="span" type="inherit"><RequirementCode>{selected.identifier}</RequirementCode> · {selected.title}</Text>}
         status={selected?.readiness && <ReadinessText state={selected.readiness} />}
         focusKey={selectedId}
         onClose={() => open(null)}
