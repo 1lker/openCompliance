@@ -355,9 +355,10 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
-/* Compact phone headers wrap the action group as a unit without stretching its buttons. */
+/* Compact phone headers give the title and status a full line. Translated actions can
+ * wrap below them, with the height of the group set by its buttons. */
 .oc-page-header-row[data-compact-actions] > .oc-header-title-slot {
-  flex-basis: min-content;
+  flex-basis: 100%;
 }
 .oc-page-header-row[data-compact-actions] > .oc-header-actions {
   max-inline-size: 100%;
