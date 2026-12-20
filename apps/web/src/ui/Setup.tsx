@@ -1,4 +1,3 @@
-import { Icon } from "@astryxdesign/core/Icon";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -34,11 +33,10 @@ export function SetupGroupHeading({ label, count, state }: {
     return (
       <h3 className="oc-setup-phase-heading" aria-current={current ? "step" : undefined}>
         <GroupBand
-          leading={<Icon icon="chevronDown" size="sm" color="secondary" />}
+          leading={<SetupStepMark state={state} />}
           label={label}
-          count={count}
           current={current}
-          end={state !== "not_started" && <SetupStepMark state={state} />}
+          end={<Text type="supporting" hasTabularNumbers>{count}</Text>}
         />
       </h3>
     );

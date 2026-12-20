@@ -340,7 +340,7 @@
       "auditor_request_list_ready": "Denetim talep listesi"
     },
     "profileSaved": "Şirket bilgileri kaydedildi",
-    "totalSteps": "Tamamlanan adım sayısı: {{done}}/{{total}}",
+    "totalSteps": "{{done}}/{{total}} adım tamamlandı",
     "getSetUp": "Kuruluma başlayın",
     "bringTeam": "Ekibi sürece katın",
     "closeGaps": "Eksikleri giderin",

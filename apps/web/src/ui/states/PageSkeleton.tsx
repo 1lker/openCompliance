@@ -386,36 +386,17 @@ export function HomeSetupSkeleton({ phases }: { phases: SetupPhases }) {
     <section className="oc-home-card" aria-busy="true" aria-label={t("setup.loadingTheSetupChecklist")}>
       <HomeCardHead width="7.5rem" />
       <div className="oc-home-card-body">
-        <VStack gap={narrow ? 2 : 0}>
-          <Line width="8rem" />
-          <Skeleton width="100%" height="var(--spacing-2)" radius="rounded" />
-        </VStack>
-        {phases.map((rows, phase) => (
+        <Skeleton width="100%" height="var(--spacing-2)" radius="rounded" />
+        {phases.map((_, phase) => (
           <VStack key={phase} gap={1}>
             <Control width="100%" height="var(--oc-setup-band-height)" />
-            {rows.map(({ startsGroup }, index) => (
-              <VStack key={index} gap={1}>
-                {startsGroup && (
-                  <div className="oc-step-group-title">
-                    <Control width="min(50%, 8rem)" height="var(--spacing-3)" />
-                    <Control width="5.5rem" height="var(--spacing-5)" isPill />
-                  </div>
-                )}
-                <Rows kind="steps">
-                  <ListRow
-                    leading={<Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius="rounded" />}
-                    title={<Line width={rowWidths(index)[0]} />}
-                    meta={<Line size="meta" width={rowWidths(index)[1]} />}
-                    body={index === 0 && (
-                      <VStack gap={1}>
-                        {narrow && phase !== 0 && <Line size="meta" width={rowWidths(index)[0]} />}
-                        <Control width="8rem" height={actionHeight} isPill />
-                      </VStack>
-                    )}
-                  />
-                </Rows>
-              </VStack>
-            ))}
+            <Rows kind="steps">
+              <ListRow
+                leading={<Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius="rounded" />}
+                title={<Line width={rowWidths(phase)[0]} />}
+                meta={<Line size="meta" width={rowWidths(phase)[1]} />}
+              />
+            </Rows>
           </VStack>
         ))}
       </div>
