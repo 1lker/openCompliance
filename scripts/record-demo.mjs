@@ -10,7 +10,7 @@
 // the others. Frames are taken one by one only while a scene is on show, so loading states and
 // the sign-in page never reach the GIF. Every wait is for visible text; pauses are pacing only.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -39,13 +39,14 @@ if (spawnSync("ffmpeg", ["-version"]).status !== 0) {
   process.exit(2);
 }
 
-// The quick start from README.md, typed out in the opening scene, and what Compose answers.
-const INSTALL_COMMANDS = [
-  "git clone --depth 1 --single-branch https://github.com/1lker/openCompliance.git",
-  "cd openCompliance",
-  "export OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)",
-  "docker compose -f compose.yaml -f compose.image.yaml up -d",
-];
+// The quick start from README.md, typed out in the opening scene, and what Compose answers. The commands are read
+// from README.md's first shell block under "## Quick start", so the tour types the release the README pins.
+const README_QUICK_START = /^## Quick start\n[\s\S]*?```sh\n([\s\S]*?)```/m;
+const INSTALL_COMMANDS = (() => {
+  const block = readFileSync(join(root, "README.md"), "utf8").match(README_QUICK_START);
+  if (!block) throw new Error("README.md has no shell block under \"## Quick start\".");
+  return block[1].trim().split("\n");
+})();
 const INSTALL_OUTPUT = [
   " ✔ Network opencompliance_backend   Created",
   " ✔ Container opencompliance-db-1    Healthy",
@@ -57,10 +58,10 @@ const CARD_STYLE = `
   * { box-sizing: border-box; margin: 0; }
   body { width: ${WIDTH}px; height: ${HEIGHT}px; overflow: hidden; background: #101116; color: #f4f4f5;
     font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
-  .card { position: absolute; left: 90px; right: 90px; top: 96px; }
+  .card { position: absolute; left: 90px; right: 90px; top: 72px; }
   h1 { display: flex; align-items: center; gap: 14px; font-size: 46px; font-weight: 650; letter-spacing: -0.02em; }
   .lead { margin-top: 10px; font-size: 23px; color: #a1a1aa; }
-  pre { margin-top: 34px; height: 292px; padding: 24px 28px; border-radius: 12px; border: 1px solid #2a2b33; background: #1a1b22;
+  pre { margin-top: 34px; height: 340px; padding: 24px 28px; border-radius: 12px; border: 1px solid #2a2b33; background: #1a1b22;
     font: 17.5px/31px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #e4e4e7; white-space: pre; overflow: hidden; }
   .ok { color: #6cc896; } .note { color: #a1a1aa; }
   .foot { margin-top: 30px; font-size: 23px; color: #6cc896; }
@@ -218,7 +219,7 @@ const SCENES = [
     await hold(seconds(1.5));
     await glideTo(page.getByText("Next audit").first());
     await hold(seconds(1));
-    await glideTo(page.getByText("Failed checks").first());
+    await glideTo(page.getByText("Failed tests", { exact: true }).first());
     await hold(seconds(1));
     await glideTo(page.getByText("Needs attention").first());
     await hold(seconds(1.5));

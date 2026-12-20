@@ -24,6 +24,7 @@
 - [Self-hosting](self-hosting.md): local and demo installs, deployment checks, external PostgreSQL, HTTPS, the Trust Center on its own address, resource limits and workspace settings
 - [Install and upgrade on Kubernetes with Helm](helm.md)
 - [Install on Google Cloud, AWS or Oracle Cloud](../deploy/cloud/README.md): one-step installs with HTTPS and nightly backups
+- [Where to keep the server encryption secret](server-encryption.md): a mounted file or envelope encryption with a cloud key service, and [how to rotate it](encryption-rotation.md)
 - [Backup, restore and upgrade](workspace-recovery.md)
 - [Recovery drill](recovery-drill.md): the last lost-server exercise, its timings and findings
 - [Optional Compose overlays](../deploy/compose/README.md): external PostgreSQL and connector secrets
@@ -48,6 +49,7 @@
 - [Framework packs](framework-packs.md)
 - [Import from another platform](migrations.md): controls, evidence, policies and mappings
 - [Evidence documents](evidence-documents.md)
+- [Signature requests](signature-requests.md): collect signatures on a policy or agreement PDF and verify the sealed file offline
 - [Vendor register](vendor-register.md)
 - [Notifications](notifications.md): email digests, Slack, Teams and signed webhooks
 - [Embed Open Compliance in another platform](embedding.md): a backend with a service account and signed webhooks

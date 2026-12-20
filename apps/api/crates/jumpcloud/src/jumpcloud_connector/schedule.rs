@@ -723,7 +723,10 @@ pub async fn run_due(pool: &PgPool, config: &Arc<Config>) {
             Ok(_)
             | Err(RunError::NotConnected | RunError::Disconnected | RunError::AlreadyRunning) => {}
             Err(RunError::Database | RunError::Refused(..)) => {
-                tracing::warn!("Could not complete a scheduled JumpCloud run");
+                tracing::warn!(
+                    workspace = %workspace,
+                    "Could not complete a scheduled JumpCloud run"
+                );
             }
         }
     }

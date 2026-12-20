@@ -115,6 +115,10 @@ function isLinkedPullRequest(value: unknown): value is LinearLinkedPullRequest {
     && isNullableString(value.title);
 }
 
+function isAssignment(value: unknown): boolean {
+  return value == null || (isRecord(value) && (value.assignee === null || isActor(value.assignee)));
+}
+
 function isTicketResult(value: unknown): value is LinearTicketResult {
   return isRecord(value)
     && typeof value.identifier === "string"
@@ -124,6 +128,9 @@ function isTicketResult(value: unknown): value is LinearTicketResult {
     && typeof value.title === "string"
     && typeof value.currentState === "string"
     && (value.requester === null || isActor(value.requester))
+    && (value.assignee == null || isActor(value.assignee))
+    && isAssignment(value.approvalAssignment)
+    && isAssignment(value.implementationAssignment)
     && (value.approver === null || isActor(value.approver))
     && isNullableTimestamp(value.approvalAt)
     && isNullableTimestamp(value.implementedAt)

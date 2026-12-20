@@ -807,10 +807,14 @@ pub(crate) async fn store_collected_run(
 }
 
 /// Runs one scheduled collection if a due schedule is claimed, releasing the lease on every path.
-/// With several workspaces it serves the one due longest, with that workspace's own token.
+/// With several workspaces it serves the one due longest, with that workspace's own token. A run
+/// that records nothing is logged here, where its workspace is known.
 pub(crate) async fn run_scheduled_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> {
     let deadline = deadline();
-    let Some(claim) = store::claim_due(pool, config.workspace()).await? else {
+    let Some(claim) = store::claim_due(pool, config.workspace())
+        .await
+        .inspect_err(|_| tracing::error!("Could not claim a due DigitalOcean run"))?
+    else {
         return Ok(false);
     };
     let workspace = claim.workspace.as_str();
@@ -864,12 +868,33 @@ pub(crate) async fn run_scheduled_once(pool: &PgPool, config: &Config) -> Result
     }
     .await;
 
-    if outcome.is_err()
-        && let Ok(mut conn) = pool.acquire().await
-    {
-        let _ = store::release(&mut conn, &claim).await;
+    if let Err(error) = &outcome {
+        log_unrecorded(workspace, error);
+        if let Ok(mut conn) = pool.acquire().await {
+            let _ = store::release(&mut conn, &claim).await;
+        }
     }
     outcome
+}
+
+fn log_unrecorded(workspace: &str, error: &RunError) {
+    match error {
+        RunError::NotConnected | RunError::Disconnected => {}
+        RunError::Superseded | RunError::ConnectionChanged => tracing::warn!(
+            workspace = %workspace,
+            "Scheduled DigitalOcean run was superseded or connection changed; recorded nothing"
+        ),
+        RunError::TargetChanged { stored, observed } => tracing::warn!(
+            workspace = %workspace,
+            stored_target_id = %stored,
+            observed_target_id = %observed,
+            "Scheduled DigitalOcean run refused: token target changed; reconnect required"
+        ),
+        RunError::Store => tracing::error!(
+            workspace = %workspace,
+            "Scheduled DigitalOcean run could not be recorded"
+        ),
+    }
 }
 
 /// Polls the DigitalOcean schedule every [`POLL_INTERVAL`] for as long as the server runs.
@@ -885,23 +910,5 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
         }
         let ran = run_scheduled_once(&pool, &config).await;
         more = config.workspace().is_none() && !matches!(ran, Ok(false) | Err(RunError::Store));
-        match ran {
-            Ok(_) | Err(RunError::NotConnected | RunError::Disconnected) => {}
-            Err(RunError::Superseded | RunError::ConnectionChanged) => {
-                tracing::warn!(
-                    "Scheduled DigitalOcean run was superseded or connection changed; recorded nothing"
-                );
-            }
-            Err(RunError::TargetChanged { stored, observed }) => {
-                tracing::warn!(
-                    stored_target_id = %stored,
-                    observed_target_id = %observed,
-                    "Scheduled DigitalOcean run refused: token target changed; reconnect required"
-                );
-            }
-            Err(RunError::Store) => {
-                tracing::error!("Scheduled DigitalOcean run could not be recorded");
-            }
-        }
     }
 }

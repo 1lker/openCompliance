@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     catalog::{
-        ACCESS_RULE_ID, ACCESS_RULE_VERSION, COLLECTOR_VERSION, RULE_ID, RULE_VERSION,
-        RULE_VERSION_V1, SCHEMA_VERSION,
+        ACCESS_RULE_ID, ACCESS_RULE_VERSION, COLLECTOR_VERSION, COLLECTOR_VERSION_V1, RULE_ID,
+        RULE_VERSION, RULE_VERSION_V1, RULE_VERSION_V2, SCHEMA_VERSION,
     },
     evaluate::{evaluate_access_checked, evaluate_checked, fallback_assessment},
     types::{
@@ -19,6 +19,10 @@ use crate::{
     test_settings::Settings,
     ticketing_approval::{OverlapCoverageMode, rule_version_supports_emergency_settings},
 };
+
+fn supported_collector(rule: &str, collector: &str) -> bool {
+    collector == COLLECTOR_VERSION || (collector == COLLECTOR_VERSION_V1 && rule != RULE_VERSION)
+}
 
 /// Stored sub-receipt for the separate Linear access-request approval check
 /// (`linear.access-request-approvals@1`). Never holds tokens, descriptions, comments, or emails.
@@ -66,7 +70,7 @@ impl AccessRequestReceipt {
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != ACCESS_RULE_ID
             || self.rule_version != ACCESS_RULE_VERSION
-            || self.collector_version != COLLECTOR_VERSION
+            || !supported_collector(&self.rule_version, &self.collector_version)
         {
             return Err(ReplayError::UnsupportedVersion);
         }
@@ -88,7 +92,7 @@ impl AccessRequestReceipt {
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != ACCESS_RULE_ID
             || self.rule_version != ACCESS_RULE_VERSION
-            || self.collector_version != COLLECTOR_VERSION
+            || !supported_collector(&self.rule_version, &self.collector_version)
         {
             return Err(ReplayError::UnsupportedVersion);
         }
@@ -139,6 +143,7 @@ impl Receipt {
             &inputs,
             &parameters,
             OverlapCoverageMode::OverlappingSettings,
+            true,
         )
         .unwrap_or_else(|_| (fallback_assessment(), JudgedInputs::default()));
         (
@@ -183,12 +188,14 @@ impl Receipt {
     /// schema/rule/collector metadata is unrecognized, parameters are unnormalized, counts
     /// overflow, or the replayed assessment diverges from the stored assessment.
     pub fn replay(&self) -> Result<Assessment, ReplayError> {
-        let supported_version =
-            self.rule_version == RULE_VERSION || self.rule_version == RULE_VERSION_V1;
+        let supported_version = matches!(
+            self.rule_version.as_str(),
+            RULE_VERSION | RULE_VERSION_V2 | RULE_VERSION_V1
+        );
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != RULE_ID
             || !supported_version
-            || self.collector_version != COLLECTOR_VERSION
+            || !supported_collector(&self.rule_version, &self.collector_version)
         {
             return Err(ReplayError::UnsupportedVersion);
         }
@@ -205,7 +212,12 @@ impl Receipt {
         {
             return Err(ReplayError::Diverged);
         }
-        let (replayed, _) = evaluate_checked(&self.inputs, &self.parameters, self.overlap_mode())?;
+        let (replayed, _) = evaluate_checked(
+            &self.inputs,
+            &self.parameters,
+            self.overlap_mode(),
+            self.rule_version == RULE_VERSION,
+        )?;
         if replayed != self.assessment || replayed.outcome != self.assessment.outcome {
             return Err(ReplayError::Diverged);
         }
@@ -218,12 +230,14 @@ impl Receipt {
     /// Re-evaluates the stored inputs offline under a caller-supplied [`Settings`] snapshot
     /// (for example to check whether the latest run still decides under updated settings).
     pub fn replay_with_settings(&self, settings: &Settings) -> Result<Assessment, ReplayError> {
-        let supported_version =
-            self.rule_version == RULE_VERSION || self.rule_version == RULE_VERSION_V1;
+        let supported_version = matches!(
+            self.rule_version.as_str(),
+            RULE_VERSION | RULE_VERSION_V2 | RULE_VERSION_V1
+        );
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != RULE_ID
             || !supported_version
-            || self.collector_version != COLLECTOR_VERSION
+            || !supported_collector(&self.rule_version, &self.collector_version)
         {
             return Err(ReplayError::UnsupportedVersion);
         }
@@ -236,7 +250,12 @@ impl Receipt {
         ) {
             return Err(ReplayError::UnsupportedVersion);
         }
-        evaluate_checked(&self.inputs, &parameters, self.overlap_mode())
-            .map(|(assessment, _)| assessment)
+        evaluate_checked(
+            &self.inputs,
+            &parameters,
+            self.overlap_mode(),
+            self.rule_version == RULE_VERSION,
+        )
+        .map(|(assessment, _)| assessment)
     }
 }
