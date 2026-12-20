@@ -291,6 +291,10 @@
   padding-inline: 0;
 }
 
+.oc-panel:has(.oc-requirement-summary) .astryx-layout-header h2 {
+  text-wrap: balance;
+}
+
 .oc-requirement-summary {
   margin: 0;
   padding-inline: var(--spacing-3);
