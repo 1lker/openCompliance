@@ -767,7 +767,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional(
                 "OPEN_COMPLIANCE_JUMPCLOUD_REGION",
                 "Region",
-                "us (default) or eu"
+                "us (default), eu or in"
             ),
         ]
     ),

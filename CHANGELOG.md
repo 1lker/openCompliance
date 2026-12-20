@@ -19,9 +19,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a question with no section takes its sheet's name. A cover sheet of instructions is no longer read as
   questions when another sheet has a question column.
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can connect its own DigitalOcean
-  account from Connectors. Saving, replacing, turning off or removing it affects no other workspace, and scheduled
-  runs read each workspace with its own token. The server needs its encryption secret. Other connectors that need
-  a credential are still unavailable there
+  and JumpCloud account from Connectors. Saving, replacing, turning off or removing one affects no other
+  workspace, and scheduled runs read each workspace with its own credential, JumpCloud also in its own region.
+  The server needs its encryption secret. Other connectors that need a credential are still unavailable there
   ([Connector settings by workspace](docs/multi-workspace-connectors.md)). Upgrade applies migration
   `0576_connector_settings_by_workspace`.
 - Trust Center: on a shared installation (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`) each workspace can publish

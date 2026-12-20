@@ -157,7 +157,7 @@ pub(super) async fn connector_workspaces(
         _ => None,
     };
     let jumpcloud = match &target.jumpcloud {
-        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        ConnectorSetup::Ready(config) => config.workspace(),
         _ => None,
     };
     let supabase = match &target.supabase {

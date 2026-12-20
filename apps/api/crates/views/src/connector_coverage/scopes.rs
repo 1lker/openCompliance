@@ -360,7 +360,9 @@ impl Configured {
         listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
         let mut jumpcloud_scopes = BTreeSet::new();
         let mut jumpcloud_disk_encryption_decided = false;
-        if jumpcloud_connector::routes::configured_for(jumpcloud, workspace).is_some()
+        if jumpcloud_connector::routes::configured_for(jumpcloud, connection, workspace)
+            .await?
+            .is_some()
             && let Some((org_id, org_name)) = jumpcloud_org(connection, workspace).await?
         {
             names.insert(

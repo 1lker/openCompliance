@@ -505,6 +505,13 @@ pub async fn save(
     if connection.provider == Provider::Posthog && !crate::posthog::valid_changes(&changes) {
         return Err(errors::invalid());
     }
+    // No start of the server refuses a workspace's own settings, so the save has to.
+    if matches!(scope, Scope::Workspace(_))
+        && connection.provider == Provider::Jumpcloud
+        && !jumpcloud_connector::valid_region(&Candidate(&changes))
+    {
+        return Err(errors::invalid());
+    }
     let sets_a_value = changes
         .iter()
         .any(|(_, change)| matches!(change, Change::Set(_)));
@@ -566,6 +573,15 @@ pub async fn save(
         saved_settings::lock_own(&mut *tx, workspace, connection.provider)
             .await
             .map_err(errors::database_unavailable)?;
+        // An account connected since the check above was read with the settings this would change.
+        if replacement.is_none()
+            && !removing
+            && saved_settings::connected(&mut *tx, workspace, connection.provider)
+                .await
+                .map_err(errors::database_unavailable)?
+        {
+            return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+        }
     }
     if connection.provider == Provider::Zendesk {
         // Settings are installation-wide. Serialize even two first saves with no rows to lock.

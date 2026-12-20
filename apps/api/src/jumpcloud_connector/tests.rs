@@ -1043,8 +1043,8 @@ async fn connection_fence_blocks_stale_in_flight_run_verify_and_schedule_on_disc
     assert_eq!(status, StatusCode::OK);
     let hold_sched = fake.arm_hold("/api/organizations/");
     let sched_task = tokio::spawn({
-        let (pool, config) = (pool.clone(), config.clone());
-        async move { schedule::run_once(&pool, &config).await }
+        let (pool, config, workspace) = (pool.clone(), config.clone(), workspace.clone());
+        async move { schedule::run_once(&pool, &config, &workspace).await }
     });
     tokio::time::timeout(Duration::from_secs(5), hold_sched.reached.notified())
         .await
@@ -1150,7 +1150,9 @@ async fn manual_and_scheduled_runs_coordinate_lease_and_claim_fence() {
             .await
             .unwrap();
     assert!(
-        !schedule::run_once(&pool, &config).await.unwrap(),
+        !schedule::run_once(&pool, &config, &workspace)
+            .await
+            .unwrap(),
         "scheduled run must not claim while manual run holds lease"
     );
     let due_after: Option<DateTime<Utc>> =
@@ -1178,8 +1180,8 @@ async fn manual_and_scheduled_runs_coordinate_lease_and_claim_fence() {
     .unwrap();
     let hold_sched = fake.arm_hold("/api/organizations/");
     let sched_task = tokio::spawn({
-        let (pool, config) = (pool.clone(), config.clone());
-        async move { schedule::run_once(&pool, &config).await }
+        let (pool, config, workspace) = (pool.clone(), config.clone(), workspace.clone());
+        async move { schedule::run_once(&pool, &config, &workspace).await }
     });
     tokio::time::timeout(Duration::from_secs(5), hold_sched.reached.notified())
         .await
@@ -1235,8 +1237,8 @@ async fn manual_and_scheduled_runs_coordinate_lease_and_claim_fence() {
     );
     let hold_newer = fake.arm_hold("/api/systemusers");
     let newer_task = tokio::spawn({
-        let (pool, config) = (pool.clone(), config.clone());
-        async move { schedule::run_once(&pool, &config).await }
+        let (pool, config, workspace) = (pool.clone(), config.clone(), workspace.clone());
+        async move { schedule::run_once(&pool, &config, &workspace).await }
     });
     tokio::time::timeout(Duration::from_secs(5), hold_newer.reached.notified())
         .await

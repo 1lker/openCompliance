@@ -67,7 +67,9 @@ pub(super) async fn probes(
     scope: Scope<'_>,
 ) -> Vec<Probe> {
     match setup {
-        ConnectorSetup::Ready(config) if scope.includes(config.workspace()) => {
+        ConnectorSetup::Ready(config)
+            if config.workspace().is_some_and(|id| scope.includes(id)) =>
+        {
             vec![check(config).await]
         }
         ConnectorSetup::Invalid { workspace, issue }
@@ -89,14 +91,18 @@ pub(super) async fn probes(
 }
 
 /// Checks that the API key file is readable and holds a usable JumpCloud API key, without
-/// printing or logging its contents.
-pub(crate) async fn api_key_readable(path: &Path) -> bool {
-    text_file_parses(path, ApiKey::parse).await
+/// printing or logging its contents. The keys workspaces save for themselves are not the
+/// operator's to read.
+pub(crate) async fn api_key_readable(config: &Config) -> bool {
+    match config.api_key_file() {
+        Some(path) => text_file_parses(Path::new(&path), ApiKey::parse).await,
+        None => true,
+    }
 }
 
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::JumpcloudConnection;
-    if api_key_readable(Path::new(&config.api_key_file())).await {
+    if api_key_readable(config).await {
         Probe::ok(id, "configured")
             .with_hint("Reads the API key from OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE.")
     } else {
