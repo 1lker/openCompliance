@@ -79,7 +79,7 @@ export default function AccessReviewList({
   const reviews = records.page?.items ?? [];
 
   const visible = reviews.filter((review) => search.matches(review.systemName, personFact(review.reviewer)));
-  const open = (id: string) => onNavigateSearch(accessReviewsSearch({ reviewId: id }), { settled: true });
+  const open = (id: string) => onNavigateSearch(accessReviewsSearch({ ...route, reviewId: id }), { settled: true });
 
   const columns: TableColumn<AccessReview>[] = [{
     key: "review",
@@ -89,7 +89,7 @@ export default function AccessReviewList({
       <RowSummary
         title={(
           <Link
-            href={accessReviewsHref({ reviewId: review.id })}
+            href={accessReviewsHref({ ...route, reviewId: review.id })}
             onClick={(event) => {
               if (!isPlainLinkClick(event)) return;
               event.preventDefault();

@@ -920,6 +920,24 @@
     "clerkEmpty": "スタッフの組織に管理者が見つかりませんでした。",
     "clerkRefused": "インスタンスIDとシークレットキーを確認して、テストを再実行してください。",
     "clerkRequired": "Clerkインスタンスを接続すると、組織管理者のMFAをチェックできます。",
+    "dopplerMfaRule": "Doppler メンバーの MFA",
+    "dopplerTokensRule": "Doppler サービスアカウントのトークン",
+    "dopplerWorkplace": "ワークプレイス ID",
+    "dopplerSaml": "SAML SSO",
+    "dopplerScim": "SCIM プロビジョニング",
+    "dopplerOn": "オン",
+    "dopplerSetup": "Audit トークンは読み取り専用で、シークレットを見ることはできません。任意のサービスアカウントトークンは、サービスアカウントとそのトークンを一覧するだけです。",
+    "dopplerRefused": "ワークプレイス ID とトークンを確認してから、テストを再実行してください。",
+    "dopplerRequired": "メンバーの MFA とサービスアカウントのトークンを確認するには、Doppler のワークプレイスを接続してください。",
+    "dopplerTokensSummary": "{{total}} 件中 {{number}} 件がポリシー内",
+    "dopplerIdle": "トークンが未使用のままでよい最大日数",
+    "dopplerRole": {
+      "owner": "オーナー",
+      "admin": "管理者",
+      "collaborator": "コラボレーター",
+      "viewer": "閲覧者",
+      "no_access": "アクセスなし"
+    },
     "kubernetesCluster": "クラスター",
     "kubernetesBindings": "cluster-adminのバインディング",
     "kubernetesPolicies": "各名前空間のNetworkPolicy",
@@ -1372,6 +1390,14 @@
     "clerk": {
       "label": "Clerkインスタンスのシークレットキー",
       "purpose": "インスタンスの識別情報、組織のメンバーシップ、管理者のMFA登録状況を読み取ります。Clerkには読み取り専用のインスタンスキーがありません。コネクタはGETのみを使用します。"
+    },
+    "dopplerAudit": {
+      "label": "Doppler Audit トークン",
+      "purpose": "ワークプレイスと、各メンバーのロール、MFA、シングルサインオンの状態を読み取ります。Audit トークンは読み取り専用で、シークレットを見ることはできません。"
+    },
+    "dopplerServiceAccounts": {
+      "label": "サービスアカウントトークン(任意)",
+      "purpose": "サービスアカウントと、その API トークンの有効期限と最終使用日時を一覧します。シークレットを読めないよう、アカウントにはプロジェクトへのアクセス権を与えないでください。"
     },
     "fleet": {
       "label": "閲覧者",
@@ -2260,6 +2286,7 @@
     "removeHolder": "保有者を解除",
     "responsibility": "責任",
     "since": "開始日",
+    "unknownRole": "不明なロール",
     "starterControls": "初期管理策",
     "actions": "操作",
     "when": "日時",
@@ -2372,6 +2399,17 @@
     "firstDay": "適用開始日（UTC）",
     "reasonHint": "理由はこの項目とアクティビティログに表示されます。",
     "confirmRetire": "{{name}}を廃止しますか？",
+    "link": {
+      "title": "管理策を関連付ける",
+      "submit": "適用範囲の割り当てを保存",
+      "risks": "リスク",
+      "riskStep": "リスクをリンクするには、<riskLink>{{risks}}</riskLink>で再評価してください。",
+      "risksHint": "対象のシステム、組織、環境を関連付けるにはこのリスクを再評価してください。",
+      "choose": "管理策を選択してください。",
+      "control": "管理策",
+      "empty": "関連付けなし",
+      "saved": "{{value}}を関連付けました。"
+    },
     "retireHint": "その日以降、この項目は管理策やリスクに割り当てられなくなります。",
     "retireHelp": "過去の期間、割り当て、証拠は記録に残り、未完了の依頼は各管理策で管理できます。",
     "dateHint": "{{date}}から適用中です。",

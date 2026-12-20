@@ -1,3 +1,4 @@
+import { BackLink } from "../../ui/layout/BackLink";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -125,7 +126,7 @@ export default function SignupScreen() {
       {policy.isPending ? <RegionSkeleton label={title} rows={3} /> : policy.isError ? (
         <Actions>
           <Button variant="primary" label={t("retry")} onClick={() => void policy.refetch()} />
-          <ActionLink href="/" label={t("return")} />
+          <BackLink href="/" label={t("return")} />
         </Actions>
       ) : step === "form" || step === "confirm" ? (
         <form noValidate onSubmit={(event) => void submit(event)}>
@@ -154,7 +155,7 @@ export default function SignupScreen() {
             : step === "expired" ? t("expiredBody") : t(policy.data ? "review" : "invitation")}</Text>
           <Actions>
             {step !== "approvedNext" && <Button variant="secondary" label={t(step === "sent" ? "edit" : "restart")} onClick={restart} />}
-            <ActionLink href="/" label={t("return")} />
+            <BackLink href="/" label={t("return")} />
           </Actions>
         </ContentStack>
       )}

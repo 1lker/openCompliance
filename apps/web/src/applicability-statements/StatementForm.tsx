@@ -1,7 +1,7 @@
 import { formatCount } from "../ui/format";
 import { auditText } from "../i18n/audit-review";
 import { useTranslation } from "react-i18next";
-import { TextInput } from "@astryxdesign/core/TextInput";
+import { TipTextInput } from "../ui/forms/TipTextInput";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
@@ -11,16 +11,14 @@ import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { scrollDrawerToTop } from "../ui/overlay/scrollDrawerToTop";
-import { reviseControl } from "../controls/transport";
-import { createRequestId } from "../shared/requestId";
-import { withRequestTimeout } from "../shared/timeouts";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import StatementControlCatalog, {
   useStatementControlCatalog,
   type EntryUpdate,
   type StatementControlsTab,
 } from "./StatementControlCatalog";
 import {
-  changesApplicability, definitionWithApplicability, normalizeStatement,
+  changesApplicability, statementChange, normalizeStatement,
   type DraftEntry, type StatementField, type StatementInput,
 } from "./transport";
 
@@ -55,7 +53,7 @@ export default function StatementForm({
 }) {
   const { t } = useTranslation("audit-review");
   const { t: tc } = useTranslation("controls-frameworks");
-  const [revising, setRevising] = useState(false);
+  const [confirmation, setConfirmation] = useState<StatementInput>();
   const [controlsTab, setControlsTab] = useState<StatementControlsTab>("controls");
   /** The user ticked or cleared a control: the applicable controls are no longer chosen on their behalf. */
   const [selectionTouched, setSelectionTouched] = useState(false);
@@ -187,60 +185,34 @@ export default function StatementForm({
     }
   }
 
-  /**
-   * Revises each control whose applicability the form changed, one by one, and pins the new revision. Applicability
-   * lives on the control, so the statement records the control as it now stands.
-   */
-  async function reviseChangedControls(entries: DraftEntry[]): Promise<DraftEntry[] | undefined> {
-    const revised: DraftEntry[] = [];
-    for (const entry of entries) {
-      if (!changesApplicability(entry)) {
-        revised.push(entry);
-        continue;
-      }
-      const definition = definitionWithApplicability(entry);
-      if (definition.applicability === "excluded"
-        && !isValidText(definition.applicabilityRationale ?? "", TEXT_MAX)) {
-        setProblem({ field: `applicability:${entry.control.id}`, message: tc("enterARationaleForExcludingThisControl") });
-        setEditingId(entry.control.id);
-        setControlsTab("notes");
-        return undefined;
-      }
-      try {
-        const { control } = await reviseControl(access, entry.control.id, entry.control.revision, definition,
-          createRequestId(), withRequestTimeout());
-        const next: DraftEntry = { control, rationale: entry.rationale, implementationStatus: entry.implementationStatus };
-        setSelected((previous) => new Map(previous).set(control.id, next));
-        revised.push(next);
-      } catch (failure) {
-        onAccessError(failure);
-        setProblem({ field: `applicability:${entry.control.id}`, message: tc("couldNotSaveThisControlTryAgain") });
-        setEditingId(entry.control.id);
-        setControlsTab("notes");
-        return undefined;
-      }
-    }
-    return revised;
+  const changed = [...selected.values()].filter(changesApplicability);
+  const revisionNote = changed.length ? t("alsoSavesRevisions", { count: changed.length, value: formatCount(changed.length) }) : undefined;
+
+  function commit(input: StatementInput) {
+    setConfirmation(undefined);
+    setProblem(null);
+    serverError.submitted();
+    save(input);
   }
 
-  async function submit() {
-    if (busy || revising) return;
+  function submit() {
+    if (busy || confirmation) return;
     const checked = normalizeStatement(title, [...selected.values()]);
     if ("error" in checked) {
       showProblem(checked.error);
       return;
     }
-    setRevising(true);
-    const entries = await reviseChangedControls([...selected.values()]).finally(() => setRevising(false));
-    if (!entries) return;
-    const result = normalizeStatement(title, entries);
-    if ("error" in result) {
-      showProblem(result.error);
-      return;
+    for (const entry of changed) {
+      const change = statementChange(entry);
+      if (change.applicability === "excluded" && !isValidText(change.applicabilityRationale ?? "", TEXT_MAX)) {
+        setProblem({ field: `applicability:${entry.control.id}`, message: tc("enterARationaleForExcludingThisControl") });
+        setEditingId(entry.control.id);
+        setControlsTab("notes");
+        return;
+      }
     }
-    setProblem(null);
-    serverError.submitted();
-    save(result.value);
+    if (changed.length) setConfirmation(checked.value);
+    else commit(checked.value);
   }
 
   function showProblem(error: FieldProblem<StatementField>) {
@@ -278,20 +250,22 @@ export default function StatementForm({
       isOpen={isOpen}
       title={t("newStatement")}
       size="wide"
+      isFrameless
       onClose={cancel}
       onSubmit={() => void submit()}
       submitLabel={t("saveStatement")}
-      isSubmitting={busy || revising}
+      inlineFooterActions
+      isSubmitting={busy}
       isDirty={isDirty}
       error={serverError.shown || undefined}
-      disabledReason={disabledReason}
+      isSubmitDisabled={Boolean(disabledReason)}
       onFormChange={serverError.edited}
       formRef={formRef}
     >
       <ContentStack containerRef={stepContainer} tabIndex={-1}>
-        <TextInput
+        <TipTextInput
           label={t("title")}
-          description={t("workspaceWideApplicabilityStatementSharedAcrossYourActive")}
+          labelTooltip={t("workspaceWideApplicabilityStatementSharedAcrossYourActive")}
           value={title}
           onChange={handleTitleChange}
           onBlur={handleTitleBlur}
@@ -303,11 +277,12 @@ export default function StatementForm({
         <StatementControlCatalog
           access={access}
           catalog={catalog}
+          footerNote={[disabledReason, revisionNote].filter(Boolean).join(" · ")}
           selected={selected}
           editingId={editingId}
           activeTab={controlsTab}
           onTabChange={setControlsTab}
-          disabled={busy || revising}
+          disabled={busy}
           problem={problem}
           onAccessError={onAccessError}
           onPin={pin}
@@ -318,6 +293,18 @@ export default function StatementForm({
           onBlurRationale={blurRationale}
           onSelectEditing={setEditingId}
         />
+        {confirmation && (
+          <ConfirmDialog
+            title={t("confirmStatementRevisions", { count: changed.length, value: formatCount(changed.length) })}
+            description={<ContentStack>
+              {changed.map((entry) => <bdi key={entry.control.id}>{entry.control.title} · {t(statementChange(entry).applicability)}</bdi>)}
+            </ContentStack>}
+            actionLabel={t("saveStatement")}
+            actionVariant="primary"
+            onClose={() => setConfirmation(undefined)}
+            onConfirm={() => commit(confirmation)}
+          />
+        )}
       </ContentStack>
     </FormDrawer>
   );

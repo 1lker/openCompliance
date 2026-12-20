@@ -1,4 +1,16 @@
 {
+  "headings": {
+    "create": "Uygulamayı oluşturun",
+    "key": "Anahtar oluşturun",
+    "read": "Okuma izni verin",
+    "roles": "Rolleri atayın",
+    "connect": "Hesabı bağlayın",
+    "register": "Uygulamayı kaydedin",
+    "add": "İzinleri ekleyin",
+    "consent": "Yönetici onayı verin",
+    "credential": "Kimlik bilgisi oluşturun",
+    "permissions": "İzinler"
+  },
   "googleWorkspace": {
     "apis": "Kuruluşunuzun Google Cloud projesinde Admin SDK, Cloud Identity, Chrome Policy ve Chrome Management API’lerini etkinleştirin. Bağlantı ve komut, ayrı bir hizmet hesabı gerektiren isteğe bağlı Alert Center API’sini de etkinleştirir. Cloud Shell’de önce PROJECT_ID yerine proje kimliğini yazın.",
     "enableApis": "Beş API'yi aç",

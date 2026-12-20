@@ -5,7 +5,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { cloneElement, useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
 import { connectionHeaderLinks } from "./connectors/connectionMenu";
@@ -476,7 +476,10 @@ function NotConfiguredView({
     <ConnectorScreen
       {...GITHUB_HEADER}
       headingId={headingId}
-      actions={settled && !isExampleWorkspace ? createApp.action : undefined}
+      actions={settled && !isExampleWorkspace ? cloneElement(createApp.action, {
+        variant: "secondary",
+        isDisabled: scope.workspaceId === "demo",
+      }) : undefined}
       notice={notice}
       overlays={createApp.overlays}
     >

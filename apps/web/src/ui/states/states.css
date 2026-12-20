@@ -401,6 +401,11 @@
   block-size: calc(var(--oc-text-meta-size) * var(--oc-text-meta-leading));
 }
 
+/* Checklist facts use the same 12/16 text line as the loaded steps. */
+.oc-list-row-item[data-rows-kind="steps"] .oc-skeleton-line[data-size="meta"] {
+  block-size: var(--spacing-4);
+}
+
 .oc-skeleton-line[data-size="title"] {
   --oc-skeleton-bar: var(--spacing-5);
   block-size: var(--oc-page-title-leading);
@@ -715,7 +720,7 @@
   min-inline-size: 0;
 }
 
-/* A stepped form's steps (`Stepper`): four across with the bar over each name, or stacked with a dot where narrow. */
+/* Match the four visible destinations in SetupSteps, including on phones. */
 .oc-skeleton-steps {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -734,18 +739,13 @@
 }
 
 @media (width < 40rem) {
-  .oc-skeleton-steps {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .oc-skeleton-step {
-    flex-direction: row;
     align-items: center;
-    min-block-size: var(--spacing-11);
+    gap: var(--spacing-1);
   }
 
   .oc-skeleton-step-bar {
-    display: none;
+    inline-size: 100%;
   }
 
   .oc-skeleton-step-dot {
