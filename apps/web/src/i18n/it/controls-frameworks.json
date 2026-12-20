@@ -919,6 +919,7 @@
   "theDocumentWasUploadedBut1": "Documento caricato, ma {{value}}",
   "a1": "Un {{value}}",
   "selected1": "Selezione: {{value}}",
+  "settingsMissing": "Impostazioni mancanti",
   "activatingListsAFrameworkSRequirementsAndShows": "L’attivazione elenca i requisiti del framework e indica quelli privi di controlli. Non crea né modifica controlli. È possibile disattivare il framework in seguito senza perdere le associazioni.",
   "deactivatingRemovesThisFrameworkFromReadinessAndActive": "La disattivazione esclude il framework dallo stato di preparazione e dalle viste attive. I controlli e le associazioni restano disponibili ed è possibile riattivare il framework in seguito.",
   "itsRequirements": "requisiti del framework",
