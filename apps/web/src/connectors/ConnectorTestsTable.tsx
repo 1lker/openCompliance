@@ -13,7 +13,7 @@ import { formatCount } from "../ui/format";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { DateText, RelativeTime } from "../ui/DateText";
 import { ActionLink, RegisterTable } from "../ui/layout";
-import { CompactDate, CompactRow, CompactStatus, useStatusColumnWidth } from "../ui/layout/CompactRegister";
+import { CompactDate, CompactRow, CompactStatus, useCompactRegisterLayout } from "../ui/layout/CompactRegister";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, type CheckResult } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
@@ -85,7 +85,8 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
   const findings = useRowFindings(rows);
   const status = (row: T) => row.status ?? "ready";
   const resultLabels = new Set(rows.map((row) => [status(row), row.result, row.coverage].join("/")));
-  const statusColumn = useStatusColumnWidth(CHECK_RESULT_COLUMN_WIDTH, [i18n.language, ...resultLabels].join(","));
+  const { tableRef, statusWidth, hasActionSpace } = useCompactRegisterLayout(CHECK_RESULT_COLUMN_WIDTH, [i18n.language, ...resultLabels].join(","));
+  const separateCheckAction = checkAction === "always" && hasActionSpace && rows.some((row) => row.checkId);
   const test = labels?.test ?? t("providers.common.test");
   const openCheck = labels?.openCheck ?? t("providers.common.openCheck");
   const unavailable = <Text color="secondary">{labels?.unavailable ?? t("providers.common.notAvailable")}</Text>;
@@ -195,13 +196,8 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     {
       key: "result",
       header: <CompactStatus>{labels?.result ?? t("providers.common.result")}</CompactStatus>,
-      width: pixel(statusColumn.width),
-      renderCell: (row) => (
-        <>
-          {resultCell(row)}
-          {detailColumn === "result" && details(row)}
-        </>
-      ),
+      width: pixel(statusWidth),
+      renderCell: (row) => <>{resultCell(row)}{detailColumn === "result" && details(row)}</>,
     },
     { key: "test", header: test, width: proportional(2, { minWidth: 0 }), renderCell: (row) => testCell(row) },
   ];
@@ -216,9 +212,9 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     header: labels?.checked ?? t("providers.common.checked"),
     width: pixel(relativeTime ? CHECKED_COLUMN_WIDTH : CHECK_RESULT_COLUMN_WIDTH),
     align: relativeTime ? "end" : "start",
-    renderCell: (row) => checkedCell(row),
+    renderCell: (row) => <>{checkedCell(row)}{checkAction === "always" && !separateCheckAction && checkLink(row)}</>,
   });
-  if (checkAction === "always") {
+  if (separateCheckAction) {
     columns.push({
       key: "checkAction", header: t("providers.common.actions"), width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       align: "end", renderCell: checkLink,
@@ -234,7 +230,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     <RegisterTable
       kind="log"
       verticalAlign="top"
-      tableRef={statusColumn.tableRef}
+      tableRef={tableRef}
       aria-label={label}
       data={rows}
       idKey={(row) => row.id ?? row.ruleId}
