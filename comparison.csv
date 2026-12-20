@@ -1,0 +1,53 @@
+View,Browser,Width in px,Main labels,PR labels,Missing labels,Added clipping,Page overflow in px,Status positions by group on main,Status positions by group on PR
+/aws,chromium,360,2,2,0,0,0,,
+/aws,chromium,1440,2,2,0,0,0,,
+/controls/21,chromium,360,1,1,0,0,0,36; 36; 36,36; 36; 36
+/controls/21,chromium,1440,1,1,0,0,0,747.9 / 788.2 / 883 / 931.5; 925.3 / 949.9 / 959.8; 846,747.9 / 788.2 / 883 / 931.5; 925.3 / 949.9 / 959.8; 846
+/evidence,chromium,360,0,0,0,0,0,36 / 114,36 / 114
+/evidence,chromium,1440,0,0,0,0,0,1313.9,1313.9
+/frameworks,chromium,360,1,1,0,0,0,,
+/frameworks,chromium,1440,1,1,0,0,0,,
+/github,chromium,360,1,1,0,0,0,,
+/github,chromium,1440,1,1,0,0,0,,
+/overview,chromium,360,2,2,0,0,0,200.1,200.1
+/overview,chromium,1440,0,0,0,0,0,,
+/overview#expanded,chromium,360,6,6,0,0,0,95.3 / 98.3 / 104.2 / 107.3 / 115.1 / 119 / 130.9 / 200.1 / 212.6,95.3 / 98.3 / 104.2 / 107.3 / 115.1 / 119 / 130.9 / 200.1 / 212.6
+/overview#expanded,chromium,1440,0,0,0,0,0,,
+/policies/1?tab=acknowledgements,chromium,360,0,0,0,0,0,,
+/policies/1?tab=acknowledgements,chromium,1440,0,0,0,0,0,,
+/policies?tab=acknowledgements,chromium,360,0,0,0,0,0,,
+/policies?tab=acknowledgements,chromium,1440,0,0,0,0,0,1218.8,1218.8
+/settings/company,chromium,360,0,0,0,0,0,,
+/settings/company,chromium,1440,0,0,0,0,0,,
+/trust-center,chromium,360,3,3,0,0,0,173,173
+/trust-center,chromium,1440,0,0,0,0,0,,
+/trust-center?section=access,chromium,360,1,1,0,0,0,,
+/trust-center?section=access,chromium,1440,1,1,0,0,0,,
+/vendors?vendor=4,chromium,360,0,0,0,0,0,,
+/vendors?vendor=4,chromium,1440,0,0,0,0,0,,
+/aws,webkit,360,2,2,0,0,0,,
+/aws,webkit,1440,2,2,0,0,0,,
+/controls/21,webkit,360,1,1,0,0,0,36; 36; 36,36; 36; 36
+/controls/21,webkit,1440,1,1,0,0,0,749.5 / 789.8 / 883.8 / 931.3; 925.1 / 949.9 / 960; 846.6,749.5 / 789.8 / 883.8 / 931.3; 925.1 / 949.9 / 960; 846.6
+/evidence,webkit,360,0,0,0,0,0,36 / 114.1,36 / 114.1
+/evidence,webkit,1440,0,0,0,0,0,1313.9,1313.9
+/frameworks,webkit,360,1,1,0,0,0,,
+/frameworks,webkit,1440,1,1,0,0,0,,
+/github,webkit,360,1,1,0,0,0,,
+/github,webkit,1440,1,1,0,0,0,,
+/overview,webkit,360,2,2,0,0,0,199.8,199.8
+/overview,webkit,1440,0,0,0,0,0,,
+/overview#expanded,webkit,360,6,6,0,0,0,93.9 / 97.5 / 103.4 / 108 / 114.7 / 117.3 / 130.1 / 199.8 / 213.8,93.9 / 97.5 / 103.4 / 108 / 114.7 / 117.3 / 130.1 / 199.8 / 213.8
+/overview#expanded,webkit,1440,0,0,0,0,0,,
+/policies/1?tab=acknowledgements,webkit,360,0,0,0,0,0,,
+/policies/1?tab=acknowledgements,webkit,1440,0,0,0,0,0,,
+/policies?tab=acknowledgements,webkit,360,0,0,0,0,0,,
+/policies?tab=acknowledgements,webkit,1440,0,0,0,0,0,1219.5,1219.5
+/settings/company,webkit,360,0,0,0,0,0,,
+/settings/company,webkit,1440,0,0,0,0,0,,
+/trust-center,webkit,360,3,3,0,0,0,175.2,175.2
+/trust-center,webkit,1440,0,0,0,0,0,,
+/trust-center?section=access,webkit,360,1,1,0,0,0,,
+/trust-center?section=access,webkit,1440,1,1,0,0,0,,
+/vendors?vendor=4,webkit,360,0,0,0,0,0,,
+/vendors?vendor=4,webkit,1440,0,0,0,0,0,,
