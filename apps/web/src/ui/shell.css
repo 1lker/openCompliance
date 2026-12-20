@@ -1121,6 +1121,14 @@ a.oc-inset-crumb-root > svg {
     color: var(--color-text-secondary);
   }
 
+  .oc-inset-trail:has(.oc-register-heading + .oc-action-fixed) {
+    flex-grow: 1;
+  }
+
+  .oc-register-heading + .oc-action-fixed {
+    margin-inline-start: auto;
+  }
+
   .oc-register-heading {
     min-inline-size: 0;
     overflow-wrap: break-word;

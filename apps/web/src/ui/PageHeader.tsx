@@ -191,6 +191,9 @@ export function PageHeader({
     : titleLine;
   const slot = areaRefs ? <div ref={areaRefs.actions} className="oc-portal-slot" /> : null;
   if (registerActions !== undefined) {
+    // A register with only an overflow menu needs no bottom bar for a single icon.
+    const menuOnly = menu && !arranged.titlePrimary && !arranged.primary.length
+      && !arranged.lead.length && !arranged.secondaries.length;
     return (
       <>
         <TopBarBack>{arrivalBack}</TopBarBack>
@@ -201,12 +204,13 @@ export function PageHeader({
             {status}
             {arranged.statusSelect}
           </div>
+          {menuOnly && menu}
         </TopBarTrail>
         {registerActions && createPortal(
           <Actions align="end" stretchBelow="narrow">
             {arranged.lead}
             {arranged.secondaries}
-            {menu}
+            {!menuOnly && menu}
             {slot}
             {arranged.titlePrimary}
             {arranged.primary}

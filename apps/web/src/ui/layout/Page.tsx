@@ -363,7 +363,7 @@ export function Page(props: PageProps | StandaloneProps) {
  * Responsive contract (LAYOUT-SPEC §6):
  * - Navigation: >=1024 sidebar | <1024 the same sidebar in a sheet from the start edge (`AppShell mobileNav.breakpoint="lg"`)
  * - Page header pinning: >=40rem wide and >=40rem tall pinned | <40rem wide or <40rem tall scrolls with content (`useIsAutoHeightViewport` in `Page`, `SplitView`, `SelectionToolbarSlot`, `SelectionToolbarFrame`)
- * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
+ * - Page header actions: >=640 on title row | <640 register bar or stacked header (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Centre the header, tabs and content as one column in the space remaining beside the rail and any peek.
  * - Record header pinning: pins breadcrumb, title, actions and tabs; the record summary and the content scroll
@@ -604,7 +604,8 @@ function WorkspacePage({
 
   const headerRef = useRef<HTMLDivElement>(null);
   const mobileRegister = narrow && isAutoHeight && effectiveType === "register" && type === "register"
-    && trailTarget !== undefined && !resolvedArrivalBack && !resolvedMark && !status && showHeader && !pendingHeader && !phoneActions;
+    && trailTarget !== undefined && !resolvedArrivalBack && !resolvedMark && !status && !slotClaims.status
+    && showHeader && !pendingHeader && !phoneActions;
   const registerTabs = mobileRegister && pageTabs ? <PhoneRegisterTabs>{pageTabs}</PhoneRegisterTabs> : pageTabs;
   const [registerBar, setRegisterBar] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
