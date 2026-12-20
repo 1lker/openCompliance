@@ -1,4 +1,5 @@
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { Icon } from "@astryxdesign/core/Icon";
+import { DetailTip } from "../DescriptionTip";
 import { InlineRow } from "../layout/InlineFacts";
 import { translate } from "../../i18n/controlsFrameworks";
 import type { ReactNode } from "react";
@@ -38,7 +39,7 @@ export function MissingSettingsText({ size }: { size?: StatusTextSize }) {
 }
 
 export function ConnectorHealthText({ state, reason, size, appearance, settingsMissing, compact }: {
-  /** Short label for a phone page title. Leave all explanations in full. */
+  /** Use a compact status in a phone page title. Leave all explanations in full. */
   compact?: boolean;
   settingsMissing?: boolean;
   state: ConnectionHealthState;
@@ -48,9 +49,8 @@ export function ConnectorHealthText({ state, reason, size, appearance, settingsM
 }) {
   const health: HealthForm = formOf(CONNECTOR_HEALTH_FORMS, state);
   const mark = compact && state === "configured" && !reason ? (
-    <span className="oc-connection-unchecked" title={health.label}>
-      <span aria-hidden="true"><StatusMark form="plain" label={translate("notCheckedShort")} /></span>
-      <VisuallyHidden>{health.label}</VisuallyHidden>
+    <span className="oc-connection-unchecked">
+      <DetailTip label={health.label} description={health.label} icon={<Icon icon="oc:notRun" size="md" />} />
     </span>
   ) : health.form === "badge"
     ? <StatusMark form="badge" tone={health.tone} label={health.label} detail={reason} size={size} />

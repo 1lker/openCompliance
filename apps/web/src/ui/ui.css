@@ -375,8 +375,8 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 /* Let a long connector name wrap beside its state, without orphaning the chip. */
-.oc-connection-unchecked,
-.oc-connection-unchecked > [aria-hidden] {
+.oc-connection-unchecked {
+  margin-inline-start: calc(-1 * var(--spacing-2));
   display: inline-flex;
   align-items: center;
   flex: none;

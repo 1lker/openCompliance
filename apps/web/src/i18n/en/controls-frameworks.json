@@ -1660,7 +1660,6 @@
   "refusedOnSubmit": "Refused on submit",
   "connected": "Connected",
   "notConnected": "Not connected",
-  "notCheckedShort": "Untested",
   "notCheckedYet": "Not checked yet",
   "pendingReview": "Pending review",
   "followUpRequested": "Follow-up requested",
