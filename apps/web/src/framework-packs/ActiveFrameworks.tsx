@@ -116,9 +116,9 @@ function figureText(figure?: ReadinessFigure | null) {
 
 function evidence(pack?: PackSummary) {
   if (!pack?.evidenceProgress) return undefined;
-  return evidenceParts(pack.evidenceProgress).map(({ part, short, header, label, data }) => ({
+  return evidenceParts(pack.evidenceProgress).map(({ part, header, label, data }) => ({
     key: part,
-    label: short,
+    label: part === "checks" || part === "controls" ? header : label,
     header,
     description: label,
     count: translate("partOfTotal", { value: formatCount(data.met), second: formatCount(data.total) }),

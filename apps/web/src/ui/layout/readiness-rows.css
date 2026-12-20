@@ -150,9 +150,20 @@
 }
 
 @container (width < 40rem) {
+  .oc-readiness-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name menu" "bar figure" "evidence evidence" "action action";
+    gap: var(--spacing-4) var(--spacing-3);
+  }
+
+  .oc-readiness-row-figure {
+    min-inline-size: var(--spacing-11);
+    text-align: end;
+  }
+
   .oc-readiness-row-evidence {
     grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: var(--spacing-2);
+    row-gap: var(--spacing-3);
   }
 
   .oc-readiness-row-evidence > div {
@@ -163,7 +174,15 @@
     align-items: baseline;
   }
 
+  .oc-readiness-row-action {
+    justify-content: flex-start;
+    margin-inline-start: calc(-1 * var(--spacing-3));
+  }
+
+  .oc-readiness-row-action:empty { display: none; }
+  .oc-readiness-add { margin-block-start: 0; }
   .oc-readiness-unit { align-self: baseline; }
+  .oc-readiness-unit > * { font-size: var(--text-body-size); line-height: var(--text-body-leading); }
   .oc-readiness-row-evidence > div > :last-child { text-align: end; }
 }
 
@@ -204,6 +223,11 @@
 }
 
 @media (width < 40rem) {
+  /* MissingList scrolls its heading to the top when a count is opened. */
+  #framework-missing-heading {
+    scroll-margin-block-start: calc(var(--oc-inset-header-size) + var(--spacing-4));
+  }
+
   .oc-readiness-facts {
     grid-auto-flow: row;
     grid-template-rows: none;

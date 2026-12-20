@@ -1226,7 +1226,6 @@
   "testsPassing": "Geslaagde tests",
   "policyCountLabel": "Beleid",
   "documentCountLabel": "Documenten",
-  "testCountLabel": "Tests",
   "frameworkCountsHelp": "De aantallen tonen de vervulde eisen, maatregelen met actueel bewijs, geldende beleidsdocumenten, verzamelde verplichte documenten en geslaagde vastgezette tests.",
   "controlsWithCurrentEvidence": "Maatregelen met actueel bewijs",
   "checksPassing": "Geslaagde controles",

@@ -33,7 +33,7 @@ export type ReadinessRow = {
   /** The parts of `total` the bar draws: met, due soon, not met. */
   total: number;
   segments: readonly BarSegment[];
-  /** The figure at the end of the bar ("6% · 3 of 43"), or words when nothing applies. */
+  /** The count at the end of the bar ("3 of 43"), or words when nothing applies. */
   figure: ReactNode;
   /** The figure in words, read in its place by a screen reader (`19%, 9 of 47 requirements met`). */
   figureLabel?: string;

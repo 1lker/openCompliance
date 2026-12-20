@@ -1226,7 +1226,6 @@
   "testsPassing": "Tests passing",
   "policyCountLabel": "Policies",
   "documentCountLabel": "Documents",
-  "testCountLabel": "Tests",
   "frameworkCountsHelp": "Counts show requirements met, controls with current evidence, policies in force, required documents collected and pinned tests passing.",
   "controlsWithCurrentEvidence": "Controls with current evidence",
   "checksPassing": "Checks passing",

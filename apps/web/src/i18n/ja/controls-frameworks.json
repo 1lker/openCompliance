@@ -1226,7 +1226,6 @@
   "testsPassing": "合格したテスト",
   "policyCountLabel": "方針",
   "documentCountLabel": "文書",
-  "testCountLabel": "テスト",
   "frameworkCountsHelp": "達成した要求事項、有効な証拠がある管理策、施行中の方針、収集済みの必須文書、合格した固定テストの件数を示します。",
   "controlsWithCurrentEvidence": "有効な証拠がある管理策",
   "checksPassing": "合格したチェック",

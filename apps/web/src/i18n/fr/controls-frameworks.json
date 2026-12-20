@@ -1232,7 +1232,6 @@
   "testsPassing": "Tests réussis",
   "policyCountLabel": "Politiques",
   "documentCountLabel": "Documents",
-  "testCountLabel": "Tests",
   "frameworkCountsHelp": "Les chiffres indiquent les exigences satisfaites, les mesures avec preuves à jour, les politiques en vigueur, les documents obligatoires recueillis et les tests épinglés réussis.",
   "controlsWithCurrentEvidence": "Mesures avec preuves à jour",
   "checksPassing": "Vérifications réussies",

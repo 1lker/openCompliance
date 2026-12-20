@@ -113,6 +113,7 @@ function EntryCard({ entry, onPreview, onAdd }: { entry: FrameworkEntry; onPrevi
   const name = entry.kind === "family" ? entry.family.name : entry.pack.name;
   return (
     <CatalogueCard
+      wrapText
       mark={pack ? <Mark kind="framework" id={pack.framework} size="lg">{null}</Mark> : null}
       name={name}
       onOpen={pack ? () => onPreview(pack) : undefined}

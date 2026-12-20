@@ -1232,7 +1232,6 @@
   "testsPassing": "Test superati",
   "policyCountLabel": "Politiche",
   "documentCountLabel": "Documenti",
-  "testCountLabel": "Test",
   "frameworkCountsHelp": "I conteggi indicano i requisiti soddisfatti, i controlli con evidenze aggiornate, le politiche in vigore, i documenti obbligatori raccolti e i test fissati superati.",
   "controlsWithCurrentEvidence": "Controlli con evidenze aggiornate",
   "checksPassing": "Verifiche superate",

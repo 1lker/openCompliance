@@ -1226,7 +1226,6 @@
   "testsPassing": "Başarılı testler",
   "policyCountLabel": "Politikalar",
   "documentCountLabel": "Belgeler",
-  "testCountLabel": "Testler",
   "frameworkCountsHelp": "Karşılanan gereksinimler, güncel kanıtı olan kontroller, başarıyla geçen sabitlenmiş testler, yürürlükteki politikalar ve toplanan zorunlu belgeler kendi toplamlarıyla birlikte gösterilir.",
   "controlsWithCurrentEvidence": "Güncel kanıtı olan kontroller",
   "checksPassing": "Başarılı doğrulamalar",

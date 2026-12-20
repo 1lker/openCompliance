@@ -1226,7 +1226,6 @@
   "testsPassing": "Bestandene Tests",
   "policyCountLabel": "Richtlinien",
   "documentCountLabel": "Dokumente",
-  "testCountLabel": "Tests",
   "frameworkCountsHelp": "Gezählt werden erfüllte Anforderungen, Maßnahmen mit aktuellen Nachweisen, geltende Richtlinien, erfasste Pflichtdokumente und bestandene angeheftete Tests.",
   "controlsWithCurrentEvidence": "Maßnahmen mit aktuellen Nachweisen",
   "checksPassing": "Bestandene Prüfungen",
