@@ -15,6 +15,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import type { ApiError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
@@ -271,6 +272,7 @@ function DocumentPeekBody({
 }) {
   const { t } = useTranslation("evidence-connectors");
   const { document } = detail;
+  const narrow = useIsNarrow();
   const notDemo = access !== undefined && access.workspaceId !== "demo";
   const canReadRetention = notDemo && reachesSection(access, "recordRetentionStatus");
   const canReadRedactions = notDemo && meets(access, "contribution:own_controls");
@@ -344,6 +346,7 @@ function DocumentPeekBody({
       )}
       <PeekBand title={t("evidence.details")}>
         <PeekPropertyList rows={detail.versions.map((version) => ({
+          stacked: narrow,
           label: t("evidence.versionFingerprint", { version: version.version }),
           value: <Identifier value={version.digest} label={t("evidence.versionFingerprintLabel", { version: version.version })} />,
         }))} />
