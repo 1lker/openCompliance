@@ -455,6 +455,7 @@
     "unconfirmedRoster": "名簿の差異が未判定です",
     "missingSetting": "テストの設定漏れ",
     "overlappingSettings": "テスト設定の重複",
+    "connectHr": "人事システムを接続",
     "noPeopleRoster": "人事システムの従業員名簿がありません",
     "connect": "{{provider}}を接続",
     "version": "バージョン{{version}}",

@@ -29,6 +29,7 @@ use crate::{
         FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         health::{HealthChange, HealthState},
+        leavers,
         portable::{self, Judge, Judged},
         settle,
     },
@@ -1575,6 +1576,7 @@ fn is_zero(value: &usize) -> bool {
 /// source provenance, incomplete-roster details, and multi-HR conflict observations.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct HrUsersLinkedContext {
+    roster_gap: Option<CoverageReason>,
     leavers: Vec<(String, String)>,
     pub findings: Vec<(String, String, Option<String>)>,
     pub matched_people: Vec<(String, String, String)>,
@@ -1910,6 +1912,7 @@ pub(crate) fn build_judged_users_linked<'a>(
             omitted_unmatched_insufficient_count: 0,
         },
         HrUsersLinkedContext {
+            roster_gap: (!hr_roster_complete).then(|| leavers::missing_roster_reason(hr)),
             leavers,
             findings: hr_findings,
             matched_people,
@@ -2098,8 +2101,8 @@ pub(crate) fn users_linked_check(
     } else {
         evaluated_detail
     };
-    let coverage = if !judged.hr_conflicting_providers.is_empty() {
-        coverage.and(false, CoverageReason::SourceUnavailable)
+    let coverage = if let Some(reason) = hr_context.roster_gap {
+        coverage.and(false, reason)
     } else if outcome == Outcome::InsufficientEvidence
         && settings
             .names(PARAM_APPROVED_SERVICE_IDENTITIES.key)
