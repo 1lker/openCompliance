@@ -1,0 +1,81 @@
+View,Browser,Width in px,Main labels,PR labels,Missing labels,Added clipping,Page overflow in px,Status positions by group on main,Status positions by group on PR
+/audits/engagements?engagement=:record,chromium,360,1,1,0,0,0,36,36
+/audits/engagements?engagement=:record,chromium,1440,1,1,0,0,0,879.2 / 926.1,879.2
+/audits/internal,chromium,360,0,0,0,0,0,36,36
+/audits/internal,chromium,1440,0,0,0,0,0,1292 / 1310.9,1251
+/aws,chromium,360,2,2,0,0,0,,
+/aws,chromium,1440,2,2,0,0,0,,
+/changes,chromium,360,0,0,0,0,0,36,36
+/changes,chromium,1440,0,0,0,0,0,1286.2 / 1327.6,1251
+/connectors/prowler-scans,chromium,360,0,0,0,0,0,36,36
+/connectors/prowler-scans,chromium,1440,0,0,0,0,0,1253.8 / 1335.5,1251
+/controls,chromium,360,0,0,0,0,0,36,36
+/controls,chromium,1440,0,0,0,0,0,1199.7 / 1207.8,1131
+/controls/21,chromium,360,1,1,0,0,0,36; 36; 36,36; 36; 36
+/controls/21,chromium,1440,1,1,0,0,0,747.9 / 788.2 / 883 / 931.5; 925.3 / 949.9 / 959.8; 846,747.9; 925.3; 846
+/controls?owner=example-operator,chromium,360,0,0,0,0,0,36,36
+/controls?owner=example-operator,chromium,1440,0,0,0,0,0,1199.7 / 1207.8,1131
+/evidence,chromium,360,0,0,0,0,0,36 / 114,36
+/evidence,chromium,1440,0,0,0,0,0,1313.9,1313.9
+/incidents,chromium,360,0,0,0,0,0,36,36
+/incidents,chromium,1440,0,0,0,0,0,1252 / 1294.4,1203
+/overview,chromium,360,2,2,0,0,0,200.1,45
+/overview,chromium,1440,0,0,0,0,0,,1028
+/overview#expanded,chromium,360,6,6,0,0,0,95.3 / 98.3 / 104.2 / 107.3 / 115.1 / 119 / 130.9 / 200.1 / 212.6,45
+/overview#expanded,chromium,1440,0,0,0,0,0,,1028
+/policies/1?tab=acknowledgements,chromium,360,0,0,0,0,0,,
+/policies/1?tab=acknowledgements,chromium,1440,0,0,0,0,0,,
+/policies?tab=acknowledgements,chromium,360,0,0,0,0,0,,
+/policies?tab=acknowledgements,chromium,1440,0,0,0,0,0,1218.8,1218.8
+/policies?tab=required,chromium,360,9,9,0,0,0,36,36
+/policies?tab=required,chromium,1440,9,9,0,0,0,1151.5 / 1171.5 / 1182.9,1038.9
+/privacy,chromium,360,0,0,0,0,0,36,36
+/privacy,chromium,1440,0,0,0,0,0,1286.2 / 1287.2 / 1307.8,1251
+/privacy/requests,chromium,360,0,0,0,0,0,36,36
+/privacy/requests,chromium,1440,0,0,0,0,0,1286.2 / 1287.2 / 1307.8,1251
+/settings/company,chromium,360,0,0,0,0,0,,
+/settings/company,chromium,1440,0,0,0,0,0,,
+/tests,chromium,360,0,0,0,0,0,,
+/tests,chromium,1440,0,0,0,0,0,,
+/trust-center,chromium,360,3,3,0,0,0,173,24
+/trust-center,chromium,1440,0,0,0,0,0,,281
+/audits/engagements?engagement=:record,webkit,360,1,1,0,0,0,36,36
+/audits/engagements?engagement=:record,webkit,1440,1,1,0,0,0,878.5 / 927.1,878.5
+/audits/internal,webkit,360,0,0,0,0,0,36,36
+/audits/internal,webkit,1440,0,0,0,0,0,1290.8 / 1309.3,1251
+/aws,webkit,360,2,2,0,0,0,,
+/aws,webkit,1440,2,2,0,0,0,,
+/changes,webkit,360,0,0,0,0,0,36,36
+/changes,webkit,1440,0,0,0,0,0,1284.7 / 1325.7,1251
+/connectors/prowler-scans,webkit,360,0,0,0,0,0,36,36
+/connectors/prowler-scans,webkit,1440,0,0,0,0,0,1253.3 / 1334.8,1251
+/controls,webkit,360,0,0,0,0,0,36,36
+/controls,webkit,1440,0,0,0,0,0,1198.2 / 1205.7,1131
+/controls/21,webkit,360,1,1,0,0,0,36; 36; 36,36; 36; 36
+/controls/21,webkit,1440,1,1,0,0,0,749.5 / 789.8 / 883.8 / 931.3; 925.1 / 949.9 / 960; 846.6,749.5; 925.1; 846.6
+/controls?owner=example-operator,webkit,360,0,0,0,0,0,36,36
+/controls?owner=example-operator,webkit,1440,0,0,0,0,0,1198.2 / 1205.7,1131
+/evidence,webkit,360,0,0,0,0,0,36 / 114.1,36
+/evidence,webkit,1440,0,0,0,0,0,1313.9,1313.9
+/incidents,webkit,360,0,0,0,0,0,36,36
+/incidents,webkit,1440,0,0,0,0,0,1253.4 / 1294.2,1203
+/overview,webkit,360,2,2,0,0,0,199.8,45
+/overview,webkit,1440,0,0,0,0,0,,1028
+/overview#expanded,webkit,360,6,6,0,0,0,93.9 / 97.5 / 103.4 / 108 / 114.7 / 117.3 / 130.1 / 199.8 / 213.8,45
+/overview#expanded,webkit,1440,0,0,0,0,0,,1028
+/policies/1?tab=acknowledgements,webkit,360,0,0,0,0,0,,
+/policies/1?tab=acknowledgements,webkit,1440,0,0,0,0,0,,
+/policies?tab=acknowledgements,webkit,360,0,0,0,0,0,,
+/policies?tab=acknowledgements,webkit,1440,0,0,0,0,0,1219.5,1219.5
+/policies?tab=required,webkit,360,9,9,0,0,0,36,36
+/policies?tab=required,webkit,1440,9,9,0,0,0,1152.8 / 1174.2 / 1183.2,1040.6
+/privacy,webkit,360,0,0,0,0,0,36,36
+/privacy,webkit,1440,0,0,0,0,0,1285.4 / 1286.3 / 1308.5,1251
+/privacy/requests,webkit,360,0,0,0,0,0,36,36
+/privacy/requests,webkit,1440,0,0,0,0,0,1285.4 / 1286.3 / 1308.5,1251
+/settings/company,webkit,360,0,0,0,0,0,,
+/settings/company,webkit,1440,0,0,0,0,0,,
+/tests,webkit,360,0,0,0,0,0,,
+/tests,webkit,1440,0,0,0,0,0,,
+/trust-center,webkit,360,3,3,0,0,0,175.2,24
+/trust-center,webkit,1440,0,0,0,0,0,,281
