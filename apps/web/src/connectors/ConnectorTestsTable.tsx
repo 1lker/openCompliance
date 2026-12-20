@@ -219,13 +219,13 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     key: "test", header: test, width: proportional(1), renderCell: (row) => testCell(row, true),
   }];
   const columns: TableColumn<T>[] = [
+    { key: "test", header: test, width: proportional(2, { minWidth: 0 }), renderCell: (row) => testCell(row) },
     {
       key: "result",
       header: <CompactStatus>{labels?.result ?? t("providers.common.result")}</CompactStatus>,
       width: pixel(statusWidth),
       renderCell: (row) => <>{resultCell(row)}{detailColumn === "result" && details(row)}</>,
     },
-    { key: "test", header: test, width: proportional(2, { minWidth: 0 }), renderCell: (row) => testCell(row) },
   ];
   if (detailColumn === "coverage") {
     columns.push({
