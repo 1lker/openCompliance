@@ -363,6 +363,13 @@
   padding-block: var(--spacing-2);
 }
 @media (width < 40rem) {
+  /* Match a workflow's stretched action, leaving menus and icon controls alone. */
+  .oc-detail-pane .oc-region-header .oc-region-tools:has(> .oc-region-actions:only-child > .oc-actions > button:only-child:not([aria-haspopup], [aria-label])) {
+    width: 100%;
+    & :is(.oc-region-actions, .oc-actions, button) {
+      width: 100%;
+    }
+  }
   .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :has(> .astryx-heading):has(> .oc-actions:not(:empty)),
   .oc-detail-pane .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header:has(.oc-region-tools button, .oc-region-title-group) {
     padding-block: var(--spacing-3);
