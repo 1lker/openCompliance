@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { useQuery } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { Actions, InlineFacts, PageFailure } from "../ui/layout";
@@ -10,6 +10,7 @@ import { DownloadAnchor } from "../ui/layout/NavigationLink";
 import { InfoDialog } from "../ui/overlay/Dialogs";
 import { PeekBand } from "../ui/overlay/ResultCard";
 import {
+  FileIdentity,
   FilePreview,
   FilePreviewColumn,
   PreviewPending,
@@ -25,6 +26,11 @@ import { downloadHref, formatBytes, readDocumentVersionBytes, type DocumentVersi
  * so the bytes are let go after a minute instead of the query client's default five; reopening reads them again.
  */
 const PREVIEW_BYTES_KEPT_MS = 60_000;
+/**
+ * How long a document stays open in the panel before its preview reads the file. Stepping through the list with the
+ * arrow keys passes each document for a moment; only the one the reader stops on is read, and logged as read.
+ */
+const AUTO_PREVIEW_DELAY_MS = 400;
 
 /** The stored bytes of one version, read once per session and shared by the panel and the full-screen preview. */
 function useVersionBytes(access: WorkspaceAccess, documentId: string, version: DocumentVersion, enabled: boolean) {
@@ -37,14 +43,16 @@ function useVersionBytes(access: WorkspaceAccess, documentId: string, version: D
   });
 }
 
-function PreviewBody({ access, documentId, version, extent }: {
+function PreviewBody({ access, documentId, version, extent, isEnabled = true, onOpen }: {
   access: WorkspaceAccess;
   documentId: string;
   version: DocumentVersion;
   extent: "summary" | "full";
+  isEnabled?: boolean;
+  onOpen?: () => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const query = useVersionBytes(access, documentId, version, true);
+  const query = useVersionBytes(access, documentId, version, isEnabled);
   if (previewKind(version.contentType, version.fileName) === null) return <PreviewUnsupported />;
   if (query.isPending) return <PreviewPending label={t("evidence.preview.loading", { fileName: version.fileName })} />;
   if (query.isError) {
@@ -59,7 +67,9 @@ function PreviewBody({ access, documentId, version, extent }: {
       />
     );
   }
-  return <FilePreview bytes={query.data} contentType={version.contentType} fileName={version.fileName} extent={extent} />;
+  return (
+    <FilePreview bytes={query.data} contentType={version.contentType} fileName={version.fileName} extent={extent} onOpen={onOpen} />
+  );
 }
 
 /** The facts that name the file a preview shows: its type, version, size and when it was uploaded. */
@@ -73,10 +83,20 @@ function fileFacts(version: DocumentVersion, versionLabel: string) {
   ];
 }
 
+/** True once `key` has stayed the same for `delay` milliseconds. */
+function useSettled(key: string, delay: number): boolean {
+  const [settled, setSettled] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(key), delay);
+    return () => window.clearTimeout(timer);
+  }, [key, delay]);
+  return settled === key;
+}
+
 /**
- * The file itself at the top of the document panel (DESIGN.md "File preview"): the first page, rows or lines of the
- * current version, under the file's name, so the reader sees which file this is and what it says before relying on
- * it. `Full screen` opens the whole file.
+ * The file itself in the document panel (DESIGN.md "File preview"): the file's name, type and version over the top of
+ * its first page, rows or lines, on a stage of fixed height, so the reader sees which file this is and what it says
+ * before relying on it. `Full screen` in the band's header, or a click on the file, opens the whole file.
  */
 export function DocumentPreviewBand({ access, documentId, version, onOpenFull }: {
   access: WorkspaceAccess;
@@ -86,7 +106,10 @@ export function DocumentPreviewBand({ access, documentId, version, onOpenFull }:
 }) {
   const { t } = useTranslation("evidence-connectors");
   const canPreview = previewKind(version.contentType, version.fileName) !== null;
-  const versionLabel = t("evidence.version", { version: version.version });
+  const versionKey = `${documentId}:${version.version}`;
+  const isSettled = useSettled(versionKey, AUTO_PREVIEW_DELAY_MS);
+  const type = previewTypeLabel(version.contentType, version.fileName);
+  const openFull = () => onOpenFull(version);
   return (
     <PeekBand
       title={t("evidence.preview.title")}
@@ -96,12 +119,22 @@ export function DocumentPreviewBand({ access, documentId, version, onOpenFull }:
           aria-label={t("evidence.preview.fullScreenOf", { fileName: version.fileName })}
           variant="secondary"
           icon={<Icon icon="oc:fullScreen" size="sm" />}
-          onClick={() => onOpenFull(version)}
+          onClick={openFull}
         />
       ) : undefined}
     >
-      <InlineFacts items={[<bdi key="name">{version.fileName}</bdi>, ...fileFacts(version, versionLabel)]} />
-      <PreviewBody access={access} documentId={documentId} version={version} extent="summary" />
+      <FileIdentity
+        fileName={version.fileName}
+        facts={[...(type ? [type] : []), t("evidence.version", { version: version.version })]}
+      />
+      <PreviewBody
+        access={access}
+        documentId={documentId}
+        version={version}
+        extent="summary"
+        isEnabled={isSettled}
+        onOpen={openFull}
+      />
     </PeekBand>
   );
 }

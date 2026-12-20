@@ -496,6 +496,8 @@
     "sheetOf": "Blatt {{name}}, 1 von {{total}}",
     "noText": "Kein Text",
     "textOnly": "Nur Text: Layout, Bilder und Formatierung sind in der heruntergeladenen Datei.",
+    "startOnly": "Nur der Anfang dieser Datei wird angezeigt. Laden Sie sie herunter, um den Rest zu lesen.",
+    "tooLarge": "Diese Datei ist zu groß für die Vorschau. Laden Sie sie herunter, um sie zu öffnen.",
     "slideOf": "Folie {{slide}} von {{total}}",
     "zoom": "Zoom",
     "zoomIn": "Vergrößern",

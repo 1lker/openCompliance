@@ -497,6 +497,8 @@
     "sheetOf": "Planilha {{name}}, 1 de {{total}}",
     "noText": "Sem texto",
     "textOnly": "Somente texto: layout, imagens e formatação estão no arquivo baixado.",
+    "startOnly": "Só o início deste arquivo é mostrado. Baixe-o para ler o restante.",
+    "tooLarge": "Este arquivo é grande demais para a pré-visualização. Baixe-o para abri-lo.",
     "slideOf": "Slide {{slide}} de {{total}}",
     "zoom": "Zoom",
     "zoomIn": "Aumentar zoom",

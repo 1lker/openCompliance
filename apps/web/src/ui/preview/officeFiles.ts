@@ -7,8 +7,17 @@ import { strFromU8, unzipSync, type UnzipFileInfo } from "fflate";
  * untrusted: every part is parsed as XML (never HTML), every value is rendered as text, and the parts read are capped.
  */
 
-/** The largest uncompressed part read from an Office file (a sheet, the shared strings, a document body), in bytes. */
-const MAX_PART_BYTES = 64 * 1024 * 1024;
+/**
+ * The largest uncompressed part read from an Office file (a sheet, the shared strings, a document body), in bytes.
+ * Parsing XML runs on the page's thread; past this a part would hold the page for seconds and take hundreds of
+ * megabytes, so the preview says the file is too large and the reader downloads it.
+ */
+const MAX_PART_BYTES = 24 * 1024 * 1024;
+/**
+ * The largest uncompressed sheet or shared-strings part read (64 MiB). These are cut to the rows the preview shows
+ * before they are parsed, so only their decoding scales with their size.
+ */
+const MAX_SHEET_PART_BYTES = 64 * 1024 * 1024;
 /** The most rows of one sheet a preview reads; the rest stay in the downloaded file. */
 export const MAX_SHEET_ROWS = 1_000;
 /** The most columns of one sheet a preview reads. */
@@ -35,7 +44,6 @@ export type Sheet = {
   /** Rows or columns past the preview's caps were left out. */
   isCut: boolean;
 };
-export type Workbook = { sheets: Sheet[] };
 
 export type DocumentBlock =
   | { kind: "heading"; level: 1 | 2 | 3; text: string }
@@ -47,23 +55,62 @@ export type Slide = { paragraphs: string[] };
 export type Presentation = { slides: Slide[]; isCut: boolean };
 
 export class UnreadableFileError extends Error {}
+/** A part of the file is larger than the preview reads (`MAX_PART_BYTES`). */
+export class TooLargeToPreviewError extends Error {}
 
 type Parts = Record<string, Uint8Array>;
 
-function readParts(bytes: ArrayBuffer, wanted: (name: string) => boolean): Parts {
+function readParts(bytes: Uint8Array, wanted: (name: string) => boolean, maxPartBytes = MAX_PART_BYTES): Parts {
+  let tooLarge = false;
+  let parts: Parts;
   try {
-    return unzipSync(new Uint8Array(bytes), {
-      filter: (file: UnzipFileInfo) => wanted(file.name) && file.originalSize <= MAX_PART_BYTES,
+    parts = unzipSync(bytes, {
+      filter: (file: UnzipFileInfo) => {
+        if (!wanted(file.name)) return false;
+        if (file.originalSize > maxPartBytes) {
+          tooLarge = true;
+          return false;
+        }
+        return true;
+      },
     });
   } catch {
     throw new UnreadableFileError("The file is not a readable Office archive");
   }
+  if (tooLarge) throw new TooLargeToPreviewError("A part of the file is larger than the preview reads");
+  return parts;
 }
 
 function xml(parts: Parts, name: string): Document | null {
   const part = parts[name];
   if (!part) return null;
-  const parsed = new DOMParser().parseFromString(strFromU8(part), "application/xml");
+  return parseXml(strFromU8(part));
+}
+
+/**
+ * A sheet's XML cut after its first `MAX_SHEET_ROWS` rows (and closed again), so a sheet of a hundred thousand rows is
+ * parsed only as far as the preview shows it. A sheet's rows are written in order inside `sheetData`, which is the
+ * last large element of the part; what follows it (merged cells, filters, page setup) the preview does not read.
+ */
+function sheetHead(part: Uint8Array): { text: string; isCut: boolean } {
+  const text = strFromU8(part);
+  const start = /<((?:[\w.-]+:)?)sheetData[\s>]/.exec(text);
+  if (!start) return { text, isCut: false };
+  const prefix = start[1] ?? "";
+  const rowTag = new RegExp(`<${prefix.replace(/[.]/g, "\\.")}row[\\s>]`, "g");
+  rowTag.lastIndex = start.index;
+  let count = 0;
+  for (let match = rowTag.exec(text); match; match = rowTag.exec(text)) {
+    if (count === MAX_SHEET_ROWS) {
+      return { text: `${text.slice(0, match.index)}</${prefix}sheetData></${prefix}worksheet>`, isCut: true };
+    }
+    count += 1;
+  }
+  return { text, isCut: false };
+}
+
+function parseXml(text: string): Document | null {
+  const parsed = new DOMParser().parseFromString(text, "application/xml");
   return parsed.getElementsByTagName("parsererror").length > 0 ? null : parsed;
 }
 
@@ -78,6 +125,17 @@ function descendants(node: Element | Document, localName: string): Element[] {
 function attribute(node: Element, localName: string): string | null {
   for (const attr of Array.from(node.attributes)) {
     if (attr.localName === localName) return attr.value;
+  }
+  return null;
+}
+
+/**
+ * The relationship id an element points through (`r:id`). It is told apart by its namespace: a slide's `sldId` also
+ * has a plain `id` (its number), which comes first.
+ */
+function relationshipId(node: Element): string | null {
+  for (const attr of Array.from(node.attributes)) {
+    if (attr.localName === "id" && attr.namespaceURI !== null) return attr.value;
   }
   return null;
 }
@@ -165,33 +223,81 @@ function numberStyles(parts: Parts): NumberStyle[] {
 }
 
 /**
- * Reads the values of an xlsx workbook, sheet by sheet, as the reader would see them: shared and inline strings,
- * numbers, booleans, error codes, and dates where the cell's format is a date (returned as `YYYY-MM-DD` for the
- * caller to format). `formatDate` turns a calendar date into the interface's date text.
+ * The workbook's shared strings, parsed only up to the highest index asked for: a workbook of half a million strings
+ * whose first thousand rows use the first few thousand is parsed that far. Each `<si>` is one string, in index order.
  */
-export function readWorkbook(bytes: ArrayBuffer, formatDate: (calendarDate: string) => string): Workbook {
-  const parts = readParts(bytes, (name) => (name.startsWith("xl/") && name.endsWith(".xml")) || name === "xl/_rels/workbook.xml.rels");
+function sharedStringReader(part: Uint8Array | undefined): (lastIndex: number) => string[] {
+  if (!part) return () => [];
+  const text = strFromU8(part);
+  const start = /<((?:[\w.-]+:)?)sst[\s>]/.exec(text);
+  const prefix = start?.[1] ?? "";
+  const closeTag = `</${prefix}si>`;
+  let parsed: string[] = [];
+  let isWhole = false;
+  return (lastIndex) => {
+    if (isWhole || lastIndex < parsed.length) return parsed;
+    let end = -1;
+    let found = 0;
+    for (let at = text.indexOf(closeTag); at !== -1; at = text.indexOf(closeTag, at + closeTag.length)) {
+      found += 1;
+      end = at + closeTag.length;
+      if (found > lastIndex) break;
+    }
+    isWhole = found <= lastIndex || end === -1;
+    const document = parseXml(isWhole ? text : `${text.slice(0, end)}</${prefix}sst>`);
+    parsed = document ? descendants(document, "si").map((item) => textOf(item)) : [];
+    return parsed;
+  };
+}
+
+/**
+ * An xlsx workbook opened for preview: its sheet names at once, and each sheet's values only when it is shown, so a
+ * workbook with many large sheets costs no more than the sheet on screen.
+ */
+export type OpenedWorkbook = { sheetNames: string[]; readSheet: (index: number) => Sheet };
+
+/**
+ * Opens an xlsx workbook. `readSheet` reads a sheet's values as the reader would see them: shared and inline strings,
+ * numbers, booleans, error codes, and dates where the cell's format is a date. `formatDate` turns a calendar date
+ * (`YYYY-MM-DD`) into the interface's date text.
+ */
+export function openWorkbook(bytes: ArrayBuffer, formatDate: (calendarDate: string) => string): OpenedWorkbook {
+  const archive = new Uint8Array(bytes);
+  const shared = new Set(["xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/sharedStrings.xml", "xl/styles.xml"]);
+  const parts = readParts(archive, (name) => shared.has(name), MAX_SHEET_PART_BYTES);
   const workbook = xml(parts, "xl/workbook.xml");
   if (!workbook) throw new UnreadableFileError("The workbook part is missing");
   const date1904 = descendants(workbook, "workbookPr").some((pr) => ["1", "true"].includes(pr.getAttribute("date1904") ?? ""));
   const targets = relationships(parts, "xl/_rels/workbook.xml.rels", "xl");
-  const sharedStrings = xml(parts, "xl/sharedStrings.xml");
-  const strings = sharedStrings ? descendants(sharedStrings, "si").map((item) => textOf(item)) : [];
+  const strings = sharedStringReader(parts["xl/sharedStrings.xml"]);
   const styles = numberStyles(parts);
+  const entries = descendants(workbook, "sheet").map((entry) => ({
+    name: entry.getAttribute("name") ?? "",
+    target: targets.get(relationshipId(entry) ?? "") ?? null,
+  }));
+  if (entries.length === 0) throw new UnreadableFileError("The workbook names no sheet");
 
-  const sheets: Sheet[] = [];
-  for (const entry of descendants(workbook, "sheet")) {
-    const name = entry.getAttribute("name") ?? "";
-    const target = targets.get(attribute(entry, "id") ?? "");
-    const sheet = target ? xml(parts, target) : null;
-    if (!sheet) {
-      sheets.push({ name, rows: [], isCut: false });
-      continue;
+  const readSheet = (index: number): Sheet => {
+    const entry = entries[index];
+    if (!entry) throw new UnreadableFileError("No such sheet");
+    const target = entry.target;
+    const part = target ? readParts(archive, (name) => name === target, MAX_SHEET_PART_BYTES)[target] : undefined;
+    const head = part ? sheetHead(part) : null;
+    const sheet = head ? parseXml(head.text) : null;
+    if (!sheet) return { name: entry.name, rows: [], isCut: false };
+    let isCut = head?.isCut ?? false;
+    // Shared strings are read only as far as the shown rows use them.
+    let lastShared = -1;
+    for (const cell of descendants(sheet, "c")) {
+      if (cell.getAttribute("t") !== "s") continue;
+      const index = Number(children(cell, "v")[0]?.textContent ?? "");
+      if (Number.isSafeInteger(index)) lastShared = Math.max(lastShared, index);
     }
-    let isCut = false;
+    const sharedText = strings(lastShared);
     const rows: SheetCell[][] = [];
     for (const row of descendants(sheet, "row")) {
       const rowNumber = Number(row.getAttribute("r") ?? rows.length + 1);
+      if (!Number.isSafeInteger(rowNumber) || rowNumber < 1) continue;
       if (rowNumber > MAX_SHEET_ROWS) {
         isCut = true;
         break;
@@ -211,7 +317,7 @@ export function readWorkbook(bytes: ArrayBuffer, formatDate: (calendarDate: stri
         let parsed: SheetCell | null = null;
         // A formula the file was saved without a result for (written by a script, never opened in Excel) shows as written.
         if (value === "" && formula !== "" && type !== "inlineStr") parsed = { text: `=${formula}`, kind: "text" };
-        else if (type === "s") parsed = { text: strings[Number(value)] ?? "", kind: "text" };
+        else if (type === "s") parsed = { text: sharedText[Number(value)] ?? "", kind: "text" };
         else if (type === "inlineStr") parsed = { text: textOf(cell), kind: "text" };
         else if (type === "str") parsed = { text: value, kind: "text" };
         else if (type === "b") parsed = { text: value === "1" ? "TRUE" : "FALSE", kind: "boolean" };
@@ -230,13 +336,21 @@ export function readWorkbook(bytes: ArrayBuffer, formatDate: (calendarDate: stri
     }
     // Fill the gaps empty rows and cells leave, so every row is a dense array as wide as the widest row.
     const width = rows.reduce((widest, row) => Math.max(widest, row?.length ?? 0), 0);
-    const dense = Array.from(rows, (row) => Array.from({ length: width }, (_, index) => row?.[index] ?? { text: "", kind: "text" as const }));
+    const dense = Array.from(rows, (row) => Array.from({ length: width }, (_, column) => row?.[column] ?? { text: "", kind: "text" as const }));
     // Trailing rows with no value add nothing a reader needs.
     while (dense.length > 0 && (dense[dense.length - 1] ?? []).every((cell) => cell.text === "")) dense.pop();
-    sheets.push({ name, rows: dense, isCut });
-  }
-  if (sheets.length === 0) throw new UnreadableFileError("The workbook names no sheet");
-  return { sheets };
+    return { name: entry.name, rows: dense, isCut };
+  };
+  // A sheet read once is kept: the panel and the full screen show the same workbook, and a reader flips between sheets.
+  const read = new Map<number, Sheet>();
+  const readSheetOnce = (index: number): Sheet => {
+    const known = read.get(index);
+    if (known) return known;
+    const sheet = readSheet(index);
+    read.set(index, sheet);
+    return sheet;
+  };
+  return { sheetNames: entries.map((entry) => entry.name), readSheet: readSheetOnce };
 }
 
 function paragraphText(paragraph: Element): string {
@@ -271,7 +385,7 @@ function isListItem(paragraph: Element): boolean {
 
 /** Reads the headings, paragraphs and tables of a docx body, in order, as text. */
 export function readWordDocument(bytes: ArrayBuffer): WordDocument {
-  const parts = readParts(bytes, (name) => name === "word/document.xml");
+  const parts = readParts(new Uint8Array(bytes), (name) => name === "word/document.xml");
   const document = xml(parts, "word/document.xml");
   const body = document ? descendants(document, "body")[0] : undefined;
   if (!body) throw new UnreadableFileError("The document body is missing");
@@ -299,13 +413,13 @@ export function readWordDocument(bytes: ArrayBuffer): WordDocument {
 
 /** Reads the text of each slide of a pptx, in the presentation's order. */
 export function readPresentation(bytes: ArrayBuffer): Presentation {
-  const parts = readParts(bytes, (name) => name === "ppt/presentation.xml" || name === "ppt/_rels/presentation.xml.rels" || /^ppt\/slides\/slide\d+\.xml$/.test(name));
+  const parts = readParts(new Uint8Array(bytes), (name) => name === "ppt/presentation.xml" || name === "ppt/_rels/presentation.xml.rels" || /^ppt\/slides\/slide\d+\.xml$/.test(name));
   const presentation = xml(parts, "ppt/presentation.xml");
   if (!presentation) throw new UnreadableFileError("The presentation part is missing");
   const targets = relationships(parts, "ppt/_rels/presentation.xml.rels", "ppt");
   const ids = descendants(presentation, "sldId");
   const slides = ids.slice(0, MAX_SLIDES).map((id) => {
-    const target = targets.get(attribute(id, "id") ?? "");
+    const target = targets.get(relationshipId(id) ?? "");
     const slide = target ? xml(parts, target) : null;
     const paragraphs = slide
       ? descendants(slide, "p").map((paragraph) => textOf(paragraph)).filter((text) => text.trim() !== "")

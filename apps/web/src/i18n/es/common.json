@@ -497,6 +497,8 @@
     "sheetOf": "Hoja {{name}}, 1 de {{total}}",
     "noText": "Sin texto",
     "textOnly": "Solo texto: el diseño, las imágenes y el formato están en el archivo descargado.",
+    "startOnly": "Solo se muestra el principio de este archivo. Descárgalo para leer el resto.",
+    "tooLarge": "Este archivo es demasiado grande para la vista previa. Descárgalo para abrirlo.",
     "slideOf": "Diapositiva {{slide}} de {{total}}",
     "zoom": "Zoom",
     "zoomIn": "Acercar",

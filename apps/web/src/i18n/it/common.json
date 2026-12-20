@@ -497,6 +497,8 @@
     "sheetOf": "Foglio {{name}}, 1 di {{total}}",
     "noText": "Nessun testo",
     "textOnly": "Solo testo: layout, immagini e formattazione sono nel file scaricato.",
+    "startOnly": "Viene mostrato solo l’inizio di questo file. Scaricalo per leggere il resto.",
+    "tooLarge": "Questo file è troppo grande per l’anteprima. Scaricalo per aprirlo.",
     "slideOf": "Diapositiva {{slide}} di {{total}}",
     "zoom": "Zoom",
     "zoomIn": "Ingrandisci",

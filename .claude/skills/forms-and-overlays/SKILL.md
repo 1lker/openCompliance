@@ -67,7 +67,8 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
   titled `PeekBlock`s: each draws its own card with a heading row. No `Card` or `Section` inside a card. Pass the
   record's status to `PeekPanel status`. One `Open full record` in the footer.
 - A record that holds an uploaded file shows it (DESIGN.md "File preview"): a `Preview` band after Properties with
-  `FilePreview extent="summary"` and `Full screen`, `Preview` before `Download` on each version, and the whole file in
+  `FileIdentity` over `FilePreview extent="summary" onOpen` (a 22rem stage, click opens full screen) and `Full screen`
+  at the band header's end, `Preview` before `Download` on each version, and the whole file in
   `InfoDialog size="fullscreen"`. Never an `iframe`, `object` or a new tab for an uploaded file.
 
 ## Pickers and settings

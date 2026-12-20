@@ -2,17 +2,20 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { translate as commonText } from "../../i18n/common";
 import { formatCount, formatDate } from "../format";
+import { InlineFacts } from "../layout/InlineFacts";
 import { Notice } from "../states/Notice";
 import {
   MAX_SHEET_COLUMNS,
   MAX_SHEET_ROWS,
+  TooLargeToPreviewError,
+  openWorkbook,
   readPresentation,
   readWordDocument,
-  readWorkbook,
   type DocumentBlock,
+  type OpenedWorkbook,
   type Sheet,
   type SheetCell,
 } from "./officeFiles";
@@ -78,13 +81,27 @@ const SUMMARY_DOCUMENT_BLOCKS = 10;
 const SUMMARY_SLIDES = 2;
 /** Lines of a text file the full preview shows; a longer log stays in the downloaded file. */
 const FULL_TEXT_LINES = 20_000;
-/** The most device pixels one PDF page canvas holds, so a poster-sized page cannot exhaust a phone's memory. */
-const MAX_PAGE_CANVAS_PIXELS = 16_777_216;
+/**
+ * The most device pixels one PDF page canvas holds (32 MB of pixels), so a poster-sized page or a page at 300% zoom
+ * cannot exhaust a phone's canvas memory; past it the page paints at a lower resolution.
+ */
+const MAX_PAGE_CANVAS_PIXELS = 8_388_608;
 /** How far outside the visible area a PDF page starts painting, so pages are ready as the reader scrolls. */
 const PAGE_PAINT_MARGIN = "100% 0px";
+/**
+ * How far outside the visible area a painted PDF page lets its pixels go. A 300-page PDF keeps only the pages near the
+ * reader in memory; one scrolled back to paints again.
+ */
+const PAGE_RELEASE_MARGIN = "300% 0px";
+/** The most bytes of a text or CSV file the summary reads: a glance needs the start of the file only. */
+const SUMMARY_TEXT_BYTES = 64 * 1024;
+/** The most bytes of a text or CSV file the full preview reads; a longer log stays in the downloaded file. */
+const FULL_TEXT_BYTES = 8 * 1024 * 1024;
 /** The zoom steps of the full-screen preview, as a share of the column's width; 1 fits the page to the column. */
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3] as const;
 const FIT_ZOOM_INDEX = 2;
+/** The sharpest a page paints: past 2 device pixels per CSS pixel the eye sees no difference and memory triples. */
+const MAX_DEVICE_PIXEL_RATIO = 2;
 /** A page's height over its width before PDF.js has measured it: an A4 portrait page. */
 const DEFAULT_PAGE_RATIO = Math.SQRT2;
 
@@ -104,6 +121,48 @@ export function previewTypeLabel(contentType: string, fileName: string): string 
 
 function Caption({ children }: { children: ReactNode }) {
   return <Text color="secondary" type="supporting">{children}</Text>;
+}
+
+/** How a summary opens the whole file: clicking anywhere on the file calls `onOpen`. */
+type SummaryOpener = { onOpen: () => void };
+const SummaryOpenerContext = createContext<SummaryOpener | null>(null);
+
+/**
+ * The frame a summary shows the file in: a tinted stage of fixed greatest height, so a tall page or a long sheet never
+ * pushes the record's versions and details out of reach. What does not fit fades out at the bottom, and a click
+ * anywhere on the file opens the full screen. The click target is for the pointer only: keyboard and screen reader users
+ * reach the same action through the band's `Full screen` button, so the panel has one tab stop for it, not two.
+ */
+function Stage({ children }: { children: ReactNode }) {
+  const opener = useContext(SummaryOpenerContext);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [isClipped, setIsClipped] = useState(false);
+  useEffect(() => {
+    const stage = stageRef.current;
+    const content = contentRef.current;
+    if (!stage || !content) return;
+    const measure = () => setIsClipped(content.scrollHeight > stage.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div className="oc-file-preview-stage" ref={stageRef} data-clipped={isClipped || undefined} data-opens={opener ? true : undefined}>
+      <div className="oc-file-preview-stage-content" ref={contentRef}>{children}</div>
+      {opener && (
+        <button type="button" className="oc-file-preview-stage-open" tabIndex={-1} aria-hidden="true" onClick={opener.onOpen} />
+      )}
+    </div>
+  );
+}
+
+/** Puts a summary's file on its stage; the full preview shows it as it is. */
+function Framed({ extent, children }: { extent: FilePreviewExtent; children: ReactNode }) {
+  return extent === "summary" ? <Stage>{children}</Stage> : <>{children}</>;
 }
 
 function CannotShow({ title }: { title: string }) {
@@ -164,20 +223,32 @@ function PdfPage({ document, number, total, extent }: {
   const [width, setWidth] = useState(0);
   const [failed, setFailed] = useState(false);
 
+  // A page paints as it comes near the visible area and lets its pixels go once it is far away again.
   useEffect(() => {
     const frame = frameRef.current;
-    if (!frame || isNear || typeof IntersectionObserver === "undefined") {
-      if (!isNear) setIsNear(true);
+    if (extent === "summary" || !frame || typeof IntersectionObserver === "undefined") {
+      setIsNear(true);
       return;
     }
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        setIsNear(true);
-        observer.disconnect();
-      }
+    const paint = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setIsNear(true);
     }, { rootMargin: PAGE_PAINT_MARGIN });
-    observer.observe(frame);
-    return () => observer.disconnect();
+    const release = new IntersectionObserver((entries) => {
+      if (entries.every((entry) => !entry.isIntersecting)) setIsNear(false);
+    }, { rootMargin: PAGE_RELEASE_MARGIN });
+    paint.observe(frame);
+    release.observe(frame);
+    return () => {
+      paint.disconnect();
+      release.disconnect();
+    };
+  }, [extent]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (isNear || !canvas) return;
+    canvas.width = 0;
+    canvas.height = 0;
   }, [isNear]);
 
   useEffect(() => {
@@ -200,7 +271,7 @@ function PdfPage({ document, number, total, extent }: {
       if (cancelled) return;
       const base = page.getViewport({ scale: 1 });
       setRatio(base.height / base.width);
-      const wanted = (width * (window.devicePixelRatio || 1)) / base.width;
+      const wanted = (width * Math.min(window.devicePixelRatio || 1, MAX_DEVICE_PIXEL_RATIO)) / base.width;
       const area = base.width * base.height * wanted * wanted;
       const scale = area > MAX_PAGE_CANVAS_PIXELS ? Math.sqrt(MAX_PAGE_CANVAS_PIXELS / (base.width * base.height)) : wanted;
       const viewport = page.getViewport({ scale });
@@ -264,12 +335,15 @@ function PdfPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePreview
       {pages.map((page) => (
         <PdfPage key={page} document={state.document} number={page} total={total} extent={extent} />
       ))}
-      {extent === "summary" && (
-        <Caption>{commonText("preview.pageOf", { page: formatCount(1), total: formatCount(total) })}</Caption>
-      )}
     </div>
   );
-  return extent === "full" ? <Zoomable>{pageList}</Zoomable> : pageList;
+  if (extent === "full") return <Zoomable>{pageList}</Zoomable>;
+  return (
+    <div className="oc-file-preview-stack">
+      <Stage>{pageList}</Stage>
+      <Caption>{commonText("preview.pageOf", { page: formatCount(1), total: formatCount(total) })}</Caption>
+    </div>
+  );
 }
 
 function useObjectUrl(bytes: ArrayBuffer, type: string): string | null {
@@ -297,7 +371,7 @@ function ImagePreview({ bytes, contentType, fileName, extent }: {
       <img src={url} alt={fileName} onError={() => setFailed(true)} />
     </div>
   );
-  return extent === "full" ? <Zoomable>{image}</Zoomable> : image;
+  return extent === "full" ? <Zoomable>{image}</Zoomable> : <Stage>{image}</Stage>;
 }
 
 function VideoPreview({ bytes, fileName, extent }: { bytes: ArrayBuffer; fileName: string; extent: FilePreviewExtent }) {
@@ -311,20 +385,33 @@ function VideoPreview({ bytes, fileName, extent }: { bytes: ArrayBuffer; fileNam
   ) : <PreviewPending />;
 }
 
-function decodeText(bytes: ArrayBuffer): string {
-  return new TextDecoder("utf-8").decode(bytes).replace(/^\uFEFF/, "");
+/** Decodes the start of a text file, at most `limit` bytes, and says whether the file goes on past them. */
+function decodeText(bytes: ArrayBuffer, limit: number): { text: string; isCut: boolean } {
+  const isCut = bytes.byteLength > limit;
+  const view = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, limit));
+  // `stream: true` leaves a character the cut splits undecoded instead of showing it as a replacement mark.
+  return { text: new TextDecoder("utf-8").decode(view, { stream: isCut }).replace(/^\uFEFF/, ""), isCut };
+}
+
+function textLimit(extent: FilePreviewExtent): number {
+  return extent === "summary" ? SUMMARY_TEXT_BYTES : FULL_TEXT_BYTES;
 }
 
 function TextPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePreviewExtent }) {
-  const lines = useMemo(() => decodeText(bytes).split(/\r\n|\r|\n/), [bytes]);
+  const decoded = useMemo(() => decodeText(bytes, textLimit(extent)), [bytes, extent]);
+  const lines = useMemo(() => decoded.text.split(/\r\n|\r|\n/), [decoded]);
   const limit = extent === "summary" ? SUMMARY_TEXT_LINES : FULL_TEXT_LINES;
   const shown = lines.slice(0, limit);
   return (
     <div className="oc-file-preview-stack">
-      <pre className="oc-file-preview-text" data-extent={extent} tabIndex={0}>{shown.join("\n")}</pre>
-      {lines.length > limit && (
-        <Caption>{commonText("preview.linesOf", { shown: formatCount(shown.length), total: formatCount(lines.length) })}</Caption>
-      )}
+      <Framed extent={extent}>
+        <pre className="oc-file-preview-text" data-extent={extent} tabIndex={extent === "full" ? 0 : undefined}>{shown.join("\n")}</pre>
+      </Framed>
+      {decoded.isCut
+        ? <Caption>{commonText("preview.startOnly")}</Caption>
+        : lines.length > limit && (
+          <Caption>{commonText("preview.linesOf", { shown: formatCount(shown.length), total: formatCount(lines.length) })}</Caption>
+        )}
     </div>
   );
 }
@@ -388,27 +475,35 @@ function SheetTable({ rows, label, extent, isCut }: {
   const isShortened = rows.length > shown.length || totalColumns > width;
   return (
     <div className="oc-file-preview-stack">
-      <div className="oc-file-preview-sheet" role="region" aria-label={label} tabIndex={0}>
-        <table>
-          <thead>
-            <tr>
-              <td aria-hidden="true" />
-              {Array.from({ length: width }, (_, index) => <th key={index} scope="col">{columnName(index)}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((row, rowIndex) => (
-              <tr key={rowIndex}>
-                <th scope="row">{formatCount(rowIndex + 1)}</th>
-                {Array.from({ length: width }, (_, index) => {
-                  const cell = row[index];
-                  return <td key={index} data-kind={cell?.kind}>{cell?.text ?? ""}</td>;
-                })}
+      <Framed extent={extent}>
+        <div
+          className="oc-file-preview-sheet"
+          data-extent={extent}
+          role="region"
+          aria-label={label}
+          tabIndex={extent === "full" ? 0 : undefined}
+        >
+          <table>
+            <thead>
+              <tr>
+                <td aria-hidden="true" />
+                {Array.from({ length: width }, (_, index) => <th key={index} scope="col">{columnName(index)}</th>)}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {shown.map((row, rowIndex) => (
+                <tr key={rowIndex}>
+                  <th scope="row">{formatCount(rowIndex + 1)}</th>
+                  {Array.from({ length: width }, (_, index) => {
+                    const cell = row[index];
+                    return <td key={index} data-kind={cell?.kind}>{cell?.text ?? ""}</td>;
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Framed>
       {isShortened && (
         <Caption>
           {commonText("preview.shownOf", {
@@ -426,38 +521,69 @@ function SheetTable({ rows, label, extent, isCut }: {
 
 function CsvPreview({ bytes, fileName, extent }: { bytes: ArrayBuffer; fileName: string; extent: FilePreviewExtent }) {
   const sheet = useMemo(() => {
-    const { rows, isCut } = parseCsv(decodeText(bytes), MAX_SHEET_ROWS);
+    const decoded = decodeText(bytes, textLimit(extent));
+    const { rows, isCut } = parseCsv(decoded.text, MAX_SHEET_ROWS);
     return {
       rows: rows.map((row) => row.slice(0, MAX_SHEET_COLUMNS + 1).map((text): SheetCell => ({ text, kind: "text" }))),
-      isCut,
+      isCut: isCut || decoded.isCut,
     };
-  }, [bytes]);
+  }, [bytes, extent]);
   return <SheetTable rows={sheet.rows} label={fileName} extent={extent} isCut={sheet.isCut} />;
 }
 
-type Parsed<T> = { kind: "ready"; value: T } | { kind: "failed" };
+type Parsed<T> = { kind: "loading" } | { kind: "ready"; value: T } | { kind: "failed" } | { kind: "tooLarge" };
 
-function useParsed<T>(bytes: ArrayBuffer, read: (bytes: ArrayBuffer) => T): Parsed<T> {
-  return useMemo(() => {
-    try {
-      return { kind: "ready", value: read(bytes) };
-    } catch {
-      return { kind: "failed" };
-    }
-  }, [bytes, read]);
+function attempt<T>(read: () => T): Parsed<T> {
+  try {
+    return { kind: "ready", value: read() };
+  } catch (error) {
+    return error instanceof TooLargeToPreviewError ? { kind: "tooLarge" } : { kind: "failed" };
+  }
 }
 
-function readWorkbookForInterface(bytes: ArrayBuffer) {
-  return readWorkbook(bytes, (calendarDate) => formatDate(calendarDate));
+/**
+ * Reads an Office file after the placeholder has painted, so opening a large workbook never freezes the panel before
+ * anything shows. The read itself runs on the page's thread (`DOMParser` exists only there) and is capped in
+ * `officeFiles.ts`.
+ */
+function useParsed<T>(bytes: ArrayBuffer, read: (bytes: ArrayBuffer) => T): Parsed<T> {
+  const [parsed, setParsed] = useState<{ bytes: ArrayBuffer; result: Parsed<T> } | null>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setParsed({ bytes, result: attempt(() => read(bytes)) }), 0);
+    return () => window.clearTimeout(timer);
+  }, [bytes, read]);
+  return parsed && parsed.bytes === bytes ? parsed.result : { kind: "loading" };
+}
+
+function NotParsed({ parsed }: { parsed: Parsed<unknown> }) {
+  if (parsed.kind === "loading") return <PreviewPending />;
+  return <CannotShow title={commonText(parsed.kind === "tooLarge" ? "preview.tooLarge" : "preview.couldNotRead")} />;
+}
+
+/** Workbooks already opened, by their bytes: the panel and the full screen share one, so a sheet is read once. */
+const openedWorkbooks = new WeakMap<ArrayBuffer, OpenedWorkbook>();
+
+function openWorkbookForInterface(bytes: ArrayBuffer): OpenedWorkbook {
+  const known = openedWorkbooks.get(bytes);
+  if (known) return known;
+  const opened = openWorkbook(bytes, (calendarDate) => formatDate(calendarDate));
+  openedWorkbooks.set(bytes, opened);
+  return opened;
 }
 
 function WorkbookPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePreviewExtent }) {
-  const parsed = useParsed(bytes, readWorkbookForInterface);
+  const parsed = useParsed(bytes, openWorkbookForInterface);
   const [sheetIndex, setSheetIndex] = useState(0);
   const selectorId = useId();
-  if (parsed.kind === "failed") return <CannotShow title={commonText("preview.couldNotRead")} />;
-  const { sheets } = parsed.value;
-  const current: Sheet = sheets[Math.min(sheetIndex, sheets.length - 1)] ?? { name: "", rows: [], isCut: false };
+  const workbook = parsed.kind === "ready" ? parsed.value : null;
+  const sheetCount = workbook?.sheetNames.length ?? 0;
+  const index = Math.min(sheetIndex, Math.max(sheetCount - 1, 0));
+  // Only the sheet on screen is read; switching sheets reads the next one.
+  const sheet = useMemo(() => (workbook ? attempt(() => workbook.readSheet(index)) : null), [workbook, index]);
+  if (!workbook) return <NotParsed parsed={parsed} />;
+  if (!sheet || sheet.kind !== "ready") return <NotParsed parsed={sheet ?? { kind: "loading" }} />;
+  const current: Sheet = sheet.value;
+  const sheets = workbook.sheetNames;
   const sheetLabel = commonText("preview.sheet", { name: current.name });
   return (
     <div className="oc-file-preview-stack">
@@ -466,9 +592,9 @@ function WorkbookPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePr
           <Selector
             id={selectorId}
             label={commonText("preview.sheetPicker")}
-            value={String(sheetIndex)}
+            value={String(index)}
             onChange={(next) => setSheetIndex(Number(next ?? 0))}
-            options={sheets.map((sheet, index) => ({ value: String(index), label: sheet.name || columnName(index) }))}
+            options={sheets.map((name, position) => ({ value: String(position), label: name || columnName(position) }))}
           />
         </div>
       ) : (
@@ -504,15 +630,17 @@ function Block({ block }: { block: DocumentBlock }) {
 
 function WordPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePreviewExtent }) {
   const parsed = useParsed(bytes, readWordDocument);
-  if (parsed.kind === "failed") return <CannotShow title={commonText("preview.couldNotRead")} />;
+  if (parsed.kind !== "ready") return <NotParsed parsed={parsed} />;
   const { blocks } = parsed.value;
   if (blocks.length === 0) return <Caption>{commonText("preview.noText")}</Caption>;
   const shown = extent === "summary" ? blocks.slice(0, SUMMARY_DOCUMENT_BLOCKS) : blocks;
   return (
     <div className="oc-file-preview-stack">
-      <article className="oc-file-preview-document" data-extent={extent}>
-        {shown.map((block, index) => <Block key={index} block={block} />)}
-      </article>
+      <Framed extent={extent}>
+        <article className="oc-file-preview-document" data-extent={extent}>
+          {shown.map((block, index) => <Block key={index} block={block} />)}
+        </article>
+      </Framed>
       <Caption>{commonText("preview.textOnly")}</Caption>
     </div>
   );
@@ -520,27 +648,42 @@ function WordPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePrevie
 
 function SlidesPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePreviewExtent }) {
   const parsed = useParsed(bytes, readPresentation);
-  if (parsed.kind === "failed") return <CannotShow title={commonText("preview.couldNotRead")} />;
+  if (parsed.kind !== "ready") return <NotParsed parsed={parsed} />;
   const { slides } = parsed.value;
   if (slides.length === 0) return <Caption>{commonText("preview.noText")}</Caption>;
   const shown = extent === "summary" ? slides.slice(0, SUMMARY_SLIDES) : slides;
   return (
     <div className="oc-file-preview-stack">
-      <ol className="oc-file-preview-slides">
-        {shown.map((slide, index) => (
-          <li key={index} className="oc-file-preview-slide">
-            <Caption>{commonText("preview.slideOf", { slide: formatCount(index + 1), total: formatCount(slides.length) })}</Caption>
-            {slide.paragraphs.length === 0
-              ? <Caption>{commonText("preview.noText")}</Caption>
-              : slide.paragraphs.map((paragraph, line) => (
-                <p key={line} className={line === 0 ? "oc-file-preview-heading" : "oc-file-preview-paragraph"} data-level={line === 0 ? 3 : undefined}>
-                  {paragraph}
-                </p>
-              ))}
-          </li>
-        ))}
-      </ol>
+      <Framed extent={extent}>
+        <ol className="oc-file-preview-slides">
+          {shown.map((slide, index) => (
+            <li key={index} className="oc-file-preview-slide">
+              <Caption>{commonText("preview.slideOf", { slide: formatCount(index + 1), total: formatCount(slides.length) })}</Caption>
+              {slide.paragraphs.length === 0
+                ? <Caption>{commonText("preview.noText")}</Caption>
+                : slide.paragraphs.map((paragraph, line) => (
+                  <p key={line} className={line === 0 ? "oc-file-preview-heading" : "oc-file-preview-paragraph"} data-level={line === 0 ? 3 : undefined}>
+                    {paragraph}
+                  </p>
+                ))}
+            </li>
+          ))}
+        </ol>
+      </Framed>
       <Caption>{commonText("preview.textOnly")}</Caption>
+    </div>
+  );
+}
+
+/**
+ * Names the file a preview shows: its file name on its own line, in body text so a long name wraps instead of
+ * shrinking, and its facts (type, version, …) under it.
+ */
+export function FileIdentity({ fileName, facts }: { fileName: string; facts: ReactNode[] }) {
+  return (
+    <div className="oc-file-preview-identity">
+      <Text type="body" color="primary"><bdi>{fileName}</bdi></Text>
+      <InlineFacts items={facts} />
     </div>
   );
 }
@@ -557,13 +700,23 @@ export function PreviewUnsupported() {
   return <CannotShow title={commonText("preview.unsupported")} />;
 }
 
-export function FilePreview({ bytes, contentType, fileName, extent }: {
+/**
+ * `onOpen`, for a summary, makes the whole file a click target that opens the full screen (the record panel's band
+ * also offers it as a `Full screen` button, the keyboard's way in).
+ */
+export function FilePreview({ bytes, contentType, fileName, extent, onOpen }: {
   bytes: ArrayBuffer;
   contentType: string;
   fileName: string;
   extent: FilePreviewExtent;
+  onOpen?: () => void;
 }) {
-  return <FileContent bytes={bytes} contentType={contentType} fileName={fileName} extent={extent} />;
+  const opener = useMemo(() => (onOpen ? { onOpen } : null), [onOpen]);
+  return (
+    <SummaryOpenerContext.Provider value={extent === "summary" ? opener : null}>
+      <FileContent bytes={bytes} contentType={contentType} fileName={fileName} extent={extent} />
+    </SummaryOpenerContext.Provider>
+  );
 }
 
 /** The column the full-screen preview reads in, for its loading and failure states as well as the file. */

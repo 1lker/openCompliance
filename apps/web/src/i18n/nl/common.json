@@ -496,6 +496,8 @@
     "sheetOf": "Blad {{name}}, 1 van {{total}}",
     "noText": "Geen tekst",
     "textOnly": "Alleen tekst: opmaak, afbeeldingen en indeling staan in het gedownloade bestand.",
+    "startOnly": "Alleen het begin van dit bestand wordt getoond. Download het om de rest te lezen.",
+    "tooLarge": "Dit bestand is te groot voor een voorbeeld. Download het om het te openen.",
     "slideOf": "Dia {{slide}} van {{total}}",
     "zoom": "Zoom",
     "zoomIn": "Inzoomen",

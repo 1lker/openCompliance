@@ -6,13 +6,73 @@
   min-inline-size: 0;
 }
 
+/* The file's name over its facts; a long generated name breaks anywhere rather than widening the panel. */
+.oc-file-preview-identity {
+  display: grid;
+  gap: var(--spacing-0-5);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
 /* A blank page of the preview's frame while the file loads. */
 .oc-file-preview-pending {
   inline-size: 100%;
   aspect-ratio: 1 / 1.1;
-  max-block-size: 28rem;
+  max-block-size: 22rem;
   border-radius: var(--radius-element);
   background: var(--color-background-muted);
+}
+
+/*
+ * The stage a summary shows the file on: a tinted frame of fixed greatest height, so a tall page or a long sheet never
+ * pushes the record's versions and details out of reach. What does not fit fades out at the bottom, and the whole
+ * stage opens the full screen on click.
+ */
+.oc-file-preview-stage {
+  position: relative;
+  max-block-size: 22rem;
+  overflow: hidden;
+  padding: var(--spacing-3);
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+}
+
+.oc-file-preview-stage[data-clipped] .oc-file-preview-stage-content {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 4rem), transparent);
+}
+
+.oc-file-preview-stage[data-clipped] {
+  padding-block-end: 0;
+}
+
+.oc-file-preview-stage-content {
+  min-inline-size: 0;
+}
+
+/* The page sits on the stage like paper on a desk: a little narrower than the panel, centred. */
+.oc-file-preview-stage .oc-file-preview-pages {
+  padding-inline: var(--spacing-2);
+}
+
+.oc-file-preview-stage .oc-file-preview-page canvas,
+.oc-file-preview-stage .oc-file-preview-media img {
+  background: var(--color-background-surface);
+  box-shadow: var(--shadow-low);
+}
+
+.oc-file-preview-stage-open {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.oc-file-preview-stage-open:hover {
+  background: var(--color-overlay-hover);
 }
 
 /* PDF pages: each page is a sheet of paper on the panel, as wide as the column, one under the other. */
@@ -62,7 +122,7 @@
 
 .oc-file-preview-media[data-extent="summary"] img,
 .oc-file-preview-media[data-extent="summary"] video {
-  max-block-size: 28rem;
+  max-block-size: 20rem;
 }
 
 /* Text files read as written: monospaced, wrapped, the file's own line breaks kept. */
@@ -249,6 +309,11 @@
 
 /* Zoom in the full-screen preview: the content grows past the column and scrolls sideways inside this frame. */
 .oc-file-preview-zoom-bar {
+  /* Stays in reach while the reader scrolls a long document. */
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--color-background-surface);
   display: flex;
   align-items: center;
   justify-content: flex-end;

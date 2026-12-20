@@ -496,6 +496,8 @@
     "sheetOf": "Sheet {{name}}, 1 of {{total}}",
     "noText": "No text",
     "textOnly": "Text only: layout, images and formatting are in the downloaded file.",
+    "startOnly": "Only the start of this file is shown. Download it to read the rest.",
+    "tooLarge": "This file is too large to preview here. Download it to open it.",
     "slideOf": "Slide {{slide}} of {{total}}",
     "zoom": "Zoom",
     "zoomIn": "Zoom in",

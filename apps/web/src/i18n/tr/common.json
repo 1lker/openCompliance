@@ -496,6 +496,8 @@
     "sheetOf": "{{name}} sayfası, 1 / {{total}}",
     "noText": "Metin yok",
     "textOnly": "Yalnızca metin: düzen, görseller ve biçimlendirme indirilen dosyada.",
+    "startOnly": "Bu dosyanın yalnızca başı gösteriliyor. Kalanı için dosyayı indirin.",
+    "tooLarge": "Bu dosya burada önizlenemeyecek kadar büyük. Açmak için indirin.",
     "slideOf": "Slayt {{slide}} / {{total}}",
     "zoom": "Yakınlaştırma",
     "zoomIn": "Yakınlaştır",
