@@ -2392,6 +2392,11 @@ button.oc-list-row-trigger {
   cursor: pointer;
 }
 
+[data-oc-wrap-text] .oc-catalogue-card-open {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .oc-catalogue-card-open::after {
   content: "";
   position: absolute;

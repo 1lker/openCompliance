@@ -1,10 +1,10 @@
+import { PeekBand } from "../ui/overlay/ResultCard";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { packListName } from "./frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -46,15 +46,15 @@ import { DocumentsNotCollectedText } from "../ui/status/DocumentsNotCollectedTex
 import { FreshnessText } from "../ui/status/FreshnessText";
 import { PinnedChecksText } from "../ui/status/PinnedChecksText";
 import { StatusMark } from "../ui/status/StatusMark";
-import { COMPACT_MEDIA_QUERY, isAutoHeightViewportNow, useIsNarrow } from "../ui/breakpoints";
-import { setElementScrollTop } from "../ui/scrollRestore";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
+import { MappedControlFacts, RequirementSummary } from "../ui/layout/ReadinessRows";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   ContentStack,
   DividerRows,
-  Facts,
   FilterBar,
   FilterFooter,
   InlineFacts,
@@ -66,12 +66,11 @@ import {
   RequirementOutline,
   RowHoverActions,
   RowWithAction,
-  SplitView,
   TightStack,
   type OutlineItem,
 } from "../ui/layout";
 import { RecordNotFound } from "../ui/states";
-import { Person, PersonFact, personName, personStatus } from "../ui/Person";
+import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { TextLink } from "../ui/layout/TextLink";
 import { CoverageText } from "../ui/status/CoverageText";
@@ -79,7 +78,6 @@ import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import { useActionToast } from "../ui/feedback";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-import { findWorkspaceScrollContainers } from "../routes/scrollRestoration";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
 import { libraryQuery } from "../starter-controls/queries";
@@ -121,12 +119,6 @@ function treeNotMetDetail(requirement: Requirement): string {
     return translate("noCurrentEvidence");
   }
   return countLabel;
-}
-
-/** The element that scrolls the page: the shell below 640 px wide or tall, the page's own content above. */
-function pageScroller(): HTMLElement | null {
-  const { shell, page } = findWorkspaceScrollContainers();
-  return isAutoHeightViewportNow() ? shell : page;
 }
 
 /** True when a non-section requirement matches the active state, metadata facet, and search filters. */
@@ -229,46 +221,26 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
  * A mapped control's evidence today: its freshness, the required documents not collected, then its pinned checks,
  * the worst outcome first. An excluded control is not judged, so it shows none.
  */
-function ControlEvidenceText({ control }: { control: MappedControl }) {
+function ControlEvidenceText({ control, withOwner = false }: { control: MappedControl; withOwner?: boolean }) {
   const { t } = useTranslation("controls-frameworks");
-  const { evidence } = control;
-  if (!evidence || control.applicability === "excluded") return <Text type="supporting" color="secondary">{t("notCounted")}</Text>;
-  const freshness = evidence.evidenceNotDefined
-    ? <StatusMark form="attention" label={t("evidenceNotDefined")} />
-    : <FreshnessText state={evidence.freshness.state} date={evidence.freshness.date} />;
-  const documents = <DocumentsNotCollectedText count={evidence.documentsNotCollected} />;
-  const checks = <PinnedChecksText {...evidence.checks} />;
-  return <TightStack>{freshness}{documents}{checks}</TightStack>;
-}
-
-/** Compact single-line meta items for a mapped control row: owner, applicability, then evidence state. */
-function mappedControlMetaItems(control: MappedControl): ReactNode[] {
-  const items: ReactNode[] = [
-    control.owner ? personName(control.owner) : <PersonFact key="owner" person={null} />,
-    personStatus(control.owner),
-    control.applicability === "excluded" && translate("excluded"),
-  ];
-  const { evidence } = control;
-  if (!evidence || control.applicability === "excluded") {
-    items.push(translate("notCounted"));
-    return items;
-  }
-  items.push(
-    evidence.evidenceNotDefined
-      ? <StatusMark key="freshness" form="attention" label={translate("evidenceNotDefined")} size="supporting" />
-      : <FreshnessText key="freshness" state={evidence.freshness.state} date={evidence.freshness.date} size="supporting" />,
+  const excluded = control.applicability === "excluded";
+  const evidence = excluded ? null : control.evidence;
+  const size = withOwner ? "supporting" : "body";
+  const freshness = !evidence
+    ? <Text type="supporting" color="secondary">{t("notCounted")}</Text>
+    : evidence.evidenceNotDefined
+      ? <StatusMark form="attention" label={t("evidenceNotDefined")} size={size} />
+      : <FreshnessText state={evidence.freshness.state} date={evidence.freshness.date} size={size} />;
+  const documents = evidence && <DocumentsNotCollectedText count={evidence.documentsNotCollected} size={size} />;
+  const checks = evidence && <PinnedChecksText {...evidence.checks} />;
+  if (!withOwner) return <TightStack>{freshness}{documents}{checks}</TightStack>;
+  return (
+    <MappedControlFacts owner={<Person person={control.owner ?? null} inline size="supporting" />} freshness={freshness}>
+      {excluded && <Text type="supporting">{t("excluded")}</Text>}
+      {documents}
+      {checks}
+    </MappedControlFacts>
   );
-  if (evidence.documentsNotCollected > 0) {
-    items.push(<DocumentsNotCollectedText key="documents" count={evidence.documentsNotCollected} size="supporting" />);
-  }
-  const pinned = evidence.checks.passed
-    + evidence.checks.failed
-    + evidence.checks.insufficientEvidence
-    + evidence.checks.notReported;
-  if (pinned > 0) {
-    items.push(<PinnedChecksText key="checks" {...evidence.checks} />);
-  }
-  return items;
 }
 
 function MappedControls({ requirement, canOpenControls, narrow, peekedControlId, onMap, onOpenControl }: {
@@ -301,7 +273,7 @@ function MappedControls({ requirement, canOpenControls, narrow, peekedControlId,
     <Text as="span" dir="auto">{control.title}</Text>
   );
   return (
-    <Region title={t("mappedControls")} level={3} headingId="framework-mapped-heading" actions={mapAction}>
+    <PeekBand title={t("mappedControls")} headingId="framework-mapped-heading" actions={mapAction}>
       <RegisterTable<MappedControl>
         kind="records"
         aria-labelledby="framework-mapped-heading"
@@ -333,14 +305,14 @@ function MappedControls({ requirement, canOpenControls, narrow, peekedControlId,
             key: "title", header: t("control"),
             renderCell: (control) => (
               <TightStack>
-                <Text>{controlLink(control)}</Text>
-                <InlineFacts items={mappedControlMetaItems(control)} />
+                <Text weight="medium">{controlLink(control)}</Text>
+                <ControlEvidenceText control={control} withOwner />
               </TightStack>
             ),
           },
         ]}
       />
-    </Region>
+    </PeekBand>
   );
 }
 
@@ -349,7 +321,7 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
   const { t } = useTranslation("controls-frameworks");
   const { policies } = requirement;
   return (
-    <Region title={t("linkedPolicies")} level={3} headingId="framework-policies-heading">
+    <PeekBand title={t("linkedPolicies")} headingId="framework-policies-heading">
       {policies.length === 0 ? (
         <Text color="secondary">{t("noPolicyIsLinkedToTheControlsMapped")} <TextLink href={workspaceHref("policies")} color="inherit" type="inherit">{t("linkOneFromPolicies")}</TextLink></Text>
       ) : (
@@ -365,7 +337,7 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
           ))}
         </DividerRows>
       )}
-    </Region>
+    </PeekBand>
   );
 }
 
@@ -442,13 +414,6 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const [peekTab, setPeekTab] = useState<ControlTab | undefined>();
   const [peekRevision, setPeekRevision] = useState<number | undefined>();
   const [linkingPolicyControlId, setLinkingPolicyControlId] = useState<string | undefined>();
-  const [isSplitCollapsed, setIsSplitCollapsed] = useState(
-    () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(COMPACT_MEDIA_QUERY).matches,
-  );
-  const detailHeading = useRef<HTMLHeadingElement>(null);
-  const lastRequirement = useRef<string | null>(null);
-  const savedTreeScroll = useRef<number | null>(null);
-
   const view = gaps.data?.value;
   const requirements = view?.requirements ?? [];
   const facets = useMemo(() => deriveRequirementFacets(requirements), [requirements, t]);
@@ -489,11 +454,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
   );
 
   const open = useCallback((id: string | null) => {
-    if (isSplitCollapsed && id !== null && !selectedId) {
-      savedTreeScroll.current = pageScroller()?.scrollTop ?? 0;
-    }
-    onNavigateSearch(buildRequirementSearch(id ?? undefined, undefined, period, filters));
-  }, [buildRequirementSearch, filters, isSplitCollapsed, onNavigateSearch, period, selectedId]);
+    onNavigateSearch(buildRequirementSearch(id ?? undefined, undefined, period, filters), {
+      replace: Boolean(selectedId && id),
+      unwindPeek: Boolean(selectedId && !id),
+      settled: true,
+    });
+  }, [buildRequirementSearch, filters, onNavigateSearch, period, selectedId]);
   const openControlPeek = useCallback((controlId: string, options?: { tab?: ControlTab; revision?: number }) => {
     setPeekTab(options?.tab);
     setPeekRevision(options?.revision);
@@ -552,63 +518,14 @@ export default function GapView({ access, pack, requirement, missing, period, se
   }, [gaps.status, view, missing, requirement, selected, buildRequirementSearch, onNavigateSearch, period, filters]);
 
   const detailShown = Boolean(selected) && !missing;
-  const isCollapsedDetail = isSplitCollapsed && detailShown;
-
-  // On desktop deep-links, reveal the selected requirement in both tree and detail and focus its heading;
-  // when collapsed (below 1024 px or beside an inner sidebar), scroll to top and restore focus on return.
+  // Keep a deep-linked requirement visible behind the peek without taking focus from it.
   useLayoutEffect(() => {
-    if (!isSplitCollapsed) {
-      if (detailShown && selectedId && selectedId !== lastRequirement.current) {
-        const wasEmpty = lastRequirement.current === null;
-        lastRequirement.current = selectedId;
-        if (!document.querySelector("dialog[open]")) {
-          const treeNode = document.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(selectedId)}"]`);
-          treeNode?.scrollIntoView({ block: "nearest" });
-          if (wasEmpty) {
-            detailHeading.current?.scrollIntoView({ block: "nearest" });
-            const active = document.activeElement;
-            if (!active || active === document.body || active === document.documentElement) {
-              detailHeading.current?.focus({ preventScroll: true });
-            }
-          }
-        }
-      } else if (!detailShown) {
-        lastRequirement.current = null;
-      }
-      return;
-    }
-    if (detailShown && selectedId !== lastRequirement.current) {
-      lastRequirement.current = selectedId;
-      if (!document.querySelector("dialog[open]")) {
-        setElementScrollTop(pageScroller(), 0);
-        detailHeading.current?.focus({ preventScroll: true });
-      }
-    } else if (!detailShown && lastRequirement.current) {
-      const returnId = lastRequirement.current;
-      lastRequirement.current = null;
-      const restoredScroll = savedTreeScroll.current !== null;
-      if (restoredScroll) {
-        setElementScrollTop(pageScroller(), savedTreeScroll.current!);
-        savedTreeScroll.current = null;
-      }
-      if (!document.querySelector("dialog[open]")) {
-        const node = document.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(returnId)}"]`);
-        if (node) {
-          node.focus({ preventScroll: true });
-          // A deep link opened the requirement without a tree scroll to return to: bring its tree item into view.
-          // It waits a frame, after the navigation has set the page's own scroll.
-          if (!restoredScroll) window.requestAnimationFrame(() => node.scrollIntoView({ block: "center" }));
-        } else {
-          // Its group is closed, so the item is not drawn: focus the page title rather than leaving focus nowhere.
-          const title = document.querySelector<HTMLElement>("main h1");
-          if (title) {
-            if (!title.hasAttribute("tabindex")) title.tabIndex = -1;
-            title.focus({ preventScroll: true });
-          }
-        }
-      }
-    }
-  }, [isSplitCollapsed, selectedId, detailShown]);
+    if (!detailShown || !selectedId || gaps.status !== "ready") return;
+    const frame = requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [detailShown, selectedId, gaps.status]);
 
   const tree = useMemo(() => buildTree(requirements, keep, selectedId, open, narrow), [requirements, keep, selectedId, open, narrow, t]);
   useRecordTitle(gaps.notFound ? t("frameworkNotFound") : view && [selected ? `${selected.identifier} ${selected.title}` : sectionTitle, packListName(view.pack)]
@@ -702,7 +619,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       : readiness.isPending || readiness.isPlaceholderData ? <MissingListSkeleton part={missing} />
         : undefined;
 
-  // Show Map control once per screen state: in the page header until a mappable requirement detail provides it beside Mapped controls.
+  // For a selected requirement, the mapping action sits beside its controls in the peek.
   const showHeaderMapControl = !detailShown || selected?.state === "section";
   const headerPrimary = !view.superseded && showHeaderMapControl ? (
     <Button label={t("mapControl")} variant="primary"
@@ -753,65 +670,63 @@ export default function GapView({ access, pack, requirement, missing, period, se
     />
   ) : undefined;
 
-  const summaryFacts = [
-    { label: t("edition"), value: <Text>{formatPackEdition(view.pack)}</Text> },
-    { label: t("requirementsWithAControl"), value: <Text hasTabularNumbers>{t("partOfTotal", { value: view.counts.mapped, second: formatInlineCount(total) })}</Text> },
-  ];
-
-  const requirementsContent = (
-    <>
-      <FilterBar foldOnNarrow label={t("filterRequirements")} count={shown === total ? t("recordRequirements", { value: formatInlineCount(total) }) : t("requirementsShown", { value: formatInlineCount(shown), second: formatInlineCount(total) })}>
-        <TextInput
-          label={t("searchRequirements")}
-          isLabelHidden
-          placeholder={t("searchRequirements")}
-          startIcon="search"
-          hasClear
-          value={searchField.draft}
-          onChange={searchField.onChange}
-          onKeyDown={searchField.onKeyDown}
-        />
+  const toolbar = (expand?: ReactNode) => (
+    <FilterBar
+      endContent={expand}
+      wrapFacets
+      foldOnNarrow
+      label={t("filterRequirements")}
+      count={shown === total
+        ? t("recordRequirements", { value: formatInlineCount(total) })
+        : t("requirementsShown", { value: formatInlineCount(shown), second: formatInlineCount(total) })}
+    >
+      <TextInput
+        label={t("searchRequirements")}
+        isLabelHidden
+        placeholder={t("searchRequirements")}
+        startIcon="search"
+        hasClear
+        value={searchField.draft}
+        onChange={searchField.onChange}
+        onKeyDown={searchField.onKeyDown}
+      />
+      <Selector
+        label={t("requirementStatus")}
+        isLabelHidden
+        options={STATUS_OPTIONS}
+        value={filter === "all" ? null : filter}
+        placeholder={t("status")}
+        hasClear
+        onChange={(value) => updateFilters({ state: parseGapFilter(value), q: searchField.takeCommittedDraft() })}
+      />
+      {facets.map((facet) => (
         <Selector
-          label={t("requirementStatus")}
+          key={facet.key}
+          label={facet.label}
           isLabelHidden
-          options={STATUS_OPTIONS}
-          value={filter === "all" ? null : filter}
-          placeholder={t("status")}
+          placeholder={facet.placeholder}
           hasClear
-          onChange={(value) => updateFilters({ state: parseGapFilter(value), q: searchField.takeCommittedDraft() })}
+          isOptional
+          value={activeFacets[facet.key] ?? null}
+          options={facet.options}
+          onChange={(value) => updateFacet(facet.key, value ?? undefined)}
         />
-        {facets.map((facet) => (
-          <Selector
-            key={facet.key}
-            label={facet.label}
-            isLabelHidden
-            placeholder={facet.placeholder}
-            hasClear
-            isOptional
-            value={activeFacets[facet.key] ?? null}
-            options={facet.options}
-            onChange={(value) => updateFacet(facet.key, value ?? undefined)}
-          />
-        ))}
-      </FilterBar>
-      {tree.length ? <RequirementOutline key={packKey(view.pack)} items={tree} isFiltered={isFiltering} stateKey={packKey(view.pack)} aria-label={t("requirements")} />
-        : <EmptyState title={t("noRequirementsMatch")} headingLevel={3}
-          description={t("changeOrClearTheSearchAndFiltersToText")}
-          actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />} />}
-      {isFiltering && <FilterFooter total={total} matching={shown} onClear={tree.length ? clearFilters : undefined} />}
-    </>
+      ))}
+    </FilterBar>
   );
 
-  // Where the current tab already names the list (`sectionTitle`), the list is a named region without a second heading.
-  const requirementsRegion = sectionTitle ? (
+  const requirementsRegion = (
     <ContentStack as="section" aria-label={t("requirements")}>
       {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
-      {requirementsContent}
+      <RequirementOutline key={packKey(view.pack)} items={tree} isFiltered={isFiltering}
+        stateKey={packKey(view.pack)} aria-label={t("requirements")} toolbar={toolbar} />
+      {!tree.length && (
+        <EmptyState title={t("noRequirementsMatch")} headingLevel={3}
+          description={t("changeOrClearTheSearchAndFiltersToText")}
+          actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />} />
+      )}
+      {isFiltering && <FilterFooter total={total} matching={shown} onClear={tree.length ? clearFilters : undefined} />}
     </ContentStack>
-  ) : (
-    <Region title={t("requirements")} level={2} description={judgedTodayText}>
-      {requirementsContent}
-    </Region>
   );
 
   const hasMappableCitation = !view.superseded && view.unmappedCitations.some((citation) => Boolean(citation.requirementIdentifier));
@@ -891,17 +806,11 @@ export default function GapView({ access, pack, requirement, missing, period, se
     </Region>
   ) : undefined;
 
-  const detailPane = selected && !missingList ? (
-    <ContentStack as="section" aria-labelledby="framework-requirement-heading">
-      <TightStack>
-        <Heading id="framework-requirement-heading" level={2} ref={detailHeading} tabIndex={-1}>
-          <RequirementCode>{selected.identifier}</RequirementCode> {selected.title}
-        </Heading>
-        {selected.readiness && <ReadinessText state={selected.readiness} />}
-        {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
-        {selected.description && <Text as="p">{selected.description}</Text>}
-        <RequirementLevels requirement={selected} />
-      </TightStack>
+  const requirementBody = selected && !missingList ? (
+    <ContentStack>
+      {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
+      {selected.description && <RequirementSummary>{selected.description}</RequirementSummary>}
+      <RequirementLevels requirement={selected} />
       {selected.state === "section"
         ? <Text color="secondary">{t("aSectionGroupsRequirementsMapControlsToThe")}</Text>
         : (
@@ -939,6 +848,16 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const overlays = (
     <>
+      <PeekPanel
+        isOpen={Boolean(requirementBody) && !(canOpenControls && !narrow && peekedControlId)}
+        title={selected ? `${selected.identifier} ${selected.title}` : t("selectedRequirement")}
+        titleContent={selected && <Text as="span" type="inherit"><RequirementCode>{selected.identifier}</RequirementCode> · {selected.title}</Text>}
+        status={selected?.readiness && <ReadinessText state={selected.readiness} />}
+        focusKey={selectedId}
+        onClose={() => open(null)}
+      >
+        {requirementBody}
+      </PeekPanel>
       <PackLicenceDrawer pack={view.pack} isOpen={licenceOpen} onClose={() => setLicenceOpen(false)} />
       <OverlayPresence value={canOpenControls && !narrow && peekedControlId ? peekedControlId : null}>
         {(controlId) => (
@@ -999,20 +918,6 @@ export default function GapView({ access, pack, requirement, missing, period, se
   );
 
   const hasOriginLabel = view.pack.origin === "custom" || Boolean(view.pack.assignedIdentifiers);
-  const packAttribution = narrow ? (
-    <TightStack>
-      {hasOriginLabel && <OriginLabel pack={view.pack} />}
-      <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
-    </TightStack>
-  ) : (
-    <InlineFacts
-      items={[
-        hasOriginLabel && <OriginLabel key="origin" pack={view.pack} />,
-        <PackLicenceTrigger key="licence" pack={view.pack} onOpen={() => setLicenceOpen(true)} />,
-      ]}
-    />
-  );
-
   const mappingsNotice = view.superseded ? (<Text color="secondary">{t("thisEarlierVersionIsReadOnly")}</Text>) : packUpdates.length > 0 ? (
     <RowWithAction
       summary={(
@@ -1039,34 +944,21 @@ export default function GapView({ access, pack, requirement, missing, period, se
       primaryAction={headerPrimary}
       secondaryActions={headerSecondary}
       notice={notice}
-      facts={isCollapsedDetail ? undefined : (
-        <TightStack>
-          <Facts placement="page" aria-label={t("frameworkSummary")} items={summaryFacts} />
-          {packAttribution}
-        </TightStack>
-      )}
+      facts={hasOriginLabel ? <OriginLabel pack={view.pack} /> : undefined}
       overlays={overlays}
     >
-      {!isCollapsedDetail && (
-        <ReadinessSummary pack={pack} reading={reading} periods={periods} period={period}
-          periodUnavailable={periodUnavailable} failed={readinessFailed} active={missingList ? missing : undefined}
-          onRetry={() => void readiness.refetch()} onReadOn={readOn} />
-      )}
-      {!isCollapsedDetail && reading?.period?.startsOn && (
+      <ReadinessSummary pack={pack} reading={reading} periods={periods} period={period}
+        periodUnavailable={periodUnavailable} failed={readinessFailed} active={missingList ? missing : undefined}
+        onRetry={() => void readiness.refetch()} onReadOn={readOn} />
+      {reading?.period?.startsOn && (
         <EvidencePeriods period={reading.period} controls={reading.evidencePeriods} canOpenControls={canOpenControls} />
       )}
-      {missingList ?? (
-        <SplitView
-          embedded
-          compactLayout="replace"
-          onCollapsedChange={setIsSplitCollapsed}
-          detailLabel={t("selectedRequirement")}
-          detailKey={selectedId ?? undefined}
-          list={requirementsRegion}
-          detail={detailPane}
-        />
-      )}
-      {!missingList && !isCollapsedDetail && unmappedCitations}
+      {missingList ?? requirementsRegion}
+      {!missingList && unmappedCitations}
+      <TightStack>
+        <Text type="supporting" color="secondary">{t("recordEdition", { value: formatPackEdition(view.pack) })}</Text>
+        <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
+      </TightStack>
     </Page>
   );
 }
