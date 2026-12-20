@@ -11,7 +11,7 @@ import type { RemediationTask } from "../connector-remediation/transport";
 import { useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { providerDisplay } from "../connectors/providerDisplay";
-import { PeekBand } from "../ui/overlay/ResultCard";
+import { PeekBand, PeekDetails } from "../ui/overlay/ResultCard";
 import { ResultPeek } from "../test-catalog/ResultPeek";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, PageFailure } from "../ui/layout";
@@ -205,23 +205,33 @@ export default function CheckPeek({
               />
             )}
             <OriginScope origin={originLabel}>
-              <Facts placement="peek">
-                <CheckSourceFacts check={check} access={access} omitSubject />
-                {!omitRowFacts && (
+              {omitRowFacts ? (check.source || check.selfReported) && (
+                <PeekBand title={t("shell-home:shell.properties")}>
+                  <Facts placement="stack">
+                    <CheckSourceFacts check={check} access={access} omitSubject />
+                  </Facts>
+                </PeekBand>
+              ) : (
+                <Facts placement="peek">
+                  <CheckSourceFacts check={check} access={access} omitSubject />
                   <MetadataListItem label={t("evidence.checked")}>
                     <DateText value={check.checkedAt} withTime />
                   </MetadataListItem>
-                )}
-              </Facts>
+                </Facts>
+              )}
             </OriginScope>
           </ContentStack>
 
           {/* The summary is this run's finding; the test's fixed rule is on the test page, so the peek does not repeat it. */}
-          {check.description && (
+          {check.description && (omitRowFacts ? (
+            <PeekDetails title={t("evidence.peekDescription")}>
+              <WrittenText>{check.description}</WrittenText>
+            </PeekDetails>
+          ) : (
             <PeekBlock isFramed>
               <WrittenText>{check.description}</WrittenText>
             </PeekBlock>
-          )}
+          ))}
 
           <Observations title={t("evidence.observations")}>
             {check.observations.length > 0 ? (

@@ -98,6 +98,7 @@
     "subject": "Subject",
     "summary": "Summary",
     "rule": "Rule",
+    "peekDescription": "Check description",
     "observations": "Observations",
     "maskedObservations": "Masked observations",
     "redactedJSON": "Redacted JSON",

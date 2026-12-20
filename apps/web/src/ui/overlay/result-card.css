@@ -6,17 +6,26 @@
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
 }
-.oc-panel .oc-peek-blocks:has(.oc-result-card) {
-  gap: var(--spacing-4);
+/* Keep the result-first layout local to the two record peeks. */
+.oc-panel:has(.oc-result-card) {
+  --oc-panel-gap: var(--spacing-5);
+  --peek-label-width: 6.5rem;
+  --peek-reading-line: 1.375rem;
+  --peek-caption: 0.8125rem;
+  --peek-result-gap: 0.875rem;
 }
+.oc-panel:has(.oc-result-card) .astryx-layout-content.oc-overlay-body {
+  background-color: var(--color-background-surface);
+}
+
 .oc-result-card {
   --result-bg: var(--color-background-muted);
   --result-ink: var(--color-text-secondary);
   --result-solid: var(--color-text-secondary);
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-2-5, 0.625rem);
-  padding: var(--spacing-4);
+  gap: var(--peek-result-gap);
+  padding: 1.125rem;
   border-radius: var(--radius-container);
   background: var(--result-bg);
   overflow-wrap: anywhere;
@@ -60,14 +69,26 @@
   line-height: var(--spacing-5);
   font-weight: var(--font-weight-semibold);
 }
-.oc-result-time {
+.oc-result-dates {
+  display: grid;
   margin-inline-start: auto;
-  white-space: nowrap;
+  text-align: end;
+  min-inline-size: 0;
+  line-height: 1.125rem;
+  gap: var(--border-width);
+}
+.oc-result-time {
+  font-size: var(--peek-caption);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+.oc-result-complete {
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
 }
 .oc-result-card .oc-result-sentence {
   font-weight: var(--font-weight-medium);
+  line-height: 1.4375rem;
   margin: 0;
 }
 .oc-result-items {
@@ -116,47 +137,112 @@
   background: var(--color-background-muted);
 }
 .oc-peek-band > div {
-  padding: var(--spacing-2) var(--spacing-3) 0;
+  padding: var(--spacing-2-5, 0.625rem) var(--spacing-3) 0;
   font-size: var(--text-body-size);
-  line-height: var(--text-body-leading);
+  line-height: var(--peek-reading-line);
   overflow-wrap: anywhere;
 }
-.oc-test-properties {
+.oc-peek-band > div:has(> .oc-test-properties) {
+  padding: var(--spacing-3) 0 0;
+}
+.oc-peek-band .oc-rows {
+  margin-block-start: var(--spacing-1-5);
+}
+.oc-peek-band .oc-rows li + li {
+  margin-block-start: var(--spacing-3);
+}
+.oc-panel .oc-peek-blocks > .oc-peek-details {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+  overflow-wrap: anywhere;
+}
+.oc-peek-details > h3 {
+  margin: 0;
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--spacing-5);
+}
+.oc-peek-details > .astryx-text,
+.oc-peek-band .oc-written-text,
+.oc-result-limit {
+  line-height: var(--peek-reading-line);
+  font-size: var(--text-body-size);
+}
+
+/* Property labels have the same left edge and value column in both peeks. */
+.oc-test-properties,
+.oc-peek-band .oc-facts > dl {
   margin: 0;
   display: grid;
-  gap: var(--spacing-3);
+  gap: var(--spacing-4) 0;
 }
+.oc-peek-band .oc-facts > dl,
 .oc-test-properties > div {
   display: grid;
-  grid-template-columns: 6.5rem minmax(0, 1fr);
+  grid-template-columns: var(--peek-label-width) minmax(0, 1fr);
   align-items: baseline;
 }
-.oc-test-properties :is(dt, dd) {
+.oc-peek-band .oc-facts > dl {
+  align-items: center;
+}
+.oc-test-properties > div:not([data-stacked]) {
+  padding-inline: var(--spacing-3);
+}
+.oc-test-properties :is(dt, dd),
+.oc-peek-band .oc-facts > dl > :is(dt, dd) {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--peek-caption);
   line-height: var(--spacing-5);
   min-inline-size: 0;
 }
-.oc-test-properties dt {color: var(--color-text-secondary);}
-
-.oc-test-properties dd :is(.oc-owner-action, .oc-person-name, .oc-facts-line, .oc-fact, .oc-fact *) {
-  font-size: 0.8125rem;
+.oc-test-properties dt,
+.oc-peek-band .oc-facts > dl > dt {
+  color: var(--color-text-secondary);
 }
-.oc-result-limit {
+.oc-test-properties dd,
+.oc-test-properties dd :is(.oc-owner-action, .oc-person-name, .oc-facts-line, .oc-fact, .oc-fact *) {
   font-size: var(--text-body-size);
-  line-height: var(--text-body-leading);
+  line-height: var(--peek-reading-line);
+}
+.oc-test-properties > div[data-stacked] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-2-5, 0.625rem);
+  margin-block-start: var(--spacing-1);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+  padding: var(--spacing-4) var(--spacing-4) var(--spacing-2-5, 0.625rem);
+}
+.oc-test-properties [data-stacked] dt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+.oc-test-properties [data-stacked] .oc-machine-text {
+  font-size: var(--peek-caption);
+  color: var(--color-text-primary);
+}
+.oc-test-properties [data-stacked] dd > .astryx-stack {
+  gap: var(--spacing-2);
+}
+.oc-test-properties [data-stacked] .oc-actions {
+  margin-inline: 0;
+  gap: var(--spacing-2) var(--spacing-5);
+}
+.oc-test-properties [data-stacked] :is(.oc-action-link, .oc-action-link .astryx-button) {
+  margin-inline: 0;
+  padding-inline: 0;
 }
 .oc-result-word { min-inline-size: 0; }
 .oc-result-card .oc-result-actions > * { max-inline-size: 100%; }
-
-.oc-test-properties > div[data-stacked] {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--spacing-1);
-}
-.oc-result-complete {
-  font-size: var(--text-supporting-size);
-  color: var(--color-text-secondary);
-}
 
 .oc-panel:has(.oc-result-card) .astryx-layout-header:has(.oc-mark) .oc-panel-meta {
   padding-inline-start: calc(var(--spacing-6) + var(--spacing-2));
@@ -177,5 +263,29 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+  }
+}
+
+@media (width < 40rem) {
+  .oc-panel:has(.oc-result-card) {
+    --peek-label-width: 6rem;
+    --peek-result-gap: var(--spacing-3);
+  }
+  .oc-panel:has(.oc-result-card) .astryx-layout-content.oc-overlay-body,
+  .oc-result-card {
+    padding: var(--spacing-4);
+  }
+  .oc-result-actions > .astryx-button {
+    min-block-size: var(--spacing-11);
+    flex: 1 0 auto;
+  }
+  .oc-result-actions:has(> :nth-child(3)) > :first-child {
+    flex-basis: 100%;
+  }
+  .oc-test-properties > div[data-stacked] {
+    padding: 0.875rem var(--spacing-3) var(--spacing-2);
+  }
+  .oc-test-properties [data-stacked] .oc-actions {
+    gap: 0 var(--spacing-3);
   }
 }

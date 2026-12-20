@@ -27,17 +27,21 @@ export function ResultCard({ result, ran, lastComplete, sentence, items, remaini
       <div className="oc-result-heading">
         <span className="oc-result-icon" aria-hidden="true">{icon ? <Icon icon={icon} size="sm" color="inherit" /> : "−"}</span>
         <span className="oc-result-word">{CHECK_RESULT_FORMS[result].label}</span>
-        {ran && (
-          <span className="oc-result-time">
-            <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={ran} relative /> }} />
-          </span>
+        {(ran || lastComplete) && (
+          <div className="oc-result-dates">
+            {ran && (
+              <span className="oc-result-time">
+                <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={ran} relative /> }} />
+              </span>
+            )}
+            {lastComplete && (
+              <span className="oc-result-complete">
+                <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={lastComplete} withTime /> }} />
+              </span>
+            )}
+          </div>
         )}
       </div>
-      {lastComplete && (
-        <div className="oc-result-complete">
-          <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={lastComplete} withTime /> }} />
-        </div>
-      )}
       {sentence && <p className="oc-result-sentence">{sentence}</p>}
       {limitation && <div className="oc-result-limit">{limitation}</div>}
       {items && items.length > 0 && (
@@ -62,13 +66,27 @@ export function PeekBand({ title, children, tip }: { title: string; children: Re
   );
 }
 
-export function PeekProperties({ rows }: { rows: { label: string; value: ReactNode; stacked?: boolean }[] }) {
+export function PeekDetails({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="oc-peek-details">
+      <h3>{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+export function PeekProperties({ rows }: {
+  rows: { label: string; value: ReactNode; stacked?: boolean; status?: ReactNode }[];
+}) {
   const { t } = useTranslation("shell-home");
   return (
     <PeekBand title={t("shell.properties")}>
       <dl className="oc-test-properties">
-        {rows.map(({ label, value, stacked }) => (
-          <div key={label} data-stacked={stacked || undefined}><dt>{label}</dt><dd>{value}</dd></div>
+        {rows.map(({ label, value, stacked, status }) => (
+          <div key={label} data-stacked={stacked || undefined}>
+            <dt>{label}{status}</dt>
+            <dd>{value}</dd>
+          </div>
         ))}
       </dl>
     </PeekBand>

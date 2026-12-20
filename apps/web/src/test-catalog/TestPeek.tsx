@@ -20,7 +20,8 @@ import { lacksViewCapability } from "../workspace-session/capabilities";
 import { LatestFinding } from "./LatestFinding";
 import { InlineFacts, InlineRow, PageFailure, RequirementCode, TightStack } from "../ui/layout";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { PeekBand, PeekProperties } from "../ui/overlay/ResultCard";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { PeekBand, PeekDetails, PeekProperties } from "../ui/overlay/ResultCard";
 import { OwnerField } from "../ui/people/OwnerField";
 import { StatusMark } from "../ui/status/StatusMark";
 import { PeekNotFound } from "../ui/states";
@@ -127,6 +128,7 @@ export default function TestPeek({
   const lastComplete = lastCompleteRun(test.scopes);
   const provider = providerDisplay[test.provider];
   const connects = canOpenProviderSetup(access, test.provider);
+  const single = test.state === "run" && test.scopes.length === 1 ? test.scopes[0] : undefined;
   const disabled = !reviewer && test.state === "disabled";
   const settingsHref = changesSettings(access) && loaded?.settings.length
     ? testRecordHref(test.ruleId, "settings", filters) : undefined;
@@ -163,27 +165,6 @@ export default function TestPeek({
         </PeekBand>
       )}
       <PeekProperties rows={[
-        disabled ? {
-          label: t("tests.connection"),
-          stacked: true,
-          value: (
-            <TightStack>
-              <ConnectorHealthText state={test.connectorHealth} />
-              {connects && provider.setup.href !== null && (
-                <ActionLink isFlush href={provider.setup.href} label={setupActionLabel(test)} />
-              )}
-            </TightStack>
-          ),
-        } : {
-          label: t("tests.latestResult"),
-          stacked: true,
-          value: (
-            <TightStack>
-              <EntryState entry={test} settingsHref={settingsHref} reviewer={reviewer} />
-              <LatestFinding access={access} entry={test} />
-            </TightStack>
-          ),
-        },
         ...(!reviewer ? [{
           label: t("common.owner"),
           value: (
@@ -222,11 +203,33 @@ export default function TestPeek({
             ))}</Fragment>
           ))} />,
         }] : []),
+        disabled ? {
+          label: t("tests.connection"),
+          stacked: true,
+          value: (
+            <TightStack>
+              <ConnectorHealthText state={test.connectorHealth} />
+              {connects && provider.setup.href !== null && (
+                <ActionLink isFlush href={provider.setup.href} label={setupActionLabel(test)} />
+              )}
+            </TightStack>
+          ),
+        } : {
+          label: t("tests.latestResult"),
+          status: single && <CheckResultBadge result={single.result} />,
+          stacked: true,
+          value: (
+            <TightStack>
+              <EntryState entry={test} settingsHref={settingsHref} reviewer={reviewer} singleResultInHeading={!!single} />
+              <LatestFinding access={access} entry={test} />
+            </TightStack>
+          ),
+        },
       ]} />
       {summary && (
-        <PeekBlock title={t("vulnerabilities.summary")}>
+        <PeekDetails title={t("vulnerabilities.summary")}>
           <Text color="secondary">{summary}</Text>
-        </PeekBlock>
+        </PeekDetails>
       )}
       {!loaded && detail.status === "error" && (
         <PageFailure kind="load" title={t("tests.loadTestError")} onRetry={() => void detail.load()} />
