@@ -567,7 +567,7 @@ impl RuleSettings {
 #[serde(rename_all = "snake_case")]
 #[schema(as = CloudflareSourceError)]
 pub enum SourceError {
-    /// HTTP 401: invalid, expired, or revoked Account API Token.
+    /// Malformed, expired, or revoked Account API Token: HTTP 401, or a 400 or 403 that names it.
     Authentication,
     /// HTTP 403: valid token missing the required read-only permission.
     PermissionDenied,

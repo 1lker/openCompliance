@@ -32,7 +32,7 @@
     "access": "Voor een account-API-token heb je de rol Super Administrator op het Cloudflare-account nodig.",
     "createToken": "Open in het Cloudflare-dashboard Manage account > Account API tokens > Create token > Start from scratch.",
     "openDashboard": "Cloudflare-dashboard openen",
-    "permissions": "Voeg twee beleidsregels toe: Entire Account met Account Settings: Read, en All Domains met Zone: Read, Zone Settings: Read en Zone WAF: Read. Stel een vervaldatum in en maak het token.",
+    "permissions": "Voeg twee beleidsregels toe: Entire Account met Account Settings: Read, en All Domains met Zone: Read, Zone Settings: Read en Zone WAF Rules: Read. Stel een vervaldatum in en maak het token.",
     "accountId": "Kopieer de account-ID: druk op Ctrl+K (Cmd+K op een Mac) en kies Copy account ID.",
     "connect": "Kies Connect Cloudflare, vul de account-ID en het token in en sla op."
   },
