@@ -471,6 +471,7 @@ pub mod program_risks;
 pub mod program_scope;
 pub mod prowler;
 pub mod readiness;
+pub mod required_documents;
 pub mod responsibilities;
 pub mod retirement;
 pub mod reviews;

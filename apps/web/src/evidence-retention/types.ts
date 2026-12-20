@@ -160,9 +160,8 @@ export const RETENTION_TITLE_MAX = TITLE_MAX;
 export const RETENTION_REASON_MAX = TEXT_MAX;
 export { RETENTION_RECORD_ID_MAX };
 export const SYSTEM_RETENTION_ACTOR = "system:retention-scheduler";
-// Keep the string exports used by Activity and Documents until those callers migrate.
+// Activity still uses the English scheduler label.
 export const SYSTEM_RETENTION_ACTOR_LABEL = english.retention.scheduler;
-export const KEPT_INDEFINITELY = english.retention.kept;
 
 export const EVIDENCE_CLASS_LABELS: Record<EvidenceRetentionClass, string> = {
   get connector_receipts() { return translate("retention.classes.connector_receipts"); },

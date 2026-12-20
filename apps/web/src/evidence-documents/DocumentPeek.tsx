@@ -1,27 +1,28 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useInfinitePageNumber } from "../data/useInfinitePageNumber";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { useRecordRetentionStatus } from "../evidence-retention/queries";
-import { KEPT_INDEFINITELY } from "../evidence-retention/types";
+import { blockerLabel, blockerReason } from "../evidence-retention/types";
 import { RetentionScopeError } from "../evidence-retention/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import type { ApiError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, ListRow, PageFailure, RecordPages, Rows, TruncatedMachineValue } from "../ui/layout";
+import { Actions, ContentStack, InlineFacts, TightStack, ListRow, PageFailure, RecordPages, Rows, TruncatedMachineValue } from "../ui/layout";
+import { PeekFile } from "../ui/overlay/PeekFile";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekBand, PeekProperties, PeekPropertyList } from "../ui/overlay/ResultCard";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -76,28 +77,54 @@ function DocumentVersionRow({
   const showRetentionLine = !isTombstoned && (
     retentionDueAt !== null || blockers.length > 0 || (canReadRetention && retentionStatus.isSuccess)
   );
-  const holderSummary = blockers.length > 0
-    ? (
-      <Fragment key="holders">
-        {t("evidence.heldBy")}{" "}
-        {blockers.map((blocker, index) => {
-          const href = retentionHolderHref(blocker, access);
-          return (
-            <Fragment key={`${blocker.kind}:${blocker.id}`}>
-              {index > 0 ? ", " : null}
-              {href ? <Link href={href} type="inherit">{blocker.label}</Link> : blocker.label}
-              {blocker.reason ? ` — ${blocker.reason}` : ""}
-            </Fragment>
-          );
-        })}
-      </Fragment>
-    )
-    : false;
+  const holderSummary = blockers.length > 0 && (
+    <TightStack>
+      {blockers.map((blocker) => {
+        const href = retentionHolderHref(blocker, access);
+        const label = blockerLabel(blocker);
+        return (
+          <TightStack key={`${blocker.kind}:${blocker.id}`}>
+            {href ? <Link href={href} type="inherit">{label}</Link> : label}
+            {blocker.reason && <Text color="secondary" type="supporting">{blockerReason(blocker)}</Text>}
+          </TightStack>
+        );
+      })}
+    </TightStack>
+  );
   const canDownload = !isTombstoned && isStorageSetUp;
+
+  const versionLabel = t("evidence.version", { version: version.version });
+  const facts: ComponentProps<typeof PeekPropertyList>["rows"] = [
+    {
+      label: t("evidence.uploadedBy"),
+      value: (
+        <>
+          <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
+          <ThroughApiToken name={version.uploadedThrough} />
+        </>
+      ),
+    },
+    { label: t("evidence.versionUploadedAt"), value: <DateText value={version.uploadedAt} withTime /> },
+  ];
+  if (showRetentionLine) {
+    facts.push(retentionDueAt
+      ? { label: t("evidence.retentionDue"), value: <DateText value={retentionDueAt} withTime /> }
+      : { label: t("evidence.versionRetention"), value: t("workspace-admin:retention.kept") });
+    if (holderSummary) facts.push({ label: t("evidence.heldBy"), value: holderSummary });
+  }
 
   return (
     <ListRow
-      title={t("evidence.version", { version: version.version })}
+      title={(
+        <PeekFile
+          name={isTombstoned ? versionLabel : version.fileName}
+          facts={isTombstoned
+            ? [t("evidence.file"), t("evidence.deletedUnderRetention")]
+            : [t("evidence.file"), versionLabel, formatBytes(version.sizeBytes)]}
+          label={t("evidence.download")}
+          href={canDownload ? downloadHref(documentId, version.version) : undefined}
+          downloadLabel={t("evidence.downloadVersion", { version: version.version })} />
+      )}
       status={isTombstoned
         ? <LifecycleText kind="retention" state="tombstoned" />
         : hasLegalHold
@@ -105,41 +132,10 @@ function DocumentVersionRow({
           : undefined}
       body={(
         <>
-          <InlineFacts
-            items={[
-              !isTombstoned && <bdi key="file">{version.fileName}</bdi>,
-              !isTombstoned && formatBytes(version.sizeBytes),
-              <Fragment key="uploader">
-                {t("evidence.uploadedBy")} <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
-                <ThroughApiToken name={version.uploadedThrough} />
-              </Fragment>,
-              <DateText key="uploadedAt" value={version.uploadedAt} withTime />,
-              isTombstoned && t("evidence.deletedUnderRetention"),
-              !isTombstoned && !isStorageSetUp && t("evidence.downloadNotAvailable"),
-            ]}
-          />
-          {showRetentionLine && (
-            <InlineFacts
-              items={[
-                retentionDueAt
-                  ? <Fragment key="due">{t("evidence.retentionDue")} <DateText value={retentionDueAt} withTime /></Fragment>
-                  : KEPT_INDEFINITELY,
-                holderSummary,
-              ]}
-            />
-          )}
+          <PeekPropertyList rows={facts} />
+          {!isTombstoned && !isStorageSetUp && <Text color="secondary">{t("evidence.downloadNotAvailable")}</Text>}
         </>
       )}
-      menu={canDownload ? (
-        <Link
-          href={downloadHref(documentId, version.version)}
-          download
-          aria-label={t("evidence.downloadVersion", { version: version.version })}
-          onClick={(event) => event.stopPropagation()}
-        >
-          {t("evidence.download")}
-        </Link>
-      ) : undefined}
     />
   );
 }
@@ -198,12 +194,18 @@ function DocumentVersionRedactions({
         {redactions.map((redaction) => (
           <ListRow
             key={redaction.id}
-            title={t("evidence.version", { version: version.version })}
+            title={(
+              <PeekFile
+                name={redaction.redactedFileName || t("evidence.version", { version: version.version })}
+                facts={redaction.redactedFileName ? [t("evidence.version", { version: version.version })] : []}
+                label={t("evidence.download")}
+                href={isStorageSetUp ? redactionDownloadHref(documentId, version.version, redaction.id) : undefined}
+                downloadLabel={t("evidence.downloadRedactedCopyOfVersion", { version: version.version })} />
+            )}
             body={(
               <>
                 <InlineFacts
                   items={[
-                    redaction.redactedFileName ? <bdi key="name">{redaction.redactedFileName}</bdi> : false,
                     <TruncatedMachineValue key="redacted" value={redaction.redactedDigest} as="span" />,
                     t("evidence.redactedFields", { value: redaction.redactedFields.join(", ") }),
                     <DateText key="created" value={redaction.createdAt} withTime />,
@@ -212,16 +214,6 @@ function DocumentVersionRedactions({
                 <Text color="secondary">{t("evidence.reasonLabel")} {redaction.reason}</Text>
               </>
             )}
-            menu={isStorageSetUp ? (
-              <Link
-                href={redactionDownloadHref(documentId, version.version, redaction.id)}
-                download
-                aria-label={t("evidence.downloadRedactedCopyOfVersion", { version: version.version })}
-                onClick={(event) => event.stopPropagation()}
-              >
-                {t("evidence.download")}
-              </Link>
-            ) : undefined}
           />
         ))}
       </Rows>
@@ -264,6 +256,7 @@ function DocumentPeekBody({
 }) {
   const { t } = useTranslation("evidence-connectors");
   const { document } = detail;
+  const narrow = useIsNarrow();
   const notDemo = access !== undefined && access.workspaceId !== "demo";
   const canReadRetention = notDemo && reachesSection(access, "recordRetentionStatus");
   const canReadRedactions = notDemo && meets(access, "contribution:own_controls");
@@ -283,20 +276,12 @@ function DocumentPeekBody({
           onRetry={onRetry}
         />
       )}
-      <PeekBlock>
-        <Facts placement="peek">
-          <MetadataListItem label={t("evidence.owner")}>
-            <MemberPerson person={document.owner} />
-          </MetadataListItem>
-          <MetadataListItem label={t("evidence.classification")}>
-            <Text>{classificationLabels[document.classification]}</Text>
-          </MetadataListItem>
-          <MetadataListItem label={t("evidence.lastUploaded")}>
-            <Text><DateText value={document.currentVersion.uploadedAt} withTime /></Text>
-          </MetadataListItem>
-        </Facts>
-      </PeekBlock>
-      <PeekBlock title={t("evidence.versions")}>
+      <PeekProperties rows={[
+        { label: t("evidence.owner"), value: <MemberPerson person={document.owner} /> },
+        { label: t("evidence.classification"), value: classificationLabels[document.classification] },
+        { label: t("evidence.lastUploaded"), value: <DateText value={document.currentVersion.uploadedAt} withTime /> },
+      ]} />
+      <PeekBand title={t("evidence.versions")}>
         <Rows aria-label={t("evidence.versions")}>
           {detail.versions.map((version) => (
             <DocumentVersionRow
@@ -315,9 +300,9 @@ function DocumentPeekBody({
             <Button label={t("evidence.showMore")} variant="secondary" isLoading={isLoadingMoreVersions} onClick={onLoadMoreVersions} />
           </Actions>
         )}
-      </PeekBlock>
+      </PeekBand>
       {access && canReadRedactions && (
-        <PeekBlock
+        <PeekBand
           title={t("evidence.redactedCopies")}
           actions={canCreateRedaction && isStorageSetUp && defaultTargetVersion ? (
             <Button
@@ -341,24 +326,22 @@ function DocumentPeekBody({
               onAccessChange={onAccessChange}
             />
           ))}
-        </PeekBlock>
+        </PeekBand>
       )}
-      <PeekBlock title={t("evidence.details")}>
-        <Facts placement="peek">
-          {detail.versions.map((version) => (
-            <MetadataListItem key={version.version} label={t("evidence.versionFingerprint", { version: version.version })}>
-              <Identifier value={version.digest} label={t("evidence.versionFingerprintLabel", { version: version.version })} />
-            </MetadataListItem>
-          ))}
-        </Facts>
-      </PeekBlock>
+      <PeekBand title={t("evidence.details")}>
+        <PeekPropertyList rows={detail.versions.map((version) => ({
+          stacked: narrow,
+          label: t("evidence.versionFingerprint", { version: version.version }),
+          value: <Identifier value={version.digest} label={t("evidence.versionFingerprintLabel", { version: version.version })} />,
+        }))} />
+      </PeekBand>
     </>
   );
 }
 
 /**
- * Light-record peek for one evidence document (DESIGN.md 1.2 & 1.3): facts in one MetadataList,
- * three-layer version rows without ID chips, redacted copy links, and version fingerprints
+ * Document peek (DESIGN.md 1.2 & 1.3): properties above the version history,
+ * version facts, redacted copy links, and version fingerprints
  * in Details so the fingerprint and its copy control fit cleanly even at 360 px.
  */
 export function DocumentPeek({
@@ -485,7 +468,7 @@ export function DocumentPeek({
   const showPinAction = canPinToControl && defaultHoldTarget !== null;
   const showUploadAction = isStorageSetUp && Boolean(onNewVersion);
   const footer = readyDetail && (showPinAction || showUploadAction) ? (
-    <Actions>
+    <Actions sharePair>
       {showPinAction && (
         <Button
           ref={pinToControlButtonRef}

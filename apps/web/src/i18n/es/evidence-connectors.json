@@ -1,5 +1,15 @@
 {
   "evidence": {
+    "uploadedDocuments": "Documentos cargados",
+    "requiredDocuments": "Documentos requeridos",
+    "missingDocument": "Faltantes",
+    "dueOrStale": "Próximos a vencer o vencidos",
+    "filesCount": "Archivos {{countText}}",
+    "requiredCount": "Requeridos {{countText}}",
+    "uploadNamedItem": "Subir {{name}}",
+    "versionUploadedAt": "Fecha de carga",
+    "versionRetention": "Conservación",
+    "uploadForItem": "Subir",
     "finding": {
       "rowFailed": "{{failing}} fallos: {{items}}",
       "row": "{{failing}} de {{total}} · {{items}}",

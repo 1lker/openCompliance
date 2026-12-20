@@ -1,5 +1,15 @@
 {
   "evidence": {
+    "uploadedDocuments": "Yüklenen belgeler",
+    "requiredDocuments": "Gerekli belgeler",
+    "missingDocument": "Eksik",
+    "dueOrStale": "Süresi yaklaşan veya geçmiş",
+    "filesCount": "Dosyalar {{countText}}",
+    "requiredCount": "Gerekli {{countText}}",
+    "uploadNamedItem": "{{name}} yükle",
+    "versionUploadedAt": "Yükleme tarihi",
+    "versionRetention": "Saklama süresi",
+    "uploadForItem": "Yükle",
     "finding": {
       "rowFailed": "{{failing}} başarısız: {{items}}",
       "row": "{{total}} kayıttan {{failing}} tanesi · {{items}}",

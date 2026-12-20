@@ -81,3 +81,15 @@
   background-color: transparent;
   box-shadow: none;
 }
+
+/* The intrinsic minimum gives the longer translation its space before the pair wraps.
+ * With a zero basis the two buttons otherwise split the remaining row evenly. */
+.oc-actions[data-oc-pair] {
+  inline-size: 100%;
+}
+
+.oc-actions[data-oc-pair] > .astryx-button {
+  --oc-action-basis: 0px;
+  flex: 1 1 var(--oc-action-basis);
+  min-inline-size: max-content;
+}
