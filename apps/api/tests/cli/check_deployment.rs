@@ -100,6 +100,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         (SIGNUP, "  "),
         ("OPEN_COMPLIANCE_GITHUB_WORKSPACE", " \t"),
         ("OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE", ""),
+        // The listener names no workspace: each one's verified address is served on it.
+        ("OPEN_COMPLIANCE_TRUST_CENTER_BIND", "127.0.0.1:3001"),
         ("OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES", "8388608"),
     ];
     assert_eq!(check(None, &empty).1["deploymentValid"], true);
