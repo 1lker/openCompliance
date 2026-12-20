@@ -46,7 +46,7 @@ type Scheduled = {
 
 /** Keep provider-specific API decoders and wording while sharing the run, schedule and connection controls. */
 export function useScheduledActions<C extends Scheduled>({
-  provider, access, connection, run, schedule, writeConnection, refresh, scheduleErrorMessage, text, primaryRun = false,
+  provider, access, connection, run, schedule, writeConnection, refresh, scheduleErrorMessage, text,
 }: {
   provider: ConnectorProvider;
   access: WorkspaceAccess;
@@ -57,7 +57,6 @@ export function useScheduledActions<C extends Scheduled>({
   refresh: () => void;
   scheduleErrorMessage: (error: unknown, enabled: boolean) => string;
   text: Labels;
-  primaryRun?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const removal = useConnectionRemoval(access, provider);
@@ -162,7 +161,7 @@ export function useScheduledActions<C extends Scheduled>({
   };
 
   const narrow = useIsNarrow();
-  const emphasizeRun = primaryRun && !disconnected;
+  const emphasizeRun = !disconnected;
   const scheduleButton = !scheduleOn && (
     <Button
       label={t("providers.common.enableSchedule")}

@@ -58,6 +58,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "Both listings completed in full, at least one in-scope active host exists, and every in-scope active host has an applied, non-exempt, enabled sensor update policy with uninstall_protection = ENABLED.",
         fails_when: "Both listings completed in full and any in-scope active host definitely lacks an applied, enabled sensor update policy with uninstall_protection = ENABLED (including DISABLED, MAINTENANCE_MODE, NOT_SUPPORTED, disabled policy, unapplied policy, missing policy assignment, or policy not found).",
         insufficient_when: "Sensor update policies: READ or Hosts: READ is missing (HTTP 403), client credentials or bearer token failed authentication (HTTP 401), HTTP 429 exceeded the retry budget, pagination truncated before meta.pagination.total, zero in-scope active Falcon hosts were returned, or any host has an unknown or undecided policy/protection/applied/exempt state (such as UNKNOWN, IGNORE, missing enabled/uninstall_protection/applied, or exempt = true) with no definite failures.",
+        ..RuleVersion::BASE
     }],
 };
 

@@ -115,6 +115,7 @@ pub const CATALOG: [CatalogRule; 4] = [
             passes_when: "Every merged merge request has at least one active independent pre-merge approval on the merged head commit with no bypassed or overwritten required approvals, or is an emergency change with verified independent retrospective approval recorded within the configured window.",
             fails_when: "A merged merge request has only self-approval, stale approval from before a later push or older commit, post-merge approval, dismissed or reset approvals, bypassed or overwritten required approvals, or an emergency change past its retrospective-approval deadline without verified independent retrospective approval.",
             insufficient_when: "The project is unreachable, the production or default branch is unset, any merge request listing or sub-endpoint read failed, head commit timing or retrospective approver independence cannot be verified, an emergency change is still inside its retrospective-approval window without independent retrospective approval, or a needed emergency setting is unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -128,6 +129,7 @@ pub const CATALOG: [CatalogRule; 4] = [
                 passes_when: "required_approvals is set, at least one any_approver or regular approval rule applies to the production branch with approvals_required within that range, and disable_overriding_approvers_per_merge_request is true.",
                 fails_when: "required_approvals is set, approval rules, protected branches, and project approval settings were read in full, and either no qualifying approval rule applies to the production branch with approvals_required within that range or disable_overriding_approvers_per_merge_request is false.",
                 insufficient_when: "required_approvals is not set, the production or default branch is unset, the project is on GitLab Free (approval rules not available on this plan), the project is unreachable, approval rules, protected branches, or project approval settings could not be read in full, or disable_overriding_approvers_per_merge_request was omitted.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: APPROVAL_RULE_ON_PRODUCTION_BRANCH_V1.version,
@@ -135,6 +137,7 @@ pub const CATALOG: [CatalogRule; 4] = [
                 passes_when: "required_approvals is set and at least one any_approver or regular approval rule applies to the production branch with approvals_required within that range.",
                 fails_when: "required_approvals is set, approval rules and protected branches were read in full, and no qualifying approval rule applies to the production branch with approvals_required within that range.",
                 insufficient_when: "required_approvals is not set, the production or default branch is unset, the project is on GitLab Free (approval rules not available on this plan), the project is unreachable, or approval rules or protected branches could not be read in full.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -148,6 +151,7 @@ pub const CATALOG: [CatalogRule; 4] = [
             passes_when: "merge_requests_author_approval is false and merge_requests_disable_committers_approval is true.",
             fails_when: "Authors are allowed to approve their own merge requests or committers are allowed to approve merge requests they added commits to.",
             insufficient_when: "The project is on GitLab Free (approval rules not available on this plan), the project is unreachable, or project approval settings could not be read.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -160,6 +164,7 @@ pub const CATALOG: [CatalogRule; 4] = [
             passes_when: "reset_approvals_on_push is true.",
             fails_when: "reset_approvals_on_push is false (including when only selective_code_owner_removals is enabled).",
             insufficient_when: "The project is on GitLab Free (approval rules not available on this plan), the project is unreachable, or project approval settings could not be read.",
+            ..RuleVersion::BASE
         }],
     },
 ];

@@ -336,7 +336,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
   ];
 
   return (
-    <DifferenceGroups
+    <DifferenceGroups name={isAccess ? t("providers.jira.jiraCloudSampledAccessRequests") : t("providers.jira.jiraCloudSampledChangeTickets")}
       rows={tickets}
       groupKey={(item) => JSON.stringify([item.standing, emergency(item)])}
       label={(item) => (
@@ -347,10 +347,10 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
         />
       )}
     >
-      {(group) => (
+      {(group, labelledBy) => (
         <RegisterTable
           kind="log"
-          aria-label={isAccess ? t("providers.jira.jiraCloudSampledAccessRequests") : t("providers.jira.jiraCloudSampledChangeTickets")}
+          aria-labelledby={labelledBy}
           data={group}
           idKey="key"
           columns={columns}

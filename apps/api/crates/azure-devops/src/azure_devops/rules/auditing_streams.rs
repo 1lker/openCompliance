@@ -98,6 +98,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "Organisation auditing is enabled (the audit log probe returned at least one entry or hasMore=true; the evidence shows when the newest returned entry happened) and at least one Audit Stream has status enabled (satisfying every configured required_consumer_types target when set).",
         fails_when: "The operator confirmed organisation auditing is off, zero Audit Streams are configured, every configured Audit Stream is disabled or deleted (including disabledBySystem after repeated delivery failures), or no enabled stream satisfies a configured required_consumer_types entry.",
         insufficient_when: "The connector lacks vso.auditlog or View audit log (HTTP 401/403 or AuditLog Read denied), the Auditing API is unavailable (HTTP 404/5xx/timeout/429, which includes an organisation not backed by Microsoft Entra ID), the audit log probe returned zero entries while an enabled stream exists, a stream reports backfilling or unknown status with no qualifying enabled stream, or an enabled stream reports a consumer type this check does not recognise while a required type is unmatched.",
+        ..RuleVersion::BASE
     }],
 };
 

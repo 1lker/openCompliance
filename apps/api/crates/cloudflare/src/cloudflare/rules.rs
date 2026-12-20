@@ -201,6 +201,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "The account record was read and settings.enforce_twofactor is true.",
             fails_when: "The account record was read and settings.enforce_twofactor is false.",
             insufficient_when: "The token lacks Account Settings Read (HTTP 403), the account could not be read, or settings.enforce_twofactor is omitted or null.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -213,6 +214,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Members and IAM User Groups were read in full, at least one active administrator was found, and every active administrator has user.two_factor_authentication_enabled == true.",
             fails_when: "Any active Super Administrator or Administrator has user.two_factor_authentication_enabled == false.",
             insufficient_when: "Account Settings Read is missing, paging stopped early, no active administrator was found, or user.two_factor_authentication_enabled is absent on an administrator record.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -225,6 +227,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Members were read in full, at least one non-excluded active member was judged, and every non-excluded active member has user.two_factor_authentication_enabled == true.",
             fails_when: "Excluded member emails is set (or confirmed none) and at least one non-excluded active member has user.two_factor_authentication_enabled == false.",
             insufficient_when: "Account Settings Read is missing, paging stopped early, no non-excluded active member was found, a member's 2FA status is missing, or an active member lacks 2FA while Excluded member emails is unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -237,6 +240,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Members and IAM User Groups were read in full, Super Administrators allowed is set, and the active Super Administrator count is within the configured inclusive range.",
             fails_when: "Super Administrators allowed is set and the active Super Administrator count is above the maximum (or, on a complete listing, below the minimum).",
             insufficient_when: "Super Administrators allowed is unset, Account Settings Read is missing, the member list is empty, or paging stopped early without exceeding the maximum.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -249,6 +253,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Members and the HR roster were read in full, at least one leaver was judged, zero leavers are undecided, and every due leaver has no Cloudflare account membership.",
             fails_when: "Any leaver still holds an accepted or pending Cloudflare account membership after end_date + Leaver grace days.",
             insufficient_when: "Members could not be read in full or are empty, no complete HR roster is recorded, an active or pending Cloudflare member lacks an email address while a leaver is unmatched, or a leaver is undecided (missing Leaver grace days after end date, missing end date, missing work email, or HR-side ambiguous email match).",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -261,6 +266,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Audit Logs v2 responded HTTP 200 with success == true, and either Require audit events within days is unset or at least one event timestamp falls within that window.",
             fails_when: "Require audit events within days is set and zero audit log events exist within the configured window.",
             insufficient_when: "Account Settings Read is missing (HTTP 403), the API request failed or was rate limited, Require audit events within days is set to 0, or events within the configured window lacked timestamps.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -273,6 +279,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Zones and SSL settings were read in full, at least one non-exempt active zone was evaluated, and every such zone has value == 'strict'.",
             fails_when: "Exempt zones is set (or confirmed none) and at least one non-exempt active zone has SSL mode 'off', 'flexible', or 'full'.",
             insufficient_when: "Zone Read or Zone Settings Read is missing, paging stopped early, no non-exempt active zone exists, a setting was unreadable, or a non-strict zone exists while Exempt zones is unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -285,6 +292,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Zones and Always Use HTTPS settings were read in full, at least one non-exempt active zone was evaluated, and every such zone has value == 'on'.",
             fails_when: "Exempt zones is set (or confirmed none) and at least one non-exempt active zone has value == 'off'.",
             insufficient_when: "Zone Read or Zone Settings Read is missing, paging stopped early, no non-exempt active zone exists, a setting was unreadable, or an 'off' zone exists while Exempt zones is unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -297,6 +305,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             passes_when: "Zones and Minimum TLS settings were read in full, at least one non-exempt active zone was evaluated, and every such zone uses '1.2' or '1.3'.",
             fails_when: "Exempt zones is set (or confirmed none) and at least one non-exempt active zone allows TLS '1.0' or '1.1'.",
             insufficient_when: "Zone Read or Zone Settings Read is missing, paging stopped early, no non-exempt active zone exists, a setting was unreadable, or a legacy-TLS zone exists while Exempt zones is unset.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -310,6 +319,7 @@ pub const CATALOG: [CatalogRule; 10] = [
                 passes_when: "Zones, entitlements, and rulesets were read in full, at least one active zone was evaluated, and every active zone is entitled and enforces Cloudflare Managed Ruleset or OWASP Core Ruleset across full zone traffic (with neither ruleset-level nor OWASP scoring-rule monitor-only overrides).",
                 fails_when: "Any active zone confirmed to be on Pro, Business, or Enterprise has no active enforcing paid WAF managed ruleset covering full zone traffic (including rulesets disabled, overridden to 'log'/'skip', with the OWASP scoring rule 6179ae15870a4bb7b2d480d4843b323c disabled or set to 'log'/'skip', or scoped to a subset of zone traffic).",
                 insufficient_when: "A zone is on the Free plan (out_of_licence), plan entitlements cannot be determined, Zone Read / Zone WAF Read (or Account WAF Read when an Enterprise-plan zone lacks an enforcing zone-level WAF ruleset) is missing, an Enterprise account-level rule expression cannot be proven to cover the zone, or no active zone exists.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: WAF_MANAGED_RULES_ENABLED_V1.version,
@@ -317,6 +327,7 @@ pub const CATALOG: [CatalogRule; 10] = [
                 passes_when: "Zones, entitlements, and rulesets were read in full, at least one active zone was evaluated, and every active zone is entitled and enforces Cloudflare Managed Ruleset or OWASP Core Ruleset.",
                 fails_when: "Any active zone confirmed to be on Pro, Business, or Enterprise has no enforcing paid WAF managed ruleset deployed (or disables/overrides it to 'log').",
                 insufficient_when: "A zone is on the Free plan (out_of_licence), plan entitlements cannot be determined, Zone Read / Zone WAF Read (or Account WAF Read when an Enterprise-plan zone lacks zone-level WAF) is missing, an Enterprise account-level rule expression cannot be proven to cover the zone, or no active zone exists.",
+                ..RuleVersion::BASE
             },
         ],
     },

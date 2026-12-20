@@ -82,6 +82,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "The log stream listing completed in full with no malformed or duplicate records, and at least one log stream has status ACTIVE and matches any configured required_stream_type and allowed_stream_names filters.",
         fails_when: "The log stream listing completed in full with valid stream statuses, and either zero log streams exist, every configured log stream has status INACTIVE, or no ACTIVE log stream matches the configured required_stream_type or allowed_stream_names filters.",
         insufficient_when: "The optional okta.logStreams.read scope was not granted (token invalid_scope or HTTP 403), the service app credential failed (HTTP 401), Okta rate-limited the request (HTTP 429) beyond the run deadline, RFC 5988 Link pagination stopped early or failed on a later page, Okta was unavailable, or the response contained duplicate IDs, malformed records, or an unrecognized stream status with no active matching stream.",
+        ..RuleVersion::BASE
     }],
 };
 

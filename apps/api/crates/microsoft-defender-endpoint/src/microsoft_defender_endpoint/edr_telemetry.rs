@@ -77,6 +77,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "Maximum lastSeen staleness hours is set, MDE Plan 2 / Defender for Servers EDR licensing is confirmed (true), at least one in-scope workstation or server is evaluated, and every in-scope machine matches a unique Defender record with onboardingStatus Onboarded, healthStatus Active, and lastSeen within the staleness window.",
         fails_when: "With EDR licensing confirmed (true), any in-scope workstation or server is missing from Defender, reports onboardingStatus CanBeOnboarded or Unsupported, or reports healthStatus Inactive, ImpairedCommunication, NoSensorData, or NoSensorDataImpairedCommunication (even while Maximum lastSeen staleness hours is unset); or, with Maximum lastSeen staleness hours set, has lastSeen older than the staleness limit.",
         insufficient_when: "Machine.Read.All or admin consent is missing (HTTP 403), the token audience is wrong, HTTP 429 persists beyond the retry budget, pagination stops mid-listing, page 1 returns HTTP 404 (no machines in retention), any connected device roster is incomplete, MDE Plan 2 / Defender for Servers EDR licensing is unset or unconfirmed (false), Maximum lastSeen staleness hours is unset with no proven onboarding/health/roster failure, zero in-scope machines exist, or any in-scope machine has ambiguous matching, no match key, unknown platform, InsufficientInfo/missing onboardingStatus, unknown healthStatus without staleness, or missing/future lastSeen.",
+        ..RuleVersion::BASE
     }],
 };
 

@@ -400,7 +400,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
     <>
       <Button
         label={runLabel}
-        variant="secondary"
+        variant="primary"
         isLoading={busy === "run"}
         isDisabled={busy !== ""}
         onClick={() => { mutate({ kind: "run", action: runSlackTests }); }}

@@ -76,6 +76,7 @@ pub const CATALOG_ESSENTIAL_CONTACTS_SECURITY: CatalogRule = CatalogRule {
         passes_when: "At least one resolved contact is subscribed to SECURITY or ALL notifications and Google reports its address as VALID.",
         fails_when: "No resolved contact is subscribed to SECURITY or ALL notifications, or every such contact is INVALID or not yet validated; each security contact found is listed with its state.",
         insufficient_when: "The project's number could not be read, the Essential Contacts API is not enabled, the service account lacks essentialcontacts.contacts.list, Google limited requests, or the contact list could not be read to its last page. The result names what was not read and does not pass.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -89,6 +90,7 @@ pub const CATALOG_SCC_THREAT_DETECTION_ENABLED: CatalogRule = CatalogRule {
         passes_when: "Event Threat Detection is effectively ENABLED, and Virtual Machine Threat Detection is effectively ENABLED or the project runs no Compute Engine VM.",
         fails_when: "Event Threat Detection is not effectively enabled (DISABLED or INGEST_ONLY), or Virtual Machine Threat Detection is not effectively enabled while VMs run.",
         insufficient_when: "The Security Center Management API is not enabled or unreadable, the project's Security Command Center tier does not list a needed service (Standard tier has neither), a service's state is unspecified, or VM Threat Detection is off and the Compute Engine VM list could not be read. The result names what was not read and does not pass.",
+        ..RuleVersion::BASE
     }],
 };
 

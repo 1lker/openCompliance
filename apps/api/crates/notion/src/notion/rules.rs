@@ -53,6 +53,7 @@ pub const CHECK_CATALOG: CatalogRule = CatalogRule {
         passes_when: "The allowed email domains are set, at least one member is in scope, the user listing completed, and every member's email address is on an allowed domain.",
         fails_when: "Any member's email address is on a domain outside the allowed ones.",
         insufficient_when: "The integration token file is unreadable, the token was refused (401), the integration may not read user information (403), requests were rate limited or a page failed, the allowed email domains are unset, no member is in scope, or Notion reports no email address for a member (the integration may read user information without email addresses).",
+        ..RuleVersion::BASE
     }],
 };
 
