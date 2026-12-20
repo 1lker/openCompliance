@@ -449,7 +449,7 @@ const skeletonComponents = {
 
 /**
  * Controls that read too faint or too loud on the neutral surfaces (IAN-919 contrast pass, 15 Dec 2026):
- * - a checked CheckboxList or RadioList row is a quiet highlight, not the accent's full-width muted slab;
+ * - checked choices keep an accent edge and the current-state fill;
  * - upcoming Stepper steps are secondary text, not disabled ink (1.94:1 in dark);
  * - the chosen segment of a SegmentedControl stands clear of its track in dark mode too (it matched the page surface),
  *   with a contact shadow in both modes.
@@ -457,8 +457,8 @@ const skeletonComponents = {
 const controlContrastComponents = {
   "list-item": {
     "selected:selected": {
-      // Gray 3 on the white page; a dark list mostly sits on a popover, itself gray 3, so there the selected state is 5.
-      backgroundColor: `light-dark(${grayScale.light[2]}, ${grayScale.dark[4]})`,
+      backgroundColor: "var(--oc-current-bg)",
+      boxShadow: "inset 0 0 0 1px var(--color-accent)",
     },
   },
   "step-indicator": {

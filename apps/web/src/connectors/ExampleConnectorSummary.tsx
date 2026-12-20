@@ -14,6 +14,7 @@ import { Identifier } from "../ui/Identifier";
 import { ActionLink, ContentStack, Facts, InlineRow, MachineText, PageFailure, PageSlot, Region, RegisterTable, TightStack } from "../ui/layout";
 import { SegmentedBar } from "../ui/SegmentedBar";
 import { CHECK_RESULT_COLUMN_WIDTH, CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { runNeedsSettings } from "./runCoverage";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { Notice } from "../ui/states/Notice";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -135,10 +136,11 @@ function ExampleNotice() {
 }
 
 /** The synthetic connection's health as the inventory reports it; connected when the inventory does not list it. */
-function ExampleHealth({ connector }: { connector: Connector | undefined }) {
+function ExampleHealth({ connector, settingsMissing }: { connector: Connector | undefined; settingsMissing: boolean }) {
   return (
     <ConnectorHealthText
       state={connector ? INVENTORY_HEALTH[connector.health] : "verified"}
+      settingsMissing={settingsMissing}
       reason={connector?.healthReason ? reasonText([connector.healthReason]) : undefined}
     />
   );
@@ -159,9 +161,11 @@ export function ExampleConnectorSummary({ provider, access }: {
   const inventory = useQuery(exampleInventoryQuery(access, true));
   const catalog = useQuery(exampleTestsQuery(access, true));
   const connector = inventory.data?.find((item) => item.provider === provider);
+  const entries = testsOf(catalog.data?.entries, provider);
+  const settingsMissing = !connector?.disconnected && runNeedsSettings(entries.flatMap((entry) => entry.scopes));
   const header = (
     <>
-      {!inventory.isPending && <PageSlot name="status"><ExampleHealth connector={connector} /></PageSlot>}
+      {!inventory.isPending && <PageSlot name="status"><ExampleHealth connector={connector} settingsMissing={settingsMissing} /></PageSlot>}
       <PageSlot name="notice"><ExampleNotice /></PageSlot>
     </>
   );
@@ -180,7 +184,6 @@ export function ExampleConnectorSummary({ provider, access }: {
     );
   }
   const display = providerDisplay[provider];
-  const entries = testsOf(catalog.data.entries, provider);
   const noRunYet = t("connectors.noRunYet");
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
   const sharedTable = CLOUD_TEST_TABLES.includes(provider);

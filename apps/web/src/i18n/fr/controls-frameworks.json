@@ -919,6 +919,7 @@
   "theDocumentWasUploadedBut1": "Le document a été déposé, mais {{value}}",
   "a1": "Élément ({{value}})",
   "selected1": "Sélection ({{value}})",
+  "settingsMissing": "Paramètres manquants",
   "activatingListsAFrameworkSRequirementsAndShows": "L’activation affiche les exigences d’un référentiel et indique celles sans mesure associée. Elle ne crée ni ne modifie de mesure. Vous pourrez désactiver le référentiel sans perdre vos correspondances.",
   "deactivatingRemovesThisFrameworkFromReadinessAndActive": "La désactivation retire ce référentiel du suivi de la préparation et des vues actives. Vous conservez vos mesures et correspondances et pourrez le réactiver ultérieurement.",
   "itsRequirements": "ses exigences",
