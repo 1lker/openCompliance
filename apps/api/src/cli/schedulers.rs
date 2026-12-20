@@ -290,7 +290,11 @@ pub(super) async fn start_and_layer(
         .map(|config| tokio::spawn(digitalocean_connector::schedule(state.pool.clone(), config)));
     let mongodb_atlas = enabled_or_off(
         "MongoDB Atlas",
-        mongodb_atlas_connector::Config::load(&state.access, oidc),
+        if state.access.multi_workspace {
+            for_each_workspace(mongodb_atlas_connector::Config::for_each_workspace)
+        } else {
+            mongodb_atlas_connector::Config::load(&state.access, oidc)
+        },
     );
     let mongodb_atlas_schedule = mongodb_atlas.clone().map(|config| {
         tokio::spawn(mongodb_atlas_connector::schedule(

@@ -32451,12 +32451,19 @@ export interface components {
         /**
          * @description Request body for `POST /api/connectors/mongodb-atlas/connect`.
          *     Credentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on
-         *     the server and never accepted in HTTP request bodies.
+         *     the server or, when it hosts several workspaces, from the secret this workspace saved, and
+         *     never accepted in HTTP request bodies.
          */
         MongodbAtlasConnectRequest: {
-            /** @description OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`. */
+            /**
+             * @description OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`
+             *     or the one this workspace saved.
+             */
             clientId?: string | null;
-            /** @description MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID`. */
+            /**
+             * @description MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID` or the
+             *     one this workspace saved.
+             */
             orgId?: string | null;
             parameters?: components["schemas"]["MongodbAtlasParameters"] | null;
         };
@@ -32474,6 +32481,7 @@ export interface components {
             permissions: components["schemas"]["MongodbAtlasPermissionPurpose"][];
             running: boolean;
             schedule: components["schemas"]["MongodbAtlasSchedule"] | null;
+            /** @description The path of the secret file on the server; empty when this workspace saved the secret. */
             secretReference: string;
         };
         MongodbAtlasConnectionDetails: {
@@ -69389,7 +69397,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description MongoDB Atlas refused the Service Account credentials or permissions; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed while Atlas was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -2,8 +2,8 @@
 
 The [catalogue](../apps/api/crates/connectors/src/connector_contract.rs) has 56 providers.
 **54 are server-bound**. Each has an administrator form and one workspace selector.
-Three of them, [DigitalOcean, JumpCloud and Render](#design-note-for-connector-groups), can also be
-connected by each workspace of a shared installation with its own account.
+Four of them, [DigitalOcean, JumpCloud, MongoDB Atlas and Render](#design-note-for-connector-groups),
+can also be connected by each workspace of a shared installation with its own account.
 **Two are workspace-configured**. Email domain and People joins use workspace records
 and need no provider credential. Prowler, task sync and the public Trust Center are
 [separate bindings](#workspace-configured-providers-and-related-bindings).
@@ -21,7 +21,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 
 ## How to read the inventory
 
-- **Server-bound** covers both sources for every row below. [Environment settings](../apps/api/crates/core/src/config.rs) take precedence over [settings saved in the app](../apps/api/crates/connectors/src/saved_settings.rs). A switch can mask both. The form fills in the current workspace unless the environment supplies it. The [database](../apps/api/migrations/0576_connector_settings_by_workspace.sql) can hold one set of settings and switches for the installation and one for each workspace. Only DigitalOcean, JumpCloud and Render use a workspace's own set, in `multi` mode. For every other connector a second workspace still cannot connect its own account.
+- **Server-bound** covers both sources for every row below. [Environment settings](../apps/api/crates/core/src/config.rs) take precedence over [settings saved in the app](../apps/api/crates/connectors/src/saved_settings.rs). A switch can mask both. The form fills in the current workspace unless the environment supplies it. The [database](../apps/api/migrations/0576_connector_settings_by_workspace.sql) can hold one set of settings and switches for the installation and one for each workspace. Only DigitalOcean, JumpCloud, MongoDB Atlas and Render use a workspace's own set, in `multi` mode. For every other connector a second workspace still cannot connect its own account.
 - The input column lists [form fields](../apps/api/crates/connectors/src/saved_settings/registry.rs) and additional server options. Replace the final `WORKSPACE` in the binding with each suffix. For example, GitHub's `APP_ID` is `OPEN_COMPLIANCE_GITHUB_APP_ID`. Fields ending in `_FILE` name files, including [Compose secret mounts](../deploy/compose/). For form submissions the server seals those fields in `connector_settings` with the server encryption secret, then writes private files under `OPEN_COMPLIANCE_CONNECTOR_RUNTIME_DIRECTORY` at startup or reload. Other form fields are text. **Extra** means outside the form.
 - **Sealed in DB** identifies a second layer of storage in the provider's own database records. For example, [Slack](../apps/api/crates/slack/src/slack_connector.rs) binds a token to workspace and team, and [GitLab](../apps/api/crates/gitlab/src/gitlab.rs) binds one to workspace and base URL. Their initial settings and scheduler still serve one workspace.
 - **Iterates?** asks whether the [scheduled worker](../apps/api/src/cli/schedulers.rs) can claim work across workspaces today. A workspace filter on a claim, a loop over repositories or a per-workspace schedule table alone does not do this. Each **No** needs both workspace-specific settings and a worker that loads the owning workspace's connection for each due job.
@@ -59,7 +59,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Microsoft Entra ID | `TENANT_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `CLIENT_CERTIFICATE_FILE`. Extra `ACCOUNTS` | `OPEN_COMPLIANCE_ENTRA_WORKSPACE` | No | Keep tenant, app and account roster together. |
 | Microsoft Intune | `TENANT_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `CLIENT_CERTIFICATE_FILE` | `OPEN_COMPLIANCE_INTUNE_WORKSPACE` | No | Scope tenant credentials and device matching together. |
 | Kubernetes | `URL`, `CA_FILE`, `AUTH_TOKEN_FILE` | `OPEN_COMPLIANCE_KUBERNETES_WORKSPACE` | No | Keep the cluster endpoint, trusted CA and service account token together. |
-| MongoDB Atlas | `ORG_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`. Sealed in DB — client secret | `OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE` | No | Retain the organization check when rotating the client secret. |
+| MongoDB Atlas | `ORG_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`. Sealed in DB — client secret | `OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE` in `single`, the administrator's own workspace in `multi` | In `multi`, [lists the workspaces that are due](../apps/api/crates/mongodb-atlas/src/mongodb_atlas_connector/store.rs) | None. A replacement client ID and secret must open the same organization. |
 | Netlify | `ACCOUNT_SLUG`, `TOKEN_FILE` | `OPEN_COMPLIANCE_NETLIFY_WORKSPACE` | No | Bind the account slug to the token. |
 | Notion | `NAME`, `TOKEN_FILE` | `OPEN_COMPLIANCE_NOTION_WORKSPACE` | No | Keep the Notion workspace name with its integration token. |
 | Okta | `ORG_URL`, `CLIENT_ID`, `PRIVATE_KEY_FILE`, `KEY_ID` | `OPEN_COMPLIANCE_OKTA_WORKSPACE` | No | Pair the signing key and key ID with the organization's client. |
@@ -112,7 +112,7 @@ The storage is in place:
 - Existing ciphertext and switches keep their original scope. An administrator must reconnect explicitly. The startup guard still rejects the installation's settings in multi mode and lets a workspace's own settings pass. Never infer ownership from a member ID or the first workspace. A workspace's ciphertext is bound to workspace, provider and setting through authenticated additional data, in an encoding that the installation's rows never use. [Secret rotation](encryption-rotation.md) and recovery checks cover both.
 - A workspace's settings and switches are deleted with it and stay out of its [export](design/workspace-export.md).
 
-DigitalOcean, JumpCloud and Render use it. In `multi` mode:
+DigitalOcean, JumpCloud, MongoDB Atlas and Render use it. In `multi` mode:
 
 - An administrator saves the token or API key on the connector's page and connects the account, as in `single` mode. The server reads the saved secret when it connects the account, then keeps its own sealed copy with the connection. It never reads an environment setting, a file or the installation's rows for this. Without a server encryption secret no workspace can save one.
 - Every screen, route and run asks whether this workspace has saved its secret and has not turned the connector off. If not, the connector reads as not configured, with the same answers as on a server without it.
@@ -134,7 +134,7 @@ that two workspaces can connect different accounts and rotate or disable them in
 
 | Group | Server-bound connectors | Shared work |
 | --- | --- | --- |
-| Existing sealed connections | DigitalOcean (done), JumpCloud (done), Render (done), MongoDB Atlas | Follow DigitalOcean, JumpCloud where a plain setting goes with the secret, or Render where a second secret is optional. Preserve target checks and optional credentials on reconnect. |
+| Existing sealed connections | DigitalOcean (done), JumpCloud (done), Render (done), MongoDB Atlas (done) | Follow DigitalOcean, JumpCloud where a plain setting goes with the secret, or Render where a second secret is optional. Preserve target checks and optional credentials on reconnect. |
 | Account tokens | Cloudflare, Netlify, Supabase, Vercel, Notion, Clerk, Doppler, OpenAI, Anthropic | Pair each token with the chosen account, team or organization. |
 | Tenant endpoints | Fleet, Kandji, KnowBe4, SentinelOne, Sentry, PostHog, Confluence | Validate the endpoint and keep team, project and roster filters local. |
 | Paired secrets | Datadog, Tenable VM, Qualys VMDR | Rotate both credentials together. |

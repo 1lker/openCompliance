@@ -19,7 +19,7 @@ use tokio::time::Instant;
 use tracing_subscriber::fmt::MakeWriter;
 
 use super::{
-    Config, TokenSeal,
+    Config, Serves, TokenSeal,
     client::{BearerToken, ClientSecret, MongodbAtlas},
     deadline, observe_with_secret, routes,
     rules::{self, Inputs, Parameters, RULES, Receipt, SourceError, evaluate_all},
@@ -191,9 +191,12 @@ fn config_load_enforces_private_mode_shared_oidc_secret_file_and_encryption_secr
     let loaded = Config::load_with(&private_policy, true, &lookup, enc_secret)
         .unwrap()
         .unwrap();
-    assert_eq!(loaded.workspace(), "northwind");
-    assert_eq!(loaded.org_id(), Some(ORG_ID));
-    assert_eq!(loaded.client_id(), Some(CLIENT_ID));
+    assert_eq!(loaded.workspace(), Some("northwind"));
+    assert!(matches!(
+        &loaded.serves,
+        Serves::Workspace { org_id: Some(org_id), client_id: Some(client_id), .. }
+            if org_id == ORG_ID && client_id == CLIENT_ID
+    ));
     assert_eq!(loaded.secret_reference().reference(), secret_path_str);
 }
 

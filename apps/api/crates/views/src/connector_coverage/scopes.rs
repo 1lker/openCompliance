@@ -1067,36 +1067,41 @@ impl Configured {
             BTreeSet::new()
         };
         listed.push((Provider::Digitalocean, Listed::Only(digitalocean_scopes)));
-        let mongodb_atlas_scopes =
-            if mongodb_atlas_connector::routes::configured_for(&platforms.mongodb_atlas, workspace)
-                .is_some()
-                && connector_inventory::collection_state(
-                    connection,
-                    workspace,
-                    Provider::MongodbAtlas,
-                    true,
-                )
+        let mongodb_atlas_configured = mongodb_atlas_connector::routes::configured_for(
+            &platforms.mongodb_atlas,
+            connection,
+            workspace,
+        )
+        .await?
+        .is_some();
+        let mongodb_atlas_scopes = if mongodb_atlas_configured
+            && connector_inventory::collection_state(
+                connection,
+                workspace,
+                Provider::MongodbAtlas,
+                true,
+            )
+            .await?
+                == CollectionState::Connected
+        {
+            connected_target(connection, "mongodb_atlas_connections", workspace)
                 .await?
-                    == CollectionState::Connected
-            {
-                connected_target(connection, "mongodb_atlas_connections", workspace)
-                    .await?
-                    .into_iter()
-                    .map(|(target_id, target_name)| {
-                        names.insert(
-                            (
-                                Provider::MongodbAtlas.as_str(),
-                                ScopeKind::Organization,
-                                target_id.clone(),
-                            ),
-                            target_name,
-                        );
-                        target_id
-                    })
-                    .collect()
-            } else {
-                BTreeSet::new()
-            };
+                .into_iter()
+                .map(|(target_id, target_name)| {
+                    names.insert(
+                        (
+                            Provider::MongodbAtlas.as_str(),
+                            ScopeKind::Organization,
+                            target_id.clone(),
+                        ),
+                        target_name,
+                    );
+                    target_id
+                })
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
         listed.push((Provider::MongodbAtlas, Listed::Only(mongodb_atlas_scopes)));
         if let Some(Extension(config)) = google
             && config.workspace() == workspace

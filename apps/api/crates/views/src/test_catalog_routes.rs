@@ -822,9 +822,12 @@ pub(crate) async fn sources(
         "digitalocean_check_schedules",
     )
     .await?;
-    // MongoDB Atlas: configured by the deployment for this workspace and connected with a sealed client secret.
+    // MongoDB Atlas: set up for this workspace, by the deployment or by its own saved secret, and
+    // connected with a sealed client secret.
     let mongodb_atlas_configured =
-        mongodb_atlas_connector::routes::configured_for(&platforms.mongodb_atlas, workspace)
+        mongodb_atlas_connector::routes::configured_for(&platforms.mongodb_atlas, tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
             .is_some();
     let mongodb_atlas_connected: bool = if mongodb_atlas_configured {
         sqlx::query_scalar(

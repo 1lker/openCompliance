@@ -13,6 +13,8 @@ The **Connect MongoDB Atlas** form asks for **Organization ID**, **Service accou
 5. In Open Compliance, open **Connectors** > **MongoDB Atlas**, choose **Connect MongoDB Atlas**, fill the values and choose **Save and connect**.
 6. On the **MongoDB Atlas** page, choose **Connect MongoDB Atlas** once more and enter the organization ID if it asks.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own organization with its own service account, and no other workspace can see or use them. To connect another organization, remove the settings and connect again.
+
 Connected looks like this: the **MongoDB Atlas** row on **Connectors** reads **Connected** and the checks show results.
 
 ## Create a read-only OAuth 2.0 Service Account

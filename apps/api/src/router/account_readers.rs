@@ -35,6 +35,7 @@ impl Inventory for Configs {
             }
             Ok(match provider {
                 Provider::Jumpcloud => set_up!(jumpcloud_connector),
+                Provider::MongodbAtlas => set_up!(mongodb_atlas_connector),
                 Provider::Render => set_up!(render_connector),
                 _ => self.bound_target(workspace, provider),
             })
@@ -76,7 +77,6 @@ impl Configs {
             Provider::Snowflake => bound!(snowflake).account().to_owned(),
             Provider::Pagerduty => bound!(pagerduty_connector).target_id(),
             Provider::Slack => bound!(slack_connector).team_id().to_owned(),
-            Provider::MongodbAtlas => installed!(mongodb_atlas_connector),
             Provider::Bitbucket => installed!(bitbucket),
             Provider::Gitlab => installed!(gitlab),
             Provider::AzureDevops => installed!(azure_devops),
