@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Text } from "@astryxdesign/core/Text";
@@ -214,7 +215,7 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
         <ContentStack>
           <Notice status="info" title={t("signIn.resetSent", { email: email.trim() })} description={t("signIn.resetSentNext")} />
           <Actions>
-            <Button ref={sentAction} variant="secondary" label={t("signIn.backToSignIn")} onClick={() => show("password")} />
+            <BackLink ref={sentAction} variant="secondary" label={t("signIn.backToSignIn")} onClick={() => show("password")} />
           </Actions>
         </ContentStack>
       </Region>
@@ -248,7 +249,7 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
               <Actions>
                 <Button type="submit" variant={primary} label={t("signIn.sendResetLink")} isLoading={busy}
                   isDisabled={!email.trim()} aria-describedby={blocked ? blockedId : undefined} />
-                <Button variant="secondary" label={t("signIn.backToSignIn")} isDisabled={busy} onClick={() => show("password")} />
+                <BackLink variant="secondary" label={t("signIn.backToSignIn")} isDisabled={busy} onClick={() => show("password")} />
               </Actions>
             </TightStack>
           </ContentStack>
@@ -287,7 +288,7 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
                 aria-describedby={blocked ? blockedId : undefined} />
               <Button variant="secondary" label={t(recovery ? "signIn.useAppCode" : "signIn.useRecoveryCode")}
                 isDisabled={busy} onClick={() => show(recovery ? "code" : "recovery")} />
-              <Button variant="secondary" label={t("signIn.startAgain")} isDisabled={busy} onClick={() => show("password")} />
+              <BackLink variant="secondary" label={t("signIn.startAgain")} isDisabled={busy} onClick={() => show("password")} />
             </Actions>
           </TightStack>
         </ContentStack>

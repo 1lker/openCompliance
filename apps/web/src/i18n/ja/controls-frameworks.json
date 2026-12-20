@@ -1730,6 +1730,7 @@
   "anthropicOrganization": "Anthropicの組織",
   "openaiOrganization": "OpenAIの組織",
   "clerkInstance": "Clerkインスタンス",
+  "dopplerWorkplace": "Doppler ワークプレイス",
   "kubernetesCluster": "Kubernetesクラスター",
   "sentryOrganization": "Sentry 組織",
   "notionWorkspace": "Notion ワークスペース",

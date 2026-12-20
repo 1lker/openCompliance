@@ -806,8 +806,7 @@ export type OverviewSkeletonLayout = "tiles" | "catalogue";
 /**
  * Full-page companion skeleton (DESIGN.md 4.5, "Skeletons and loading states"). It has the shape of the page that
  * replaces it, so nothing moves when the data arrives:
- * - every kind sits in its page type's frame and column (`Page`: register, overview and settings 960 px, a record with
- *   its Properties panel and the dashboard 1200 px, a form 640 px), under the header the shell already knows;
+ * - the same `Page` kind selects the column while loading and after the content arrives;
  * - `register`: the filter row (view tabs, search, filters, sort) on one line with its hairline, then rows at the
  *   register's row height, as many as fill the window (`rows` when the count is known);
  * - `record`: the header (wayfinding line, title bar, actions), the tab row, the summary line (`hasSummary`), the
@@ -860,7 +859,7 @@ export function PageSkeleton({
    * level with the title. Only where the shell draws no action for the view; a record's header has its own.
    */
   headerActions?: readonly HeaderActionSkeleton[];
-  /** Whether the record has the Properties panel beside its content (1200 frame); without it the frame is 960. */
+  /** Whether the record has the Properties panel beside its content. */
   hasProperties?: boolean;
   /** A record's content: sections, or the count tiles of a record that opens on its overview (ISO 27001). */
   recordBody?: "regions" | "tiles";

@@ -18,7 +18,7 @@ export const connectionHeaderLinks: MoreMenuProps["items"] = [
 const verifiedProviders = new Set<ConnectorProvider>([
   "anthropic", "openai", "onepassword", "kandji", "personio", "tailscale", "sentinelone", "fleet",
   "okta", "jamf_pro", "crowdstrike_falcon", "sophos_central", "snowflake", "jira", "linear", "bamboohr",
-  "azure", "entra", "google_cloud", "intune", "microsoft_defender_endpoint", "clerk",
+  "azure", "entra", "google_cloud", "intune", "microsoft_defender_endpoint", "clerk", "doppler",
   "aws", "oci", "kubernetes", "snyk", "posthog",
   "digitalocean", "jumpcloud", "render", "mongodb_atlas", "azure_devops", "bitbucket", "gitlab",
   "cloudflare", "vercel", "supabase", "netlify", "auth0", "sentry", "zendesk", "confluence",

@@ -20,6 +20,7 @@ const groups = {
     "connectors/bamboohr-setup", "connectors/bitbucket-cloud-setup", "connectors/clerk-setup",
     "connectors/cloudflare-setup", "connectors/confluence-setup", "connectors/crowdstrike-falcon-setup",
     "connectors/datadog-setup", "connectors/deel-setup", "connectors/digitalocean-setup",
+    "connectors/doppler-setup",
     "connectors/email-domain-setup", "connectors/fleet-setup", "connectors/github-app-setup",
     "connectors/gitlab-setup", "connectors/google-cloud-setup", "connectors/google-workspace-setup",
     "connectors/jamf-pro-setup", "connectors/jira-cloud-setup",
