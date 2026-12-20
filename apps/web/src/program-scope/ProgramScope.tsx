@@ -232,7 +232,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       () => {
         void queryClient.invalidateQueries({ queryKey: scopedEvidenceKeys.entry(access, entry.id), exact: true });
         setForm(null);
-        toast.done(t("controls-frameworks:linked1", { value: control.title }));
+        toast.done(t("scope.link.saved", { value: control.title }));
         void loadDetail(entry.id);
       });
   }

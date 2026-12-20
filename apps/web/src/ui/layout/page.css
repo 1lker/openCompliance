@@ -2227,6 +2227,12 @@ button.oc-list-row-trigger {
   border-radius: var(--radius-element);
 }
 
+@media (width < 40rem) {
+  .oc-page-content-after-header:has(.oc-page-regions > .oc-region[data-title-hidden="true"]:first-child .oc-holder-row) {
+    padding-block-start: var(--spacing-1);
+  }
+}
+
 /* Anchor both the chip and action at the start of their slots, including rows without an action. */
 .oc-list-row-head[data-oc-row-columns]:has(> .oc-list-row-action[data-reserved]) > .oc-list-row-status {
   justify-content: flex-start;

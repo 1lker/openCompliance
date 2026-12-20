@@ -113,7 +113,7 @@ export function FormDrawerHeaderContent({ children }: { children: ReactNode }) {
  * while the document scrolls. Below 640 px it keeps the footer every drawer has there.
  */
 export function FormDrawer({
-  title, subtitle, size = "default", frameless, isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = i18n.t("shell-home:dialog.cancel"), cancelIsBack, isSubmitting,
+  title, subtitle, size = "default", isFrameless, isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = i18n.t("shell-home:dialog.cancel"), cancelIsBack, isSubmitting,
   isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, inlineFooterActions, secondaryActions, controlSize, onFormChange, formRef,
   returnFocusFallbackRef, stepKey, onBack, backLabel = commonText("dialog.back"), isBackDisabled = false, children,
 }: {
@@ -121,7 +121,7 @@ export function FormDrawer({
   /** The line under the title: a short phrase, or one line of facts (`InlineFacts`), such as a reference and its kind. */
   subtitle?: ReactNode;
   size?: "default" | "wide" | "page";
-  frameless?: boolean;
+  isFrameless?: boolean;
   isOpen?: boolean;
   onClose: () => void;
   /** Absent when the drawer only shows a record and offers no single save. */
@@ -520,7 +520,7 @@ export function FormDrawer({
       title,
       subtitle,
       size,
-      frameless,
+      isFrameless,
       submitLabel,
       cancelLabel,
       cancelIsBack,
@@ -674,7 +674,7 @@ export function FormDrawer({
   const drawerWidth = isPage ? PAGE_DRAWER_WIDTH : retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined;
 
   const drawerNode = (
-    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="info" side="end" className={isPage ? "oc-panel oc-panel-form oc-panel-page" : retained.frameless ? "oc-panel oc-panel-form oc-panel-plain" : "oc-panel oc-panel-form"} width={drawerWidth}
+    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="info" side="end" className={isPage ? "oc-panel oc-panel-form oc-panel-page" : retained.isFrameless ? "oc-panel oc-panel-form oc-panel-plain" : "oc-panel oc-panel-form"} width={drawerWidth}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <OverlayPresenceReset>
         <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={handleFormChange} onClickCapture={handleClickCapture} {...noValidate}>

@@ -492,3 +492,7 @@
     background-color: transparent;
   }
 }
+
+dialog.astryx-dialog .astryx-layout-footer {
+  border-block-start: 0;
+}

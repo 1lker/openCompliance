@@ -3496,6 +3496,16 @@ th[aria-sort] .oc-register-sort > button {
   width: 55%;
 }
 
+.oc-help-trigger:not([aria-expanded="true"]) {
+  color: var(--color-text-secondary);
+}
+
+/* Give a pinned help button the same current state as other open controls. */
+.oc-help-trigger[aria-expanded="true"] {
+  color: var(--oc-current-ink);
+  background-color: var(--oc-current-bg);
+}
+
 [data-compact-picker] .oc-picker-table thead :is(th, tr) {
   border-block-end: none;
   box-shadow: none;

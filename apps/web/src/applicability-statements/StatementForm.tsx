@@ -250,6 +250,7 @@ export default function StatementForm({
       isOpen={isOpen}
       title={t("newStatement")}
       size="wide"
+      isFrameless
       onClose={cancel}
       onSubmit={() => void submit()}
       submitLabel={t("saveStatement")}

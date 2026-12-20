@@ -78,7 +78,7 @@ export default function PolicyPeek({
         />
       )}
     >
-      <PeekProperties rows={[
+      <PeekProperties label={t("policies.policyFacts")} rows={[
         { label: t("policies.owner"), value: (
           policy.owner ? (
             <OwnerField

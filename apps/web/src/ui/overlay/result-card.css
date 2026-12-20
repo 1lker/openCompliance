@@ -1,20 +1,20 @@
-.oc-panel:has(.oc-result-card, .oc-test-properties) .astryx-layout-header h2 {
+.oc-panel:has(.oc-result-card, .oc-peek-band) .astryx-layout-header h2 {
   font-size: 1.125rem;
   font-weight: var(--font-weight-semibold);
 }
-.oc-panel:has(.oc-result-card, .oc-test-properties) .oc-panel-meta-text {
+.oc-panel:has(.oc-result-card) .oc-panel-meta-text {
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
 }
-/* Property-only peeks share the reading rhythm without inheriting a result tone. */
-.oc-panel:has(.oc-result-card, .oc-test-properties) {
+/* Shared reading rhythm for panels with section bands. */
+.oc-panel:has(.oc-result-card, .oc-peek-band) {
   --oc-panel-gap: var(--spacing-5);
   --peek-label-width: 6.5rem;
   --peek-reading-line: 1.375rem;
   --peek-caption: 0.8125rem;
   --peek-result-gap: 0.875rem;
 }
-.oc-panel:has(.oc-result-card, .oc-test-properties) .astryx-layout-content.oc-overlay-body {
+.oc-panel:has(.oc-result-card, .oc-peek-band) .astryx-layout-content.oc-overlay-body {
   background-color: var(--color-background-surface);
 }
 
@@ -45,7 +45,7 @@
   --result-ink: var(--oc-blue-11);
   --result-solid: var(--oc-blue-9);
 }
-.oc-result-heading, .oc-result-actions, .oc-peek-band > h3 {
+.oc-result-heading, .oc-result-actions, .oc-peek-band > :is(h3, header) {
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
@@ -125,7 +125,7 @@
   border-radius: var(--radius-full);
   white-space: nowrap;
 }
-.oc-peek-band > h3 {
+.oc-peek-band > :is(h3, header) {
   box-sizing: border-box;
   min-block-size: var(--spacing-8);
   font-size: 0.8125rem;
@@ -246,10 +246,10 @@
 .oc-result-word { min-inline-size: 0; }
 .oc-result-card .oc-result-actions > * { max-inline-size: 100%; }
 
-.oc-panel:has(.oc-result-card, .oc-test-properties) .astryx-layout-header:has(.oc-mark) .oc-panel-meta {
+.oc-panel:has(.oc-result-card) .astryx-layout-header:has(.oc-mark) .oc-panel-meta {
   padding-inline-start: calc(var(--spacing-6) + var(--spacing-2));
 }
-.oc-panel:has(.oc-result-card, .oc-test-properties) .oc-panel-meta-text {
+.oc-panel:has(.oc-result-card) .oc-panel-meta-text {
   flex: 1 1 auto;
   overflow-wrap: anywhere;
 }
@@ -269,11 +269,11 @@
 }
 
 @media (width < 40rem) {
-  .oc-panel:has(.oc-result-card, .oc-test-properties) {
+  .oc-panel:has(.oc-result-card, .oc-peek-band) {
     --peek-label-width: 6rem;
     --peek-result-gap: var(--spacing-3);
   }
-  .oc-panel:has(.oc-result-card, .oc-test-properties) .astryx-layout-content.oc-overlay-body,
+  .oc-panel:has(.oc-result-card) .astryx-layout-content.oc-overlay-body,
   .oc-result-card {
     padding: var(--spacing-4);
   }
@@ -292,22 +292,37 @@
   }
 }
 
-/* Property-only peeks can use the longest translated label as the shared column width. */
-.oc-panel:not(:has(.oc-result-card)) .oc-test-properties {
-  grid-template-columns: minmax(var(--peek-label-width), max-content) minmax(0, 1fr);
-  column-gap: var(--spacing-4);
-  padding-inline: var(--spacing-3);
+.oc-peek-band > header {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-block: var(--spacing-1);
 }
 
-.oc-panel:not(:has(.oc-result-card)) .oc-test-properties > div:not([data-stacked]) {
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  column-gap: inherit;
+.oc-peek-band > header > h3 {
+  font: inherit;
+  margin: 0;
+}
+
+.oc-panel:has(.oc-peek-band):not(:has(.oc-result-card)) .oc-test-properties > div {
+  align-items: center;
+  column-gap: var(--spacing-3);
+}
+
+.oc-peek-band .oc-test-properties[aria-label] > div {
   padding-inline: 0;
 }
 
-.oc-panel:not(:has(.oc-result-card)) .oc-test-properties dt {
-  max-inline-size: 12rem;
-  overflow-wrap: normal;
-  hyphens: auto;
+/* Keep the two sets of values on one edge when a panel includes longer evidence labels. */
+.oc-panel:has(.oc-test-properties[aria-label]) .oc-test-properties > div {
+  grid-template-columns: min(calc(50% - var(--spacing-2)), calc(2 * var(--peek-label-width))) minmax(0, 1fr);
+}
+
+.oc-peek-band .oc-test-properties[aria-label] :is(dt, dd) {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.oc-peek-band .oc-test-properties[aria-label] dd {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
 }
