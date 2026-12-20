@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- New release notice: administrators see "0.1.6 is available" above Settings in the sidebar, and the newest
+  release with its notes under About. The server asks GitHub's public releases API at most twice a day and
+  sends nothing about the installation. `OPEN_COMPLIANCE_UPDATE_CHECK=off` turns it off.
+
 ## 0.1.5 (2026-12-20)
 
 - Heroku connector removed. Heroku has been in maintenance mode since February 2026 and the connector could

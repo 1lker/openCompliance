@@ -623,6 +623,12 @@ a.oc-inset-crumb-root > svg {
   flex: none;
 }
 
+/* A newer release: the row stays in navigation ink, and only its icon takes the accent, so it is seen without
+   competing with the current page. */
+.oc-sb-update .oc-sb-icon {
+  color: var(--oc-current-ink);
+}
+
 .oc-sb-label {
   flex: 1 1 auto;
   min-inline-size: 0;

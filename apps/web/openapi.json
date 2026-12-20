@@ -77382,6 +77382,47 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/release-update": {
+      "get": {
+        "tags": [
+          "release_update"
+        ],
+        "operationId": "getReleaseUpdate",
+        "responses": {
+          "200": {
+            "description": "Whether a newer release than this server's is out. The server asks GitHub at most twice a day and sends nothing about the installation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseUpdate"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/remediations": {
       "get": {
         "tags": [
@@ -154433,6 +154474,31 @@
           }
         }
       },
+      "LatestRelease": {
+        "type": "object",
+        "required": [
+          "version",
+          "notesUrl"
+        ],
+        "properties": {
+          "notesUrl": {
+            "type": "string",
+            "description": "Its release notes."
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was published."
+          },
+          "version": {
+            "type": "string",
+            "description": "The newest release, such as `0.1.6`."
+          }
+        }
+      },
       "LegalHold": {
         "type": "object",
         "description": "One legal hold (active or released) overriding retention until explicitly released.",
@@ -182835,6 +182901,33 @@
         },
         "additionalProperties": false
       },
+      "ReleaseUpdate": {
+        "type": "object",
+        "required": [
+          "status",
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "type": "string",
+            "description": "The release this server runs."
+          },
+          "latest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LatestRelease",
+                "description": "The newest release, when it is known."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/UpdateStatus"
+          }
+        }
+      },
       "RemediationClosureWithoutProof": {
         "type": "object",
         "description": "A connector remediation task closed without proof while its connector was disconnected,\nshown alongside the failed check in auditor engagement views and handoffs.",
@@ -207580,6 +207673,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "UpdateStatus": {
+        "type": "string",
+        "enum": [
+          "available",
+          "current",
+          "off",
+          "unknown"
+        ]
       },
       "UpdateTraining": {
         "type": "object",

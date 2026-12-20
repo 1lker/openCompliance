@@ -1916,7 +1916,11 @@
     "built": "Interface criada com {{name}}",
     "creditLicense": "Licença de {{name}}",
     "credit": "<credit/> é um sistema de design de código aberto de {{author}}. O Open Compliance tem uma linguagem visual própria baseada nele.",
-    "dev": "Versão de desenvolvimento"
+    "dev": "Versão de desenvolvimento",
+    "updateAvailable": "{{version}} está disponível",
+    "updateAvailableHint": "Open Compliance {{version}} está disponível. Abrir as notas da versão",
+    "newest": "Versão mais recente",
+    "releaseNotes": "Notas da versão {{version}}"
   },
   "headline": {
     "check_failed": "Falha na verificação: {{title}}",

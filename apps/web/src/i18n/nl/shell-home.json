@@ -1880,7 +1880,11 @@
     "built": "Interface gebouwd met {{name}}",
     "creditLicense": "Licentie van {{name}}",
     "credit": "<credit/> is een opensource-ontwerpsysteem van {{author}}. Open Compliance heeft hierop een eigen ontwerptaal gebaseerd.",
-    "dev": "Ontwikkelversie"
+    "dev": "Ontwikkelversie",
+    "updateAvailable": "{{version}} is beschikbaar",
+    "updateAvailableHint": "Open Compliance {{version}} is beschikbaar. Releaseopmerkingen openen",
+    "newest": "Nieuwste versie",
+    "releaseNotes": "Releaseopmerkingen {{version}}"
   },
   "headline": {
     "check_failed": "Controle mislukt: {{title}}",
