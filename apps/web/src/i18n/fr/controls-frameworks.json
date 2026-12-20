@@ -1669,6 +1669,7 @@
   "refusedOnSubmit": "Refus à l’envoi",
   "connected": "Connecté",
   "notConnected": "Non connecté",
+  "notCheckedShort": "Non testé",
   "notCheckedYet": "Pas encore vérifié",
   "pendingReview": "En attente d’examen",
   "followUpRequested": "Suivi demandé",

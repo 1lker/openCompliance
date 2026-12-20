@@ -1,3 +1,4 @@
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { InlineRow } from "../layout/InlineFacts";
 import { translate } from "../../i18n/controlsFrameworks";
 import type { ReactNode } from "react";
@@ -36,7 +37,9 @@ export function MissingSettingsText({ size }: { size?: StatusTextSize }) {
   return <StatusMark form="badge" tone="warning" label={translate("settingsMissing")} size={size} />;
 }
 
-export function ConnectorHealthText({ state, reason, size, appearance, settingsMissing }: {
+export function ConnectorHealthText({ state, reason, size, appearance, settingsMissing, compact }: {
+  /** Short label for a phone page title. Leave all explanations in full. */
+  compact?: boolean;
   settingsMissing?: boolean;
   state: ConnectionHealthState;
   reason?: ReactNode;
@@ -44,7 +47,12 @@ export function ConnectorHealthText({ state, reason, size, appearance, settingsM
   appearance?: StatusAppearance;
 }) {
   const health: HealthForm = formOf(CONNECTOR_HEALTH_FORMS, state);
-  const mark = health.form === "badge"
+  const mark = compact && state === "configured" && !reason ? (
+    <span className="oc-connection-unchecked" title={health.label}>
+      <span aria-hidden="true"><StatusMark form="plain" label={translate("notCheckedShort")} /></span>
+      <VisuallyHidden>{health.label}</VisuallyHidden>
+    </span>
+  ) : health.form === "badge"
     ? <StatusMark form="badge" tone={health.tone} label={health.label} detail={reason} size={size} />
     : <StatusMark form={health.form} appearance={appearance} label={health.label} detail={reason} size={size} />;
   return settingsMissing ? <InlineRow as="span">{mark}<MissingSettingsText size={size} /></InlineRow> : mark;

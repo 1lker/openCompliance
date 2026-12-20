@@ -215,14 +215,14 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
       )}
       finding={findingFor(row)}
       actions={narrow && actions?.(row)}
-      footer={narrow && checkAction !== "date" && (
+      footer={narrow && row.checkId && checkAction !== "date" && (
         <>{checkedCell(row, true)}{checkLink(row)}</>
       )}
       meta={narrow && (
         <>
           {resultCell(row)}
           {detailColumn === "coverage" && coverageCell(row)}
-          {checkAction === "date" && checkedCell(row, true)}
+          {(checkAction === "date" || !row.checkId) && checkedCell(row, true)}
         </>
       )}
     />

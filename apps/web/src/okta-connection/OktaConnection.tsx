@@ -703,7 +703,7 @@ export default function OktaConnection({ access }: {
             <ListItem
               key={scope.scope}
               label={<MachineText>{scope.scope}</MachineText>}
-              description={scope.purpose}
+              description={<Text color="secondary">{scope.purpose}</Text>}
               endContent={<LifecycleText kind="connector_scope" state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"} />}
             />
           ))}

@@ -582,7 +582,7 @@ export function AccessSection({
           <ListItem
             key={item.scope}
             label={<MachineText>{item.scope}</MachineText>}
-            description={item.purpose}
+            description={<Text color="secondary">{item.purpose}</Text>}
           />
         ))}
       </Rows>

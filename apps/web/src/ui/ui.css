@@ -374,6 +374,18 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex: 1 1 auto;
 }
 
+/* Let a long connector name wrap beside its state, without orphaning the chip. */
+.oc-connection-unchecked,
+.oc-connection-unchecked > [aria-hidden] {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.oc-page-type-connection [data-phone-actions] .oc-header-title-row:has(> .oc-connection-unchecked) {
+  flex-wrap: nowrap;
+  min-inline-size: 0;
+}
+
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
 .oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
   min-inline-size: min(100%, min-content);
@@ -3584,6 +3596,14 @@ th[aria-sort] .oc-register-sort > button {
   min-block-size: var(--spacing-5);
   max-inline-size: 100%;
 }
+/* Use the same text hierarchy as the Tests register, with metadata on the next line. */
+.oc-page-type-connection .oc-compact-row > .oc-compact-line:first-child {
+  font-size: var(--text-body-size);
+}
+.oc-page-type-connection .oc-compact-meta > .oc-compact-status + .astryx-text {
+  margin-inline-start: auto;
+}
+
 /* Match the end-aligned Checked heading on registers with relative dates. */
 .oc-compact-date:has(.oc-relative-time) {
   justify-content: flex-end;

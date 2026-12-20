@@ -5369,6 +5369,7 @@
       "mfa2": "{{v0}} MFA",
       "mfaAndSignInEvents": "MFA and sign-in events",
       "mfaDisableCheckParameters": "MFA disable check parameters",
+      "mfaDisableHeading": "MFA disable events",
       "mfaDisableEvents_one": "{{amount}} MFA-disable event",
       "mfaDisableEvents_other": "{{amount}} MFA-disable events",
       "mfaDisabled": "MFA disabled",

@@ -24,6 +24,7 @@ import { PageUnavailable } from "../routes/ViewUnavailable";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { reasonText } from "../test-catalog/display";
 import { readCatalog, type CoverageReason, type TestCatalogEntry, type TestScopeState } from "../test-catalog/transport";
+import { RegionDescriptionPlacement } from "../ui/Region";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -295,7 +296,7 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   const showConnection = !denied && !failure && !setup;
   const providerActions = showConnection && (actions ? connectorActions(actions) : setupAction);
   const pageStatus = health === undefined ? status : (
-    <ConnectorHealthText state={health} reason={healthReason} settingsMissing={settingsMissing} />
+    <ConnectorHealthText state={health} compact={narrow} reason={healthReason} settingsMissing={settingsMissing} />
   );
   return (
     <Page
@@ -315,8 +316,10 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
       {denied && <PageUnavailable reason={denied === "scope" ? "scope" : "role"} />}
       {failure && <PageFailure kind="load" headingLevel={2} {...failure} />}
       <SetupActionsContext.Provider value={setSetupActions}>
-        {setup && <ConnectorNotSetUp {...setup} provider={provider} labelledBy={headingId} />}
-        {page.children}
+        <RegionDescriptionPlacement.Provider value="body">
+          {setup && <ConnectorNotSetUp {...setup} provider={provider} labelledBy={headingId} />}
+          {page.children}
+        </RegionDescriptionPlacement.Provider>
       </SetupActionsContext.Provider>
     </Page>
   );
