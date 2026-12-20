@@ -2436,3 +2436,102 @@ button.oc-list-row-trigger {
     padding-block-start: var(--spacing-1);
   }
 }
+
+/* Anchor both the chip and action at the start of their slots, including rows without an action. */
+.oc-list-row-head[data-oc-row-columns]:has(> .oc-list-row-action[data-reserved]) > .oc-list-row-status {
+  justify-content: flex-start;
+}
+
+.oc-list-row-action[data-reserved] {
+  inline-size: var(--oc-row-action-width, auto);
+  justify-content: flex-start;
+}
+
+/* A linked record and its framework references must remain readable at every width. */
+.oc-list-row-summary[data-wrap-facts] {
+  padding-block: var(--spacing-2);
+  gap: var(--spacing-2);
+}
+
+.oc-list-row-summary[data-wrap-facts]:has(.oc-list-row-meta-line) {
+  padding-block: var(--spacing-1);
+}
+
+.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta-line {
+  min-inline-size: 0;
+}
+
+.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta :is(.oc-facts-line, .oc-fact, .oc-person-text, .oc-person-name),
+.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta > span {
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta .oc-facts-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-1) var(--spacing-3);
+  line-height: var(--spacing-5);
+}
+
+.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta .oc-facts-line .oc-fact::before {
+  content: none;
+}
+
+.oc-list-row-summary[data-wrap-facts] .oc-list-row-column > * {
+  color: var(--color-text-primary);
+  font-size: var(--text-body-size);
+  line-height: var(--spacing-5);
+}
+
+.oc-register-fact-label {
+  color: var(--color-text-secondary);
+  font-size: var(--oc-text-meta-size);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--spacing-5);
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+@media (width < 40rem) {
+  /* The title owns its line. Actions follow the supporting details at their natural size. */
+  .oc-list-row-summary[data-wrap-facts]:has(.oc-list-row-head[data-labeled-action]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .oc-list-row-head[data-labeled-action] {
+    display: contents;
+  }
+
+  .oc-list-row-head[data-labeled-action]:has(> .oc-list-row-action)::after {
+    content: none;
+  }
+
+  .oc-list-row-head[data-labeled-action] > .oc-list-row-title {
+    grid-area: 1 / 1;
+  }
+
+  .oc-list-row-head[data-labeled-action] > .oc-list-row-menu {
+    grid-area: 1 / 2;
+    margin-block: 0;
+  }
+
+  .oc-list-row-head[data-labeled-action] > .oc-list-row-status {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  .oc-list-row-head[data-labeled-action] + .oc-list-row-meta-line {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+
+  .oc-list-row-head[data-labeled-action] > .oc-list-row-action {
+    grid-area: 4 / 1 / 5 / -1;
+    justify-self: start;
+    margin-block: var(--spacing-1) 0;
+    max-inline-size: 100%;
+  }
+}

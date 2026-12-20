@@ -321,6 +321,7 @@
     "actionsUntilLoaded": "台帳が読み込まれるまで「テンプレートから作成」と「新しい方針」は利用できません。",
     "createUntilLoaded": "台帳が読み込まれるまで「新しい方針」は利用できません。",
     "templateUntilLoaded": "台帳が読み込まれるまで「テンプレートから作成」は利用できません。",
+    "draftedApprovedScheduled": "作成、承認、公開予約",
     "startFromTemplate": "テンプレートから作成",
     "morePolicyActions": "方針のその他の操作",
     "importPoliciesMenu": "方針をインポート…",

@@ -356,6 +356,9 @@
     "reports_many": "{{value}} collaborateurs directs"
   },
   "peopleList": {
+    "departmentOrEmail": "Service ou e-mail",
+    "accessRole": "Rôle d’accès",
+    "assignments": "Affectations",
     "active": "Actives",
     "left": "Parties",
     "activeAndLeft": "Personnes actives et parties",

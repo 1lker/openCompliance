@@ -321,6 +321,7 @@
     "actionsUntilLoaded": "Inizia da modello e Nuova politica saranno disponibili al caricamento del registro.",
     "createUntilLoaded": "Nuova politica sarà disponibile al caricamento del registro.",
     "templateUntilLoaded": "Inizia da modello sarà disponibile al caricamento del registro.",
+    "draftedApprovedScheduled": "Redazione, approvazione e pianificazione",
     "startFromTemplate": "Inizia da modello",
     "morePolicyActions": "Altre azioni sulle politiche",
     "importPoliciesMenu": "Importa politiche…",

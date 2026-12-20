@@ -195,6 +195,8 @@ const footerMoreLabel = (): string => commonText("dialog.otherActions");
 
 export type OverlayFooterActionsProps =
   | {
+      /** Keep a short Cancel/submit pair in reading order at natural widths on a phone. */
+      inlinePair?: boolean;
       cancelAction?: ReactNode;
       secondaryActions?: ReactNode;
       primaryAction?: ReactNode;
@@ -243,7 +245,8 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
   const destructivePair = !isChildrenMode && Boolean(props.cancelAction) && !props.secondaryActions
     && inspectActionElement(props.primaryAction).variant === "destructive";
   const rowBelowNarrow = (peekFooterBelowNarrow && collectKeyedActionNodes(props.children).length === 2)
-    || (narrow && destructivePair);
+    || (narrow && destructivePair)
+    || (narrow && "inlinePair" in props && props.inlinePair && !props.secondaryActions);
   const orderedChildren = isChildrenMode ? orderFooterNodes(props.children, narrow && !rowBelowNarrow) : null;
   const fold = orderedChildren && peekFooterBelowNarrow ? foldFooterNodes(orderedChildren) : null;
   const keyedChildren = fold ? fold.kept : orderedChildren;

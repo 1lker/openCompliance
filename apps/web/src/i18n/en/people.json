@@ -347,6 +347,9 @@
     "organisationChartPages": "Organisation chart pages"
   },
   "peopleList": {
+    "departmentOrEmail": "Department or email",
+    "accessRole": "Access role",
+    "assignments": "Assignments",
     "active": "Active",
     "left": "Left",
     "activeAndLeft": "Active and left",
