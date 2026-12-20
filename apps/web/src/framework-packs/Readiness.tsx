@@ -42,7 +42,6 @@ import { PolicyGapText } from "../ui/status/PolicyGapText";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { ReadinessFacts } from "../ui/layout/ReadinessRows";
-import { evidenceParts } from "./evidenceProgress";
 import { packHref } from "./pack-display";
 import type { AuditPeriod, ControlPeriods, FrameworkReadiness, PackKey, ReadinessFigure, ReadinessReading, Requirement } from "./transport";
 
@@ -227,6 +226,12 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     const { figure } = readiness;
     const unmet = figure.notMet;
     const applies = figure.applicable > 0;
+    const parts = [
+      { part: "controls", label: t("controlsWithCurrentEvidence"), data: readiness.controls },
+      { part: "checks", label: t("checksPassing"), data: readiness.checks },
+      { part: "policies", label: t("policiesInForce"), data: readiness.policies },
+      { part: "documents", label: t("evidenceDocumentsCollected"), data: readiness.evidenceDocuments },
+    ] as const;
     const requirement = {
       label: t("requirementsMet"),
       value: applies
@@ -254,7 +259,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
         label={t("readinessParts")}
         items={[
           requirement,
-          ...evidenceParts(readiness).map(({ part, label, data }) => ({
+          ...parts.map(({ part, label, data }) => ({
             label,
             value: <PartLink pack={pack} period={period} part={part} active={active} label={label} {...data} />,
           })),

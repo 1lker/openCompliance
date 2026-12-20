@@ -503,7 +503,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
         overlays={overlays}
       >
         <ContentStack as="section" aria-label={t("allFrameworks")}>
-          <Region title={t("active")} description={t("frameworkCountsHelp")} actions={
+          <Region title={t("active")} description={t("metWhenMappedControlsHaveCurrentEvidencePassing")} actions={
             <Button variant="secondary" label={t("customFrameworks")} onClick={() => setEditing(true)} />
           }>
             <ActiveFrameworks

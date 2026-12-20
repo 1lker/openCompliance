@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { workspaceHref } from "../routes/paths";
 import { ActionLink, EmptyState, ReadinessRows, type ReadinessPart, type ReadinessRow } from "../ui/layout";
+import { formatCount } from "../ui/format";
 import { Mark } from "../ui/marks/Mark";
 import {
   entryMappedCount, entryName, entryPack, entryReadiness, entryRequirementCount,
@@ -13,8 +14,6 @@ import {
 } from "./frameworkFamilies";
 import { formatPackEdition, OriginLabel, packHref } from "./pack-display";
 import type { components } from "../generated/schema";
-import { formatCount } from "../ui/format";
-import { evidenceParts } from "./evidenceProgress";
 import { readinessWords } from "./Readiness";
 import { packKey, type PackSummary } from "./transport";
 
@@ -108,15 +107,9 @@ function figureText(figure?: ReadinessFigure | null) {
   return <Text hasTabularNumbers>{translate("partOfTotal", { value: formatInlineCount(figure.met), second: formatInlineCount(figure.applicable) })}</Text>;
 }
 
-function evidence(pack?: PackSummary) {
-  if (!pack?.evidenceProgress) return undefined;
-  return evidenceParts(pack.evidenceProgress).map(({ part, header, label, data }) => ({
-    key: part,
-    label: part === "checks" || part === "controls" ? header : label,
-    header,
-    description: label,
-    count: translate("partOfTotal", { value: formatCount(data.met), second: formatCount(data.total) }),
-  }));
+function currentEvidence(pack?: PackSummary) {
+  const controls = pack?.evidenceProgress?.controls;
+  return controls && translate("partOfTotal", { value: formatCount(controls.met), second: formatCount(controls.total) });
 }
 
 function row(entry: FrameworkEntry, props: Props): ReadinessRow {
@@ -132,7 +125,7 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
     segments: segments(figure),
     figure: figureText(figure),
     figureLabel: figureLabel(figure),
-    evidence: entry.kind === "family" && entry.active.length > 1 ? undefined : evidence(pack),
+    evidence: entry.kind === "family" && entry.active.length > 1 ? undefined : currentEvidence(pack),
     action: nextStep(entry, figure),
     menu: menu(entry, props),
   };
@@ -150,7 +143,7 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
         segments: segments(part.readiness),
         figure: figureText(part.readiness),
         figureLabel: figureLabel(part.readiness),
-        evidence: evidence(part),
+        evidence: currentEvidence(part),
       };
     }),
     addable: addable.map((member) => addPart(entry, member, props)),
