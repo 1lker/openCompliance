@@ -3600,3 +3600,13 @@ th[aria-sort] .oc-register-sort > button {
   box-sizing: border-box;
   padding-inline-end: var(--spacing-2);
 }
+
+.oc-help-trigger:not([aria-expanded="true"]) {
+  color: var(--color-text-secondary);
+}
+
+/* Give a pinned help button the same current state as other open controls. */
+.oc-help-trigger[aria-expanded="true"] {
+  color: var(--oc-current-ink);
+  background-color: var(--oc-current-bg);
+}

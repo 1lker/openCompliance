@@ -91626,6 +91626,8 @@ export interface operations {
                 after?: string;
                 /** @description Text the display name or contact email contains, ignoring case; at most 254 characters */
                 search?: string;
+                /** @description Comma-separated member IDs, up to one directory page */
+                ids?: string;
             };
             header?: never;
             path?: never;
