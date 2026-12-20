@@ -23,7 +23,7 @@ import type { NavIcon } from "../../workspace-nav";
 import { goShortcut, shortcuts } from "../shortcuts";
 import "../shell.css";
 import { RecordPanelContext } from "./RecordNavigation";
-import { TopBarBackSlotContext, TopBarTrailSlotContext } from "./TopBarTrail";
+import { TopBarBackSlotContext, TopBarSection, TopBarTrailSlotContext } from "./TopBarTrail";
 import { AppSidebar, DockModeContext, SidebarTriggerGlyph } from "./AppSidebar";
 
 export type ShellNavItem = {
@@ -364,7 +364,9 @@ export function WorkspaceShellFrame({
         <div className="oc-inset-body">
           <TopBarBackSlotContext value={backSlot}>
             <TopBarTrailSlotContext value={trailSlot}>
-              <RecordPanelContext value={recordPanel}>{children}</RecordPanelContext>
+              <TopBarSection value={{ label: crumb, href: crumbHref }}>
+                <RecordPanelContext value={recordPanel}>{children}</RecordPanelContext>
+              </TopBarSection>
             </TopBarTrailSlotContext>
           </TopBarBackSlotContext>
         </div>

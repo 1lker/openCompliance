@@ -1062,3 +1062,64 @@ a.oc-inset-crumb-root > svg {
   border-radius: var(--radius-inner);
   font: inherit;
 }
+
+/* Keep the register heading in the phone's location row. Preserve links to distinct ancestors. */
+@media (width < 40rem) {
+  .oc-inset-header:has(.oc-register-heading) {
+    block-size: auto;
+    min-block-size: var(--oc-inset-header-size);
+    padding-block: var(--spacing-1);
+  }
+
+  .oc-inset-trail:has(.oc-register-heading) {
+    flex: 1 1 auto;
+    gap: var(--spacing-2);
+    white-space: normal;
+  }
+
+  .oc-inset-header:has(.oc-register-heading[data-same-section]) .oc-inset-crumb,
+  .oc-inset-header:has(.oc-register-heading[data-same-section]) .oc-inset-crumb-sep {
+    display: none;
+  }
+
+  .oc-inset-header:has(.oc-register-heading) .oc-inset-crumbs {
+    flex-shrink: 0;
+    max-inline-size: 55%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .oc-inset-header:has(.oc-register-heading) .oc-inset-crumb-root {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+  }
+
+  .oc-inset-header:has(.oc-register-heading) .oc-inset-crumb {
+    flex: none;
+  }
+
+  .oc-inset-trail:has(.oc-register-heading)::before {
+    content: "›";
+    color: var(--color-text-secondary);
+  }
+
+  .oc-register-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--spacing-2);
+    min-inline-size: 0;
+  }
+
+  .oc-register-heading h1.oc-header-heading {
+    font-size: var(--text-heading-3-size, var(--text-label-size));
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--spacing-6);
+    overflow-wrap: anywhere;
+  }
+
+  .oc-register-heading h1 a {
+    color: inherit;
+    text-decoration: none;
+  }
+}

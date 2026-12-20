@@ -602,12 +602,28 @@ function WorkspacePage({
   ].filter(Boolean).join(" ");
 
   const headerRef = useRef<HTMLDivElement>(null);
+  const mobileRegister = narrow && isAutoHeight && effectiveType === "register" && type === "register"
+    && trailTarget !== undefined && !resolvedArrivalBack && !resolvedMark && !status && showHeader && !pendingHeader && !phoneActions;
+  const [registerBar, setRegisterBar] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const frame = registerBar?.closest<HTMLElement>(".oc-page-layout");
+    if (!frame || !registerBar) return;
+    const measure = () => frame.style.setProperty("--oc-register-clearance", `${registerBar.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(registerBar);
+    return () => {
+      observer.disconnect();
+      frame.style.removeProperty("--oc-register-clearance");
+    };
+  }, [registerBar]);
   const pagePadding = narrow && effectiveType === "dashboard" ? 4 : 6;
   const headerSlot = showHeader && (!embedded || hasTools) ? (
     <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
       padding={pagePadding}
-      paddingBlockEnd={3}
+      paddingBlockStart={mobileRegister ? (hasTools ? 2 : 0) : undefined}
+      paddingBlockEnd={mobileRegister && !hasTools ? 0 : 3}
       className={headerClassName}
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
@@ -615,6 +631,7 @@ function WorkspacePage({
         {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           isRecord={isRecord}
           compactActions={compactOnPhone}
+          registerActions={mobileRegister ? registerBar : undefined}
           title={resolvedTitle}
           mark={resolvedMark}
           status={status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined)}
@@ -640,7 +657,7 @@ function WorkspacePage({
         ) : null}
         {toolbar}
       </VStack>
-      {!embedded && <HeaderShortcuts header={headerRef} />}
+      {!embedded && <HeaderShortcuts header={headerRef} actions={registerBar} />}
     </LayoutHeader>
     </TrailTargetProvider>
   ) : undefined;
@@ -690,6 +707,7 @@ function WorkspacePage({
             </div>
           ) : tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
         </VStack>
+        {mobileRegister && <div className="oc-register-actions oc-page-header" ref={setRegisterBar} />}
         {narrow && phoneActions && (
           <div className="oc-phone-actions">
             <Actions align="end">{phoneActions}</Actions>

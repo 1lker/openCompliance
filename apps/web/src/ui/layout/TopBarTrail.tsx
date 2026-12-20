@@ -13,6 +13,9 @@ export const TopBarTrailSlotContext = createContext<HTMLElement | null | undefin
  */
 export const TopBarBackSlotContext = createContext<HTMLElement | null | undefined>(undefined);
 
+/** A register whose heading repeats the shell section keeps its link in the heading. */
+export const TopBarSection = createContext<{ label?: string; href?: string }>({});
+
 /** Where this page's header draws its trail: the shell's slot, or `undefined` for the line above the title. */
 const TrailTargetContext = createContext<HTMLElement | null | undefined>(undefined);
 

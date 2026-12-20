@@ -29,7 +29,7 @@ import { useIsNarrow } from "./breakpoints";
 import { listKeyLabel, listShortcuts } from "./shortcuts";
 import { useHasKeyboardList } from "./layout/useListKeyboard";
 import { Actions } from "./layout/Actions";
-import { TopBarBack, TopBarTrail } from "./layout/TopBarTrail";
+import { TopBarBack, TopBarSection, TopBarTrail } from "./layout/TopBarTrail";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
 import { arrangeActions, foldIntoMenu, type ActionNode } from "./pageHeaderActions";
@@ -117,15 +117,20 @@ export function PageHeader({
   areaRefs,
   isRecord = false,
   compactActions = false,
+  registerActions,
 }: PageHeaderProps & {
   /** The element screens fill through `PageHeaderActions`. */
   areaRefs?: HeaderAreaRefs;
   isRecord?: boolean;
   compactActions?: boolean;
+  /** On a phone the shell holds the register title and the page provides an action bar. */
+  registerActions?: HTMLDivElement | null;
 }) {
   const narrow = useIsNarrow();
   const { t } = useTranslation("controls-frameworks");
   const hasList = useHasKeyboardList();
+  const section = useContext(TopBarSection);
+  const sameSection = registerActions !== undefined && section.label === title;
   const heading = titleSize === "section" ? (
     <Text
       as="h1"
@@ -147,7 +152,7 @@ export function PageHeader({
       tabIndex={headingRef ? -1 : undefined}
       className="oc-header-heading"
     >
-      {title}
+      {sameSection && section.href ? <a href={section.href}>{title}</a> : title}
     </Heading>
   );
   const titleLine = titleSize === "section" ? SECTION_FIRST_LINE : FIRST_LINE;
@@ -185,6 +190,32 @@ export function PageHeader({
     ? ({ minBlockSize: titleLine.blockSize, "--oc-header-title-line": titleLine.blockSize } as CSSProperties)
     : titleLine;
   const slot = areaRefs ? <div ref={areaRefs.actions} className="oc-portal-slot" /> : null;
+  if (registerActions !== undefined) {
+    return (
+      <>
+        <TopBarBack>{arrivalBack}</TopBarBack>
+        <TopBarTrail>
+          {breadcrumbs}
+          <div className="oc-register-heading" data-same-section={sameSection || undefined}>
+            {markedTitle}
+            {status}
+            {arranged.statusSelect}
+          </div>
+        </TopBarTrail>
+        {registerActions && createPortal(
+          <Actions align="end" stretchBelow="narrow">
+            {arranged.lead}
+            {arranged.secondaries}
+            {menu}
+            {slot}
+            {arranged.titlePrimary}
+            {arranged.primary}
+          </Actions>,
+          registerActions,
+        )}
+      </>
+    );
+  }
   const hasActions = isRecord || nodes.length > 0 || areaRefs !== undefined;
 
   const phoneActions = compact && !isRecord;
