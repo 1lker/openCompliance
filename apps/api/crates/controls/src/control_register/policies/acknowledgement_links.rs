@@ -20,6 +20,7 @@ use crate::control_register::{PAGE_SIZE, text};
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all(serialize = "camelCase"))]
+#[schema(rename_all = "camelCase")]
 struct Outstanding {
     person_id: String,
     revision: i32,
@@ -110,8 +111,8 @@ pub async fn outstanding(
         .unwrap_or_default();
     // Keep the facet totals even when the selected filter has no matches. Both the
     // totals and the bounded page see the same snapshot. Negative IDs are direct grants.
-    let (total_count, overdue_count, manual_count, sqlx::types::Json(mut assignments)):
-        (i64,i64,i64,sqlx::types::Json<Vec<Outstanding>>) = sqlx::query_as(
+    let (total_count, overdue_count, manual_count, sqlx::types::Json(mut assignments)) =
+        sqlx::query_as::<_, (i64, i64, i64, sqlx::types::Json<Vec<Outstanding>>)>(
         "WITH pending AS (
            SELECT r.id, p.display_name, r.policy_id, a.active_revision AS revision,
                   r.added_at AS assigned_at, r.due_on, p.member_id IS NULL AND r.member_id IS NULL AS directory_only,
