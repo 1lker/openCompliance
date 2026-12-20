@@ -376,7 +376,9 @@ function HomeRowsCardSkeleton({ rows, titleWidth, hasAction = false, hasStatus =
 }
 
 /** Reserve the checklist meter, phase bands and steps in the same rail slot as the loaded card. */
-export function HomeSetupSkeleton({ phases }: { phases: readonly number[] }) {
+type SetupPhases = readonly (readonly { startsGroup: boolean }[])[];
+
+export function HomeSetupSkeleton({ phases }: { phases: SetupPhases }) {
   const { t } = useTranslation("shell-home");
   const narrow = useIsNarrow();
   const actionHeight = narrow ? "var(--spacing-11)" : "var(--size-element-md)";
@@ -391,23 +393,29 @@ export function HomeSetupSkeleton({ phases }: { phases: readonly number[] }) {
         {phases.map((rows, phase) => (
           <VStack key={phase} gap={1}>
             <Control width="100%" height="var(--oc-setup-band-height)" />
-            <HomeCardHead width="8rem" hasAction />
-            <Rows kind="steps">
-              {Array.from({ length: rows }, (_, index) => (
-                <ListRow
-                  key={index}
-                  leading={<Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius="rounded" />}
-                  title={<Line width={rowWidths(index)[0]} />}
-                  meta={<Line size="meta" width={rowWidths(index)[1]} />}
-                  body={index === 0 && (
-                    <VStack gap={1}>
-                      {narrow && <Line size="meta" width={rowWidths(index)[0]} />}
-                      <Control width="8rem" height={actionHeight} isPill />
-                    </VStack>
-                  )}
-                />
-              ))}
-            </Rows>
+            {rows.map(({ startsGroup }, index) => (
+              <VStack key={index} gap={1}>
+                {startsGroup && (
+                  <div className="oc-step-group-title">
+                    <Line width="8rem" />
+                    <Control width="5.5rem" height="var(--spacing-5)" isPill />
+                  </div>
+                )}
+                <Rows kind="steps">
+                  <ListRow
+                    leading={<Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius="rounded" />}
+                    title={<Line width={rowWidths(index)[0]} />}
+                    meta={<Line size="meta" width={rowWidths(index)[1]} />}
+                    body={index === 0 && (
+                      <VStack gap={1}>
+                        {narrow && <Line size="meta" width={rowWidths(index)[0]} />}
+                        <Control width="8rem" height={actionHeight} isPill />
+                      </VStack>
+                    )}
+                  />
+                </Rows>
+              </VStack>
+            ))}
           </VStack>
         ))}
       </div>
@@ -438,7 +446,7 @@ function HomeSummarySkeleton() {
  * (`HomeFocus`), the work as one titled card of rows, beside it the rail of the program's cards (the frameworks, the
  * recent record). Below 1024 px one column in Home's order.
  */
-function DashboardSkeletonBody({ setupPhases }: { setupPhases?: readonly number[] }) {
+function DashboardSkeletonBody({ setupPhases }: { setupPhases?: SetupPhases }) {
   const { t } = useTranslation("shell-home");
   return (
     <HomeFocus
@@ -836,7 +844,7 @@ export function PageSkeleton({
   overlays,
 }: {
   kind: PageSkeletonKind;
-  setupPhases?: readonly number[];
+  setupPhases?: SetupPhases;
   label: string;
   /** How many rows the list will show when that is known; otherwise the rows fill the window. */
   rows?: number;

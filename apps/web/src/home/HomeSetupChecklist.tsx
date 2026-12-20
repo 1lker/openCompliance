@@ -13,7 +13,8 @@ import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { firstOpenStep, programProfileQuery } from "../program-profile/transport";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionLink, HomeCard, HomePhaseHeading, ListRow, RowGoEnd, Rows, StepGroup, TightStack } from "../ui/layout";
+import { ActionLink, HomeCard, ListRow, RowGoEnd, Rows, StepGroup, TightStack } from "../ui/layout";
+import { SetupGroupHeading } from "../ui/Setup";
 import { PageFailure } from "../ui/states/PageFailure";
 import { HomeSetupSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, SetupStepMark, type SetupStageState } from "../ui/status/SetupStageText";
@@ -346,10 +347,9 @@ function ChecklistRows({ groups, profile, access, byStage }: {
         const done = rows.filter((row) => row.state === "done").length;
         return (
           <TightStack key={phase}>
-            <HomePhaseHeading
-              title={t(`setup.${phase}`)}
-              current={current === phase}
-              complete={done === rows.length}
+            <SetupGroupHeading
+              label={t(`setup.${phase}`)}
+              state={done === rows.length ? "done" : current === phase ? "in_progress" : "not_started"}
               count={t("setup.stepsDone", { done: formatCount(done), total: formatCount(rows.length) })}
             />
             {phase === "getSetUp" && profileRow}

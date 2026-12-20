@@ -1,4 +1,3 @@
-import { STEP_KEYS } from "./setupPhases";
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
@@ -6,6 +5,7 @@ import type { components } from "../generated/schema";
 import { sessionScopeKey } from "../shared/access";
 import { isNonNegativeSafeInteger, isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
+import { STAGE_KEYS, STEP_KEYS } from "./setupPhases";
 
 export type SetupChecklist = components["schemas"]["SetupChecklist"];
 export type SetupStage = components["schemas"]["SetupChecklistStage"];
@@ -15,10 +15,6 @@ export type StageKey = SetupStage["key"];
 export type StepKey = SetupStep["key"];
 
 const checklistPath = "/api/workspace/setup-checklist";
-
-export const STAGE_KEYS: readonly string[] = [
-  "frameworks_and_scope", "controls_and_owners", "policies", "evidence", "people", "systems", "vendors", "risks", "audit",
-] satisfies readonly StageKey[];
 
 function isCount(value: unknown): value is SetupCount {
   if (!isRecord(value) || !isNonNegativeSafeInteger(value.done) || !isNonNegativeSafeInteger(value.total) || value.done > value.total) return false;

@@ -90,7 +90,6 @@
   border: 0;
   border-radius: 0;
   overflow: visible;
-  scroll-margin-block-start: var(--spacing-4);
 }
 
 .oc-home-focus[data-has-summary] .oc-home-card-head {
@@ -113,12 +112,16 @@
   border: 0;
 }
 
-.oc-home-phase-heading {
+.oc-home-focus-setup :is(.oc-home-card, .oc-home-card-title > h2) {
+  scroll-margin-block-start: var(--spacing-4);
+}
+
+.oc-setup-phase-heading {
   margin: 0;
   font: inherit;
 }
 
-.oc-home-phase-heading .oc-group-band {
+.oc-setup-phase-heading .oc-group-band {
   min-block-size: var(--oc-setup-band-height);
 }
 
@@ -134,7 +137,7 @@
 }
 
 @container setup-rail (width < 25rem) {
-  .oc-home-phase-heading .oc-group-band-text {
+  .oc-setup-phase-heading .oc-group-band-text {
     flex-direction: column;
     align-items: flex-start;
   }

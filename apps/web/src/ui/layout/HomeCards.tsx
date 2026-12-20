@@ -6,7 +6,6 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { SetupStepMark } from "../status/SetupStageText";
 import { Mark } from "../marks/Mark";
 import { PageSlot } from "./PageSlot";
 import { GroupBand, ListRow, type ListRowProps } from "./Rows";
@@ -77,26 +76,6 @@ export function HomeCard({
       <div className="oc-home-card-body">{children}</div>
       {footer && <div className="oc-home-card-foot">{footer}</div>}
     </section>
-  );
-}
-
-/** Roadmap bands are headings. All steps stay visible in their phase. */
-export function HomePhaseHeading({ title, count, current, complete }: {
-  title: string;
-  count: string;
-  current: boolean;
-  complete: boolean;
-}) {
-  return (
-    <h3 className="oc-home-phase-heading" aria-current={current ? "step" : undefined}>
-      <GroupBand
-        leading={<Icon icon="chevronDown" size="sm" color="secondary" />}
-        label={title}
-        count={count}
-        current={current}
-        end={current ? <SetupStepMark state="in_progress" /> : complete && <SetupStepMark state="done" />}
-      />
-    </h3>
   );
 }
 

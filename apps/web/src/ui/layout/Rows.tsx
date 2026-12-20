@@ -32,7 +32,7 @@ export function GroupBand({ leading, label, count, end, current }: {
       <span className="oc-group-band-slot">{leading}</span>
       <span className="oc-group-band-text">
         <span>{label}</span>
-        {count != null && <span className="oc-group-band-count">{count}</span>}
+        {count != null && <>{" "}<span className="oc-group-band-count">{count}</span></>}
       </span>
       {end && <span className="oc-group-band-slot">{end}</span>}
     </span>
