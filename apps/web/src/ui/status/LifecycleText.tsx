@@ -796,5 +796,11 @@ export function LifecycleText<K extends LifecycleKind>({ kind, state, date, deta
   const label = date ? <>{entry.label} <DateText value={date} /></> : entry.label;
   return entry.form === "plain"
     ? <StatusMark form="plain" label={label} icon={entry.icon} detail={detail} size={size} />
-    : <StatusMark form={entry.form} label={label} detail={detail} size={size} />;
+    : <StatusMark
+      form={entry.form}
+      label={label}
+      detail={detail}
+      size={size}
+      symbol={entry.form === "done" && (state === "completed" || state === "done" || state === "verified") ? "complete" : undefined}
+    />;
 }
