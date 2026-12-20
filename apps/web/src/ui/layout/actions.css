@@ -13,9 +13,18 @@
   text-decoration: none;
 }
 
-.oc-guide-label svg {
+.oc-guide-label {
   display: inline-block;
-  vertical-align: middle;
+  max-inline-size: 100%;
+  text-wrap: balance;
+}
+
+.oc-guide-label > span {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  gap: var(--spacing-1);
+  vertical-align: bottom;
 }
 
 /* A localized guide label may need two lines beside its external-link mark. */

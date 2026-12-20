@@ -816,7 +816,7 @@
 
 /* Keep the instructions on the same reading measure as their introduction. */
 .oc-region:has(.oc-instructions) {
-  --oc-instruction-leading: calc(var(--text-body-leading) + var(--spacing-0-5));
+  --oc-instruction-leading: calc(var(--spacing-5) + var(--spacing-0-5));
 }
 
 .oc-region:has(.oc-instructions) > :not(.oc-region-header),
@@ -824,9 +824,13 @@ ol.oc-instructions {
   max-inline-size: 40rem;
 }
 
-.oc-region:has(.oc-instructions) > .astryx-text,
+.oc-region:has(.oc-instructions) > .astryx-stack > .astryx-text,
 ol.oc-instructions .astryx-stack > .astryx-text {
   line-height: var(--oc-instruction-leading);
+}
+
+ol.oc-instructions .astryx-text[data-type="label"] {
+  font-weight: var(--font-weight-semibold);
 }
 
 ol.oc-instructions > li {
@@ -854,6 +858,15 @@ ol.oc-instructions > li:has(.oc-action-link) {
 
 ol.oc-instructions pre {
   margin-block-start: var(--spacing-2);
+}
+
+/* On phones the code can use the marker column too. Copy stays in the block header. */
+@media (width < 40rem) {
+  ol.oc-instructions pre {
+    margin-inline-start: calc(-1 * var(--spacing-8));
+    inline-size: calc(100% + var(--spacing-8));
+    max-inline-size: none;
+  }
 }
 
 /* The footer participates in layout. Its own height reserves space for the final controls. */

@@ -65,6 +65,8 @@ export function ActionLink(props: ActionLinkProps) {
   }
   const direction: Direction = href === undefined ? "more" : isExternal ? "out" : "forward";
   const mark = <Icon icon={ICONS[direction]} />;
+  // Keep the last word with the mark even when the guide label spans two lines.
+  const lastWord = label.lastIndexOf(" ") + 1;
   // `oc-action-fixed`: an action row never stretches it across a narrow screen, where a full-width
   // quiet button would float its label in the middle; it keeps its own width at the row's end.
   return (
@@ -79,7 +81,11 @@ export function ActionLink(props: ActionLinkProps) {
         rel={isExternal ? "noopener noreferrer" : undefined}
         onClick={onClick}
       >
-        {props.tone === "accent" ? <span className="oc-guide-label">{label}{"\u00a0"}{mark}</span> : undefined}
+        {props.tone === "accent" ? (
+          <span className="oc-guide-label">
+            {label.slice(0, lastWord)}<span>{label.slice(lastWord)}{mark}</span>
+          </span>
+        ) : undefined}
       </Button>
     </span>
   );
