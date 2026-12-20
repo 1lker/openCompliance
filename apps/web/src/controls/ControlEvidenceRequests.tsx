@@ -1,3 +1,4 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -656,7 +657,7 @@ export default function ControlEvidenceRequests({
         <ContentStack as="section" aria-labelledby="linked-evidence-request-heading">
           <InlineRow justify="between">
             <Heading id="linked-evidence-request-heading" level={3} accessibilityLevel={subsectionLevel} ref={linkedHeading} tabIndex={-1}>{t("linkedEvidenceRequest")}</Heading>
-            <Button label={t("backToEvidenceRequests")} variant="ghost"
+            <BackLink label={t("backToEvidenceRequests")} variant="ghost"
               isDisabled={Boolean(action)} onClick={backToRequests} />
           </InlineRow>
           {linked.kind === "loading" && <RegionSkeleton label={t("loadingLinkedEvidenceRequest")} rows={2} />}

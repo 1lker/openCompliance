@@ -1,11 +1,11 @@
 import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
+import { LayoutHeader } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Children, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ProductGlyph, WorkspaceBrandMark, WorkspaceLogoMark } from "./BrandMark";
-import { InsidePageContext } from "./PageContext";
+import { Page } from "./Page";
 import "../ui.css";
 import "./public-portal.css";
 
@@ -34,25 +34,11 @@ const PORTAL_MAIN_ID = "oc-portal-main";
  * so signed-in full loads do not flash the public sign-in banner or Appearance menu.
  */
 export function EntryPendingFrame({ children }: { children: ReactNode }) {
-  return (
-    <InsidePageContext.Provider value={true}>
-      <Layout
-        height="fill"
-        contentWidth={640}
-        content={(
-          <LayoutContent role="main" padding={6}>
-            <VStack gap={6} className="oc-sign-in-content">
-              {children}
-            </VStack>
-          </LayoutContent>
-        )}
-      />
-    </InsidePageContext.Provider>
-  );
+  return <Page type="entry">{children}</Page>;
 }
 
 /**
- * Standalone sign-in and session-check frame (LAYOUT-SPEC §2 form column capped at 640 px,
+ * Standalone sign-in and session-check frame (the form column,
  * with a minimal top bar holding the product name and appearance menu).
  *
  * Preview: from 1024 px the frame is split, a quiet brand panel on the start side (the mark, one line on what Open
@@ -68,51 +54,44 @@ export function SignInFrame({
 }) {
   const { t } = useTranslation();
   return (
-    <InsidePageContext.Provider value={true}>
-      <div className="oc-sign-in-split">
-        <SkipToContent targetId={SIGN_IN_MAIN_ID} label={t("brand.skipToContent")} />
-        <aside className="oc-sign-in-brand" aria-label={t("brand.about")}>
-          <HStack gap={2} vAlign="center" className="oc-sign-in-brand-name">
-            <WorkspaceBrandMark />
-            <Text weight="semibold">Open Compliance</Text>
-          </HStack>
-          <VStack gap={2} className="oc-sign-in-brand-copy">
-            <Text as="p" type="large">{t("brand.tagline")}</Text>
-            <Text as="p" color="secondary" className="oc-sign-in-brand-detail">
-              {t("brand.detail")}
-            </Text>
-          </VStack>
-          <Text type="supporting" color="secondary" className="oc-sign-in-brand-foot">{t("brand.footer")}</Text>
-        </aside>
-        <div className="oc-sign-in-main">
-          <Layout
-            height="fill"
-            contentWidth={640}
-            header={(
-              <LayoutHeader role="banner" hasDivider padding={6}>
-                <VStack gap={1}>
-                  <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-                    <HStack gap={2} vAlign="center" className="oc-sign-in-header-brand">
-                      <WorkspaceBrandMark />
-                      <Text weight="semibold">Open Compliance</Text>
-                    </HStack>
-                    {appearanceMenu}
+    <div className="oc-sign-in-split">
+      <SkipToContent targetId={SIGN_IN_MAIN_ID} label={t("brand.skipToContent")} />
+      <aside className="oc-sign-in-brand" aria-label={t("brand.about")}>
+        <HStack gap={2} vAlign="center" className="oc-sign-in-brand-name">
+          <WorkspaceBrandMark />
+          <Text weight="semibold">Open Compliance</Text>
+        </HStack>
+        <VStack gap={2} className="oc-sign-in-brand-copy">
+          <Text as="p" type="large">{t("brand.tagline")}</Text>
+          <Text as="p" color="secondary" className="oc-sign-in-brand-detail">
+            {t("brand.detail")}
+          </Text>
+        </VStack>
+        <Text type="supporting" color="secondary" className="oc-sign-in-brand-foot">{t("brand.footer")}</Text>
+      </aside>
+      <div className="oc-sign-in-main">
+        <Page
+          type="entry"
+          id={SIGN_IN_MAIN_ID}
+          banner={(
+            <LayoutHeader role="banner" hasDivider padding={6}>
+              <VStack gap={1}>
+                <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+                  <HStack gap={2} vAlign="center" className="oc-sign-in-header-brand">
+                    <WorkspaceBrandMark />
+                    <Text weight="semibold">Open Compliance</Text>
                   </HStack>
-                  <Text as="p" color="secondary" className="oc-sign-in-header-line">{t("brand.tagline")}</Text>
-                </VStack>
-              </LayoutHeader>
-            )}
-            content={(
-              <LayoutContent role="main" padding={6} id={SIGN_IN_MAIN_ID} tabIndex={-1}>
-                <VStack gap={6} className="oc-sign-in-content">
-                  {children}
-                </VStack>
-              </LayoutContent>
-            )}
-          />
-        </div>
+                  {appearanceMenu}
+                </HStack>
+                <Text as="p" color="secondary" className="oc-sign-in-header-line">{t("brand.tagline")}</Text>
+              </VStack>
+            </LayoutHeader>
+          )}
+        >
+          {children}
+        </Page>
       </div>
-    </InsidePageContext.Provider>
+    </div>
   );
 }
 
@@ -148,7 +127,7 @@ function PublicBrand({ logo, name, tagline }: { logo?: { src: string; name: stri
 }
 
 /**
- * Standalone frame for the anonymous public Trust Center page (LAYOUT-SPEC §2 mixed-content column at 960 px), with
+ * Standalone frame for the anonymous public Trust Center page (standard column), with
  * zero internal workspace chrome. Top to bottom: a top bar that stays at the top of the window (the organisation, links
  * to the page's sections, the visitor's language and theme); an intro band on the surface (the page title with its
  * actions, the organisation's own summary, how to reach it); the sections on the page's ground; a quiet footer.
@@ -195,55 +174,53 @@ export function PublicTrustCenterFrame({
   const hasSections = Children.toArray(children).length > 0;
   const { t } = useTranslation("trust-visitor");
   return (
-    <InsidePageContext.Provider value={true}>
-      <div className="oc-portal" data-document={documentBrand ? "true" : undefined}>
-        <SkipToContent targetId={PORTAL_MAIN_ID} label={t("nav.skipToContent")} />
-        <header role="banner" className="oc-portal-bar">
-          <div className="oc-portal-bar-inner">
-            {documentBrand ? (
-              <div className="oc-portal-brand">
-                <WorkspaceLogoMark src={documentBrand.icon} />
-                <Text weight="medium" maxLines={1}><bdi>{documentBrand.name}</bdi></Text>
-              </div>
-            ) : <PublicBrand logo={logo} name={name} tagline={tagline} />}
-            {nav && nav.length > 0 && (
-              <nav className="oc-portal-nav" aria-label={navLabel}>
-                {nav.map((item) => (
-                  <a key={item.href} href={item.href} className="oc-portal-nav-link">{item.label}</a>
-                ))}
-              </nav>
-            )}
-            <div className="oc-portal-controls">
-              {languageMenu}
-              {appearanceMenu}
+    <Page type="portal">
+      <SkipToContent targetId={PORTAL_MAIN_ID} label={t("nav.skipToContent")} />
+      <header role="banner" className="oc-portal-bar">
+        <div className="oc-portal-bar-inner">
+          {documentBrand ? (
+            <div className="oc-portal-brand">
+              <WorkspaceLogoMark src={documentBrand.icon} />
+              <Text weight="medium" maxLines={1}><bdi>{documentBrand.name}</bdi></Text>
+            </div>
+          ) : <PublicBrand logo={logo} name={name} tagline={tagline} />}
+          {nav && nav.length > 0 && (
+            <nav className="oc-portal-nav" aria-label={navLabel}>
+              {nav.map((item) => (
+                <a key={item.href} href={item.href} className="oc-portal-nav-link">{item.label}</a>
+              ))}
+            </nav>
+          )}
+          <div className="oc-portal-controls">
+            {languageMenu}
+            {appearanceMenu}
+          </div>
+        </div>
+      </header>
+      <main role="main" className="oc-portal-main" data-document={documentBrand ? "true" : undefined} id={PORTAL_MAIN_ID} tabIndex={-1}>
+        {(pageHeader || intro) && (
+          <div className="oc-portal-intro">
+            <div className="oc-portal-column">
+              <VStack gap={4}>
+                {pageHeader}
+                {intro}
+              </VStack>
             </div>
           </div>
-        </header>
-        <main role="main" className="oc-portal-main" id={PORTAL_MAIN_ID} tabIndex={-1}>
-          {(pageHeader || intro) && (
-            <div className="oc-portal-intro">
-              <div className="oc-portal-column">
-                <VStack gap={4}>
-                  {pageHeader}
-                  {intro}
-                </VStack>
-              </div>
+        )}
+        {(notice || hasSections) && (
+          <div className="oc-portal-body">
+            <div className="oc-portal-column">
+              <VStack gap={6}>
+                {notice}
+                {hasSections && <div className="oc-portal-sections">{children}</div>}
+              </VStack>
             </div>
-          )}
-          {(notice || hasSections) && (
-            <div className="oc-portal-body">
-              <div className="oc-portal-column">
-                <VStack gap={6}>
-                  {notice}
-                  {hasSections && <div className="oc-portal-sections">{children}</div>}
-                </VStack>
-              </div>
-            </div>
-          )}
-        </main>
-        {footer && <footer className="oc-portal-foot"><ProductGlyph size={16} />{footer}</footer>}
-      </div>
-    </InsidePageContext.Provider>
+          </div>
+        )}
+      </main>
+      {footer && <footer className="oc-portal-foot"><ProductGlyph size={16} />{footer}</footer>}
+    </Page>
   );
 }
 
