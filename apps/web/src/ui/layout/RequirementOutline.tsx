@@ -25,6 +25,8 @@ export type OutlineItem = {
 
 export type RequirementOutlineProps = {
   items: OutlineItem[];
+  /** The full-page tree shares its expand action with search and filters. */
+  toolbar?: (expand?: ReactNode) => ReactNode;
   "aria-label": string;
   /** Every section open: a search or filter has already cut the list to what matches. */
   isFiltered?: boolean;
@@ -151,7 +153,7 @@ function OutlineList({ items, depth, isSectionOpen, onToggle }: {
  * Up and Down move between the headings and requirements that take focus, Right opens a folded section and Left
  * folds an open one.
  */
-export function RequirementOutline({ items, isFiltered = false, stateKey, ...rest }: RequirementOutlineProps) {
+export function RequirementOutline({ items, isFiltered = false, stateKey, toolbar, ...rest }: RequirementOutlineProps) {
   const { t } = useTranslation("controls-frameworks");
   const sections = useMemo(() => sectionIds(items), [items]);
   const path = useMemo(() => selectedPath(items), [items]);
@@ -205,20 +207,22 @@ export function RequirementOutline({ items, isFiltered = false, stateKey, ...res
       toggle(id);
     }
   };
+  const expand = sections.length > 0 ? (
+    <Button
+      variant="ghost"
+      icon={<ActionIcon size={16} aria-hidden="true" />}
+      label={allOpen ? t("collapseAll") : t("expandAll")}
+      aria-expanded={allOpen}
+      onClick={toggleAll}
+    />
+  ) : undefined;
   return (
-    <nav className="oc-outline" aria-label={rest["aria-label"]} onKeyDown={onKeyDown}>
-      {sections.length > 0 && (
-        <div className="oc-outline-actions">
-          <Button
-            variant="ghost"
-            icon={<ActionIcon size={16} aria-hidden="true" />}
-            label={allOpen ? t("collapseAll") : t("expandAll")}
-            aria-expanded={allOpen}
-            onClick={toggleAll}
-          />
-        </div>
-      )}
-      <OutlineList items={items} depth={0} isSectionOpen={isSectionOpen} onToggle={toggle} />
-    </nav>
+    <>
+      {toolbar?.(expand)}
+      <nav className="oc-outline" data-register={toolbar ? "true" : undefined} aria-label={rest["aria-label"]} onKeyDown={onKeyDown}>
+        {!toolbar && expand && <div className="oc-outline-actions">{expand}</div>}
+        <OutlineList items={items} depth={0} isSectionOpen={isSectionOpen} onToggle={toggle} />
+      </nav>
+    </>
   );
 }

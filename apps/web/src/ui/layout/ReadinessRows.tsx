@@ -112,21 +112,53 @@ export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; 
   );
 }
 
-/** One strip on the record page, one label and its linked count per line on phones. */
-export function ReadinessFacts({ label, items }: {
+type FrameworkFact = { label: string; value: ReactNode };
+
+export function FrameworkSummary({ label, items, attribution }: {
   label: string;
-  items: readonly { label: string; value: ReactNode; detail?: ReactNode }[];
+  items: readonly FrameworkFact[];
+  attribution: ReactNode;
 }) {
-  if (!items.length) return null;
   return (
-    <dl className="oc-readiness-facts" aria-label={label}>
-      {items.map((item) => (
-        <div key={item.label}>
-          <dt><Text type="supporting">{item.label}</Text></dt>
-          <dd><span>{item.value}</span></dd>
-          {item.detail && <dd className="oc-readiness-requirement-detail">{item.detail}</dd>}
+    <div className="oc-framework-summary">
+      <dl aria-label={label}>
+        {items.map((item) => (
+          <div key={item.label}>
+            <dt><Text color="secondary">{item.label}</Text></dt>
+            <dd>{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {attribution}
+    </div>
+  );
+}
+
+export function RequirementSummary({ children }: { children: ReactNode }) {
+  return <p className="oc-requirement-summary" dir="auto">{children}</p>;
+}
+
+/** The bar and unmet action belong to requirements alone. The other counts open their own gap lists. */
+export function ReadinessFacts({ label, requirement, items }: {
+  label: string;
+  requirement: FrameworkFact & { detail: ReactNode };
+  items: readonly FrameworkFact[];
+}) {
+  return (
+    <div className="oc-framework-progress">
+      <dl className="oc-readiness-facts" aria-label={label}>
+        <div className="oc-readiness-result">
+          <dt>{requirement.label}</dt>
+          <dd className="oc-readiness-total">{requirement.value}</dd>
+          <dd className="oc-readiness-requirement-detail">{requirement.detail}</dd>
         </div>
-      ))}
-    </dl>
+        {items.map((item) => (
+          <div className="oc-readiness-part" key={item.label}>
+            <dt>{item.label}</dt>
+            <dd>{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }

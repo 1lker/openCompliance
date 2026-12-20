@@ -236,3 +236,41 @@
     margin-inline-start: 0;
   }
 }
+
+/* The full requirements register keeps group labels and status details readable at every width. */
+.oc-outline[data-register] .oc-outline-label {
+  display: block;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+.oc-outline[data-register] .oc-outline-section[data-depth="0"] > .oc-outline-head {
+  background-color: var(--color-background-muted);
+  align-items: center;
+}
+.oc-outline[data-register] .oc-outline-section[data-depth="0"] + .oc-outline-section {
+  margin-block-start: var(--spacing-2);
+}
+.oc-outline[data-register] .oc-outline-section[data-depth="0"] > .oc-outline-head[data-current] {
+  background-color: var(--oc-selected-bg);
+}
+.oc-outline[data-register] .oc-outline-head-main,
+.oc-outline[data-register] .oc-outline-line {
+  min-block-size: var(--spacing-11);
+  align-items: center;
+}
+.oc-outline[data-register] .oc-outline-count { margin-block-start: 0; }
+.oc-outline[data-register] .oc-outline-toggle { align-items: center; padding-block: 0; }
+.oc-outline[data-register] .oc-outline-head { align-items: center; }
+.oc-outline[data-register] .oc-outline-head + .oc-outline-list { margin-block-start: var(--spacing-1); }
+.oc-outline[data-register] .oc-outline-title { line-height: 1.375rem; }
+.oc-outline[data-register] .oc-outline-status .oc-status-fact > .astryx-text { color: var(--color-text-secondary); }
+
+@container (inline-size >= 40rem) {
+  .oc-outline[data-register] .oc-outline-list {
+    grid-template-columns: max-content minmax(0, 1fr) minmax(max-content, 25%);
+  }
+  .oc-outline[data-register] .oc-outline-line .oc-outline-status {
+    justify-self: start;
+    text-align: start;
+  }
+}

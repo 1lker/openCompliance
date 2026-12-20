@@ -257,13 +257,11 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     return (
       <ReadinessFacts
         label={t("readinessParts")}
-        items={[
-          requirement,
-          ...parts.map(({ part, label, data }) => ({
-            label,
-            value: <PartLink pack={pack} period={period} part={part} active={active} label={label} {...data} />,
-          })),
-        ]}
+        requirement={requirement}
+        items={parts.map(({ part, label, data }) => ({
+          label,
+          value: <PartLink pack={pack} period={period} part={part} active={active} label={label} {...data} />,
+        }))}
       />
     );
   };
