@@ -15,8 +15,9 @@ use super::{
     rules::{Parameters, Plan, Receipt, RuleOutcome},
 };
 use crate::{
-    connector_contract::schedule::LEASE_SECONDS,
+    connector_contract::{Provider, schedule::LEASE_SECONDS},
     people::{PersonRef, person_sql},
+    saved_settings,
 };
 
 /// A run's fenced lease on `digitalocean_check_schedules`: only the newest claim may record.
@@ -267,42 +268,65 @@ const TAKE_LEASE: &str = "claim_fence = digitalocean_check_schedules.claim_fence
 
 /// Claims a due scheduled run when enabled, unleased, connected, not disconnected in
 /// `connector_inventory`, and collection is not paused, advancing `next_due_at` by one interval.
+/// `only` is the one workspace the server serves. Without it, the claim takes the schedule due
+/// longest among the workspaces that connect with a token of their own.
 pub(crate) async fn claim_due(
     pool: &PgPool,
-    workspace: &str,
+    only: Option<&str>,
 ) -> Result<Option<Claim>, sqlx::Error> {
+    // The same conditions pick a schedule among several and guard the update.
+    let due = |schedule: &str| {
+        format!(
+            "{schedule}.enabled
+           AND {schedule}.next_due_at <= statement_timestamp()
+           AND ({schedule}.lease_until IS NULL OR {schedule}.lease_until <= statement_timestamp())
+           AND EXISTS (
+               SELECT 1 FROM digitalocean_connections
+               WHERE workspace_id = {schedule}.workspace_id
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM connector_inventory
+               WHERE workspace_id = {schedule}.workspace_id
+                 AND provider = 'digitalocean'
+                 AND disconnected_at IS NOT NULL
+           )"
+        )
+    };
+    let workspace = match only {
+        Some(_) => "$2".to_owned(),
+        None => format!(
+            "(SELECT s.workspace_id FROM digitalocean_check_schedules s
+              WHERE {} AND {}
+              ORDER BY s.next_due_at, s.workspace_id LIMIT 1 FOR UPDATE OF s SKIP LOCKED)",
+            due("s"),
+            saved_settings::in_use_sql(
+                "s.workspace_id",
+                Provider::Digitalocean,
+                super::TOKEN_FILE_SETTING
+            ),
+        ),
+    };
     let mut tx = pool.begin().await?;
     if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
         return Ok(None);
     }
-    let claim = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
+    let statement = format!(
         "UPDATE digitalocean_check_schedules
          SET {TAKE_LEASE},
              next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE workspace_id = $2
-           AND enabled
-           AND next_due_at <= statement_timestamp()
-           AND (lease_until IS NULL OR lease_until <= statement_timestamp())
-           AND EXISTS (
-               SELECT 1 FROM digitalocean_connections
-               WHERE workspace_id = digitalocean_check_schedules.workspace_id
-           )
-           AND NOT EXISTS (
-               SELECT 1 FROM connector_inventory
-               WHERE workspace_id = digitalocean_check_schedules.workspace_id
-                 AND provider = 'digitalocean'
-                 AND disconnected_at IS NOT NULL
-           )
-         RETURNING claim_fence"
-    )))
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(workspace)
-    .fetch_optional(&mut *tx)
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-    });
+         WHERE workspace_id = {workspace} AND {}
+         RETURNING workspace_id, claim_fence",
+        due("digitalocean_check_schedules"),
+    );
+    let mut query = sqlx::query_as::<_, (String, i64)>(sqlx::AssertSqlSafe(statement))
+        .bind(f64::from(LEASE_SECONDS));
+    if let Some(only) = only {
+        query = query.bind(only);
+    }
+    let claim = query
+        .fetch_optional(&mut *tx)
+        .await?
+        .map(|(workspace, fence)| Claim { workspace, fence });
     tx.commit().await?;
     Ok(claim)
 }

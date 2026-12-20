@@ -20558,18 +20558,24 @@ export interface components {
             /**
              * Format: date-time
              * @description When the server last loaded its connectors. A save answers before the server loads them
-             *     again; once this changes, `refusal` says whether it took the saved settings.
+             *     again; once this changes, `refusal` says whether it took the saved settings. A server that
+             *     hosts several workspaces reads a workspace's settings each time it uses them, so there this
+             *     is the time of the answer.
              */
             loadedAt: string | null;
             provider: components["schemas"]["ConnectorProvider"];
             /**
              * @description Why the server refused the connector's settings at its last start, when it did. Names the
-             *     setting and what is wrong, never its value.
+             *     setting and what is wrong, never its value. Absent on a server that hosts several
+             *     workspaces, which takes no connector settings at its start.
              */
             refusal?: string | null;
             /** @description An administrator turned the connector off. */
             turnedOff: boolean;
-            /** @description Saved secrets of this connector that the server could not open at its last start. */
+            /**
+             * @description Saved secrets of this connector that the server could not open: at its last start, or now
+             *     for a workspace's own.
+             */
             unreadable: string[];
             /** @description The current connection has a verified account identifier. */
             verifiedAccount: boolean;
@@ -23323,7 +23329,8 @@ export interface components {
         /**
          * @description Request body to connect or update the DigitalOcean connector parameters.
          *     Credentials are NEVER accepted in the request body; the server reads the PAT strictly from
-         *     `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.
+         *     `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` or, when it hosts several workspaces, from the token
+         *     this workspace saved.
          */
         DigitaloceanConnectRequest: {
             parameters?: components["schemas"]["DigitaloceanParameters"] | null;
@@ -75037,7 +75044,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved. The server reloads its connectors. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off. */
+            /** @description Saved. The server reloads its connectors, unless it hosts several workspaces. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -75109,7 +75116,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Turned on or off; the server loads its connectors again when this changed anything */
+            /** @description Turned on or off; the server loads its connectors again when this changed anything, unless it hosts several workspaces */
             200: {
                 headers: {
                     [name: string]: unknown;
