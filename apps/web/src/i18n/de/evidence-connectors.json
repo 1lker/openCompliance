@@ -4824,6 +4824,8 @@
       "assignee": "Zugewiesen an",
       "assigneeAtApproval": "Zuständig bei Freigabe",
       "assigneeAtImplementation": "Zuständig bei Umsetzung",
+      "approverOwnedAtApproval": "Bei der Freigabe war die Änderung der freigebenden Person zugewiesen.",
+      "approverOwnedAtImplementation": "Bei der Umsetzung war die Änderung der freigebenden Person zugewiesen.",
       "unassigned": "Nicht zugewiesen",
       "assigneeNamed": "Zugewiesen an {{v0}}",
       "disconnectLinear": "Verbindung zu Linear trennen?",

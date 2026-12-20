@@ -4909,6 +4909,8 @@
       "assignee": "Assegnatario",
       "assigneeAtApproval": "Assegnatario all’approvazione",
       "assigneeAtImplementation": "Assegnatario all’implementazione",
+      "approverOwnedAtApproval": "Al momento dell’approvazione, la modifica era assegnata a chi l’ha approvata.",
+      "approverOwnedAtImplementation": "Al momento dell’implementazione, la modifica era assegnata a chi l’ha approvata.",
       "unassigned": "Non assegnato",
       "assigneeNamed": "Assegnatario {{v0}}",
       "disconnectLinear": "Disconnettere Linear?",

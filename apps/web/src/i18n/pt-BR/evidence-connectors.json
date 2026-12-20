@@ -4909,6 +4909,8 @@
       "assignee": "Pessoa designada",
       "assigneeAtApproval": "Responsável na aprovação",
       "assigneeAtImplementation": "Responsável na implementação",
+      "approverOwnedAtApproval": "No momento da aprovação, a alteração estava atribuída a quem a aprovou.",
+      "approverOwnedAtImplementation": "No momento da implementação, a alteração estava atribuída a quem a aprovou.",
       "unassigned": "Sem responsável",
       "assigneeNamed": "Pessoa designada {{v0}}",
       "disconnectLinear": "Desconectar o Linear?",

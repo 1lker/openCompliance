@@ -4824,6 +4824,8 @@
       "assignee": "担当者",
       "assigneeAtApproval": "承認時の担当者",
       "assigneeAtImplementation": "実装時の担当者",
+      "approverOwnedAtApproval": "承認時の変更担当者と承認者が同じです。",
+      "approverOwnedAtImplementation": "実装時の変更担当者と承認者が同じです。",
       "unassigned": "未割り当て",
       "assigneeNamed": "担当者{{v0}}",
       "disconnectLinear": "Linearとの接続を解除しますか？",

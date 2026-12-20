@@ -4824,6 +4824,8 @@
       "assignee": "Assignee",
       "assigneeAtApproval": "Assignee at approval",
       "assigneeAtImplementation": "Assignee at implementation",
+      "approverOwnedAtApproval": "The approver was assigned to the change when they approved it.",
+      "approverOwnedAtImplementation": "The change was assigned to the approver at implementation.",
       "unassigned": "Unassigned",
       "assigneeNamed": "Assignee {{v0}}",
       "disconnectLinear": "Disconnect Linear?",
