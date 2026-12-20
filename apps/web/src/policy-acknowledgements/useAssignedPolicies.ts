@@ -43,6 +43,12 @@ export function useAssignedPolicies(
   const [errorKey, setErrorKey] = useState("");
   const error = errorKey && t(errorKey);
   const toast = useActionToast();
+  // Resolving the session language replaces the toast callbacks. Refreshing the list
+  // for that change would unmount the confirmation dialog and abort its pending write.
+  const toastRef = useRef(toast);
+  useLayoutEffect(() => {
+    toastRef.current = toast;
+  }, [toast]);
   const target = useRef<Target | undefined>(undefined);
   const operation = useRef<Operation | null>(null);
   const askedPage = paging?.page ?? 1;
@@ -173,21 +179,21 @@ export function useAssignedPolicies(
             } else {
               onAssignmentChangeRef.current?.(null, { replace: true });
               setScreen({ kind: "list", page });
-              toast.failed(translate("ack.assignmentUnavailable"));
+              toastRef.current.failed(translate("ack.assignmentUnavailable"));
               return;
             }
           }
 
           if (!openTarget) {
             setScreen({ kind: "list", page });
-            if (notice) toast.failed(notice);
+            if (notice) toastRef.current.failed(notice);
             return;
           }
           try {
             const detail = await read(openTarget, signal);
             if (!signal.aborted) {
               show(page, detail);
-              if (notice) toast.failed(notice);
+              if (notice) toastRef.current.failed(notice);
             }
           } catch (failure) {
             if (signal.aborted || rejectScope(failure)) return;
@@ -199,7 +205,7 @@ export function useAssignedPolicies(
                 kind: "list",
                 page: keepPage({ ...page, items: page.items.filter(({ id }) => id !== openTarget.assignment.id) }),
               });
-              toast.failed(translate("ack.assignmentUnavailable"));
+              toastRef.current.failed(translate("ack.assignmentUnavailable"));
             } else {
               setScreen({ kind: "reading-error", page, target: openTarget });
             }
@@ -212,7 +218,7 @@ export function useAssignedPolicies(
         },
       );
     },
-    [keepPage, read, readPages, rejectScope, run, show, toast],
+    [keepPage, read, readPages, rejectScope, run, show],
   );
 
   const revalidate = useCallback(() => {

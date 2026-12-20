@@ -151,6 +151,7 @@ export type ActivityEvent = Omit<
   applicabilityStatementId: string | null;
   policyId: string | null;
   policyRevision: number | null;
+  typedName?: string;
   documentId: string | null;
   documentVersion: number | null;
   previousMemberId: string | null;
@@ -836,6 +837,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     expiresOn: value.entraRosterExpiresOn,
   });
   return {
+    typedName: typeof value.typedName === "string" ? value.typedName : undefined,
     syncRecord: typeof value.syncRecord === "string" ? value.syncRecord : null,
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
