@@ -1235,11 +1235,18 @@ mod tests {
             let bundle = portable::export("northwind", &check).unwrap();
             surfaces.push(serde_json::to_string(&bundle).unwrap());
         }
-        for surface in &surfaces {
-            for secret in [ACCESS_KEY, SECRET_KEY, SESSION_TOKEN, EXTERNAL_ID] {
+        for (surface_index, surface) in surfaces.iter().enumerate() {
+            for (name, secret) in [
+                ("access key", ACCESS_KEY),
+                ("secret key", SECRET_KEY),
+                ("session token", SESSION_TOKEN),
+                ("external ID", EXTERNAL_ID),
+            ] {
+                // The message names the secret and the surface, never their text: a failure
+                // must not print the secret it caught.
                 assert!(
                     !surface.contains(secret),
-                    "secret {secret} must never leak into error or exported bundle: {surface}"
+                    "the {name} leaked into error or exported bundle number {surface_index}"
                 );
             }
         }
