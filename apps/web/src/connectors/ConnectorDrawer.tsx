@@ -30,7 +30,7 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
   const opened = isScope ? connector.resources.join("\n") : "";
   useEffect(() => {
     setText(opened);
-  }, [task, connector.provider]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [task, connector.provider]);
 
   function submit() {
     if (!valid || busy) return;
