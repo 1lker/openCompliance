@@ -554,7 +554,7 @@
 /* ── Document rows ── */
 .oc-portal-rows {
   margin: 0;
-  padding: 0;
+  padding: var(--spacing-2) 0;
   list-style: none;
 }
 
@@ -563,11 +563,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--spacing-2) var(--spacing-4);
-  padding: var(--spacing-4) var(--oc-portal-frame-pad, var(--spacing-5));
-}
-
-.oc-portal-row + .oc-portal-row {
-  border-block-start: var(--border-width) solid var(--color-border);
+  padding: var(--spacing-3) var(--oc-portal-frame-pad, var(--spacing-5));
 }
 
 .oc-portal-row-icon {
@@ -591,9 +587,8 @@
   columns: 2;
   column-gap: 0;
   column-rule: var(--border-width) solid var(--color-border);
-  /* The last row's hairline falls on the frame's own edge. */
-  margin: 0 0 calc(-1 * var(--border-width));
-  padding: 0;
+  margin: 0;
+  padding: var(--spacing-2) 0;
   list-style: none;
 }
 
@@ -603,8 +598,7 @@
   justify-content: space-between;
   gap: var(--spacing-3);
   min-inline-size: 0;
-  padding: var(--spacing-3) var(--oc-portal-frame-pad, var(--spacing-5));
-  border-block-end: var(--border-width) solid var(--color-border);
+  padding: var(--spacing-2-5, var(--spacing-3)) var(--oc-portal-frame-pad, var(--spacing-5));
   break-inside: avoid;
 }
 
@@ -666,16 +660,6 @@
 
 .oc-portal-link:hover .oc-portal-link-icon {
   color: var(--color-text-primary);
-}
-
-/* ── Questions ── */
-.oc-portal[data-design] .oc-portal-section[data-section="questions"] .oc-divider-row {
-  padding-block: var(--spacing-4);
-  border-block-start: 0;
-}
-
-.oc-portal[data-design] .oc-portal-section[data-section="questions"] .oc-divider-row + .oc-divider-row {
-  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 /* ── Footer ── */
@@ -745,7 +729,6 @@
 
 .oc-portal[data-design="sidebar"] .oc-portal-card-group-title {
   padding: var(--spacing-2) var(--spacing-5);
-  border-block-end: var(--border-width) solid var(--color-border);
   background: var(--color-background-muted);
   color: var(--color-text-primary);
 }
@@ -762,10 +745,6 @@
   border: 0;
   border-radius: 0;
   background: none;
-}
-
-.oc-portal[data-design="sidebar"] .oc-portal-card + .oc-portal-card {
-  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 .oc-portal[data-design="sidebar"] .oc-portal-card-text {
@@ -992,10 +971,6 @@
   gap: var(--spacing-4);
 }
 
-.oc-portal[data-design="grid"] .oc-portal-card-group-title {
-  padding-block-end: var(--spacing-2);
-  border-block-end: var(--border-width) solid var(--color-border);
-}
 
 .oc-portal[data-design="grid"] .oc-portal-cards {
   display: flex;
@@ -1040,7 +1015,7 @@
 .oc-portal[data-design="grid"] .oc-portal-vendors {
   columns: 3;
   column-gap: calc(2 * var(--spacing-8));
-  margin-block-end: 0;
+  padding-block: 0;
 }
 
 /* The questions stand two to a row; one that is open takes the height it needs and leaves its neighbour as it was. */
@@ -1051,10 +1026,8 @@
   column-gap: calc(2 * var(--spacing-8));
 }
 
-.oc-portal[data-design="grid"] .oc-portal-section[data-section="questions"] .oc-divider-row,
 .oc-portal[data-design="grid"] .oc-portal-section[data-section="questions"] .oc-divider-row + .oc-divider-row {
   border-block-start: 0;
-  border-block-end: var(--border-width) solid var(--color-border);
 }
 
 .oc-portal[data-design="grid"] .oc-portal-vendor {
