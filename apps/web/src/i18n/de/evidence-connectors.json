@@ -98,6 +98,7 @@
     "subject": "Prüfgegenstand",
     "summary": "Zusammenfassung",
     "rule": "Regel",
+    "peekDescription": "Beschreibung der Prüfung",
     "observations": "Beobachtungen",
     "maskedObservations": "Maskierte Beobachtungen",
     "redactedJSON": "Geschwärzte JSON-Daten",

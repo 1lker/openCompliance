@@ -98,6 +98,7 @@
     "subject": "Konu",
     "summary": "Özet",
     "rule": "Kural",
+    "peekDescription": "Kontrol açıklaması",
     "observations": "Gözlemler",
     "maskedObservations": "Maskelenmiş gözlemler",
     "redactedJSON": "Maskelenmiş JSON",
