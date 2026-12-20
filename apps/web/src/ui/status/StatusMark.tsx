@@ -1,3 +1,4 @@
+import { FittingStatus, type StatusSymbol } from "./FittingStatus";
 import { Badge } from "@astryxdesign/core/Badge";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
@@ -53,6 +54,8 @@ type StatusMarkProps = (
   | { form: Exclude<StatusForm, "plain" | "badge">; label: ReactNode; detail?: StatusDetail }
   | { form: "badge"; tone: BadgeTone; label: string; detail?: StatusDetail }
 ) & {
+  /** Only unambiguous states may use a symbol in a constrained phone layout. */
+  symbol?: StatusSymbol;
   /** Text step for supporting detail beside the badge (or inline text when `appearance="plain"`). */
   size?: StatusTextSize;
   /** Render as plain non-badge text for non-state values such as governing dates (`DueText`) or long prose items. */
@@ -219,8 +222,7 @@ function Mark(props: StatusMarkProps) {
 }
 
 /**
- * Draws one status in one of the seven forms. The word is always there; the mark
- * never stands alone. Only the families in this folder use it.
+ * Draws one status. A family can opt a familiar state into a compact phone symbol.
  */
 export function StatusMark(props: StatusMarkProps) {
   const inWideRegister = useInWideRegister();
@@ -231,7 +233,7 @@ export function StatusMark(props: StatusMarkProps) {
   if (canRenderAsBadge(props)) {
     const tone = toneOf(props);
     const splitDate = splitDateFragmentLabel(props.label);
-    const badge = (
+    const labelledBadge = (
       <Badge
         variant={tone === "gap" ? "neutral" : tone}
         className={tone === "gap" ? `${STATUS_BADGE_CLASS} oc-status-badge-gap` : STATUS_BADGE_CLASS}
@@ -239,6 +241,10 @@ export function StatusMark(props: StatusMarkProps) {
         label={splitDate ? splitDate.badgeLabel : props.label}
       />
     );
+    const badge = props.symbol && typeof props.label === "string" && !detailItems.length
+      && (tone === "success" || tone === "neutral") ? (
+      <FittingStatus symbol={props.symbol} label={props.label}>{labelledBadge}</FittingStatus>
+    ) : labelledBadge;
     const dateText = splitDate ? (
       <Text type={size} color="secondary">
         {inWideRegister ? keepWholeUnitsInNode(splitDate.dateNode) : splitDate.dateNode}

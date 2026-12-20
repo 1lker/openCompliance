@@ -1531,10 +1531,41 @@ textarea::placeholder {
   color: var(--oc-blue-11);
 }
 
-/* The one exception is reflow (WCAG 1.4.10): at 400% zoom a chip wider than the whole window breaks between words. */
-@media (width <= 20rem) {
-  .oc-status-badge {
+/* Preserve full wording on narrow screens, including long translations and
+ * zoomed layouts. The status icon stays beside the first line. */
+@media (width < 40rem) {
+  .oc-status-text,
+  .oc-status-text .oc-status-badge {
+    max-inline-size: 100%;
+  }
+
+  .oc-status-text .oc-status-badge {
     white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .oc-fitting-status {
+    display: inline-flex;
+    position: relative;
+    max-inline-size: 100%;
+    align-items: center;
+  }
+
+  .oc-fitting-status > span:first-child {
+    display: inline-flex;
+    inline-size: max-content;
+    max-inline-size: 100%;
+  }
+
+  .oc-fitting-status[data-symbol] > span:first-child {
+    position: absolute;
+    visibility: hidden;
+    max-inline-size: none;
+    inset-inline-end: 0;
+  }
+
+  .oc-header-title-row:has(.oc-fitting-status[data-symbol]) {
+    flex-wrap: nowrap;
   }
 }
 
