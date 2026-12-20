@@ -7,7 +7,7 @@ const createKey = listShortcuts.find(({ action }) => action === "create")?.keys[
 type Hint = { anchor: HTMLElement; label: string; keys: string };
 
 // Keep the tab strip's direct children and the header's portalled actions intact.
-export function HeaderShortcuts({ header }: { header: RefObject<HTMLElement | null> }) {
+export function HeaderShortcuts({ header, actions }: { header: RefObject<HTMLElement | null>; actions?: HTMLElement | null }) {
   const [hints, setHints] = useState<Hint[]>([]);
   useEffect(() => {
     const root = header.current;
@@ -21,15 +21,17 @@ export function HeaderShortcuts({ header }: { header: RefObject<HTMLElement | nu
       root.querySelectorAll<HTMLElement>(pageTabSelector).forEach((tab, index) => {
         if (pageTabKeys[index]) add(tab, pageTabKeys[index]);
       });
-      const create = root.querySelector<HTMLElement>('[data-create-action="true"]');
+      const create = (actions ?? root).querySelector<HTMLElement>('[data-create-action="true"]');
       if (create && createKey) add(create, createKey);
       setHints(next);
     };
     refresh();
     const observer = new MutationObserver(refresh);
-    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    const options = { childList: true, subtree: true, characterData: true };
+    observer.observe(root, options);
+    if (actions) observer.observe(actions, options);
     return () => observer.disconnect();
-  }, [header]);
+  }, [header, actions]);
   return hints.map(({ anchor, label, keys }) => (
     <ShortcutTooltip key={keys} anchorRef={{ current: anchor }} label={label} keys={keys} />
   ));

@@ -1,3 +1,4 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
@@ -12,7 +13,7 @@ import { ApiError } from "../shared/apiError";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, Region } from "../ui/layout";
+import { ContentStack, Facts } from "../ui/layout";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -413,13 +414,12 @@ export default function BambooHRConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      <ConnectorTestsRegion
+        running={running}
         description={t("providers.bamboohr.theBambooHRRosterTestAndRelatedOffboardingTests")}
       >
         <BambooHRTestsTable rows={testRows} running={running} />
-      </Region>
+      </ConnectorTestsRegion>
 
       <HrRosterRegion
         providerName="BambooHR"

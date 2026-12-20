@@ -1,28 +1,16 @@
 import { useTranslation } from "react-i18next";
 import { connectorCount } from "../connectors/connectorText";
-import { Code } from "@astryxdesign/core/Code";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, Region, Rows } from "../ui/layout";
+import { DividerRows, Facts, InlineRow, MachineText, Region, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { GOOGLE_SCOPE_NAMES } from "./transport";
 import type { GoogleWorkspaceStatus } from "./types";
-
-/** The scope URL, wrapping between its parts. */
-function ScopeUrl({ scope }: { scope: string }) {
-  return (
-    <Code size="inherit">
-      <BreakAtSeparators value={scope} />
-    </Code>
-  );
-}
 
 /** Stored consent and the read-only scopes Google Workspace uses (DESIGN.md pattern 18 Access section). */
 export default function GoogleConnectionSection({
@@ -45,7 +33,7 @@ export default function GoogleConnectionSection({
     ? t("providers.googleWorkspace.openComplianceKeepsAnEncryptedRefreshTokenFrom")
     : t("providers.googleWorkspace.eachCollectionNeedsAnOperatorToApproveRead");
   const rows = scopes.length > 0 && (
-    <Rows aria-label={t("providers.googleWorkspace.googleWorkspacePermissions")}>
+    <DividerRows kind="log" aria-label={t("providers.googleWorkspace.googleWorkspacePermissions")}>
       {scopes.map((scope) => {
         const state = !grant
           ? "unchecked"
@@ -55,26 +43,26 @@ export default function GoogleConnectionSection({
               ? "granted"
               : "missing";
         return (
-          <ListItem
-            key={scope}
-            label={GOOGLE_SCOPE_NAMES[scope] ?? t("providers.googleWorkspace.readOnlyAccess")}
-            description={<ScopeUrl scope={scope} />}
-            endContent={<LifecycleText kind="connector_scope" state={state} />}
-          />
+          <TightStack key={scope}>
+            <InlineRow justify="between">
+              <Text weight="medium">{GOOGLE_SCOPE_NAMES[scope] ?? t("providers.googleWorkspace.readOnlyAccess")}</Text>
+              <LifecycleText kind="connector_scope" state={state} />
+            </InlineRow>
+            <MachineText type="supporting" color="secondary">{scope}</MachineText>
+          </TightStack>
         );
       })}
-    </Rows>
+    </DividerRows>
   );
-  // Nothing to act on when Google granted every scope: the list and why the token is kept fold behind one line.
+  // Keep the permission list available under its existing disclosure when every scope was granted.
   const allGranted = grant !== null && scopes.length > 0 && scopes.every((scope) => grantedSet.has(scope) && !missingSet.has(scope));
 
   return (
     <Region
-      isDescriptionShown
       title={t("providers.common.access")}
-      description={allGranted ? undefined : description}
+      description={description}
     >
-      <Facts placement="page">
+      <Facts placement="stack">
         <MetadataListItem label={t("providers.googleWorkspace.storedAccess")}>
           {grant ? (
             <Person
@@ -103,10 +91,7 @@ export default function GoogleConnectionSection({
             </Text>
           )}
         >
-          <ContentStack>
-            <Text as="p" color="secondary">{description}</Text>
-            {rows}
-          </ContentStack>
+          {rows}
         </Collapsible>
       ) : rows}
     </Region>

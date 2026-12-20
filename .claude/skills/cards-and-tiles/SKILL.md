@@ -15,22 +15,26 @@ Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "S
 - Astryx `Card` / `ClickableCard` are imported only in `ui/layout/Grids.tsx`, `CatalogueCard.tsx` and
   `RingStatCard.tsx`. Screens never import `Card` (layout lint) and never build a bordered box.
 - Record and connection pages: `Page` and `src/ui` CSS draw each titled top-level `Region` as a section with its
-  title on a rounded muted band (no frame, no hairline; Linear, 18 Dec 2026) and the Properties panel as a frameless column (no card, no hairlines; Linear, 18 Dec 2026). Screens pass `Region`s and `facts`; nothing else.
+  title on a rounded muted band (no frame, no hairline; Linear, 18 Dec 2026) and the Properties panel as a frameless column (no card, no hairlines; Linear, 18 Dec 2026). Use the result layout below when a finding has its own actions.
 - Register, overview, settings and form pages: regions are flat on the page, 32 px apart, no divider, no frame.
 - Home: `HomeSummary` / `HomeSummaryTile` (the figure band), `HomeCard` and `HomeGroup` bands in a `HomePanel` (`home-cards.css`): hairline frames with no tinted title bar.
-- One frame level: nothing bordered inside a card. No frames inside a drawer, peek or dialog, except `SecretCard`.
+- Keep one card level. Use shared peek sections (§1.3) and `SecretCard` for a one-time secret.
 - No shadow on anything in the page: a card, tile, section band, Properties panel, notice or Home card has a 1 px
   hairline (or a surface step) as its edge, never a shadow, and never a shadow plus a border plus a fill change. Never
   pass `elevation` to `Card`, `ClickableCard` or `Banner`; shadows belong to floating layers (`foundations-tokens`).
 
-## Card anatomy (`Tile`, `StatTile`, `CatalogueCard`, record card)
+## Result and summary cards
+
+Follow [DESIGN §4.1](../../../DESIGN.md#result-cards-and-actions). Use `ResultSection showHeading` on the record and `ResultCard` in the peek. Put the outcome, finding and `ResultActions` inside the same boundary. Keep each target’s chip when outcomes differ. The rule description and optional rationale belong together in a separate `Tile variant="record"`. Confirm that the card still reads clearly without a rationale.
+
+## Metric and catalogue card anatomy
 
 1. Header row: mark (fixed size), title (one line, medium) with one muted meta line, then the status chip (only if it
    differs from its group) and `⋯` at the end.
 2. Primary metric: one number or one bar, with at most two facts on one muted line.
 3. Actions: at most one, bottom right, an `ActionLink`; or the whole card is the link (`Tile href`, chevron shown); a
    `CatalogueCard` with `onOpen` opens its preview from anywhere on the card, its one action on top.
-- No underlined link (at rest or on hover), no two chips, no free text in a card. Cards in one grid share height and padding (`padding={4}`).
+- Keep links free of underlines and avoid duplicate chips and unrelated prose in metric and catalogue cards. Cards in one grid share height and padding (`padding={4}`).
 
 ## Stat tiles
 

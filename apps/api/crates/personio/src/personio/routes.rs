@@ -9,6 +9,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
+use open_compliance_core::people::PersonRef;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
@@ -91,6 +92,8 @@ pub struct Run {
     failure: Option<Failure>,
     check_id: String,
     assessment: RosterAssessment,
+    /// Workspace directory names for roster differences, keyed by the Personio person ID.
+    directory_people: Vec<PersonRef>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -181,6 +184,51 @@ async fn latest_receipt(
     .await
 }
 
+// Resolve only the visible exceptions, within this workspace and by the exact HR reference
+// used by the directory import. Names never enter the collector or the replayable receipt.
+async fn directory_people(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    assessment: &RosterAssessment,
+) -> Result<Vec<PersonRef>, sqlx::Error> {
+    let prefix = format!("{}:", Provider::Personio.as_str());
+    let references: Vec<_> = assessment
+        .people
+        .iter()
+        .filter(|person| {
+            matches!(
+                person.standing,
+                rules::RosterStanding::MissingEmail | rules::RosterStanding::StatusUnknown
+            )
+        })
+        .map(|person| format!("{prefix}{}", person.person_id))
+        .collect();
+    if references.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query_as::<_, (String, String)>(
+        "SELECT external_ref, display_name FROM policy_directory_people
+         WHERE workspace_id = $1 AND external_ref = ANY($2)
+         ORDER BY external_ref",
+    )
+    .bind(workspace)
+    .bind(&references)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(reference, display_name)| {
+            let id = reference.strip_prefix(&prefix)?;
+            // An import without an email can have used the source ID as a placeholder.
+            (display_name != id && display_name != reference).then(|| PersonRef {
+                id: id.to_owned(),
+                display_name,
+                active: None,
+            })
+        })
+        .collect())
+}
+
 async fn read_connection(
     tx: &mut Transaction<'_, Postgres>,
     config: Option<&Config>,
@@ -231,7 +279,7 @@ async fn read_connection(
     let latest = latest_receipt(tx, &workspace, config.scope_id()).await?;
     let mut permissions = unread_permissions();
     let mut health_reason = None;
-    let latest_run = latest.map(
+    let mut latest_run = latest.map(
         |(trigger, started_at, finished_at, failure, check_id, Stored(receipt))| {
             let failure: Option<Failure> = failure.and_then(|failure| {
                 serde_json::from_value(serde_json::Value::String(failure)).ok()
@@ -258,9 +306,13 @@ async fn read_connection(
                 failure,
                 check_id,
                 assessment: receipt.assessment,
+                directory_people: Vec::new(),
             }
         },
     );
+    if let Some(run) = &mut latest_run {
+        run.directory_people = directory_people(tx, &workspace, &run.assessment).await?;
+    }
     Ok(Connection {
         access: member,
         configured: true,

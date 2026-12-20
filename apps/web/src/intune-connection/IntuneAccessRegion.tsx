@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
@@ -56,10 +57,9 @@ export default function IntuneAccessRegion({ permissions, description, clientId,
             return (
               <ListItem
                 key={item.permission}
-                label={<Code size="inherit"><BreakAtSeparators value={item.permission} /></Code>}
+                label={<PermissionLabel name={item.permission} purpose={item.unlocks}><Code size="inherit"><BreakAtSeparators value={item.permission} /></Code></PermissionLabel>}
                 description={(
                   <TightStack>
-                    <Text color="secondary">{item.unlocks}</Text>
                     <Text type="supporting" color="secondary">{item.licence}</Text>
                     {narrow && status}
                   </TightStack>

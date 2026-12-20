@@ -318,6 +318,22 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
     let (_, list) = call(&app, PACKS, Some(&operator), None).await;
+    let (status, detail) = call(&app, &format!("{ISO}/readiness"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let iso = list["packs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|pack| pack["framework"] == "iso-iec-27001" && pack["active"] == true)
+        .unwrap();
+    for part in ["controls", "checks", "policies", "evidenceDocuments"] {
+        let report = &detail["readiness"][part];
+        assert_eq!(
+            iso["evidenceProgress"][part],
+            json!({"met": report["met"], "total": report["total"]}),
+            "{part}"
+        );
+    }
     for pack in list["packs"].as_array().unwrap() {
         let expected = if pack["framework"] == "iso-iec-27001" {
             view["counts"]["mapped"].clone()

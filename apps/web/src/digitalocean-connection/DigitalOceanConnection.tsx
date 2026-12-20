@@ -1,11 +1,12 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
-import { Text } from "@astryxdesign/core/Text";
 import { useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
@@ -14,7 +15,6 @@ import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import {
@@ -23,7 +23,6 @@ import {
   Facts,
   MachineText,
   PageFailure,
-  PageHeaderMenu,
   Region,
   Rows,
   type FactItem,
@@ -203,20 +202,18 @@ export default function DigitalOceanConnection({ access }: {
   const runLabel = latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
   const busy = state.connecting || state.verifying || state.runningNow || state.savingSchedule || state.disconnecting;
 
-  const headerActions = !isConnected ? (
-    <>
-      <Button
-        label={disconnected ? t("providers.digitalocean.reconnectDigitalOcean") : t("providers.digitalocean.connectDigitalOcean")}
-        variant="primary"
-        isLoading={state.connecting}
-        isDisabled={busy}
-        onClick={() => state.openConnect(disconnected ? "reconnect" : "connect")}
-      />
-      <PageHeaderMenu label={t("providers.digitalocean.digitaloceanConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
-    </>
-  ) : scheduledHeader({
+  const headerActions: ConnectorActions = !isConnected ? {
     label: t("providers.digitalocean.digitaloceanConnectionActions"),
-    run: {
+    primary: {
+      label: disconnected ? t("providers.digitalocean.reconnectDigitalOcean") : t("providers.digitalocean.connectDigitalOcean"),
+      loading: state.connecting,
+      disabled: busy,
+      start: () => state.openConnect(disconnected ? "reconnect" : "connect"),
+    },
+    items: [...connectionHeaderLinks, ...removal.items(true, true)],
+  } : {
+    label: t("providers.digitalocean.digitaloceanConnectionActions"),
+    primary: {
       label: runLabel,
       loading: state.runningNow || running,
       disabled: state.runningNow || running || disconnected,
@@ -246,7 +243,7 @@ export default function DigitalOceanConnection({ access }: {
       },
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const missingPermissionCount = countMissingPermissionTests(latestRun);
   const notice = (
@@ -382,9 +379,9 @@ export default function DigitalOceanConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region isDescriptionShown
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests22", { v0: testRows.length })}
+      <ConnectorTestsRegion isDescriptionShown
+        running={running}
+        meta={t("providers.common.tests22", { v0: testRows.length })}
         description={testsDescription}
       >
         {!isConnected && latestRun === null ? (
@@ -402,7 +399,7 @@ export default function DigitalOceanConnection({ access }: {
             running={running}
           />
         )}
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region
         title={t("providers.common.access")}
@@ -423,8 +420,7 @@ export default function DigitalOceanConnection({ access }: {
             {connection.scopes.map((scope) => (
               <ListItem
                 key={scope.scope}
-                label={<MachineText><BreakAtSeparators value={scope.scope} /></MachineText>}
-                description={<Text color="secondary">{scope.purpose}</Text>}
+                label={<PermissionLabel name={scope.scope} purpose={scope.purpose} />}
               />
             ))}
           </Rows>

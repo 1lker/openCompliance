@@ -1,3 +1,4 @@
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -18,7 +19,7 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineRow, PageFailure, PageHeaderMenu, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -31,8 +32,8 @@ import GoogleRosterSection from "./GoogleRosterSection";
 import GoogleScopeList from "./GoogleScopeList";
 import { ConsentDrawer, RosterDecisionDrawer, type RosterDecisionTarget } from "./GoogleWorkspaceDrawers";
 import { GOOGLE_SCOPES, isSelectedListRun } from "./transport";
-import { reasonText } from "../test-catalog/display";
-import { Notice } from "../ui/layout";
+import { reasonText, rosterAction } from "../test-catalog/display";
+import { ActionLink, Notice } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
 import type { GoogleReadRefusal, GoogleWorkspaceStatus, NarrowedGoogleRecordedRun } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
@@ -75,6 +76,7 @@ function enableApiHref(service: string, project: string | null): string {
 
 /** The one notice the page shows (DESIGN.md pattern 18), most pressing first. */
 function PageNotice({
+  access,
   refreshFailed,
   loadedAt,
   connector,
@@ -86,6 +88,7 @@ function PageNotice({
   onReconnect,
   reconnectDisabled,
 }: {
+  access: WorkspaceAccess;
   refreshFailed: boolean;
   loadedAt: string;
   connector: Connector | undefined;
@@ -184,14 +187,21 @@ function PageNotice({
         />
       );
     }
+    const roster = reasons.includes("no_people_roster") ? rosterAction(access) : undefined;
+    const reconnect = needsConsent && onReconnect
+      ? <Button label={t("providers.common.reconnect")} variant="secondary" isDisabled={reconnectDisabled} onClick={onReconnect} />
+      : undefined;
     return (
       <Notice
         status="warning"
         title={reasonText([...reasons])}
-        description={reasons.map((reason) => COVERAGE_REASONS[reason]).join(" ")}
-        action={needsConsent && onReconnect
-          ? <Button label={t("providers.common.reconnect")} variant="secondary" isDisabled={reconnectDisabled} onClick={onReconnect} />
-          : undefined}
+        description={(
+          <Text as="span" color="secondary">
+            {reasons.map((reason) => reason === "no_people_roster"
+              ? t("connectors.rosterConsequence") : COVERAGE_REASONS[reason]).join(" ")}
+          </Text>
+        )}
+        action={roster ? <InlineRow><ActionLink isFlush tone="accent" {...roster} />{reconnect}</InlineRow> : reconnect}
       />
     );
   }
@@ -319,54 +329,33 @@ export default function GoogleWorkspaceConnector({
   const canDisableSchedule = canConnect && unattended && scheduleEnabled;
   const canDisconnect = canConnect && hasGrant;
 
-  const runAction = canStartConsent ? (
-    revoked ? (
-      <Button
-        label={t("providers.common.reconnect")}
-        variant="primary"
-        isDisabled={blocked || busy}
-        onClick={openConsent}
-      />
-    ) : connected ? (
-      <Button
-        // A stored grant runs on the server; only a connection without one asks Google again, and says so.
-        label={hasGrant && unattended
-          ? (hasLatest ? t("providers.common.runAgain") : t("providers.common.runNow"))
-          : t("providers.googleWorkspace.signInAndRun")}
-        variant="secondary"
-        isDisabled={blocked || busy || runRequested}
-        onClick={hasGrant && unattended ? requestRun : openConsent}
-      />
-    ) : (
-      <Button
-        label={t("providers.googleWorkspace.connectGoogleWorkspace")}
-        variant="primary"
-        isDisabled={blocked || busy}
-        onClick={openConsent}
-      />
-    )
-  ) : null;
-
-  // One action in the header (Linear): the run. The schedule lives in the menu with the rest.
-  const headerActions = (
-    <>
-      {runAction}
-      <PageHeaderMenu
-        label={t("providers.googleWorkspace.moreGoogleWorkspaceActions")}
-        items={[
-          ...(canEnableSchedule ? [{ label: t("providers.common.enableSchedule"), isDisabled: busy, onClick: openSchedule }] : []),
-          ...(canEditSchedule ? [{ label: t("providers.common.editSchedule"), isDisabled: busy, onClick: openSchedule }] : []),
-          ...(canDisableSchedule ? [{ label: t("providers.common.disableSchedule"), isDisabled: busy, onClick: () => disableSchedule(intervalHours) }] : []),
-          ...((canEnableSchedule || canEditSchedule || canDisableSchedule) ? [{ type: "divider" as const }] : []),
-          ...connectionHeaderLinks,
-          ...(canDisconnect ? [
-            { type: "divider" as const },
-            { label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: busy, onClick: openDisconnect },
-          ] : []),
-        ]}
-      />
-    </>
-  );
+  const canRun = connected && !revoked;
+  const headerActions: ConnectorActions = {
+    label: t("providers.googleWorkspace.moreGoogleWorkspaceActions"),
+    primary: !canStartConsent ? undefined : canRun ? {
+      // Without a stored grant, running starts a new consent flow.
+      label: hasGrant && unattended
+        ? (hasLatest ? t("providers.common.runAgain") : t("providers.common.runNow"))
+        : t("providers.googleWorkspace.signInAndRun"),
+      disabled: blocked || busy || runRequested,
+      start: hasGrant && unattended ? requestRun : openConsent,
+    } : {
+      label: revoked ? t("providers.common.reconnect") : t("providers.googleWorkspace.connectGoogleWorkspace"),
+      disabled: blocked || busy,
+      start: openConsent,
+    },
+    items: [
+      ...(canEnableSchedule ? [{ label: t("providers.common.enableSchedule"), isDisabled: busy, onClick: openSchedule }] : []),
+      ...(canEditSchedule ? [{ label: t("providers.common.editSchedule"), isDisabled: busy, onClick: openSchedule }] : []),
+      ...(canDisableSchedule ? [{ label: t("providers.common.disableSchedule"), isDisabled: busy, onClick: () => disableSchedule(intervalHours) }] : []),
+      ...((canEnableSchedule || canEditSchedule || canDisableSchedule) ? [{ type: "divider" as const }] : []),
+      ...connectionHeaderLinks,
+      ...(canDisconnect ? [
+        { type: "divider" as const },
+        { label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: busy, onClick: openDisconnect },
+      ] : []),
+    ],
+  };
 
   const target = currentTarget(reviewing, status);
 
@@ -491,6 +480,7 @@ export default function GoogleWorkspaceConnector({
       actions={headerActions}
       notice={(
         <PageNotice
+          access={access}
           refreshFailed={viewState.refreshFailed}
           loadedAt={viewState.loadedAt}
           connector={viewState.connector}

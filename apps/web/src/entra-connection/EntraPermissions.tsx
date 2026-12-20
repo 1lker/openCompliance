@@ -1,3 +1,4 @@
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
@@ -63,10 +64,9 @@ export default function EntraPermissions({ permissions, description, notObserved
           return (
             <ListItem
               key={item.permission}
-              label={<Code size="inherit"><BreakAtSeparators value={item.permission} /></Code>}
+              label={<PermissionLabel name={item.permission} purpose={item.unlocks}><Code size="inherit"><BreakAtSeparators value={item.permission} /></Code></PermissionLabel>}
               description={(
                 <TightStack>
-                  <Text type="supporting" color="secondary">{item.unlocks}</Text>
                   {missed && <NotObservedState state={missed.state} />}
                   {narrow && licence}
                 </TightStack>

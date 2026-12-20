@@ -17,7 +17,7 @@ import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ResultCard } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PEEK_FINDING_ITEMS } from "./constants";
-import { firstSentence, reasonText, scopeReason } from "./display";
+import { firstSentence, reasonText, rosterAction, scopeReason } from "./display";
 import { testRecordHref } from "./route";
 import { runFromPeek } from "./runFromPeek";
 import { changesSettings } from "./TestSettings";
@@ -38,11 +38,6 @@ function recordedFinding(run: Check, entry?: TestCatalogEntry) {
   if (ruleText.some((value) => value?.trim() && text.includes(normalized(value)))) return undefined;
   return finding;
 }
-
-// The check decoder supplies this optional field only on releases with structured findings.
-type PeekCheck = Check & {
-  finding?: { failing: number; total?: number | null; itemLabels: string[]; unit: string } | null;
-};
 
 function completeSentence(text: string | undefined, language: string) {
   const value = text?.trim();
@@ -76,7 +71,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     staleTime: STALE_TIME.standard,
     meta: { shellBackground: true },
   });
-  const run: PeekCheck | undefined = check ?? (mayRead && latest.isSuccess && latest.data.id === checkId && latest.data.status === result
+  const run = check ?? (mayRead && latest.isSuccess && latest.data.id === checkId && latest.data.status === result
     ? latest.data : undefined);
   const provider = entry?.provider ?? check?.source?.provider;
   const display = provider && providerDisplay[provider];
@@ -107,6 +102,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   const fixSettings = missingSetting && changesSettings(access) && ruleId
     ? settingsHref ?? testRecordHref(ruleId, "settings") : undefined;
   const fix = gap && (fixSettings || (missingPermission && setup));
+  const roster = gap && reasons.includes("no_people_roster") ? rosterAction(access) : undefined;
   const limited = reasons.some((reason) =>
     reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster");
   const limitation = limited && display ? (
@@ -158,7 +154,8 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
         actions={(
           <>
             {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}
-            {href && <Button variant={fix || hasPrimaryAction ? "secondary" : "primary"} href={href} label={t("tests.openCheck")} />}
+            {roster && <Button variant={fix || hasPrimaryAction ? "secondary" : "primary"} {...roster} />}
+            {href && <Button variant={fix || roster || hasPrimaryAction ? "secondary" : "primary"} href={href} label={t("tests.openCheck")} />}
             {propose && <Button variant="secondary" href={proposalHref(checkId)} label={t("tests.proposeException")} />}
             {mayRun && result !== "not_applicable" && (
               <Button

@@ -76,6 +76,7 @@ pub const CATALOG_DEFENDER_PROTECTION_STATE: CatalogRule = CatalogRule {
             passes_when: "All required parameters are set, device and protection-state reads completed in full, at least one Windows computer is in scope, and every Windows computer in scope reports malwareProtectionEnabled = true, realTimeProtectionEnabled = true, tamperProtectionEnabled = true, signatureUpdateOverdue = false, a recognized productStatus with no critical failure flags (such as noStatus or noStatusFlagsSet), and lastReportedDateTime within the operator's last-sync window.",
             fails_when: "Any Windows computer in scope reports malwareProtectionEnabled = false, realTimeProtectionEnabled = false, tamperProtectionEnabled = false, signatureUpdateOverdue = true, or a critical windowsDefenderProductStatus flag (serviceNotRunning, serviceStartedWithoutMalwareProtection, avSignaturesOutOfDate, asSignaturesOutOfDate, productExpired, threatRemediationFailedCritically, platformOutOfDate, or signatureOrPlatformEndOfLifeIsPastOrIsImpending) within the operator's last-sync window.",
             insufficient_when: "maxDaysSinceLastSync or includedOwnerTypes is unset, DeviceManagementManagedDevices.Read.All is missing, credentials expired, Microsoft Graph returned HTTP 429 or a failed page, no Windows computers are in scope, or any Windows computer in scope has an empty windowsProtectionState, null protection flags, null/empty/unrecognized productStatus, stale/missing/invalid lastReportedDateTime, or unknown owner type/platform.",
+            ..RuleVersion::BASE
         },
         RuleVersion {
             version: RULE_V1_VERSION,
@@ -83,6 +84,7 @@ pub const CATALOG_DEFENDER_PROTECTION_STATE: CatalogRule = CatalogRule {
             passes_when: "All required parameters are set, device and protection-state reads completed in full, at least one Windows computer is in scope, and every Windows computer in scope reports malwareProtectionEnabled = true, realTimeProtectionEnabled = true, tamperProtectionEnabled = true, signatureUpdateOverdue = false, and lastReportedDateTime within the operator's last-sync window.",
             fails_when: "Any Windows computer in scope reports malwareProtectionEnabled = false, realTimeProtectionEnabled = false, tamperProtectionEnabled = false, or signatureUpdateOverdue = true within the operator's last-sync window.",
             insufficient_when: "maxDaysSinceLastSync or includedOwnerTypes is unset, DeviceManagementManagedDevices.Read.All is missing, credentials expired, Microsoft Graph returned HTTP 429 or a failed page, no Windows computers are in scope, or any Windows computer in scope has an empty windowsProtectionState, null protection flags, stale/missing/invalid lastReportedDateTime, or unknown owner type/platform.",
+            ..RuleVersion::BASE
         },
     ],
 };

@@ -496,6 +496,8 @@ export function FilterFooter({ total, matching, onClear }: {
 }
 
 export type FilterBarProps = {
+  /** Keep wide-screen facets visible when trailing actions need a second line. */
+  wrapFacets?: boolean;
   /** Fold facets into Filters below 40rem, keeping search and count inline. */
   foldOnNarrow?: boolean;
   /** Filters outside the standard selectors, such as a selected matrix cell. */
@@ -528,7 +530,7 @@ export type FilterBarProps = {
  *   under the row names every applied filter, including the ones behind the overflow button.
  * - A first and a last day are one filter, `DateRangeFilter`, never two date fields.
  */
-export function FilterBar({ label, extraFilters, committedSearch, count, endContent, children, overflowLabels, foldOnNarrow }: FilterBarProps) {
+export function FilterBar({ label, extraFilters, committedSearch, count, endContent, children, overflowLabels, foldOnNarrow, wrapFacets }: FilterBarProps) {
   const narrow = useIsNarrow();
   // Keep page shortcuts available when a filter leaves no rows.
   useListKeyboard();
@@ -575,7 +577,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
     };
   }, [children]);
 
-  const canManageOverflow = !narrow && !insideFilterBar && (filterItems.length > 0 || sortItems.length > 0);
+  const canManageOverflow = !wrapFacets && !narrow && !insideFilterBar && (filterItems.length > 0 || sortItems.length > 0);
   const [isNarrowPane, setIsNarrowPane] = useState(false);
   const [visibleFilterCount, setVisibleFilterCount] = useState<number>(filterItems.length);
   const [filtersOpen, setFiltersOpen] = useState(false);

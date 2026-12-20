@@ -144,6 +144,7 @@ pub const CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS: CatalogRule = CatalogRule {
         passes_when: "Every role and group listing was read in full, the approved backup admin principals setting is set, and every holder of a backup-capable role is in that allowlist.",
         fails_when: "Any principal outside the approved backup admin principals list holds an active, PIM-eligible, or group-inherited backup-capable directory role.",
         insufficient_when: "Approved backup admin principals is not set, PIM eligibility could not be read (missing RoleEligibilitySchedule.Read.Directory or Entra ID P2/Governance licence), or any role or group listing failed or truncated.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -158,6 +159,7 @@ pub const CATALOG_DEVICE_OS_VERSION_INVENTORY: CatalogRule = CatalogRule {
             passes_when: "The device listing was read in full, the active device sign-in window is set, at least one enabled active device was evaluated, no enabled device has missing, corrupt, or stale telemetry, and every active device's operating system has an end-of-support date on or after the run's UTC date.",
             fails_when: "Any active enabled Entra device reports an operating system whose end-of-support date (from the shipped lifecycle catalog or a workspace override) is earlier than the run's UTC date.",
             insufficient_when: "Device.Read.All was not granted, the device listing failed or truncated, the active device sign-in window is not set, no enabled active device was observed, an active device runs an OS without a published fixed vendor end-of-support date (such as macOS, iOS, iPadOS, or Android without an override) or an unmapped OS (such as generic Linux kernel versions without an override), or a device has missing accountEnabled, missing/future/stale sign-in time, or missing/unparseable OS version.",
+            ..RuleVersion::BASE
         },
         RuleVersion {
             version: DEVICE_OS_VERSION_INVENTORY_V1.version,
@@ -165,6 +167,7 @@ pub const CATALOG_DEVICE_OS_VERSION_INVENTORY: CatalogRule = CatalogRule {
             passes_when: "The device listing was read in full, both the active device sign-in window and supported OS releases are set, at least one enabled active device was evaluated, no enabled device has missing, corrupt, or stale telemetry, every observed platform has configured supported releases, and every active device matches a configured release.",
             fails_when: "Any active enabled Entra device reports an operating system version outside the configured supported OS releases for its platform.",
             insufficient_when: "Device.Read.All was not granted, the device listing failed or truncated, the active device sign-in window or supported OS releases is not set, no enabled active device was observed, an observed platform has no configured supported releases, or a device has missing accountEnabled, missing/future/stale sign-in time, or missing/unparseable OS version.",
+            ..RuleVersion::BASE
         },
     ],
 };
@@ -179,6 +182,7 @@ pub const CATALOG_DEVICE_OS_RELEASE_CURRENCY: CatalogRule = CatalogRule {
         passes_when: "The device listing was read in full, the active device sign-in window is set, at least one enabled active device was evaluated, no enabled device has missing, corrupt, or stale telemetry, and every active device runs an operating system classified as latest or previous (N or N-1).",
         fails_when: "Any active enabled Entra device reports an operating system classified as older than the vendor's latest or previous (N or N-1) release.",
         insufficient_when: "Device.Read.All was not granted, the device listing failed or truncated, the active device sign-in window is not set, no enabled active device was observed, an active device runs an OS unmapped in the lifecycle catalog (such as generic Linux kernel versions without an override), or a device has missing accountEnabled, missing/future/stale sign-in time, or missing/unparseable OS version.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -192,6 +196,7 @@ pub const CATALOG_M365_BACKUP_POLICIES: CatalogRule = CatalogRule {
         passes_when: "Required workloads and minimum retention days are set, Microsoft 365 Backup service status is enabled, policies were read in full, no unrecognized or transitional policies leave protection unverified, and every required workload has active policy coverage without activeWithErrors meeting the minimum retention days.",
         fails_when: "Required workloads and minimum retention days are set and Microsoft 365 Backup service is disabled, or a required workload has an activeWithErrors policy, lacks an active protection policy, or has retention shorter than the minimum.",
         insufficient_when: "The Backup Restore API returned 403 (for example the app registration is not a registered Backup Controller or lacks BackupRestore-*.Read.All consent), 404 (not configured), or another error; a policy has updating, unknownFutureValue, missing, or unrecognized status, an unrecognized @odata.type, or an unparseable retention duration; or required workloads or minimum retention days is not set.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -205,6 +210,7 @@ pub const CATALOG_M365_BACKUP_RESTORE_SESSIONS: CatalogRule = CatalogRule {
         passes_when: "Required workloads and restore-testing interval are set, Microsoft 365 Backup service is enabled, restore sessions were read in full, every required workload's newest restore session within the interval is a verified complete restore (total == completed > 0, failed == 0, inProgress absent or 0), and no unparseable or unrecognized-workload session within the interval leaves compliance unverified.",
         fails_when: "Required workloads and restore-testing interval are set while Microsoft 365 Backup is enabled, and a required workload's newest restore session within the interval failed or no verified successful restore session occurred within the interval.",
         insufficient_when: "The Backup Restore API returned 403 (non-Backup-Controller app or missing consent), 404, or another error; Microsoft 365 Backup is not enabled; a session within the interval (or without a valid completion time) has unknownFutureValue/missing/unrecognized status, unrecognized @odata.type, incomplete/mismatched/corrupt artifact counts, or unparseable timestamps; or required workloads or restore-testing interval is not set.",
+        ..RuleVersion::BASE
     }],
 };
 

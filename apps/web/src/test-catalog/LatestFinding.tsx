@@ -1,31 +1,84 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
 import { FailingFinding, readsChecks } from "../evidence/FailingFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
-import { Actions, TightStack } from "../ui/layout";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { ContentStack, TightStack } from "../ui/layout";
+import { ResultActions } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
+import { EntryState, rosterAction } from "./display";
 import type { TestCatalogEntry } from "./transport";
 
+type Destination = { href: string; label: string };
+
+function FindingLink({ href, label, primary = false }: Destination & { primary?: boolean }) {
+  return (
+    <Button
+      variant={primary ? "primary" : "secondary"}
+      href={href}
+      label={label}
+      endContent={<Icon icon="oc:goTo" />}
+    />
+  );
+}
+
 /**
- * Under a test's failed or undecided latest result, what its latest check found and where to act on it: the check
- * itself, and for a failure a new exception proposal. Only a member who may read checks gets these, from the scope that did worst.
+ * Keep the result and its explanation together, then group the available actions.
+ * Only a member who can read checks sees the finding and its links.
  */
-export function LatestFinding({ access, entry }: { access: WorkspaceAccess; entry: TestCatalogEntry }) {
+export function LatestFinding({
+  access, entry, reviewer, singleResultInHeading, guidance, settingsHref, fix, primary = false,
+}: {
+  access: WorkspaceAccess;
+  entry: TestCatalogEntry;
+  reviewer: boolean;
+  singleResultInHeading?: boolean;
+  guidance?: ReactNode;
+  settingsHref?: string;
+  fix?: Destination;
+  primary?: boolean;
+}) {
   const { t } = useTranslation("security-operations");
   const scope = entry.scopes.find((item) => item.result === "failed" && item.checkId)
     ?? entry.scopes.find((item) => item.result === "insufficient_evidence" && item.checkId);
-  const failed = scope?.result === "failed";
-  if (!readsChecks(access) || !scope?.checkId) return null;
-  const mayPropose = failed && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
+  const checkId = readsChecks(access) ? scope?.checkId : undefined;
+  const mayPropose = scope?.result === "failed" && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
+  const roster = entry.state !== "never_run" && entry.scopes.some((item) =>
+    item.result !== "passed" && item.coverageReasons.includes("no_people_roster"))
+    ? rosterAction(access) : undefined;
+  const settingsLink = settingsHref && entry.scopes.some((scope) =>
+    scope.coverageReasons.includes("setting_not_set") || scope.coverageReasons.includes("overlapping_settings"))
+    ? settingsHref
+    : undefined;
+  // A gap the connection causes (a refused permission, an unreachable source) is fixed on the connector's screen.
+  // A missing people roster is fixed by connecting an HR system, not here.
+  const fixLink = fix && entry.scopes.some((scope) =>
+    scope.result !== "passed" && scope.coverageReasons.some((reason) =>
+      reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster"))
+    ? fix
+    : undefined;
+  // Setup actions have their own permissions and do not require access to the check.
+  const recovery = entry.state === "never_run" ? undefined
+    : settingsLink ? { href: settingsLink, label: t("tests.openSettings") } : fixLink;
+
+  const rosterFirst = roster && (!checkId || scope?.result !== "failed");
   return (
-    <TightStack>
-      <FailingFinding access={access} checkId={scope.checkId} />
-      <Actions isFlush>
-        <ActionLink href={evidenceHref(scope.checkId)} label={t("tests.openCheck")} />
-        {mayPropose && <ActionLink href={proposalHref(scope.checkId)} label={t("tests.proposeException")} />}
-      </Actions>
-    </TightStack>
+    <ContentStack>
+      <TightStack>
+        <EntryState entry={entry} reviewer={reviewer} singleResultInHeading={singleResultInHeading} />
+        {guidance}
+        {checkId && <FailingFinding access={access} checkId={checkId} />}
+      </TightStack>
+      <ResultActions>
+        {rosterFirst && roster && <FindingLink {...roster} primary={primary} />}
+        {checkId && <FindingLink primary={primary && !rosterFirst} href={evidenceHref(checkId)} label={t("tests.openCheck")} />}
+        {!rosterFirst && roster && <FindingLink {...roster} />}
+        {recovery && <FindingLink {...recovery} primary={primary && !checkId && !roster} />}
+        {checkId && mayPropose && <FindingLink href={proposalHref(checkId)} label={t("tests.proposeException")} />}
+      </ResultActions>
+    </ContentStack>
   );
 }

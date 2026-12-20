@@ -1,4 +1,6 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
@@ -32,7 +34,6 @@ import {
   ContentStack,
   Facts,
   FilterBar,
-  MachineText,
   PageFailure,
   Region,
   RegisterTable,
@@ -705,9 +706,9 @@ export default function RipplingConnection({ access }: {
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = scheduledHeader({
+  const headerActions: ConnectorActions = {
     label: t("providers.rippling.ripplingConnectionActions"),
-    run: {
+    primary: {
       label: runLabel,
       loading: starting || running,
       disabled: starting || running || disconnected,
@@ -720,21 +721,18 @@ export default function RipplingConnection({ access }: {
       edit: openSchedule,
       disable: () => changeSchedule({ intervalHours, enabled: false }, false),
     },
-    items: [
-      ...credentials.items,
-      { type: "divider" as const },
-      ...(disconnected
-        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-        : [{
-          label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
-          onClick: () => {
-            setDisconnectError("");
-            setConfirmingDisconnect(true);
-          },
-        }]),
-      ...removal.items(disconnected),
-    ],
-  });
+    items: credentials.items,
+    lifecycle: {
+      disconnected,
+      busy: togglingConnection,
+      reconnect,
+      confirmDisconnect: () => {
+        setDisconnectError("");
+        setConfirmingDisconnect(true);
+      },
+      removal: removal.items(disconnected),
+    },
+  };
 
   const run = connection.latestRun;
   const assessment = run && !run.failure ? run.assessment : null;
@@ -817,11 +815,11 @@ export default function RipplingConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      <ConnectorTestsRegion
+        running={running}
         description={t("providers.rippling.everyTestThatRunsOnRipplingOrReads")}>
         <RipplingTestsTable rows={testRows} running={running} />
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region title={t("providers.common.devices")}
         description={(
@@ -874,8 +872,7 @@ export default function RipplingConnection({ access }: {
           {connection.scopes.map((scope) => (
             <ListItem
               key={scope.scope}
-              label={<MachineText>{scope.scope}</MachineText>}
-              description={scope.purpose}
+              label={<PermissionLabel name={scope.scope} purpose={scope.purpose} />}
               endContent={<LifecycleText kind="connector_scope" state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"} />}
             />
           ))}
