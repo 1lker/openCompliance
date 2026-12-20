@@ -8,7 +8,7 @@ import {
   type MultiSelectorSelectedItem,
 } from "@astryxdesign/core/MultiSelector";
 import { Popover } from "@astryxdesign/core/Popover";
-import { SegmentedControl } from "@astryxdesign/core/SegmentedControl";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector, type SelectorOptionType, type SelectorProps } from "@astryxdesign/core/Selector";
 import { TextInput, type TextInputProps } from "@astryxdesign/core/TextInput";
 import { Text } from "@astryxdesign/core/Text";
@@ -908,5 +908,31 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
         {applied.length > 0 && <AppliedFilters applied={applied} />}
       </div>
     </InsideFilterBarContext.Provider>
+  );
+}
+
+
+/** A searchable list with a grouping choice. Keep both controls on one phone line. */
+export function GroupedFilterBar({ label, searchLabel, search, options, value, onChange }: {
+  label: string;
+  searchLabel: string;
+  search: Pick<TextInputProps, "value" | "onChange" | "onKeyDown">;
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const narrow = useIsNarrow();
+  return (
+    <FilterBar label={searchLabel} foldOnNarrow>
+      <TextInput {...search} type="search" label={searchLabel} isLabelHidden startIcon="search"
+        placeholder={narrow ? translate("filterSearch") : searchLabel} />
+      {narrow ? (
+        <FilterSelector isScope isViewSwitch isLabelHidden label={label} options={options} value={value} onChange={onChange} />
+      ) : (
+        <SegmentedControl label={label} value={value} onChange={onChange}>
+          {options.map((option) => <SegmentedControlItem key={option.value} {...option} />)}
+        </SegmentedControl>
+      )}
+    </FilterBar>
   );
 }
