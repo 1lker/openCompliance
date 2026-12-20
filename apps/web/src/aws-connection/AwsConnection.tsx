@@ -1,5 +1,7 @@
+import { ConnectorHelpRegion } from "../ui/layout/ConnectorHelp";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
@@ -202,28 +204,27 @@ function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null 
   const { t } = useTranslation("evidence-connectors");
   const targetRole = roleName ?? "OpenComplianceReadOnly";
   return (
-    <Region
-      level={2}
+    <ConnectorHelpRegion
       title={t("providers.aws.optionalISM1660ApplicationControlLoggingPolicy")}
-      description={(
-        <>
-          <Trans ns="evidence-connectors" i18nKey="providers.aws.loggingPolicy" components={{ code: <MachineText color="secondary">{null}</MachineText>, policy: <MachineText color="secondary">{ISM_1660_POLICY_NAME}</MachineText>, role: <MachineText color="secondary">{targetRole}</MachineText> }} />
-        </>
+      notes={(
+        <ContentStack>
+          <Text color="secondary">
+            <Trans ns="evidence-connectors" i18nKey="providers.aws.loggingPolicy" components={{ code: <MachineText color="secondary">{null}</MachineText>, policy: <MachineText color="secondary">{ISM_1660_POLICY_NAME}</MachineText>, role: <MachineText color="secondary">{targetRole}</MachineText> }} />
+          </Text>
+          <Text as="p" color="secondary">
+            <Trans ns="evidence-connectors" i18nKey="providers.aws.loggingSetup" components={{ code: <MachineText color="secondary">{null}</MachineText>, region: <MachineText color="secondary">{t("providers.aws.regionPlaceholder")}</MachineText>, account: <MachineText color="secondary">{t("providers.aws.accountPlaceholder")}</MachineText>, parameter: <MachineText color="secondary">{t("providers.aws.parameterPlaceholder")}</MachineText>, log: <MachineText color="secondary">{t("providers.aws.logPlaceholder")}</MachineText> }} />
+          </Text>
+        </ContentStack>
       )}
     >
-      <ContentStack>
-        <Text as="p" color="secondary">
-          <Trans ns="evidence-connectors" i18nKey="providers.aws.loggingSetup" components={{ code: <MachineText color="secondary">{null}</MachineText>, region: <MachineText color="secondary">{t("providers.aws.regionPlaceholder")}</MachineText>, account: <MachineText color="secondary">{t("providers.aws.accountPlaceholder")}</MachineText>, parameter: <MachineText color="secondary">{t("providers.aws.parameterPlaceholder")}</MachineText>, log: <MachineText color="secondary">{t("providers.aws.logPlaceholder")}</MachineText> }} />
-        </Text>
-        <ActionLink isFlush href={testRecordHref(ISM_1660_RULE_ID, "settings")} label={t("providers.aws.openISM1660CloudWatchLoggingSettings")} />
-      </ContentStack>
+      <ActionLink isFlush href={testRecordHref(ISM_1660_RULE_ID, "settings")} label={t("providers.aws.openISM1660CloudWatchLoggingSettings")} />
       <CodeBlock
         title={ISM_1660_POLICY_NAME}
         language="json"
         isWrapped
         code={ISM_1660_SCOPED_POLICY}
       />
-    </Region>
+    </ConnectorHelpRegion>
   );
 }
 
@@ -419,9 +420,9 @@ export default function AwsConnection({ access }: {
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
-  const headerActions = scheduledHeader({
+  const headerActions: ConnectorActions = {
     label: t("providers.aws.awsConnectionActions"),
-    run: {
+    primary: {
       label: runLabel,
       loading: starting || running,
       disabled: starting || running || disconnected,
@@ -434,15 +435,15 @@ export default function AwsConnection({ access }: {
       edit: openSchedule,
       disable: () => saveSchedule(intervalHours, false, false),
     },
-    items: [
-      ...credentials.items,
-      { type: "divider" as const },
-      ...(disconnected
-        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-        : [{ label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection, onClick: openDisconnect }]),
-      ...removal.items(disconnected),
-    ],
-  });
+    items: credentials.items,
+    lifecycle: {
+      disconnected,
+      busy: togglingConnection,
+      reconnect,
+      confirmDisconnect: openDisconnect,
+      removal: removal.items(disconnected),
+    },
+  };
 
   const connectionFacts: FactItem[] = [
     {
@@ -540,10 +541,9 @@ export default function AwsConnection({ access }: {
       facts={<Facts placement="page" items={connectionFacts} />}
       overlays={overlays}
     >
-      <Region
+      <ConnectorTestsRegion
         isDescriptionShown
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+        running={running}
         description={running ? t("providers.aws.aRunIsInProgressResultsUpdateHere") : undefined}
       >
         <ConnectorTestsTable
@@ -565,7 +565,7 @@ export default function AwsConnection({ access }: {
               : [],
           }))}
         />
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region
         title={t("providers.common.access")}

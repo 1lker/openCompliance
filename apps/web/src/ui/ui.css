@@ -374,6 +374,19 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex: 1 1 auto;
 }
 
+/* Use the icon button’s own touch padding for the gap to the name and menu.
+ * The two touch targets remain full size and do not overlap. */
+.oc-connection-unchecked {
+  margin-inline: calc(-1 * var(--spacing-3)) calc(-1 * var(--spacing-2));
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.oc-page-type-connection [data-phone-actions] .oc-header-title-row:has(> .oc-connection-unchecked) {
+  flex-wrap: nowrap;
+  min-inline-size: 0;
+}
+
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
 .oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
   min-inline-size: min(100%, min-content);
@@ -1234,19 +1247,33 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   padding-inline-end: calc(var(--oc-row-reach, 0px) + var(--oc-row-inset, var(--spacing-3)));
 }
 
+/* Framed rows and record cards include the painted border in the same text inset.
+ * At 1× the browser rounds a fractional border up to a whole pixel. */
+.oc-register-table[data-oc-frame-rows], .oc-record-tile {
+  --oc-frame-width: var(--border-width);
+}
+@media (resolution: 1dppx) {
+  .oc-register-table[data-oc-frame-rows], .oc-record-tile {
+    --oc-frame-width: round(up, var(--border-width), 1px);
+  }
+}
+
 /* Run history groups each timestamp, target and result without ruling ordinary lists. */
 .oc-register-table[data-oc-frame-rows] table {
   border-spacing: 0 var(--spacing-2);
 }
 .oc-register-table[data-oc-frame-rows] tbody tr > td {
   --oc-row-radius: var(--radius-container);
+  --oc-frame-inset: calc(var(--oc-row-reach, 0px) + var(--oc-row-inset, var(--spacing-3)) - var(--oc-frame-width));
   padding-block: var(--spacing-3);
   border-block: var(--border-width) solid var(--color-border);
 }
 .oc-register-table[data-oc-frame-rows] tbody tr > td:first-child {
+  padding-inline-start: var(--oc-frame-inset);
   border-inline-start: var(--border-width) solid var(--color-border);
 }
 .oc-register-table[data-oc-frame-rows] tbody tr > td:last-child {
+  padding-inline-end: var(--oc-frame-inset);
   border-inline-end: var(--border-width) solid var(--color-border);
 }
 
@@ -1531,10 +1558,41 @@ textarea::placeholder {
   color: var(--oc-blue-11);
 }
 
-/* The one exception is reflow (WCAG 1.4.10): at 400% zoom a chip wider than the whole window breaks between words. */
-@media (width <= 20rem) {
-  .oc-status-badge {
+/* Preserve full wording on narrow screens, including long translations and
+ * zoomed layouts. The status icon stays beside the first line. */
+@media (width < 40rem) {
+  .oc-status-text,
+  .oc-status-text .oc-status-badge {
+    max-inline-size: 100%;
+  }
+
+  .oc-status-text .oc-status-badge {
     white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .oc-fitting-status {
+    display: inline-flex;
+    position: relative;
+    max-inline-size: 100%;
+    align-items: center;
+  }
+
+  .oc-fitting-status > span:first-child {
+    display: inline-flex;
+    inline-size: max-content;
+    max-inline-size: 100%;
+  }
+
+  .oc-fitting-status[data-symbol] > span:first-child {
+    position: absolute;
+    visibility: hidden;
+    max-inline-size: none;
+    inset-inline-end: 0;
+  }
+
+  .oc-header-title-row:has(.oc-fitting-status[data-symbol]) {
+    flex-wrap: nowrap;
   }
 }
 
@@ -3584,6 +3642,14 @@ th[aria-sort] .oc-register-sort > button {
   min-block-size: var(--spacing-5);
   max-inline-size: 100%;
 }
+/* Use the same text hierarchy as the Tests register, with metadata on the next line. */
+.oc-page-type-connection .oc-compact-row > .oc-compact-line:first-child {
+  font-size: var(--text-body-size);
+}
+.oc-page-type-connection .oc-compact-meta > .oc-compact-status + .astryx-text {
+  margin-inline-start: auto;
+}
+
 /* Match the end-aligned Checked heading on registers with relative dates. */
 .oc-compact-date:has(.oc-relative-time) {
   justify-content: flex-end;
@@ -3707,4 +3773,20 @@ th[aria-sort] .oc-register-sort > button {
 
 .oc-timeline-entry[data-meta-inline] .oc-written-text {
   line-height: var(--spacing-6);
+}
+
+/* Keep help within the row, including for long scope identifiers on phones. */
+.oc-connector-help-label {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  gap: var(--spacing-1);
+  vertical-align: middle;
+}
+.oc-connector-help-label > span:first-child {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.oc-page-type-connection .oc-compact-line:has(> .oc-help-trigger) {
+  flex-wrap: nowrap;
 }

@@ -76,6 +76,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "Every completed pull request has an individual (non-container) approval (vote 10 or 5) from someone other than createdBy and no rejection (-10), or is a labelled emergency change with an independent retrospective approval recorded in Open Compliance on or after closedDate and within the configured days.",
         fails_when: "A completed pull request has no qualifying approval and no matching emergency label (including creator-only or group-only approval), was completed despite a rejection vote (-10), or is a labelled emergency change whose retrospective-approval deadline passed without a valid independent retrospective approval.",
         insufficient_when: "The production branch is not configured, pull requests, reviewers or labels could not be read or the listing was truncated, required pull request fields are missing or status/targetRefName do not match completed/production branch, an unapproved pull request requires the unset emergency_label or retrospective_approval_days setting, a retrospective approver's independence from the author cannot be verified from provider IDs, or a labelled emergency change is still inside its retrospective-approval window with no retrospective approval yet.",
+        ..RuleVersion::BASE
     }],
 };
 

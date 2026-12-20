@@ -1,8 +1,9 @@
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -25,10 +26,8 @@ import {
   Facts,
   MachineText,
   PageFailure,
-  PageHeaderMenu,
   Region,
   Rows,
-  TightStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -343,67 +342,44 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
   const intervalHours = details?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = view.latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
-  const headerActions = canAdminister ? (
-    <>
-      {!isConnected ? (
-        <Button
-          label={isDisconnected ? t("providers.bitbucket.reconnectWorkspace") : t("providers.bitbucket.connectWorkspace")}
-          variant="primary"
-          isDisabled={connectMutation.isPending}
-          onClick={openConnect}
-        />
-      ) : (
-        <>
-          {!scheduleOn && (
-            <Button
-              label={t("providers.common.enableSchedule")}
-              variant="secondary"
-              isDisabled={scheduleMutation.isPending}
-              onClick={openSchedule}
-            />
-          )}
-          <Button
-            label={runLabel}
-            variant="secondary"
-            isLoading={runMutation.isPending}
-            isDisabled={runMutation.isPending}
-            onClick={runNow}
-          />
-        </>
-      )}
-      <PageHeaderMenu
-        label={t("providers.bitbucket.bitbucketCloudConnectionActions")}
-        items={[
-          ...(isConnected && scheduleOn
-            ? [
-              { label: t("providers.common.editSchedule"), isDisabled: scheduleMutation.isPending, onClick: openSchedule },
-              { label: t("providers.common.disableSchedule"), isDisabled: scheduleMutation.isPending, onClick: disableSchedule },
-              { type: "divider" as const },
-            ]
-            : []),
-          ...(isConnected
-            ? [{ label: t("providers.bitbucket.editConnection"), isDisabled: connectMutation.isPending, onClick: openConnect }]
-            : []),
-          ...credentials.items,
-          ...(isConnected
-            ? [
-              { type: "divider" as const },
-              {
-                label: t("providers.common.disconnect"),
-                variant: "destructive" as const,
-                isDisabled: disconnectMutation.isPending,
-                onClick: () => {
-                  setDisconnectError("");
-                  setConfirmingDisconnect(true);
-                },
-              },
-            ]
-            : []),
-          ...removal.items(isDisconnected, true),
-        ]}
-      />
-    </>
-  ) : null;
+  const headerActions: ConnectorActions | null = canAdminister ? {
+    label: t("providers.bitbucket.bitbucketCloudConnectionActions"),
+    primary: isConnected
+      ? { label: runLabel, loading: runMutation.isPending, disabled: runMutation.isPending, start: runNow }
+      : {
+        label: isDisconnected ? t("providers.bitbucket.reconnectWorkspace") : t("providers.bitbucket.connectWorkspace"),
+        disabled: connectMutation.isPending,
+        start: openConnect,
+      },
+    schedule: isConnected ? {
+      enabled: scheduleOn,
+      editDisabled: scheduleMutation.isPending,
+      disableDisabled: scheduleMutation.isPending,
+      edit: openSchedule,
+      disable: disableSchedule,
+    } : undefined,
+    items: [
+      ...(isConnected
+        ? [{ label: t("providers.bitbucket.editConnection"), isDisabled: connectMutation.isPending, onClick: openConnect }]
+        : []),
+      ...credentials.items,
+      ...(isConnected
+        ? [
+          { type: "divider" as const },
+          {
+            label: t("providers.common.disconnect"),
+            variant: "destructive" as const,
+            isDisabled: disconnectMutation.isPending,
+            onClick: () => {
+              setDisconnectError("");
+              setConfirmingDisconnect(true);
+            },
+          },
+        ]
+        : []),
+      ...removal.items(isDisconnected, true),
+    ],
+  } : null;
 
   const facts = (
     <ContentStack as="section" aria-label={t("providers.common.connection")}>
@@ -605,13 +581,8 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
             return (
               <ListItem
                 key={scope.scope}
-                label={<MachineText>{scope.scope}</MachineText>}
-                description={(
-                  <TightStack>
-                    <Text color="secondary">{scope.reason}</Text>
-                    {narrow && accessMode}
-                  </TightStack>
-                )}
+                label={<PermissionLabel name={scope.scope} purpose={scope.reason} />}
+                description={narrow ? accessMode : undefined}
                 endContent={narrow ? undefined : accessMode}
               />
             );

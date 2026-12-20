@@ -64,6 +64,9 @@ pub const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Require an approving review from someone other than the author before merging, and ask for a new review after pushing more changes. When evidence is insufficient, give the GitHub App read access to pull requests and run the check again.",
         versions: &[RuleVersion {
             version: github::RULE.version,
+            why_it_matters: Some(
+                "A final review can catch risky changes added after an earlier approval.",
+            ),
             checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged.",
             passes_when: "The latest decision of an independent reviewer approves the final pull request head before the merge.",
             fails_when: "The pull request was merged without an independent approval of its final head, or the reviewer later requested changes.",
@@ -81,6 +84,7 @@ pub const SHIPPED: &[CatalogRule] = &[
                 passes_when: "Every administrator Google reports is in the confirmed roster or excluded with a reason, and every active roster account is enrolled and enforced.",
                 fails_when: "An active roster account is not enrolled in 2-Step Verification or does not have it enforced.",
                 insufficient_when: "Role assignments or a roster account could not be read, a scope was not granted, consent was withdrawn, or an administrator difference is not yet accepted or excluded.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: google::RULE.version,
@@ -88,6 +92,7 @@ pub const SHIPPED: &[CatalogRule] = &[
                 passes_when: "Every selected account is an active super admin with 2-Step Verification enrolled and enforced.",
                 fails_when: "A selected account is suspended, is not a super admin, or does not have 2-Step Verification enrolled and enforced.",
                 insufficient_when: "One or more selected accounts could not be read, for example because consent was withdrawn, a permission is missing or Google was unavailable.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -111,6 +116,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             passes_when: "No binding in any policy read grants roles/owner, roles/editor or roles/viewer.",
             fails_when: "At least one binding grants a basic role; each principal, role and the resource that grants it is listed.",
             insufficient_when: "The service account lacks getIamPolicy on the project, or on the organization or a folder above it when the connector reads an organization, or one of them could not be read; the result says what was not read.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -123,6 +129,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             passes_when: "Every user-managed key became valid within the key-age limit, or the project has no such keys.",
             fails_when: "At least one user-managed key is older than the key-age limit; each key and its age are listed.",
             insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -135,6 +142,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             passes_when: "No bucket outside the intentionally public list grants access to allUsers or allAuthenticatedUsers.",
             fails_when: "At least one bucket outside the intentionally public list grants public access; each bucket and grant is listed.",
             insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -147,6 +155,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             passes_when: "Every bucket has uniform bucket-level access enabled.",
             fails_when: "At least one bucket uses fine-grained ACLs; each bucket is listed.",
             insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -159,6 +168,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             passes_when: "The project has no VPC network named default.",
             fails_when: "The project has the default network.",
             insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -171,6 +181,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             passes_when: "No enabled ingress rule allows TCP or SCTP port 22 from a public source range.",
             fails_when: "At least one such rule exists; each rule, network, matching port and target is listed.",
             insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -183,6 +194,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             passes_when: "No enabled ingress rule allows TCP or UDP port 3389 from a public source range.",
             fails_when: "At least one such rule exists; each rule, network, matching port and target is listed.",
             insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -195,6 +207,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             passes_when: "No instance has an authorized network of 0.0.0.0/0 or ::/0.",
             fails_when: "At least one instance authorizes 0.0.0.0/0 or ::/0; each instance is listed.",
             insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests, a listing could not be read to its last page or Google marked the instance listing incomplete, for example because a region could not be reached. The result names what was not read and does not pass.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -207,6 +220,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             passes_when: "Every instance has SSL mode ENCRYPTED_ONLY or TRUSTED_CLIENT_CERTIFICATE_REQUIRED, or, with the SSL mode unspecified, requires SSL.",
             fails_when: "At least one instance allows unencrypted connections; each instance and its SSL mode are listed.",
             insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests, a listing could not be read to its last page or Google marked the instance listing incomplete, for example because a region could not be reached. The result names what was not read and does not pass.",
+            ..RuleVersion::BASE
         }],
     },
     gcp::CATALOG_BACKUPDR_VAULT_IAM_CONTROLS,
@@ -247,6 +261,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             passes_when: "Every active owner and admin has two-factor authentication on, or, on the Enterprise organization install, signs in through SSO where the operator confirmed that the identity provider enforces multi-factor authentication.",
             fails_when: "On the Enterprise organization install, an active owner or admin has neither two-factor authentication nor SSO sign-in. Without that install SSO sign-in cannot be read, so this test cannot fail.",
             insufficient_when: "The member list or admin.users.list could not be read to its last page or was refused, Slack listed no active member, the token is not an owner's or admin's so two-factor state is hidden, an owner or admin without two-factor authentication may sign in through SSO, which the workspace's plan or install does not show, or an owner or admin signs in through SSO and the operator has not confirmed that the identity provider enforces multi-factor authentication. The result names the plan.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -259,6 +274,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             passes_when: "Every active member has two-factor authentication on, or, on the Enterprise organization install, signs in through SSO where the operator confirmed that the identity provider enforces multi-factor authentication.",
             fails_when: "On the Enterprise organization install, an active member has neither two-factor authentication nor SSO sign-in. Without that install SSO sign-in cannot be read, so this test cannot fail.",
             insufficient_when: "The member list or admin.users.list could not be read to its last page or was refused, Slack listed no active member, the token is not an owner's or admin's so two-factor state is hidden, a member without two-factor authentication may sign in through SSO, which the workspace's plan or install does not show, or a member signs in through SSO and the operator has not confirmed that the identity provider enforces multi-factor authentication. The result names the plan.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -271,6 +287,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             passes_when: "The number of active owners and admins is at most the limit.",
             fails_when: "More active owners and admins than the limit.",
             insufficient_when: "No limit is set, a listing could not be read to its last page or was refused, Slack listed no active member, or the workspace is on the Enterprise plan without the Enterprise organization install, so organization-level owners and admins cannot be read.",
+            ..RuleVersion::BASE
         }],
     },
     slack::LEAVERS_DEACTIVATED_CATALOG,

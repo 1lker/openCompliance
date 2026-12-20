@@ -50,6 +50,7 @@ pub const CATALOG: [CatalogRule; 2] = [
             passes_when: "The lists and roster are complete, the roster is current, both limits are set, at least one leaver has no access and none has access past the grace period.",
             fails_when: "A leaver still has access or an open invitation after the grace period.",
             insufficient_when: "A page, setting or current roster is missing, or a match is ambiguous. A complete run with no leavers due is not applicable.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -62,6 +63,7 @@ pub const CATALOG: [CatalogRule; 2] = [
             passes_when: "At least one active key was read, every active key has a principal and none exceeds the configured age.",
             fails_when: "An active key has a null principal or exceeds the configured age.",
             insufficient_when: "Collection is incomplete, no key is active, a creation time is in the future, or the age limit is unset and no failure is established.",
+            ..RuleVersion::BASE
         }],
     },
 ];

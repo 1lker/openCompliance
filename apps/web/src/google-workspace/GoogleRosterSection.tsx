@@ -6,8 +6,11 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { RosterIdentity } from "../ui/layout/RosterIdentity";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { truncateMiddle } from "../ui/truncate";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, EmptyState, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, ContentStack, EmptyState, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import GoogleAccountName from "./GoogleAccountName";
@@ -43,18 +46,16 @@ function Differences({
   onReview: (difference: GoogleRosterDifferenceView) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const account = (difference: GoogleRosterDifferenceView) => (
-    <GoogleAccountName
-      userId={difference.userId}
-      email={difference.email}
-      name={difference.name}
-      supporting={difference.administrator && (
-        <Text as="span" type="supporting" color="secondary">
-          {administratorRoles(difference.administrator)}
-        </Text>
-      )}
-    />
-  );
+  const label = (row: GoogleRosterDifferenceView) => {
+    const kind = DIFFERENCE_LABELS[row.kind];
+    if (row.kind !== "new") return kind;
+    switch (row.cause) {
+      case "roles_changed": return <>{kind} · {t("providers.googleWorkspace.rolesChanged")}</>;
+      case "returned": return <>{kind} · {t("providers.googleWorkspace.returnedAdmin")}</>;
+      case "found_at_upgrade": return <>{kind} · {t("providers.googleWorkspace.foundAtUpgrade")}</>;
+      default: return kind;
+    }
+  };
   const reviewButton = (difference: GoogleRosterDifferenceView) => (
     <Button
       label={t("providers.googleWorkspace.review")}
@@ -63,30 +64,36 @@ function Differences({
       onClick={() => onReview(difference)}
     />
   );
-  const narrowColumns: TableColumn<GoogleRosterDifferenceView>[] = [{
+  const account = (row: GoogleRosterDifferenceView) => (
+    <RosterIdentity
+      name={row.name ?? row.email ?? t("providers.common.id2", { v0: truncateMiddle(row.userId) })}
+    >
+      <InlineFacts items={[
+        row.name !== null && row.email && <BreakAtSeparators value={row.email} />,
+        row.administrator && administratorRoles(row.administrator),
+      ]} />
+      {row.exclusion && <ReopenedExclusion difference={row} exclusion={row.exclusion} />}
+    </RosterIdentity>
+  );
+  const identity: TableColumn<GoogleRosterDifferenceView> = {
     key: "userId",
     header: t("providers.common.administrator"),
-    width: proportional(1),
-    renderCell: (difference) => (
-      <ContentStack>
-        {account(difference)}
-        {difference.exclusion && <ReopenedExclusion difference={difference} exclusion={difference.exclusion} />}
-        <Actions stretchBelow="narrow">{reviewButton(difference)}</Actions>
-      </ContentStack>
-    ),
-  }];
-  const columns: TableColumn<GoogleRosterDifferenceView>[] = [
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: account,
+  };
+  const narrowColumns: TableColumn<GoogleRosterDifferenceView>[] = [
     {
-      key: "userId",
-      header: t("providers.common.administrator"),
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (difference) => (
-        <TightStack>
-          {account(difference)}
-          {difference.exclusion && <ReopenedExclusion difference={difference} exclusion={difference.exclusion} />}
-        </TightStack>
+      ...identity,
+      renderCell: (row) => (
+        <ContentStack>
+          {account(row)}
+          <Actions stretchBelow="narrow">{reviewButton(row)}</Actions>
+        </ContentStack>
       ),
     },
+  ];
+  const columns: TableColumn<GoogleRosterDifferenceView>[] = [
+    identity,
     // The button sits beside the difference it reviews, not under it.
     {
       key: "review",
@@ -103,16 +110,16 @@ function Differences({
       meta={t("providers.common.open", { v0: differences.length })}
       description={t("providers.googleWorkspace.coverageStaysPartialUntilEveryDifferenceIsAccepted")}
     >
-      <DifferenceGroups
+      <DifferenceGroups name={t("providers.common.differences")}
         rows={differences}
         groupKey={(row) => row.kind === "new" ? row.cause ?? "became_administrator" : row.kind}
-        label={(row) => DIFFERENCE_LABELS[row.kind]}
-        explanation={(row) => <Text as="p" color="secondary">{differenceDescription(row)}</Text>}
+        label={label}
+        explanation={differenceDescription}
       >
-        {(group) => (
+        {(group, labelledBy) => (
           <RegisterTable
             kind="log"
-            aria-label={t("providers.common.differences")}
+            aria-labelledby={labelledBy}
             data={group}
             idKey="userId"
             columns={columns}
@@ -241,11 +248,11 @@ export default function GoogleRosterSection({
   return (
     <Region
       title={t("providers.common.administratorRoster")}
-      // What a collection reads waits behind the title's (i); when the roster was read sits short beside the title: the
-      // band holds a title, not a paragraph (Linear).
+      frameOnPhone
+      metaLabel={!empty && roster.discoveredAt ? t("providers.googleWorkspace.lastReadOn") : undefined}
       description={t("providers.googleWorkspace.eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles")}
       meta={empty ? undefined : roster.discoveredAt
-        ? <>{t("providers.googleWorkspace.lastReadOn")} <DateText value={roster.discoveredAt} withTime /></>
+        ? <DateText value={roster.discoveredAt} withTime />
         : t("providers.googleWorkspace.roleAssignmentsHaveNotBeenReadInFull")}
     >
       {empty ? (

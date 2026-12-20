@@ -39,11 +39,6 @@ function recordedFinding(run: Check, entry?: TestCatalogEntry) {
   return finding;
 }
 
-// The check decoder supplies this optional field only on releases with structured findings.
-type PeekCheck = Check & {
-  finding?: { failing: number; total?: number | null; itemLabels: string[]; unit: string } | null;
-};
-
 function completeSentence(text: string | undefined, language: string) {
   const value = text?.trim();
   if (!value || /[.!?。！？]$/.test(value)) return value;
@@ -76,7 +71,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     staleTime: STALE_TIME.standard,
     meta: { shellBackground: true },
   });
-  const run: PeekCheck | undefined = check ?? (mayRead && latest.isSuccess && latest.data.id === checkId && latest.data.status === result
+  const run = check ?? (mayRead && latest.isSuccess && latest.data.id === checkId && latest.data.status === result
     ? latest.data : undefined);
   const provider = entry?.provider ?? check?.source?.provider;
   const display = provider && providerDisplay[provider];

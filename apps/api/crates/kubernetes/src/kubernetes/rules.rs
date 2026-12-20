@@ -76,6 +76,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             passes_when: "The complete list contains no binding to the cluster-admin ClusterRole.",
             fails_when: "A binding references cluster-admin, including a default binding.",
             insufficient_when: "The binding listing is incomplete, denied or malformed, with no confirmed failure.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -88,6 +89,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             passes_when: "Both lists are complete and each namespace contains a NetworkPolicy.",
             fails_when: "A namespace has no NetworkPolicy in the complete policy list.",
             insufficient_when: "The namespace or policy listing is incomplete, denied or malformed, or the resource scope is empty, with no confirmed failure.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -100,6 +102,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             passes_when: "The complete list contains pods and none sets securityContext.privileged to true.",
             fails_when: "Any container explicitly requests privileged mode.",
             insufficient_when: "The pod listing is incomplete, denied or malformed, or the resource scope is empty, with no confirmed failure.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -112,6 +115,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             passes_when: "Every namespace explicitly selects baseline or restricted.",
             fails_when: "A namespace lacks this label or selects another value.",
             insufficient_when: "The namespace listing is incomplete, denied or malformed, or the resource scope is empty, with no confirmed failure.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -124,6 +128,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             passes_when: "Only direct storage evidence could establish encryption. This API cannot return a pass.",
             fails_when: "Only direct storage evidence could establish plaintext storage.",
             insufficient_when: "Always. The API server returns decrypted objects and does not report how Secrets are stored.",
+            ..RuleVersion::BASE
         }],
     },
 ];

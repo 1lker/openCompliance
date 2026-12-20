@@ -84,6 +84,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         passes_when: "At least one managed computer is in scope, and every in-scope computer (excluding configured exempt device names) matches a unique Defender machine with onboardingStatus Onboarded and lastSeen within the last-seen window.",
         fails_when: "Any in-scope computer has no matching Defender machine (including computers outside the tenant's retention period), matches a machine whose onboardingStatus is CanBeOnboarded or Unsupported, or was last seen longer ago than the last-seen window.",
         insufficient_when: "The app lacks Machine.Read.All or admin consent, the token audience is wrong, the machines API returns HTTP 404 (no machines in retention) or fails/throttles/stops mid-pagination, no complete device roster is recorded, a computer cannot be matched unambiguously or reports InsufficientInfo or unknown lastSeen, no computer is in scope, or a failing excludable computer awaits the Excluded device names setting.",
+        ..RuleVersion::BASE
     }],
 };
 

@@ -1,4 +1,6 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -23,10 +25,8 @@ import {
   EmptyState,
   Facts,
   PageFailure,
-  PageHeaderMenu,
   Region,
   Rows,
-  TightStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -239,19 +239,17 @@ export default function RenderConnection({ access }: {
     else setDisconnectError(renderOverlayError(result));
   }
 
-  const headerActions = !isConnected ? (
-    <>
-      <Button
-        label={disconnected ? t("providers.render.reconnectRender") : t("providers.render.connectRender")}
-        variant="primary"
-        isDisabled={busy !== ""}
-        onClick={openConnect}
-      />
-      <PageHeaderMenu label={t("providers.render.renderConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
-    </>
-  ) : scheduledHeader({
+  const headerActions: ConnectorActions = !isConnected ? {
     label: t("providers.render.renderConnectionActions"),
-    run: {
+    primary: {
+      label: disconnected ? t("providers.render.reconnectRender") : t("providers.render.connectRender"),
+      disabled: busy !== "",
+      start: openConnect,
+    },
+    items: [...connectionHeaderLinks, ...removal.items(true, true)],
+  } : {
+    label: t("providers.render.renderConnectionActions"),
+    primary: {
       label: runLabel,
       loading: busy === "run" || running,
       disabled: busy !== "" || running,
@@ -280,7 +278,7 @@ export default function RenderConnection({ access }: {
       },
       ...removal.items(disconnected),
     ],
-  });
+  };
 
   const notice = (
     <PageNotice
@@ -377,9 +375,9 @@ export default function RenderConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region isDescriptionShown
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: connectorCount(testRows.length) })}
+      <ConnectorTestsRegion isDescriptionShown
+        running={running}
+        meta={t("providers.common.tests2", { v0: connectorCount(testRows.length) })}
         description={testsDescription}
       >
         {!isConnected && latestRun === null ? (
@@ -397,7 +395,7 @@ export default function RenderConnection({ access }: {
             running={running}
           />
         )}
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region
         title={t("providers.common.access")}
@@ -451,13 +449,8 @@ export default function RenderConnection({ access }: {
                 <ListItem
                   key={scope.scope}
                   align="first-line"
-                  label={<Text weight="semibold">{scope.scope}</Text>}
-                  description={(
-                    <TightStack>
-                      <Text color="secondary">{scope.purpose}</Text>
-                      {narrow && status}
-                    </TightStack>
-                  )}
+                  label={<PermissionLabel name={scope.scope} purpose={scope.purpose}><Text weight="semibold">{scope.scope}</Text></PermissionLabel>}
+                  description={narrow ? status : undefined}
                   endContent={narrow ? undefined : status}
                 />
               );
