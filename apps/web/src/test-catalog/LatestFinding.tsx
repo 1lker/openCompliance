@@ -27,7 +27,7 @@ export function LatestFinding({ access, entry, primary = false }: {
   const mayPropose = failed && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
   return (
     <TightStack>
-      {failed && <FailingFinding access={access} checkId={scope.checkId} showFull />}
+      <FailingFinding access={access} checkId={scope.checkId} />
       <Actions isFlush={!primary}>
         {primary ? (
           <Button variant="primary" href={evidenceHref(scope.checkId)} label={t("tests.openCheck")} endContent={<Icon icon="oc:goTo" />} />

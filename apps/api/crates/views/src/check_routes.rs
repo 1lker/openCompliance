@@ -119,6 +119,7 @@ pub async fn workspace_overview(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CheckSummaryQuery {
+    finding_ids: Option<String>,
     limit: Option<u16>,
     group_by_result: Option<bool>,
     after_result: Option<checks::CheckStatus>,
@@ -134,6 +135,7 @@ pub struct CheckSummaryQuery {
 #[utoipa::path(
     get, path = "/api/check-summaries", operation_id = "listCheckSummaries",
     params(
+        ("findingIds" = Option<String>, Query, description = "Comma-separated check IDs for one connector table. Restricts the list to those IDs and includes findings only for operators with check access."),
         ("limit" = Option<u16>, Query, description = "Page size from 1 to 100. Defaults to 25."),
         ("search" = Option<String>, Query, description = "Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace"),
         ("result" = Option<String>, Query, description = "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result."),
@@ -159,7 +161,21 @@ pub async fn list_check_summaries(
 ) -> Result<Json<CheckSummaries>, AppError> {
     let (mut tx, member) = begin_checks_read(&state, &headers).await?;
     let Query(query) = query.map_err(|_| errors::invalid())?;
-    let limit = query.limit.unwrap_or(checks::DEFAULT_PAGE_SIZE);
+    let finding_ids = query
+        .finding_ids
+        .as_deref()
+        .map(|ids| ids.split(',').map(str::to_owned).collect::<Vec<_>>());
+    if finding_ids.as_ref().is_some_and(|ids| {
+        ids.len() > usize::from(checks::MAX_PAGE_SIZE)
+            || ids.iter().any(|id| id.is_empty() || id.contains('\0'))
+    }) {
+        return Err(errors::invalid());
+    }
+    let limit = query.limit.unwrap_or(if finding_ids.is_some() {
+        checks::MAX_PAGE_SIZE
+    } else {
+        checks::DEFAULT_PAGE_SIZE
+    });
     if !(1..=checks::MAX_PAGE_SIZE).contains(&limit) {
         return Err(errors::invalid());
     }
@@ -230,6 +246,7 @@ pub async fn list_check_summaries(
         limit,
         cursor,
         CheckSummaryFilters {
+            finding_ids: finding_ids.as_deref(),
             group_by_result,
             search,
             results: results.as_deref(),

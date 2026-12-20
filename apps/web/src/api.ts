@@ -2,7 +2,7 @@ import type { components, paths } from "./generated/schema";
 import { clearAccessEnded, noteSessionRefusal } from "./access-ended/accessEnded";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { ApiError } from "./shared/apiError";
-import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "./shared/decoders";
+import { isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord, isTimestamp } from "./shared/decoders";
 import { createSignInThrottledError } from "./workspace-session/signInError";
 
 export { ApiError, isNonNegativeSafeInteger, isRecord };
@@ -145,6 +145,8 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     repository: value.repository,
     checkedAt: value.checkedAt,
     status: value.status as CheckStatus,
+    ...(value.explanation != null ? { explanation: decodeRowExplanation(value.explanation) } : {}),
+    ...(value.finding != null ? { finding: decodeFinding(value.finding) } : {}),
     ...(isConnectorProvider(value.provider) ? { provider: value.provider } : {}),
     ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
     ...(value.selfReported !== undefined && value.selfReported !== null
@@ -264,6 +266,33 @@ export function isOptionalSelfReported(value: unknown): boolean {
   }
 }
 
+function decodeRowExplanation(value: unknown): NonNullable<CheckSummary["explanation"]> {
+  if (!isRecord(value) || typeof value.description !== "string" || typeof value.rule !== "string"
+    || !Array.isArray(value.observations)) throw new Error("Invalid check explanation");
+  const observations = value.observations.map((item: unknown) => {
+    if (!isRecord(item) || typeof item.label !== "string" || typeof item.detail !== "string") {
+      throw new Error("Invalid check observation");
+    }
+    return { label: item.label, detail: item.detail };
+  });
+  return { description: value.description, rule: value.rule, observations };
+}
+
+type CheckFinding = NonNullable<CheckSummary["finding"]>;
+
+export function decodeFinding(value: unknown): CheckFinding {
+  if (!isRecord(value)
+    || !isPositiveSafeInteger(value.failing)
+    || (value.total == null ? value.unit !== "resource" : !isPositiveSafeInteger(value.total) || value.total < value.failing)
+    || !Array.isArray(value.itemLabels) || value.itemLabels.length > value.failing
+    || !value.itemLabels.every((label) => typeof label === "string")
+    || (value.unit !== "resource" && value.unit !== "region" && value.unit !== "bucket" && value.unit !== "consoleUser"
+      && value.unit !== "administrator" && value.unit !== "policy")) {
+    throw new Error("Invalid check finding");
+  }
+  return { unit: value.unit, failing: value.failing, ...(isPositiveSafeInteger(value.total) ? { total: value.total } : {}), itemLabels: value.itemLabels };
+}
+
 function decodeCheck(value: unknown): Check {
   if (
     !isRecord(value)
@@ -291,6 +320,7 @@ function decodeCheck(value: unknown): Check {
     checkedAt: value.checkedAt,
     status: value.status as CheckStatus,
     rule: value.rule,
+    ...(value.finding != null ? { finding: decodeFinding(value.finding) } : {}),
     observations: value.observations.map(decodeObservation),
     ...(value.bundleAvailable !== undefined ? { bundleAvailable: value.bundleAvailable } : {}),
     ...(value.source !== undefined && value.source !== null ? { source: decodeCheckSource(value.source) } : {}),
@@ -464,6 +494,7 @@ export async function loadOverview(signal?: AbortSignal): Promise<Overview> {
 }
 
 export type CheckPageRequest = {
+  findingIds?: readonly string[];
   groupByResult?: boolean;
   cursor?: CheckCursor | null;
   search?: string;
@@ -477,6 +508,7 @@ export type CheckPageRequest = {
 /** One page of check summaries, newest first within each optional group, from the cursor of the page before it. */
 export async function loadCheckPage(request: CheckPageRequest, signal?: AbortSignal): Promise<CheckPage> {
   const params = new URLSearchParams();
+  if (request.findingIds?.length) params.set("findingIds", request.findingIds.join(","));
   if (request.search) params.set("search", request.search);
   if (request.results?.length) params.set("result", request.results.join(","));
   if (request.providers?.length) params.set("provider", request.providers.join(","));

@@ -13,6 +13,33 @@
   text-decoration: none;
 }
 
+.oc-guide-label {
+  display: inline-block;
+  max-inline-size: 100%;
+  text-wrap: balance;
+}
+
+.oc-guide-label > span {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  gap: var(--spacing-1);
+  vertical-align: bottom;
+}
+
+/* A localized guide label may need two lines beside its external-link mark. */
+.oc-action-link[data-tone="accent"] > a {
+  white-space: normal;
+  block-size: auto;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.oc-action-link[data-tone="accent"] > a,
+.oc-action-link[data-tone="accent"] > a svg {
+  color: var(--oc-current-ink);
+}
+
 .oc-action-link svg {
   color: var(--color-icon-secondary);
   transition:

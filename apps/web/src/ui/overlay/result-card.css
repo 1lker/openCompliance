@@ -1,4 +1,10 @@
-.oc-panel:has(.oc-result-card) .astryx-layout-header h2 {
+.oc-panel:has(.oc-result-card) {
+  --peek-band-inset: var(--spacing-4);
+}
+.oc-panel:has(.oc-result-card) :is(.astryx-layout-header, .astryx-layout-footer) {
+  border-block: 0;
+}
+.oc-panel:has(.oc-result-card, .oc-peek-band) .astryx-layout-header h2 {
   font-size: 1.125rem;
   font-weight: var(--font-weight-semibold);
 }
@@ -6,15 +12,15 @@
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
 }
-/* Keep the result-first layout local to the two record peeks. */
-.oc-panel:has(.oc-result-card) {
+/* Shared reading rhythm for panels with section bands. */
+.oc-panel:has(.oc-result-card, .oc-peek-band) {
   --oc-panel-gap: var(--spacing-5);
   --peek-label-width: 6.5rem;
   --peek-reading-line: 1.375rem;
   --peek-caption: 0.8125rem;
   --peek-result-gap: 0.875rem;
 }
-.oc-panel:has(.oc-result-card) .astryx-layout-content.oc-overlay-body {
+.oc-panel:has(.oc-result-card, .oc-peek-band) .astryx-layout-content.oc-overlay-body {
   background-color: var(--color-background-surface);
 }
 
@@ -25,7 +31,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--peek-result-gap);
-  padding: 1.125rem;
+  padding: var(--spacing-4);
   border-radius: var(--radius-container);
   background: var(--result-bg);
   overflow-wrap: anywhere;
@@ -45,7 +51,7 @@
   --result-ink: var(--oc-blue-11);
   --result-solid: var(--oc-blue-9);
 }
-.oc-result-heading, .oc-result-actions, .oc-peek-band > h3 {
+.oc-result-heading, .oc-result-actions, .oc-peek-band > :is(h3, header) {
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
@@ -92,9 +98,7 @@
   margin: 0;
 }
 .oc-result-items {
-  border-radius: var(--radius-element);
-  background: color-mix(in srgb, var(--color-background-surface) 70%, transparent);
-  padding: var(--spacing-2) var(--spacing-3);
+  min-inline-size: 0;
 }
 .oc-result-items ul {
   list-style: none;
@@ -106,7 +110,11 @@
   align-items: flex-start;
   gap: var(--spacing-2);
   line-height: var(--spacing-6);
-  font-size: 0.8125rem;
+  font-size: var(--text-body-size);
+}
+.oc-result-items bdi {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 .oc-result-items li::before {
   content: "";
@@ -118,26 +126,41 @@
   border-radius: var(--radius-full);
 }
 .oc-result-actions {
-  flex-wrap: wrap;
+  align-items: stretch;
 }
 .oc-result-actions:empty { display: none; }
 .oc-result-actions :is(button, a) {
   border-radius: var(--radius-full);
-  white-space: nowrap;
+  min-inline-size: min-content;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: normal;
+  word-break: normal;
+  text-wrap: balance;
+  block-size: auto;
+  min-block-size: var(--spacing-8);
 }
-.oc-peek-band > h3 {
+.oc-result-actions .astryx-button span {
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: normal;
+}
+.oc-peek-band > :is(h3, header) {
   box-sizing: border-box;
   min-block-size: var(--spacing-8);
-  font-size: 0.8125rem;
+  font-size: var(--peek-caption);
   font-weight: var(--font-weight-semibold);
   line-height: var(--spacing-5);
   margin: 0;
-  padding: 0 var(--spacing-3);
+  padding: 0 var(--peek-band-inset, var(--spacing-3));
   border-radius: var(--radius-element);
   background: var(--color-background-muted);
 }
+.oc-panel:has(.oc-result-card) .oc-peek-band > h3 {
+  min-block-size: var(--spacing-9);
+}
 .oc-peek-band > div {
-  padding: var(--spacing-2-5, 0.625rem) var(--spacing-3) 0;
+  padding: var(--spacing-2-5, 0.625rem) var(--peek-band-inset, var(--spacing-3)) 0;
   font-size: var(--text-body-size);
   line-height: var(--peek-reading-line);
   overflow-wrap: anywhere;
@@ -192,7 +215,7 @@
   align-items: center;
 }
 .oc-test-properties > div:not([data-stacked]) {
-  padding-inline: var(--spacing-3);
+  padding-inline: var(--peek-band-inset, var(--spacing-3));
 }
 .oc-test-properties :is(dt, dd),
 .oc-peek-band .oc-facts > dl > div > :is(dt, dd) {
@@ -235,16 +258,19 @@
 .oc-test-properties [data-stacked] dd > .astryx-stack {
   gap: var(--spacing-2);
 }
-.oc-test-properties [data-stacked] .oc-actions {
-  margin-inline: 0;
-  gap: var(--spacing-2) var(--spacing-5);
+/* Align the labels with the finding and leave room for the focus ring inside the card. */
+.oc-test-properties [data-stacked] .oc-actions-flush {
+  margin-inline: calc(-1 * var(--spacing-2));
+  gap: var(--spacing-2);
 }
-.oc-test-properties [data-stacked] :is(.oc-action-link, .oc-action-link .astryx-button) {
-  margin-inline: 0;
-  padding-inline: 0;
+.oc-test-properties [data-stacked] .oc-action-link > .astryx-button {
+  padding-inline: var(--spacing-2);
 }
 .oc-result-word { min-inline-size: 0; }
-.oc-result-card .oc-result-actions > * { max-inline-size: 100%; }
+.oc-result-card .oc-result-actions > * {
+  flex: 1 1 auto;
+  max-inline-size: 100%;
+}
 
 .oc-panel:has(.oc-result-card) .astryx-layout-header:has(.oc-mark) .oc-panel-meta {
   padding-inline-start: calc(var(--spacing-6) + var(--spacing-2));
@@ -269,7 +295,7 @@
 }
 
 @media (width < 40rem) {
-  .oc-panel:has(.oc-result-card) {
+  .oc-panel:has(.oc-result-card, .oc-peek-band) {
     --peek-label-width: 6rem;
     --peek-result-gap: var(--spacing-3);
   }
@@ -277,17 +303,51 @@
   .oc-result-card {
     padding: var(--spacing-4);
   }
-  .oc-result-actions > .astryx-button {
-    min-block-size: var(--spacing-11);
-    flex: 1 0 auto;
+  .oc-result-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
-  .oc-result-actions:has(> :nth-child(3)) > :first-child {
-    flex-basis: 100%;
+  .oc-result-actions > .astryx-button {
+    inline-size: 100%;
+    min-block-size: var(--spacing-11);
+    white-space: normal;
   }
   .oc-test-properties > div[data-stacked] {
-    padding: 0.875rem var(--spacing-3) var(--spacing-2);
+    padding: 0.875rem var(--spacing-4) var(--spacing-2);
   }
-  .oc-test-properties [data-stacked] .oc-actions {
-    gap: 0 var(--spacing-3);
-  }
+}
+
+.oc-peek-band > header {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-block: var(--spacing-1);
+}
+
+.oc-peek-band > header > h3 {
+  font: inherit;
+  margin: 0;
+}
+
+.oc-panel:has(.oc-peek-band):not(:has(.oc-result-card)) .oc-test-properties > div {
+  align-items: center;
+  column-gap: var(--spacing-3);
+}
+
+.oc-peek-band .oc-test-properties[aria-label] > div {
+  padding-inline: 0;
+}
+
+/* Keep the two sets of values on one edge when a panel includes longer evidence labels. */
+.oc-panel:has(.oc-test-properties[aria-label]) .oc-test-properties > div {
+  grid-template-columns: min(calc(50% - var(--spacing-2)), calc(2 * var(--peek-label-width))) minmax(0, 1fr);
+}
+
+.oc-peek-band .oc-test-properties[aria-label] :is(dt, dd) {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.oc-peek-band .oc-test-properties[aria-label] dd {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
 }

@@ -12076,6 +12076,15 @@
         "operationId": "listCheckSummaries",
         "parameters": [
           {
+            "name": "findingIds",
+            "in": "query",
+            "description": "Comma-separated check IDs for one connector table. Restricts the list to those IDs and includes findings only for operators with check access.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Page size from 1 to 100. Defaults to 25.",
@@ -54062,6 +54071,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "Comma-separated member IDs, up to one directory page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -60099,6 +60117,177 @@
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/policy-acknowledgements/outstanding": {
+      "get": {
+        "tags": [
+          "control_register::policies::acknowledgement_links"
+        ],
+        "operationId": "outstandingPolicyAcknowledgements",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Cursor from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Person or policy name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "byPerson",
+            "in": "query",
+            "description": "Group by person instead of policy",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "description": "overdue or manual (directory recipients without email)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Outstanding assignments across policies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutstandingPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/policy-acknowledgements/recipients/{id}/link": {
+      "post": {
+        "tags": [
+          "control_register::policies::acknowledgement_links"
+        ],
+        "operationId": "issuePolicyAcknowledgementLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Round recipient ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueAcknowledgementLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "One-use acknowledgement address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or operator refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recipient unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/policy-acknowledgements/{id}": {
@@ -75409,6 +75598,138 @@
           }
         },
         "x-required-capability": "workspace_administration:workspace | program_management:workspace | contribution:own_controls"
+      }
+    },
+    "/api/public/policy-acknowledgements/accept": {
+      "post": {
+        "tags": [
+          "control_register::policies::acknowledgement_links"
+        ],
+        "operationId": "acceptPolicyByLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkAcceptance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Time of the recorded acknowledgement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyLinkReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/policy-acknowledgements/read": {
+      "post": {
+        "tags": [
+          "control_register::policies::acknowledgement_links"
+        ],
+        "operationId": "readPolicyByLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkProof"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Linked policy text and the issuing workspace’s name and logo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPolicy"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/public/trust-center/{slug}": {
@@ -100214,6 +100535,12 @@
             "format": "date",
             "description": "New last UTC date of audit team access, for an extension."
           },
+          "acknowledgedRevisionDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "actor": {
             "oneOf": [
               {
@@ -100914,6 +101241,13 @@
                 "type": "null"
               }
             ]
+          },
+          "typedName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A self-declared name, never a verified workspace member."
           },
           "vendorName": {
             "type": [
@@ -113005,6 +113339,16 @@
           "description": {
             "type": "string"
           },
+          "finding": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckFinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -113430,6 +113774,39 @@
           }
         }
       },
+      "CheckFinding": {
+        "type": "object",
+        "description": "A sample of evidence, independent of the exhaustive list used for exceptions.",
+        "required": [
+          "unit",
+          "failing",
+          "itemLabels"
+        ],
+        "properties": {
+          "failing": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "itemLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Absent when a connector names failures without counting the population.",
+            "minimum": 0
+          },
+          "unit": {
+            "$ref": "#/components/schemas/FindingUnit"
+          }
+        },
+        "additionalProperties": false
+      },
       "CheckGap": {
         "type": "object",
         "description": "A check pinned to an applicable control that failed or lacked evidence, or that passed while\nits custom rule is not reported (`notReported`).",
@@ -113733,6 +114110,27 @@
           "checkedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "explanation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RowExplanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finding": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckFinding",
+                "description": "Only requested connector rows in an operator's evidence scope include labels."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -137814,6 +138212,18 @@
           }
         }
       },
+      "FindingUnit": {
+        "type": "string",
+        "description": "The population the connector actually judged.",
+        "enum": [
+          "resource",
+          "region",
+          "bucket",
+          "consoleUser",
+          "administrator",
+          "policy"
+        ]
+      },
       "FindingVerificationReceipt": {
         "type": "object",
         "description": "Exported offline verification receipt returned by\n`GET /api/prowler-imports/{id}/findings/{finding_id}/verification`.",
@@ -149552,6 +149962,42 @@
           }
         }
       },
+      "IssueAcknowledgementLink": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "IssuedLink": {
+        "type": "object",
+        "required": [
+          "access",
+          "acknowledgementLink",
+          "expiresInDays"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "acknowledgementLink": {
+            "type": "string"
+          },
+          "expiresInDays": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "JamfProAntimalwareAssessment": {
         "type": "object",
         "required": [
@@ -154920,6 +155366,22 @@
           "setting_not_set"
         ]
       },
+      "LinkAcceptance": {
+        "type": "object",
+        "required": [
+          "proof",
+          "typedName"
+        ],
+        "properties": {
+          "proof": {
+            "$ref": "#/components/schemas/LinkProof"
+          },
+          "typedName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "LinkHipaaThreatRisk": {
         "type": "object",
         "required": [
@@ -155007,6 +155469,22 @@
             "type": "string"
           },
           "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinkProof": {
+        "type": "object",
+        "required": [
+          "recipientId",
+          "token"
+        ],
+        "properties": {
+          "recipientId": {
+            "type": "string"
+          },
+          "token": {
             "type": "string"
           }
         },
@@ -166537,6 +167015,141 @@
           "insufficient_evidence"
         ]
       },
+      "Outstanding": {
+        "type": "object",
+        "required": [
+          "personId",
+          "revision",
+          "roundId",
+          "roundNumber",
+          "groupCount",
+          "id",
+          "displayName",
+          "policyId",
+          "title",
+          "assignedAt",
+          "directoryOnly",
+          "hasEmail",
+          "mailPending",
+          "emailedAt",
+          "dueOn",
+          "asOf",
+          "policyCount"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date"
+          },
+          "assignedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "directoryOnly": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "emailedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "groupCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hasEmail": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mailPending": {
+            "type": "boolean"
+          },
+          "personId": {
+            "type": "string"
+          },
+          "policyCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "roundId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "roundNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "OutstandingPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "assignments",
+          "totalCount",
+          "overdueCount",
+          "manualCount",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Outstanding"
+            }
+          },
+          "manualCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overdueCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Overview": {
         "type": "object",
         "required": [
@@ -172766,6 +173379,18 @@
           "retired"
         ]
       },
+      "PolicyLinkReceipt": {
+        "type": "object",
+        "required": [
+          "acknowledgedAt"
+        ],
+        "properties": {
+          "acknowledgedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PolicyNeed": {
         "type": "string",
         "description": "Why a framework lists a policy.",
@@ -177684,6 +178309,44 @@
               {
                 "type": "null"
               }
+            ]
+          }
+        }
+      },
+      "PublicPolicy": {
+        "type": "object",
+        "required": [
+          "revision",
+          "dueOn",
+          "title",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceLogo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Re-encoded PNG icon, never the original uploaded file."
+          },
+          "workspaceName": {
+            "type": [
+              "string",
+              "null"
             ]
           }
         }
@@ -189570,6 +190233,44 @@
           "signingSecret": {
             "type": "string",
             "description": "Replacement `whsec_`-prefixed HMAC-SHA256 signing secret taking effect immediately\n(immediate cutover with no dual-signature overlap). Returned once and never again.\nReceivers verify `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over\n`<X-Open-Compliance-Timestamp>.<raw body>`) in constant time, reject timestamps outside a\nreceiver-chosen replay window, and deduplicate by `X-Open-Compliance-Delivery` (paired with\n`X-Open-Compliance-Event`)."
+          }
+        }
+      },
+      "RowExplanation": {
+        "type": "object",
+        "description": "Text used by a failed AWS row, without unrelated check metadata or identifiers.",
+        "required": [
+          "description",
+          "rule",
+          "observations"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RowObservation"
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      },
+      "RowObservation": {
+        "type": "object",
+        "required": [
+          "label",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
           }
         }
       },

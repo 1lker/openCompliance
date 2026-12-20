@@ -200,3 +200,11 @@ export function tokenPattern(tokens: readonly string[]): RegExp | undefined {
   if (ordered.length === 0) return undefined;
   return new RegExp(ordered.map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
 }
+
+/** The record removes only a matching Markdown H1. The public reader also recognises a template's plain title. */
+export function withoutTitleHeading(content: string, title: string, options?: { plainTemplateTitle: boolean }): string {
+  const match = /^\s*#\s+(.+?)\s*#*\s*(?:\r?\n|$)/.exec(content)
+    ?? (options?.plainTemplateTitle ? /^\s*([^\r\n]+)\r?\n[ \t]*\r?\n/.exec(content) : null);
+  if (!match || match[1]!.trim().toLocaleLowerCase() !== title.trim().toLocaleLowerCase()) return content;
+  return content.slice(match[0].length).replace(/^\s*\n/, "");
+}

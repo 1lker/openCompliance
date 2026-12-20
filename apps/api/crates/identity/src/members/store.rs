@@ -800,7 +800,7 @@ pub(crate) async fn page(
     connection: &mut PgConnection,
     workspace: &str,
     after: Option<(i32, &str)>,
-    only: Option<&str>,
+    only: Option<&[&str]>,
     search: Option<&str>,
     settled: &[&str],
     limit: i64,
@@ -855,7 +855,7 @@ pub(crate) async fn page(
                 count(*) FILTER (WHERE standing_rank = 1) OVER () AS active,
                 count(*) FILTER (WHERE standing_rank = 2) OVER () AS deactivated
          FROM members
-         WHERE ($3::text IS NULL OR member_id = $3)
+         WHERE ($3::text[] IS NULL OR member_id = ANY($3))
            AND ($4::text IS NULL
                 OR strpos(lower(COALESCE(display_name, '')), lower($4)) > 0
                 OR strpos(lower(COALESCE(contact_email, '')), lower($4)) > 0)
@@ -885,7 +885,7 @@ pub async fn row(
     workspace: &str,
     member: &str,
 ) -> Result<MemberRow, MemberError> {
-    page(connection, workspace, None, Some(member), None, &[], 1)
+    page(connection, workspace, None, Some(&[member]), None, &[], 1)
         .await?
         .pop()
         .map(|listed| listed.member)
