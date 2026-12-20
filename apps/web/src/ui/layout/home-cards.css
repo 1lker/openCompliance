@@ -68,8 +68,48 @@
   border-block-start: var(--border-width) solid var(--color-border);
 }
 
+/* The card and its skeleton use the same band height and the same start as the queue. */
 .oc-home-focus-setup {
-  --oc-setup-band-height: var(--size-element-lg);
+  --oc-setup-band-height: var(--spacing-9);
+  container: setup-rail / inline-size;
+}
+
+.oc-home-focus-setup .oc-home-card {
+  --oc-row-inset: var(--spacing-2);
+  --oc-row-reach: 0px;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  scroll-margin-block-start: var(--spacing-4);
+}
+
+.oc-home-focus-setup .oc-home-card-head {
+  padding: 0;
+}
+
+.oc-home-focus-setup .oc-home-card-title {
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: var(--spacing-1);
+}
+
+.oc-home-focus-setup .oc-home-card-body {
+  padding: var(--spacing-3) 0;
+}
+
+.oc-home-focus-setup .oc-home-card-foot {
+  padding-inline: var(--oc-row-inset);
+  border: 0;
+}
+
+.oc-home-phase-heading {
+  margin: 0;
+  font: inherit;
+}
+
+.oc-home-phase-heading .oc-group-band {
+  min-block-size: var(--oc-setup-band-height);
 }
 
 @media (width < 40rem) {
@@ -78,31 +118,20 @@
   }
 }
 
-.oc-home-phase-heading > .astryx-icon {
-  inline-size: var(--spacing-4);
-  block-size: var(--spacing-4);
-  font-size: var(--spacing-4);
-  flex: none;
-}
+@container setup-rail (width < 25rem) {
+  .oc-home-phase-heading .oc-group-band-text {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 
-.oc-home-phase-heading {
-  display: flex;
-  min-block-size: var(--oc-setup-band-height);
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--spacing-1) var(--spacing-2);
-  margin: 0 calc(-1 * var(--oc-row-reach));
-  padding: var(--spacing-2) var(--oc-row-reach);
-  border-radius: var(--radius-element);
-  background-color: var(--color-background-muted);
-}
+  .oc-home-focus-setup .astryx-progress-bar > div:first-child {
+    flex-wrap: wrap;
+    gap: var(--spacing-1) var(--spacing-2);
+  }
 
-.oc-home-phase-heading[aria-current="step"] {
-  background-color: var(--oc-current-bg);
-}
-
-.oc-home-phase-heading[aria-current="step"] .astryx-text {
-  color: var(--oc-current-ink);
+  .oc-home-focus-setup .astryx-progress-bar > div:first-child > span {
+    font-size: var(--text-supporting-size);
+  }
 }
 
 /* A quiet action link's label lines up with the text above it: the ghost button's own inset hangs outside. */
@@ -125,25 +154,17 @@
 }
 
 .oc-home-group-trigger {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
+  display: block;
   inline-size: 100%;
-  min-block-size: var(--spacing-9);
-  margin: 0;
-  padding: 0 var(--spacing-3);
+  padding: 0;
   border: 0;
   border-radius: var(--radius-element);
-  background: var(--color-background-muted);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--oc-text-meta-size);
-  font-weight: var(--font-weight-semibold, 600);
+  background: transparent;
   text-align: start;
   cursor: pointer;
 }
 
-.oc-home-group-trigger:hover {
+.oc-home-group-trigger:hover .oc-group-band {
   background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
 }
 
@@ -168,22 +189,22 @@
   background: var(--color-warning);
 }
 
-.oc-home-group-count {
-  color: var(--color-text-secondary);
-  font-weight: var(--font-weight-regular, 400);
-  font-variant-numeric: tabular-nums;
-}
-
 .oc-home-group-body {
-  padding: var(--spacing-1) var(--spacing-3) var(--spacing-2);
+  padding-block: var(--spacing-1);
+  --oc-row-inset: var(--spacing-2);
+  --oc-row-reach: 0px;
 }
 
 .oc-home-group-foot {
-  padding-block: var(--spacing-1) 0;
+  padding-inline-start: var(--spacing-2);
 }
 
 .oc-home-group-foot:empty {
   display: none;
+}
+
+.oc-home-group-body .oc-list-row-item {
+  padding-block: var(--spacing-2);
 }
 
 /* Work rows in a card: at most two lines of title, one quiet line under it. The whole title is the link's name. */
@@ -324,7 +345,7 @@
   gap: var(--spacing-1);
   flex: 1;
   min-inline-size: 0;
-  padding: var(--spacing-4) var(--spacing-5) var(--spacing-5);
+  padding: var(--spacing-3) var(--spacing-4);
 }
 
 .oc-home-summary-label {
@@ -360,7 +381,7 @@
 
 .oc-home-summary-action {
   display: flex;
-  padding: 0 var(--spacing-5) var(--spacing-2);
+  padding: 0 var(--spacing-4) var(--spacing-2);
 }
 
 .oc-home-summary-action > .oc-action-link:first-child {
@@ -374,14 +395,11 @@
 
 .oc-home-summary-chart {
   display: block;
-  margin-block-start: auto;
   padding-block-start: var(--spacing-2);
 }
 
-/*
- * Four tiles need about 13rem each to keep a line of detail whole. A narrower band (a tablet, or a laptop with the
- * sidebar open) shows them two by two, as a phone does; an odd last tile takes the whole row, so no cell stays empty.
- */
+/* Give the timeline the full first row when three tiles cannot fit side by side.
+ * Keep the original pair layout if there is no timeline, or only two tiles. */
 .oc-home-focus-summary {
   container: home-summary / inline-size;
 }
@@ -391,18 +409,39 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .oc-home-summary-tile:last-child:nth-child(odd) {
+  .oc-home-summary-tile:only-child,
+  .oc-home-summary-tile[data-featured]:first-child:nth-last-child(3),
+  .oc-home-summary:not(:has([data-featured])) .oc-home-summary-tile:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .oc-home-summary-tile[data-featured]:first-child:nth-last-child(3) .oc-home-summary-tile-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--spacing-2);
+  }
+
+  .oc-home-summary-tile[data-featured] :is(.oc-home-summary-detail, .oc-home-summary-chart) {
     grid-column: 1 / -1;
   }
 }
 
-@media (width < 40rem) {
+@container home-summary (width < 40rem) {
   .oc-home-summary-tile-body {
-    padding: var(--spacing-3) var(--spacing-4) var(--spacing-4);
+    padding: var(--spacing-3);
   }
-  /* The link carries its own end padding; with the band's added, "Open Evidence" was cut to "Open Evid…" on a phone. */
+
+  .oc-home-summary .oc-home-figure-value {
+    font-size: var(--font-size-2xl);
+  }
+
+  .oc-home-summary-chart {
+    padding-block-start: var(--spacing-1);
+  }
+
   .oc-home-summary-action {
-    padding-inline: var(--spacing-4) 0;
+    padding-inline: var(--spacing-3) 0;
   }
 }
 
@@ -689,11 +728,12 @@
 
 .oc-home-stack-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--spacing-3);
   min-block-size: var(--spacing-8);
-  padding-inline-start: var(--spacing-0-5);
+  row-gap: var(--spacing-1);
 }
 
 .oc-home-stack-title {
@@ -724,8 +764,11 @@
 /* Groups in one panel: each band sits a step inside the card's edge, one under the other with a step between. */
 .oc-home-panel[data-flush="true"]:has(> .oc-home-group) {
   display: grid;
-  gap: var(--spacing-1);
-  padding: var(--spacing-2);
+  gap: var(--spacing-3);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
 }
 
 /* ── Variant B: focus ── */
@@ -762,7 +805,7 @@
       "main rail"
       "activity rail";
     column-gap: var(--spacing-8);
-    row-gap: var(--spacing-8);
+    row-gap: var(--spacing-5);
   }
   .oc-home-focus:not([data-has-main]) {
     grid-template-columns: minmax(0, 1fr);
@@ -787,7 +830,7 @@
     gap: var(--spacing-5);
     min-inline-size: 0;
   }
-  /* The work's title row and the rail's first card start on one line. */
+  /* Align the rail with the first queue band. */
   .oc-home-focus[data-has-main] .oc-home-focus-rail {
     padding-block-start: var(--spacing-12);
   }

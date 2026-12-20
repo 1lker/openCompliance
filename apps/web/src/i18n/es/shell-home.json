@@ -319,6 +319,7 @@
     "locationCrumb": "Ubicación"
   },
   "setup": {
+    "jumpToSetup": "Ir a la configuración",
     "step": {
       "company_profile": "Perfil de la empresa",
       "frameworks_active": "Marcos activos",

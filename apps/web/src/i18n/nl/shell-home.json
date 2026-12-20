@@ -318,6 +318,7 @@
     "locationCrumb": "Locatie"
   },
   "setup": {
+    "jumpToSetup": "Naar de inrichting",
     "step": {
       "company_profile": "Bedrijfsprofiel",
       "frameworks_active": "Actieve normenkaders",

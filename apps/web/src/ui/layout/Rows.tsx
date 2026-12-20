@@ -18,6 +18,48 @@ import { withDestructiveLast } from "./menuOrder";
 import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 
+/** The same column for the leading mark and text in static and interactive group headers.
+ * A long count stays with the label when the two wrap onto separate lines. */
+export function GroupBand({ leading, label, count, end, current }: {
+  leading: ReactNode;
+  label: string;
+  count?: ReactNode;
+  end?: ReactNode;
+  current?: boolean;
+}) {
+  return (
+    <span className="oc-group-band" data-current={current || undefined}>
+      <span className="oc-group-band-slot">{leading}</span>
+      <span className="oc-group-band-text">
+        <span>{label}</span>
+        {count != null && <span className="oc-group-band-count">{count}</span>}
+      </span>
+      {end && <span className="oc-group-band-slot">{end}</span>}
+    </span>
+  );
+}
+
+/** Stage title and state start at the step text column, leaving the icon column clear. */
+export function StepGroup({ title, status, hint, children }: {
+  title: string;
+  status?: ReactNode;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="oc-step-group">
+      {hint && <Text type="supporting" weight="medium" color="secondary">{hint}</Text>}
+      {status && (
+        <div className="oc-step-group-title">
+          <Text type="label">{title}</Text>
+          {status}
+        </div>
+      )}
+      <Rows kind="steps" aria-label={title}>{children}</Rows>
+    </div>
+  );
+}
+
 export type RowsKind = "records" | "log" | "settings" | "links" | "steps";
 
 const RowsKindContext = createContext<RowsKind>("records");

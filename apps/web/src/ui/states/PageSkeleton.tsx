@@ -416,16 +416,16 @@ export function HomeSetupSkeleton({ phases }: { phases: readonly number[] }) {
   );
 }
 
-/** Home's summary band: four tiles, each a label, a figure and a line. */
+/** Home's summary band: three tiles, each a label, a figure and a line. */
 function HomeSummarySkeleton() {
   return (
     <div className="oc-home-summary">
-      {["5rem", "4rem", "6rem", "6.5rem"].map((width, index) => (
-        <div key={index} className="oc-home-summary-tile">
+      {["5rem", "4rem", "6rem"].map((width, index) => (
+        <div key={index} className="oc-home-summary-tile" data-featured={index === 0 || undefined}>
           <span className="oc-home-summary-tile-body">
             <Line size="meta" width={width} />
             <Line size="display" width="4.5rem" />
-            <Line size="meta" width="min(80%, 10rem)" />
+            <span className="oc-home-summary-detail"><Line size="meta" width="min(80%, 10rem)" /></span>
           </span>
         </div>
       ))}

@@ -597,10 +597,11 @@ function WorkspacePage({
   ].filter(Boolean).join(" ");
 
   const headerRef = useRef<HTMLDivElement>(null);
+  const pagePadding = narrow && effectiveType === "dashboard" ? 4 : 6;
   const headerSlot = showHeader && (!embedded || hasTools) ? (
     <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
-      padding={6}
+      padding={pagePadding}
       paddingBlockEnd={3}
       className={headerClassName}
       data-oc-scrolled={isScrolled ? "true" : undefined}
@@ -662,7 +663,7 @@ function WorkspacePage({
   ) : (
     <LayoutContent
       ref={setScrollEl}
-      padding={6}
+      padding={pagePadding}
       className={contentClassName}
       isScrollable={!isAutoHeight}
       role={contentRole}

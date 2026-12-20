@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { formatCount } from "../format";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -7,7 +8,8 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { SetupStepMark } from "../status/SetupStageText";
 import { Mark } from "../marks/Mark";
-import { ListRow, type ListRowProps } from "./Rows";
+import { PageSlot } from "./PageSlot";
+import { GroupBand, ListRow, type ListRowProps } from "./Rows";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import "../ui.css";
 import "./home-cards.css";
@@ -28,6 +30,7 @@ export type HomeTone = "danger" | "attention" | "neutral";
 export function HomeCard({
   title,
   headingId,
+  jumpLabel,
   level = 2,
   meta,
   actions,
@@ -36,6 +39,8 @@ export function HomeCard({
 }: {
   title: string;
   headingId?: string;
+  /** Offer keyboard and phone users a shortcut to a card below the work queue. */
+  jumpLabel?: string;
   level?: 2 | 3;
   meta?: ReactNode;
   actions?: ReactNode;
@@ -44,8 +49,22 @@ export function HomeCard({
 }) {
   const generatedId = useId();
   const id = headingId ?? generatedId;
+  const card = useRef<HTMLElement>(null);
   return (
-    <section className="oc-home-card" aria-labelledby={id}>
+    <section className="oc-home-card" aria-labelledby={id} ref={card} tabIndex={jumpLabel ? -1 : undefined}>
+      {jumpLabel && (
+        <PageSlot name="status">
+          <Button
+            variant="secondary"
+            label={jumpLabel}
+            endContent={<Icon icon="arrowDown" />}
+            onClick={() => {
+              card.current?.focus({ preventScroll: true });
+              card.current?.scrollIntoView({ block: "start" });
+            }}
+          />
+        </PageSlot>
+      )}
       <div className="oc-home-card-head">
         <span className="oc-home-card-title">
           <Text as={level === 2 ? "h2" : "h3"} id={id} type="label" weight="semibold" display="block">{title}</Text>
@@ -68,11 +87,13 @@ export function HomePhaseHeading({ title, count, current, complete }: {
 }) {
   return (
     <h3 className="oc-home-phase-heading" aria-current={current ? "step" : undefined}>
-      <Icon icon="chevronDown" size="sm" color="secondary" />
-      <Text weight="medium">{title}</Text>
-      <Text type="supporting" hasTabularNumbers>{count}</Text>
-      {current && <SetupStepMark state="in_progress" />}
-      {complete && <SetupStepMark state="done" />}
+      <GroupBand
+        leading={<Icon icon="chevronDown" size="sm" color="secondary" />}
+        label={title}
+        count={count}
+        current={current}
+        end={current ? <SetupStepMark state="in_progress" /> : complete && <SetupStepMark state="done" />}
+      />
     </h3>
   );
 }
@@ -105,10 +126,12 @@ export function HomeGroup({
     <div role="group" className="oc-home-group" data-tone={tone} data-open={isOpen ? "true" : "false"} aria-labelledby={headId}>
       <h3 className="oc-home-group-head" id={headId}>
         <button type="button" className="oc-home-group-trigger" aria-expanded={isOpen} aria-controls={bodyId} onClick={() => onOpenChange(!isOpen)}>
-          <Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />
-          <span className="oc-home-group-dot" data-tone={tone} aria-hidden />
-          <span className="oc-home-group-label">{label}</span>
-          {count !== undefined && <>{" "}<span className="oc-home-group-count">{formatCount(count)}</span></>}
+          <GroupBand
+            leading={<span className="oc-home-group-dot" data-tone={tone} aria-hidden />}
+            label={label}
+            count={count !== undefined ? formatCount(count) : undefined}
+            end={<Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />}
+          />
         </button>
       </h3>
       <div id={bodyId} className="oc-home-group-body" hidden={!isOpen}>
@@ -314,10 +337,12 @@ export function HomeSummary({ label, children }: { label: string; children?: Rea
  * One figure of the summary band: a quiet label, the figure with its unit, then a few quiet lines (`details`) and
  * a small chart (`chart`). With `href` the whole tile is the link to the records counted.
  */
-export function HomeSummaryTile({ label, value, unit, tone = "neutral", details, chart, action, href, linkLabel }: {
+export function HomeSummaryTile({ label, value, unit, featured, tone = "neutral", details, chart, action, href, linkLabel }: {
   label: string;
   value?: ReactNode;
   unit?: ReactNode;
+  /** Give a wide timeline its own row when the summary is narrow. */
+  featured?: boolean;
   tone?: HomeSummaryTone;
   /** One line each; absent lines (`false`, `null`) are left out. */
   details?: readonly ReactNode[];
@@ -347,7 +372,7 @@ export function HomeSummaryTile({ label, value, unit, tone = "neutral", details,
     </span>
   );
   return (
-    <div className="oc-home-summary-tile">
+    <div className="oc-home-summary-tile" data-featured={featured || undefined}>
       {href ? <Link href={href} color="inherit" label={linkLabel}>{body}</Link> : body}
       {action && <span className="oc-home-summary-action">{action}</span>}
     </div>

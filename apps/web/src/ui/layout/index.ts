@@ -42,6 +42,7 @@ export {
   ListRow,
   RowGroup,
   RowGroups,
+  StepGroup,
   RowGoEnd,
   RowHoverActions,
   RowSection,

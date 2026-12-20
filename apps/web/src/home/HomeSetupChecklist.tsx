@@ -13,7 +13,7 @@ import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { firstOpenStep, programProfileQuery } from "../program-profile/transport";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionLink, HomeCard, HomePhaseHeading, InlineRow, ListRow, RowGoEnd, Rows, TightStack } from "../ui/layout";
+import { ActionLink, HomeCard, HomePhaseHeading, ListRow, RowGoEnd, Rows, StepGroup, TightStack } from "../ui/layout";
 import { PageFailure } from "../ui/states/PageFailure";
 import { HomeSetupSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, SetupStepMark, type SetupStageState } from "../ui/status/SetupStageText";
@@ -314,18 +314,14 @@ function ChecklistRows({ groups, profile, access, byStage }: {
     const { stage } = group;
     const title = stageTitles[stage.key];
     return (
-      <TightStack key={stage.key}>
-        {next && rows.includes(next) && <Text type="supporting" weight="medium" color="secondary">{t("setup.nextStep")}</Text>}
-        {rows[0] === group.rows[0] && (
-          <InlineRow>
-            <Text type="label">{title}</Text>
-            <SetupStageText state={stageState(stage)} />
-          </InlineRow>
-        )}
-        <Rows kind="steps" aria-label={title}>
-          {rows.map((row) => <StepRow key={row.key} step={row} access={access} />)}
-        </Rows>
-      </TightStack>
+      <StepGroup
+        key={stage.key}
+        title={title}
+        hint={next && rows.includes(next) ? t("setup.nextStep") : undefined}
+        status={rows[0] === group.rows[0] && <SetupStageText state={stageState(stage)} />}
+      >
+        {rows.map((row) => <StepRow key={row.key} step={row} access={access} />)}
+      </StepGroup>
     );
   };
   if (byStage) return <>{profileRow}{groups.map((group) => stageRows(group))}</>;
@@ -444,6 +440,7 @@ export default function SetupChecklist({ access, onAccessChange }: {
     <HomeCard
       title={t("setup.setupChecklist")}
       headingId={HEADING_ID}
+      jumpLabel={t("setup.jumpToSetup")}
       meta={data && (failed && loadedAt ? <LoadedAt value={loadedAt} /> : stepCount)}
       footer={groups.length > 0 && (
         <Button

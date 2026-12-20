@@ -68,6 +68,7 @@ function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milesto
   const next = planned ? planMilestone(planned, audit?.assuranceType) : null;
   return (
     <HomeSummaryTile
+      featured
       label={t("home.nextAudit")}
       value={next ? next.value : countdown ? countdown.value : date}
       unit={next ? next.unit : countdown?.unit}

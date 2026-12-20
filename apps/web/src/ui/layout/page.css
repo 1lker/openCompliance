@@ -916,12 +916,97 @@ ol.oc-rows {
   }
 }
 
+/* A single leading column for work groups, phases and the rows inside them. */
+.oc-group-band {
+  display: grid;
+  grid-template-columns: var(--spacing-4) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-block-size: var(--spacing-9);
+  padding: var(--spacing-1-5) var(--spacing-2);
+  border-radius: var(--radius-element);
+  color: var(--color-text-primary);
+  background: var(--color-background-muted);
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-group-band-slot {
+  display: grid;
+  place-items: center;
+}
+
+.oc-group-band-slot > .astryx-icon {
+  inline-size: var(--spacing-4);
+  block-size: var(--spacing-4);
+  font-size: var(--spacing-4);
+}
+
+.oc-group-band-text {
+  display: flex;
+  align-items: baseline;
+  gap: 0 var(--spacing-2);
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.oc-group-band-count {
+  font-size: var(--text-supporting-size);
+  font-weight: var(--text-supporting-weight);
+  line-height: var(--text-supporting-leading);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-group-band[data-current] {
+  background: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+}
+
+.oc-group-band[data-current] .oc-group-band-count {
+  color: inherit;
+}
+
+.oc-step-group {
+  display: grid;
+  gap: var(--spacing-1);
+  padding-block-start: var(--spacing-2);
+}
+
+.oc-step-group > :not(.oc-rows) {
+  margin-inline-start: calc(var(--oc-row-inset, var(--spacing-2)) + var(--spacing-4) + var(--spacing-2));
+  margin-inline-end: var(--oc-row-inset, var(--spacing-2));
+}
+
+.oc-step-group-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-1) var(--spacing-2);
+}
+
 .oc-list-row-item[data-rows-kind="steps"] {
   display: flex;
+  padding-inline: var(--oc-row-inset, var(--spacing-2));
   align-items: flex-start;
   gap: var(--spacing-2);
   padding-block: var(--spacing-1);
   border-block-start: 0;
+}
+
+.oc-list-row-item[data-rows-kind="steps"] .oc-list-row {
+  gap: 0;
+}
+
+.oc-list-row-item[data-rows-kind="steps"] .oc-list-row-body {
+  align-items: flex-start;
+}
+
+.oc-list-row-item[data-rows-kind="steps"] .oc-action-link a[href] {
+  color: var(--oc-current-ink);
+  font-size: var(--text-supporting-size);
 }
 
 .oc-list-row-item[data-rows-kind="steps"] .oc-list-row-summary {

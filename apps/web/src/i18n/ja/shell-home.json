@@ -318,6 +318,7 @@
     "locationCrumb": "場所"
   },
   "setup": {
+    "jumpToSetup": "設定へ移動",
     "step": {
       "company_profile": "会社情報",
       "frameworks_active": "有効なフレームワーク",

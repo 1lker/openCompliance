@@ -318,6 +318,7 @@
     "locationCrumb": "Location"
   },
   "setup": {
+    "jumpToSetup": "Go to setup",
     "step": {
       "company_profile": "Company profile",
       "frameworks_active": "Active frameworks",
