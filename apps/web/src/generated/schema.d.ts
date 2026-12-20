@@ -39363,12 +39363,14 @@ export interface components {
          *
          *     Credentials are never accepted in HTTP request bodies; workspace and optional organization
          *     audit API keys are read strictly from server-configured secret files
-         *     (`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`).
+         *     (`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`) or, when
+         *     the server hosts several workspaces, from the keys this workspace saved.
          */
         RenderConnectRequest: {
             /**
              * @description Optional Scale/Enterprise Render organization ID (requires
-             *     `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server).
+             *     `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server or an audit log key this
+             *     workspace saved).
              */
             orgId?: string | null;
             /** @description Optional Render owner ID to select if a key sees more than one workspace. */
@@ -71884,7 +71886,7 @@ export interface operations {
                     "application/json": components["schemas"]["RenderConnection"];
                 };
             };
-            /** @description Invalid parameters, org ID, or unreadable server token file */
+            /** @description Invalid parameters or org ID, or an API key that cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -71920,7 +71922,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Render refused the API key or required scope; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;

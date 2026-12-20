@@ -65,7 +65,11 @@ impl<'a> Scope<'a> {
 /// The connectors a workspace connects with settings of its own in `multi` mode. The connection
 /// form answers 404 there for every other one: no part of the server reads its settings by
 /// workspace yet.
-pub const WORKSPACE_PROVIDERS: &[Provider] = &[Provider::Digitalocean, Provider::Jumpcloud];
+pub const WORKSPACE_PROVIDERS: &[Provider] = &[
+    Provider::Digitalocean,
+    Provider::Jumpcloud,
+    Provider::Render,
+];
 
 /// The first part of the additional data of a workspace's own setting. No provider has this name,
 /// so a value sealed for a workspace never opens as the installation's, or the other way round.

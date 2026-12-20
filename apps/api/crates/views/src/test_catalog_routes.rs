@@ -770,9 +770,13 @@ pub(crate) async fn sources(
         "netlify_check_schedules",
     )
     .await?;
-    // Render: configured by the deployment for this workspace and connected with a sealed token.
+    // Render: set up for this workspace, by the deployment or by its own saved key, and connected
+    // with a sealed token.
     let render_configured =
-        render_connector::routes::configured_for(&platforms.render, workspace).is_some();
+        render_connector::routes::configured_for(&platforms.render, tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+            .is_some();
     let render_connected: bool = if render_configured {
         sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM render_connections WHERE workspace_id = $1)",

@@ -177,7 +177,7 @@ pub(super) async fn connector_workspaces(
         _ => None,
     };
     let render = match &target.render {
-        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        ConnectorSetup::Ready(config) => config.workspace(),
         _ => None,
     };
     let digitalocean = match &target.digitalocean {

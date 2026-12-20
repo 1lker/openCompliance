@@ -109,7 +109,41 @@ struct Inner {
     accepted_keys: Option<(String, String)>,
     workspace_revoked: bool,
     org_audit_revoked: bool,
+    accounts: Vec<Account>,
+    sent_keys: Vec<String>,
     pause: Option<(String, Arc<Notify>, Arc<Notify>)>,
+}
+
+/// A Render workspace with no resources and the two keys that open it. See
+/// [`FakeRender::add_account`].
+struct Account {
+    key: String,
+    audit_key: String,
+    owner_id: String,
+    org_id: String,
+}
+
+impl Account {
+    /// What Render answers to `sent`, one of this account's keys, on `path`.
+    fn answer(&self, path: &str, sent: &str) -> Page {
+        let owner = json!({"id": self.owner_id, "name": self.owner_id, "type": "team"});
+        let own = format!("/v1/owners/{}", self.owner_id);
+        let org_audit = format!("/v1/organizations/{}/audit-logs", self.org_id);
+        if path.starts_with("/v1/organizations/") != (sent == self.audit_key) {
+            return Page::status(StatusCode::UNAUTHORIZED, json!({"message": "unauthorized"}));
+        }
+        match path {
+            "/v1/owners" => Page::ok(json!([{"cursor": "cur-owner", "owner": owner}])),
+            _ if path == own => Page::ok(owner),
+            _ if path == org_audit => Page::ok(json!([])),
+            _ if path.starts_with("/v1/organizations/")
+                || path.starts_with("/v1/owners/") && !path.starts_with(&format!("{own}/")) =>
+            {
+                Page::status(StatusCode::NOT_FOUND, json!({"message": "not found"}))
+            }
+            _ => Page::ok(json!([])),
+        }
+    }
 }
 
 /// Writes `secret` to a regular file inside `dir` for tests using server-side secret files.
@@ -193,6 +227,22 @@ impl FakeRender {
 
     pub fn accept_only(&self, workspace: &str, audit: &str) {
         self.inner.lock().unwrap().accepted_keys = Some((workspace.to_owned(), audit.to_owned()));
+    }
+
+    /// Adds a Render workspace of its own, which only `key` opens, in the organization `org_id`,
+    /// whose audit logs only `audit_key` opens.
+    pub fn add_account(&self, key: &str, audit_key: &str, owner_id: &str, org_id: &str) {
+        self.inner.lock().unwrap().accounts.push(Account {
+            key: key.to_owned(),
+            audit_key: audit_key.to_owned(),
+            owner_id: owner_id.to_owned(),
+            org_id: org_id.to_owned(),
+        });
+    }
+
+    /// The keys of the requests since the last call.
+    pub fn take_keys(&self) -> Vec<String> {
+        std::mem::take(&mut self.inner.lock().unwrap().sent_keys)
     }
 
     pub fn revoke_workspace(&self) {
@@ -670,6 +720,17 @@ async fn handle(
     let auth = headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok());
+    let sent = auth
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .unwrap_or_default();
+    inner.sent_keys.push(sent.to_owned());
+    if let Some(account) = inner
+        .accounts
+        .iter()
+        .find(|account| account.key == sent || account.audit_key == sent)
+    {
+        return respond(account.answer(&path, sent));
+    }
     let (workspace, audit) = inner
         .accepted_keys
         .as_ref()
@@ -730,7 +791,10 @@ async fn handle(
         )
             .into_response();
     };
-    let page = pages[(hit - 1).min(pages.len() - 1)].clone();
+    respond(pages[(hit - 1).min(pages.len() - 1)].clone())
+}
+
+fn respond(page: Page) -> Response {
     let mut response = (page.status, axum::Json(page.body)).into_response();
     for (name, value) in &page.headers {
         response.headers_mut().append(

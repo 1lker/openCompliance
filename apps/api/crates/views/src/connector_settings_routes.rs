@@ -582,6 +582,15 @@ pub async fn save(
         {
             return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
         }
+        // No start of the server refuses these settings either, so the save has to.
+        if connection.provider == Provider::Render && !removing {
+            let fields = saved_settings::current(&mut *tx, scope, connection)
+                .await
+                .map_err(errors::database_unavailable)?;
+            if !render_connector::valid_setup(&fields, &changes) {
+                return Err(errors::invalid());
+            }
+        }
     }
     if connection.provider == Provider::Zendesk {
         // Settings are installation-wide. Serialize even two first saves with no rows to lock.

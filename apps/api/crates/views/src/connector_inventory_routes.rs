@@ -428,7 +428,11 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = render_connector::routes::configured_for(&platforms.render, workspace) {
+    if let Some(config) =
+        render_connector::routes::configured_for(&platforms.render, database, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    {
         let target = connected_target(database, Provider::Render, workspace).await?;
         items.push(Bootstrap {
             provider: Provider::Render,

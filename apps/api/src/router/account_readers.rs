@@ -23,13 +23,21 @@ impl Inventory for Configs {
         provider: Provider,
     ) -> Target<'a> {
         Box::pin(async move {
-            if provider != Provider::Jumpcloud {
-                return Ok(self.bound_target(workspace, provider));
+            // The providers each workspace can set up. The platform binds the account the
+            // workspace connected, as for every target in the database.
+            macro_rules! set_up {
+                ($name:ident) => {{
+                    let config = self.0.get().cloned().map(Extension);
+                    crate::$name::routes::configured_for(&config, db, workspace)
+                        .await?
+                        .map(|_| String::new())
+                }};
             }
-            let config = self.0.get().cloned().map(Extension);
-            let set_up =
-                crate::jumpcloud_connector::routes::configured_for(&config, db, workspace).await?;
-            Ok(set_up.map(|_| String::new()))
+            Ok(match provider {
+                Provider::Jumpcloud => set_up!(jumpcloud_connector),
+                Provider::Render => set_up!(render_connector),
+                _ => self.bound_target(workspace, provider),
+            })
         })
     }
 
@@ -68,7 +76,6 @@ impl Configs {
             Provider::Snowflake => bound!(snowflake).account().to_owned(),
             Provider::Pagerduty => bound!(pagerduty_connector).target_id(),
             Provider::Slack => bound!(slack_connector).team_id().to_owned(),
-            Provider::Render => installed!(render_connector),
             Provider::MongodbAtlas => installed!(mongodb_atlas_connector),
             Provider::Bitbucket => installed!(bitbucket),
             Provider::Gitlab => installed!(gitlab),

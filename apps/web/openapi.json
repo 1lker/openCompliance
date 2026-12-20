@@ -29287,7 +29287,7 @@
             }
           },
           "400": {
-            "description": "Invalid parameters, org ID, or unreadable server token file",
+            "description": "Invalid parameters or org ID, or an API key that cannot be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -29327,7 +29327,7 @@
             }
           },
           "409": {
-            "description": "Render refused the API key or required scope; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -183549,14 +183549,14 @@
       },
       "RenderConnectRequest": {
         "type": "object",
-        "description": "Request body for `POST /api/connectors/render/connect`.\n\nCredentials are never accepted in HTTP request bodies; workspace and optional organization\naudit API keys are read strictly from server-configured secret files\n(`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`).",
+        "description": "Request body for `POST /api/connectors/render/connect`.\n\nCredentials are never accepted in HTTP request bodies; workspace and optional organization\naudit API keys are read strictly from server-configured secret files\n(`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`) or, when\nthe server hosts several workspaces, from the keys this workspace saved.",
         "properties": {
           "orgId": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Optional Scale/Enterprise Render organization ID (requires\n`OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server)."
+            "description": "Optional Scale/Enterprise Render organization ID (requires\n`OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server or an audit log key this\nworkspace saved)."
           },
           "ownerId": {
             "type": [

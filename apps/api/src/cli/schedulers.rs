@@ -268,7 +268,11 @@ pub(super) async fn start_and_layer(
         .map(|config| tokio::spawn(netlify::schedule(state.pool.clone(), config)));
     let render = enabled_or_off(
         "Render",
-        render_connector::Config::load(&state.access, oidc),
+        if state.access.multi_workspace {
+            for_each_workspace(render_connector::Config::for_each_workspace)
+        } else {
+            render_connector::Config::load(&state.access, oidc)
+        },
     );
     let render_schedule = render
         .clone()
