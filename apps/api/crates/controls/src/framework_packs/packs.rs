@@ -160,6 +160,9 @@ pub(crate) struct PackSummary {
     /// How ready the framework is today: requirements met out of those that apply. Only on an active pack.
     #[serde(skip_serializing_if = "Option::is_none")]
     readiness: Option<ReadinessFigure>,
+    /// Evidence counts from the same reading as the active framework list figure.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    evidence_progress: Option<readiness::EvidenceProgress>,
 }
 
 impl PackSummary {
@@ -191,10 +194,10 @@ async fn add_readiness(
 ) -> Result<(), AppError> {
     let judged = judge_active(connection, member, packs, window).await?;
     for pack in packs.iter_mut().filter(|p| p.active) {
-        pack.readiness = pack
-            .id
-            .and_then(|id| judged.get(&id))
-            .map(|j| j.report.figure().clone());
+        if let Some(reading) = pack.id.and_then(|id| judged.get(&id)) {
+            pack.readiness = Some(reading.report.figure().clone());
+            pack.evidence_progress = Some(reading.report.evidence_progress());
+        }
     }
     Ok(())
 }
@@ -266,6 +269,7 @@ impl From<SummaryRow> for PackSummary {
                 recorded_at: row.recorded_at,
             }),
             readiness: None,
+            evidence_progress: None,
         }
     }
 }
@@ -295,6 +299,7 @@ pub(super) fn unrecorded(pack: &ValidPack) -> PackSummary {
         activation: None,
         recorded: None,
         readiness: None,
+        evidence_progress: None,
     }
 }
 

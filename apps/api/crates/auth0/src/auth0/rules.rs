@@ -55,6 +55,7 @@ pub const MFA_CATALOG: CatalogRule = CatalogRule {
         passes_when: "Both reads completed, the policy is Always (all-applications), and at least one factor other than email and recovery codes is enabled.",
         fails_when: "The policy is Never or Adaptive (confidence-score), or the policy is Always and no factor other than email and recovery codes is enabled.",
         insufficient_when: "The client secret file is unreadable, the application was refused (401), it lacks a scope (403), requests were rate limited or failed, or the policy holds a value this check does not recognize.",
+        ..RuleVersion::BASE
     }],
 };
 

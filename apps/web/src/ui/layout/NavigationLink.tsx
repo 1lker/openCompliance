@@ -88,6 +88,11 @@ function NavigationLink({ onClick, to: _to, ref, ...props }: NavigationLinkProps
   return <a {...props} ref={ref} onClick={handleClick} />;
 }
 
+/** Keep native download behaviour when an Astryx button renders a file link. */
+export function DownloadAnchor(props: NavigationLinkProps) {
+  return <NavigationLink {...props} download />;
+}
+
 /**
  * Provides `NavigationLink` through Astryx's `LinkProvider` for every Astryx link component in the
  * workspace subtree (`Link`, `Button`, `DropdownMenuItem`, `ListItem`, `SideNavItem`,

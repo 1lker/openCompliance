@@ -86,6 +86,7 @@ pub const CATALOG_LOGGING_BUCKET_AND_SINK_IMMUTABILITY: CatalogRule = CatalogRul
         passes_when: "Every named log bucket is active, locked, and keeps logs long enough, every enabled Cloud Storage sink writes to a locked bucket that keeps them long enough, and only approved principals hold log administration roles.",
         fails_when: "A named log bucket is missing, unlocked, not active, or keeps logs for less than the minimum; a sink writes to a Cloud Storage bucket without a locked retention policy or with too short a one; or an unapproved or public principal holds a log administration role.",
         insufficient_when: "A setting is unset, a sink exports to a Cloud Storage bucket outside the project, a bucket's lock or retention cannot be read, an IAM allow policy cannot be read, or Cloud Logging or Cloud Storage is unreadable or the listing is incomplete.",
+        ..RuleVersion::BASE
     }],
 };
 

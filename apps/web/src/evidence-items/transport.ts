@@ -285,3 +285,40 @@ export async function listEvidenceItemRevisions(
   }
   return { items: revisions.map((revision) => ({ ...revision, id: String(revision.revision) })), nextBefore };
 }
+
+export type RequiredDocument = components["schemas"]["RequiredDocument"];
+
+function isRequiredDocument(item: unknown): item is RequiredDocument {
+  return isRecord(item)
+    && typeof item.id === "string" && recordId.test(item.id)
+    && typeof item.controlId === "string" && recordId.test(item.controlId)
+    && isNonBlankString(item.controlTitle) && isNonBlankString(item.name)
+    && isNonBlankString(item.providingRole) && typeof item.canPin === "boolean"
+    && (item.need === "required" || item.need === "suggested")
+    && typeof item.state === "string" && item.state !== "not_applicable" && states.includes(item.state)
+    && (item.dueOn === null || isControlDate(item.dueOn));
+}
+
+export type RequiredDocumentPage = ScopePage<RequiredDocument> & {
+  counts: components["schemas"]["RequiredDocumentCounts"];
+};
+
+export async function listRequiredDocuments(
+  access: WorkspaceAccess, search: string, after: string | null, signal: AbortSignal,
+): Promise<RequiredDocumentPage> {
+  const params = new URLSearchParams();
+  if (after) params.set("after", after);
+  if (search) params.set("search", search);
+  const query = params.size ? `?${params}` : "";
+  const { items, nextAfter, counts } = await requestControlPayload("/api/required-documents" + query, access, { signal });
+  if (!Array.isArray(items) || !items.every(isRequiredDocument)
+    || !isRecord(counts) || !isNonNegativeSafeInteger(counts.missing)
+    || !isNonNegativeSafeInteger(counts.dueOrStale) || !isNonNegativeSafeInteger(counts.collected)
+    || (nextAfter !== null && (typeof nextAfter !== "string" || !recordId.test(nextAfter)))) {
+    throw new Error("Invalid required document page");
+  }
+  return {
+    items, nextBefore: nextAfter,
+    counts: { missing: counts.missing, dueOrStale: counts.dueOrStale, collected: counts.collected },
+  };
+}

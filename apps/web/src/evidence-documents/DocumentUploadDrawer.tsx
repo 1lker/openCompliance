@@ -8,7 +8,11 @@ import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { isControlDate } from "../controls/transport";
-import { useDocumentPinAction } from "../controls/useDocumentPinAction";
+import { useQueryClient } from "@tanstack/react-query";
+import { linkEvidenceItemDocument, type RequiredDocument } from "../evidence-items/transport";
+import { DateField } from "../ui/DateField";
+import { withRequestTimeout } from "../shared/timeouts";
+import { invalidateAfterDocumentPin, pinFailureMessage, useDocumentPinAction } from "../controls/useDocumentPinAction";
 import { ApiError } from "../shared/apiError";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -54,7 +58,7 @@ export const uploadFailureMessages: Record<string, string> = {
   get document_access_denied() { return evidenceText("evidence.yourRoleCannotUploadDocuments"); },
 };
 
-export type UploadTarget = { kind: "new" } | { kind: "version"; documentId: string; title: string };
+export type UploadTarget = { kind: "new"; item?: RequiredDocument } | { kind: "version"; documentId: string; title: string };
 
 type StoredUpload = { documentId: string; title: string; version: number };
 
@@ -92,6 +96,8 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
+  const item = target?.kind === "new" ? target.item : undefined;
+  const queryClient = useQueryClient();
   const isOpen = target !== null;
   const canPin = canPinDocumentToControl(access);
 
@@ -106,17 +112,17 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   useEffect(() => {
     if (!isOpen) return;
     setFile(null);
-    setTitle("");
+    setTitle(item?.name ?? "");
     setClassification("internal");
     setOwnerMemberId(access.memberId);
     setControlsRequested(false);
     setSelectedControlIds([]);
-    setEvidenceOn(undefined);
+    setEvidenceOn(item ? todayUtcIso() : undefined);
     setStoredUpload(null);
     setSubmitted(false);
     setError(null);
     clearPin();
-  }, [isOpen, access.memberId, clearPin]);
+  }, [isOpen, access.memberId, clearPin, item]);
 
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -133,7 +139,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
             : null;
   const titleProblem = storedUpload === null && target?.kind === "new" && !title.trim() ? t("evidence.enterADocumentTitle") : null;
   const ownerProblem = storedUpload === null && target?.kind === "new" && !ownerMemberId ? t("evidence.chooseTheOwner") : null;
-  const dateProblem = selectedControlIds.length > 0 && (!evidenceOn || !isControlDate(evidenceOn))
+  const dateProblem = (item || selectedControlIds.length > 0) && (!evidenceOn || !isControlDate(evidenceOn))
     ? t("evidence.enterTheEvidenceDate")
     : null;
   const missing = fileProblem ?? titleProblem ?? ownerProblem ?? dateProblem;
@@ -144,6 +150,8 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
     classification,
     ownerMemberId,
   ]));
+
+  const linkRequest = useStableRequestId(JSON.stringify([item?.id, evidenceOn]));
 
   function handleSelectControls(ids: string[]) {
     setSelectedControlIds(ids);
@@ -177,6 +185,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           : { kind: "version", documentId: target.documentId }, getRequestId("document"), currentController.signal);
         if (currentController.signal.aborted) return;
         rotateRequestId();
+        linkRequest.rotateRequestId();
         uploaded = {
           documentId: result.document.id,
           title: result.document.title,
@@ -202,6 +211,27 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
     }
     if (uploaded === null) return;
 
+    if (item && evidenceOn) {
+      // A failed link keeps the exact uploaded version for a retry, even if the response was lost.
+      const current = new AbortController();
+      controller.current = current;
+      setBusy(true);
+      try {
+        const { documentId, version } = uploaded;
+        await linkEvidenceItemDocument(access, item.controlId, item.id, { documentId, version, evidenceOn },
+          linkRequest.getRequestId("item-document"), withRequestTimeout(current.signal));
+        if (current.signal.aborted) return;
+        invalidateAfterDocumentPin(queryClient, access, uploaded, [item.controlId]);
+        onUploaded(documentId, t("evidence.uploaded", { value: uploaded.title }));
+      } catch (failure) {
+        if (!current.signal.aborted && !pinAccessError(onAccessChange)(failure)) {
+          setError(pinFailureMessage(failure, true));
+        }
+      } finally {
+        if (!current.signal.aborted) setBusy(false);
+      }
+      return;
+    }
     if (pinTargets.length > 0 && evidenceOn) {
       await pinAction.pin(
         { documentId: uploaded.documentId, version: uploaded.version, evidenceOn },
@@ -225,16 +255,17 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
 
   return (
     <FormDrawer
+      inlineFooterActions="share"
       isOpen={isOpen}
       title={heading}
-      subtitle={target?.kind === "version" ? target.title : undefined}
+      subtitle={target?.kind === "version" ? target.title : item?.controlTitle}
       onClose={() => onClose(storedUpload?.documentId)}
       onSubmit={() => void submit()}
       submitLabel={submitLabel}
       isSubmitting={busy || pinAction.busy}
       isDirty={
         file !== null
-        || title !== ""
+        || title !== (item?.name ?? "")
         || classification !== "internal"
         || ownerMemberId !== access.memberId
         || selectedControlIds.length > 0
@@ -291,7 +322,15 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
         </>
       )}
       </FormSection>
-      {canPin && (
+      {item ? (
+        <FormSection title={item.name}>
+          <DateField label={t("evidence.evidenceDate")} utcSuffix={false}
+            labelTooltip={t("evidence.theDateOrPeriodEndThisDocument")}
+            value={evidenceOn} onChange={setEvidenceOn}
+            status={submitted && dateProblem ? { type: "error", message: dateProblem } : undefined}
+            isDisabled={busy} />
+        </FormSection>
+      ) : canPin && (
         <FormSection title={t("evidence.controls")}>
         <ControlPinFields
           label={t("evidence.pinToControls")}

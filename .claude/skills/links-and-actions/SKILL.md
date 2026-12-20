@@ -23,12 +23,11 @@ Rules: DESIGN.md §4.4, §4.6, §4.10, §1.6 Footer, §1.8. Components: `apps/we
 - Never `hasUnderline` and never `text-decoration: underline` (lint in every file, `scripts/no-underline-check.mjs` for
   stylesheets; only `@media (forced-colors: active)` underlines). `ui/ui.css` strips Astryx's hover underline from every
   `Link` and gives it the hover fill; a row, card or tab that owns its hover turns that fill off.
-- A `Link` never has `onClick` without `href`. A `Button` never navigates, except as `ActionLink` (a ghost `Button`
-  with `href` is refused in screens) and the peek footer's `Open full record`.
+- A `Link` never has `onClick` without `href`. Use `ActionLink` for standalone steps. A labelled destination in `ResultActions` or the peek footer can use `Button href`. Lint refuses a ghost `Button` with `href` in screens.
 
 ## Buttons: four variants, one job each
 
-- `primary`: the one main action of the view, in `PageHeader`, a peek footer or a drawer footer. Label = verb + object
+- `primary`: the one main action of the view, in the header, footer or result it acts on. Label = verb + object
   (`Save control`, `Add risk`), never `Submit` or `OK`. A create primary (`New …`, `Add …`, `Record incident`)
   carries `data-create-action="true"` and gets a plus from `withCreateIcon`; add no other decorative icon.
 - `secondary` (outlined): every other text action, `Cancel` and `Back` included.
@@ -39,14 +38,16 @@ Rules: DESIGN.md §4.4, §4.6, §4.10, §1.6 Footer, §1.8. Components: `apps/we
 
 ## Where actions go
 
+- Result actions follow [DESIGN §4.1](../../../DESIGN.md#result-cards-and-actions). Pass the full labelled buttons to `ResultActions` inside the result section. Keep their order when they stack. Use an outlined secondary beside the primary. Check that `Open check` and `Propose exception` target the displayed check. Verify connector and settings links separately for each role.
 - Page header: `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; pass buttons and `PageHeaderMenu` to `PageHeader`
   `actions`. `PageHeaderMenu` takes no `variant` (lint); never a raw `MoreMenu` in a header.
-- Rows: one ghost `⋯` in `RowHoverActions`, secondary ink until hover, focus or an open menu; it overlays the status on
-  wide hover screens. No per-row button that repeats the row click.
+- Rows: one ghost `⋯` in `RowHoverActions`, secondary ink until hover, focus or an open menu; in its own slot beside the status. No per-row button that repeats the row click.
 - Menus: a destructive item is last, after a divider (`withDestructiveLast`), and opens `ConfirmDialog`.
 - Sort: `SortMenu`, outlined, current order as its label, icon-only below 640 px, last in `FilterBar`; no `variant`.
 - Overlay footers: `OverlayFooterActions` (via `FormDrawer`, `Dialogs`): `Cancel`, secondaries, the primary last from
-  640 px; stacked full width below, primary first. The disabled reason sits at the start of the row.
+  640 px. Below 640 px use the paired action rule in DESIGN §4.4. Two related text buttons share the row,
+  secondary then primary. Start equal, accommodate the longer label, and stack only when both cannot fit.
+  Keep 44 px touch targets and complete labels. The disabled reason sits above the buttons on phones.
 - Sizes (DESIGN.md §4.8 "Control sizes"): one density. Every button, the header `⋯`, `SortMenu`, toggles, segmented
   controls and pager steps take the default `md`, 32 px at a fine pointer (icon-only: a 32 px square), in the header,
   region rows, the filter row and footers alike, so header actions line up with the filter row. `sm` (28 px) only in

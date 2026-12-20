@@ -24,6 +24,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   The server needs its encryption secret. Other connectors that need a credential are still unavailable there
   ([Connector settings by workspace](docs/multi-workspace-connectors.md)). Upgrade applies migration
   `0576_connector_settings_by_workspace`.
+- Trust Center: on a shared installation (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`) each workspace can publish
+  its Trust Center on an address of its own. Set `OPEN_COMPLIANCE_TRUST_CENTER_BIND`; the listener serves the
+  workspace that proved the host name a request names and answers 404 for any other. The proxy in front of it
+  holds the certificates
+  ([Each workspace's own address](docs/self-hosting.md#each-workspaces-own-address-on-a-shared-installation)).
 
 ## 0.1.4 (2026-12-19)
 

@@ -1,3 +1,4 @@
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
@@ -18,10 +19,8 @@ import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import {
   CommaList,
-  ContentStack,
   DividerRows,
   EmptyState,
-  Facts,
   InlineFacts,
   PageFailure,
   ProgressFigure,
@@ -43,6 +42,7 @@ import { PeriodCoverageText } from "../ui/status/PeriodCoverageText";
 import { PolicyGapText } from "../ui/status/PolicyGapText";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { StatusMark } from "../ui/status/StatusMark";
+import { ReadinessFacts } from "../ui/layout/ReadinessRows";
 import { packHref } from "./pack-display";
 import type { AuditPeriod, ControlPeriods, FrameworkReadiness, PackKey, ReadinessFigure, ReadinessReading, Requirement } from "./transport";
 
@@ -113,8 +113,8 @@ function missingHref(pack: PackKey, part: MissingPart, period: string | null) {
 }
 
 /**
- * A link to one missing list. The list that is open marks its link current (DESIGN.md 1.5): the primary text colour
- * and a heavier weight, where the others are plain links (no link is underlined, DESIGN.md 4.10).
+ * A link to one missing list. The list that is open marks its link current (DESIGN.md 1.5): the accent
+ * marks the current count and the other links keep their ordinary text colour.
  */
 function MissingLink({ pack, period, part, active, label, type, children }: {
   pack: PackKey;
@@ -147,7 +147,7 @@ function PartLink({ pack, period, part, active, met, total, label }: {
   const { t } = useTranslation("controls-frameworks");
   return (
     <MissingLink pack={pack} period={period} part={part} active={active} label={t("namedRatio", { value: label, second: met, third: formatInlineCount(total) })}>
-      <Text hasTabularNumbers weight={part === active ? "semibold" : undefined}>{t("partOfTotal", { value: met, second: formatInlineCount(total) })}</Text>
+      <Text color="inherit" hasTabularNumbers weight={part === active ? "semibold" : undefined}>{t("partOfTotal", { value: met, second: formatInlineCount(total) })}</Text>
     </MissingLink>
   );
 }
@@ -226,83 +226,49 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     }
     const { figure } = readiness;
     const unmet = figure.notMet;
-    const unmappedFramework = readiness.controls.total === 0;
-    const partItems = [
-      {
-        part: "controls" as const,
-        label: t("controlsWithCurrentEvidence"),
-        data: readiness.controls,
-      },
-      {
-        part: "checks" as const,
-        label: t("checksPassing"),
-        data: readiness.checks,
-      },
-      {
-        part: "policies" as const,
-        label: t("policiesInForce"),
-        data: readiness.policies,
-      },
-      {
-        part: "documents" as const,
-        label: t("evidenceDocumentsCollected"),
-        data: readiness.evidenceDocuments,
-      },
-    ].filter(({ data }) => !unmappedFramework || data.total > 0);
-    return (
-      <ContentStack>
+    const applies = figure.applicable > 0;
+    const parts = [
+      { part: "controls", label: t("controlsWithCurrentEvidence"), data: readiness.controls },
+      { part: "checks", label: t("checksPassing"), data: readiness.checks },
+      { part: "policies", label: t("policiesInForce"), data: readiness.policies },
+      { part: "documents", label: t("evidenceDocumentsCollected"), data: readiness.evidenceDocuments },
+    ] as const;
+    const requirement = {
+      label: t("requirementsMet"),
+      tip: <DescriptionTip inline title={t("readiness")} description={t("metWhenMappedControlsHaveCurrentEvidencePassing")} />,
+      value: applies
+        ? <Text weight="medium" hasTabularNumbers>{t("partOfTotal", { value: figure.met, second: formatInlineCount(figure.applicable) })}</Text>
+        : <Text weight="semibold">{t("noRequirementApplies")}</Text>,
+      detail: (
         <TightStack>
-          {figure.percent === null || figure.percent === undefined ? (
-            <Text weight="semibold">{t("noRequirementApplies")}</Text>
-          ) : (
-            <ProgressFigure
-              label={t("requirementsMet")}
-              value={figure.met}
-              max={Math.max(figure.applicable, 1)}
-              facts={readinessFigureFacts(figure)}
-            />
+          {applies && (
+            <ProgressFigure label={t("requirementsMet")} isLabelHidden value={figure.met} max={figure.applicable} />
           )}
-          {(figure.dueSoon > 0 || unmet > 0 || figure.notApplicable > 0) && (
-            <InlineFacts
-              items={[
-                figure.dueSoon > 0 && (
-                  <Text key="due" as="span" type="supporting" color="secondary" hasTabularNumbers>
-                    {t("dueSoonCount", { total: formatInlineCount(figure.dueSoon) })}
-                  </Text>
-                ),
-                figure.notApplicable > 0 && (
-                  <Text key="na" as="span" type="supporting" color="secondary" hasTabularNumbers>
-                    {t("excludedCount", { total: formatInlineCount(figure.notApplicable) })}
-                  </Text>
-                ),
-                unmet > 0 && (
-                  <MissingLink key="unmet" pack={pack} period={period} part="requirements" active={active} type="inherit">
-                    {t("requirementsMissingCount", { total: formatInlineCount(unmet) })}
-                  </MissingLink>
-                ),
-              ]}
-            />
-          )}
+          <InlineFacts items={[
+            figure.dueSoon > 0 && t("dueSoonCount", { total: formatInlineCount(figure.dueSoon) }),
+            figure.notApplicable > 0 && t("excludedCount", { total: formatInlineCount(figure.notApplicable) }),
+            unmet > 0 && (
+              <MissingLink key="unmet" pack={pack} period={period} part="requirements" active={active} type="inherit">
+                {t("requirementsMissingCount", { total: formatInlineCount(unmet) })}
+              </MissingLink>
+            ),
+          ]} />
         </TightStack>
-        {partItems.length > 0 && (
-          <Facts
-            placement="page"
-            aria-label={t("readinessParts")}
-            items={partItems.map(({ part, label, data }) => ({
-              label,
-              value: <PartLink pack={pack} period={period} part={part} active={active} label={label} {...data} />,
-            }))}
-          />
-        )}
-      </ContentStack>
+      ),
+    };
+    return (
+      <ReadinessFacts
+        label={t("readinessParts")}
+        requirement={requirement}
+        items={parts.map(({ part, label, data }) => ({
+          label,
+          value: <PartLink pack={pack} period={period} part={part} active={active} label={label} {...data} />,
+        }))}
+      />
     );
   };
-  const asOf = !reading || periodUnavailable ? undefined
-    : reading.period ? <>{t("asOf")} <DateText value={reading.readiness.judgedOn} /></>
-      : <>{t("asOf")} <DateText value={reading.readiness.asOf} withTime /></>;
   return (
-    <Region title={t("readiness")} level={2} headingId="framework-readiness-heading" description={t("metWhenMappedControlsHaveCurrentEvidencePassing")}
-      meta={asOf} actions={selector}>
+    <Region title={t("readiness")} level={2} headingId="framework-readiness-heading" isTitleHidden actions={selector}>
       {body()}
     </Region>
   );

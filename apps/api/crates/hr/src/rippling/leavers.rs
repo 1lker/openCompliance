@@ -39,6 +39,7 @@ pub const END_DATE_CATALOG: CatalogRule = CatalogRule {
         passes_when: "The workers listing was read in full and every terminated worker has an end date.",
         fails_when: "A terminated worker has no end date recorded.",
         insufficient_when: "The token lacks the workers.read scope, its owner cannot see a worker's status or end date, or the workers listing could not be read in full.",
+        ..RuleVersion::BASE
     }],
 };
 

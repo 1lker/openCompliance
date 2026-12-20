@@ -1,11 +1,11 @@
+import { PermissionLabel, ConnectorHelpRegion } from "../ui/layout/ConnectorHelp";
 import { connectorCount } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
-import { ContentStack, Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, MachineText, Rows } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { DeelScope } from "./transport";
 
@@ -25,7 +25,20 @@ export default function DeelAccessRegion({
   const narrow = useIsNarrow();
 
   return (
-    <Region
+    <ConnectorHelpRegion
+      notes={(
+        <ContentStack>
+          <Text color="secondary">
+            {t("providers.deel.createADeelOrganizationTokenWithTheRead")}
+          </Text>
+          <Text color="secondary">
+            <Trans ns="evidence-connectors" i18nKey="providers.deel.dueDiligence" components={{ part0: <MachineText>{t("providers.deel.developerCenter")}</MachineText> }} />
+          </Text>
+          <Text color="secondary">
+            {t("providers.deel.privacyAndExpiryEnableHideCompensationDataWhen")}
+          </Text>
+        </ContentStack>
+      )}
       title={t("providers.common.access")}
       meta={t("providers.common.scopesCount", { count: scopes.length, amount: connectorCount(scopes.length) })}
       description={t("providers.deel.theDeelOrganizationAPITokenReadOnlyPreset")}
@@ -48,30 +61,14 @@ export default function DeelAccessRegion({
             return (
               <ListItem
                 key={item.scope}
-                label={<MachineText><BreakAtSeparators value={item.scope} /></MachineText>}
-                description={(
-                  <TightStack>
-                    <Text color="secondary">{item.purpose}</Text>
-                    {narrow && status}
-                  </TightStack>
-                )}
+                label={<PermissionLabel name={item.scope} purpose={item.purpose} />}
+                description={narrow ? status : undefined}
                 endContent={narrow ? undefined : status}
               />
             );
           })}
         </Rows>
       )}
-      <ContentStack>
-        <Text color="secondary">
-          {t("providers.deel.createADeelOrganizationTokenWithTheRead")}
-        </Text>
-        <Text color="secondary">
-          <Trans ns="evidence-connectors" i18nKey="providers.deel.dueDiligence" components={{ part0: <MachineText>{t("providers.deel.developerCenter")}</MachineText> }} />
-        </Text>
-        <Text color="secondary">
-          {t("providers.deel.privacyAndExpiryEnableHideCompensationDataWhen")}
-        </Text>
-      </ContentStack>
-    </Region>
+    </ConnectorHelpRegion>
   );
 }

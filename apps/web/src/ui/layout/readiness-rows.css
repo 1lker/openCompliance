@@ -1,46 +1,54 @@
-/* ReadinessRows (ui/layout/ReadinessRows.tsx): the active frameworks as one list with a bar per framework. */
-
-.oc-readiness-row-mark {
-  flex: none;
-  display: inline-flex;
-}
-
-.oc-readiness-row-title {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-inline-size: 0;
-}
-
-
+/* ReadinessRows shares a single set of column tracks across frameworks and their categories. */
 .oc-readiness-rows {
-  /* The rows stack by the list's own width, so they fit beside the rail and in a narrow pane alike. */
   container-type: inline-size;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+}
+
+.oc-readiness-table {
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
-}
-
-.oc-readiness-rows > li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) max-content minmax(min-content, max-content) max-content var(--size-element-md);
   padding: var(--spacing-4) var(--spacing-5);
+  column-gap: var(--spacing-4);
 }
 
-.oc-readiness-rows > li + li {
-  border-block-start: 1px solid transparent;
+.oc-readiness-head,
+.oc-readiness-group,
+.oc-readiness-row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+}
+
+.oc-readiness-head {
+  min-block-size: var(--size-element-md);
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--text-supporting-leading);
+}
+
+.oc-readiness-caption { grid-column: span 2; }
+
+.oc-readiness-head > :not(:first-child),
+.oc-readiness-row-figure,
+.oc-readiness-row-evidence {
+  text-align: end;
 }
 
 .oc-readiness-row {
-  display: grid;
-  grid-template-columns: minmax(16rem, 3fr) minmax(6rem, 2fr) 7.5rem 9rem var(--size-element-md);
-  align-items: center;
-  gap: var(--spacing-5);
-  min-block-size: var(--size-element-lg);
+  padding: var(--spacing-2);
+  margin-inline: calc(-1 * var(--spacing-2));
+  border-radius: var(--radius-element);
 }
 
-.oc-readiness-row[data-nested] .oc-readiness-row-name {
-  padding-inline-start: calc(var(--spacing-6) + var(--spacing-3));
+.oc-readiness-row:has(.oc-readiness-row-name a[aria-current]) {
+  background: var(--oc-selected-bg);
+}
+
+.oc-readiness-group + .oc-readiness-group {
+  margin-block-start: var(--spacing-4);
 }
 
 .oc-readiness-row-name {
@@ -50,9 +58,32 @@
   min-inline-size: 0;
 }
 
-.oc-readiness-row-figure {
-  text-align: end;
+.oc-readiness-row-mark {
+  flex: none;
+  display: inline-flex;
 }
+
+.oc-readiness-row-mark .oc-mark-name:empty { display: none; }
+
+.oc-readiness-row-title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-readiness-row-title > * {
+  inline-size: 100%;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.oc-readiness-mobile-caption,
+.oc-readiness-unit { display: none; }
+
+.oc-readiness-row-action { grid-column: -3; }
+.oc-readiness-row-menu { grid-column: -2; }
 
 .oc-readiness-row-action,
 .oc-readiness-row-menu {
@@ -60,26 +91,227 @@
   justify-content: flex-end;
 }
 
-.oc-readiness-row-footer {
-  padding-block-start: var(--spacing-2);
+.oc-readiness-head > :first-child,
+.oc-readiness-row[data-nested] .oc-readiness-row-name,
+.oc-readiness-add {
   padding-inline-start: calc(var(--spacing-6) + var(--spacing-3));
 }
 
+.oc-readiness-add {
+  grid-column: 1 / -1;
+  margin-block-start: var(--spacing-1);
+}
+
+.oc-readiness-add > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-3);
+  margin-inline-start: calc(-1 * var(--spacing-3));
+}
+
+/* The action spans two tracks so it cannot squeeze the name beside the menu. */
 @container (width < 50rem) {
-  .oc-readiness-rows > li { padding: var(--spacing-4); }
+  .oc-readiness-table {
+    display: block;
+    padding: var(--spacing-5) var(--spacing-4);
+  }
+  .oc-readiness-group { display: block; }
+  .oc-readiness-head { display: block; min-block-size: auto; margin-block-end: var(--spacing-3); }
+  .oc-readiness-head > :not(.oc-readiness-caption) { display: none; }
+  .oc-readiness-head > .oc-readiness-caption { text-align: start; }
   .oc-readiness-row {
-    grid-template-columns: 1fr auto;
-    grid-template-areas: "name menu" "bar bar" "figure action";
-    gap: var(--spacing-2);
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "name name menu" "bar bar bar" "figure action action" "evidence evidence evidence";
+    gap: var(--spacing-3) var(--spacing-2);
   }
   .oc-readiness-row-name { grid-area: name; }
   .oc-readiness-row-bar { grid-area: bar; }
   .oc-readiness-row-figure { grid-area: figure; text-align: start; }
+  .oc-readiness-unit { display: block; }
   .oc-readiness-row-action { grid-area: action; }
   .oc-readiness-row-menu { grid-area: menu; }
-  .oc-readiness-row[data-nested] { margin-block-start: var(--spacing-3); }
-  .oc-readiness-row[data-nested] .oc-readiness-row-name { padding-inline-start: var(--spacing-4); }
-  .oc-readiness-row-footer { padding-inline-start: var(--spacing-4); }
+  .oc-readiness-row-evidence {
+    grid-area: evidence;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--spacing-3);
+  }
+  .oc-readiness-row-evidence:empty { display: none; }
+  .oc-readiness-unit { text-align: start; }
+  .oc-readiness-row-evidence > :last-child { white-space: nowrap; }
+  .oc-readiness-add { padding-inline-start: 0; margin-block-start: var(--spacing-2); }
+  .oc-readiness-row[data-nested] { margin-block-start: var(--spacing-2); }
 }
 
-.oc-readiness-add { display: flex; flex-wrap: wrap; gap: var(--spacing-1); }
+/* A phone card keeps its own requirement label, bar, evidence and next action together. */
+@container (width < 40rem) {
+  .oc-readiness-table { padding: 0; border: 0; }
+  .oc-readiness-head { display: none; }
+  .oc-readiness-group {
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-container);
+    padding: var(--spacing-4);
+  }
+
+  .oc-readiness-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name menu" "caption figure" "bar bar" "evidence evidence" "action action";
+    gap: var(--spacing-2) var(--spacing-3);
+    padding-block: 0;
+  }
+
+  .oc-readiness-row[data-nested] {
+    grid-template-areas: "name name" "bar figure" "evidence evidence";
+    margin-block-start: var(--spacing-4);
+  }
+
+  .oc-readiness-row-action:empty,
+  .oc-readiness-row-menu:empty { display: none; }
+
+  .oc-readiness-mobile-caption {
+    display: block;
+    grid-area: caption;
+    font-weight: var(--font-weight-medium);
+  }
+
+  .oc-readiness-row-figure { text-align: end; }
+  .oc-readiness-row-evidence {
+    margin-block: var(--spacing-3) var(--spacing-2);
+  }
+
+  .oc-readiness-row-action .oc-action-link,
+  .oc-readiness-row-action .oc-action-link > a { inline-size: 100%; }
+  .oc-readiness-row-action .oc-action-link > a {
+    border: var(--border-width) solid var(--color-border);
+  }
+  .oc-readiness-add > div { column-gap: var(--spacing-1); }
+}
+
+.oc-framework-progress { container-type: inline-size; }
+
+.oc-readiness-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+.oc-readiness-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--spacing-1) var(--spacing-10);
+  align-items: center;
+  background: var(--color-background-muted);
+  border-radius: var(--radius-container);
+  margin: 0;
+  padding: var(--spacing-5) var(--spacing-6);
+}
+
+.oc-readiness-result {
+  grid-row: 1 / span 4;
+  display: grid;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-readiness-result dt { font-weight: var(--font-weight-medium); }
+.oc-readiness-total > .astryx-text {
+  font-size: var(--font-size-2xl);
+  line-height: var(--spacing-8);
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-readiness-requirement-detail a {
+  color: var(--oc-current-ink);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-readiness-part {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  min-inline-size: 0;
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--radius-element);
+}
+
+.oc-readiness-part dt { color: var(--color-text-secondary); }
+.oc-readiness-part dd a { position: static; white-space: nowrap; min-inline-size: max-content; }
+.oc-readiness-part dd a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.oc-readiness-part:has(a:hover) { background: var(--color-overlay-hover); }
+.oc-readiness-part:has(a[aria-current]),
+.oc-readiness-requirement-detail a[aria-current] {
+  background-color: var(--oc-current-bg);
+}
+.oc-readiness-part:has(a[aria-current]) dt,
+.oc-readiness-facts a[aria-current] { color: var(--oc-current-ink); }
+.oc-readiness-part:has(a:focus-visible) {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+}
+
+.oc-mapped-control-facts {
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-1-5);
+}
+
+.oc-mapped-control-facts > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+  gap: var(--spacing-1-5);
+}
+
+.oc-peek-band:has(.oc-mapped-control-facts) > div {
+  padding-inline: 0;
+}
+
+.oc-panel:has(.oc-requirement-summary) .astryx-layout-header h2 {
+  text-wrap: balance;
+}
+
+.oc-requirement-summary {
+  margin: 0;
+  padding-inline: var(--spacing-3);
+  line-height: 1.375rem;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+@container (width < 40rem) {
+  .oc-readiness-facts {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--spacing-4);
+  }
+  .oc-readiness-result {
+    grid-row: auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    margin-block-end: var(--spacing-2);
+  }
+  .oc-readiness-total > .astryx-text {
+    font-size: var(--font-size-xl);
+    line-height: var(--spacing-7);
+  }
+  .oc-readiness-requirement-detail { grid-column: 1 / -1; }
+  .oc-readiness-part {
+    align-items: center;
+    margin-inline: calc(-1 * var(--spacing-3));
+    padding-block: 0;
+  }
+  .oc-readiness-part dd a {
+    min-block-size: var(--spacing-8);
+    align-items: center;
+  }
+}
+
+@media (width < 40rem) {
+  #framework-missing-heading {
+    scroll-margin-block-start: calc(var(--oc-inset-header-size) + var(--spacing-4));
+  }
+}

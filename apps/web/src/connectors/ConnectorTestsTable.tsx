@@ -7,6 +7,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { failingFinding } from "../evidence/checkFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { gapSteps } from "../test-catalog/gapSteps";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { WrittenText } from "../ui/WrittenText";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
@@ -14,7 +15,7 @@ import { useRowFindings } from "./rowFindings";
 import { formatCount } from "../ui/format";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { DateText, RelativeTime } from "../ui/DateText";
-import { ActionLink, RegisterTable } from "../ui/layout";
+import { ActionLink, RegisterTable, TightStack } from "../ui/layout";
 import { CompactDate, CompactRow, CompactStatus, useCompactRegisterLayout } from "../ui/layout/CompactRegister";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, type CheckResult } from "../ui/status/CheckResultBadge";
@@ -47,6 +48,10 @@ export type ConnectorTestRow = {
   overlappingSettings?: readonly string[];
   checkedAt: string | null;
   checkId: string | null;
+  /** A visible coverage fact supplied by the source, even alongside an insufficient result. */
+  explicitCoverage?: { detail?: string };
+  /** Accessible name for a check link when many targets have the same action. */
+  checkLabel?: string;
 };
 
 function defaultReason(row: ConnectorTestRow, settingsNamed: boolean): string | null {
@@ -99,6 +104,14 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
   const resultCell = (row: T) => {
     if (status(row) === "loading") return <CompactStatus><CellPendingSkeleton /></CompactStatus>;
     if (status(row) === "unavailable" || row.result === null) return <CompactStatus>{unavailable}</CompactStatus>;
+    if (row.coverage && row.explicitCoverage) {
+      return (
+        <TightStack>
+          <CompactStatus><TestResultCell result={row.result} /></CompactStatus>
+          <CoverageText coverage={row.coverage} detail={row.explicitCoverage.detail} />
+        </TightStack>
+      );
+    }
     return (
       <CompactStatus>
         <TestResultCell result={row.result} coverage={detailColumn === "coverage" ? null : row.coverage} />
@@ -108,7 +121,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
 
   const coverageCell = (row: T) => row.coverage && <CoverageText coverage={row.coverage} />;
   const checkLink = (row: T) => row.checkId && (
-    <ActionLink isFlush href={evidenceHref(row.checkId)} label={openCheck} />
+    <ActionLink isFlush href={evidenceHref(row.checkId)} label={openCheck} aria-label={row.checkLabel} />
   );
 
   const checkedCell = (row: T, narrow = false) => {
@@ -116,6 +129,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     if (status(row) === "unavailable") return narrow ? null : unavailable;
     if (!row.checkedAt) {
       if (running && (runningFor?.(row.ruleId) ?? true)) return <LifecycleText kind="connector_run" state="running" />;
+      if (row.result === "not_run") return null;
       return checkAction === "always" && row.checkId
         ? null : <Text color="secondary">{labels?.notRun ?? t("providers.common.notRunYet")}</Text>;
     }
@@ -123,6 +137,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     const target = row.openRecords ? { onClick: row.openRecords } : row.checkId ? { href: evidenceHref(row.checkId) } : null;
     return (
       <CompactDate value={row.checkedAt}>
+        {narrow && row.checkLabel && `${labels?.checked ?? t("providers.common.checked")} `}
         {target ? (
           <Link {...target} color="inherit" type="inherit" weight="normal">
             {time}
@@ -153,10 +168,8 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     const check = row.checkId ? findings.get(row.checkId) : undefined;
     const explanation = check?.explanation;
     const finding = check && explanation && failingFinding({ title: check.title, ...explanation });
-    if (finding && !(explanation?.rule && finding.text.endsWith(explanation.rule))) return finding.text;
-    // Keep the original statement visible without passing it off as a run-specific observation.
-    const statement = finding?.text ?? row.summary;
-    return statement ? `${t("evidence.rule")} · ${statement}` : null;
+    // Observations stay visible. Only the static rule belongs in the help button.
+    return finding?.text ?? null;
   };
 
   const details = (row: T) => {
@@ -180,19 +193,24 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
   const testCell = (row: T, narrow = false) => (
     <CompactRow
       title={(
-        <Link
-          href={testHref(row.ruleId)}
-          type="inherit"
-          color="inherit"
-          weight="medium"
-          onClick={row.openRecords ? (event) => {
-            if (!isPlainLinkClick(event)) return;
-            event.preventDefault();
-            row.openRecords?.();
-          } : undefined}
-        >
-          {row.title}
-        </Link>
+        <>
+          <Link
+            href={testHref(row.ruleId)}
+            type="inherit"
+            color="inherit"
+            weight="medium"
+            onClick={row.openRecords ? (event) => {
+              if (!isPlainLinkClick(event)) return;
+              event.preventDefault();
+              row.openRecords?.();
+            } : undefined}
+          >
+            {row.title}
+          </Link>
+          {showCheckExplanation && row.summary && (
+            <DescriptionTip title={row.title} description={`${t("evidence.rule")} · ${row.summary}`} opensBelow />
+          )}
+        </>
       )}
       detail={(
         <>
@@ -202,14 +220,14 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
       )}
       finding={findingFor(row)}
       actions={narrow && actions?.(row)}
-      footer={narrow && checkAction !== "date" && (
+      footer={narrow && row.checkId && checkAction !== "date" && (
         <>{checkedCell(row, true)}{checkLink(row)}</>
       )}
       meta={narrow && (
         <>
           {resultCell(row)}
           {detailColumn === "coverage" && coverageCell(row)}
-          {checkAction === "date" && checkedCell(row, true)}
+          {(checkAction === "date" || !row.checkId) && checkedCell(row, true)}
         </>
       )}
     />

@@ -137,15 +137,15 @@ function RosterPeopleTable({
   ];
 
   return (
-    <DifferenceGroups
-      rows={people}
+    <DifferenceGroups name={t("hrRosterRegion.providerRoster", { provider: providerName })}
+      rows={[...people].sort((a, b) => Number(!a.missingFields.length) - Number(!b.missingFields.length))}
       groupKey={(person) => missingSummary(person) ?? ""}
       label={(person) => missingSummary(person) ?? <>{t("hrRosterRegion.missingFields")} · {t("hrRosterRegion.none")}</>}
     >
-      {(group) => (
+      {(group, labelledBy) => (
         <RegisterTable
           kind="log"
-          aria-label={t("hrRosterRegion.providerRoster", { provider: providerName })}
+          aria-labelledby={labelledBy}
           data={group}
           idKey="id"
           columns={columns}

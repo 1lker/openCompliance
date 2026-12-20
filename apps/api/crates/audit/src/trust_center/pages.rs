@@ -4,8 +4,8 @@
 //! `robots.txt` and `sitemap.xml`. The web app then renders the same page over the plain HTML.
 //!
 //! On the app (`APP_ORIGIN`) the page answers at `/trust/<workspace>`; on the Trust Center site
-//! (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`) at `/`. Both name the site as the canonical address
-//! when the workspace is the one the site serves.
+//! (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`, or an address chosen in the settings) at `/`. Both name
+//! the site as the canonical address when the workspace is the one the site serves.
 
 use std::{fmt::Write as _, path::Path, sync::Arc};
 
@@ -26,7 +26,9 @@ use crate::{
     route_guard::{NOINDEX, X_ROBOTS_TAG},
     valid_id,
 };
-use open_compliance_core::trust_center_site::{PageRenderer, PageRequest, Surface};
+use open_compliance_core::trust_center_site::{
+    PageRenderer, PageRequest, Surface, TrustCenterSite,
+};
 
 /// The meta tag that tells the web app it runs on the Trust Center site, whose page is `/`.
 const SITE_META: &str = "oc-trust-center-site";
@@ -45,10 +47,10 @@ pub fn renderer() -> PageRenderer {
 }
 
 async fn render(state: AppState, request: PageRequest) -> Option<Response> {
-    let site = state.access.trust_center();
+    let site = request.site.as_ref();
     match (request.surface, request.path.as_str()) {
-        (_, "/robots.txt") => Some(robots(&state, request.surface)),
-        (_, "/sitemap.xml") => Some(sitemap(&state, request.surface).await),
+        (_, "/robots.txt") => Some(robots(&state, request.surface, site)),
+        (_, "/sitemap.xml") => Some(sitemap(&state, request.surface, site).await),
         (Surface::TrustCenter, "/" | "/index.html") => {
             let site = site?;
             Some(
@@ -623,9 +625,9 @@ fn status_head(site_slug: Option<&str>) -> String {
     head
 }
 
-fn robots(state: &AppState, surface: Surface) -> Response {
+fn robots(state: &AppState, surface: Surface, site: Option<&TrustCenterSite>) -> Response {
     let body = match surface {
-        Surface::TrustCenter => match state.access.trust_center() {
+        Surface::TrustCenter => match site {
             Some(site) => format!(
                 "User-agent: *\nAllow: /\n\nSitemap: {}/sitemap.xml\n",
                 site.origin()
@@ -641,8 +643,8 @@ fn robots(state: &AppState, surface: Surface) -> Response {
     text("text/plain; charset=utf-8", body)
 }
 
-async fn sitemap(state: &AppState, surface: Surface) -> Response {
-    let entries = match sitemap_entries(state, surface).await {
+async fn sitemap(state: &AppState, surface: Surface, site: Option<&TrustCenterSite>) -> Response {
+    let entries = match sitemap_entries(state, surface, site).await {
         Ok(entries) => entries,
         Err(error) => return error.into_response(),
     };
@@ -669,23 +671,22 @@ async fn sitemap(state: &AppState, surface: Surface) -> Response {
 }
 
 /// The Trust Center pages worth offering to crawlers: those the page itself asks crawlers to
-/// index, which have public content ([`has_public_content`]). The site lists its own page; the
-/// app lists every other workspace's page, since the site's page has the site as its canonical
-/// address.
+/// index, which have public content ([`has_public_content`]). A site lists its own page; the app
+/// lists the page of every workspace without a site, since a site's page has the site as its
+/// canonical address.
 async fn sitemap_entries(
     state: &AppState,
     surface: Surface,
+    site: Option<&TrustCenterSite>,
 ) -> Result<Vec<(String, Option<DateTime<Utc>>)>, crate::AppError> {
     if state.access.public_demo {
         return Ok(Vec::new());
     }
-    let site_workspace = state
-        .access
-        .trust_center()
-        .map(|site| site.workspace().to_owned());
-    if surface == Surface::TrustCenter && site_workspace.is_none() {
-        return Ok(Vec::new());
-    }
+    let on_sites = match (surface, site) {
+        (Surface::TrustCenter, None) => return Ok(Vec::new()),
+        (Surface::TrustCenter, Some(site)) => vec![site.workspace().to_owned()],
+        (Surface::App, _) => state.access.trust_center_workspaces(),
+    };
     // Every workspace that has settings or a publication; a workspace with neither has
     // nothing public. `has_public_content` then decides, as it does for the page: the list counts
     // only when it is switched on and has a vendor the page would show.
@@ -709,7 +710,7 @@ async fn sitemap_entries(
          WHERE w.id <> $1
            AND COALESCE(s.public_visible AND s.indexing_enabled, true)
            AND (s.workspace_id IS NOT NULL OR d.workspace_id IS NOT NULL OR u.workspace_id IS NOT NULL)
-           AND ($2::text IS NULL OR ($3 AND w.id = $2) OR (NOT $3 AND w.id <> $2))
+           AND (w.id = ANY($2)) = $3
          ORDER BY w.id",
         listed = listed_subprocessor_condition("w.id"),
     );
@@ -717,7 +718,7 @@ async fn sitemap_entries(
         sqlx::AssertSqlSafe(&statement[..]),
     )
     .bind(access::DEMO_WORKSPACE)
-    .bind(site_workspace.as_deref())
+    .bind(&on_sites)
     .bind(surface == Surface::TrustCenter)
     .fetch(&state.pool);
     let mut entries = Vec::new();

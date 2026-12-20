@@ -10,6 +10,7 @@ import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type Ref } from "react";
+import { useIsNarrow } from "../breakpoints";
 import { formatCount } from "../format";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
@@ -257,8 +258,10 @@ export function RowSections({ children, "aria-label": label }: { children?: Reac
 /**
  * Keep the optional create action outside the fold button so it works even on a folded group.
  */
-export function RowSection({ label, count, meta, add, help, compact, defaultIsOpen = true, isOpen, onOpenChange, children }: {
+export function RowSection({ label, count, description, meta, add, help, compact, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
+  /** Visible context for the whole group, below its label and count even when folded. */
+  description?: string;
   /** A compact band that can place its metadata beneath the label on phones. */
   compact?: boolean;
   /** How many rows the group holds; left out when that is not known (a group cut short under a filter that no count follows). */
@@ -274,6 +277,18 @@ export function RowSection({ label, count, meta, add, help, compact, defaultIsOp
   onOpenChange?: (isOpen: boolean) => void;
   children?: ReactNode;
 }) {
+  const heading = (
+    <HStack as="span" gap={2} vAlign="center" className={compact ? "oc-compact-group" : undefined}>
+      <Text weight="medium" maxLines={compact && !meta ? 1 : undefined}>{compact && typeof label === "string" ? <span title={label}>{label}</span> : label}</Text>
+      {count === undefined ? null : (
+        <>
+          {" "}
+          <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(count)}</Text>
+        </>
+      )}
+      {meta}
+    </HStack>
+  );
   const section = (
     <Collapsible
       className="oc-row-section"
@@ -281,19 +296,12 @@ export function RowSection({ label, count, meta, add, help, compact, defaultIsOp
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       chevronPosition="start"
-      trigger={(
-        // One row, so a label drawn as a status badge keeps its count beside it.
-        <HStack as="span" gap={2} vAlign="center" className={compact ? "oc-compact-group" : undefined}>
-          <Text weight="medium" maxLines={compact && !meta ? 1 : undefined}>{compact && typeof label === "string" ? <span title={label}>{label}</span> : label}</Text>
-          {count === undefined ? null : (
-            <>
-              {" "}
-              <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(count)}</Text>
-            </>
-          )}
-          {meta}
-        </HStack>
-      )}
+      trigger={description ? (
+        <VStack as="span" gap={1} className="oc-group-summary">
+          {heading}
+          <Text as="span" color="secondary">{description}</Text>
+        </VStack>
+      ) : heading}
     >
       {children}
     </Collapsible>
@@ -323,6 +331,14 @@ export type GroupAddAction = { id: string; label: string; onClick: () => void };
  * A `MoreMenu` passed here lists its destructive items last, after a divider (`withDestructiveLast`), so every row
  * menu orders them the same way whatever order its screen wrote them in.
  */
+/**
+ * A "⋯" a screen puts on a stacked register entry's title line itself: its box takes no height, so the button, centred
+ * on the line, does not push the next line down (`.oc-row-title-menu`, page.css).
+ */
+export function TitleLineMenu({ children }: { children?: ReactNode }) {
+  return <span className="oc-row-title-menu">{children}</span>;
+}
+
 export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean; children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -405,6 +421,8 @@ export type RowSummaryProps = {
    * Use "none" across the list when no row needs the slot.
    */
   statusSize?: "long" | "none";
+  /** Keep a single state beside a marked title and line up the facts under the name. */
+  statusOnTitleLine?: boolean;
   /** Align statuses before variable-width row actions. */
   keepsActionSlot?: boolean;
   /** Use when secondary facts need to remain readable across multiple lines. */
@@ -449,8 +467,9 @@ export type RowSummaryProps = {
  * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, note, stackedDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts,
+  title, status, meta, metaTitle, date, note, stackedDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts, statusOnTitleLine,
 }: RowSummaryProps) {
+  const narrow = useIsNarrow();
   const inColumns = useRowColumns() && (keepsActionSlot || (columns !== undefined && columns.length > 0));
   if (inColumns) {
     return (
@@ -490,7 +509,7 @@ export function RowSummary({
     );
   }
   return (
-    <div className="oc-list-row-summary" data-wrap-facts={wrapFacts || undefined} data-stacked-detail={stackedDetail ? "true" : undefined}>
+    <div className="oc-list-row-summary" data-inline-status={statusOnTitleLine || undefined} data-wrap-facts={wrapFacts || narrow || statusOnTitleLine || undefined} data-stacked-detail={stackedDetail ? "true" : undefined}>
       <div className="oc-list-row-head" data-labeled-action={keepsActionSlot && action ? "true" : undefined}>
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}

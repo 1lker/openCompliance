@@ -8,8 +8,8 @@ The **Connect Cloudflare** form asks for **Account ID** and **Account API token*
 
 1. **Account ID:** in the Cloudflare dashboard, press `Ctrl+K` (or `Cmd+K`) and choose **Copy account ID**. It is also the 32 characters after `dash.cloudflare.com/` in the address.
 2. As a **Super Administrator** or a member with **API Token Provisioning**, open **Manage account > Settings > Account settings > Access management > Account API tokens**. Choose **Create token**, then **Start from scratch** under **Permission policies**. You can grant only permissions you have.
-3. Add two policies: one for **Entire Account** with **Account Settings: Read** (add **Account WAF: Read** only for the Enterprise account-level WAF fallback), and one for **All Domains** with **Zone: Read**, **Zone Settings: Read** and **Zone WAF: Read**. Set an expiry. Choose **Review token** > **Create token**.
-4. Copy the token now. It appears only once (it starts with `cfat_`).
+3. Add two policies: one for **Entire Account** with **Account Settings: Read** (add **Account WAF: Read** only for the Enterprise account-level WAF fallback), and one for **All Domains** with **Zone: Read**, **Zone Settings: Read** and **Zone WAF Rules: Read**, which the review page lists as **Zone WAF Read**. Set an expiry. Choose **Review token** > **Create token**.
+4. Copy the token now. It appears only once (it starts with `cfat_`). Copy the token itself, not the `curl` command that the same page shows for testing it.
 5. In Open Compliance, open **Connectors** > **Cloudflare**, choose **Connect Cloudflare**, fill both values and choose **Save and connect**.
 
 Connected looks like this: the **Cloudflare** row on **Connectors** reads **Connected** and the checks show results.
@@ -23,7 +23,7 @@ Use an **Account API Token** (owned by the Cloudflare account, `cfat_...` prefix
 3. Open **Manage account > Settings > Account settings > Access management > Account API tokens**, choose **Create token**, and under **Permission policies** choose **Start from scratch**.
 4. Give the token a descriptive name such as `open-compliance-read-only` and configure two read-only permission policies covering only the permissions in the table below (add **Account WAF > Read** if you deploy WAF managed rulesets at the account level for Enterprise-plan zones instead of per zone):
    - Policy 1 — scope **`Entire Account`**: **Account Settings > Read** *(and optional, Enterprise account-level WAF only: **Account WAF > Read**)*
-   - Choose **Add policy** -> Policy 2 — scope **`All Domains`**: **Zone > Read**, **Zone Settings > Read**, and **Zone WAF > Read**
+   - Choose **Add policy** -> Policy 2 — scope **`All Domains`**: **Zone > Read**, **Zone Settings > Read**, and **Zone WAF Rules > Read** (listed as **Zone WAF Read** once chosen)
 5. *(Recommended)* Restrict **Client IP Address Filtering** to the egress CIDR of your Open Compliance server and choose a finite **Token expiration** (**7 days**, **30 days**, **90 days**, **1 year**, or **Custom**; avoid **No expiration**) aligned with your credential rotation schedule.
 6. Choose **Review token > Create token**. Verify the token before saving if desired (`GET https://api.cloudflare.com/client/v4/accounts/<account_id>/tokens/verify`).
 7. Save only the token value in a server-side file outside the checkout, owned by the app user with mode `0400` (for example `/secure/open-compliance/cloudflare-token`). Replacing the file on disk rotates the token on the next run without restarting the server.
@@ -50,7 +50,7 @@ None of these parameters carries an invented default: whenever a verdict depends
 
 ## Permissions
 
-Every permission requested by the connector is strictly read-only. If the token lacks one of these permissions, Cloudflare returns HTTP `403` and only the checks that depend on that permission record `insufficient_evidence` (`missing_permission`) naming the exact permission; all other checks still run. HTTP `401` is classified separately as an authentication failure (`token_refused`).
+Every permission requested by the connector is strictly read-only. If the token lacks one of these permissions, Cloudflare returns HTTP `403` and only the checks that depend on that permission record `insufficient_evidence` (`missing_permission`) naming the exact permission; all other checks still run. A token Cloudflare cannot use (malformed, expired or revoked) is classified separately as an authentication failure (`token_refused`): HTTP `401`, or the HTTP `400` and `403` answers that name the token itself instead of a resource.
 
 | Permission | Scope | Purpose | Tests using it |
 | --- | --- | --- | --- |

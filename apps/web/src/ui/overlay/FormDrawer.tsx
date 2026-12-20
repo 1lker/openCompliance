@@ -142,7 +142,8 @@ export function FormDrawer({
   disabledReason?: string;
   /** Keeps the primary from submitting while something loads and nothing is missing. */
   isSubmitDisabled?: boolean;
-  inlineFooterActions?: boolean;
+  /** Keep a natural-width pair with true, or share the available phone row with "share". */
+  inlineFooterActions?: boolean | "share";
   /** Actions between Cancel and the primary, such as `Back` in a stepped drawer. */
   secondaryActions?: ReactNode;
   /** Sizes the fields; the footer buttons keep the default size. */

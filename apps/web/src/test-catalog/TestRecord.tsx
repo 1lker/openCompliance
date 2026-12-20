@@ -29,9 +29,10 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
+import { ResultSection } from "../ui/overlay/ResultCard";
+import { WrittenText } from "../ui/WrittenText";
 import { Identifier } from "../ui/Identifier";
 import {
-  ContentStack,
   DetailRegion,
   Facts,
   InlineFact,
@@ -46,6 +47,7 @@ import {
   RequirementCode,
   TechnicalDetails,
   TightStack,
+  Tile,
   useTabPanelIds,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -61,14 +63,16 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { sortRequirementsActiveFirst, useActiveFrameworks } from "./activeFrameworks";
 import {
   cadenceText,
-  EntryState,
   firstSentence,
   lastCompleteRun,
   restOfChecks,
   runInsufficientReason,
   setupActionLabel,
+  testEntryResult,
   versionLabel,
+  whyItMatters,
 } from "./display";
+import { GapGuidance } from "./PeekGuidance";
 import { LatestFinding } from "./LatestFinding";
 import { formatPermission } from "./permissions";
 import {
@@ -630,6 +634,7 @@ export default function TestRecord({
   const { entry } = loaded;
   const { current } = entry;
   const summary = firstSentence(current.checks);
+  const why = whyItMatters(current);
   const extraChecks = restOfChecks(current.checks);
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
   const owner = ownerChanged && ownerChanged.loadedAt === loadedAt ? ownerChanged.owner : entry.owner ?? null;
@@ -735,18 +740,14 @@ export default function TestRecord({
     ? testRecordHref(entry.ruleId, "settings", filters)
     : undefined;
 
+  const showConnection = !reviewer && entry.state === "disabled";
+  const result = testEntryResult(entry, reviewer);
+  const showGap = !reviewer && result === "insufficient_evidence";
   const facts = (
     <Facts placement="page">
-      {!reviewer && entry.state === "disabled" ? (
+      {showConnection && (
         <MetadataListItem label={t("tests.connection")}>
           <ConnectorHealthText state={entry.connectorHealth} />
-        </MetadataListItem>
-      ) : (
-        <MetadataListItem label={t("tests.latestResult")}>
-          <TightStack>
-            <EntryState access={access} entry={entry} settingsHref={settingsHref} fix={connects && setup.href && !connectorAction ? { href: setup.href, label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector") } : undefined} reviewer={reviewer} />
-            <LatestFinding access={access} entry={entry} />
-          </TightStack>
         </MetadataListItem>
       )}
       <MetadataListItem label={t("tests.lastCompleteRun")}>
@@ -775,7 +776,6 @@ export default function TestRecord({
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
       status={reviewer ? undefined : <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
-      summary={summary || undefined}
       primaryAction={connectorAction}
       headingRef={heading}
       notice={detail.status === "error" ? (
@@ -792,15 +792,49 @@ export default function TestRecord({
       facts={facts}
       compactOnPhone
     >
+      {!showConnection && (
+        <ResultSection result={entry.scopes.length > 1 ? null : result} showHeading>
+          <LatestFinding
+            access={access}
+            entry={entry}
+            reviewer={reviewer}
+            guidance={showGap && <GapGuidance entry={entry} />}
+            primary={!connectorAction}
+            settingsHref={settingsHref}
+            fix={connects && setup.href && !connectorAction ? {
+              href: setup.href,
+              label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector"),
+            } : undefined}
+          />
+        </ResultSection>
+      )}
+      {(summary || why) && (
+        <Tile variant="record">
+          {summary && (
+            <TightStack>
+              <Text type="supporting" color="secondary">{t("tests.whatItChecks")}</Text>
+              <WrittenText as="p">{summary}</WrittenText>
+            </TightStack>
+          )}
+          {why && (
+            <TightStack>
+              <Text type="supporting" color="secondary">{t("tests.peekWhy")}</Text>
+              <WrittenText as="p">{why}</WrittenText>
+            </TightStack>
+          )}
+        </Tile>
+      )}
       {activeTab === "runs" && (
-        <ContentStack as="section" aria-label={t("tests.runs")}>
-          {activePageError && detail.status !== "error" && (
+        <Region
+          title={t("tests.runs")}
+          banner={activePageError && detail.status !== "error" && (
             <PageFailure
               kind="load"
               title={activePageError.direction === "newer" ? t("tests.newerError") : t("tests.olderError")}
               onRetry={() => void goToRunsPage(activePageError.target)}
             />
           )}
+        >
           <Runs
             entry={entry}
             runs={runs}
@@ -814,7 +848,7 @@ export default function TestRecord({
             loadingPage={loadingPage}
             onPage={(target) => void goToRunsPage(target)}
           />
-        </ContentStack>
+        </Region>
       )}
       {activeTab === "details" && (
         <TestDetails

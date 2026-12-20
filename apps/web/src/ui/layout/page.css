@@ -689,17 +689,23 @@
   padding-block-start: 0;
 }
 
-/*
- * Below 640 px a region's action link (`Open on Tests`) goes on its own line under the title
- * and gives back its ghost padding, so its label starts on the title's edge instead of 12 px in.
- */
+/* Read explanations as prose below the band, aligned with the heading and table. */
+.oc-page-type-connection .oc-region-body-description {
+  max-inline-size: 68ch;
+  overflow-wrap: anywhere;
+}
+
+/* Keep the name, count and action together while they fit. A whole action can
+ * wrap onto a new line instead of forcing the heading into a narrow column. */
 @media (width < 40rem) {
-  .oc-page-type-connection .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions > .oc-action-link:first-child) > .oc-region-heading > .oc-region-title {
-    flex-basis: 100%;
+  .oc-page-type-connection .oc-region:not([data-phone-frame]) > .oc-region-header .oc-region-title > .oc-region-title-group {
+    flex-direction: row;
+    align-items: center;
+    column-gap: var(--spacing-2);
   }
 
   .oc-page-type-connection .oc-region-tools > .oc-region-actions > .oc-actions > .oc-action-link:first-child {
-    margin-inline-start: calc(-1 * var(--spacing-3));
+    margin-inline: calc(-1 * var(--spacing-3));
   }
 }
 
@@ -1886,6 +1892,33 @@ ol.oc-rows {
   inline-size: 13.5rem;
 }
 
+/* Keep the connector's run time and cause together. The target takes the remaining space. */
+.oc-list-row-columns:has(> [data-oc-fact="reads"]) > [data-oc-fact="state"] {
+  --oc-run-icon-slot: calc(var(--spacing-4) + var(--spacing-1-5));
+  flex-basis: calc(var(--oc-row-column-size) + var(--oc-run-icon-slot));
+}
+
+.oc-list-row-columns:has(> [data-oc-fact="reads"]) > [data-oc-fact="state"]:not(:has(.oc-fact:first-child .oc-status-mark)) {
+  padding-inline-start: var(--oc-run-icon-slot);
+}
+
+.oc-list-row-head:has([data-oc-fact="reads"]) > .oc-list-row-title {
+  flex-grow: 0;
+}
+
+.oc-list-row-head:has([data-oc-fact="reads"]) > .oc-list-row-status {
+  inline-size: max-content;
+}
+
+.oc-list-row-columns > .oc-list-row-column[data-oc-fact="reads"] {
+  flex: 1 1 0;
+}
+
+.oc-list-row-column[data-oc-fact="reads"] .oc-facts-line {
+  inline-size: auto;
+  flex-wrap: wrap;
+}
+
 .oc-list-row-lead,
 .oc-list-row-trigger {
   display: inline;
@@ -1968,6 +2001,17 @@ button.oc-list-row-trigger {
     block-size: auto;
     margin-block: calc(var(--spacing-1) * -1);
   }
+}
+
+/*
+ * A "⋯" placed on a stacked register entry's title line by the screen itself (API tokens): its box takes no height,
+ * so the button, centred on the line, does not push the next line down.
+ */
+.oc-row-title-menu {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  block-size: 0;
 }
 
 /* A row without a "⋯" in a list whose other rows have one keeps the menu button's width. */
@@ -2348,6 +2392,11 @@ button.oc-list-row-trigger {
   cursor: pointer;
 }
 
+[data-oc-wrap-text] .oc-catalogue-card-open {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .oc-catalogue-card-open::after {
   content: "";
   position: absolute;
@@ -2454,6 +2503,46 @@ button.oc-list-row-trigger {
   border-radius: var(--radius-element);
 }
 
+/* Keep linked facts readable in compact registers with a trailing action. */
+.oc-compact-meta .oc-register-reference {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.oc-compact-meta:has(.oc-register-reference) .oc-facts-line {
+  align-items: baseline;
+  row-gap: var(--spacing-1);
+}
+
+.oc-register-name {
+  color: var(--color-text-primary);
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.oc-register-table tbody td a.oc-register-reference {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-register-note,
+.oc-compact-meta:has(.oc-register-reference) .oc-facts-line {
+  color: var(--color-text-secondary);
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
+}
+
+.oc-compact-line > .oc-register-upload {
+  flex: none;
+}
+
+.astryx-segmented-control:has([data-value="files"]):has([data-value="required"]) [aria-checked="true"] {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+  border-radius: var(--radius-full);
+}
+
 @media (width < 40rem) {
   .oc-page-content-after-header:has(.oc-page-regions > .oc-region[data-title-hidden="true"]:first-child .oc-holder-row) {
     padding-block-start: var(--spacing-1);
@@ -2557,4 +2646,122 @@ button.oc-list-row-trigger {
     margin-block: var(--spacing-1) 0;
     max-inline-size: 100%;
   }
+}
+
+/* Align the chevron to the label, independent of how many lines its explanation needs. */
+.oc-row-section > button[aria-expanded]:has(.oc-group-summary) > .astryx-icon {
+  align-self: flex-start;
+  margin-block-start: var(--spacing-0-5);
+}
+
+/* Keep each explanation with its heading and count. Long translations wrap at word boundaries. */
+.oc-group-summary {
+  min-inline-size: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.oc-group-summary > :last-child,
+.oc-region-notice {
+  max-inline-size: 68ch;
+  line-height: var(--spacing-6);
+  text-wrap: pretty;
+}
+
+.oc-region-header > .oc-region-notice {
+  margin-block: var(--spacing-1) var(--spacing-2);
+}
+
+/* Nested roster totals belong to their title, including on a phone. */
+.oc-page-type-connection .oc-region-title > .oc-region-title-group:has(h3) {
+  flex-direction: row;
+  align-items: center;
+  column-gap: var(--spacing-2);
+}
+
+.oc-roster-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--spacing-1);
+}
+
+.oc-roster-end {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+/* Keep the full touch target while aligning the menu with its account. */
+.oc-roster-end:has(> button[aria-haspopup]) {
+  block-size: var(--spacing-5);
+}
+
+/* Keep one scroll owner. Reserve the measured action height for the last row,
+ * even when a translation wraps or the device has a bottom safe area. */
+@media (width < 40rem) {
+  .oc-register-actions {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 3;
+    padding: var(--spacing-3) var(--spacing-6) max(var(--spacing-3), env(safe-area-inset-bottom));
+    background-color: var(--color-background-surface);
+    border-block-start: var(--border-width) solid var(--color-border);
+  }
+
+  .oc-register-actions:not(:has(button, a[href])) {
+    display: none;
+  }
+
+  .oc-page-body-narrow:has(> .oc-register-actions) {
+    padding-block-end: var(--oc-register-clearance, 0px);
+  }
+
+  .oc-register-actions .oc-actions-stretched > .astryx-button {
+    --oc-action-basis: 0px;
+    min-inline-size: max-content;
+  }
+
+  .oc-page-type-register:has(.oc-register-actions) .oc-page-regions :focus {
+    scroll-margin-block-end: var(--oc-register-clearance, 0px);
+  }
+
+  .oc-page-type-register:has(.oc-register-actions) .oc-selection-toolbar {
+    inset-block-end: calc(var(--oc-register-clearance, 0px) + var(--spacing-2));
+  }
+}
+
+/* A marked row can keep a single state beside its title. RowSummary wraps the facts below. */
+.oc-list-row-summary[data-inline-status] > .oc-list-row-head {
+  flex-wrap: nowrap;
+  gap: var(--spacing-1);
+}
+
+.oc-list-row-summary[data-inline-status] .oc-list-row-status {
+  order: 0;
+  flex-basis: auto;
+}
+
+.oc-list-row-summary[data-inline-status] .oc-mark {
+  flex-wrap: nowrap;
+  column-gap: var(--spacing-1);
+}
+
+.oc-list-row-summary[data-inline-status] .oc-mark-name {
+  min-inline-size: 0;
+}
+
+.oc-list-row-summary[data-inline-status] .oc-mark-name > :is(a, span) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.oc-list-row-summary[data-inline-status] .oc-list-row-meta-line {
+  position: relative;
+  padding-inline-start: calc(var(--spacing-5) + var(--spacing-1));
+}
+
+.oc-list-row-summary[data-inline-status] .oc-fact:first-child > .oc-status-text > .oc-status-mark {
+  position: absolute;
+  inset-inline-start: 0;
 }
