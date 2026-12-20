@@ -15,11 +15,11 @@
 //!   same way.
 //! - workspace checklist tasks, each with its own owner and due offset. A member confirms
 //!   completion with the same audit trail. Only explicitly optional tasks can omit a reference.
-//! - every service account of the workspace that the leaver created or answers for and that
-//!   still worked on the end date. The leaver is the person's member, or a member whose contact
-//!   email is the leaver's email. The account ends when it is revoked, when its credential
-//!   expires, or when an administrator hands it to another member, all of which the workspace
-//!   records itself, so nobody confirms it by hand.
+//! - every service account of the workspace that the leaver answered for on the end date and that
+//!   still worked then. The leaver is the person's member or, for a person linked to none, a
+//!   member whose contact email is the leaver's email. The account ends when it is revoked, when
+//!   its credential expires, or when an administrator hands it to another member, all of which
+//!   the workspace records itself, so nobody confirms it by hand.
 //!
 //! A confirmation can name evidence documents of the workspace as its proof (a screenshot, an
 //! export from the system's admin console). They are ordinary evidence documents, so the file
@@ -130,7 +130,7 @@ pub enum OffboardingSystemKind {
     SharedAccount,
     /// A non-access task confirmed by hand.
     Checklist,
-    /// A workspace service account the leaver created or answers for. It ends when it is
+    /// A workspace service account the leaver answered for on the end date. It ends when it is
     /// revoked, expires or is handed to another member; nobody confirms it by hand.
     ServiceAccount,
 }
@@ -260,7 +260,8 @@ pub struct OffboardingItem {
     /// For a service account that is no longer the leaver's: how it ended.
     #[schema(required = true)]
     pub service_account_end: Option<OffboardingServiceAccountEnd>,
-    /// The member who owns a checklist task, or who answers for a service account now.
+    /// The member who owns a checklist task, or who answers for a service account. For one the
+    /// leaver handed over: the member who took it over.
     #[schema(required = true)]
     pub owner: Option<PersonRef>,
     /// Whether the named owner still has program management access.
@@ -753,12 +754,13 @@ struct ServiceAccountRow {
     departure_id: i64,
     id: i64,
     name: String,
+    /// The member who took the account over from the leaver, or who answers for it now.
     #[sqlx(json)]
     responsible: PersonRef,
     revoked_at: Option<DateTime<Utc>>,
     expired_at: Option<DateTime<Utc>>,
-    /// When an administrator last handed the account away from the leaver, while it is no
-    /// longer theirs.
+    /// When an administrator first handed the account to another member, on or after the end
+    /// date. Later hand-overs do not change what the record says about the leaver.
     handed_over_at: Option<DateTime<Utc>>,
 }
 
@@ -780,8 +782,13 @@ impl ServiceAccountRow {
     }
 }
 
-/// The service accounts each leaver created or answers for. The leaver is the person's member,
-/// or a member whose contact email is the leaver's email, as for a self-confirmation.
+/// The service accounts each leaver answered for on their end date. Whoever creates an account
+/// answers for it until an administrator hands it over, and each hand-over is in the activity log,
+/// so the member who answered at a moment is the one the next hand-over names as `from`, or the
+/// current one when none followed.
+///
+/// The leaver is the person's member. A person linked to no member is matched by contact email;
+/// with a link the email would only add another member's accounts.
 async fn service_accounts(
     connection: &mut PgConnection,
     workspace: &str,
@@ -799,23 +806,39 @@ async fn service_accounts(
         .iter()
         .map(|departure| departure.email.clone())
         .collect();
-    let responsible = person_sql!("account.workspace_id", "account.responsible");
+    let starts: Vec<DateTime<Utc>> = departures
+        .iter()
+        .map(|departure| day_start(departure.left_on))
+        .collect();
+    let responsible = person_sql!(
+        "account.workspace_id",
+        "COALESCE(handed.to_member, account.responsible)"
+    );
     sqlx::query_as::<_, ServiceAccountRow>(sqlx::AssertSqlSafe(format!(
         "WITH leaver AS (
-             SELECT departure.id AS departure_id, array_agg(DISTINCT matched.member_id) AS members
-             FROM unnest($2::bigint[], $3::text[], $4::text[]) AS departure(id, member_id, email)
+             SELECT departure.id AS departure_id, departure.day_start,
+                    departure.day_start + interval '24 hours' AS day_end,
+                    array_agg(DISTINCT matched.member_id) AS members
+             FROM unnest($2::bigint[], $3::text[], $4::text[], $5::timestamptz[])
+                 AS departure(id, member_id, email, day_start)
              CROSS JOIN LATERAL (
                  SELECT departure.member_id WHERE departure.member_id IS NOT NULL
                  UNION
                  SELECT profile.member_id FROM workspace_member_profiles profile
-                 WHERE profile.workspace_id = $1 AND departure.email IS NOT NULL
+                 WHERE profile.workspace_id = $1 AND departure.member_id IS NULL
                    AND lower(btrim(profile.contact_email)) = lower(btrim(departure.email))
              ) AS matched(member_id)
-             GROUP BY departure.id
+             GROUP BY departure.id, departure.day_start
+         ),
+         hand_over AS (
+             SELECT event.id, event.api_token_id AS account_id, event.occurred_at,
+                    event.service_responsibility->>'from' AS from_member,
+                    event.service_responsibility->>'to' AS to_member
+             FROM access_events event
+             WHERE event.workspace_id = $1 AND event.kind = 'service_account_reassigned'
          ),
          account AS (
-             SELECT service.workspace_id, service.id, service.name,
-                    first.created_by_member_id AS created_by,
+             SELECT service.workspace_id, service.id, service.name, first.created_at,
                     COALESCE(service.responsible_member_id, first.created_by_member_id)
                         AS responsible,
                     credential.revoked_at,
@@ -831,25 +854,38 @@ async fn service_accounts(
              WHERE service.workspace_id = $1
          )
          SELECT leaver.departure_id, account.id, account.name, {responsible} AS responsible,
-                account.revoked_at, account.expired_at,
-                CASE WHEN account.responsible <> ALL(leaver.members) THEN (
-                    SELECT max(event.occurred_at)
-                    FROM access_events event
-                    WHERE event.workspace_id = $1
-                      AND event.kind = 'service_account_reassigned'
-                      AND event.api_token_id = account.id
-                      AND event.service_responsibility->>'from' = ANY(leaver.members)
-                ) END AS handed_over_at
-         FROM account
-         JOIN leaver
-           ON account.created_by = ANY(leaver.members)
-           OR account.responsible = ANY(leaver.members)
+                account.revoked_at, account.expired_at, handed.occurred_at AS handed_over_at
+         FROM leaver
+         JOIN account ON account.created_at < leaver.day_end
+         LEFT JOIN LATERAL (
+             SELECT hand_over.occurred_at, hand_over.to_member
+             FROM hand_over
+             WHERE hand_over.account_id = account.id
+               AND hand_over.occurred_at >= leaver.day_start
+               AND hand_over.from_member = ANY(leaver.members)
+               AND hand_over.to_member <> ALL(leaver.members)
+             ORDER BY hand_over.occurred_at, hand_over.id
+             LIMIT 1
+         ) AS handed ON true
+         WHERE EXISTS (
+             SELECT 1
+             FROM (VALUES (leaver.day_start), (leaver.day_end)) AS moment(at)
+             WHERE COALESCE(
+                 (SELECT hand_over.from_member
+                  FROM hand_over
+                  WHERE hand_over.account_id = account.id AND hand_over.occurred_at >= moment.at
+                  ORDER BY hand_over.occurred_at, hand_over.id
+                  LIMIT 1),
+                 account.responsible
+             ) = ANY(leaver.members)
+         )
          ORDER BY leaver.departure_id, lower(account.name), account.id"
     )))
     .bind(workspace)
     .bind(&ids)
     .bind(&members)
     .bind(&emails)
+    .bind(&starts)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)
@@ -1228,8 +1264,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
         .filter(|account| account.departure_id == departure.id)
     {
         let ended = account.ended();
-        // An account that was no longer the leaver's before the end date is not theirs to hand
-        // over.
+        // An account that no longer worked before the end date is not theirs to hand over.
         if ended.is_some_and(|(at, _)| at < left) {
             continue;
         }

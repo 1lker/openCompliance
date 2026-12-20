@@ -19,7 +19,7 @@ type Checklist = {
 };
 type AccessKind = Exclude<Schemas["OffboardingSystemKind"], "checklist" | "service_account">;
 type Definition = Checklist | { kind: AccessKind; evidenceRequired: true; owner: null; ownerEligible: null; dueOffsetDays: null };
-/** A service account the leaver created or answers for: it ends on its own, and its owner is who answers for it now. */
+/** A service account the leaver answered for: it ends on its own, and its owner is who answers for it or took it over. */
 type ServiceAccount = {
   kind: "service_account";
   owner: Schemas["PersonRef"];

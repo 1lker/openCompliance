@@ -577,7 +577,10 @@ async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
         (&omar, "Nightly export"),
         (&omar, "Ticket sync"),
         (&omar, "Old importer"),
+        (&omar, "Billing sync"),
         (&ada, "Ada's report"),
+        (&ada, "Shared sync"),
+        (&omar, "New robot"),
     ] {
         let (status, bytes) = send(
             &f.app,
@@ -602,10 +605,47 @@ async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
                 .to_owned(),
         );
     }
-    let [nightly, sync, old, _] = accounts.as_slice() else {
+    let [nightly, sync, old, billing, report, shared, robot] = accounts.as_slice() else {
         unreachable!()
     };
     let left_on = today() - Days::new(3);
+    let before = at(left_on - Days::new(7), 9);
+    // Every account but the new one is older than the end date.
+    sqlx::query(
+        "UPDATE api_tokens SET created_at = $3
+         WHERE workspace_id = $1 AND service_account_id <> $2::bigint",
+    )
+    .bind(&f.workspace)
+    .bind(robot)
+    .bind(before - Duration::days(1))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let hand_over = async |account: &str, to: &str| {
+        let (status, bytes) = send(
+            &f.app,
+            Method::POST,
+            &format!("/api/service-accounts/{account}/responsible"),
+            &omar,
+            Some(json!({"memberId": to})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{}", json_of(&bytes));
+    };
+    // A week before the end date Ada gave Omar her report and took over his billing sync.
+    hand_over(report, "omar").await;
+    hand_over(billing, "ada").await;
+    sqlx::query(
+        "UPDATE access_events SET occurred_at = $2
+         WHERE workspace_id = $1 AND kind = 'service_account_reassigned'",
+    )
+    .bind(&f.workspace)
+    .bind(before)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // Given to Omar after the end date, so it is not part of what he left behind.
+    hand_over(shared, "omar").await;
     // Revoked a week before the end date: no longer the leaver's to hand over.
     sqlx::query(
         "UPDATE api_tokens SET revoked_at = $3, revoked_by_member_id = 'omar'
@@ -613,7 +653,7 @@ async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
     )
     .bind(&f.workspace)
     .bind(old)
-    .bind(at(left_on - Days::new(7), 9))
+    .bind(before)
     .execute(&f.pool)
     .await
     .unwrap();
@@ -636,10 +676,14 @@ async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
     let names: Vec<_> = items.iter().map(|item| item["name"].clone()).collect();
     assert_eq!(
         names,
-        [json!("Nightly export"), json!("Ticket sync")],
+        [
+            json!("Ada's report"),
+            json!("Nightly export"),
+            json!("Ticket sync")
+        ],
         "{record}"
     );
-    for (item, account) in items.iter().zip([nightly, sync]) {
+    for (item, account) in items.iter().zip([report, nightly, sync]) {
         assert_eq!(item["key"], format!("service-account:{account}"));
         assert_eq!(item["serviceAccountId"], account.as_str());
         assert_eq!(item["owner"]["id"], "omar");
@@ -661,15 +705,11 @@ async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
-    let (status, bytes) = send(
-        &f.app,
-        Method::POST,
-        &format!("/api/service-accounts/{nightly}/responsible"),
-        &omar,
-        Some(json!({"memberId": "priya"})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{}", json_of(&bytes));
+    // An account Omar only answered for stays on his record too, and a later hand-over between
+    // other members does not change who took it from him.
+    hand_over(report, "priya").await;
+    hand_over(nightly, "priya").await;
+    hand_over(nightly, "ada").await;
     let (status, bytes) = send(
         &f.app,
         Method::POST,
@@ -682,18 +722,19 @@ async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
 
     let record = f.record(departure).await;
     let items = services(&record);
-    assert_eq!(items.len(), 2, "{record}");
-    let handed = &items[0];
-    assert_eq!(handed["state"], "late");
-    assert_eq!(handed["evidence"], "recorded");
-    assert_eq!(handed["serviceAccountEnd"], "handed_over");
-    assert_eq!(handed["owner"]["id"], "priya");
-    assert_eq!(handed["removedOn"], today().to_string());
-    let revoked = &items[1];
+    assert_eq!(items.len(), 3, "{record}");
+    for handed in &items[..2] {
+        assert_eq!(handed["state"], "late");
+        assert_eq!(handed["evidence"], "recorded");
+        assert_eq!(handed["serviceAccountEnd"], "handed_over");
+        assert_eq!(handed["owner"]["id"], "priya");
+        assert_eq!(handed["removedOn"], today().to_string());
+    }
+    let revoked = &items[2];
     assert_eq!(revoked["state"], "late");
     assert_eq!(revoked["serviceAccountEnd"], "revoked");
     assert_eq!(revoked["owner"]["id"], "omar");
-    assert_eq!(record["counts"]["late"], 2);
+    assert_eq!(record["counts"]["late"], 3);
 
     let (status, bytes) = send(
         &f.app,
@@ -714,4 +755,25 @@ async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
         "{csv}"
     );
     assert!(csv.contains("Service account revoked"), "{csv}");
+
+    // Once the person is linked to a member, the roster's email adds nobody else's accounts.
+    sqlx::query(
+        "UPDATE policy_directory_people SET member_id = 'ada'
+         WHERE workspace_id = $1 AND external_ref = 'rippling:2071'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let record = f.record(departure).await;
+    let items = services(&record);
+    let names: Vec<_> = items.iter().map(|item| item["name"].clone()).collect();
+    assert_eq!(
+        names,
+        [json!("Billing sync"), json!("Shared sync")],
+        "{record}"
+    );
+    assert_eq!(items[0]["state"], "overdue");
+    assert_eq!(items[1]["serviceAccountEnd"], "handed_over");
+    assert_eq!(items[1]["owner"]["id"], "omar");
 }

@@ -12,8 +12,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the workspace, its scopes and grants, when it was issued and last rotated, and when it was last used. The
   reviewer keeps, revokes or reassigns it like a member, and an administrator can hand an account to another
   member from Settings. Upgrade applies migration `0567_service_account_reviews`.
-- Offboarding: a leaver's record lists the service accounts the person created or answers for that still worked
-  on their end date. Each stays open, and becomes overdue like any other access, until the account is revoked,
+- Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
+  worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.
 - Security questionnaires: an uploaded workbook is read on every sheet that has a question column, not only
   the first, and the column headers are recognised in every language the app or the Trust Center is shown in

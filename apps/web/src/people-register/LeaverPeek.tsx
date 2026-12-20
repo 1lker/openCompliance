@@ -116,9 +116,9 @@ const KIND_LABEL: Record<OffboardingItem["kind"], string> = {
  * access must be removed from, overdue first, each with its proof: the connector run that found no active account, or
  * the member who confirmed the removal, their reference and the proof documents they attached. A system nothing
  * proves yet can be confirmed by hand, with a file as proof that is stored as an evidence document; a wrong
- * confirmation is withdrawn. A service account the leaver created or answers for ends on its own when it is revoked,
- * expires or is handed to another member, so it has no confirmation: its row says who answers for it or how it ended,
- * and its menu leads a member who may change it to Settings > API tokens. `readOnly` is the record as an audit sample
+ * confirmation is withdrawn. A service account the leaver answered for ends on its own when it is revoked, expires
+ * or is handed to another member, so it has no confirmation: its row says who answers for it or how it ended, and its
+ * menu leads a member who may change it to the account in Settings > API tokens. `readOnly` is the record as an audit sample
  * shows it: nothing to confirm or withdraw.
  */
 export default function LeaverPeek({
@@ -242,7 +242,7 @@ export default function LeaverPeek({
   const unverified = items.filter((item) => item.kind === "connector" && item.evidence === "not_verified" && !item.confirmation);
   const sharedReason = unverified.length > 1;
   // A service account is handed over or revoked where tokens are, by a member who may change them.
-  const tokensHref = !readOnly && !isRouteRestricted(access, "api-tokens", false) ? workspaceHref("api-tokens") : undefined;
+  const canOpenTokens = !readOnly && !isRouteRestricted(access, "api-tokens", false);
 
   return (
     <>
@@ -321,8 +321,8 @@ export default function LeaverPeek({
                             setOpened({ kind: "confirm", item });
                           },
                         }]
-                        : item.kind === "service_account" && !removed && tokensHref
-                          ? [{ label: t("leaverPeek.handOverOrRevoke"), href: tokensHref }]
+                        : item.kind === "service_account" && !removed && canOpenTokens
+                          ? [{ label: t("leaverPeek.handOverOrRevoke"), href: workspaceHref("api-tokens", { q: item.name }) }]
                           : [];
                     // Only a service account's kind stands by its name: the others' names already say what they are.
                     const scope = item.kind === "service_account" ? KIND_LABEL.service_account : item.targetName;

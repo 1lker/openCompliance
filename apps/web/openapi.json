@@ -164120,7 +164120,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PersonRef",
-                "description": "The member who owns a checklist task, or who answers for a service account now."
+                "description": "The member who owns a checklist task, or who answers for a service account. For one the\nleaver handed over: the member who took it over."
               },
               {
                 "type": "null"
