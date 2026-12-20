@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -83,12 +84,14 @@ type ListSource = {
   pageKey?: never;
 };
 
-export type ReadRoleLabels = (search: string, signal: AbortSignal) => Promise<ReadonlyMap<string, string>>;
+export type ReadRoleLabels = (ids: readonly string[], signal: AbortSignal) => Promise<ReadonlyMap<string, string>>;
 
 export type PersonPickerProps = (RoleSource | PageSource | ListSource) & {
   label: string;
   /** Permission labels for views that can read the member directory. */
   readRoleLabels?: ReadRoleLabels;
+  /** Inside an owner selector the search and its options share the selector surface. */
+  currentOwnerId?: string;
   /** The chosen member ID, or an empty string. */
   value: string;
   onChange: (memberId: string) => void;
@@ -205,6 +208,7 @@ export function PersonPicker(props: PersonPickerProps) {
   const [lookedUp, setLookedUp] = useState<ReadonlySet<string>>(() => new Set());
   // The chosen member whose lookup failed: their name is not known, which is not the same as no such member.
   const [lookupFailed, setLookupFailed] = useState("");
+  const [results, setResults] = useState<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const returned = useRef<Set<string>>(new Set());
   const input = useRef<HTMLInputElement>(null);
@@ -266,23 +270,20 @@ export function PersonPicker(props: PersonPickerProps) {
       const search = prefix.trim();
       try {
         const currentAccess = current.access;
-        const [labels, pages] = await Promise.all([
-          current.readRoleLabels?.(search, withRequestTimeout(own.signal)),
-          readPage
-            ? readPage(search, withRequestTimeout(own.signal)).then((page) => [{ role: undefined, page }])
-            : Promise.all(rolesToRead.map(async (targetRole) => ({
+        const pages = readPage
+          ? await readPage(search, withRequestTimeout(own.signal)).then((page) => [{ role: undefined, page }])
+          : await Promise.all(rolesToRead.map(async (targetRole) => ({
+            role: targetRole,
+            page: await listAssignmentMembers({
+              workspaceId: currentAccess.workspaceId,
+              memberId: currentAccess.memberId,
               role: targetRole,
-              page: await listAssignmentMembers({
-                workspaceId: currentAccess.workspaceId,
-                memberId: currentAccess.memberId,
-                role: targetRole,
-                ...(targetRole === "operator" && current.capability !== undefined
-                  ? { capability: current.capability, ...(current.reach !== undefined ? { reach: current.reach } : {}) }
-                  : {}),
-                ...(search !== "" ? { prefix: search } : {}),
-              }, withRequestTimeout(own.signal)),
-            }))),
-        ]);
+              ...(targetRole === "operator" && current.capability !== undefined
+                ? { capability: current.capability, ...(current.reach !== undefined ? { reach: current.reach } : {}) }
+                : {}),
+              ...(search !== "" ? { prefix: search } : {}),
+            }, withRequestTimeout(own.signal)),
+          })));
         if (own.signal.aborted) return [];
         if (pages.some(({ page }) => !sameMemberScope(page.access, currentAccess))) {
           current.onAuthFailure?.();
@@ -310,6 +311,8 @@ export function PersonPicker(props: PersonPickerProps) {
             });
           }
         }
+        const labels = seen.size ? await current.readRoleLabels?.([...seen], withRequestTimeout(own.signal)) : undefined;
+        if (own.signal.aborted) return [];
         if (rolesToRead.length > 1) {
           const unknown = t("assignment.unknown");
           merged.sort((left, right) =>
@@ -463,33 +466,41 @@ export function PersonPicker(props: PersonPickerProps) {
         status={fieldStatus}
         menu={{
           role: "listbox",
-          render: ({ listbox, isEmptySearch }) => (
-            <>
-              {menuErrorMessage && (
-                <div aria-hidden="true">
-                  <VStack paddingInline={3} paddingBlock={2}>
-                    <div className="oc-person-picker-menu-error">
-                      <span className="oc-person-picker-menu-error-icon">
-                        <Icon icon="error" size="sm" color="inherit" />
-                      </span>
-                      <span>{menuErrorMessage}</span>
-                    </div>
-                  </VStack>
-                  <Divider />
-                </div>
-              )}
-              {listbox}
-              {hasMore && !isEmptySearch && (
-                <MoreMatches>{t("assignment.more")}</MoreMatches>
-              )}
-            </>
-          ),
+          render: ({ listbox, isEmptySearch }) => {
+            const content = (
+              <>
+                {menuErrorMessage && (
+                  <div aria-hidden="true">
+                    <VStack paddingInline={3} paddingBlock={2}>
+                      <div className="oc-person-picker-menu-error">
+                        <span className="oc-person-picker-menu-error-icon">
+                          <Icon icon="error" size="sm" color="inherit" />
+                        </span>
+                        <span>{menuErrorMessage}</span>
+                      </div>
+                    </VStack>
+                    <Divider />
+                  </div>
+                )}
+                {listbox}
+                {hasMore && !isEmptySearch && (
+                  <MoreMatches>{t("assignment.more")}</MoreMatches>
+                )}
+              </>
+            );
+            // Keep the options mounted through pointer-up. A press in this surface dismisses
+            // the typeahead layer before its option receives the click.
+            return results ? createPortal(content, results) : content;
+          },
         }}
         renderItem={(item) => {
           const reason = item.auxiliaryData?.disabledReason;
           const option = (
             <TypeaheadItem
               item={item}
+              icon={item.id === props.currentOwnerId
+                ? <span className="oc-current-owner"><Icon icon="check" size="sm" color="inherit" /></span>
+                : undefined}
               isDisabled={Boolean(reason)}
               className="oc-person-picker-option"
               description={[reason, item.auxiliaryData?.detail].filter(Boolean).join(" · ") || undefined}
@@ -498,6 +509,7 @@ export function PersonPicker(props: PersonPickerProps) {
           return reason ? <UnavailableOption>{option}</UnavailableOption> : option;
         }}
       />
+      {props.currentOwnerId !== undefined && <div ref={setResults} className="oc-owner-results" />}
       {failed && (
         <Notice
           status="error"

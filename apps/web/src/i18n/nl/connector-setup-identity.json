@@ -1,4 +1,16 @@
 {
+  "headings": {
+    "create": "Maak de app aan",
+    "key": "Genereer een sleutel",
+    "read": "Verleen leestoegang",
+    "roles": "Wijs rollen toe",
+    "connect": "Koppel het account",
+    "register": "Registreer de app",
+    "add": "Voeg machtigingen toe",
+    "consent": "Geef beheerderstoestemming",
+    "credential": "Maak aanmeldingsgegevens aan",
+    "permissions": "Machtigingen"
+  },
   "googleWorkspace": {
     "apis": "Zet in het Google Cloud-project waarin je de OAuth-client maakt vijf API's aan: Admin SDK, Cloud Identity, Chrome Policy, Chrome Management en Alert Center. De link zet ze allemaal aan; of vervang PROJECT_ID en plak dit in Cloud Shell.",
     "enableApis": "De vijf API's aanzetten",

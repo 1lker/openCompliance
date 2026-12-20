@@ -260,3 +260,10 @@
   background-color: var(--oc-current-bg);
   color: var(--oc-current-ink);
 }
+
+/* Centre the touch target on the label without increasing the label-to-field gap. */
+@media (width < 40rem), (pointer: coarse) {
+  :is(.oc-inline-field-tip, [data-compact-picker]) .astryx-field-label + button {
+    margin-block: calc((var(--spacing-5) - var(--spacing-11)) / 2);
+  }
+}

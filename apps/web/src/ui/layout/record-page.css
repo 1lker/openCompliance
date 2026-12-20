@@ -151,6 +151,48 @@
     inset-block-start: 0;
   }
 }
+/* A connection keeps the full register width. Properties use the same label and value
+ * rhythm as a result panel, with additional columns only when whole pairs fit. */
+.oc-record-columns[data-properties="strip"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "properties" "main";
+  gap: var(--spacing-5);
+}
+.oc-record-columns[data-properties="strip"]:not(:has(.oc-properties-strip dt)) {
+  grid-template-areas: "main";
+}
+.oc-properties-strip {
+  display: grid;
+  grid-area: properties;
+  gap: var(--spacing-3);
+  min-inline-size: 0;
+  padding-inline: var(--spacing-3);
+}
+.oc-properties-strip:not(:has(dt)) {
+  display: none;
+}
+.oc-properties-strip .oc-facts > dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--spacing-3) var(--spacing-6);
+}
+.oc-properties-strip .oc-facts > dl > div {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+.oc-properties-strip .oc-facts :is(dt, dd) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.oc-properties-strip .oc-facts dt {
+  color: var(--color-text-secondary);
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--spacing-5);
+}
+
 .oc-record-main {
   min-inline-size: 0;
   display: flex;
@@ -270,6 +312,9 @@
   column-gap: var(--spacing-4);
 }
 .oc-pane-header-wayfinding { grid-area: wayfinding; }
+.oc-pane-header-wayfinding:has(.oc-back-link) {
+  margin-block-end: calc(-1 * var(--spacing-1));
+}
 .oc-pane-header-title { grid-area: title; min-inline-size: 0; }
 .oc-pane-header-status { grid-area: status; display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
 .oc-pane-header-summary { grid-area: summary; }
@@ -353,6 +398,25 @@
   padding: var(--spacing-0-5) var(--spacing-3);
   border-radius: var(--radius-element);
   background: var(--color-background-muted);
+}
+/* Leave room for the touch target and for counts that stack below the title. */
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :has(> .astryx-heading):has(> .oc-actions:not(:empty)),
+.oc-detail-pane .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header:has(.oc-region-tools button) {
+  padding-block: var(--spacing-2);
+}
+@media (width < 40rem) {
+  /* Match a workflow's stretched action, leaving menus and icon controls alone. */
+  .oc-detail-pane .oc-region-header .oc-region-tools:has(> .oc-region-actions:only-child > .oc-actions > button:only-child:not([aria-haspopup], [aria-label])) {
+    width: 100%;
+    & :is(.oc-region-actions, .oc-actions, button) {
+      width: 100%;
+    }
+  }
+  .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :has(> .astryx-heading):has(> .oc-actions:not(:empty)),
+  .oc-detail-pane .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header:has(.oc-region-tools button, .oc-region-title-group) {
+    padding-block: var(--spacing-3);
+    row-gap: var(--spacing-3);
+  }
 }
 /* A region's header is a block: its rows stand centred in the band. A pane's own heading row keeps its own direction. */
 :is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
@@ -456,4 +520,28 @@
     inline-size: max-content;
     visibility: hidden;
   }
+}
+
+/* Region pairs keep their labels, including translations that need a second line. */
+.oc-region-action-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr);
+  gap: var(--spacing-2);
+}
+.oc-region-action-pair .astryx-button {
+  min-block-size: var(--spacing-11);
+  block-size: auto;
+  padding-inline: var(--spacing-2);
+  white-space: normal;
+  text-align: center;
+}
+.oc-region-action-pair > :only-child {
+  grid-column: 1 / -1;
+}
+.oc-region-action-pair .astryx-button,
+.oc-region-action-pair .astryx-button span {
+  font-size: var(--text-supporting-size);
+  line-height: var(--spacing-4);
+  padding-block: 0;
+  white-space: normal;
 }

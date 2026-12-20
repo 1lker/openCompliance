@@ -227,7 +227,10 @@ pub(crate) async fn s3_buckets_not_public<S: Source>(
         }
     };
 
+    let mut public = Vec::new();
+    let mut uncertain = Vec::new();
     for bucket in &buckets {
+        let before = (gaps.len(), unproven.len());
         let label = bucket_label(bucket);
         let region_opt = bucket
             .region
@@ -320,6 +323,7 @@ pub(crate) async fn s3_buckets_not_public<S: Source>(
             .filter(|grants| !grants.is_empty() && eff_ignore == Some(false));
 
         if public_by_policy || public_acl_list.is_some() {
+            public.push(bucket.name.clone());
             let mut reasons = Vec::new();
             if public_by_policy {
                 reasons.push("its bucket policy is public (IsPublic=true)".to_owned());
@@ -361,6 +365,8 @@ pub(crate) async fn s3_buckets_not_public<S: Source>(
                 label.clone(),
                 format!("The {label} is public: {}.", reasons.join("; ")),
             ));
+        } else if (gaps.len(), unproven.len()) != before {
+            uncertain.push(bucket.name.clone());
         }
     }
 
@@ -383,7 +389,7 @@ pub(crate) async fn s3_buckets_not_public<S: Source>(
             counted(buckets.len(), "S3 bucket")
         )
     };
-    account_findings(
+    let mut evaluation = account_findings(
         "s3-buckets-public-access",
         "S3 bucket public access",
         S3_PUBLIC_SOURCE,
@@ -392,7 +398,17 @@ pub(crate) async fn s3_buckets_not_public<S: Source>(
         unproven,
         gaps,
         passes,
-    )
+    );
+    evaluation.finding = Some(super::CheckFinding::new(
+        super::FindingUnit::Bucket,
+        buckets.len(),
+        if public.is_empty() {
+            &uncertain
+        } else {
+            &public
+        },
+    ));
+    evaluation
 }
 
 /// `aws-autoscaling-launchconfig-no-public-ip`: `AssociatePublicIpAddress` of every EC2 Auto

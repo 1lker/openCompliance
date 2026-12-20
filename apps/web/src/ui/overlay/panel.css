@@ -160,6 +160,11 @@
   padding-block-start: 0;
 }
 
+/* A Properties card after another block still needs its inset to offset the heading's negative margin. */
+.oc-panel .oc-peek-blocks > :not([hidden]) + .oc-panel-card {
+  padding-block-start: var(--oc-panel-card-inset);
+}
+
 /* A block inside a card is a sub-heading with its content: no second frame. */
 .oc-panel .oc-peek-block .oc-peek-block,
 .oc-panel .oc-panel-card .oc-peek-block {
@@ -251,6 +256,10 @@
   gap: var(--spacing-2) var(--spacing-3);
   padding: var(--spacing-3) var(--oc-panel-card-inset);
   border-block-end: var(--border-width) solid var(--color-border);
+}
+
+.oc-form-section:has(> .oc-form-section-fields .oc-inline-field-tip) > .oc-form-section-heading {
+  border-block-end: none;
 }
 
 .oc-form-section-heading-text {
@@ -482,4 +491,8 @@
   .oc-panel-page .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
     background-color: transparent;
   }
+}
+
+dialog.astryx-dialog .astryx-layout-footer {
+  border-block-start: 0;
 }

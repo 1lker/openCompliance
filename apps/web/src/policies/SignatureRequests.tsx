@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -197,7 +198,7 @@ function RequestRow({ access, item, refresh }: RowProps) {
       </InlineRow>
       {dialog === "sign" && <ReviewDrawer access={access} item={item} refresh={refresh} close={() => setDialog(undefined)} />}
       {(refuse || dialog === "cancel") && <ConfirmDialog title={t(refuse ? "seals.refuse" : "seals.cancel")}
-        description={t("seals.end")} actionLabel={t(refuse ? "seals.refuse" : "seals.cancel")} cancelLabel={t("seals.back")}
+        description={t("seals.end")} actionLabel={t(refuse ? "seals.refuse" : "seals.cancel")} cancelIsBack cancelLabel={t("seals.back")}
         isBusy={decide.isPending} onClose={() => setDialog(undefined)} onConfirm={() => decide.mutate()}
         error={decide.isError ? t("seals.actionFailed") : undefined} />}
     </ContentStack>} />
@@ -227,7 +228,9 @@ export function SignatureRequests(props: Props) {
   };
   return (
     <Region title={t("policies.signatureRequests")} actions={onAuthFailure &&
-      <Button variant="secondary" label={t(policy ? "seals.request" : "seals.agreement")} onClick={() => setCreating(true)} />}>
+      (policy
+        ? <IconButton variant="ghost" icon={<Icon icon="oc:add" />} label={t("seals.request")} tooltip={t("seals.request")} onClick={() => setCreating(true)} />
+        : <Button variant="secondary" label={t("seals.agreement")} onClick={() => setCreating(true)} />)}>
       {list.status === "error" && <Banner status="error" title={t("policies.couldNotLoadSignatureRequests")} />}
       {items?.length ?
         <Rows kind="records" aria-label={t("policies.signatureRequests")}>

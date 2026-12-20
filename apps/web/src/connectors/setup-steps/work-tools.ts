@@ -41,7 +41,7 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("github.create") },
     { text: text("github.save") },
     { text: text("github.install") },
-    { text: text("github.connect") },
+    { text: text("github.connect", { button: i18n.t("evidence-connectors:connectors.connectDetail") }) },
   ],
   gitlab: () => [
     {
@@ -132,6 +132,13 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("clerk.permissions") },
     { text: text("clerk.instance") },
     { text: text("clerk.connect") },
+  ],
+  doppler: () => [
+    { text: text("doppler.role") },
+    { text: text("doppler.create") },
+    { text: text("doppler.workplace") },
+    { text: text("doppler.serviceAccount") },
+    { text: text("doppler.connect") },
   ],
   kubernetes: () => [
     { text: text("kubernetes.role") },
