@@ -374,9 +374,10 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex: 1 1 auto;
 }
 
-/* Let a long connector name wrap beside its state, without orphaning the chip. */
+/* Use the icon button’s own touch padding for the gap to the name and menu.
+ * The two touch targets remain full size and do not overlap. */
 .oc-connection-unchecked {
-  margin-inline-start: calc(-1 * var(--spacing-2));
+  margin-inline: calc(-1 * var(--spacing-3)) calc(-1 * var(--spacing-2));
   display: inline-flex;
   align-items: center;
   flex: none;

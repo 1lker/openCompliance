@@ -114,6 +114,8 @@ export function Region({
   const shownDescription = tip ? null : isTitleHidden || isDescriptionShown ? description : visibleDescription(description);
   const descriptionInBody = useContext(RegionDescriptionPlacement) === "body" && !isTitleHidden;
   const descriptionNode = shownDescription ? <Text color="secondary">{shownDescription}</Text> : null;
+  const bodyDescription = descriptionInBody ? descriptionNode : null;
+  const hasBody = children !== undefined && children !== null && children !== false;
   const metaNode = meta ? (
     <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>
   ) : null;
@@ -167,11 +169,9 @@ export function Region({
         </div>
       )}
       {paired && <div className="oc-region-action-pair">{actions}</div>}
-      {((descriptionInBody && descriptionNode) || (children !== undefined && children !== null && children !== false)) && (
+      {(bodyDescription || hasBody) && (
         <VStack gap={4}>
-          {descriptionInBody && descriptionNode && (
-            <div className="oc-region-body-description">{descriptionNode}</div>
-          )}
+          {bodyDescription && <div className="oc-region-body-description">{bodyDescription}</div>}
           {children}
         </VStack>
       )}
