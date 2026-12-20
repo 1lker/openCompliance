@@ -48,6 +48,7 @@ import {
   PanelLeft,
   PencilLine,
   Plug,
+  Send,
   Plus,
   Replace,
   Settings,
@@ -72,6 +73,7 @@ const iconProps = { size: "1em", "aria-hidden": true } as const;
  */
 const ocIcons = {
   "oc:home": <House {...iconProps} />,
+  "oc:remind": <Send {...iconProps} />,
   "oc:personalLink": <Link2 {...iconProps} />,
   "oc:goTo": <ArrowRight {...iconProps} />,
   /** A facet filter chip with nothing chosen yet (shadcn's faceted filter, Stripe's suggested chip). */

@@ -449,6 +449,8 @@
 }
 
 .oc-document-reading .oc-markdown-text {
+  max-inline-size: 72ch;
+  margin-inline: auto;
   line-height: var(--spacing-6);
 }
 

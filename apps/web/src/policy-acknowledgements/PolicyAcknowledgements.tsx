@@ -47,7 +47,6 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
-import { useIsNarrow } from "../ui/breakpoints";
 import { useCopyAcknowledgementLink } from "./CopyAcknowledgementLink";
 import ReassignRecipientDialog from "./ReassignRecipientDialog";
 import {
@@ -1228,7 +1227,6 @@ export default function PolicyAcknowledgements({
     }
   }
 
-  const narrow = useIsNarrow();
   const { copy, copying } = useCopyAcknowledgementLink({
     access, onScopeError, onRefresh: () => { if (activeRound) loadRound(activeRound.id); },
   });
@@ -1364,7 +1362,7 @@ export default function PolicyAcknowledgements({
     {
       key: "status",
       header: t("ack.status"),
-      width: proportional(1.45, { minWidth: 128 }),
+      width: proportional(1.6, { minWidth: 152 }),
       renderCell: (recipient) => <RecipientStatusCell recipient={recipient} />,
     },
     {
@@ -1637,14 +1635,14 @@ export default function PolicyAcknowledgements({
       <Region
         title={t("ack.distribution")}
         headingId="policy-acknowledgements-heading"
-        actions={narrow ? undefined : regionActions}
+        actions={regionActions}
+        pairActionsOnPhone
         menu={
           menuItems.length > 0 ? (
             <MoreMenu ref={sectionMenuRef} label={t("ack.moreActions")} alignment="end" items={menuItems} />
           ) : undefined
         }
       >
-        {narrow && regionActions && <Actions stretchBelow="narrow">{regionActions}</Actions>}
         {overviewStatus === "loading" && !overview && (
           <RegionSkeleton label={t("ack.loadingAcknowledgements")} rows={4} />
         )}

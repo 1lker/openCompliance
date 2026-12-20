@@ -3,6 +3,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, type ReactNode } from "react";
+import { useIsNarrow } from "./breakpoints";
 import { Actions } from "./layout/Actions";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
@@ -38,6 +39,7 @@ export function Region({
   description,
   isDescriptionShown = false,
   actions,
+  pairActionsOnPhone = false,
   menu,
   selection,
   isFocusTarget = false,
@@ -63,6 +65,8 @@ export function Region({
   isDescriptionShown?: boolean;
   /** Region-level secondary buttons or links. */
   actions?: ReactNode;
+  /** Keep two labelled actions visible together under the section heading on small screens. */
+  pairActionsOnPhone?: boolean;
   /** Overflow MoreMenu that stays at the end of the heading row at every width. */
   menu?: ReactNode;
   /**
@@ -80,6 +84,8 @@ export function Region({
   const generatedId = useId();
   const id = headingId ?? generatedId;
   const headingTag = level === 2 ? "h2" : "h3";
+  const narrow = useIsNarrow();
+  const paired = pairActionsOnPhone && narrow && !!actions;
   const tabIndex = isFocusTarget ? -1 : undefined;
   const heading = isTitleHidden ? (
     <VisuallyHidden as={headingTag} id={id} tabIndex={tabIndex}>{title}</VisuallyHidden>
@@ -141,7 +147,7 @@ export function Region({
             </div>
             {(actions || menu) && (
               <div className="oc-region-tools">
-                {actions && (
+                {actions && !paired && (
                   <div className="oc-region-actions">
                     <Actions align="start">
                       {actions}
@@ -156,6 +162,7 @@ export function Region({
           </div>
         </div>
       )}
+      {paired && <div className="oc-region-action-pair">{actions}</div>}
       {children !== undefined && children !== null && children !== false && (
         <VStack gap={4}>{children}</VStack>
       )}

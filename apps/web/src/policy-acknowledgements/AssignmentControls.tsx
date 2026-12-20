@@ -104,7 +104,7 @@ export function AssignmentControls({ access, row, onScopeError, onRefresh, more 
     <>
       <RowActionSlots more={more}>
         {row.directoryOnly && <CopyAcknowledgementLink access={access} id={row.id} onScopeError={onScopeError} onRefresh={onRefresh} />}
-        {canRemind && <Button variant="ghost" icon={<Icon icon="oc:notifications" />} isIconOnly
+        {canRemind && <Button variant="ghost" icon={<Icon icon="oc:remind" />} isIconOnly
           label={t("ack.sendReminder")} tooltip={t("ack.sendReminder")}
           onClick={() => { setFailed(false); setTarget({ row, requestId: createRequestId() }); }} />}
         <Button variant="ghost" icon={<Icon icon="oc:inReview" />} isIconOnly

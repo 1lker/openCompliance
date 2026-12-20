@@ -958,6 +958,13 @@ ol.oc-rows {
 .oc-compact-group > :first-child {
   min-inline-size: 0;
 }
+.oc-row-section > button[aria-expanded]:has(.oc-compact-group)::before {
+  background: color-mix(in srgb, var(--color-background-muted) 70%, transparent);
+}
+.oc-compact-group > .astryx-text:first-child {
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--text-body-leading);
+}
 .oc-compact-group > :nth-child(2) {
   flex: none;
   color: var(--color-text-tertiary, var(--color-text-secondary));
@@ -1030,9 +1037,6 @@ ol.oc-rows {
     min-block-size: var(--spacing-11);
     padding-block: var(--spacing-1);
   }
-  .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-title {
-    grid-column: 1;
-  }
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-date {
     grid-column: 3 / span 2;
     display: block;
@@ -1096,6 +1100,9 @@ ol.oc-rows {
     padding-inline: var(--spacing-2);
     min-block-size: var(--spacing-9);
   }
+  .oc-row-action-slots:not([data-stacked]) > span:empty {
+    display: none;
+  }
   .oc-row-action-slots[data-stacked] {
     display: grid;
     grid-template-columns: repeat(2, var(--spacing-11));
@@ -1105,7 +1112,7 @@ ol.oc-rows {
   }
   .oc-row-section > button[aria-expanded]:has(.oc-compact-group) {
     min-block-size: var(--spacing-11);
-    padding-block: var(--spacing-1-5);
+    padding-block: var(--spacing-2);
   }
   .oc-row-section > button[aria-expanded] .oc-compact-group:has(> .oc-facts-line) {
     display: grid;
@@ -1131,7 +1138,7 @@ ol.oc-rows {
 
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-summary {
     grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: var(--spacing-1);
+    gap: var(--spacing-1);
   }
 
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta {
@@ -1142,6 +1149,7 @@ ol.oc-rows {
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta > .oc-facts-line {
     display: flex;
     align-items: center;
+    row-gap: var(--spacing-1);
   }
   .oc-list-row-item[data-rows-kind="assignments"] .oc-list-row-meta > .oc-facts-line > .oc-fact {
     position: relative;
