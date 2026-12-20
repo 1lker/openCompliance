@@ -1,4 +1,4 @@
-import { PermissionLabel } from "../connectors/ConnectorHelp";
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { connectorActions, type ConnectorActions } from "./ConnectorActions";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
@@ -39,7 +39,6 @@ import {
   PageFailure,
   Region,
   Rows,
-  TightStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";

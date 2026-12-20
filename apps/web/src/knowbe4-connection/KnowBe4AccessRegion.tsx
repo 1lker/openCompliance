@@ -1,8 +1,7 @@
-import { PermissionLabel } from "../connectors/ConnectorHelp";
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
-import { Text } from "@astryxdesign/core/Text";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Region, Rows } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";

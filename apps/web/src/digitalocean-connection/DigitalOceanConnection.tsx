@@ -1,4 +1,4 @@
-import { PermissionLabel } from "../connectors/ConnectorHelp";
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -7,7 +7,6 @@ import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
-import { Text } from "@astryxdesign/core/Text";
 import { useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";

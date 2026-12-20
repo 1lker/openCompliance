@@ -1,4 +1,4 @@
-import { PermissionLabel } from "../connectors/ConnectorHelp";
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorCount, connectorText, severityName } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";

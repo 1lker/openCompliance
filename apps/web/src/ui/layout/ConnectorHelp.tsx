@@ -3,9 +3,10 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Text } from "@astryxdesign/core/Text";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { DescriptionTip } from "../ui/DescriptionTip";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { MachineText, Region, TightStack } from "../ui/layout";
+import { DescriptionTip } from "../DescriptionTip";
+import { BreakAtSeparators } from "../BreakAtSeparators";
+import { MachineText, TightStack } from "./TextHelpers";
+import { Region } from "../Region";
 
 /** Keep the permission and its grant state readable independently of the explanation. */
 export function PermissionLabel({ name, purpose, children }: {

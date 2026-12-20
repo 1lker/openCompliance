@@ -1,4 +1,4 @@
-import { PermissionLabel } from "../connectors/ConnectorHelp";
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -34,7 +34,6 @@ import {
   ContentStack,
   Facts,
   FilterBar,
-  MachineText,
   PageFailure,
   Region,
   RegisterTable,

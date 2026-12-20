@@ -1,4 +1,4 @@
-import { PermissionLabel, ConnectorHelpRegion } from "../connectors/ConnectorHelp";
+import { PermissionLabel, ConnectorHelpRegion } from "../ui/layout/ConnectorHelp";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
