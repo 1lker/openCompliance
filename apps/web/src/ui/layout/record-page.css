@@ -171,6 +171,14 @@
   display: flex;
   align-items: center;
 }
+/* The copy control can be taller than its label. Centre both within the same row. */
+.oc-page-type-connection .oc-record-properties .oc-facts > dl {
+  margin-inline: var(--spacing-3);
+  inline-size: auto;
+}
+.oc-page-type-connection .oc-record-properties .oc-facts > dl > :is(dt, dd) {
+  align-self: center;
+}
 .oc-properties-strip .oc-facts {
   padding-inline: var(--spacing-3);
 }
@@ -178,17 +186,17 @@
   display: none;
 }
 .oc-properties-strip .oc-facts > dl {
-  /* Read down each column so successive run times stay together. */
+  /* Keep each pair intact while balancing the available width. */
   display: block;
-  columns: 2 21rem;
+  columns: 2 20rem;
   column-gap: var(--spacing-8);
 }
 .oc-properties-strip .oc-facts > dl > div {
   display: grid;
   break-inside: avoid;
-  padding-block: var(--spacing-1);
+  min-block-size: var(--spacing-8);
   grid-template-columns: 6.5rem minmax(0, 1fr);
-  align-items: baseline;
+  align-items: center;
   gap: var(--spacing-2);
   min-inline-size: 0;
 }
