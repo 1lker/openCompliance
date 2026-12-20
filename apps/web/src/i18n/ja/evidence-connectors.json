@@ -98,6 +98,7 @@
     "subject": "対象",
     "summary": "概要",
     "rule": "ルール",
+    "peekDescription": "チェックの説明",
     "observations": "観測事項",
     "maskedObservations": "マスキング済みの観測事項",
     "redactedJSON": "マスキング済みJSON",

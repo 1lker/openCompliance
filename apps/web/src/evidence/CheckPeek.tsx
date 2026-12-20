@@ -10,6 +10,9 @@ import AssignTaskDrawer from "../connector-remediation/AssignTaskDrawer";
 import type { RemediationTask } from "../connector-remediation/transport";
 import { useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { PeekBand, PeekDetails } from "../ui/overlay/ResultCard";
+import { ResultPeek } from "../test-catalog/ResultPeek";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
@@ -140,6 +143,8 @@ export default function CheckPeek({
     return failure;
   }
 
+  const provider = omitRowFacts ? check?.source?.provider : undefined;
+  const Observations = omitRowFacts ? PeekBand : PeekBlock;
   const footer = check ? (
     <OriginScope origin={originLabel}>
       <>
@@ -155,7 +160,8 @@ export default function CheckPeek({
     <>
       <PeekPanel
         title={title}
-        subtitle={subtitle}
+        mark={provider ? { kind: "connector", id: provider } : undefined}
+        subtitle={provider ? providerDisplay[provider].label : subtitle}
         status={check ? <CheckResultBadge result={check.status} /> : undefined}
         isOpen={!assignOpen}
         wholeTimes
@@ -186,6 +192,7 @@ export default function CheckPeek({
         />
       ) : (
         <>
+          {omitRowFacts && <ResultPeek access={access} result={check.status} check={check} openHref={openHref} hasPrimaryAction={canAssignNow} />}
           <ContentStack>
             {refreshFailed && (
               <PageFailure
@@ -198,31 +205,41 @@ export default function CheckPeek({
               />
             )}
             <OriginScope origin={originLabel}>
-              <Facts placement="peek">
-                <CheckSourceFacts check={check} access={access} omitSubject />
-                {!omitRowFacts && (
+              {omitRowFacts ? (check.source || check.selfReported) && (
+                <PeekBand title={t("shell-home:shell.properties")}>
+                  <Facts placement="stack">
+                    <CheckSourceFacts check={check} access={access} omitSubject />
+                  </Facts>
+                </PeekBand>
+              ) : (
+                <Facts placement="peek">
+                  <CheckSourceFacts check={check} access={access} omitSubject />
                   <MetadataListItem label={t("evidence.checked")}>
                     <DateText value={check.checkedAt} withTime />
                   </MetadataListItem>
-                )}
-              </Facts>
+                </Facts>
+              )}
             </OriginScope>
           </ContentStack>
 
           {/* The summary is this run's finding; the test's fixed rule is on the test page, so the peek does not repeat it. */}
-          {check.description && (
+          {check.description && (omitRowFacts ? (
+            <PeekDetails title={t("evidence.peekDescription")}>
+              <WrittenText>{check.description}</WrittenText>
+            </PeekDetails>
+          ) : (
             <PeekBlock isFramed>
               <WrittenText>{check.description}</WrittenText>
             </PeekBlock>
-          )}
+          ))}
 
-          <PeekBlock title={t("evidence.observations")}>
+          <Observations title={t("evidence.observations")}>
             {check.observations.length > 0 ? (
               <CompactObservations observations={check.observations} checkedAt={check.checkedAt} />
             ) : (
               <Text color="secondary">{t("evidence.noObservationsWereRecordedForThisCheck")}</Text>
             )}
-          </PeekBlock>
+          </Observations>
         </>
       )}
       </PeekPanel>

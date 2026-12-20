@@ -1,6 +1,7 @@
 import { Icon } from "@astryxdesign/core/Icon";
 import { useIsNarrow } from "../ui/breakpoints";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { BackLink } from "../ui/layout/BackLink";
 import { SignatureRequests } from "./SignatureRequests";
 import { Trans, useTranslation } from "react-i18next";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
@@ -704,7 +705,7 @@ export default function PolicyRecord({
           )}
         </>
       )}
-      secondaryActions={historical ? <Button variant="secondary" label={t("policies.backToLatest")} onClick={() => setEarlier(undefined)} /> : secondaryHeaderActions}
+      secondaryActions={historical ? <BackLink variant="secondary" label={t("policies.backToLatest")} onClick={() => setEarlier(undefined)} /> : secondaryHeaderActions}
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       facts={facts}

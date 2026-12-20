@@ -47,7 +47,7 @@ import {
 } from "./constants";
 import { useNonconformityOwnerSave } from "./ownerSave";
 import { governanceKeys, nonconformityDetailQuery, useGovernancePagedList } from "./queries";
-import { governanceHref, nonconformityHref, type GovernanceRoute } from "./route";
+import { governanceHref, type GovernanceRoute } from "./route";
 import { correctiveDueFact, SeverityFact } from "./rowFacts";
 import { NonconformityStatusText } from "./StatusBadges";
 import { listNonconformities } from "./transport";
@@ -88,6 +88,7 @@ function NonconformityPeek({
   onPrevious,
   onNext,
   onClose,
+  fullHref,
   onOpenFull,
   onEdit,
   onReviewEffectiveness,
@@ -101,6 +102,7 @@ function NonconformityPeek({
   onPrevious?: () => void;
   onNext?: () => void;
   onClose: () => void;
+  fullHref: string;
   onOpenFull: (id: string) => void;
   onEdit: (id: string) => void;
   onReviewEffectiveness: (id: string) => void;
@@ -112,7 +114,6 @@ function NonconformityPeek({
 
   const detail = detailQuery.data;
   const nc = detail?.nonconformity;
-  const fullHref = nonconformityHref(nonconformityId);
   const open = nc ? nc.status !== "closed" : false;
   const canEdit = Boolean(
     nc && open && (canManageProgram || (canUpdateNonconformity && nc.ownerMemberId === access.memberId)),
@@ -311,7 +312,7 @@ export default function NonconformitiesSection({
   // Wide: the title opens the peek in place; narrow: it opens the record, as before.
   const titleLink = (nc: Nonconformity) => (
     <Link
-      href={narrow ? nonconformityHref(nc.id) : governanceHref({
+      href={narrow ? governanceHref({ ...route, nonconformityId: nc.id }) : governanceHref({
         ...route,
         section: route.section,
         auditId: null,
@@ -507,6 +508,7 @@ export default function NonconformitiesSection({
                   ? () => onNavigate({ peek: { kind: "nonconformity", id: nextId } }, { replace: true, settled: true })
                   : undefined}
                 onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
+                fullHref={governanceHref({ ...route, nonconformityId: active.id })}
                 onOpenFull={(id) => onNavigate({ nonconformityId: id, revision: null, engagementId: null, peek: null, tab: null })}
                 onEdit={(id) => {
                   onNavigate({ peek: null }, { unwindPeek: true, settled: true });

@@ -44,7 +44,8 @@ export function ViewUnavailable({ access, view, refused, onRecheck, back }: {
       title={t("states.viewUnavailable")}
       description={isAdmin ? firstLine : t("states.guidance", { firstLine, admin: t("states.anAdministratorOfThisWorkspaceCan") })}
       onRecheck={onRecheck}
-      home={back ?? (view === start ? undefined : { href: views[start].href, label: t("states.go", { page: viewLabel(start, access) }) })}
+      parent={back}
+      home={view === start ? undefined : { href: views[start].href, label: t("states.go", { page: viewLabel(start, access) }) }}
     />
   );
   return insidePage ? content : <Page type={pageTypeForView(view)}>{content}</Page>;

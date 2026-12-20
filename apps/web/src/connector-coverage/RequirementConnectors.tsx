@@ -10,7 +10,7 @@ import { ContentStack, DividerRows, Region, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { NO_AUTOMATED_TEST } from "./counting";
-import { connectionStatus, coverageHref } from "./display";
+import { connectionStatus, settingsMissing, coverageHref } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
 import { useConnectorCoverage } from "./useConnectorCoverage";
 
@@ -65,7 +65,7 @@ export default function RequirementConnectors({ access, framework, edition, iden
                       </Text>
                     </Mark>
                     <Text type="supporting" color="secondary">{test.title}</Text>
-                    <ConnectorHealthText state={health} reason={detail} size="supporting" />
+                    <ConnectorHealthText state={health} reason={detail} settingsMissing={settingsMissing(connector)} size="supporting" />
                   </TightStack>
                 );
               })}

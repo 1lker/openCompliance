@@ -19,7 +19,7 @@ export default function AccessReviewsView({
 }) {
   const route = parseAccessReviewRoute(search);
   return route.reviewId ? (
-    <AccessReviewRecord key={route.reviewId} access={access} reviewId={route.reviewId} onAccessChange={onAccessChange} />
+    <AccessReviewRecord key={route.reviewId} access={access} reviewId={route.reviewId} route={route} onAccessChange={onAccessChange} />
   ) : (
     <AccessReviewList access={access} route={route} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
   );
