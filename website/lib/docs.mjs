@@ -45,14 +45,14 @@ const groups = {
     "access-reviews", "response",
   ],
   evidence: [
-    "first-audit", "approval-example", "evidence-documents", "offline-verification",
-    "trust-center",
+    "first-audit", "approval-example", "evidence-documents", "signature-requests",
+    "offline-verification", "trust-center",
   ],
-  integration: ["api", "embedding", "cli"],
+  integration: ["api", "embedding", "cli", "ai-drafting"],
   operate: [
     "operations", "sign-in-and-access", "saml", "permissions",
     "notifications", "workspace-recovery", "recovery-drill",
-    "cryptography", "security-scans",
+    "server-encryption", "encryption-rotation", "cryptography", "security-scans",
   ],
 };
 
