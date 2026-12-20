@@ -1100,7 +1100,7 @@ ol.oc-rows {
     padding-inline: var(--spacing-2);
     min-block-size: var(--spacing-9);
   }
-  .oc-row-action-slots:not([data-stacked]) > span:empty {
+  .oc-row-action-slots:not([data-stacked]):has(> span:first-child:empty) > span:empty {
     display: none;
   }
   .oc-row-action-slots[data-stacked] {

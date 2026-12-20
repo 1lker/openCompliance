@@ -153,9 +153,6 @@ function todayUtcIso(): string {
 }
 
 function RecipientStatusCell({ recipient }: { recipient: PolicyDistributionRecipient }) {
-  if (recipient.state === "overdue") {
-    return <DueText date={recipient.dueOn} state="overdue" />;
-  }
   return <LifecycleText kind="policy_acknowledgement" state={recipient.state} />;
 }
 
@@ -205,43 +202,6 @@ function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecip
       />
     );
   }
-  if (recipient.state === "overdue") {
-    return (
-      <ItemLines
-        lead={
-          recipient.lastRemindedAt ? (
-            <Text color="secondary">
-              <Trans
-                ns="policies-risks-checks"
-                i18nKey="ack.remindedDate"
-                values={{ value: formatInlineCount(recipient.reminderCount) }}
-                components={{ date: <DateText value={recipient.lastRemindedAt} /> }}
-              />
-            </Text>
-          ) : (
-            <Text color="secondary">
-              <Trans
-                ns="policies-risks-checks"
-                i18nKey="ack.addedDate"
-                components={{ date: <DateText value={recipient.addedAt} /> }}
-              />
-            </Text>
-          )
-        }
-        supporting={
-          recipient.lastRemindedAt ? (
-            <Text type="supporting" color="secondary">
-              <Trans
-                ns="policies-risks-checks"
-                i18nKey="ack.addedDate"
-                components={{ date: <DateText value={recipient.addedAt} /> }}
-              />
-            </Text>
-          ) : undefined
-        }
-      />
-    );
-  }
   return (
     <ItemLines
       lead={
@@ -253,26 +213,19 @@ function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecip
           />
         </Text>
       }
-      supporting={
-        recipient.lastRemindedAt ? (
-          <Text type="supporting" color="secondary">
-            <Trans
-              ns="policies-risks-checks"
-              i18nKey="ack.remindedDate"
-              values={{ value: formatInlineCount(recipient.reminderCount) }}
-              components={{ date: <DateText value={recipient.lastRemindedAt} /> }}
-            />
-          </Text>
-        ) : (
-          <Text type="supporting" color="secondary">
-            <Trans
-              ns="policies-risks-checks"
-              i18nKey="ack.addedDate"
-              components={{ date: <DateText value={recipient.addedAt} /> }}
-            />
-          </Text>
-        )
-      }
+      supporting={(
+        <Text type="supporting" color="secondary">
+          <Trans ns="policies-risks-checks" i18nKey="ack.addedDate"
+            components={{ date: <DateText value={recipient.addedAt} /> }} />
+        </Text>
+      )}
+      body={recipient.lastRemindedAt && (
+        <Text type="supporting" color="secondary">
+          <Trans ns="policies-risks-checks" i18nKey="ack.remindedDate"
+            values={{ value: formatInlineCount(recipient.reminderCount) }}
+            components={{ date: <DateText value={recipient.lastRemindedAt} /> }} />
+        </Text>
+      )}
     />
   );
 }
@@ -1362,7 +1315,7 @@ export default function PolicyAcknowledgements({
     {
       key: "status",
       header: t("ack.status"),
-      width: proportional(1.6, { minWidth: 152 }),
+      width: proportional(1.45, { minWidth: 128 }),
       renderCell: (recipient) => <RecipientStatusCell recipient={recipient} />,
     },
     {
