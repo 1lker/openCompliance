@@ -1,3 +1,4 @@
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { scheduledHeader } from "../connector-screen/ScheduledHeader";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
@@ -5,9 +6,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState, type ReactNode } from "react";
@@ -18,30 +17,23 @@ import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { evidenceHref } from "../overview-workflow/workflowState";
-import { FailingFinding } from "../evidence/FailingFinding";
 import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
-import { testHref } from "../test-catalog/display";
 import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
-  InlineRow,
-  ItemLines,
   MachineText,
   PageFailure,
   Region,
-  RegisterTable,
   Rows,
-  TightStack,
   type FactItem,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
@@ -54,7 +46,6 @@ import {
   scheduleAwsTests,
   verifyAwsConnection,
   type AwsConnection as Connection,
-  type AwsTest,
   type AwsVerification,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
@@ -163,96 +154,6 @@ function pageNotice({
 }
 
 /** A test's line under its name: what its failed check found, otherwise the rule it holds the account to. */
-function TestStatement({ access, test }: { access: WorkspaceAccess; test: AwsTest }) {
-  const statement = <Text color="secondary">{test.statement}</Text>;
-  if (test.latest?.outcome !== "failed") return statement;
-  return <FailingFinding access={access} checkId={test.latest.checkId} fallback={statement} />;
-}
-
-function TestsTable({
-  access,
-  tests,
-  finishedAt,
-}: {
-  access: WorkspaceAccess;
-  tests: readonly AwsTest[];
-  finishedAt: string | null;
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  const narrowColumns: TableColumn<AwsTest>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(1),
-      renderCell: (test) => (
-        <ItemLines
-          lead={<Link href={testHref(test.ruleId)} color="inherit">{test.title}</Link>}
-          body={<TestStatement access={access} test={test} />}
-        >
-          {test.latest && test.latest.unreadRegions.length > 0 && (
-            <Text type="supporting" color="secondary">{t("providers.aws.notRead")} {test.latest.unreadRegions.join(", ")}</Text>
-          )}
-          <InlineRow>
-            <CheckResultBadge result={(test.latest?.outcome ?? "not_run") as CheckResult} />
-            {test.latest && finishedAt && (
-              <Text type="supporting" color="secondary"><DateText value={finishedAt} withTime /></Text>
-            )}
-            {test.latest && <ActionLink href={evidenceHref(test.latest.checkId)} label={t("providers.common.openCheck2")} />}
-          </InlineRow>
-        </ItemLines>
-      ),
-    },
-  ];
-  const columns: TableColumn<AwsTest>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2.1, { minWidth: 0 }),
-      renderCell: (test) => (
-        <ItemLines
-          lead={<Link href={testHref(test.ruleId)} color="inherit">{test.title}</Link>}
-          body={<TestStatement access={access} test={test} />}
-        >
-          {test.latest && test.latest.unreadRegions.length > 0 && (
-            <Text type="supporting" color="secondary">{t("providers.aws.notRead")} {test.latest.unreadRegions.join(", ")}</Text>
-          )}
-        </ItemLines>
-      ),
-    },
-    {
-      key: "result",
-      header: t("providers.common.result"),
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-      renderCell: (test) => <CheckResultBadge result={(test.latest?.outcome ?? "not_run") as CheckResult} />,
-    },
-    {
-      key: "checked",
-      header: t("providers.common.checked"),
-      width: proportional(1.1, { minWidth: 0 }),
-      renderCell: (test) => (
-        test.latest ? (
-          <TightStack>
-            {finishedAt && <DateText value={finishedAt} withTime />}
-            <ActionLink isFlush href={evidenceHref(test.latest.checkId)} label={t("providers.common.openCheck2")} />
-          </TightStack>
-        ) : (
-          <Text color="secondary">{t("providers.common.notRunYet")}</Text>
-        )
-      ),
-    },
-  ];
-  return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.aws.awsTests")}
-      data={tests}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
-    />
-  );
-}
-
 const IDENTITY_CENTER_SETTINGS = [
   {
     ruleId: "aws-identity-center-privileged-access-approved",
@@ -645,10 +546,24 @@ export default function AwsConnection({ access }: {
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description={running ? t("providers.aws.aRunIsInProgressResultsUpdateHere") : undefined}
       >
-        <TestsTable
-          access={access}
-          tests={connection.tests}
-          finishedAt={latestRun?.finishedAt ?? null}
+        <ConnectorTestsTable
+          label={t("providers.aws.awsTests")}
+          checkAction="always"
+          showCheckExplanation
+          running={false}
+          rows={connection.tests.map(({ ruleId, title, statement, latest }) => ({
+            ruleId,
+            title,
+            summary: statement,
+            coverageReasons: latest?.coverageReasons,
+            coverage: latest?.coverage === "partial" ? "partial" as const : null,
+            result: (latest?.outcome ?? "not_run") as CheckResult,
+            checkId: latest?.checkId ?? null,
+            checkedAt: latest ? latestRun?.finishedAt ?? null : null,
+            facts: latest?.unreadRegions.length
+              ? [`${t("providers.aws.notRead")} ${latest.unreadRegions.join(", ")}`]
+              : [],
+          }))}
         />
       </Region>
 

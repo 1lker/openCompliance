@@ -31,8 +31,8 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, FailingResource,
-        Observation, Outcome, RuleIdentity, Target, portable,
+        CheckFinding, CheckResult, Collection, CollectionRun, Coverage, CoverageReason,
+        FailingResource, FindingUnit, Observation, Outcome, RuleIdentity, Target, portable,
     },
     hr_roster,
     test_settings::{Settings, State},
@@ -664,12 +664,31 @@ pub(crate) struct Evaluation {
     pub(crate) blocking_settings: Vec<&'static str>,
     /// Compact judged inputs recorded on judged `@2` rules for offline replay.
     pub(crate) judged: Option<serde_json::Value>,
+    finding: Option<CheckFinding>,
     /// Every resource a failed test failed on; `None` when any failure names no resource or any
     /// part could not be judged.
     pub(crate) failing_resources: Option<Vec<FailingResource>>,
 }
 
 impl Evaluation {
+    /// A partial read can still prove a failure. Keep its named items independent of
+    /// the exhaustive exception list, which is deliberately cleared on coverage gaps.
+    fn item_finding(&self) -> Option<CheckFinding> {
+        let named = self
+            .facts
+            .iter()
+            .flat_map(|fact| &fact.sentences)
+            .filter(|part| part.weight == Weight::Failure)
+            .filter_map(|part| part.resource.as_ref());
+        CheckFinding::resources(
+            self.failing_resources
+                .iter()
+                .flatten()
+                .chain(named)
+                .filter(|item| displayable(item)),
+        )
+    }
+
     /// These checks judge account facts after the regional reads. Include both sets of
     /// failures, or neither if a gap or an unnamed failure prevents a complete list.
     fn resources_from_facts(&mut self, complete: bool) {
@@ -695,6 +714,7 @@ impl Evaluation {
             settings: None,
             blocking_settings: Vec::new(),
             judged: None,
+            finding: None,
             failing_resources: None,
         }
     }
@@ -736,6 +756,7 @@ impl Evaluation {
             settings: None,
             blocking_settings: Vec::new(),
             judged: None,
+            finding: None,
             failing_resources: None,
         }
     }
@@ -948,15 +969,20 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
     // The resources every Region's failures name; `None` once a failure names none or any part
     // could not be judged.
     let mut resources = Some(Vec::new());
+    let total = verdicts.len();
+    let mut failed = Vec::new();
+    let mut uncertain = Vec::new();
     for (region, verdict) in verdicts {
         let (detail, listed) = match verdict {
             RegionVerdict::Pass(detail) | RegionVerdict::Empty(detail) => (detail, None),
             RegionVerdict::Fail(detail) => {
+                failed.push(region.clone());
                 outcome = Outcome::Failed;
                 resources = None;
                 (detail, None)
             }
             RegionVerdict::Insufficient(detail) => {
+                uncertain.push(region.clone());
                 if outcome == Outcome::Passed {
                     outcome = Outcome::InsufficientEvidence;
                 }
@@ -964,6 +990,7 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
                 (detail, None)
             }
             RegionVerdict::Unread(error, call) => {
+                uncertain.push(region.clone());
                 coverage = coverage.and(read_any, error.reason());
                 unread.push(region.clone());
                 (format!("{call} {}.", error.describe()), None)
@@ -990,6 +1017,11 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
             Some(listed) => {
                 if listed.unproven {
                     resources = None;
+                }
+                if listed.failed {
+                    failed.push(region.clone());
+                } else if listed.unproven || !listed.gaps.is_empty() {
+                    uncertain.push(region.clone());
                 }
                 if listed.failed {
                     outcome = Outcome::Failed;
@@ -1026,6 +1058,15 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
         });
     }
     Evaluation {
+        finding: Some(CheckFinding::new(
+            FindingUnit::Region,
+            total,
+            if failed.is_empty() {
+                &uncertain
+            } else {
+                &failed
+            },
+        )),
         failing_resources: resources.filter(|_| outcome == Outcome::Failed && unread.is_empty()),
         outcome,
         coverage,
@@ -1094,6 +1135,7 @@ fn account_findings(
         .collect::<Vec<_>>()
         .join(" ");
     Evaluation {
+        finding: None,
         failing_resources: listed.resources().filter(|_| outcome == Outcome::Failed),
         outcome,
         coverage,
@@ -1495,6 +1537,7 @@ pub(crate) fn password_policy(
                 settings: None,
                 blocking_settings: Vec::new(),
                 judged: None,
+                finding: None,
                 failing_resources: None,
             };
         }
@@ -2752,6 +2795,13 @@ fn observations(
         .collect()
 }
 
+fn displayable(item: &FailingResource) -> bool {
+    !item.id.chars().any(char::is_control)
+        && !item.name.chars().any(char::is_control)
+        && !item.name.contains("redacted-access-key")
+        && !item.name.starts_with("iam-access-key (")
+}
+
 fn build(
     account: &str,
     regions: &[String],
@@ -2799,6 +2849,20 @@ fn build(
         observations(evaluation, kept, finished_at),
         description,
     );
+    if let Some(finding) = &evaluation.finding {
+        result = result.with_finding(finding.clone());
+    }
+    // IAM and bucket rules already count their own populations. For regional checks
+    // the failing resources are more specific than the Regions containing them.
+    if result.outcome() == Outcome::Failed
+        && evaluation
+            .finding
+            .as_ref()
+            .is_none_or(|finding| finding.unit() == FindingUnit::Region)
+        && let Some(finding) = evaluation.item_finding()
+    {
+        result = result.with_finding(finding);
+    }
     if let Some(settings) = &evaluation.settings {
         result = result.with_settings(settings.clone());
     }
@@ -2810,13 +2874,7 @@ fn build(
     }
     // A redaction placeholder cannot distinguish two different source resources.
     let resources = evaluation.failing_resources.as_ref().filter(|items| {
-        evaluation.coverage == Coverage::complete()
-            && items.iter().all(|item| {
-                !item.id.chars().any(char::is_control)
-                    && !item.name.chars().any(char::is_control)
-                    && !item.name.contains("redacted-access-key")
-                    && !item.name.starts_with("iam-access-key (")
-            })
+        evaluation.coverage == Coverage::complete() && items.iter().all(displayable)
     });
     result.with_failing_resources(resources.cloned())
 }

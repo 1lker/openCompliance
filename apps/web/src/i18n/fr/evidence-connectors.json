@@ -1,5 +1,22 @@
 {
   "evidence": {
+    "finding": {
+      "rowFailed": "Échecs ({{failing}}) : {{items}}",
+      "row": "{{failing}} sur {{total}} · {{items}}",
+      "bucket": "Compartiments S3 en échec ({{failing}} sur {{total}}) : {{items}}.",
+      "unreadBuckets": "Compartiments S3 avec preuves incomplètes ({{failing}} sur {{total}}) : {{items}}.",
+      "resource": "Échecs sur {{failing}} ressources sur {{total}} : {{items}}.",
+      "resourceUnknownTotal": "Échecs sur {{failing}} ressources : {{items}}.",
+      "region": "La vérification a échoué dans {{failing}} régions sur {{total}} : {{items}}.",
+      "unreadRegions": "Les preuves sont insuffisantes dans {{failing}} régions sur {{total}} : {{items}}.",
+      "consoleUser_one": "Utilisateurs IAM avec mot de passe de console sans MFA ({{failing}} sur {{total}}) : {{items}}.",
+      "consoleUser_other": "Utilisateurs IAM avec mot de passe de console sans MFA ({{failing}} sur {{total}}) : {{items}}.",
+      "administrator_one": "Administrateurs IAM sans MFA ({{failing}} sur {{total}}) : {{items}}.",
+      "administrator_other": "Administrateurs IAM sans MFA ({{failing}} sur {{total}}) : {{items}}.",
+      "policy_one": "Politiques autorisant toutes les actions sur toutes les ressources ({{failing}} sur {{total}}) : {{items}}.",
+      "policy_other": "Politiques autorisant toutes les actions sur toutes les ressources ({{failing}} sur {{total}}) : {{items}}.",
+      "more": "+{{amount}} de plus"
+    },
     "checks_one": "{{total}} vérification",
     "checks_other": "{{total}} vérifications",
     "checks_many": "{{total}} vérifications",
@@ -3440,6 +3457,7 @@
       "thisDomainNeverSendsMail": "Ce domaine n’envoie jamais d’e-mails",
       "thisIsNotAPassALookupFailed": "La vérification n’a pas réussi. Une recherche a échoué ou expiré, ou il faudra lire tous les enregistrements lors d’une prochaine exécution pour pouvoir statuer.",
       "validated": "Validé",
+      "dnsRecords": "Enregistrements DNS",
       "viewRecords": "Voir les enregistrements"
     },
     "entra": {
