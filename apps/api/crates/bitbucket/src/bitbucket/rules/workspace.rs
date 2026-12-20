@@ -27,6 +27,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        leavers,
         portable::{self, Judge, Judged},
     },
     hr_roster::{self, MatchKey, Status},
@@ -1322,7 +1323,6 @@ pub(crate) fn evaluate_accounts_linked<'a>(
     let (hr_roster_state, hr_provider, hr_roster_conflicts) = match hr_roster {
         hr_roster::LatestRef::None => (HrRosterState::Missing, None, Vec::new()),
         hr_roster::LatestRef::Multiple(providers) => {
-            coverage = coverage.and(false, CoverageReason::SourceUnavailable);
             (HrRosterState::Multiple, None, providers.to_vec())
         }
         hr_roster::LatestRef::One(recorded) if !recorded.roster.complete => (
@@ -1345,6 +1345,9 @@ pub(crate) fn evaluate_accounts_linked<'a>(
             Vec::new(),
         ),
     };
+    if !single_roster.is_some_and(|recorded| recorded.roster.complete) {
+        coverage = coverage.and(false, leavers::missing_roster_reason(hr_roster));
+    }
     let hr_roster_conflict_count: u64 = single_roster
         .filter(|recorded| recorded.roster.complete)
         .map_or(0, |recorded| recorded.roster.conflicts.len() as u64);

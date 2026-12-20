@@ -1,7 +1,8 @@
+import { SettingsNoticeBody } from "../connectors/SettingsNoticeBody";
 import { grantLabel } from "./grants";
 import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { testRecordHref } from "../test-catalog/route";
 import { PageFailure, SettingCode } from "../ui/layout";
@@ -138,7 +139,7 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
         title={t("connections.disconnected", { label })}
         description={(
           <Trans ns="workspace-admin" i18nKey="connections.reconnectHint" values={{ label }}
-            components={{ linkTo: <TextLink href={views.connectors.href}>{t("connections.connectorLink")}</TextLink> }} />
+            components={{ linkTo: <TextLink type="inherit" href={views.connectors.href}>{t("connections.connectorLink")}</TextLink> }} />
         )}
       />
     );
@@ -199,36 +200,22 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
     const names = [...new Set(unset.flatMap(({ missing }) => missing))]
       .map((name) => definition.parameterNames[name] ?? name);
     const title = t("connections.missingSettings", { names: listFormat.format(names) });
-    if (unset.length === 1) {
-      return (
-        <Banner
-          status="warning"
-          role="status"
-          title={title}
-          description={(
-            <Trans ns="workspace-admin" i18nKey="connections.setMissing" count={names.length}
-              values={{ advice: definition.unsetParameterAdvice }}
-              components={{ linkTo: <TextLink href={testRecordHref(onlyTest.ruleId, "settings")}>
-                {t("connections.settingsLink")}
-              </TextLink> }} />
-          )}
-        />
-      );
-    }
-    // Each test keeps its settings on its own page: one link per test, in one sentence.
-    const links = listFormat.formatToParts(unset.map(({ title: testTitle }) => testTitle)).map((part, index) => {
-      if (part.type !== "element") return <Fragment key={index}>{part.value}</Fragment>;
-      const test = unset.find(({ title: testTitle }) => testTitle === part.value);
-      return test
-        ? <TextLink key={index} href={testRecordHref(test.ruleId, "settings")}>{part.value}</TextLink>
-        : <Fragment key={index}>{part.value}</Fragment>;
-    });
     return (
       <Banner
         status="warning"
         role="status"
         title={title}
-        description={<>{t("connections.setMissingTests", { count: unset.length })} {links}.</>}
+        description={(
+          <SettingsNoticeBody tests={unset}>
+            {unset.length === 1 ? (
+              <Trans ns="workspace-admin" i18nKey="connections.setMissing" count={names.length}
+                values={{ advice: definition.unsetParameterAdvice }}
+                components={{ linkTo: <TextLink type="inherit" href={testRecordHref(onlyTest.ruleId, "settings")}>
+                  {t("connections.settingsLink")}
+                </TextLink> }} />
+            ) : t("connections.setMissingTests", { count: unset.length })}
+          </SettingsNoticeBody>
+        )}
       />
     );
   }

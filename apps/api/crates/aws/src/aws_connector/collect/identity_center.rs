@@ -1637,6 +1637,11 @@ pub(crate) fn leavers_deactivated(
 
     let Some(recorded) = complete_roster.filter(|_| has_active_instance && users_listed > 0) else {
         evaluation.outcome = Outcome::InsufficientEvidence;
+        if !roster_ready {
+            evaluation.coverage = evaluation
+                .coverage
+                .and(false, leavers::missing_roster_reason(hr_roster));
+        }
         let judged = serde_json::to_value(JudgedIdentityCenterLeavers {
             has_active_instance,
             read_incomplete,
