@@ -491,7 +491,7 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
         assert!(crate::rippling::claim_due(&pool, &workspace).await.unwrap().is_none());
         assert!(crate::supabase::claim_due(&pool, &workspace).await.unwrap().is_none());
         assert!(crate::vercel::claim_due(&pool, &workspace).await.unwrap().is_none());
-        assert!(crate::cloudflare::claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(crate::cloudflare::claim_due(&pool, Some(&*workspace)).await.unwrap().is_none());
         assert!(crate::netlify::claim_due(&pool, &workspace).await.unwrap().is_none());
         assert!(crate::kandji::claim_due(&pool, &workspace).await.unwrap().is_none());
         let kandji_due_while_paused: DateTime<Utc> = sqlx::query_scalar(

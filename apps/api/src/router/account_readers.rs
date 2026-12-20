@@ -25,15 +25,21 @@ impl Inventory for Configs {
         Box::pin(async move {
             // The providers each workspace can set up. The platform binds the account the
             // workspace connected, as for every target in the database.
-            macro_rules! set_up {
+            macro_rules! configured {
                 ($name:ident) => {{
                     let config = self.0.get().cloned().map(Extension);
-                    crate::$name::routes::configured_for(&config, db, workspace)
-                        .await?
-                        .map(|_| String::new())
+                    crate::$name::routes::configured_for(&config, db, workspace).await?
                 }};
             }
+            macro_rules! set_up {
+                ($name:ident) => {
+                    configured!($name).map(|_| String::new())
+                };
+            }
             Ok(match provider {
+                Provider::Cloudflare => {
+                    configured!(cloudflare).map(|config| config.target().to_owned())
+                }
                 Provider::Jumpcloud => set_up!(jumpcloud_connector),
                 Provider::MongodbAtlas => set_up!(mongodb_atlas_connector),
                 Provider::Render => set_up!(render_connector),
@@ -71,7 +77,6 @@ impl Configs {
             Provider::Supabase => bound!(supabase).target().to_owned(),
             Provider::Vercel => bound!(vercel).target().to_owned(),
             Provider::Netlify => bound!(netlify).target().to_owned(),
-            Provider::Cloudflare => bound!(cloudflare).target().to_owned(),
             Provider::Knowbe4 => bound!(knowbe4).base_url().to_owned(),
             Provider::Onepassword => bound!(onepassword).account_id().to_owned(),
             Provider::Snowflake => bound!(snowflake).account().to_owned(),

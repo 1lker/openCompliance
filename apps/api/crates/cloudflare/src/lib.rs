@@ -8,9 +8,11 @@ pub mod cloudflare;
 mod routes;
 
 pub use open_compliance_connectors::hr_roster;
-use open_compliance_connectors::{connector_contract, connector_inventory, test_settings};
+use open_compliance_connectors::{
+    connector_contract, connector_inventory, saved_settings, test_settings,
+};
 use open_compliance_core::{
-    ApiError, AppError, AppState, ErrorCode, access, config, errors, valid_id,
+    ApiError, AppError, AppState, ErrorCode, access, config, errors, server_secret, valid_id,
 };
 
 pub use routes::routes;

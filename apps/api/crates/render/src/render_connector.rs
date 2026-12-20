@@ -55,7 +55,7 @@ use crate::{
     },
     hr_roster,
     http_defaults::REQUEST_TIMEOUT,
-    saved_settings::{self, Candidate, Change, Current, Source, WorkspaceSecrets},
+    saved_settings::{self, Candidate, Change, Current, WorkspaceSecrets},
     server_secret::{self, EncryptionSecret, Purpose},
 };
 
@@ -211,12 +211,7 @@ pub(crate) struct OrgAudit {
 /// No start of the server would report that the organization ID is not one, or that it or its audit
 /// log key is missing.
 pub fn valid_setup(fields: &[Current], changes: &[(String, Change)]) -> bool {
-    let set = |key: &str| match changes.iter().rfind(|(name, _)| name == key) {
-        Some((_, change)) => matches!(change, Change::Set(_)),
-        None => fields
-            .iter()
-            .any(|current| current.field.key == key && current.source == Source::App),
-    };
+    let set = |key| saved_settings::set_after(fields, changes, key);
     Candidate(changes).get(ORG_ID_ENV).is_none_or(valid_org_id)
         && set(ORG_ID_ENV) == set(ORG_AUDIT_TOKEN_FILE_ENV)
 }

@@ -15,7 +15,7 @@ use axum::{
 };
 use chrono::{Duration, SecondsFormat, Utc};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, sync::Notify};
 use url::Url;
 
 use super::rules::{
@@ -312,6 +312,40 @@ struct Inner {
     requests: Vec<(String, String)>,
     expected_token: Option<String>,
     revoked: bool,
+    /// Accounts of their own, by the token that opens them. See [`FakeCloudflare::add_account`].
+    accounts: HashMap<String, String>,
+    used_tokens: Vec<String>,
+    gates: HashMap<String, (Arc<Notify>, Arc<Notify>)>,
+}
+
+/// What Cloudflare answers on `path` to the token of `account`, which has no zones.
+fn own_account(account: &str, path: &str) -> Page {
+    let own = format!("/client/v4/accounts/{account}");
+    if path == own {
+        Page::ok(envelope(json!({
+            "id": account,
+            "name": account,
+            "type": "standard",
+            "settings": { "enforce_twofactor": true }
+        })))
+    } else if path.starts_with("/client/v4/accounts/") && !path.starts_with(&format!("{own}/")) {
+        Page::cf_error(
+            StatusCode::FORBIDDEN,
+            9109,
+            "Unauthorized to access requested resource",
+        )
+    } else {
+        Page::ok(paged_envelope(Vec::new(), 1, 50, 0, 1))
+    }
+}
+
+/// Runs the schedule that is due, as the server's scheduler does. Returns whether it may have left
+/// another one due.
+pub async fn run_due_once(
+    pool: &sqlx::PgPool,
+    connector: &super::Connector,
+) -> Result<bool, sqlx::Error> {
+    super::run_due(pool, connector).await
 }
 
 #[derive(Clone)]
@@ -344,6 +378,32 @@ impl FakeCloudflare {
             .unwrap()
             .pages
             .insert(key.to_owned(), pages);
+    }
+
+    /// Adds an account of its own, which only `token` opens.
+    pub fn add_account(&self, token: &str, account: &str) {
+        self.inner
+            .lock()
+            .unwrap()
+            .accounts
+            .insert(token.to_owned(), account.to_owned());
+    }
+
+    /// The tokens of the accounts of [`Self::add_account`] used since the last call.
+    pub fn take_tokens(&self) -> Vec<String> {
+        std::mem::take(&mut self.inner.lock().unwrap().used_tokens)
+    }
+
+    /// Holds the next request to `path`. Returns `(entered, release)`: `entered` is notified once
+    /// the request is there, and it is answered after `release.notify_one()`.
+    pub fn gate_path(&self, path: &str) -> (Arc<Notify>, Arc<Notify>) {
+        let gate = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+        self.inner
+            .lock()
+            .unwrap()
+            .gates
+            .insert(path.to_owned(), gate.clone());
+        gate
     }
 
     pub fn accept_only(&self, value: &str) {
@@ -542,6 +602,11 @@ async fn handle(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
+    let gate = inner.lock().unwrap().gates.remove(uri.path());
+    if let Some((entered, release)) = gate {
+        entered.notify_one();
+        release.notified().await;
+    }
     let mut inner = inner.lock().unwrap();
     let full = uri
         .path_and_query()
@@ -554,6 +619,18 @@ async fn handle(
 
     if method != Method::GET {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+
+    let own = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .and_then(|token| inner.accounts.get_key_value(token))
+        .map(|(token, account)| (token.clone(), account.clone()));
+    if let Some((token, account)) = own {
+        inner.used_tokens.push(token);
+        let page = own_account(&account, &path_only);
+        return (page.status, axum::Json(page.body)).into_response();
     }
 
     let authorized = !inner.revoked
