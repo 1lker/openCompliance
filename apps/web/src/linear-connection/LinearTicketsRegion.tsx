@@ -8,7 +8,7 @@ import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { Facts, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { isHttpsLink } from "../vendors/catalog";
 import { overlappingLinearAccessStates, overlappingLinearStates } from "./LinearNotice";
@@ -228,24 +228,30 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
   const isAccess = kind === "access";
   const completionLabel = isAccess ? t("providers.common.granted") : t("providers.common.implemented");
 
-  // Keep the current assignee column intact. A fifth column can force the table
-  // into its stacked layout, losing the original column headers at tablet widths.
   const approvalOwner = (item: LinearTicketResult) => {
     const snapshot = item.approvalAssignment;
     if (isAccess || !snapshot) return null;
-    return <>{t("providers.linear.assigneeAtApproval")} {actorText(snapshot.assignee) ?? t("providers.linear.unassigned")}</>;
+    return (
+      <TightStack>
+        <Text type="supporting" color="secondary">{t("providers.linear.assigneeAtApproval")}</Text>
+        <Text>{actorText(snapshot.assignee) ?? t("providers.linear.unassigned")}</Text>
+      </TightStack>
+    );
   };
 
-  const ticketCell = (item: LinearTicketResult) => (
+  const issueSummary = (item: LinearTicketResult) => (
     <TightStack>
       <InlineRow>
         <MachineText><BreakAtSeparators value={item.identifier} /></MachineText>
         <Text weight="semibold">{item.title || item.identifier}</Text>
       </InlineRow>
       <InlineFacts items={[item.teamKey, item.currentState, item.labels.length > 0 ? item.labels.join(", ") : null]} />
-      {item.approvalAssignment && !isAccess && (
-        <Text type="supporting" color="secondary">{approvalOwner(item)}</Text>
-      )}
+    </TightStack>
+  );
+
+  const ticketCell = (item: LinearTicketResult) => (
+    <TightStack>
+      {issueSummary(item)}
       <LinkedPullRequests links={item.linkedPullRequests} />
     </TightStack>
   );
@@ -253,13 +259,20 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
   // Preserve the current assignment and creator fallback even when the approval predates a transfer.
   const assigneeOf = (item: LinearTicketResult) => (isAccess ? null : actorText(item.assignee ?? null));
 
-  const requesterCell = (item: LinearTicketResult) => {
+  const currentOwner = (item: LinearTicketResult) => {
     const assignee = assigneeOf(item);
     if (assignee) return <Text>{assignee}</Text>;
     const name = actorText(item.requester);
     if (!isAccess && name) return <Text color="secondary">{t("providers.linear.creator", { v0: name })}</Text>;
     return name ? <Text>{name}</Text> : <Text color="secondary">{t("providers.common.missing")}</Text>;
   };
+
+  const requesterCell = (item: LinearTicketResult) => (
+    <ContentStack>
+      {currentOwner(item)}
+      {approvalOwner(item)}
+    </ContentStack>
+  );
 
   const approvalCell = (item: LinearTicketResult) => {
     const approver = actorText(item.approver);
@@ -309,7 +322,6 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
     renderCell: (item) => {
       const requester = actorText(item.requester);
       const approver = actorText(item.approver);
-      const safeLinks = item.linkedPullRequests.filter((pr) => isHttpsLink(pr.url));
       const showDeadline = !isAccess
         && item.retrospectiveDeadline !== null
         && item.standing !== "retrospectively_approved";
@@ -324,34 +336,23 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
       const deadlineFact = showDeadline && item.retrospectiveDeadline
         ? <>{deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime /></>
         : null;
+      const assignee = assigneeOf(item);
       return (
-        <TightStack>
-          <InlineRow>
-            <MachineText><BreakAtSeparators value={item.identifier} /></MachineText>
-            <Text weight="semibold">{item.title || item.identifier}</Text>
-          </InlineRow>
-          <InlineFacts
-            items={[
-              item.teamKey,
-              item.currentState,
-              item.labels.length > 0 ? item.labels.join(", ") : null,
-              assigneeOf(item)
-                ? t("providers.linear.assigneeNamed", { v0: assigneeOf(item) })
-                : requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing"),
-              approvalOwner(item),
-              approvalFact,
-              deadlineFact,
-              item.implementedAt ? <>{completionLabel} <DateText value={item.implementedAt} withTime /></> : null,
-            ]}
-          />
-          <InlineRow>
-            {safeLinks.map((pr, index) => (
-              <TextLink key={pr.url} href={pr.url} isExternalLink>
-                {pullRequestLabel(pr, index)}
-              </TextLink>
-            ))}
-          </InlineRow>
-        </TightStack>
+        <ContentStack>
+          {issueSummary(item)}
+          <TightStack>
+            <Text>{assignee
+              ? t("providers.linear.assigneeNamed", { v0: assignee })
+              : requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing")}</Text>
+            {approvalOwner(item)}
+          </TightStack>
+          <TightStack>
+            {approvalFact && <Text>{approvalFact}</Text>}
+            {deadlineFact && <Text>{deadlineFact}</Text>}
+            {item.implementedAt && <Text>{completionLabel} <DateText value={item.implementedAt} withTime /></Text>}
+          </TightStack>
+          <LinkedPullRequests links={item.linkedPullRequests} />
+        </ContentStack>
       );
     },
   }];

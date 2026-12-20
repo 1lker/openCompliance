@@ -374,6 +374,16 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline: 0 auto;
 }
 
+/* The chip and its explanation share a line when possible. Give longer translations
+ * the remaining width so the explanation can wrap without shrinking the type. */
+.oc-page-type-connection .oc-page-header-row[data-compact-actions] .oc-header-title-row .oc-status-facts {
+  --oc-fact-slot: var(--spacing-2);
+  flex-wrap: nowrap;
+}
+.oc-page-type-connection .oc-page-header-row[data-compact-actions] .oc-header-title-row .oc-status-fact:first-child {
+  flex-shrink: 0;
+}
+
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
 .oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
   min-inline-size: min(100%, min-content);
