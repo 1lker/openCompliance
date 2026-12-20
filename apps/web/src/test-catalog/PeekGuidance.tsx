@@ -1,0 +1,76 @@
+import { useTranslation } from "react-i18next";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { TightStack } from "../ui/layout";
+import { PeekBand } from "../ui/overlay/ResultCard";
+import { WrittenText } from "../ui/WrittenText";
+import type { CoverageReason, TestCatalogEntry } from "./transport";
+
+const steps: Record<CoverageReason, string> = {
+  rate_limit: "tests.gapWait",
+  missing_permission: "tests.gapGrant",
+  source_unavailable: "tests.gapRetry",
+  pagination_gap: "tests.gapPages",
+  setting_not_set: "tests.gapSetting",
+  overlapping_settings: "tests.gapOverlap",
+  unconfirmed_roster: "tests.gapConfirm",
+  no_people_roster: "tests.gapRoster",
+  out_of_licence: "tests.gapLicense",
+};
+
+function scheduledStep(reason: string | null) {
+  switch (reason) {
+    case "source_rate_limited": return steps.rate_limit;
+    case "source_page_limit":
+    case "source_window_limit":
+    case "run_budget_reached": return steps.pagination_gap;
+    case "source_timeout":
+    case "source_unavailable": return steps.source_unavailable;
+    case "source_authentication_failed": return "tests.gapReconnect";
+    case "source_scope_changed":
+    case "source_scope_unavailable": return "tests.gapScope";
+    default: return undefined;
+  }
+}
+
+/** The catalog's remediation describes a failure. An incomplete read needs its own next step. */
+export function PeekGuidance({ entry, result }: {
+  entry: TestCatalogEntry;
+  result: string | null;
+}) {
+  const { t } = useTranslation("security-operations");
+  const title = t("tests.peekHowToFix");
+  if (result === "failed") {
+    // Some catalog entries append a separate instruction specifically for insufficient evidence.
+    const fix = entry.howToFix.split(/\s+(?:When|If) evidence is insufficient\b/iu, 1)[0]?.trim();
+    return fix ? <PeekBand title={title}>{fix}</PeekBand> : null;
+  }
+  if (result !== "insufficient_evidence") return null;
+
+  const actions = new Set<string>();
+  for (const scope of entry.scopes) {
+    if (scope.result !== result) continue;
+    const scheduled = scheduledStep(scope.runReason);
+    if (scheduled) actions.add(scheduled);
+    for (const reason of scope.coverageReasons) actions.add(steps[reason]);
+  }
+  const provider = providerDisplay[entry.provider].label;
+  const permissions = actions.has(steps.missing_permission) ? entry.permissions : [];
+  const scope = entry.resourceScope.trim() || entry.current.checks.trim();
+  return (
+    <PeekBand title={title}>
+      <TightStack>
+        {scope && <WrittenText>{t("tests.gapRead", { provider, scope })}</WrittenText>}
+        {[...actions].map((key) => <WrittenText key={key}>{t(key, { provider })}</WrittenText>)}
+        {permissions.length > 0 && (
+          <WrittenText>{t("tests.permissionsTitle")} · {permissions.join(", ")}</WrittenText>
+        )}
+        {!actions.size && (
+          <>
+            {entry.current.insufficientWhen.trim() && <WrittenText>{entry.current.insufficientWhen}</WrittenText>}
+            <WrittenText>{t("tests.gapReview", { provider })}</WrittenText>
+          </>
+        )}
+      </TightStack>
+    </PeekBand>
+  );
+}
