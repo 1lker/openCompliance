@@ -9,7 +9,7 @@ import { packAttributions } from "./packAttributions";
 import type { PackSummary } from "./transport";
 
 /**
- * One supporting line under a framework's title: where the pack is adapted from, its edition and its licence, with
+ * One supporting line at the end of a framework page: where the pack is adapted from, its edition and its licence, with
  * the full licence and source notes in a side panel behind a link. A pack with no short attribution, such as an
  * imported one, shows the link alone.
  */

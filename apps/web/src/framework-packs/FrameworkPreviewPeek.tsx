@@ -152,16 +152,7 @@ export function InactivePackPreviewBody({
                 { label: t("status"), value: <LifecycleText kind="framework" state="not_active" /> },
               ]}
             />
-            {attribution ? (
-              <InlineFacts
-                items={[
-                  t("adaptedFrom12", { value: attribution.source, second: attribution.edition }),
-                  attribution.licence,
-                ]}
-              />
-            ) : (
-              <InlineFacts items={[<OriginLabel key="origin" pack={pack} />, pack.sourceNote, pack.licenceNote]} />
-            )}
+            {!attribution && <OriginLabel pack={pack} />}
           </TightStack>
         </PeekBlock>
       )}
@@ -229,6 +220,11 @@ export function InactivePackPreviewBody({
           </ContentStack>
         )}
       </PeekBlock>
+      {includeSummary && (
+        <InlineFacts items={attribution
+          ? [t("adaptedFrom12", { value: attribution.source, second: attribution.edition }), attribution.licence]
+          : [pack.sourceNote, pack.licenceNote]} />
+      )}
     </ContentStack>
   );
 }

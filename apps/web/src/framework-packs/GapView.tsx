@@ -670,11 +670,6 @@ export default function GapView({ access, pack, requirement, missing, period, se
     />
   ) : undefined;
 
-  const summaryFacts = [
-    { label: t("edition"), value: <Text>{formatPackEdition(view.pack)}</Text> },
-    { label: t("requirementsWithAControl"), value: <Text hasTabularNumbers>{t("partOfTotal", { value: view.counts.mapped, second: formatInlineCount(total) })}</Text> },
-  ];
-
   const toolbar = (expand?: ReactNode) => (
     <FilterBar
       endContent={expand}
@@ -923,20 +918,6 @@ export default function GapView({ access, pack, requirement, missing, period, se
   );
 
   const hasOriginLabel = view.pack.origin === "custom" || Boolean(view.pack.assignedIdentifiers);
-  const packAttribution = narrow ? (
-    <TightStack>
-      {hasOriginLabel && <OriginLabel pack={view.pack} />}
-      <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
-    </TightStack>
-  ) : (
-    <InlineFacts
-      items={[
-        hasOriginLabel && <OriginLabel key="origin" pack={view.pack} />,
-        <PackLicenceTrigger key="licence" pack={view.pack} onOpen={() => setLicenceOpen(true)} />,
-      ]}
-    />
-  );
-
   const mappingsNotice = view.superseded ? (<Text color="secondary">{t("thisEarlierVersionIsReadOnly")}</Text>) : packUpdates.length > 0 ? (
     <RowWithAction
       summary={(
@@ -963,7 +944,10 @@ export default function GapView({ access, pack, requirement, missing, period, se
       primaryAction={headerPrimary}
       secondaryActions={headerSecondary}
       notice={notice}
-      facts={<FrameworkSummary label={t("frameworkSummary")} items={summaryFacts} attribution={packAttribution} />}
+      facts={(
+        <FrameworkSummary label={t("frameworkSummary")} editionLabel={t("edition")} edition={formatPackEdition(view.pack)}
+          origin={hasOriginLabel && <OriginLabel pack={view.pack} />} />
+      )}
       overlays={overlays}
     >
       <ReadinessSummary pack={pack} reading={reading} periods={periods} period={period}
@@ -974,6 +958,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       )}
       {missingList ?? requirementsRegion}
       {!missingList && unmappedCitations}
+      <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
     </Page>
   );
 }

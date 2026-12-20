@@ -188,18 +188,10 @@
   .oc-readiness-add > div { column-gap: var(--spacing-1); }
 }
 
-.oc-framework-summary,
 .oc-framework-progress { container-type: inline-size; }
 
-.oc-framework-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--spacing-2) var(--spacing-6);
-}
-
-.oc-framework-summary dl,
-.oc-framework-summary dl > div {
+.oc-framework-summary,
+.oc-framework-summary dl {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -207,10 +199,9 @@
   gap: var(--spacing-2) var(--spacing-6);
 }
 
-.oc-framework-summary dl > div { column-gap: var(--spacing-2); }
+.oc-framework-summary dl { column-gap: var(--spacing-2); }
 .oc-framework-summary dd,
 .oc-readiness-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
-.oc-framework-summary dt > * { font-size: var(--oc-text-meta-size); }
 
 .oc-readiness-facts {
   display: grid;
@@ -304,17 +295,6 @@
 }
 
 @container (width < 40rem) {
-  .oc-framework-summary dl {
-    display: grid;
-    inline-size: 100%;
-    gap: var(--spacing-2);
-  }
-  .oc-framework-summary dl > div {
-    justify-content: space-between;
-    column-gap: var(--spacing-2);
-  }
-  .oc-framework-summary dt { flex: 1 1 min-content; }
-  .oc-framework-summary dd { text-align: end; }
   .oc-readiness-facts {
     grid-template-columns: minmax(0, 1fr);
     padding: var(--spacing-4);

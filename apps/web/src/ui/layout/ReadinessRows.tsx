@@ -114,22 +114,19 @@ export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; 
 
 type FrameworkFact = { label: string; value: ReactNode };
 
-export function FrameworkSummary({ label, items, attribution }: {
+export function FrameworkSummary({ label, editionLabel, edition, origin }: {
   label: string;
-  items: readonly FrameworkFact[];
-  attribution: ReactNode;
+  editionLabel: string;
+  edition: ReactNode;
+  origin?: ReactNode;
 }) {
   return (
     <div className="oc-framework-summary">
       <dl aria-label={label}>
-        {items.map((item) => (
-          <div key={item.label}>
-            <dt><Text color="secondary">{item.label}</Text></dt>
-            <dd>{item.value}</dd>
-          </div>
-        ))}
+        <dt><Text type="supporting" color="secondary">{editionLabel}</Text></dt>
+        <dd><Text>{edition}</Text></dd>
       </dl>
-      {attribution}
+      {origin}
     </div>
   );
 }
