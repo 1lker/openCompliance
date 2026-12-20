@@ -11,12 +11,6 @@
   list-style: none;
 }
 
-.oc-outline-actions {
-  display: flex;
-  justify-content: flex-end;
-  padding-inline-end: var(--spacing-2);
-}
-
 .oc-outline-list button {
   appearance: none;
   border: 0;
@@ -40,6 +34,7 @@
 }
 
 .oc-outline-title {
+  line-height: 1.375rem;
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
@@ -64,9 +59,9 @@
 
 .oc-outline-line {
   grid-column: 1 / -1;
-  align-items: baseline;
+  align-items: center;
   box-sizing: border-box;
-  min-block-size: var(--size-element-md);
+  min-block-size: var(--spacing-11);
   padding: var(--spacing-2) var(--spacing-3);
   border-radius: var(--radius-element);
 }
@@ -111,26 +106,36 @@
 
 .oc-outline-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   padding-inline-end: var(--spacing-3);
   border-radius: var(--radius-element);
 }
 
-.oc-outline-head:hover {
+.oc-outline-section[data-depth="0"] > .oc-outline-head {
+  background-color: var(--color-background-muted);
+}
+
+.oc-outline-section[data-depth="0"] + .oc-outline-section {
+  margin-block-start: var(--spacing-2);
+}
+
+.oc-outline-head + .oc-outline-list { margin-block-start: var(--spacing-1); }
+
+.oc-outline .oc-outline-head:hover {
   background-color: var(--color-overlay-hover);
 }
 
-.oc-outline-head[data-current] {
+.oc-outline .oc-outline-head[data-current] {
   background-color: var(--oc-selected-bg);
 }
 
 .oc-outline button.oc-outline-head-main {
   display: flex;
   flex: 1 1 auto;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--spacing-2);
   min-inline-size: 0;
-  min-block-size: var(--size-element-md);
+  min-block-size: var(--spacing-11);
   padding: var(--spacing-2) var(--spacing-3);
 }
 
@@ -152,20 +157,16 @@
   block-size: 1lh;
 }
 
-.oc-outline-count {
-  margin-block-start: var(--spacing-2);
-}
-
 .oc-outline button.oc-outline-toggle {
   display: inline-flex;
   flex: none;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
   box-sizing: border-box;
   margin: 0;
-  padding: var(--spacing-2) 0 0;
+  padding: 0;
   inline-size: calc(2 * var(--spacing-3) + var(--spacing-4));
-  block-size: var(--size-element-md);
+  block-size: var(--spacing-11);
 }
 
 .oc-outline button.oc-outline-head-main[data-tree-id] {
@@ -219,10 +220,6 @@
     padding-inline-start: var(--spacing-4);
   }
 
-  .oc-outline button.oc-outline-toggle {
-    inline-size: calc(var(--spacing-3) + var(--spacing-4));
-  }
-
   .oc-outline button.oc-outline-head-main[data-tree-id] {
     flex-direction: column;
     align-items: stretch;
@@ -234,39 +231,17 @@
   }
 }
 
-/* The full requirements register keeps group labels and status details readable at every width. */
-.oc-outline[data-register] .oc-outline-section[data-depth="0"] > .oc-outline-head {
-  background-color: var(--color-background-muted);
-  align-items: center;
-}
-.oc-outline[data-register] .oc-outline-section[data-depth="0"] + .oc-outline-section {
-  margin-block-start: var(--spacing-2);
-}
-.oc-outline[data-register] .oc-outline-section[data-depth="0"] > .oc-outline-head[data-current] {
-  background-color: var(--oc-selected-bg);
-}
-.oc-outline[data-register] button.oc-outline-head-main,
-.oc-outline[data-register] .oc-outline-line {
-  min-block-size: var(--spacing-11);
-  align-items: center;
-}
-.oc-outline[data-register] .oc-outline-count { margin-block-start: 0; }
-.oc-outline[data-register] button.oc-outline-toggle { align-items: center; padding-block: 0; }
-.oc-outline[data-register] .oc-outline-head { align-items: center; }
-.oc-outline[data-register] .oc-outline-head + .oc-outline-list { margin-block-start: var(--spacing-1); }
-.oc-outline[data-register] .oc-outline-title { line-height: 1.375rem; }
-.oc-outline[data-register] .oc-outline-status .oc-status-fact > .astryx-text { color: var(--color-text-secondary); }
+.oc-outline .oc-outline-status .oc-status-fact > .astryx-text { color: var(--color-text-secondary); }
 
 @container (inline-size >= 40rem) {
-  .oc-outline[data-register] .oc-outline-list {
+  .oc-outline .oc-outline-list {
     grid-template-columns: max-content minmax(0, 1fr) minmax(max-content, 25%);
   }
-  .oc-outline[data-register] .oc-outline-line .oc-outline-status {
+  .oc-outline .oc-outline-line .oc-outline-status {
     justify-self: start;
     text-align: start;
   }
 }
-
 
 /* The filters remain beside search, with the count and expansion action sharing the next line. */
 @media (width < 40rem) {

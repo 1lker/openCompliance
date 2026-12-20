@@ -25,8 +25,8 @@ export type OutlineItem = {
 
 export type RequirementOutlineProps = {
   items: OutlineItem[];
-  /** The full-page tree shares its expand action with search and filters. */
-  toolbar?: (expand?: ReactNode) => ReactNode;
+  /** Keep the search field mounted even when the filter leaves the tree empty. */
+  toolbar: (expand?: ReactNode) => ReactNode;
   "aria-label": string;
   /** Every section open: a search or filter has already cut the list to what matches. */
   isFiltered?: boolean;
@@ -218,10 +218,9 @@ export function RequirementOutline({ items, isFiltered = false, stateKey, toolba
   ) : undefined;
   return (
     <>
-      {toolbar && <div className="oc-outline-toolbar">{toolbar(expand)}</div>}
+      <div className="oc-outline-toolbar">{toolbar(expand)}</div>
       {items.length > 0 && (
-        <nav className="oc-outline" data-register={toolbar ? "true" : undefined} aria-label={rest["aria-label"]} onKeyDown={onKeyDown}>
-          {!toolbar && expand && <div className="oc-outline-actions">{expand}</div>}
+        <nav className="oc-outline" aria-label={rest["aria-label"]} onKeyDown={onKeyDown}>
           <OutlineList items={items} depth={0} isSectionOpen={isSectionOpen} onToggle={toggle} />
         </nav>
       )}

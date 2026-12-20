@@ -188,39 +188,41 @@ export function InactivePackPreviewBody({
           </EmptyState>
         ) : (
           <ContentStack>
-            <FilterBar
-              label={t("filterRequirementsPreview")}
-              count={
-                query.trim()
-                  ? t("filteredRequirements", { count: totalCount, value: formatInlineCount(totalCount), shown: formatInlineCount(matchCount) })
-                  : t("requirementCount", { count: totalCount, value: formatInlineCount(totalCount) })
-              }
-            >
-              <TextInput
-                label={t("searchRequirementsPreview")}
-                isLabelHidden
-                placeholder={t("searchRequirements")}
-                startIcon="search"
-                hasClear
-                value={query}
-                onChange={setQuery}
-              />
-            </FilterBar>
-            {items.length === 0 ? (
+            <RequirementOutline
+              key={packKey(pack)}
+              stateKey={`preview:${packKey(pack)}`}
+              items={items}
+              isFiltered={Boolean(query.trim())}
+              aria-label={t("recordRequirementsPreview", { value: packListName(pack) })}
+              toolbar={(expand) => (
+                <FilterBar
+                  endContent={expand}
+                  label={t("filterRequirementsPreview")}
+                  count={
+                    query.trim()
+                      ? t("filteredRequirements", { count: totalCount, value: formatInlineCount(totalCount), shown: formatInlineCount(matchCount) })
+                      : t("requirementCount", { count: totalCount, value: formatInlineCount(totalCount) })
+                  }
+                >
+                  <TextInput
+                    label={t("searchRequirementsPreview")}
+                    isLabelHidden
+                    placeholder={t("searchRequirements")}
+                    startIcon="search"
+                    hasClear
+                    value={query}
+                    onChange={setQuery}
+                  />
+                </FilterBar>
+              )}
+            />
+            {items.length === 0 && (
               <AstryxEmptyState
                 headingLevel={3}
                 isCompact
                 title={t("noRequirementsMatch")}
                 description={t("tryAnotherIdentifierOrTitle")}
                 actions={<Button label={t("clearSearch")} variant="secondary" onClick={() => setQuery("")} />}
-              />
-            ) : (
-              <RequirementOutline
-                key={packKey(pack)}
-                stateKey={`preview:${packKey(pack)}`}
-                items={items}
-                isFiltered={Boolean(query.trim())}
-                aria-label={t("recordRequirementsPreview", { value: packListName(pack) })}
               />
             )}
             <FilterFooter total={totalCount} matching={matchCount} onClear={items.length ? () => setQuery("") : undefined} />
@@ -303,7 +305,7 @@ export function ActiveFrameworkPeek({
     ? undefined
     : figure.percent === null || figure.percent === undefined
       ? <Text color="secondary">{readinessWords(figure, "short")}</Text>
-      : <ReadinessFigure figure={figure} />;
+      : <ReadinessFigure figure={figure} isLabelHidden />;
   return (
     <PeekPanel
       isOpen={isOpen}
