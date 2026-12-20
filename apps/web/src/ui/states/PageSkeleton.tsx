@@ -8,6 +8,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { TileGrid } from "../layout/Grids";
+import { ListRow, Rows } from "../layout/Rows";
 import { HomeFocus } from "../layout/HomeCards";
 import { Page, type PageType } from "../layout/Page";
 import { useIsInsidePage, useShellPageContext } from "../layout/PageContext";
@@ -374,16 +375,65 @@ function HomeRowsCardSkeleton({ rows, titleWidth, hasAction = false, hasStatus =
   );
 }
 
-/** Home's summary band: four tiles, each a label, a figure and a line. */
+/** Reserve the checklist meter, phase bands and steps in the same rail slot as the loaded card. */
+type SetupPhases = readonly (readonly { startsGroup: boolean }[])[];
+
+export function HomeSetupSkeleton({ phases }: { phases: SetupPhases }) {
+  const { t } = useTranslation("shell-home");
+  const narrow = useIsNarrow();
+  const actionHeight = narrow ? "var(--spacing-11)" : "var(--size-element-md)";
+  return (
+    <section className="oc-home-card" aria-busy="true" aria-label={t("setup.loadingTheSetupChecklist")}>
+      <HomeCardHead width="7.5rem" />
+      <div className="oc-home-card-body">
+        <VStack gap={narrow ? 2 : 0}>
+          <Line width="8rem" />
+          <Skeleton width="100%" height="var(--spacing-2)" radius="rounded" />
+        </VStack>
+        {phases.map((rows, phase) => (
+          <VStack key={phase} gap={1}>
+            <Control width="100%" height="var(--oc-setup-band-height)" />
+            {rows.map(({ startsGroup }, index) => (
+              <VStack key={index} gap={1}>
+                {startsGroup && (
+                  <div className="oc-step-group-title">
+                    <Control width="min(50%, 8rem)" height="var(--spacing-3)" />
+                    <Control width="5.5rem" height="var(--spacing-5)" isPill />
+                  </div>
+                )}
+                <Rows kind="steps">
+                  <ListRow
+                    leading={<Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius="rounded" />}
+                    title={<Line width={rowWidths(index)[0]} />}
+                    meta={<Line size="meta" width={rowWidths(index)[1]} />}
+                    body={index === 0 && (
+                      <VStack gap={1}>
+                        {narrow && phase !== 0 && <Line size="meta" width={rowWidths(index)[0]} />}
+                        <Control width="8rem" height={actionHeight} isPill />
+                      </VStack>
+                    )}
+                  />
+                </Rows>
+              </VStack>
+            ))}
+          </VStack>
+        ))}
+      </div>
+      <div className="oc-home-card-foot"><Control width="8rem" height={actionHeight} isPill /></div>
+    </section>
+  );
+}
+
+/** Home's summary band: three tiles, each a label, a figure and a line. */
 function HomeSummarySkeleton() {
   return (
     <div className="oc-home-summary">
-      {["5rem", "4rem", "6rem", "6.5rem"].map((width, index) => (
-        <div key={index} className="oc-home-summary-tile">
+      {["5rem", "4rem", "6rem"].map((width, index) => (
+        <div key={index} className="oc-home-summary-tile" data-featured={index === 0 || undefined}>
           <span className="oc-home-summary-tile-body">
             <Line size="meta" width={width} />
             <Line size="display" width="4.5rem" />
-            <Line size="meta" width="min(80%, 10rem)" />
+            <span className="oc-home-summary-detail"><Line size="meta" width="min(80%, 10rem)" /></span>
           </span>
         </div>
       ))}
@@ -396,7 +446,7 @@ function HomeSummarySkeleton() {
  * (`HomeFocus`), the work as one titled card of rows, beside it the rail of the program's cards (the frameworks, the
  * recent record). Below 1024 px one column in Home's order.
  */
-function DashboardSkeletonBody() {
+function DashboardSkeletonBody({ setupPhases }: { setupPhases?: SetupPhases }) {
   const { t } = useTranslation("shell-home");
   return (
     <HomeFocus
@@ -412,7 +462,7 @@ function DashboardSkeletonBody() {
         </section>
       )}
       coverage={<HomeMetersCardSkeleton />}
-      setup={<HomeRowsCardSkeleton rows={5} titleWidth="7.5rem" hasAction hasStatus={false} />}
+      setup={setupPhases && <HomeSetupSkeleton phases={setupPhases} />}
     />
   );
 }
@@ -795,6 +845,7 @@ export type OverviewSkeletonLayout = "tiles" | "catalogue";
  */
 export function PageSkeleton({
   kind,
+  setupPhases,
   label,
   rows,
   toolbar = "tabs-filters",
@@ -813,6 +864,7 @@ export function PageSkeleton({
   overlays,
 }: {
   kind: PageSkeletonKind;
+  setupPhases?: SetupPhases;
   label: string;
   /** How many rows the list will show when that is known; otherwise the rows fill the window. */
   rows?: number;
@@ -868,7 +920,7 @@ export function PageSkeleton({
       {kind === "overview" ? (
         overview === "catalogue" ? <CatalogueSkeletonBody /> : <OverviewSkeletonBody tiles={tiles} />
       ) : kind === "dashboard" ? (
-        <DashboardSkeletonBody />
+        <DashboardSkeletonBody setupPhases={setupPhases} />
       ) : kind === "connection" ? (
         <ConnectionPageSkeletonBody />
       ) : kind === "record" ? (

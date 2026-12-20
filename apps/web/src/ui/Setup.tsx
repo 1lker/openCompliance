@@ -1,6 +1,9 @@
+import { Icon } from "@astryxdesign/core/Icon";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
+import { GroupBand } from "./layout/Rows";
+import { SetupStepMark, type SetupStageState } from "./status/SetupStageText";
 import { formatCount } from "./format";
 import "./ui.css";
 
@@ -23,7 +26,23 @@ export function SetupSteps({ label, steps, active, reached, onSelect }: {
 }
 
 /** The shared muted group band with no disclosure. All setup choices stay in view. */
-export function SetupGroupHeading({ label, count }: { label: string; count: number }) {
+export function SetupGroupHeading({ label, count, state }: {
+  label: string;
+} & ({ count: number; state?: never } | { count: string; state: SetupStageState })) {
+  if (state) {
+    const current = state === "in_progress";
+    return (
+      <h3 className="oc-setup-phase-heading" aria-current={current ? "step" : undefined}>
+        <GroupBand
+          leading={<Icon icon="chevronDown" size="sm" color="secondary" />}
+          label={label}
+          count={count}
+          current={current}
+          end={state !== "not_started" && <SetupStepMark state={state} />}
+        />
+      </h3>
+    );
+  }
   return (
     <div className="oc-setup-group-heading">
       <Text as="h3" color="secondary" weight="medium">{label}</Text>

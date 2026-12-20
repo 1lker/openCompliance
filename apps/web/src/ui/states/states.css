@@ -401,6 +401,11 @@
   block-size: calc(var(--oc-text-meta-size) * var(--oc-text-meta-leading));
 }
 
+/* Checklist facts use the same 12/16 text line as the loaded steps. */
+.oc-list-row-item[data-rows-kind="steps"] .oc-skeleton-line[data-size="meta"] {
+  block-size: var(--spacing-4);
+}
+
 .oc-skeleton-line[data-size="title"] {
   --oc-skeleton-bar: var(--spacing-5);
   block-size: var(--oc-page-title-leading);
