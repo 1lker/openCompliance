@@ -2,6 +2,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
+import { CompactRow } from "./CompactRegister";
 import { InlineFacts } from "./InlineFacts";
 
 /** Keep a register action beside its title and give supporting facts the full row below. */
@@ -12,12 +13,11 @@ export function RegisterTitle({ name, note, facts, action }: {
   action?: ReactNode;
 }) {
   return (
-    <div className="oc-register-title" data-stacked={facts ? "true" : undefined}>
-      <span className="oc-register-name"><bdi>{name}</bdi></span>
-      {action}
-      {note && <span className="oc-register-note">{note}</span>}
-      {facts && <InlineFacts items={facts} />}
-    </div>
+    <CompactRow
+      title={<bdi className="oc-register-name">{name}</bdi>}
+      actions={action}
+      meta={facts ? <InlineFacts items={facts} /> : <span className="oc-register-note">{note}</span>}
+    />
   );
 }
 

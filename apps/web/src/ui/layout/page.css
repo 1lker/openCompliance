@@ -2316,30 +2316,22 @@ button.oc-list-row-trigger {
 }
 
 .oc-list-row-facts .oc-fact,
-.oc-register-title .oc-fact,
-.oc-register-title .oc-register-reference {
+.oc-compact-meta .oc-fact,
+.oc-compact-meta .oc-register-reference {
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
 .oc-list-row-facts .oc-facts-line,
-.oc-register-title .oc-facts-line {
+.oc-compact-meta .oc-facts-line {
   align-items: baseline;
   row-gap: var(--spacing-1);
 }
 
-/* The need label always starts below the document name, regardless of title length. */
-.oc-register-title {
-  display: grid;
-  gap: var(--spacing-1) var(--spacing-3);
-  min-inline-size: 0;
-  align-items: start;
-}
-
 .oc-register-name {
   color: var(--color-text-primary);
+  font-size: var(--text-body-size);
   font-weight: var(--font-weight-medium);
-  line-height: var(--text-body-leading);
   overflow-wrap: anywhere;
 }
 
@@ -2349,25 +2341,14 @@ button.oc-list-row-trigger {
 }
 
 .oc-register-note,
-.oc-register-title .oc-facts-line {
+.oc-compact-meta .oc-facts-line {
   color: var(--color-text-secondary);
   font-size: var(--oc-text-meta-size);
   line-height: var(--oc-text-meta-leading);
-  font-weight: var(--font-weight-normal);
 }
 
-.oc-register-title[data-stacked] {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.oc-register-title[data-stacked] .oc-register-upload {
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: end;
-}
-
-.oc-register-title[data-stacked] .oc-facts-line {
-  grid-column: 1 / -1;
+.oc-compact-line > .oc-register-upload {
+  flex: none;
 }
 
 .astryx-segmented-control:has([data-value="files"]):has([data-value="required"]) [aria-checked="true"] {
