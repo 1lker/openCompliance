@@ -9594,6 +9594,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/policy-acknowledgements/outstanding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["outstandingPolicyAcknowledgements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/policy-acknowledgements/recipients/{id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["issuePolicyAcknowledgementLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/policy-acknowledgements/{id}": {
         parameters: {
             query?: never;
@@ -11620,6 +11652,38 @@ export interface paths {
         get: operations["downloadProwlerScanSource"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/policy-acknowledgements/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptPolicyByLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/policy-acknowledgements/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["readPolicyByLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15546,6 +15610,7 @@ export interface components {
              * @description New last UTC date of audit team access, for an extension.
              */
             accessEndsOn?: string | null;
+            acknowledgedRevisionDigest?: string | null;
             actor: components["schemas"]["PersonRef"] | null;
             /** @description Operator who made a membership change from the app. */
             actorMemberId?: string | null;
@@ -15733,6 +15798,8 @@ export interface components {
             /** @description The test's title, from the catalog. */
             testTitle?: string | null;
             trustCenterDocumentUpdate?: components["schemas"]["ActivityTrustCenterDocumentUpdate"] | null;
+            /** @description A self-declared name, never a verified workspace member. */
+            typedName?: string | null;
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
             vendorName?: string | null;
             /** @description Vulnerability ID and title when the event concerns a vulnerability. */
@@ -19279,6 +19346,7 @@ export interface components {
             /** Format: date-time */
             checkedAt: string;
             description: string;
+            finding?: components["schemas"]["CheckFinding"] | null;
             id: string;
             observations: components["schemas"]["Observation"][];
             repository: string;
@@ -19400,6 +19468,14 @@ export interface components {
             verifiedRetest?: components["schemas"]["VerifiedRetest"] | null;
             withdrawal?: components["schemas"]["ExceptionWithdrawal"] | null;
         };
+        /** @description A sample of evidence, independent of the exhaustive list used for exceptions. */
+        CheckFinding: {
+            failing: number;
+            itemLabels: string[];
+            /** @description Absent when a connector names failures without counting the population. */
+            total?: number | null;
+            unit: components["schemas"]["FindingUnit"];
+        };
         /**
          * @description A check pinned to an applicable control that failed or lacked evidence, or that passed while
          *     its custom rule is not reported (`notReported`).
@@ -19489,6 +19565,8 @@ export interface components {
         CheckSummary: {
             /** Format: date-time */
             checkedAt: string;
+            explanation?: components["schemas"]["RowExplanation"] | null;
+            finding?: components["schemas"]["CheckFinding"] | null;
             id: string;
             provider?: components["schemas"]["ConnectorProvider"] | null;
             repository: string;
@@ -21303,6 +21381,11 @@ export interface components {
             serviceAccount?: boolean;
         };
         CreateApplicabilityStatement: {
+            /**
+             * @description Selected controls to revise atomically. Each entry pins the expected revision on input
+             *     and the newly written revision in the saved statement.
+             */
+            applicabilityChanges?: components["schemas"]["StatementApplicabilityChange"][];
             /** @description Explicit selection of one revision per control. */
             entries: components["schemas"]["ApplicabilityEntryInput"][];
             memberId: string;
@@ -26389,6 +26472,11 @@ export interface components {
             workspaceId: string;
         };
         /**
+         * @description The population the connector actually judged.
+         * @enum {string}
+         */
+        FindingUnit: "resource" | "region" | "bucket" | "consoleUser" | "administrator" | "policy";
+        /**
          * @description Exported offline verification receipt returned by
          *     `GET /api/prowler-imports/{id}/findings/{finding_id}/verification`.
          */
@@ -29684,6 +29772,16 @@ export interface components {
             canSeedFromAdopted: boolean;
             latestApproved: components["schemas"]["Iso27001SoaHeader"] | null;
         };
+        IssueAcknowledgementLink: {
+            memberId: string;
+            workspaceId: string;
+        };
+        IssuedLink: {
+            access: components["schemas"]["Member"];
+            acknowledgementLink: string;
+            /** Format: int32 */
+            expiresInDays: number;
+        };
         JamfProAntimalwareAssessment: {
             computers: components["schemas"]["JamfProAntimalwareComputerResult"][];
             coverage: components["schemas"]["ConnectorCoverage"];
@@ -31208,6 +31306,10 @@ export interface components {
          * @enum {string}
          */
         LinearTicketStanding: "approved" | "retrospectively_approved" | "self_approved" | "unapproved" | "approved_after_implementation" | "approved_after_grant" | "emergency_approval_pending" | "unreadable_history" | "missing_requester" | "approver_identity_missing" | "setting_not_set";
+        LinkAcceptance: {
+            proof: components["schemas"]["LinkProof"];
+            typedName: string;
+        };
         LinkHipaaThreatRisk: {
             /** @description A risk of this workspace's register. */
             riskId: string;
@@ -31232,6 +31334,10 @@ export interface components {
             memberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        LinkProof: {
+            recipientId: string;
+            token: string;
         };
         LinkTreatmentControl: {
             controlId: string;
@@ -34430,6 +34536,44 @@ export interface components {
         };
         /** @enum {string} */
         Outcome: "passed" | "failed" | "insufficient_evidence";
+        Outstanding: {
+            /** Format: date */
+            asOf: string;
+            /** Format: date-time */
+            assignedAt: string;
+            directoryOnly: boolean;
+            displayName: string;
+            /** Format: date */
+            dueOn: string | null;
+            /** Format: date-time */
+            emailedAt: string | null;
+            /** Format: int64 */
+            groupCount: number;
+            hasEmail: boolean;
+            id: string;
+            mailPending: boolean;
+            personId: string;
+            /** Format: int64 */
+            policyCount: number;
+            policyId: string;
+            /** Format: int32 */
+            revision: number;
+            roundId: string | null;
+            /** Format: int32 */
+            roundNumber: number | null;
+            title: string;
+        };
+        OutstandingPage: {
+            access: components["schemas"]["Member"];
+            assignments: components["schemas"]["Outstanding"][];
+            /** Format: int64 */
+            manualCount: number;
+            nextBefore: string | null;
+            /** Format: int64 */
+            overdueCount: number;
+            /** Format: int64 */
+            totalCount: number;
+        };
         Overview: {
             access?: components["schemas"]["Member"] | null;
             collectionPause?: components["schemas"]["CollectionPauseNotice"] | null;
@@ -36252,6 +36396,10 @@ export interface components {
          * @enum {string}
          */
         PolicyLifecycleState: "draft" | "in_review" | "changes_requested" | "approved" | "in_force" | "superseded" | "retired";
+        PolicyLinkReceipt: {
+            /** Format: date-time */
+            acknowledgedAt: string;
+        };
         /**
          * @description Why a framework lists a policy.
          * @enum {string}
@@ -37649,6 +37797,17 @@ export interface components {
             mark: string | null;
             name: string;
             status: components["schemas"]["FrameworkStatus"] | null;
+        };
+        PublicPolicy: {
+            content: string;
+            /** Format: date */
+            dueOn: string;
+            /** Format: int32 */
+            revision: number;
+            title: string;
+            /** @description Re-encoded PNG icon, never the original uploaded file. */
+            workspaceLogo?: string | null;
+            workspaceName?: string | null;
         };
         /**
          * @description A section of the public page an operator can leave out without deleting what it holds.
@@ -41089,6 +41248,16 @@ export interface components {
              */
             signingSecret: string;
         };
+        /** @description Text used by a failed AWS row, without unrelated check metadata or identifiers. */
+        RowExplanation: {
+            description: string;
+            observations: components["schemas"]["RowObservation"][];
+            rule: string;
+        };
+        RowObservation: {
+            detail: string;
+            label: string;
+        };
         RunGitHubSettingsTestsRequest: {
             memberId: string;
             workspaceId: string;
@@ -43497,6 +43666,13 @@ export interface components {
         StateCounts: {
             mapped: number;
             noControl: number;
+        };
+        StatementApplicabilityChange: {
+            applicability: components["schemas"]["Applicability"];
+            applicabilityRationale?: string | null;
+            controlId: string;
+            /** Format: int32 */
+            expectedRevision: number;
         };
         StatementDetail: {
             access: components["schemas"]["Member"];
@@ -57027,6 +57203,8 @@ export interface operations {
     listCheckSummaries: {
         parameters: {
             query?: {
+                /** @description Comma-separated check IDs for one connector table. Restricts the list to those IDs and includes findings only for operators with check access. */
+                findingIds?: string;
                 /** @description Page size from 1 to 100. Defaults to 25. */
                 limit?: number;
                 /** @description Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace */
@@ -91465,6 +91643,8 @@ export interface operations {
                 after?: string;
                 /** @description Text the display name or contact email contains, ignoring case; at most 254 characters */
                 search?: string;
+                /** @description Comma-separated member IDs, up to one directory page */
+                ids?: string;
             };
             header?: never;
             path?: never;
@@ -96129,6 +96309,125 @@ export interface operations {
             };
         };
     };
+    outstandingPolicyAcknowledgements: {
+        parameters: {
+            query?: {
+                /** @description Cursor from the preceding page */
+                before?: string;
+                /** @description Person or policy name */
+                q?: string;
+                /** @description Group by person instead of policy */
+                byPerson?: boolean;
+                /** @description overdue or manual (directory recipients without email) */
+                filter?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Outstanding assignments across policies */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutstandingPage"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    issuePolicyAcknowledgementLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Round recipient ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueAcknowledgementLink"];
+            };
+        };
+        responses: {
+            /** @description One-use acknowledgement address */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedLink"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or operator refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recipient unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getAssignedPolicyAcknowledgement: {
         parameters: {
             query?: never;
@@ -98060,8 +98359,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID belongs to a different statement */
+            /** @description Stale or unchanged control revision, revision limit reached or request ID reused */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Statement request exceeds 3 MiB */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -107974,6 +108282,117 @@ export interface operations {
             };
             /** @description Private evidence storage is not configured */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    acceptPolicyByLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkAcceptance"];
+            };
+        };
+        responses: {
+            /** @description Time of the recorded acknowledgement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyLinkReceipt"];
+                };
+            };
+            /** @description Invalid name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Link unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readPolicyByLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkProof"];
+            };
+        };
+        responses: {
+            /** @description Linked policy text and the issuing workspace’s name and logo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicPolicy"];
+                };
+            };
+            /** @description Origin refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Link unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

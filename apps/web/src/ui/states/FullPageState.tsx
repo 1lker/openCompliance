@@ -1,3 +1,4 @@
+import { BackLink } from "../layout/BackLink";
 import { i18n } from "../../i18n";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -27,6 +28,8 @@ export type FullPageStateProps = {
   description?: string;
   /** The way forward: the reader's start page. */
   home?: { href: string; label: string };
+  /** A record has an explicit parent as well as the history action. */
+  parent?: { href: string; label: string };
   /** `load-failed`: reads the page again. */
   onRetry?: () => void;
   isRetrying?: boolean;
@@ -92,6 +95,7 @@ export function FullPageState({
   title,
   description,
   home,
+  parent,
   onRetry,
   isRetrying,
   reference,
@@ -103,7 +107,7 @@ export function FullPageState({
 }: FullPageStateProps) {
   const fallback = defaults(kind, grantedBy);
   const canGoBack = typeof window !== "undefined" && window.history.length > 1;
-  const back = canGoBack ? <Button label={t("states.goBack")} variant="secondary" onClick={goBack} /> : null;
+  const back = canGoBack ? <BackLink label={t("states.goBack")} variant="secondary" onClick={goBack} /> : null;
   const homeLink = home ? <Button label={home.label} variant={kind === "load-failed" ? "secondary" : "primary"} href={home.href} /> : null;
   const actions = kind === "load-failed" ? (
     <>
@@ -115,7 +119,7 @@ export function FullPageState({
       {kind === "no-access" && onRecheck
         ? <Button label={t("states.recheckAccess")} variant="secondary" onClick={onRecheck} />
         : back}
-      {homeLink}
+      {parent ? <BackLink {...parent} variant="primary" /> : homeLink}
     </>
   );
   return (
@@ -161,7 +165,7 @@ export function RecordNotFound({ title, description, back }: {
       headingLevel={2}
       title={title}
       description={description ?? t("states.itMayNotExistInThis")}
-      home={back}
+      parent={back}
     />
   );
 }

@@ -172,9 +172,12 @@ export function PageHeader({
   collectActionNodes(secondaryActions, "secondary", "s", nodes);
   collectActionNodes(actions, "actions", "a", nodes);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
-  const compact = narrow && compactActions;
+  // A record with just Copy link keeps the icon on the title line.
+  const compact = narrow && compactActions && (!isRecord || nodes.length > 0);
   const stack = narrow && !compact;
   const arranged = arrangeActions(nodes, stack, title, menuTrigger, isRecord);
+  const copyLink = useRecordLink();
+  const recordRow = stack && isRecord && arranged.titlePrimary?.props["data-record-action-row"] === "true" && arranged.menu;
   const menu = compact && arranged.menu ? cloneElement(arranged.menu, { variant: "ghost" }) : arranged.menu;
   // A narrow title line's touch targets hang over the line as everywhere (`ui.css`); the box grows only with a taller
   // control, a label that wraps onto more lines or large text, so it never spills over what follows.
@@ -187,8 +190,8 @@ export function PageHeader({
   const titleRow = (
     <HStack gap={2} vAlign="center" wrap="wrap" className="oc-header-title-row">
       {markedTitle}
-      {status}
-      {arranged.statusSelect}
+      {!recordRow && status}
+      {!recordRow && arranged.statusSelect}
     </HStack>
   );
   const actionsBesideTitle = (
@@ -202,12 +205,12 @@ export function PageHeader({
       data-title-primary={arranged.titlePrimary ? "true" : undefined}
     >
       <StackItem size="fill" className="oc-header-title-slot">{titleRow}</StackItem>
-      {hasActions && (
-        <HStack vAlign="center" className="oc-header-actions" style={firstLine}>
+      {hasActions && !recordRow && (
+        <HStack vAlign="center" className="oc-header-actions" style={compact ? undefined : firstLine}>
           <Actions align="end">
             {stack ? null : arranged.lead}
             {stack ? null : arranged.secondaries}
-            {isRecord && <CopyRecordLink />}
+            {isRecord && <CopyRecordLink {...copyLink} />}
             {menu}
             {slot}
             {stack ? arranged.titlePrimary : arranged.primary}
@@ -221,6 +224,14 @@ export function PageHeader({
   const row = stack ? (
     <VStack gap={2} className="oc-page-header-row">
       {titleBlock}
+      {recordRow && (
+        <HStack gap={2} vAlign="center">
+          <StackItem size="fill">{arranged.statusSelect ?? status}</StackItem>
+          {cloneElement(recordRow, { items: [{ label: copyLink.label, onClick: copyLink.onClick }, ...recordRow.props.items] })}
+          {slot}
+          {arranged.titlePrimary}
+        </HStack>
+      )}
       {(arranged.lead.length > 0 || arranged.secondaries.length > 0 || arranged.primary.length > 0) && (
         <HStack gap={2} vAlign="center" wrap="wrap">
           {arranged.lead.map((node, index) => (
@@ -244,23 +255,27 @@ export function PageHeader({
   );
 }
 
-function CopyRecordLink() {
+function useRecordLink() {
   const { t } = useTranslation("shell-home");
   const toast = useActionToast();
   const { copy, isCopied } = useClipboard({ announce: t("shell.linkCopied") });
   const label = t("shell.copyLink");
+  const onClick = async () => {
+    const { origin, pathname, search } = window.location;
+    if (!await copy(origin + pathname + search)) toast.failed(t("shell.copyLinkFailed"));
+  };
+  return { label, onClick, isCopied, tooltip: isCopied ? t("shell.linkCopied") : label };
+}
+
+function CopyRecordLink({ label, isCopied, tooltip, onClick }: ReturnType<typeof useRecordLink>) {
   return (
     <span className="oc-action-fixed">
       <IconButton
         label={label}
-        tooltip={isCopied ? t("shell.linkCopied") : label}
+        tooltip={tooltip}
         icon={<Icon icon={isCopied ? "check" : "copy"} />}
         variant="ghost"
-        onClick={async () => {
-          // Some records use search parameters for their identity. Read the live route after tab changes.
-          const { origin, pathname, search } = window.location;
-          if (!await copy(origin + pathname + search)) toast.failed(t("shell.copyLinkFailed"));
-        }}
+        onClick={onClick}
       />
     </span>
   );

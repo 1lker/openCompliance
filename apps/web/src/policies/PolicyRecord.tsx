@@ -1,3 +1,8 @@
+import { Icon } from "@astryxdesign/core/Icon";
+import { useIsNarrow } from "../ui/breakpoints";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { withoutTitleHeading } from "../ui/forms/markdownSource";
+import { BackLink } from "../ui/layout/BackLink";
 import { SignatureRequests } from "./SignatureRequests";
 import { Trans, useTranslation } from "react-i18next";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
@@ -92,16 +97,6 @@ function mainAction(detail: PolicyDetail, { canManage, canReview, canPublish }: 
   return canManage ? { label: translate("policies.newDraftRevision"), action: "revise" } : undefined;
 }
 
-/**
- * The policy text without a leading level-one heading that only repeats the policy's title: the page title already
- * says it. Any other first heading stays.
- */
-function withoutTitleHeading(content: string, title: string): string {
-  const match = /^\s*#\s+(.+?)\s*#*\s*(?:\r?\n|$)/.exec(content);
-  if (!match || match[1]!.trim().toLocaleLowerCase() !== title.trim().toLocaleLowerCase()) return content;
-  return content.slice(match[0].length).replace(/^\s*\n/, "");
-}
-
 export default function PolicyRecord({
   access,
   detail,
@@ -127,6 +122,7 @@ export default function PolicyRecord({
   /** A banner about how the policy came to be, shown while no refusal or failure takes its place. */
   notice?: ReactNode;
 }) {
+  const narrow = useIsNarrow();
   const { t } = useTranslation("policies-risks-checks");
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
@@ -476,11 +472,11 @@ export default function PolicyRecord({
         panelId={panelId("acknowledgements")}
         value="acknowledgements"
         label={t("policies.acknowledgements")}
-        endContent={<TabCount value={recipients} />}
+        endContent={<TabCount value={recipients || undefined} />}
       />
-      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label={t("policies.controls")} endContent={<TabCount value={controls.data?.filter((link) => !link.unlinkedAt).length} />} />
+      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label={t("policies.controls")} endContent={<TabCount value={controls.data?.filter((link) => !link.unlinkedAt).length || undefined} />} />
       <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("policies.history")} />
-      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label={t("policies.comments")} endContent={<CommentCount access={access} kind="policy" recordId={policy.id} />} />
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label={t("policies.comments")} endContent={<CommentCount hideZero access={access} kind="policy" recordId={policy.id} />} />
     </TabList>
   );
 
@@ -658,7 +654,9 @@ export default function PolicyRecord({
               ]}
             />
           )}
-          <MarkdownText text={withoutTitleHeading(shown.content, shown.title)} placeholders={placeholders} />
+          <PeekBlock isFramed>
+            <MarkdownText text={withoutTitleHeading(shown.content, shown.title)} placeholders={placeholders} />
+          </PeekBlock>
         </ContentStack>
       </ProseMeasure>
   );
@@ -687,6 +685,10 @@ export default function PolicyRecord({
             <Button
               data-create-action={main.action === "revise" ? "true" : undefined}
               label={main.label}
+              data-record-action-row={narrow && main.action === "revise" ? "true" : undefined}
+              isIconOnly={narrow && main.action === "revise"}
+              icon={narrow && main.action === "revise" ? <Icon icon="oc:add" /> : undefined}
+              tooltip={narrow && main.action === "revise" ? main.label : undefined}
               variant="primary"
               isDisabled={disabled}
               onClick={(event) => run(main.action, event)}
@@ -694,7 +696,7 @@ export default function PolicyRecord({
           )}
         </>
       )}
-      secondaryActions={historical ? <Button variant="secondary" label={t("policies.backToLatest")} onClick={() => setEarlier(undefined)} /> : secondaryHeaderActions}
+      secondaryActions={historical ? <BackLink variant="secondary" label={t("policies.backToLatest")} onClick={() => setEarlier(undefined)} /> : secondaryHeaderActions}
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       facts={facts}

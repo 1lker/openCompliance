@@ -1,5 +1,22 @@
 {
   "evidence": {
+    "finding": {
+      "rowFailed": "Falhas ({{failing}}): {{items}}",
+      "row": "{{failing}} de {{total}} · {{items}}",
+      "bucket": "Buckets do S3 que falharam na verificação ({{failing}} de {{total}}): {{items}}.",
+      "unreadBuckets": "Buckets do S3 com evidências incompletas ({{failing}} de {{total}}): {{items}}.",
+      "resource": "Falha em {{failing}} de {{total}} recursos: {{items}}.",
+      "resourceUnknownTotal": "Falha em {{failing}} recursos: {{items}}.",
+      "region": "A verificação falhou em {{failing}} de {{total}} regiões: {{items}}.",
+      "unreadRegions": "Faltam evidências em {{failing}} de {{total}} regiões: {{items}}.",
+      "consoleUser_one": "Usuários do IAM com senha do console sem MFA ({{failing}} de {{total}}): {{items}}.",
+      "consoleUser_other": "Usuários do IAM com senha do console sem MFA ({{failing}} de {{total}}): {{items}}.",
+      "administrator_one": "Administradores do IAM sem MFA ({{failing}} de {{total}}): {{items}}.",
+      "administrator_other": "Administradores do IAM sem MFA ({{failing}} de {{total}}): {{items}}.",
+      "policy_one": "Políticas que permitem todas as ações em todos os recursos ({{failing}} de {{total}}): {{items}}.",
+      "policy_other": "Políticas que permitem todas as ações em todos os recursos ({{failing}} de {{total}}): {{items}}.",
+      "more": "+{{amount}} a mais"
+    },
     "checks_one": "{{total}} verificação",
     "checks_other": "{{total}} verificações",
     "checks_many": "{{total}} verificações",
@@ -108,6 +125,7 @@
     "subject": "Objeto",
     "summary": "Resumo",
     "rule": "Regra",
+    "peekDescription": "Descrição da verificação",
     "observations": "Observações",
     "maskedObservations": "Observações mascaradas",
     "redactedJSON": "JSON com ocultações",
@@ -3439,6 +3457,7 @@
       "thisDomainNeverSendsMail": "Este domínio nunca envia e-mails",
       "thisIsNotAPassALookupFailed": "Este resultado não indica aprovação. Uma consulta falhou ou excedeu o tempo limite, ou a avaliação dos registros depende de uma nova execução que leia todos eles.",
       "validated": "Validado",
+      "dnsRecords": "Registros DNS",
       "viewRecords": "Ver registros"
     },
     "entra": {

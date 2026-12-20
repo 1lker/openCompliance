@@ -1,7 +1,5 @@
 import { connectorSetupGuide } from "../../connector-coverage/display";
 import { i18n } from "../../i18n";
-import { providerDisplay } from "../providerDisplay";
-import type { ConnectorProvider } from "../transport";
 import type { SetupStep, SetupSteps } from "./types";
 
 const text = i18n.getFixedT(null, "connector-setup-identity");
@@ -10,10 +8,10 @@ const text = i18n.getFixedT(null, "connector-setup-identity");
  * The last steps: the Connect button above the form, named as it reads in the current language, and, for a connector
  * whose page asks for one more step after saving, that page's own button (`pageButton`, an evidence-connectors key).
  */
-function connectStep(provider: ConnectorProvider, key: string, pageButton?: string): SetupStep {
+function connectStep(key: string, pageButton?: string): SetupStep {
   return {
     text: text(key, {
-      button: i18n.t("evidence-connectors:connectors.connect", { name: providerDisplay[provider].label }),
+      button: i18n.t("evidence-connectors:connectors.connectDetail"),
       ...(pageButton ? { pageButton: i18n.t(`evidence-connectors:${pageButton}`) } : {}),
     }),
   };
@@ -54,16 +52,23 @@ const AUTH0_SCOPES = "read:mfa_policies\nread:guardian_factors";
 const ENTRA_ADMIN_CENTER = "https://entra.microsoft.com";
 
 /** The app registration steps Entra ID, Intune and Defender for Endpoint share: register, permissions, secret, connect. */
-function microsoftSteps(provider: ConnectorProvider, key: "entra" | "intune" | "defender", permissions: string, anchor: string): SetupStep[] {
+function microsoftSteps(key: "entra" | "intune" | "defender", permissions: string, anchor: string): SetupStep[] {
   return [
     {
+      title: text("headings.register"),
       text: text(`${key}.register`),
       link: { href: ENTRA_ADMIN_CENTER, label: text("microsoft.openAdminCenter") },
     },
-    { text: text(`${key}.permissions`), code: permissions, link: guideLink(anchor) },
-    { text: text("microsoft.consent") },
-    { text: text("microsoft.secret") },
-    connectStep(provider, `${key}.connect`),
+    {
+      title: text("headings.add"),
+      text: text(`${key}.permissions`),
+      codeTitle: text("headings.permissions"),
+      code: permissions,
+      link: guideLink(anchor),
+    },
+    { title: text("headings.consent"), text: text("microsoft.consent") },
+    { title: text("headings.credential"), text: text("microsoft.secret") },
+    { title: text("headings.connect"), ...connectStep(`${key}.connect`) },
   ];
 }
 
@@ -88,17 +93,17 @@ export const identitySetupSteps: SetupSteps = {
       text: text("googleWorkspace.customerId"),
       link: { href: "https://admin.google.com", label: text("googleWorkspace.openAdminConsole") },
     },
-    connectStep("google_workspace", "googleWorkspace.connect", "providers.googleWorkspace.connectGoogleWorkspace"),
+    connectStep("googleWorkspace.connect", "providers.googleWorkspace.connectGoogleWorkspace"),
   ],
-  entra: () => microsoftSteps("entra", "entra", ENTRA_PERMISSIONS, "microsoft-entra-id-permissions"),
-  intune: () => microsoftSteps("intune", "intune", INTUNE_PERMISSIONS, "microsoft-intune-permissions"),
-  microsoft_defender_endpoint: () => microsoftSteps("microsoft_defender_endpoint", "defender", DEFENDER_PERMISSIONS, "create-the-app-registration-1"),
+  entra: () => microsoftSteps("entra", ENTRA_PERMISSIONS, "microsoft-entra-id-permissions"),
+  intune: () => microsoftSteps("intune", INTUNE_PERMISSIONS, "microsoft-intune-permissions"),
+  microsoft_defender_endpoint: () => microsoftSteps("defender", DEFENDER_PERMISSIONS, "create-the-app-registration-1"),
   okta: () => [
-    { text: text("okta.app"), link: guideLink("create-the-api-service-app") },
-    { text: text("okta.key") },
-    { text: text("okta.scopes"), code: OKTA_SCOPES },
-    { text: text("okta.roles") },
-    connectStep("okta", "okta.connect"),
+    { title: text("headings.create"), text: text("okta.app"), link: guideLink("create-the-api-service-app") },
+    { title: text("headings.key"), text: text("okta.key") },
+    { title: text("headings.read"), text: text("okta.scopes"), codeTitle: text("headings.permissions"), code: OKTA_SCOPES },
+    { title: text("headings.roles"), text: text("okta.roles") },
+    { title: text("headings.connect"), ...connectStep("okta.connect") },
   ],
   auth0: () => [
     {
@@ -115,8 +120,8 @@ export const identitySetupSteps: SetupSteps = {
       link: { href: "https://console.jumpcloud.com", label: text("jumpcloud.openAdminPortal") },
     },
     { text: text("jumpcloud.key") },
-    connectStep("jumpcloud", "jumpcloud.connect"),
-    connectStep("jumpcloud", "jumpcloud.finish", "providers.jumpcloud.connectJumpCloud"),
+    connectStep("jumpcloud.connect"),
+    connectStep("jumpcloud.finish", "providers.jumpcloud.connectJumpCloud"),
   ],
   onepassword: () => [
     {
@@ -124,7 +129,7 @@ export const identitySetupSteps: SetupSteps = {
       link: { href: "https://start.1password.com/signin", label: text("onepassword.openAdminConsole") },
     },
     { text: text("onepassword.values") },
-    connectStep("onepassword", "onepassword.connect"),
+    connectStep("onepassword.connect"),
   ],
   tailscale: () => [
     {
@@ -135,6 +140,6 @@ export const identitySetupSteps: SetupSteps = {
       text: text("tailscale.credential"),
       link: { href: "https://console.tailscale.com/admin/settings/trust-credentials", label: text("tailscale.openTrustCredentials") },
     },
-    connectStep("tailscale", "tailscale.connect"),
+    connectStep("tailscale.connect"),
   ],
 };

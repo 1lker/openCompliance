@@ -1,5 +1,22 @@
 {
   "evidence": {
+    "finding": {
+      "rowFailed": "{{failing}} fallos: {{items}}",
+      "row": "{{failing}} de {{total}} · {{items}}",
+      "bucket": "Buckets de S3 que no pasaron la comprobación ({{failing}} de {{total}}): {{items}}.",
+      "unreadBuckets": "Buckets de S3 con evidencias incompletas ({{failing}} de {{total}}): {{items}}.",
+      "resource": "Fallos en {{failing}} de {{total}} recursos: {{items}}.",
+      "resourceUnknownTotal": "Fallos en {{failing}} recursos: {{items}}.",
+      "region": "La comprobación falló en {{failing}} de {{total}} regiones: {{items}}.",
+      "unreadRegions": "Faltan evidencias en {{failing}} de {{total}} regiones: {{items}}.",
+      "consoleUser_one": "Usuarios de IAM con contraseña de consola sin MFA ({{failing}} de {{total}}): {{items}}.",
+      "consoleUser_other": "Usuarios de IAM con contraseña de consola sin MFA ({{failing}} de {{total}}): {{items}}.",
+      "administrator_one": "Administradores de IAM sin MFA ({{failing}} de {{total}}): {{items}}.",
+      "administrator_other": "Administradores de IAM sin MFA ({{failing}} de {{total}}): {{items}}.",
+      "policy_one": "Políticas que permiten todas las acciones en todos los recursos ({{failing}} de {{total}}): {{items}}.",
+      "policy_other": "Políticas que permiten todas las acciones en todos los recursos ({{failing}} de {{total}}): {{items}}.",
+      "more": "+{{amount}} más"
+    },
     "checks_one": "{{total}} comprobación",
     "checks_many": "{{total}} comprobaciones",
     "checks_other": "{{total}} comprobaciones",
@@ -108,6 +125,7 @@
     "subject": "Sujeto",
     "summary": "Resumen",
     "rule": "Regla",
+    "peekDescription": "Descripción de la comprobación",
     "observations": "Observaciones",
     "maskedObservations": "Observaciones con datos ocultos",
     "redactedJSON": "JSON con datos ocultos",
@@ -3439,6 +3457,7 @@
       "thisDomainNeverSendsMail": "Este dominio nunca envía correo",
       "thisIsNotAPassALookupFailed": "La comprobación no se ha superado. Una consulta falló o agotó el tiempo de espera, o no se pudo determinar el resultado hasta que otra ejecución lea todos los registros.",
       "validated": "Validado",
+      "dnsRecords": "Registros DNS",
       "viewRecords": "Ver registros"
     },
     "entra": {

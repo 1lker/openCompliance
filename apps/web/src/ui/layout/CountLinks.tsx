@@ -10,7 +10,7 @@ export type CountLinkItem = {
   /** What is counted, such as a result's `CheckResultBadge`. */
   label: ReactNode;
   count: number;
-  /** The list filtered to what was counted; a zero count links nowhere. */
+  /** The list filtered to what was counted; a zero count links nowhere unless these counts are filters. */
   href: string;
   /** The list already shows exactly what this count counts. */
   isCurrent?: boolean;
@@ -22,9 +22,9 @@ export type CountLinkItem = {
  * and each above zero a link to the list filtered to what it counts. Counts are spaced apart, never joined by "·", so a
  * narrow screen wraps between counts and never inside one. No tile and no frame.
  */
-export function CountLinks({ "aria-label": ariaLabel, items }: { "aria-label": string; items: readonly CountLinkItem[] }) {
+export function CountLinks({ "aria-label": ariaLabel, items, asFilters = false }: { "aria-label": string; items: readonly CountLinkItem[]; asFilters?: boolean }) {
   return (
-    <HStack as="ul" role="list" gap={4} wrap="wrap" vAlign="center" aria-label={ariaLabel} className="oc-count-links">
+    <HStack as="ul" role="list" gap={asFilters ? 1 : 4} wrap="wrap" vAlign="center" aria-label={ariaLabel} className="oc-count-links" data-filters={asFilters || undefined}>
       {items.map((item) => {
         const content = (
           <HStack as="span" gap={1.5} vAlign="center" wrap="nowrap">
@@ -34,7 +34,7 @@ export function CountLinks({ "aria-label": ariaLabel, items }: { "aria-label": s
         );
         return (
           <li key={item.id} role="listitem">
-            {item.count > 0 ? (
+            {item.count > 0 || asFilters ? (
               <Link
                 href={item.href}
                 color="inherit"
