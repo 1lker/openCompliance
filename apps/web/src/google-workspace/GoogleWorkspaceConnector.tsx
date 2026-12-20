@@ -333,7 +333,7 @@ export default function GoogleWorkspaceConnector({
         label={hasGrant && unattended
           ? (hasLatest ? t("providers.common.runAgain") : t("providers.common.runNow"))
           : t("providers.googleWorkspace.signInAndRun")}
-        variant="secondary"
+        variant="primary"
         isDisabled={blocked || busy || runRequested}
         onClick={hasGrant && unattended ? requestRun : openConsent}
       />

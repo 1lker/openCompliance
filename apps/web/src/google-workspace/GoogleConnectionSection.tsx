@@ -7,8 +7,9 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, Region, Rows } from "../ui/layout";
+import { Facts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -35,6 +36,7 @@ export default function GoogleConnectionSection({
   showScheduledNotSetUp?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  const narrow = useIsNarrow();
   const { grant } = status;
   const unattended = status.unattended === "available";
   const grantedSet = new Set(grant?.grantedScopes ?? []);
@@ -54,27 +56,29 @@ export default function GoogleConnectionSection({
             : grantedSet.has(scope)
               ? "granted"
               : "missing";
+        const mark = <LifecycleText kind="connector_scope" state={state} />;
+        const label = GOOGLE_SCOPE_NAMES[scope] ?? t("providers.googleWorkspace.readOnlyAccess");
         return (
           <ListItem
             key={scope}
-            label={GOOGLE_SCOPE_NAMES[scope] ?? t("providers.googleWorkspace.readOnlyAccess")}
-            description={<ScopeUrl scope={scope} />}
-            endContent={<LifecycleText kind="connector_scope" state={state} />}
+            align="first-line"
+            label={narrow ? <InlineRow justify="between"><Text weight="medium">{label}</Text>{mark}</InlineRow> : label}
+            description={<TightStack><ScopeUrl scope={scope} /></TightStack>}
+            endContent={narrow ? undefined : mark}
           />
         );
       })}
     </Rows>
   );
-  // Nothing to act on when Google granted every scope: the list and why the token is kept fold behind one line.
+  // Keep the permission list available under its existing disclosure when every scope was granted.
   const allGranted = grant !== null && scopes.length > 0 && scopes.every((scope) => grantedSet.has(scope) && !missingSet.has(scope));
 
   return (
     <Region
-      isDescriptionShown
       title={t("providers.common.access")}
-      description={allGranted ? undefined : description}
+      description={description}
     >
-      <Facts placement="page">
+      <Facts placement="stack">
         <MetadataListItem label={t("providers.googleWorkspace.storedAccess")}>
           {grant ? (
             <Person
@@ -103,10 +107,7 @@ export default function GoogleConnectionSection({
             </Text>
           )}
         >
-          <ContentStack>
-            <Text as="p" color="secondary">{description}</Text>
-            {rows}
-          </ContentStack>
+          {rows}
         </Collapsible>
       ) : rows}
     </Region>

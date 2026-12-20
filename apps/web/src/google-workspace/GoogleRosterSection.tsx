@@ -64,10 +64,9 @@ function Differences({
       onClick={() => onReview(difference)}
     />
   );
-  const account = (row: GoogleRosterDifferenceView, narrow = false) => (
+  const account = (row: GoogleRosterDifferenceView) => (
     <RosterIdentity
       name={row.name ?? row.email ?? t("providers.common.id2", { v0: truncateMiddle(row.userId) })}
-      end={narrow && reviewButton(row)}
     >
       <InlineFacts items={[
         row.name !== null && row.email && <BreakAtSeparators value={row.email} />,
@@ -80,10 +79,18 @@ function Differences({
     key: "userId",
     header: t("providers.common.administrator"),
     width: proportional(1, { minWidth: 0 }),
-    renderCell: (row) => account(row),
+    renderCell: account,
   };
   const narrowColumns: TableColumn<GoogleRosterDifferenceView>[] = [
-    { ...identity, renderCell: (row) => account(row, true) },
+    {
+      ...identity,
+      renderCell: (row) => (
+        <ContentStack>
+          {account(row)}
+          <Actions stretchBelow="narrow">{reviewButton(row)}</Actions>
+        </ContentStack>
+      ),
+    },
   ];
   const columns: TableColumn<GoogleRosterDifferenceView>[] = [
     identity,
