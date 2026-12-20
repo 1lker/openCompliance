@@ -1,3 +1,4 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorCount, connectorText } from "../connectors/connectorText";
@@ -14,7 +15,7 @@ import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-c
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, Region } from "../ui/layout";
+import { ContentStack, Facts } from "../ui/layout";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -431,13 +432,12 @@ export default function OnePasswordConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      <ConnectorTestsRegion
+        running={running}
         description={t("providers.onepassword.openATestForItsRunHistoryAnd")}
       >
         <OnePasswordTestsTable rows={testRows} running={running} />
-      </Region>
+      </ConnectorTestsRegion>
 
       <OnePasswordPeopleRegion connection={connection} />
 

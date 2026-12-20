@@ -1,11 +1,11 @@
+import { PermissionLabel, ConnectorHelpRegion } from "../ui/layout/ConnectorHelp";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
-import { Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { Facts, Rows } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { OnepasswordScope } from "./transport";
 
@@ -35,7 +35,12 @@ export default function OnePasswordAccessRegion({ scopes, description, configure
   const narrow = useIsNarrow();
 
   return (
-    <Region
+    <ConnectorHelpRegion
+      notes={(
+        <Text color="secondary">
+          {t("providers.onepassword.requiresA1PasswordBusinessOrEnterpriseAccountNot")}
+        </Text>
+      )}
       title={t("providers.common.access")}
       meta={t("providers.common.scopes", { count: scopes.length, amount: connectorCount(scopes.length) })}
       description={description}
@@ -59,22 +64,14 @@ export default function OnePasswordAccessRegion({ scopes, description, configure
             return (
               <ListItem
                 key={item.scope}
-                label={<MachineText><BreakAtSeparators value={item.scope} /></MachineText>}
-                description={(
-                  <TightStack>
-                    <Text color="secondary">{item.purpose}</Text>
-                    {narrow && status}
-                  </TightStack>
-                )}
+                label={<PermissionLabel name={item.scope} purpose={item.purpose} />}
+                description={narrow ? status : undefined}
                 endContent={narrow ? undefined : status}
               />
             );
           })}
         </Rows>
       )}
-      <Text color="secondary">
-        {t("providers.onepassword.requiresA1PasswordBusinessOrEnterpriseAccountNot")}
-      </Text>
-    </Region>
+    </ConnectorHelpRegion>
   );
 }

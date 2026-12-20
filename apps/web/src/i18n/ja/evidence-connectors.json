@@ -5373,6 +5373,7 @@
       "mfa2": "{{v0}} MFA",
       "mfaAndSignInEvents": "MFAとサインインのイベント",
       "mfaDisableCheckParameters": "MFA無効化チェックのパラメーター",
+      "mfaDisableHeading": "MFA の無効化イベント",
       "mfaDisableEvents_one": "MFA無効化イベント{{amount}}件",
       "mfaDisableEvents_other": "MFA無効化イベント{{amount}}件",
       "mfaDisabled": "MFA無効",

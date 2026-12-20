@@ -5373,6 +5373,7 @@
       "mfa2": "{{v0}} MFA",
       "mfaAndSignInEvents": "MFA-gebeurtenissen en aanmeldingen",
       "mfaDisableCheckParameters": "Instellingen voor controle op uitschakeling van MFA",
+      "mfaDisableHeading": "Uitschakelingen van MFA",
       "mfaDisableEvents_one": "{{amount}} uitschakeling van MFA",
       "mfaDisableEvents_other": "{{amount}} uitschakelingen van MFA",
       "mfaDisabled": "MFA uitgeschakeld",

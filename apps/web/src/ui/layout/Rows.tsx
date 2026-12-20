@@ -10,6 +10,7 @@ import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type Ref } from "react";
+import { useIsNarrow } from "../breakpoints";
 import { formatCount } from "../format";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
@@ -458,6 +459,7 @@ export type RowSummaryProps = {
 export function RowSummary({
   title, status, meta, metaTitle, date, note, stackedDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts,
 }: RowSummaryProps) {
+  const narrow = useIsNarrow();
   const inColumns = useRowColumns() && (keepsActionSlot || (columns !== undefined && columns.length > 0));
   if (inColumns) {
     return (
@@ -497,7 +499,7 @@ export function RowSummary({
     );
   }
   return (
-    <div className="oc-list-row-summary" data-wrap-facts={wrapFacts || undefined} data-stacked-detail={stackedDetail ? "true" : undefined}>
+    <div className="oc-list-row-summary" data-wrap-facts={wrapFacts || narrow || undefined} data-stacked-detail={stackedDetail ? "true" : undefined}>
       <div className="oc-list-row-head" data-labeled-action={keepsActionSlot && action ? "true" : undefined}>
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}
