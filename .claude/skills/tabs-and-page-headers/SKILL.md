@@ -31,10 +31,10 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 
 ## Wayfinding line
 
-- Phone register exception (DESIGN, “Phone register hierarchy”). Keep the title whole in the shell bar. Preserve
-  the nearest parent and the workspace link. Shorten distant breadcrumbs first, using the home icon with an
-  accessible workspace name when space is tight. Never split a short title or strand a letter. Check at 360 px
-  in English, Turkish and a longer translation. Check the last row and keyboard focus above the action bar.
+- Phone registers (DESIGN, “Phone register hierarchy”). Keep the full h1 in the content above the tabs.
+  Reserve the shell bar for navigation. Prefer the nearest parent, omit distant ancestors first and keep
+  breadcrumbs on one line. Check at 360 px in English, Turkish and a longer translation. Check the last
+  row and keyboard focus above the action bar.
 
 - The ancestors joined by `›` (`Breadcrumbs`) sit in the shell's top row, after the workspace's name, on every page
   (`TopBarTrail`; `Page` puts them there, a screen only passes `breadcrumbs`). Never a trail above the title in the

@@ -819,7 +819,7 @@ Settings lists its sections in the Settings dialog.
 
 ### Wayfinding rules
 
-**Phone register hierarchy (owner decision, 20 Dec 2026).** Put the current register's single `h1` in the shell bar. Give the current title first claim on the space, then the nearest parent. Keep the workspace link and its accessible name. In the compact three-part trail its home icon can stand for the workspace name. When the section is the title, say it once and keep the section link. Shorten or omit distant ancestors before taking space from the page title. Keep the full path available through navigation. A short title like “Controls” must stay whole. Long titles can wrap between words. Never leave a final letter on a separate line. Check at 360 px in English, Turkish and a longer translation.
+**Phone register hierarchy.** Keep the full page title as an `h1` in the content, above tabs and filters. The shell bar is for navigation only. Show the workspace and section, or the nearest parent or return link on deeper pages. Omit distant ancestors before shortening a long breadcrumb. Keep the full destination accessible. Never break a breadcrumb onto two lines or strand a letter. A long page heading can wrap between words. Check at 360 px in English, Turkish and a longer translation.
 
 On a top-level register, put the area tabs before any view switch, followed by search and filters. The tools scroll with the list. Keep the labelled page actions within reach at the bottom, respecting the device safe area. Reserve their measured height so the last row, pager and keyboard focus remain visible. A list with no actions needs no bar. Record and connector details, settings panes, embedded pages, and pages with a return path, mark or status keep their own heading and wayfinding.
 

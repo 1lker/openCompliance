@@ -2647,8 +2647,3 @@ button.oc-list-row-trigger {
     inset-block-end: calc(var(--oc-register-clearance, 0px) + var(--spacing-2));
   }
 }
-
-.oc-register-tools {
-  padding-inline: var(--spacing-6);
-  padding-block-start: var(--spacing-2);
-}

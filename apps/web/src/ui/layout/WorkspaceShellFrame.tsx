@@ -23,7 +23,7 @@ import type { NavIcon } from "../../workspace-nav";
 import { goShortcut, shortcuts } from "../shortcuts";
 import "../shell.css";
 import { RecordPanelContext } from "./RecordNavigation";
-import { TopBarBackSlotContext, TopBarSection, TopBarTrailSlotContext, useRegisterTrail } from "./TopBarTrail";
+import { TopBarBackSlotContext, TopBarTrailSlotContext } from "./TopBarTrail";
 import { AppSidebar, DockModeContext, SidebarTriggerGlyph } from "./AppSidebar";
 
 export type ShellNavItem = {
@@ -270,7 +270,6 @@ export function WorkspaceShellFrame({
   const [recordPanel, setRecordPanel] = useState<HTMLDivElement | null>(null);
   const [trailSlot, setTrailSlot] = useState<HTMLDivElement | null>(null);
   const [backSlot, setBackSlot] = useState<HTMLDivElement | null>(null);
-  useRegisterTrail(trailSlot);
   const sideNav = (
     <AppSidebar
       recordTarget={isCompact ? undefined : setRecordPanel}
@@ -344,7 +343,7 @@ export function WorkspaceShellFrame({
           <nav aria-label={t("shell.locationCrumb")} className="oc-inset-crumbs" data-oc-nav="top">
             {homeHref
               ? (
-                <a href={homeHref} className="oc-inset-crumb-root" title={typeof workspaceName === "string" ? workspaceName : undefined}>
+                <a href={homeHref} className="oc-inset-crumb-root">
                   <HomeIcon />
                   <span>{workspaceName}</span>
                 </a>
@@ -354,7 +353,7 @@ export function WorkspaceShellFrame({
               <>
                 <span className="oc-inset-crumb-sep" aria-hidden="true" />
                 {crumbHref
-                  ? <a href={crumbHref} className="oc-inset-crumb" title={crumb}>{crumb}</a>
+                  ? <a href={crumbHref} className="oc-inset-crumb">{crumb}</a>
                   : <span className="oc-inset-crumb">{crumb}</span>}
               </>
             )}
@@ -365,9 +364,7 @@ export function WorkspaceShellFrame({
         <div className="oc-inset-body">
           <TopBarBackSlotContext value={backSlot}>
             <TopBarTrailSlotContext value={trailSlot}>
-              <TopBarSection value={{ label: crumb, href: crumbHref }}>
-                <RecordPanelContext value={recordPanel}>{children}</RecordPanelContext>
-              </TopBarSection>
+              <RecordPanelContext value={recordPanel}>{children}</RecordPanelContext>
             </TopBarTrailSlotContext>
           </TopBarBackSlotContext>
         </div>

@@ -624,12 +624,13 @@ function WorkspacePage({
   const headerSlot = showHeader && (!embedded || hasTools) ? (
     <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
-      padding={mobileRegister ? 0 : pagePadding}
-      paddingBlockEnd={mobileRegister && !hasTools ? 0 : 3}
+      padding={pagePadding}
+      paddingBlockStart={mobileRegister ? 4 : pagePadding}
+      paddingBlockEnd={3}
       className={headerClassName}
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
-      <VStack ref={headerRef} gap={mobileRegister ? 2 : 4} className={mobileRegister && hasTools ? "oc-register-tools" : undefined}>
+      <VStack ref={headerRef} gap={mobileRegister ? 2 : 4}>
         {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           isRecord={isRecord}
           compactActions={compactOnPhone}

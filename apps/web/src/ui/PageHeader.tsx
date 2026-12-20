@@ -29,7 +29,7 @@ import { useIsNarrow } from "./breakpoints";
 import { listKeyLabel, listShortcuts } from "./shortcuts";
 import { useHasKeyboardList } from "./layout/useListKeyboard";
 import { Actions } from "./layout/Actions";
-import { TopBarBack, TopBarSection, TopBarTrail } from "./layout/TopBarTrail";
+import { TopBarBack, TopBarTrail } from "./layout/TopBarTrail";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
 import { arrangeActions, foldIntoMenu, type ActionNode } from "./pageHeaderActions";
@@ -123,14 +123,12 @@ export function PageHeader({
   areaRefs?: HeaderAreaRefs;
   isRecord?: boolean;
   compactActions?: boolean;
-  /** On a phone the shell holds the register title and the page provides an action bar. */
+  /** Destination for phone register actions below the list. */
   registerActions?: HTMLDivElement | null;
 }) {
   const narrow = useIsNarrow();
   const { t } = useTranslation("controls-frameworks");
   const hasList = useHasKeyboardList();
-  const section = useContext(TopBarSection);
-  const sameSection = registerActions !== undefined && section.label === title;
   const heading = titleSize === "section" ? (
     <Text
       as="h1"
@@ -152,7 +150,7 @@ export function PageHeader({
       tabIndex={headingRef ? -1 : undefined}
       className="oc-header-heading"
     >
-      {sameSection && section.href ? <a href={section.href}>{title}</a> : title}
+      {title}
     </Heading>
   );
   const titleLine = titleSize === "section" ? SECTION_FIRST_LINE : FIRST_LINE;
@@ -190,36 +188,9 @@ export function PageHeader({
     ? ({ minBlockSize: titleLine.blockSize, "--oc-header-title-line": titleLine.blockSize } as CSSProperties)
     : titleLine;
   const slot = areaRefs ? <div ref={areaRefs.actions} className="oc-portal-slot" /> : null;
-  if (registerActions !== undefined) {
-    // A register with only an overflow menu needs no bottom bar for a single icon.
-    const menuOnly = menu && !arranged.titlePrimary && !arranged.primary.length
-      && !arranged.lead.length && !arranged.secondaries.length;
-    return (
-      <>
-        <TopBarBack>{arrivalBack}</TopBarBack>
-        <TopBarTrail>
-          {breadcrumbs}
-          <div className="oc-register-heading" data-same-section={sameSection || undefined}>
-            {markedTitle}
-            {status}
-            {arranged.statusSelect}
-          </div>
-          {menuOnly && menu}
-        </TopBarTrail>
-        {registerActions && createPortal(
-          <Actions align="end" stretchBelow="narrow">
-            {arranged.lead}
-            {arranged.secondaries}
-            {!menuOnly && menu}
-            {slot}
-            {arranged.titlePrimary}
-            {arranged.primary}
-          </Actions>,
-          registerActions,
-        )}
-      </>
-    );
-  }
+  const mobileRegister = registerActions !== undefined;
+  const menuOnly = mobileRegister && menu && !arranged.titlePrimary && !arranged.primary.length
+    && !arranged.lead.length && !arranged.secondaries.length;
   const hasActions = isRecord || nodes.length > 0 || areaRefs !== undefined;
 
   const phoneActions = compact && !isRecord;
@@ -242,11 +213,11 @@ export function PageHeader({
       data-title-primary={arranged.titlePrimary ? "true" : undefined}
     >
       <StackItem size="fill" className="oc-header-title-slot">
-        {phoneActions && menu ? (
+        {(phoneActions || menuOnly) && menu ? (
           <HStack gap={2} vAlign="center" justify="between">{titleRow}{menu}</HStack>
         ) : titleRow}
       </StackItem>
-      {hasActions && !recordRow && (
+      {hasActions && !mobileRegister && !recordRow && (
         <HStack vAlign="center" className="oc-header-actions" style={compact ? undefined : firstLine}>
           <Actions align="end">
             {phoneActions && arranged.primary}
@@ -263,7 +234,7 @@ export function PageHeader({
   );
   const titleBlock = <div className="oc-header-title">{actionsBesideTitle}</div>;
 
-  const row = stack ? (
+  const row = stack && !mobileRegister ? (
     <VStack gap={2} className="oc-page-header-row">
       {titleBlock}
       {recordRow && (
@@ -293,6 +264,17 @@ export function PageHeader({
       <TopBarBack>{arrivalBack}</TopBarBack>
       <TopBarTrail>{breadcrumbs}</TopBarTrail>
       {row}
+      {registerActions && createPortal(
+        <Actions align="end" stretchBelow="narrow">
+          {arranged.lead}
+          {arranged.secondaries}
+          {!menuOnly && menu}
+          {slot}
+          {arranged.titlePrimary}
+          {arranged.primary}
+        </Actions>,
+        registerActions,
+      )}
     </VStack>
   );
 }
