@@ -341,7 +341,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
     ? <OnboardingProgress step={step} total={STEP_COUNT} label={t("progress")} text={t("stepOf", { step: step + 1, total: STEP_COUNT })} />
     : undefined;
   const back = step > 0 && step < DONE
-    ? <BackLink label={t("back")} variant="ghost" isDisabled={busy} onClick={() => setStep(step - 1)} />
+    ? <BackLink label={t("back")} variant="secondary" isDisabled={busy} onClick={() => setStep(step - 1)} />
     : undefined;
   const fallbackInitial = initials(shownName || host);
   const logoTile = (size?: "sm" | "lg") => <LogoTile src={logoSrc} fallback={fallbackInitial} size={size} />;

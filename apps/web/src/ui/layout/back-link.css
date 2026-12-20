@@ -23,3 +23,9 @@
 .oc-arrival-back .oc-back-link:not(:hover, :focus-visible) {
   color: var(--color-text-secondary);
 }
+
+@media (width < 40rem), (pointer: coarse) {
+  .astryx-button.oc-back-link {
+    min-block-size: var(--spacing-11);
+  }
+}

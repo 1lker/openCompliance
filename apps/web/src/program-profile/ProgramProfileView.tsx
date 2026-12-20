@@ -241,7 +241,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   const footer = (
     <Actions>
       {active > 0 && (
-        <BackLink label={t("programProfileView.back")} variant="ghost" isDisabled={busy} onClick={() => { setFailure(undefined); setActive(active - 1); }} />
+        <BackLink label={t("programProfileView.back")} variant="secondary" isDisabled={busy} onClick={() => { setFailure(undefined); setActive(active - 1); }} />
       )}
       <Button type="submit" variant="primary" label={t("programProfileView.continue")} isLoading={busy} isDisabled={!packsReady} />
     </Actions>
@@ -361,7 +361,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
               ))}
             </DividerRows>
             <Actions>
-              <BackLink label={t("programProfileView.back")} variant="ghost" onClick={() => setActive(NEXT_STEPS_INDEX - 1)} />
+              <BackLink label={t("programProfileView.back")} variant="secondary" onClick={() => setActive(NEXT_STEPS_INDEX - 1)} />
               <Button label={t("programProfileView.goToHome")} variant="primary" href={workspaceHref("overview")} />
             </Actions>
           </ContentStack>

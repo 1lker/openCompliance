@@ -473,7 +473,7 @@ export default function AssignedPolicies({
     <Page type="register">
       <ContentStack>
         <Actions>
-          <BackLink label={t("ack.backToAssigned")} variant="ghost" onClick={model.back} />
+          <BackLink isFlush label={t("ack.backToAssigned")} onClick={model.back} />
         </Actions>
         {screen.kind === "opening" && <RegionSkeleton label={t("ack.loadingAssignedRevision")} />}
         {screen.kind === "reading-error" && (
