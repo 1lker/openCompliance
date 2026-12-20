@@ -21,7 +21,7 @@ import { SetupStageText, SetupStepMark, type SetupStageState } from "../ui/statu
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
 import { LoadedAt, useHomeRead } from "./homeReads";
-import { isRoadmapStep, phaseSteps, SETUP_PHASES, SETUP_PHASE_ROWS } from "./setupPhases";
+import { isRoadmapStep, phaseSteps, SETUP_PHASES } from "./setupPhases";
 import {
   rememberedComplete,
   rememberComplete,
@@ -269,11 +269,22 @@ function stepOf(step: SetupStep, checklist: Checklist): RoadmapStep {
   };
 }
 
-function StepRow({ step, access }: { step: RoadmapStep; access: WorkspaceAccess }) {
+function StepRow({ step, access, compact }: { step: RoadmapStep; access: WorkspaceAccess; compact?: boolean }) {
   const title = t(`setup.step.${step.key}`);
   const { action } = step;
   const restricted = action && lacksViewCapability(access, action.view);
   const actionable = Boolean(action && !restricted);
+  if (compact && action && !restricted) {
+    return (
+      <ListRow
+        leading={<SetupStepMark state={step.state} />}
+        href={action.href}
+        title={action.label}
+        meta={step.key === "company_profile" ? <>{title} · {step.fact}</> : step.fact}
+        status={<RowGoEnd />}
+      />
+    );
+  }
   return (
     <ListRow
       aria-label={title}
@@ -311,49 +322,47 @@ function ChecklistRows({ groups, profile, access, byStage }: {
       <StepRow step={profile} access={access} />
     </Rows>
   );
-  const stageRows = (group: StageGroup, rows = group.rows) => {
-    const { stage } = group;
-    const title = stageTitles[stage.key];
+  if (byStage) {
     return (
-      <StepGroup
-        key={stage.key}
-        title={title}
-        hint={next && rows.includes(next) ? t("setup.nextStep") : undefined}
-        status={rows[0] === group.rows[0] && <SetupStageText state={stageState(stage)} />}
-      >
-        {rows.map((row) => <StepRow key={row.key} step={row} access={access} />)}
-      </StepGroup>
+      <>
+        {profileRow}
+        {groups.map(({ stage, rows }) => (
+          <StepGroup
+            key={stage.key}
+            title={stageTitles[stage.key]}
+            hint={next && rows.includes(next) ? t("setup.nextStep") : undefined}
+            status={<SetupStageText state={stageState(stage)} />}
+          >
+            {rows.map((row) => <StepRow key={row.key} step={row} access={access} />)}
+          </StepGroup>
+        ))}
+      </>
     );
-  };
-  if (byStage) return <>{profileRow}{groups.map((group) => stageRows(group))}</>;
+  }
 
-  const steps = new Map(groups.flatMap((group) => group.rows.map((row) => [row.key, { row, group }] as const)));
+  const steps = new Map(groups.flatMap((group) => group.rows.map((row) => [row.key, row] as const)));
   const current = SETUP_PHASES.find((phase) =>
-    (phase === "getSetUp" && profile?.action) || phaseSteps(phase).some((key) => steps.get(key)?.row.action));
+    (phase === "getSetUp" && profile?.action) || phaseSteps(phase).some((key) => steps.get(key)?.action));
   return (
     <>
       {SETUP_PHASES.map((phase) => {
-        const sections = new Map<StageGroup, RoadmapStep[]>();
-        for (const key of phaseSteps(phase)) {
-          const entry = steps.get(key);
-          if (!entry) continue;
-          const section = sections.get(entry.group) ?? [];
-          section.push(entry.row);
-          sections.set(entry.group, section);
-        }
-        const rows = Array.from(sections.values()).flat();
+        const rows = phaseSteps(phase).flatMap((key) => steps.get(key) ?? []);
         if (phase === "getSetUp" && profile) rows.unshift(profile);
         if (!rows.length) return null;
-        const done = rows.filter((row) => row.state === "done").length;
+        const open = rows.filter((row) => row.state !== "done");
+        const done = rows.length - open.length;
         return (
           <TightStack key={phase}>
             <SetupGroupHeading
               label={t(`setup.${phase}`)}
               state={done === rows.length ? "done" : current === phase ? "in_progress" : "not_started"}
-              count={t("setup.stepsDone", { done: formatCount(done), total: formatCount(rows.length) })}
+              count={`${formatCount(done)}/${formatCount(rows.length)}`}
             />
-            {phase === "getSetUp" && profileRow}
-            {Array.from(sections, ([group, section]) => stageRows(group, section))}
+            {open.length > 0 && (
+              <Rows kind="steps" aria-label={t(`setup.${phase}`)}>
+                {open.map((row) => <StepRow key={row.key} step={row} access={access} compact />)}
+              </Rows>
+            )}
           </TightStack>
         );
       })}
@@ -408,7 +417,7 @@ function useSetupChecklist(access: WorkspaceAccess, onAccessChange: (error?: Api
   };
 }
 
-/** Pattern 4 keeps setup in the rail. The existing stage toggle changes grouping without hiding any work. */
+/** Pattern 4 keeps setup in the rail. The stage view includes completed steps and their details. */
 export default function SetupChecklist({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
@@ -423,9 +432,9 @@ export default function SetupChecklist({ access, onAccessChange }: {
     if (byStage && !hidden && !loading) document.getElementById(HEADING_ID)?.scrollIntoView();
   }, [byStage, hidden, loading]);
   if (hidden) return null;
-  if (loading) return <HomeSetupSkeleton phases={SETUP_PHASE_ROWS} />;
+  if (loading) return <HomeSetupSkeleton phases={SETUP_PHASES} />;
 
-  // The progress bar covers all stages. The phase counts and next action follow the visible steps.
+  // The meter follows the active view, including the profile in the default step total.
   const stages = data?.stages.filter((stage) => stage.steps.some((step) => step.state !== "not_available")) ?? [];
   const done = stages.filter((stage) => stageState(stage) === "done").length;
   const groups = data ? stages.flatMap((stage) => {
@@ -436,8 +445,9 @@ export default function SetupChecklist({ access, onAccessChange }: {
   }) : [];
   const rows = groups.flatMap((group) => group.rows);
   if (profile.step) rows.unshift(profile.step);
+  const completed = rows.filter((row) => row.state === "done").length;
   const stepCount = t("setup.totalSteps", {
-    done: formatCount(rows.filter((row) => row.state === "done").length),
+    done: formatCount(completed),
     total: formatCount(rows.length),
   });
   return (
@@ -471,10 +481,11 @@ export default function SetupChecklist({ access, onAccessChange }: {
         <>
           <ProgressBar
             label={t("setup.setupProgress")}
-            value={done}
-            max={Math.max(stages.length, 1)}
-            hasValueLabel
-            formatValueLabel={() => t("setup.done", { done: formatCount(done), total: formatCount(stages.length) })}
+            value={byStage ? done : completed}
+            max={Math.max(byStage ? stages.length : rows.length, 1)}
+            isLabelHidden={!byStage}
+            hasValueLabel={byStage}
+            formatValueLabel={() => byStage ? t("setup.done", { done: formatCount(done), total: formatCount(stages.length) }) : stepCount}
           />
           <ChecklistRows groups={groups} profile={profile.step} access={access} byStage={byStage} />
         </>

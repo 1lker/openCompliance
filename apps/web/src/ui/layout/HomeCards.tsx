@@ -82,7 +82,7 @@ export function HomeCard({
 /**
  * One group of work that folds: its label and count are the trigger (a heading holding a button, so the group is
  * named in the outline and its state is announced). Its header is a filled band with no line (Linear's group header,
- * as on My work): the chevron, a dot in the group's tone, the label and its count in quiet ink. `footer` ends the group.
+ * as on My work): the chevron, a dot in the group's tone, the label and its count in quiet ink. `action` sits beside the trigger.
  */
 export function HomeGroup({
   label,
@@ -90,7 +90,7 @@ export function HomeGroup({
   tone = "neutral",
   isOpen,
   onOpenChange,
-  footer,
+  action,
   children,
 }: {
   label: string;
@@ -98,7 +98,7 @@ export function HomeGroup({
   tone?: HomeTone;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
-  footer?: ReactNode;
+  action?: ReactNode;
   children?: ReactNode;
 }) {
   const bodyId = useId();
@@ -114,10 +114,10 @@ export function HomeGroup({
             end={<Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />}
           />
         </button>
+        {isOpen && action}
       </h3>
       <div id={bodyId} className="oc-home-group-body" hidden={!isOpen}>
         {isOpen && children}
-        {isOpen && footer && <div className="oc-home-group-foot">{footer}</div>}
       </div>
     </div>
   );
@@ -268,14 +268,21 @@ export function PhaseTrack({ steps, current, label, states, note }: {
 }
 
 /** A framework's (or another share's) line: its name and the figure at the end, a bar, then the count it stands for. */
-export function MeterLine({ name, figure, bar, detail }: { name: ReactNode; figure?: ReactNode; bar: ReactNode; detail?: ReactNode }) {
+export function MeterLine({ name, figure, bar, detail, inlineCount }: {
+  name: ReactNode;
+  figure?: ReactNode;
+  bar: ReactNode;
+  detail?: ReactNode;
+  inlineCount?: string;
+}) {
   return (
-    <div className="oc-home-meter">
+    <div className="oc-home-meter" data-inline={inlineCount ? true : undefined}>
       <span className="oc-home-meter-head">
         <span className="oc-home-meter-name">{name}</span>
         {figure && <Text type="supporting" weight="medium" hasTabularNumbers>{figure}</Text>}
       </span>
       {bar}
+      {inlineCount && <Text type="supporting" hasTabularNumbers>{inlineCount}</Text>}
       {detail && <Text type="supporting" color="secondary" hasTabularNumbers>{detail}</Text>}
     </div>
   );
