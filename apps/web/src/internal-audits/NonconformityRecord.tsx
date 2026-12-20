@@ -186,6 +186,7 @@ export default function NonconformityRecord({
   canManageProgram,
   canUpdateNonconformity,
   overlays,
+  listHref,
   onBack,
   onTab,
   onEdit,
@@ -200,6 +201,7 @@ export default function NonconformityRecord({
   canManageProgram: boolean;
   canUpdateNonconformity: boolean;
   overlays?: ReactNode;
+  listHref: string;
   onBack: () => void;
   onTab: (tab: NonconformityRecordTab) => void;
   onEdit: (detail: NonconformityDetail, nextStatus?: "open" | "action_completed") => void;
@@ -224,7 +226,6 @@ export default function NonconformityRecord({
     if (nc?.id) headingRef.current?.focus();
   }, [nc?.id]);
 
-  const listHref = governanceHref({ section: "corrective-actions" });
   const crumbs = (
     <Breadcrumbs label={t("correctiveActionNavigation")}>
       <BreadcrumbItem href={governanceHref({ section: "audits" })}>{t("internalAudits")}</BreadcrumbItem>

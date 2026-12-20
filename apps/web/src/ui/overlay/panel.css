@@ -173,6 +173,11 @@
   padding-block-start: 0;
 }
 
+/* A Properties card after another block still needs its inset to offset the heading's negative margin. */
+.oc-panel .oc-peek-blocks > :not([hidden]) + .oc-panel-card {
+  padding-block-start: var(--oc-panel-card-inset);
+}
+
 /* A block inside a card is a sub-heading with its content: no second frame. */
 .oc-panel .oc-peek-block .oc-peek-block,
 .oc-panel .oc-panel-card .oc-peek-block {

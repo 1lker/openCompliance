@@ -920,6 +920,24 @@
     "clerkEmpty": "In den Mitarbeiterorganisationen wurden keine Administratoren gefunden.",
     "clerkRefused": "Prüfen Sie Instanz-ID und geheimen Schlüssel und führen Sie den Test erneut aus.",
     "clerkRequired": "Verbinden Sie eine Clerk-Instanz, um MFA für Organisationsadministratoren zu prüfen.",
+    "dopplerMfaRule": "Doppler-Mitglieder-MFA",
+    "dopplerTokensRule": "Doppler-Service-Account-Token",
+    "dopplerWorkplace": "Workplace-ID",
+    "dopplerSaml": "SAML SSO",
+    "dopplerScim": "SCIM-Bereitstellung",
+    "dopplerOn": "Ein",
+    "dopplerSetup": "Das Audit-Token ist nur lesend und sieht keine Secrets. Das optionale Service-Account-Token listet nur Service-Accounts und ihre Token auf.",
+    "dopplerRefused": "Prüfen Sie die Workplace-ID und die Token und führen Sie die Tests erneut aus.",
+    "dopplerRequired": "Verbinden Sie einen Doppler-Workplace, um Mitglieder-MFA und Service-Account-Token zu prüfen.",
+    "dopplerTokensSummary": "{{number}} von {{total}} innerhalb der Richtlinie",
+    "dopplerIdle": "Maximale Tage ohne Nutzung eines Tokens",
+    "dopplerRole": {
+      "owner": "Eigentümer",
+      "admin": "Admin",
+      "collaborator": "Mitarbeiter",
+      "viewer": "Betrachter",
+      "no_access": "Kein Zugriff"
+    },
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Cluster-admin-Bindungen",
     "kubernetesPolicies": "NetworkPolicies in jedem Namespace",
@@ -1372,6 +1390,14 @@
     "clerk": {
       "label": "Geheimer Schlüssel der Clerk-Instanz",
       "purpose": "Instanzidentität, Organisationsmitgliedschaften und MFA-Registrierung der Administratoren lesen. Clerk hat keinen Instanzschlüssel mit reinem Lesezugriff. Der Konnektor verwendet nur GET."
+    },
+    "dopplerAudit": {
+      "label": "Doppler-Audit-Token",
+      "purpose": "Liest den Workplace sowie Rolle, MFA- und Single-Sign-on-Status jedes Mitglieds. Audit-Token sind nur lesend und sehen keine Secrets."
+    },
+    "dopplerServiceAccounts": {
+      "label": "Service-Account-Token (optional)",
+      "purpose": "Listet Service-Accounts sowie Ablauf und letzte Nutzung ihrer API-Token auf. Geben Sie dem Account keinen Projektzugriff, damit er keine Secrets lesen kann."
     },
     "fleet": {
       "label": "Observer",

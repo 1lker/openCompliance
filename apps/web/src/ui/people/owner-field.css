@@ -105,3 +105,8 @@
 .oc-holder-row .oc-row-hover-actions {
   margin-inline-end: calc(-1 * var(--spacing-3));
 }
+
+.oc-owner-action {
+  color: var(--oc-current-ink);
+  font-weight: var(--font-weight-semibold);
+}

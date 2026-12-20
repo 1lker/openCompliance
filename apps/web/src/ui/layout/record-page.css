@@ -270,6 +270,9 @@
   column-gap: var(--spacing-4);
 }
 .oc-pane-header-wayfinding { grid-area: wayfinding; }
+.oc-pane-header-wayfinding:has(.oc-back-link) {
+  margin-block-end: calc(-1 * var(--spacing-1));
+}
 .oc-pane-header-title { grid-area: title; min-inline-size: 0; }
 .oc-pane-header-status { grid-area: status; display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
 .oc-pane-header-summary { grid-area: summary; }
@@ -456,4 +459,28 @@
     inline-size: max-content;
     visibility: hidden;
   }
+}
+
+/* Region pairs keep their labels, including translations that need a second line. */
+.oc-region-action-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr);
+  gap: var(--spacing-2);
+}
+.oc-region-action-pair .astryx-button {
+  min-block-size: var(--spacing-11);
+  block-size: auto;
+  padding-inline: var(--spacing-2);
+  white-space: normal;
+  text-align: center;
+}
+.oc-region-action-pair > :only-child {
+  grid-column: 1 / -1;
+}
+.oc-region-action-pair .astryx-button,
+.oc-region-action-pair .astryx-button span {
+  font-size: var(--text-supporting-size);
+  line-height: var(--spacing-4);
+  padding-block: 0;
+  white-space: normal;
 }

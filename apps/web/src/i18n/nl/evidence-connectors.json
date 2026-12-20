@@ -98,6 +98,7 @@
     "subject": "Onderwerp",
     "summary": "Samenvatting",
     "rule": "Regel",
+    "peekDescription": "Beschrijving van de controle",
     "observations": "Waarnemingen",
     "maskedObservations": "Gemaskeerde waarnemingen",
     "redactedJSON": "Afgeschermde JSON",
@@ -741,7 +742,9 @@
     "openAnthropic": "Anthropic openen",
     "anthropicResources": "Leden, uitnodigingen, workspaces en API-sleutels",
     "openClerk": "Clerk openen",
+    "openDoppler": "Doppler openen",
     "clerkResources": "Organisatiebeheerders en MFA",
+    "dopplerResources": "Workplace",
     "openKubernetes": "Kubernetes openen",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Clustertoegang, namespaces en pods",
@@ -772,6 +775,7 @@
     "openaiResources": "Gebruikers, uitnodigingen en project-API-sleutels",
     "openOpenai": "OpenAI openen",
     "clerk": "Clerk",
+    "doppler": "Doppler",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1826,6 +1830,18 @@
       "CLERK_SECRET_KEY_FILE": {
         "label": "Geheime sleutel",
         "hint": "Clerk heeft geen alleen-lezen instantiesleutel. De geheime sleutel staat ook schrijven toe. Open Compliance verstuurt alleen GET-verzoeken."
+      },
+      "DOPPLER_WORKPLACE_ID": {
+        "label": "Workplace-ID",
+        "hint": "Het deel na dashboard.doppler.com/workplace/ in je Doppler-adres."
+      },
+      "DOPPLER_AUDIT_TOKEN_FILE": {
+        "label": "Audittoken",
+        "hint": "Begint met dp.audit. Alleen-lezen: het ziet geen secrets en wijzigt niets."
+      },
+      "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
+        "label": "Serviceaccounttoken",
+        "hint": "Begint met dp.sa. Alleen voor de tokentest; de rol heeft alleen View Service Accounts en View Service Account API Tokens nodig."
       },
       "KUBERNETES_URL": {
         "label": "API-server",

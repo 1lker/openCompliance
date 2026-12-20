@@ -106,6 +106,12 @@ export function parseGovernanceRoute(search: string): GovernanceRoute {
 
 export function buildGovernanceSearch(route: GovernanceRoute): string {
   const params = new URLSearchParams({ view: "internal-audits" });
+  for (const status of route.status) params.append("status", status);
+  if (route.section === "corrective-actions") {
+    for (const source of route.source) params.append("source", source);
+  }
+  if (route.q) params.set("q", route.q);
+  if (route.page > 1) params.set("page", String(route.page));
   if (route.auditId) {
     params.set("audit", route.auditId);
     if (route.revision !== null) params.set("revision", String(route.revision));
@@ -128,12 +134,6 @@ export function buildGovernanceSearch(route: GovernanceRoute): string {
     return `?${params}`;
   }
   if (route.section !== "audits") params.set("section", route.section);
-  for (const status of route.status) params.append("status", status);
-  if (route.section === "corrective-actions") {
-    for (const source of route.source) params.append("source", source);
-  }
-  if (route.q) params.set("q", route.q);
-  if (route.page > 1) params.set("page", String(route.page));
   if (route.peek) params.set("peek", `${route.peek.kind}:${route.peek.id}`);
   if (route.createKind) params.set("new", route.createKind);
   return `?${params}`;

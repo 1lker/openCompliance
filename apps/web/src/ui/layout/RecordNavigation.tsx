@@ -18,6 +18,7 @@ import { Notice } from "../states/Notice";
 import { useDebouncedSearch } from "../forms/useDebouncedSearch";
 import { FormDialog } from "../overlay/Dialogs";
 import { isPlainLinkClick } from "../plainLinkClick";
+import { BackLink } from "./BackLink";
 import { ListRow, RowGoEnd, Rows } from "./Rows";
 
 // Portal the live section list so counts, permissions and callbacks stay in the record's React tree.
@@ -129,8 +130,7 @@ export function RecordNavigation({ target, title, back, sections, current, label
         <nav aria-label={label}>
           <VStack gap={1} paddingInlineStart={3} paddingBlock={1}>
             <HStack align="center" gap={1}>
-              <Button variant="secondary" size="sm" isIconOnly label={back.label} tooltip={back.label}
-                href={back.href} icon={<Icon icon="oc:goBack" size="sm" />} />
+              <BackLink isIconOnly label={back.label} href={back.href} />
               {switcher}
             </HStack>
             <ul className="oc-sb-menu">

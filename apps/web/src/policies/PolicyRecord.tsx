@@ -1,3 +1,5 @@
+import { withoutTitleHeading } from "../ui/forms/markdownSource";
+import { BackLink } from "../ui/layout/BackLink";
 import { SignatureRequests } from "./SignatureRequests";
 import { Trans, useTranslation } from "react-i18next";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
@@ -90,16 +92,6 @@ function mainAction(detail: PolicyDetail, { canManage, canReview, canPublish }: 
     return canManage ? { label: translate("policies.newDraftRevision"), action: "revise" } : undefined;
   }
   return canManage ? { label: translate("policies.newDraftRevision"), action: "revise" } : undefined;
-}
-
-/**
- * The policy text without a leading level-one heading that only repeats the policy's title: the page title already
- * says it. Any other first heading stays.
- */
-function withoutTitleHeading(content: string, title: string): string {
-  const match = /^\s*#\s+(.+?)\s*#*\s*(?:\r?\n|$)/.exec(content);
-  if (!match || match[1]!.trim().toLocaleLowerCase() !== title.trim().toLocaleLowerCase()) return content;
-  return content.slice(match[0].length).replace(/^\s*\n/, "");
 }
 
 export default function PolicyRecord({
@@ -694,7 +686,7 @@ export default function PolicyRecord({
           )}
         </>
       )}
-      secondaryActions={historical ? <Button variant="secondary" label={t("policies.backToLatest")} onClick={() => setEarlier(undefined)} /> : secondaryHeaderActions}
+      secondaryActions={historical ? <BackLink variant="secondary" label={t("policies.backToLatest")} onClick={() => setEarlier(undefined)} /> : secondaryHeaderActions}
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       facts={facts}

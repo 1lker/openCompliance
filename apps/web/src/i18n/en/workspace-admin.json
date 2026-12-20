@@ -920,6 +920,24 @@
     "clerkEmpty": "No administrators were found in the staff organizations.",
     "clerkRefused": "Check the instance ID and secret key, then run the test again.",
     "clerkRequired": "Connect a Clerk instance to check MFA for organization administrators.",
+    "dopplerMfaRule": "Doppler member MFA",
+    "dopplerTokensRule": "Doppler service account tokens",
+    "dopplerWorkplace": "Workplace ID",
+    "dopplerSaml": "SAML SSO",
+    "dopplerScim": "SCIM provisioning",
+    "dopplerOn": "On",
+    "dopplerSetup": "The Audit token is read-only and cannot see secrets. The optional service account token only lists service accounts and their tokens.",
+    "dopplerRefused": "Check the workplace ID and the tokens, then run the tests again.",
+    "dopplerRequired": "Connect a Doppler workplace to check member MFA and service account tokens.",
+    "dopplerTokensSummary": "{{number}} of {{total}} within policy",
+    "dopplerIdle": "Maximum days a token may go unused",
+    "dopplerRole": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "collaborator": "Collaborator",
+      "viewer": "Viewer",
+      "no_access": "No access"
+    },
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Cluster-admin bindings",
     "kubernetesPolicies": "NetworkPolicies in each namespace",
@@ -1372,6 +1390,14 @@
     "clerk": {
       "label": "Clerk instance secret key",
       "purpose": "Read instance identity, organization memberships and administrator MFA enrollment. Clerk has no read-only instance key. The connector only uses GET."
+    },
+    "dopplerAudit": {
+      "label": "Doppler Audit token",
+      "purpose": "Read the workplace and each member's role, MFA and single sign-on state. Audit tokens are read-only and cannot see secrets."
+    },
+    "dopplerServiceAccounts": {
+      "label": "Service account token (optional)",
+      "purpose": "List service accounts and their API tokens' expiry and last use. Give the account no project access, so it cannot read secrets."
     },
     "fleet": {
       "label": "Observer",

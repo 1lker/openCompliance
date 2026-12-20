@@ -133,6 +133,13 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("clerk.instance") },
     { text: text("clerk.connect") },
   ],
+  doppler: () => [
+    { text: text("doppler.role") },
+    { text: text("doppler.create") },
+    { text: text("doppler.workplace") },
+    { text: text("doppler.serviceAccount") },
+    { text: text("doppler.connect") },
+  ],
   kubernetes: () => [
     { text: text("kubernetes.role") },
     { text: text("kubernetes.create") },

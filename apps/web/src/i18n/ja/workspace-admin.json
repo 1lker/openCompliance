@@ -920,6 +920,24 @@
     "clerkEmpty": "スタッフの組織に管理者が見つかりませんでした。",
     "clerkRefused": "インスタンスIDとシークレットキーを確認して、テストを再実行してください。",
     "clerkRequired": "Clerkインスタンスを接続すると、組織管理者のMFAをチェックできます。",
+    "dopplerMfaRule": "Doppler メンバーの MFA",
+    "dopplerTokensRule": "Doppler サービスアカウントのトークン",
+    "dopplerWorkplace": "ワークプレイス ID",
+    "dopplerSaml": "SAML SSO",
+    "dopplerScim": "SCIM プロビジョニング",
+    "dopplerOn": "オン",
+    "dopplerSetup": "Audit トークンは読み取り専用で、シークレットを見ることはできません。任意のサービスアカウントトークンは、サービスアカウントとそのトークンを一覧するだけです。",
+    "dopplerRefused": "ワークプレイス ID とトークンを確認してから、テストを再実行してください。",
+    "dopplerRequired": "メンバーの MFA とサービスアカウントのトークンを確認するには、Doppler のワークプレイスを接続してください。",
+    "dopplerTokensSummary": "{{total}} 件中 {{number}} 件がポリシー内",
+    "dopplerIdle": "トークンが未使用のままでよい最大日数",
+    "dopplerRole": {
+      "owner": "オーナー",
+      "admin": "管理者",
+      "collaborator": "コラボレーター",
+      "viewer": "閲覧者",
+      "no_access": "アクセスなし"
+    },
     "kubernetesCluster": "クラスター",
     "kubernetesBindings": "cluster-adminのバインディング",
     "kubernetesPolicies": "各名前空間のNetworkPolicy",
@@ -1372,6 +1390,14 @@
     "clerk": {
       "label": "Clerkインスタンスのシークレットキー",
       "purpose": "インスタンスの識別情報、組織のメンバーシップ、管理者のMFA登録状況を読み取ります。Clerkには読み取り専用のインスタンスキーがありません。コネクタはGETのみを使用します。"
+    },
+    "dopplerAudit": {
+      "label": "Doppler Audit トークン",
+      "purpose": "ワークプレイスと、各メンバーのロール、MFA、シングルサインオンの状態を読み取ります。Audit トークンは読み取り専用で、シークレットを見ることはできません。"
+    },
+    "dopplerServiceAccounts": {
+      "label": "サービスアカウントトークン(任意)",
+      "purpose": "サービスアカウントと、その API トークンの有効期限と最終使用日時を一覧します。シークレットを読めないよう、アカウントにはプロジェクトへのアクセス権を与えないでください。"
     },
     "fleet": {
       "label": "閲覧者",
