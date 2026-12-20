@@ -316,11 +316,12 @@ function TicketsTable({ tickets, kind, checkId }: {
     />
   );
 
+  // Keep the title trigger mounted when opening the peek makes the register stack.
   const ticketCell = (item: LinearTicketResult) => (
-    <TightStack>
+    <ContentStack>
       {issueSummary(item)}
       <LinkedPullRequests links={item.linkedPullRequests} />
-    </TightStack>
+    </ContentStack>
   );
 
   // Preserve the current assignment and creator fallback even when the approval predates a transfer.
@@ -494,16 +495,18 @@ function TicketsTable({ tickets, kind, checkId }: {
           ? t("providers.linear.assigneeNamed", { v0: assignee })
           : requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing");
         return (
-          <TightStack>
-            {issueTitle(item)}
-            <InlineFacts items={[
-              owner,
-              approvalFact,
-              deadlineFact,
-              item.implementedAt ? <>{completionLabel} <DateText value={item.implementedAt} withTime /></> : null,
-            ]} />
+          <ContentStack>
+            <ItemLines
+              lead={issueTitle(item)}
+              supporting={<InlineFacts items={[
+                owner,
+                approvalFact,
+                deadlineFact,
+                item.implementedAt ? <>{completionLabel} <DateText value={item.implementedAt} withTime /></> : null,
+              ]} />}
+            />
             <LinkedPullRequests links={item.linkedPullRequests} />
-          </TightStack>
+          </ContentStack>
         );
       }
       return (
