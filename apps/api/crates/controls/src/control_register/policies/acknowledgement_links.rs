@@ -16,11 +16,18 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{ACKNOWLEDGEMENT_LINK_DAYS, acknowledgements::revision_digest, bind_session};
-use crate::control_register::{ControlQuery, PAGE_SIZE};
+use crate::control_register::{PAGE_SIZE, text};
 
-#[derive(Serialize, ToSchema, FromRow)]
-#[serde(rename_all = "camelCase")]
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all(serialize = "camelCase"))]
 struct Outstanding {
+    person_id: String,
+    revision: i32,
+    #[schema(required = true)]
+    round_id: Option<String>,
+    #[schema(required = true)]
+    round_number: Option<i32>,
+    group_count: i64,
     id: String,
     display_name: String,
     policy_id: String,
@@ -42,77 +49,141 @@ struct Outstanding {
 pub struct OutstandingPage {
     access: access::Member,
     assignments: Vec<Outstanding>,
+    total_count: i64,
+    overdue_count: i64,
+    manual_count: i64,
     #[schema(required = true)]
     next_before: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutstandingQuery {
+    before: Option<String>,
+    q: Option<String>,
+    by_person: Option<bool>,
+    filter: Option<PendingFilter>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum PendingFilter {
+    Overdue,
+    Manual,
+}
+
 #[utoipa::path(get,path="/api/policy-acknowledgements/outstanding",operation_id="outstandingPolicyAcknowledgements",
-    params(("before"=Option<String>,Query,description="Cursor from the preceding page")),
+    params(("before"=Option<String>,Query,description="Cursor from the preceding page"),
+           ("q"=Option<String>,Query,description="Person or policy name"),
+           ("byPerson"=Option<bool>,Query,description="Group by person instead of policy"),
+           ("filter"=Option<String>,Query,description="overdue or manual (directory recipients without email)")),
     responses((status=200,description="Outstanding assignments across policies",body=OutstandingPage),
     (status=400,description="Invalid cursor",body=ApiError),(status=401,description="Sign-in required",body=ApiError),
     (status=403,description="Program management required",body=ApiError)))]
 pub async fn outstanding(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Query(query): Query<ControlQuery>,
+    Query(query): Query<OutstandingQuery>,
 ) -> Result<Json<OutstandingPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let (policy, before) = query
+    let by_person = query.by_person.unwrap_or(false);
+    let search = query
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .map(|q| text(q, limits::TITLE_MAX))
+        .transpose()?;
+    let (policy, person, before) = query
         .before
-        .map(|s| {
-            let (policy, id) = s.split_once('.').ok_or_else(errors::invalid)?;
-            Ok::<_, AppError>((
-                Some(validation::positive_id(policy)?),
-                Some(id.parse::<i64>().map_err(|_| errors::invalid())?),
-            ))
+        .as_deref()
+        .map(|cursor| {
+            let (group, id) = cursor.rsplit_once('.').ok_or_else(errors::invalid)?;
+            let id = id.parse::<i64>().map_err(|_| errors::invalid())?;
+            if by_person {
+                Ok::<_, AppError>((None, Some(text(group, limits::TEXT_MAX)?), Some(id)))
+            } else {
+                Ok((Some(validation::positive_id(group)?), None, Some(id)))
+            }
         })
         .transpose()?
         .unwrap_or_default();
-    // Negative cursor values keep pre-round direct grants disjoint from round recipients.
-    let mut assignments = sqlx::query_as::<_, Outstanding>(
+    // Keep the facet totals even when the selected filter has no matches. Both the
+    // totals and the bounded page see the same snapshot. Negative IDs are direct grants.
+    let (total_count, overdue_count, manual_count, sqlx::types::Json(mut assignments)):
+        (i64,i64,i64,sqlx::types::Json<Vec<Outstanding>>) = sqlx::query_as(
         "WITH pending AS (
            SELECT r.id, p.display_name, r.policy_id, a.active_revision AS revision,
                   r.added_at AS assigned_at, r.due_on, p.member_id IS NULL AND r.member_id IS NULL AS directory_only,
                   p.email IS NOT NULL AS has_email, r.link_mail_due IS NOT NULL AS mail_pending,
-                  r.link_emailed_at AS emailed_at
+                  r.link_emailed_at AS emailed_at, a.round_id::text AS round_id, a.round_number,
+                  COALESCE('m:' || p.member_id,'m:' || r.member_id,'d:' || p.id::text) AS person_id
            FROM policy_distribution_recipients r
            JOIN policy_distribution_active_rounds a USING (workspace_id,round_id,policy_id)
            JOIN policy_directory_people p ON (p.workspace_id,p.id)=(r.workspace_id,r.person_id)
            WHERE r.workspace_id=$1 AND p.active AND r.closed_state IS NULL AND r.acknowledged_at IS NULL
            UNION ALL
            SELECT -g.assignment_id,COALESCE(m.display_name,m.contact_email,''),g.policy_id,g.revision,
-                  s.assigned_at,s.due_on,false,false,false,NULL::timestamptz
+                  s.assigned_at,s.due_on,false,false,false,NULL::timestamptz,NULL,NULL,'m:' || g.recipient_member_id
            FROM policy_acknowledgement_grants g
            JOIN policy_acknowledgement_assignments s ON (s.workspace_id,s.id)=(g.workspace_id,g.assignment_id)
            JOIN program_policy_revision_lifecycle l ON (l.workspace_id,l.policy_id,l.revision)=(g.workspace_id,g.policy_id,g.revision)
            LEFT JOIN workspace_member_profiles m ON (m.workspace_id,m.member_id)=(g.workspace_id,g.recipient_member_id)
            WHERE g.workspace_id=$1 AND g.round_id IS NULL AND l.state='in_force' AND m.deactivated_at IS NULL
              AND NOT EXISTS (SELECT FROM policy_acknowledgements k WHERE (k.workspace_id,k.assignment_id)=(g.workspace_id,g.assignment_id))
+         ), matched AS (
+           SELECT p.*, d.title, (statement_timestamp() AT TIME ZONE 'UTC')::date AS as_of
+           FROM pending p JOIN program_policy_revisions d
+             ON (d.workspace_id,d.policy_id,d.revision)=($1,p.policy_id,p.revision)
+           WHERE $2::text IS NULL OR strpos(lower(p.display_name),lower($2))>0 OR strpos(lower(d.title),lower($2))>0
          ), counted AS (
-           SELECT pending.*,count(*) OVER (PARTITION BY policy_id) AS policy_count FROM pending
+           SELECT m.*,count(*) OVER (PARTITION BY policy_id) AS policy_count,
+                  count(*) OVER (PARTITION BY person_id) AS person_count
+           FROM matched m
+           WHERE (NOT $3 OR due_on<as_of) AND (NOT $4 OR (directory_only AND NOT has_email))
+         ), page AS (
+           SELECT id::text AS id,display_name,policy_id::text AS policy_id,title,assigned_at,directory_only,
+                  due_on,has_email,mail_pending,emailed_at,policy_count,as_of,revision,round_id,round_number,
+                  person_id,CASE WHEN $5 THEN person_count ELSE policy_count END AS group_count
+           FROM counted c
+           WHERE $8::bigint IS NULL OR
+             CASE WHEN $5 THEN (c.person_id,c.id)<($7::text,$8) ELSE (c.policy_id,c.id)<($6::bigint,$8) END
+           ORDER BY CASE WHEN $5 THEN c.person_id END DESC,
+                    CASE WHEN NOT $5 THEN c.policy_id END DESC,c.id DESC LIMIT $9
          )
-         SELECT p.id::text AS id,p.display_name,p.policy_id::text AS policy_id,d.title,p.assigned_at,p.directory_only,
-                p.due_on,p.has_email,p.mail_pending,p.emailed_at,p.policy_count,
-                (statement_timestamp() AT TIME ZONE 'UTC')::date AS as_of
-         FROM counted p JOIN program_policy_revisions d ON (d.workspace_id,d.policy_id,d.revision)=($1,p.policy_id,p.revision)
-         WHERE $2::bigint IS NULL OR (p.policy_id,p.id)<($2,$3)
-         ORDER BY p.policy_id DESC,p.id DESC LIMIT $4")
+         SELECT count(*),count(*) FILTER (WHERE due_on<as_of),
+                count(*) FILTER (WHERE directory_only AND NOT has_email),
+                COALESCE((SELECT jsonb_agg(page) FROM page),'[]'::jsonb)
+         FROM matched")
     .bind(&member.workspace_id)
+    .bind(search)
+    .bind(matches!(query.filter,Some(PendingFilter::Overdue)))
+    .bind(matches!(query.filter,Some(PendingFilter::Manual)))
+    .bind(by_person)
     .bind(policy)
+    .bind(person)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
-    .fetch_all(&mut *tx)
+    .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
     let next_before = (assignments.len() > PAGE_SIZE).then(|| {
         let last = &assignments[PAGE_SIZE - 1];
-        format!("{}.{}", last.policy_id, last.id)
+        let group = if by_person {
+            &last.person_id
+        } else {
+            &last.policy_id
+        };
+        format!("{group}.{}", last.id)
     });
     assignments.truncate(PAGE_SIZE);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(OutstandingPage {
         access: member,
         assignments,
+        total_count,
+        overdue_count,
+        manual_count,
         next_before,
     }))
 }
