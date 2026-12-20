@@ -229,9 +229,19 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
   const isAccess = kind === "access";
   const completionLabel = isAccess ? t("providers.common.granted") : t("providers.common.implemented");
 
-  const person = (actor: LinearActor) => (
-    <Person person={{ id: actor.id, displayName: actor.name?.trim() ?? "" }} />
-  );
+  // Let a long external name wrap at word boundaries without displacing the other columns.
+  const person = (actor: LinearActor) => {
+    const displayName = actor.name?.trim() ?? "";
+    return (
+      <Person
+        person={{ id: actor.id, displayName }}
+        nameContent={displayName ? <BreakAtSeparators value={displayName} /> : undefined}
+      />
+    );
+  };
+
+  const hasHistory = (item: LinearTicketResult) =>
+    !isAccess && Boolean(item.approvalAssignment || item.implementationAssignment);
 
   const assignment = (snapshot: LinearTicketResult["approvalAssignment"]) => {
     if (isAccess || !snapshot) return null;
@@ -278,55 +288,70 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
 
   const requesterCell = (item: LinearTicketResult) => {
     const assignee = assigneeOf(item);
-    if (assignee && item.assignee) return person(item.assignee);
+    if (assignee && item.assignee) return hasHistory(item) ? person(item.assignee) : <Text>{assignee}</Text>;
     const name = actorText(item.requester);
     if (!isAccess && name) return <Text color="secondary">{t("providers.linear.creator", { v0: name })}</Text>;
     return name ? <Text>{name}</Text> : <Text color="secondary">{t("providers.common.missing")}</Text>;
   };
 
-  const approvalFacts = (item: LinearTicketResult) => {
-    const due = item.standing === "emergency_approval_pending";
-    return [
-      {
-        label: t("providers.common.approvedBy"),
-        value: item.approver ? person(item.approver) : null,
-      },
-      {
-        label: t("providers.linear.assigneeAtApproval"),
-        value: assignment(item.approvalAssignment),
-      },
-      {
-        label: due ? t("providers.common.due") : t("providers.common.deadline"),
-        value: !isAccess && item.retrospectiveDeadline && item.standing !== "retrospectively_approved"
-          ? <DateText value={item.retrospectiveDeadline} withTime /> : null,
-      },
-    ];
+  const deadline = (item: LinearTicketResult) => {
+    if (isAccess || !item.retrospectiveDeadline || item.standing === "retrospectively_approved") return null;
+    const label = item.standing === "emergency_approval_pending" ? t("providers.common.due") : t("providers.common.deadline");
+    return <>{label} <DateText value={item.retrospectiveDeadline} withTime /></>;
   };
+
+  const approvalFacts = (item: LinearTicketResult) => [
+    {
+      label: t("providers.common.approvedBy"),
+      value: item.approver ? person(item.approver) : null,
+    },
+    {
+      label: t("providers.linear.assigneeAtApproval"),
+      value: assignment(item.approvalAssignment),
+    },
+  ];
 
   const implementationFact = (item: LinearTicketResult) => ({
     label: t("providers.linear.assigneeAtImplementation"),
     value: assignment(item.implementationAssignment),
   });
 
-  const approvalCell = (item: LinearTicketResult) => (
-    <ContentStack>
-      {item.approvalAt
-        ? <DateText value={item.approvalAt} withTime />
-        : !item.approver && <Text color="secondary">{t("providers.common.noneRecorded")}</Text>}
-      <Facts placement="stack" items={approvalFacts(item)} />
-    </ContentStack>
-  );
+  const approvalCell = (item: LinearTicketResult) => {
+    const approver = actorText(item.approver);
+    const date = item.approvalAt && <DateText value={item.approvalAt} withTime />;
+    const due = deadline(item);
+    const missing = !date && !approver && <Text color="secondary">{t("providers.common.noneRecorded")}</Text>;
+    if (!hasHistory(item)) {
+      return (
+        <TightStack>
+          {approver && <Text>{approver}</Text>}
+          {date}
+          {missing}
+          {due && <Text type="supporting" color="secondary">{due}</Text>}
+        </TightStack>
+      );
+    }
+    return (
+      <ContentStack>
+        {date}
+        {missing}
+        <Facts placement="stack" items={approvalFacts(item)} />
+        {due && <Text type="supporting" color="secondary">{due}</Text>}
+      </ContentStack>
+    );
+  };
 
-  const completionCell = (item: LinearTicketResult) => (
-    item.implementedAt
-      ? (
-        <ContentStack>
-          <DateText value={item.implementedAt} withTime />
-          {item.implementationAssignment && <Facts placement="stack" items={[implementationFact(item)]} />}
-        </ContentStack>
-      )
-      : <Text color="secondary">{t("providers.common.notRecorded")}</Text>
-  );
+  const completionCell = (item: LinearTicketResult) => {
+    if (!item.implementedAt) return <Text color="secondary">{t("providers.common.notRecorded")}</Text>;
+    const date = <DateText value={item.implementedAt} withTime />;
+    if (isAccess || !item.implementationAssignment) return date;
+    return (
+      <ContentStack>
+        {date}
+        <Facts placement="stack" items={[implementationFact(item)]} />
+      </ContentStack>
+    );
+  };
 
   const emergency = (item: LinearTicketResult) =>
     !isAccess && item.standing !== "approved" ? item.emergencyLabelMatched : null;
@@ -336,27 +361,21 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
     header: t("providers.linear.issue"),
     width: proportional(1),
     renderCell: (item) => {
-      const requester = actorText(item.requester);
-      const approver = actorText(item.approver);
-      const showDeadline = !isAccess
-        && item.retrospectiveDeadline !== null
-        && item.standing !== "retrospectively_approved";
-      const deadlineLabel = item.standing === "emergency_approval_pending" ? t("providers.common.due") : t("providers.common.deadline");
-      const approvalFact = approver && item.approvalAt
-        ? <>{t("providers.common.approvedBy")} {approver}, <DateText value={item.approvalAt} withTime /></>
-        : approver
-          ? t("providers.common.approvedBy2", { v0: approver })
-          : item.approvalAt
-            ? <>{t("providers.common.approved")} <DateText value={item.approvalAt} withTime /></>
-            : null;
-      const deadlineFact = showDeadline && item.retrospectiveDeadline
-        ? <>{deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime /></>
-        : null;
-      const assignee = assigneeOf(item);
-      const owner = assignee
-        ? t("providers.linear.assigneeNamed", { v0: assignee })
-        : requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing");
-      if (isAccess || (!item.approvalAssignment && !item.implementationAssignment)) {
+      const deadlineFact = deadline(item);
+      if (!hasHistory(item)) {
+        const requester = actorText(item.requester);
+        const approver = actorText(item.approver);
+        const approvalFact = approver && item.approvalAt
+          ? <>{t("providers.common.approvedBy")} {approver}, <DateText value={item.approvalAt} withTime /></>
+          : approver
+            ? t("providers.common.approvedBy2", { v0: approver })
+            : item.approvalAt
+              ? <>{t("providers.common.approved")} <DateText value={item.approvalAt} withTime /></>
+              : null;
+        const assignee = assigneeOf(item);
+        const owner = assignee
+          ? t("providers.linear.assigneeNamed", { v0: assignee })
+          : requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing");
         return (
           <TightStack>
             {issueTitle(item)}
@@ -390,13 +409,14 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
             },
             implementationFact(item),
           ]} />
+          {deadlineFact && <Text>{deadlineFact}</Text>}
           <LinkedPullRequests links={item.linkedPullRequests} />
         </ContentStack>
       );
     },
   }];
 
-  const hasAssignmentHistory = !isAccess && tickets.some((item) => item.approvalAssignment || item.implementationAssignment);
+  const hasAssignmentHistory = tickets.some(hasHistory);
   const columns: TableColumn<LinearTicketResult>[] = [
     { key: "ticket", header: t("providers.linear.issue"), width: proportional(hasAssignmentHistory ? 1.15 : 1.5, { minWidth: 0 }), renderCell: ticketCell },
     { key: "requester", header: isAccess ? t("providers.linear.creator2") : t("providers.linear.assignee"), width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
