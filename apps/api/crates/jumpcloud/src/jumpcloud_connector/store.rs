@@ -10,9 +10,9 @@ use super::{
     rules::{self, Outcome, Receipt},
 };
 use crate::{
-    connector_contract::schedule::LEASE_SECONDS,
+    connector_contract::{Provider, schedule::LEASE_SECONDS},
     people::{PersonRef, person_sql},
-    test_settings,
+    saved_settings, test_settings,
 };
 
 /// Column limit of `jumpcloud_connections.org_name` (`CHECK (length(org_name) BETWEEN 1 AND 256)`
@@ -284,6 +284,22 @@ pub(crate) async fn disconnect(
         .execute(connection)
         .await?;
     Ok(deleted.rows_affected() == 1)
+}
+
+/// The workspaces that connect with an API key of their own and have a scheduled run due, the one
+/// due longest first.
+pub(crate) async fn due_workspaces(
+    executor: impl sqlx::PgExecutor<'_>,
+) -> Result<Vec<String>, sqlx::Error> {
+    let in_use =
+        saved_settings::in_use_sql("c.workspace_id", Provider::Jumpcloud, super::API_KEY_FILE);
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT c.workspace_id FROM jumpcloud_connections c
+          WHERE c.enabled AND c.next_due_at <= statement_timestamp() AND {in_use}
+          ORDER BY c.next_due_at, c.workspace_id"
+    )))
+    .fetch_all(executor)
+    .await
 }
 
 /// Claims the workspace's scheduled run when enabled, due and unleased, moving `next_due_at` one

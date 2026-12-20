@@ -108,7 +108,7 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::jumpcloud::api_key_readable(Path::new(&config.api_key_file())).await {
+        if live::jumpcloud::api_key_readable(&config).await {
             Self::Configured
         } else {
             Self::Invalid

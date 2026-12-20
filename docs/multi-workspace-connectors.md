@@ -2,6 +2,8 @@
 
 The [catalogue](../apps/api/crates/connectors/src/connector_contract.rs) has 56 providers.
 **54 are server-bound**. Each has an administrator form and one workspace selector.
+Two of them, [DigitalOcean and JumpCloud](#design-note-for-connector-groups), can also be
+connected by each workspace of a shared installation with its own account.
 **Two are workspace-configured**. Email domain and People joins use workspace records
 and need no provider credential. Prowler, task sync and the public Trust Center are
 [separate bindings](#workspace-configured-providers-and-related-bindings).
@@ -19,7 +21,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 
 ## How to read the inventory
 
-- **Server-bound** covers both sources for every row below. [Environment settings](../apps/api/crates/core/src/config.rs) take precedence over [settings saved in the app](../apps/api/crates/connectors/src/saved_settings.rs). A switch can mask both. The form fills in the current workspace unless the environment supplies it. The [database](../apps/api/migrations/0576_connector_settings_by_workspace.sql) can hold one set of settings and switches for the installation and one for each workspace. No form, startup step or worker uses a workspace's own set yet, so a second workspace still cannot connect its own account.
+- **Server-bound** covers both sources for every row below. [Environment settings](../apps/api/crates/core/src/config.rs) take precedence over [settings saved in the app](../apps/api/crates/connectors/src/saved_settings.rs). A switch can mask both. The form fills in the current workspace unless the environment supplies it. The [database](../apps/api/migrations/0576_connector_settings_by_workspace.sql) can hold one set of settings and switches for the installation and one for each workspace. Only DigitalOcean and JumpCloud use a workspace's own set, in `multi` mode. For every other connector a second workspace still cannot connect its own account.
 - The input column lists [form fields](../apps/api/crates/connectors/src/saved_settings/registry.rs) and additional server options. Replace the final `WORKSPACE` in the binding with each suffix. For example, GitHub's `APP_ID` is `OPEN_COMPLIANCE_GITHUB_APP_ID`. Fields ending in `_FILE` name files, including [Compose secret mounts](../deploy/compose/). For form submissions the server seals those fields in `connector_settings` with the server encryption secret, then writes private files under `OPEN_COMPLIANCE_CONNECTOR_RUNTIME_DIRECTORY` at startup or reload. Other form fields are text. **Extra** means outside the form.
 - **Sealed in DB** identifies a second layer of storage in the provider's own database records. For example, [Slack](../apps/api/crates/slack/src/slack_connector.rs) binds a token to workspace and team, and [GitLab](../apps/api/crates/gitlab/src/gitlab.rs) binds one to workspace and base URL. Their initial settings and scheduler still serve one workspace.
 - **Iterates?** asks whether the [scheduled worker](../apps/api/src/cli/schedulers.rs) can claim work across workspaces today. A workspace filter on a claim, a loop over repositories or a per-workspace schedule table alone does not do this. Each **No** needs both workspace-specific settings and a worker that loads the owning workspace's connection for each due job.
@@ -41,7 +43,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | CrowdStrike Falcon | `BASE_URL`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE` | No | Keep the regional API host with its client. |
 | Datadog | `SITE`, `API_KEY_FILE`, `APP_KEY_FILE` | `OPEN_COMPLIANCE_DATADOG_WORKSPACE` | No | Rotate both keys together within the selected site. |
 | Deel | `TOKEN_FILE` | `OPEN_COMPLIANCE_DEEL_WORKSPACE` | No | Use only the workspace's organization token and HR roster. |
-| DigitalOcean | `TOKEN_FILE`. Sealed in DB — token | `OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE` | No | Retain the target check on reconnect. |
+| DigitalOcean | `TOKEN_FILE`. Sealed in DB — token | `OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE` in `single`, the administrator's own workspace in `multi` | In `multi`, [claims the next due workspace](../apps/api/crates/digitalocean/src/digitalocean_connector/store.rs) | None. A replacement token must open the same team. |
 | Fleet | `URL`, `TEAM_ID`, `API_TOKEN_FILE` | `OPEN_COMPLIANCE_FLEET_WORKSPACE` | No | Keep server URL and team filter with the token. |
 | GitHub | `APP_ID`, `INSTALLATION_ID`, `PRIVATE_KEY_FILE`. Extra `PRIVATE_KEY`, `REPOSITORY` | `OPEN_COMPLIANCE_GITHUB_WORKSPACE` | No | Scope App registration, installation, repository choices and catch-up claims together. |
 | GitLab | `TOKEN_FILE`. Sealed in DB — token | `OPEN_COMPLIANCE_GITLAB_WORKSPACE` | No | Preserve the self-managed host and group scope on reconnect. |
@@ -49,7 +51,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Google Workspace | `CUSTOMER`, `CLIENT_ID`, `CLIENT_SECRET_FILE`. Extra `USER_IDS`, `ALERT_CENTER_CREDENTIALS_FILE`, `ALERT_CENTER_DELEGATED_ADMIN`. Sealed in DB — refresh token for unattended access | `OPEN_COMPLIANCE_GOOGLE_WORKSPACE` | No | Bind consent callbacks, customer, roster and delegated access to the same workspace. |
 | Jamf Pro | `URL`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE` | No | Pair the tenant URL with its client. |
 | Jira | `CLOUD_ID`, `TOKEN_FILE`, `ACCOUNT_EMAIL`, `SITE_URL` | `OPEN_COMPLIANCE_JIRA_WORKSPACE` | No | Scope site, cloud ID and token owner together. |
-| JumpCloud | `API_KEY_FILE`, `REGION`. Sealed in DB — API key | `OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE` | No | Preserve region and selected organization when rotating keys. |
+| JumpCloud | `API_KEY_FILE`, `REGION`. Sealed in DB — API key | `OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE` in `single`, the administrator's own workspace in `multi` | In `multi`, [lists the workspaces that are due](../apps/api/crates/jumpcloud/src/jumpcloud_connector/store.rs) | None. A replacement key must open the same organization in the saved region. |
 | Kandji | `URL`, `API_TOKEN_FILE` | `OPEN_COMPLIANCE_KANDJI_WORKSPACE` | No | Keep the tenant URL with its token. |
 | KnowBe4 | `BASE_URL`, `API_KEY_FILE` | `OPEN_COMPLIANCE_KNOWBE4_WORKSPACE` | No | Pair the regional endpoint with the workspace's HR roster. |
 | Organization issue tracker (OAuth or token) | `ORGANIZATION`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `TOKEN_FILE` | `OPEN_COMPLIANCE_LINEAR_WORKSPACE` | No | Keep organization and chosen OAuth or token flow together. |
@@ -91,7 +93,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | People joins (workspace-configured) | Workspace imports and roster data, no provider secret | None | No worker, [on demand](../apps/api/crates/hr/src/people_joins/routes.rs) | Keep imports, settings and results scoped to the caller. |
 | [Prowler](../apps/api/crates/controls/src/control_register/prowler.rs) (server-bound) | Uploaded scans, expected account from `OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT` | `OPEN_COMPLIANCE_PROWLER_WORKSPACE` | No worker | Store the expected account per workspace and enforce it before accepting a scan. |
 | [Task sync and Slack commands](task-sync.md) | [Workspace-configured in the app](../apps/api/migrations/0516_task_sync_settings.sql) with sealed secrets, or server-bound via `OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE`, which wins. Write credentials, signing secrets and mappings stay separate from read-only connectors | The saving administrator's workspace, or the one inside the file. The app routes answer 404 in `multi` | No cross-workspace worker | Scope mappings, signatures and replay protection together. Keep write access separate. |
-| [Public Trust Center](../apps/api/crates/core/src/trust_center_site.rs) (server-bound site) | No provider login. `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` selects the site, `OPEN_COMPLIANCE_TRUST_CENTER_BIND` its optional listener; a listener without an origin serves the domain verified in the workspace's Trust Center settings. | `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE` defaults to `default` for a configured site | Request routing only | Resolve a verified, unique hostname to one published workspace. Reject unknown hosts without fallback, including for downloads and access links. |
+| [Public Trust Center](../apps/api/crates/core/src/trust_center_site.rs) (server-bound site) | No provider login. `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` selects the site, `OPEN_COMPLIANCE_TRUST_CENTER_BIND` its optional listener; a listener without an origin serves the domain verified in the workspace's Trust Center settings. | `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE` defaults to `default` for a configured site | Request routing only | Done for the listener: in `multi` it [resolves the request's verified host name to one workspace](self-hosting.md#each-workspaces-own-address-on-a-shared-installation) and answers 404 for any other, including for downloads and access links. Certificates and routing stay with the operator's proxy. |
 
 ## Migration boundaries
 
@@ -102,26 +104,37 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 
 ## Design note for connector groups
 
-Keep the settings routes returning 404 in `multi` until the provider supports workspace storage end to end.
+Keep the settings routes returning 404 in `multi` until the provider supports workspace storage end to end. `WORKSPACE_PROVIDERS` in [saved settings](../apps/api/crates/connectors/src/saved_settings.rs) lists those that do.
 
-The storage is in place, and no provider uses it yet:
+The storage is in place:
 
 - `connector_settings` and `connector_switches` have a `workspace_id` foreign key, with unique keys on `(workspace_id, provider, setting)` and `(workspace_id, provider)`. Rows without a workspace are the installation's, unique through separate partial indexes. Every read and write in [saved settings](../apps/api/crates/connectors/src/saved_settings.rs) names its scope, the installation or one workspace, and neither falls back to the other. Single mode reads and writes only the installation's rows.
 - Existing ciphertext and switches keep their original scope. An administrator must reconnect explicitly. The startup guard still rejects the installation's settings in multi mode and lets a workspace's own settings pass. Never infer ownership from a member ID or the first workspace. A workspace's ciphertext is bound to workspace, provider and setting through authenticated additional data, in an encoding that the installation's rows never use. [Secret rotation](encryption-rotation.md) and recovery checks cover both.
 - A workspace's settings and switches are deleted with it and stay out of its [export](design/workspace-export.md).
 
-To enable a provider:
+DigitalOcean and JumpCloud use it. In `multi` mode:
+
+- An administrator saves the token or API key on the connector's page and connects the account, as in `single` mode. The server reads the saved secret when it connects the account, then keeps its own sealed copy with the connection. It never reads an environment setting, a file or the installation's rows for this. Without a server encryption secret no workspace can save one.
+- Every screen, route and run asks whether this workspace has saved its secret and has not turned the connector off. If not, the connector reads as not configured, with the same answers as on a server without it.
+- A save or a switch takes effect at once and does not reload the server's connectors, so it interrupts no other workspace. A run that is still collecting for a workspace that has just removed its secret or turned the connector off is not recorded.
+- A setting that decides where the account is read, such as the JumpCloud region, is the workspace's own too. The server refuses to save a value it does not know, because no start of the server would report it. While an account is connected the setting changes only together with a secret that opens the same account there.
+- One scheduler for each connector serves every workspace. It starts with the schedule due longest, reads with that workspace's connection and goes on until none is due. Workspaces are read one after the other, so a slow account delays the next one by at most the time limit of one run.
+- A connection that was made in `single` mode is not used until an administrator of its workspace saves a secret that opens the same account.
+- [Suspending a workspace](api.md#platform-api) does not stop its scheduled collection. Turn the connector off first when it should stop.
+
+To enable another provider:
 
 - Take the workspace from the guarded session or the claimed job. Apply it to reads, updates, deletes, switches and connection lookups inside the same transaction. Load credentials for that workspace only, without calling the process-wide settings installer. Enable a provider only after proving that a second workspace can neither read nor replace its account, including during reload, rotation and scheduled collection.
 
 ## Proposed migration groups
 
-The shared storage above comes first, then the scheduler changes. Each group should prove
+Each group moves its connectors to the shared storage above and lets their schedulers claim
+work across workspaces. Each should prove
 that two workspaces can connect different accounts and rotate or disable them independently.
 
 | Group | Server-bound connectors | Shared work |
 | --- | --- | --- |
-| Existing sealed connections | DigitalOcean, JumpCloud, Render, MongoDB Atlas | Pilot on DigitalOcean, then preserve target checks and optional credentials on reconnect. |
+| Existing sealed connections | DigitalOcean (done), JumpCloud (done), Render, MongoDB Atlas | Follow DigitalOcean, or JumpCloud where a plain setting goes with the secret. Preserve target checks and optional credentials on reconnect. |
 | Account tokens | Cloudflare, Netlify, Supabase, Vercel, Notion, Clerk, Doppler, OpenAI, Anthropic | Pair each token with the chosen account, team or organization. |
 | Tenant endpoints | Fleet, Kandji, KnowBe4, SentinelOne, Sentry, PostHog, Confluence | Validate the endpoint and keep team, project and roster filters local. |
 | Paired secrets | Datadog, Tenable VM, Qualys VMDR | Rotate both credentials together. |
@@ -136,4 +149,4 @@ that two workspaces can connect different accounts and rotate or disable them in
 | Import scope | Prowler | Validate the expected account within the importing workspace. |
 
 Handle task sync separately for write permissions, signatures and replay protection.
-Public Trust Center routing needs its own hostname ownership and download checks.
+Public Trust Center routing has its own hostname ownership and download checks, in the listener.

@@ -1,11 +1,12 @@
 //! Background scheduler spawning, connector config layering, and graceful task cancellation.
 
-use std::{error::Error, sync::Arc};
+use std::{error::Error, io, sync::Arc};
 
 use axum::{Extension, Router};
 use open_compliance_connectors::{
     connector_contract::Provider, repository_scope::ScmDeploymentScope, startup::enabled_or_off,
 };
+use open_compliance_core::server_secret::{self, EncryptionSecret};
 use open_compliance_email_domain::public_signals::breaches;
 use tokio::task::JoinHandle;
 
@@ -109,6 +110,17 @@ fn refused_source_control(
     .filter(|(_, refused, _)| *refused)
     .map(|(provider, _, key)| (provider, named_workspace(setting(key))))
     .collect()
+}
+
+/// A connector that each workspace connects with a credential of its own (`multi` mode). Workspaces
+/// save theirs sealed with the server's encryption secret. Without the secret none can, so there is
+/// nothing to serve.
+fn for_each_workspace<T>(
+    configure: impl FnOnce(&EncryptionSecret) -> io::Result<T>,
+) -> io::Result<Option<T>> {
+    server_secret::configure()?
+        .map(|secret| configure(&secret))
+        .transpose()
 }
 
 pub(super) async fn start_and_layer(
@@ -226,7 +238,11 @@ pub(super) async fn start_and_layer(
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
     let jumpcloud = enabled_or_off(
         "JumpCloud",
-        jumpcloud_connector::Config::load(&state.access, oidc),
+        if state.access.multi_workspace {
+            for_each_workspace(jumpcloud_connector::Config::for_each_workspace)
+        } else {
+            jumpcloud_connector::Config::load(&state.access, oidc)
+        },
     );
     let jumpcloud_schedule = jumpcloud.clone().map(|config| {
         tokio::spawn(jumpcloud_connector::schedule::run(
@@ -259,7 +275,11 @@ pub(super) async fn start_and_layer(
         .map(|config| tokio::spawn(render_connector::schedule(state.pool.clone(), config)));
     let digitalocean = enabled_or_off(
         "DigitalOcean",
-        digitalocean_connector::Config::load(&state.access, oidc),
+        if state.access.multi_workspace {
+            for_each_workspace(digitalocean_connector::Config::for_each_workspace)
+        } else {
+            digitalocean_connector::Config::load(&state.access, oidc)
+        },
     );
     let digitalocean_schedule = digitalocean
         .clone()

@@ -397,9 +397,9 @@ pub fn access_path(slug: &str, token: &str) -> String {
 /// The full address of an access link: on the Trust Center site when it serves this workspace,
 /// so a visitor who cannot reach the workspace app can still open it, otherwise on the app.
 fn access_url(policy: &access::AccessPolicy, slug: &str, token: &str) -> String {
-    match policy.trust_center() {
-        Some(site) if site.workspace() == slug => format!("{}/access/{token}", site.origin()),
-        _ => format!("{}{}", policy.origin(), access_path(slug, token)),
+    match policy.trust_center_of(slug) {
+        Some(site) => format!("{}/access/{token}", site.origin()),
+        None => format!("{}{}", policy.origin(), access_path(slug, token)),
     }
 }
 

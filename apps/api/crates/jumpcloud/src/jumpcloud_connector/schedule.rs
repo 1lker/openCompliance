@@ -10,7 +10,7 @@ use sqlx::PgPool;
 use tokio::time::Instant;
 
 use super::{
-    COLLECTED, Config, Failure, Trigger as RunTrigger,
+    COLLECTED, Config, Failure, Trigger as RunTrigger, WorkspaceConfig,
     client::ApiKey,
     rules::{
         self, DIRECTORY_INSIGHTS_SCOPE, Inputs, ORGANIZATIONS_SCOPE, PROVIDERS_SCOPE, Receipt,
@@ -36,7 +36,7 @@ pub enum RunError {
     /// No connection, or it was replaced, removed, or superseded by a newer claim while JumpCloud
     /// answered.
     NotConnected,
-    /// Disconnected in the connector inventory.
+    /// Disconnected in the connector inventory, or no longer set up for the workspace.
     Disconnected,
     /// Another scheduled or manual run currently holds the lease.
     AlreadyRunning,
@@ -146,7 +146,7 @@ pub(crate) fn run_complete(inputs: &Inputs, failure: Option<Failure>) -> bool {
 #[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn observe(
-    config: &Config,
+    config: &WorkspaceConfig,
     org_id: &str,
     org_name: &str,
     send_org_header: bool,
@@ -177,7 +177,7 @@ pub(crate) async fn observe(
 
 #[allow(clippy::too_many_arguments)]
 async fn observe_latest(
-    config: &Config,
+    config: &WorkspaceConfig,
     org_id: &str,
     org_name: &str,
     send_org_header: bool,
@@ -484,7 +484,7 @@ fn timed_out_observed(context: ClaimContext, started_at: DateTime<Utc>) -> Obser
 /// the run finishes.
 async fn execute_claimed(
     pool: &PgPool,
-    config: &Config,
+    config: &WorkspaceConfig,
     context: ClaimContext,
     trigger: Trigger<'_>,
 ) -> Result<Vec<TestResult>, RunError> {
@@ -501,7 +501,7 @@ async fn execute_claimed(
 
 async fn run_claimed_body(
     pool: &PgPool,
-    config: &Config,
+    config: &WorkspaceConfig,
     context: ClaimContext,
     trigger: Trigger<'_>,
 ) -> Result<Vec<TestResult>, RunError> {
@@ -559,7 +559,8 @@ async fn run_claimed_body(
     // Lock `connector_inventory` before `jumpcloud_connections` to match the global lock order
     // across disconnect, connect, verify, schedule, and collection runs.
     let disconnected =
-        connector_inventory::disconnected_held(&mut tx, workspace, Provider::Jumpcloud).await?;
+        connector_inventory::disconnected_held(&mut tx, workspace, Provider::Jumpcloud).await?
+            || !config.still_set_up(&mut tx).await?;
     if !store::still_connected(&mut tx, workspace, claim_fence).await? {
         return Err(RunError::NotConnected);
     }
@@ -641,7 +642,7 @@ async fn run_claimed_body(
 /// answered.
 pub(crate) async fn run_tests(
     pool: &PgPool,
-    config: &Config,
+    config: &WorkspaceConfig,
     trigger: Trigger<'_>,
 ) -> Result<Vec<TestResult>, RunError> {
     let workspace = config.workspace();
@@ -678,38 +679,62 @@ pub(crate) async fn run_tests(
     execute_claimed(pool, config, context, trigger).await
 }
 
-/// Runs the due scheduled JumpCloud run, if any. Returns whether a run was recorded.
-pub async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> {
-    let workspace = config.workspace();
-    let context = {
+/// Runs `workspace`'s scheduled JumpCloud run, if it is due. Returns whether a run was recorded.
+pub async fn run_once(
+    pool: &PgPool,
+    config: &Arc<Config>,
+    workspace: &str,
+) -> Result<bool, RunError> {
+    let (config, context) = {
         let mut tx = pool.begin().await?;
         if connector_inventory::disconnected_held(&mut tx, workspace, Provider::Jumpcloud).await? {
             return Ok(false);
         }
+        let Some(config) = config.set_up_for(&mut tx, workspace).await? else {
+            return Ok(false);
+        };
         let Some(claimed) = store::claim_due(&mut tx, workspace).await? else {
             return Ok(false);
         };
         let context = load_context(&mut tx, workspace, claimed).await?;
         tx.commit().await?;
-        context
+        (config, context)
     };
-    execute_claimed(pool, config, context, Trigger::Scheduled)
+    execute_claimed(pool, &config, context, Trigger::Scheduled)
         .await
         .map(|_| true)
 }
 
-/// Checks for a due run every poll interval for as long as the server runs.
-pub async fn run(pool: PgPool, config: Arc<Config>) {
-    let mut tick = tokio::time::interval(POLL_INTERVAL);
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    loop {
-        tick.tick().await;
-        match run_once(&pool, &config).await {
+/// Runs every scheduled JumpCloud run that is due, one workspace after the other. A run that fails
+/// is logged and keeps no other workspace from its turn.
+pub async fn run_due(pool: &PgPool, config: &Arc<Config>) {
+    let due = match config.workspace() {
+        Some(workspace) => vec![workspace.to_owned()],
+        None => match store::due_workspaces(pool).await {
+            Ok(due) => due,
+            Err(_) => {
+                tracing::warn!("Could not read which scheduled JumpCloud runs are due");
+                return;
+            }
+        },
+    };
+    for workspace in due {
+        match run_once(pool, config, &workspace).await {
             Ok(_)
             | Err(RunError::NotConnected | RunError::Disconnected | RunError::AlreadyRunning) => {}
             Err(RunError::Database | RunError::Refused(..)) => {
                 tracing::warn!("Could not complete a scheduled JumpCloud run");
             }
         }
+    }
+}
+
+/// Checks for due runs every poll interval for as long as the server runs.
+pub async fn run(pool: PgPool, config: Arc<Config>) {
+    let mut tick = tokio::time::interval(POLL_INTERVAL);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        run_due(&pool, &config).await;
     }
 }

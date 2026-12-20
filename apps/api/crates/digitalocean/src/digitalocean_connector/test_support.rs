@@ -85,6 +85,10 @@ struct Inner {
     delays: HashMap<String, StdDuration>,
     gate: Option<Gate>,
     accepted_token: Option<String>,
+    /// Tokens of further accounts, each with the `GET /v2/account` answer of its own team.
+    accounts: HashMap<String, Value>,
+    /// The token of every answered request, in order.
+    tokens: Vec<String>,
     revoked: bool,
 }
 
@@ -104,7 +108,9 @@ pub fn token_file() -> (tempfile::TempDir, PathBuf) {
 
 /// Test helper: exposes scheduled claim check for DB-backed router tests while `store` stays `pub(crate)`.
 pub async fn claim_due(pool: &sqlx::PgPool, workspace: &str) -> Result<bool, sqlx::Error> {
-    Ok(super::store::claim_due(pool, workspace).await?.is_some())
+    Ok(super::store::claim_due(pool, Some(workspace))
+        .await?
+        .is_some())
 }
 
 /// Test helper: runs one scheduled collection cycle for DB-backed router tests.
@@ -631,6 +637,24 @@ impl FakeDigitalocean {
 
     pub fn accept_only(&self, token: &str) {
         self.inner.lock().unwrap().accepted_token = Some(token.to_owned());
+    }
+
+    /// Accepts `token` too, as the token of another team. Every other answer is shared.
+    pub fn add_account(&self, token: &str, team_uuid: &str) {
+        let account = json!({ "account": {
+            "uuid": format!("user-{team_uuid}"),
+            "email": "ops@northwind.example",
+            "name": team_uuid,
+            "status": "active",
+            "team": { "uuid": team_uuid, "name": team_uuid }
+        }});
+        let mut inner = self.inner.lock().unwrap();
+        inner.accounts.insert(token.to_owned(), account);
+    }
+
+    /// The tokens of the requests answered since the last call.
+    pub fn take_tokens(&self) -> Vec<String> {
+        std::mem::take(&mut self.inner.lock().unwrap().tokens)
     }
 
     pub fn revoke(&self) {
@@ -1276,11 +1300,13 @@ async fn handle(
             "Bearer {}",
             inner.accepted_token.as_deref().unwrap_or(TOKEN)
         );
-        let authorized = !inner.revoked
-            && headers
-                .get(header::AUTHORIZATION)
-                .and_then(|value| value.to_str().ok())
-                == Some(expected_auth.as_str());
+        let sent = headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default();
+        let token = sent.strip_prefix("Bearer ").unwrap_or_default().to_owned();
+        let account = inner.accounts.get(&token).cloned();
+        let authorized = !inner.revoked && (account.is_some() || sent == expected_auth);
         if !authorized {
             return (
                 StatusCode::UNAUTHORIZED,
@@ -1290,6 +1316,7 @@ async fn handle(
             )
                 .into_response();
         }
+        inner.tokens.push(token);
         let hit = {
             let hits = inner.hits.entry(key.clone()).or_default();
             *hits = hits.saturating_add(1);
@@ -1310,7 +1337,10 @@ async fn handle(
             )
                 .into_response();
         };
-        let page = pages[(hit - 1).min(pages.len() - 1)].clone();
+        let page = match account {
+            Some(account) if key == "/v2/account" => Page::ok(account),
+            _ => pages[(hit - 1).min(pages.len() - 1)].clone(),
+        };
         (page, delay, gate)
     };
 

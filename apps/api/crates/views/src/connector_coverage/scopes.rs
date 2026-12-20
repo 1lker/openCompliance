@@ -360,7 +360,9 @@ impl Configured {
         listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
         let mut jumpcloud_scopes = BTreeSet::new();
         let mut jumpcloud_disk_encryption_decided = false;
-        if jumpcloud_connector::routes::configured_for(jumpcloud, workspace).is_some()
+        if jumpcloud_connector::routes::configured_for(jumpcloud, connection, workspace)
+            .await?
+            .is_some()
             && let Some((org_id, org_name)) = jumpcloud_org(connection, workspace).await?
         {
             names.insert(
@@ -1031,36 +1033,41 @@ impl Configured {
                 BTreeSet::new()
             };
         listed.push((Provider::Render, Listed::Only(render_scopes)));
-        let digitalocean_scopes =
-            if digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
-                .is_some()
-                && connector_inventory::collection_state(
-                    connection,
-                    workspace,
-                    Provider::Digitalocean,
-                    true,
-                )
+        let digitalocean_configured = digitalocean_connector::routes::configured_for(
+            &platforms.digitalocean,
+            connection,
+            workspace,
+        )
+        .await?
+        .is_some();
+        let digitalocean_scopes = if digitalocean_configured
+            && connector_inventory::collection_state(
+                connection,
+                workspace,
+                Provider::Digitalocean,
+                true,
+            )
+            .await?
+                == CollectionState::Connected
+        {
+            connected_target(connection, "digitalocean_connections", workspace)
                 .await?
-                    == CollectionState::Connected
-            {
-                connected_target(connection, "digitalocean_connections", workspace)
-                    .await?
-                    .into_iter()
-                    .map(|(target_id, target_name)| {
-                        names.insert(
-                            (
-                                Provider::Digitalocean.as_str(),
-                                ScopeKind::Team,
-                                target_id.clone(),
-                            ),
-                            target_name,
-                        );
-                        target_id
-                    })
-                    .collect()
-            } else {
-                BTreeSet::new()
-            };
+                .into_iter()
+                .map(|(target_id, target_name)| {
+                    names.insert(
+                        (
+                            Provider::Digitalocean.as_str(),
+                            ScopeKind::Team,
+                            target_id.clone(),
+                        ),
+                        target_name,
+                    );
+                    target_id
+                })
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
         listed.push((Provider::Digitalocean, Listed::Only(digitalocean_scopes)));
         let mongodb_atlas_scopes =
             if mongodb_atlas_connector::routes::configured_for(&platforms.mongodb_atlas, workspace)
