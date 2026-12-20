@@ -1,25 +1,15 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorCount } from "../connectors/connectorText";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
-import { evidenceHref } from "../overview-workflow/workflowState";
-import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
-import { DateText } from "../ui/DateText";
-import { InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
-import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
-import { CHECK_RESULT_COLUMN_WIDTH,  type CheckResult } from "../ui/status/CheckResultBadge";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   GITLAB_SHIPPED_RULES,
   type GitlabRecordedCheck,
   type GitlabRunSummary,
 } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 export type GitlabCatalogState = "disabled" | "loading" | "error" | "ready";
 
@@ -218,91 +208,6 @@ export function GitlabTestsRegion({
   const { t } = useTranslation("evidence-connectors");
   const rows = buildGitlabTestRows(latestRun, catalogEntries, catalogState);
 
-  // Why the result is short of decided, under the test's title (one chip in the result column).
-  const reasonLine = (row: GitlabTestRow) => {
-    const reason = row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined;
-    return reason ? <Text type="supporting" color="secondary">{reason}</Text> : null;
-  };
-
-  const resultCell = (row: GitlabTestRow) => {
-    if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable" || row.result === null) {
-      return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    }
-    return (
-      <TestResultCell result={row.result} coverage={row.coverage} />
-    );
-  };
-
-  const checkedTime = (row: GitlabTestRow) => (
-    row.status !== "ready"
-      ? null
-      : row.checkedAt
-        ? <DateText value={row.checkedAt} withTime />
-        : running
-          ? <LifecycleText kind="connector_run" state="running" />
-          : null
-  );
-
-  const checkedCell = (row: GitlabTestRow) => {
-    if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable") return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    return row.checkedAt ? (
-      (row.checkId ? <TextLink href={evidenceHref(row.checkId)}><DateText value={row.checkedAt} withTime /><VisuallyHidden>{` · ${t("providers.common.openCheck2")}`}</VisuallyHidden></TextLink> : <DateText value={row.checkedAt} withTime />)
-    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
-  };
-
-  const projectMeta = (row: GitlabTestRow) => (
-    row.projectCount > 0
-      ? t("providers.gitlab.projectsChecked", { count: row.projectCount, amount: connectorCount(row.projectCount) })
-      : null
-  );
-
-  const narrowColumns: TableColumn<GitlabTestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => {
-      const time = checkedTime(row);
-      const projects = projectMeta(row);
-      return (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {reasonLine(row)}
-          {(projects || time) && (
-            <Text type="supporting" color="secondary">
-              {projects}{projects && time && " · "}{time}
-            </Text>
-          )}
-          <InlineRow>
-            {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
-          </InlineRow>
-        </TightStack>
-      );
-    },
-  }];
-
-  const columns: TableColumn<GitlabTestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => {
-        const projects = projectMeta(row);
-        return (
-          <TightStack>
-            <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-            {reasonLine(row)}
-            {projects && <Text type="supporting" color="secondary">{projects}</Text>}
-          </TightStack>
-        );
-      },
-    },
-    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
-  ];
-
   const description = latestRun === null
     ? running
       ? t("providers.gitlab.collectionIsRunningNowResultsAppearHereWhen")
@@ -314,19 +219,21 @@ export function GitlabTestsRegion({
     : t("providers.gitlab.latestResultsAcrossSelectedGitLabProjectsOpenA");
 
   return (
-    <Region isDescriptionShown
-      title={t("providers.common.tests")}
-      meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+    <ConnectorTestsRegion isDescriptionShown
+      running={running}
       description={description}
     >
-      <RegisterTable
-        kind="log"
-        aria-label={t("providers.gitlab.gitlabTests")}
-        data={rows}
-        idKey="ruleId"
-        columns={columns}
-        narrowColumns={narrowColumns}
+      <ConnectorTestsTable
+        label={t("providers.gitlab.gitlabTests")}
+        labels={{ openCheck: t("providers.common.openCheck2") }}
+        rows={rows.map((row) => ({
+          ...row,
+          summary: row.projectCount > 0
+            ? t("providers.gitlab.projectsChecked", { count: row.projectCount, amount: connectorCount(row.projectCount) })
+            : null,
+        }))}
+        running={running}
       />
-    </Region>
+    </ConnectorTestsRegion>
   );
 }

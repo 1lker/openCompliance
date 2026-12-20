@@ -5466,6 +5466,7 @@
       "mfa2": "Accessi con MFA: {{v0}}",
       "mfaAndSignInEvents": "Eventi MFA e accessi",
       "mfaDisableCheckParameters": "Parametri di verifica della disattivazione della MFA",
+      "mfaDisableHeading": "Disattivazioni MFA",
       "mfaDisableEvents_one": "{{amount}} evento di disattivazione della MFA",
       "mfaDisableEvents_many": "{{amount}} eventi di disattivazione della MFA",
       "mfaDisableEvents_other": "{{amount}} eventi di disattivazione della MFA",

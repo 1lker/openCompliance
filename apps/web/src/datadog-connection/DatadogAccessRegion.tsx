@@ -1,11 +1,10 @@
+import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
-import { Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { Facts, Region, Rows } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { DatadogPermission } from "./transport";
 
@@ -95,13 +94,8 @@ export default function DatadogAccessRegion({ permissions, description, configur
             return (
               <ListItem
                 key={item.permission}
-                label={<MachineText><BreakAtSeparators value={item.permission} /></MachineText>}
-                description={(
-                  <TightStack>
-                    <Text color="secondary">{item.purpose}</Text>
-                    {narrow && status}
-                  </TightStack>
-                )}
+                label={<PermissionLabel name={item.permission} purpose={item.purpose} />}
+                description={narrow ? status : undefined}
                 endContent={narrow ? undefined : status}
               />
             );
