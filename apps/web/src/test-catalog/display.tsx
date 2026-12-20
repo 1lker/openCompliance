@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { i18n } from "../i18n";
 import { useTranslation } from "react-i18next";
@@ -205,6 +206,7 @@ export function EntryState({
   entry,
   settingsHref,
   fix,
+  guidance,
   singleResultInHeading = false,
   reviewer = false,
 }: {
@@ -212,6 +214,7 @@ export function EntryState({
   settingsHref?: string;
   /** A single scope can put its badge beside the property title. Multiple scopes always keep their own badges. */
   singleResultInHeading?: boolean;
+  guidance?: ReactNode;
   /** Where the source's gap is fixed (its connector screen), shown when the latest run could not read everything. */
   fix?: { href: string; label: string };
   reviewer?: boolean;
@@ -254,6 +257,7 @@ export function EntryState({
           ruleId={entry.ruleId}
         />
       ))}
+      {guidance}
       {settingsLink && <ActionLink isFlush href={settingsLink} label={t("tests.openSettings")} />}
       {!settingsLink && fixLink && <ActionLink isFlush href={fixLink.href} label={fixLink.label} />}
     </TightStack>

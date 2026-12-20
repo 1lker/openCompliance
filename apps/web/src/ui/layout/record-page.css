@@ -168,6 +168,10 @@
     padding-inline: calc(var(--spacing-3) - round(up, var(--border-width), 1px));
   }
 }
+/* Line up the leading result with the summary and the following row labels. */
+.oc-record-main > [role="tabpanel"] > .oc-facts:has(+ .oc-record-tile) {
+  padding-inline: var(--spacing-3);
+}
 .oc-record-tile .oc-written-text {
   line-height: calc(var(--spacing-5) + var(--spacing-0-5));
 }
