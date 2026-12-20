@@ -182,7 +182,7 @@
 }
 
 .oc-home-card-actions > .oc-action-link:last-child {
-  margin-inline-end: calc(-1 * var(--spacing-3));
+  margin-inline-end: calc(-1 * min(var(--spacing-3), var(--oc-home-inset, var(--spacing-3))));
 }
 
 /* ── Group of work (Linear's group header: a filled band with no line, inset like a row's fill) ── */
@@ -950,6 +950,21 @@
 @media (width < 40rem) {
   .oc-home-focus[data-has-summary] {
     gap: var(--spacing-3);
+  }
+
+  .oc-home-focus[data-has-summary] .oc-home-stack {
+    gap: var(--spacing-1);
+    padding-block-start: var(--spacing-1);
+  }
+
+  .oc-home-stack-head .oc-home-card-actions {
+    margin-inline-start: auto;
+  }
+
+  /* The outer card already provides the trailing inset. */
+  .oc-home-group-body .oc-list-row-item {
+    padding-block: var(--spacing-1-5);
+    padding-inline-end: 0;
   }
 }
 
