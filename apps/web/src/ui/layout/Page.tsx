@@ -15,6 +15,7 @@ import {
 import "../ui.css";
 import "./page.css";
 import "./record-page.css";
+import { PhoneRegisterTabs } from "./ViewTabs";
 import { HeaderShortcuts } from "./HeaderShortcuts";
 import { ArrivalBackLink } from "./ArrivalBackLink";
 import { RecordPropertiesContext } from "./Facts";
@@ -604,6 +605,7 @@ function WorkspacePage({
   const headerRef = useRef<HTMLDivElement>(null);
   const mobileRegister = narrow && isAutoHeight && effectiveType === "register" && type === "register"
     && trailTarget !== undefined && !resolvedArrivalBack && !resolvedMark && !status && showHeader && !pendingHeader && !phoneActions;
+  const registerTabs = mobileRegister && pageTabs ? <PhoneRegisterTabs>{pageTabs}</PhoneRegisterTabs> : pageTabs;
   const [registerBar, setRegisterBar] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const frame = registerBar?.closest<HTMLElement>(".oc-page-layout");
@@ -647,12 +649,12 @@ function WorkspacePage({
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
-            <div ref={setTabsContainer} className={tabsWrapperClass}>{pageTabs}</div>
+            <div ref={setTabsContainer} className={tabsWrapperClass}>{registerTabs}</div>
           </VStack>
         ) : resolvedAreaTabs ? (
           <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
         ) : resolvedTabs ? (
-          <div ref={setTabsContainer} className={tabsWrapperClass}>{pageTabs}</div>
+          <div ref={setTabsContainer} className={tabsWrapperClass}>{registerTabs}</div>
         ) : null}
         {toolbar}
       </VStack>

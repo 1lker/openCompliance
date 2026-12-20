@@ -465,3 +465,7 @@
     content: none;
   }
 }
+
+.oc-phone-register-tools:not(:empty) {
+  margin-block-start: var(--spacing-2);
+}
