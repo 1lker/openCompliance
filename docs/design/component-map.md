@@ -16,7 +16,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | A step that stands on its own (`View all`, `Show all 27`, `Open check`, an empty state's way out) | `ActionLink` (`ui/layout/ActionLink.tsx`) | A ghost `Button` with `href`, a lone `TextLink` on its own line |
 | A row title | the row's `Link` (through `RegisterTable` / `ListRow`) | A button per row that repeats the row click |
 | The way back after a cross-area link | `ArrivalBackLink` (drawn by `Page` in the shell's top row, before the workspace's name) | A `Back` button on a page |
-| The view's main action | `Button variant="primary"` in `PageHeader` / footer, one per view | Two primaries, a primary in a row |
+| The main action for the view’s current state | `Button variant="primary"` in `PageHeader` / footer, one per view | Two primaries, a primary in a row |
 | Any other text action, `Cancel` and `Back` included | `Button variant="secondary"` | Ghost text buttons beside other buttons |
 | An icon action, or actions inside a row | `Button variant="ghost"` (icon), `RowHoverActions` `⋯` | A visible destructive button |
 | A destructive action | Last `MoreMenu` item after a divider (`withDestructiveLast`), confirmed by `ConfirmDialog` | `Button variant="destructive"` in a screen |

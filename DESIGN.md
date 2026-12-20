@@ -585,6 +585,8 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 
 ### 4.6 Primary action per view
 
+Choose the action that best serves the page’s main task in its current state. Give it the accent with `variant="primary"`. Keep other text buttons outlined with `variant="secondary"`. A page without a single main action can omit the primary. Keep destructive confirmations in their own variant.
+
 | View | Primary | Notes |
 | --- | --- | --- |
 | Home, Activity | none | Rows carry their own action |
@@ -605,7 +607,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Members | `Add member` | |
 | Notifications | None: each choice saves on change | `Send test` secondary for administrators: per destination once destinations exist, in the header until then |
 | Setup check | `Run again` | |
-| A connection | `Connect <provider>` until connected; then none | `Run again` secondary |
+| A connection | `Connect <provider>` during setup, then `Run now` or `Run again` | `Enable schedule` stays secondary |
 | Participant: tasks / a policy | none / `Acknowledge revision` | |
 
 ### 4.7 Page descriptions
@@ -1402,7 +1404,7 @@ Use for the workspace activity, a record's Activity tab and sign-in and export t
 Use for one connector's own page once it is connected. Setup before that is pattern 3. A connector the server is not set up for shows `NotSetUp` (4.5).
 
 - Components: `PageHeader`, `Mark`, `ConnectorHealthText`, `MetadataList`, `Region`, `Table`, `CheckResultBadge`, `DateText`, `MoreMenu`, `Dialog`, `Banner`, `EmptyState`.
-- Header: the title carries the connector's `Mark` (`lg`), with its connection health beside the title; no description line (4.7); no primary; `Run again` as a secondary action (`Run now` before the first run); a `MoreMenu` with the links that leave the page (`Open Workspace settings`, `Manage connectors`) and `Disconnect` (pattern 11).
+- Header: the title carries the connector's `Mark` (`lg`), with its connection health beside the title; no description line (4.7); the primary action is `Run now` before the first run and `Run again` afterwards; a `MoreMenu` with the links that leave the page (`Open Workspace settings`, `Manage connectors`) and `Disconnect` (pattern 11).
 - Facts: one horizontal `MetadataList` of at most five facts, in this order: what is connected, by the provider's own noun (organization, account, tenant, workspace, or a count of projects, subscriptions or domains); `Schedule`; `Latest run`; `Next run`; then at most one fact of the connector's own.
 - Schedule is a fact, not a section. While it is off, `Enable schedule` is a visible secondary action in the header. Once it is on, `Edit schedule` is a `MoreMenu` item that opens a `Dialog` with the interval field alone, and `Disable schedule` is a `MoreMenu` item.
 - Sections, each a `Region` whose own action sits at the end of its heading row:

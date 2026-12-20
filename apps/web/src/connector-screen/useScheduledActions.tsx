@@ -171,7 +171,7 @@ export function useScheduledActions<C extends Scheduled>({
       )}
       <Button
         label={connection?.latestRun ? text.runAgain : t("providers.common.runNow")}
-        variant="secondary"
+        variant="primary"
         isLoading={starting || running}
         isDisabled={starting || running || disconnected}
         onClick={runNow}
