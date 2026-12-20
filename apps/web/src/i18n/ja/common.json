@@ -477,5 +477,39 @@
       "not_met": "未充足",
       "unknown": "不明"
     }
+  },
+  "preview": {
+    "loading": "ファイルを読み込んでいます",
+    "downloadToOpen": "ファイルをダウンロードしてデバイスで開いてください。",
+    "unsupported": "このファイル形式はここでは表示できません",
+    "couldNotRead": "このファイルをプレビュー用に読み取れませんでした",
+    "couldNotPlay": "この動画はここでは再生できません",
+    "passwordProtected": "この PDF はパスワードで保護されています",
+    "pageFailed": "{{page}} ページ目を表示できませんでした",
+    "pageOf": "{{total}} ページ中 {{page}} ページ",
+    "linesOf": "{{total}} 行中 {{shown}} 行を表示",
+    "shownOf": "{{totalRows}} 行中 {{rows}} 行、{{totalColumns}} 列中 {{columns}} 列を表示",
+    "sheetCut": "このファイルには {{rows}} 行または {{columns}} 列を超えるデータがあります。残りはダウンロードしてください。",
+    "emptySheet": "このシートは空です",
+    "sheet": "シート {{name}}",
+    "sheetPicker": "シート",
+    "sheetOf": "シート {{name}}（{{total}} 枚中 1 枚目）",
+    "noText": "テキストなし",
+    "textOnly": "テキストのみ: レイアウト、画像、書式はダウンロードしたファイルにあります。",
+    "slideOf": "{{total}} 枚中 {{slide}} 枚目のスライド",
+    "zoom": "ズーム",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "zoomedContent": "選択した倍率のファイル",
+    "type": {
+      "pdf": "PDF",
+      "image": "画像",
+      "video": "動画",
+      "text": "テキスト",
+      "csv": "CSV",
+      "xlsx": "Excel ブック",
+      "docx": "Word 文書",
+      "pptx": "PowerPoint"
+    }
   }
 }

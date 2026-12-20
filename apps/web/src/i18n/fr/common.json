@@ -478,5 +478,39 @@
       "not_met": "Non satisfaite",
       "unknown": "Inconnu"
     }
+  },
+  "preview": {
+    "loading": "Chargement du fichier",
+    "downloadToOpen": "Téléchargez le fichier pour l'ouvrir sur votre appareil.",
+    "unsupported": "Ce type de fichier ne peut pas être affiché ici",
+    "couldNotRead": "Ce fichier n'a pas pu être lu pour l'aperçu",
+    "couldNotPlay": "Cette vidéo ne peut pas être lue ici",
+    "passwordProtected": "Ce PDF est protégé par un mot de passe",
+    "pageFailed": "La page {{page}} n'a pas pu être affichée",
+    "pageOf": "Page {{page}} sur {{total}}",
+    "linesOf": "{{shown}} lignes affichées sur {{total}}",
+    "shownOf": "{{rows}} lignes sur {{totalRows}} et {{columns}} colonnes sur {{totalColumns}} affichées",
+    "sheetCut": "Le fichier compte plus de {{rows}} lignes ou {{columns}} colonnes. Téléchargez-le pour le reste.",
+    "emptySheet": "Cette feuille est vide",
+    "sheet": "Feuille {{name}}",
+    "sheetPicker": "Feuille",
+    "sheetOf": "Feuille {{name}}, 1 sur {{total}}",
+    "noText": "Aucun texte",
+    "textOnly": "Texte seul : la mise en page, les images et la mise en forme sont dans le fichier téléchargé.",
+    "slideOf": "Diapositive {{slide}} sur {{total}}",
+    "zoom": "Zoom",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "zoomedContent": "Fichier au zoom choisi",
+    "type": {
+      "pdf": "PDF",
+      "image": "Image",
+      "video": "Vidéo",
+      "text": "Texte",
+      "csv": "CSV",
+      "xlsx": "Classeur Excel",
+      "docx": "Document Word",
+      "pptx": "PowerPoint"
+    }
   }
 }

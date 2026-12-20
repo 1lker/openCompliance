@@ -578,6 +578,8 @@ export type InfoDialogProps = {
   footer?: ReactNode;
   /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+  /** `fullscreen` fills the window: the file preview, where a 520 px dialog would shrink a page past reading. */
+  size?: "default" | "fullscreen";
   children: ReactNode;
 };
 
@@ -595,6 +597,7 @@ export function InfoDialog({
   hasHeaderClose = true,
   footer,
   returnFocusFallbackRef,
+  size = "default",
   children,
 }: InfoDialogProps) {
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
@@ -615,7 +618,14 @@ export function InfoDialog({
   const close = (open: boolean) => { if (!open && !isClosing) onClose(); };
 
   const infoNode = (
-    <Dialog ref={setDialogNode} isOpen={effectiveOpen} onOpenChange={close} purpose={retained.purpose} width={DIALOG_WIDTH}>
+    <Dialog
+      ref={setDialogNode}
+      isOpen={effectiveOpen}
+      onOpenChange={close}
+      purpose={retained.purpose}
+      variant={size === "fullscreen" ? "fullscreen" : "standard"}
+      width={size === "fullscreen" ? undefined : DIALOG_WIDTH}
+    >
       {renderedOpen ? (
         <OverlayPresenceReset>
           <Layout

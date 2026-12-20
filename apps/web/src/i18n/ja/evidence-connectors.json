@@ -581,7 +581,18 @@
     "partPassed": "合格",
     "partDidNotPass": "不合格",
     "observationsDidNotPass_one": "{{observations}}：不合格。",
-    "observationsDidNotPass_other": "{{observations}}：不合格。"
+    "observationsDidNotPass_other": "{{observations}}：不合格。",
+    "preview": {
+      "title": "プレビュー",
+      "loading": "{{fileName}} を読み込んでいます",
+      "couldNotLoad": "ファイルを読み込めませんでした",
+      "tryAgainOrDownload": "もう一度試すか、ファイルをダウンロードしてください。",
+      "fullScreen": "全画面",
+      "fullScreenOf": "{{fileName}} を全画面で開く",
+      "open": "プレビュー",
+      "openVersion": "バージョン {{version}} をプレビュー",
+      "close": "閉じる"
+    }
   },
   "connectors": {
     "checked": "チェック済み",

@@ -478,5 +478,39 @@
       "not_met": "Non soddisfatto",
       "unknown": "Ignoto"
     }
+  },
+  "preview": {
+    "loading": "Caricamento del file",
+    "downloadToOpen": "Scarica il file per aprirlo sul tuo dispositivo.",
+    "unsupported": "Questo tipo di file non può essere mostrato qui",
+    "couldNotRead": "Non è stato possibile leggere questo file per l'anteprima",
+    "couldNotPlay": "Questo video non può essere riprodotto qui",
+    "passwordProtected": "Questo PDF è protetto da password",
+    "pageFailed": "Impossibile mostrare la pagina {{page}}",
+    "pageOf": "Pagina {{page}} di {{total}}",
+    "linesOf": "Mostrate {{shown}} righe su {{total}}",
+    "shownOf": "Mostrate {{rows}} righe su {{totalRows}} e {{columns}} colonne su {{totalColumns}}",
+    "sheetCut": "Il file ha più di {{rows}} righe o {{columns}} colonne. Scaricalo per il resto.",
+    "emptySheet": "Questo foglio è vuoto",
+    "sheet": "Foglio {{name}}",
+    "sheetPicker": "Foglio",
+    "sheetOf": "Foglio {{name}}, 1 di {{total}}",
+    "noText": "Nessun testo",
+    "textOnly": "Solo testo: layout, immagini e formattazione sono nel file scaricato.",
+    "slideOf": "Diapositiva {{slide}} di {{total}}",
+    "zoom": "Zoom",
+    "zoomIn": "Ingrandisci",
+    "zoomOut": "Riduci",
+    "zoomedContent": "File con lo zoom scelto",
+    "type": {
+      "pdf": "PDF",
+      "image": "Immagine",
+      "video": "Video",
+      "text": "Testo",
+      "csv": "CSV",
+      "xlsx": "Cartella di lavoro Excel",
+      "docx": "Documento Word",
+      "pptx": "PowerPoint"
+    }
   }
 }

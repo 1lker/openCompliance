@@ -115,6 +115,16 @@ One component, `PeekPanel` (`apps/web/src/ui/overlay/PeekPanel.tsx`), for every 
 
 A standard peek groups content in section cards on a tinted background (`ui/overlay/panel.css`): the facts (`Facts placement="peek"`) draw the `Properties` card, label over value in two columns (one in a narrow panel), and every titled `PeekBlock` draws its own card with a heading row, so a peek reads as a small record page (its Properties card and titled sections, as the record page template has a Properties panel and sections). Never put a `Section` or `Card` inside one of these cards: one border weight, no shadow on a card, no card in a card.
 
+#### File preview
+
+A record that holds an uploaded file shows the file itself, not only its name, so the reader can see which file it is and whether it says what it should before relying on it (`FilePreview` in `apps/web/src/ui/preview`).
+
+- In the peek, a `Preview` band comes right after the Properties card. Its first line names the file: file name, type (`PDF`, `Excel workbook`, …), version, size and upload time. Under it sits a glance at the newest stored version: the first page of a PDF, the first rows of a sheet, the first lines of a text file, the first paragraphs of a Word file, the first slides of a presentation. `Full screen` (secondary, at the band's end) opens the whole file.
+- Every version row keeps `Download` and gets `Preview` before it, which opens that version full screen. Below 640 px the two share one row as a pair.
+- The full-screen preview is `InfoDialog size="fullscreen"`: the file name as the title, the record's title and the same file facts under it, the file in one centred column of up to 60rem, and `Download` and `Close` in the footer. PDF pages and pictures have zoom (50 to 300%); a sheet has a sheet picker and keeps its column letters and row numbers.
+- The file is read as data and drawn as canvas, picture, video or plain text. It never becomes markup or a frame of the app's origin, and no script, macro or link in it runs. Word and PowerPoint show their text only and say so.
+- A file type the app cannot show, a damaged file and a password-protected PDF each get an info `Notice` that says what happened and to download the file. A failed read is `PageFailure kind="load"` with `Retry`.
+
 ### 1.4 URL and Back
 
 Record pages stay path segments and view state stays in search params, as UX-FOUNDATION §2 decided. This adds the peek.

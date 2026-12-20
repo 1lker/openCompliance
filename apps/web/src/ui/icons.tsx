@@ -40,6 +40,7 @@ import {
   ListChecks,
   Lock,
   Mail,
+  Maximize2,
   MailCheck,
   MailMinus,
   MessageSquare,
@@ -62,6 +63,8 @@ import {
   Undo2,
   Unplug,
   Users,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 
 const iconProps = { size: "1em", "aria-hidden": true } as const;
@@ -139,6 +142,10 @@ const ocIcons = {
   "oc:sidebar": <PanelLeft {...iconProps} />,
   "oc:locked": <Lock {...iconProps} />,
   "oc:download": <Download {...iconProps} />,
+  "oc:preview": <Eye {...iconProps} />,
+  "oc:fullScreen": <Maximize2 {...iconProps} />,
+  "oc:zoomIn": <ZoomIn {...iconProps} />,
+  "oc:zoomOut": <ZoomOut {...iconProps} />,
   /** Before the label of an action that creates or adds something (`New control`, `Add risk`), as shadcn's and Linear's create buttons draw it. */
   "oc:add": <Plus {...iconProps} />,
 } as const;

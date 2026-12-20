@@ -40,6 +40,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | Confirm something hard to undo | `ConfirmDialog` | `window.confirm`, a destructive button on the page |
 | Read a record without leaving the list | `PeekPanel` + `PeekBlock` | A split, a `Card` inside a peek |
 | Read-only panel that is not a record | `InfoDrawer` / `InfoDialog` | Astryx `Drawer` in a screen |
+| Show an uploaded file | `FilePreview` in a peek band, `InfoDialog size="fullscreen"` for the whole file | An `iframe`, a new tab, only a download |
 | Pick a person / record | `PersonPicker`, `OwnerField`, `RecordPicker`, `ControlPicker` | A `Selector` over an unbounded list |
 | Nothing to show yet | `EmptyState` (`ui/states`, `placement` from where it stands) | Astryx `EmptyState` in new code, a ghost action in it |
 | A page or region could not load / is denied | `PageFailure`, `Notice` in the `Page notice` slot | A red `Text`, `role="alert"` on a paragraph |
@@ -168,6 +169,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `FormDialog`, `ReasonDialog`, `InfoDialog`, `ConfirmDialog` | `ui/overlay/Dialogs.tsx` | 520 wide. `ConfirmDialog` is the only place a destructive button is solid; focus starts on `Cancel`. | 91 / 8 / 11 / 97 | No `Dialog` / `AlertDialog` in screens (layout lint). |
 | `PeekPanel`, `PeekBlock` | `ui/overlay/PeekPanel.tsx`, `ui/overlay/PeekBlock.tsx` | Every record peek. Untitled facts block first; each titled block starts with a hairline and `--spacing-5`, heading at the label step, semibold. No `Card` or `Section` inside. | 53 / 175 · 37 | — |
 | `InfoDrawer` | `ui/overlay/InfoDrawer.tsx` | Read-only panels that are not a register record. | 32 · 16 | — |
+| `FilePreview`, `FilePreviewColumn`, `PreviewPending` | `ui/preview/FilePreview.tsx` | An uploaded file itself (DESIGN.md "File preview"): `extent="summary"` in a peek's `Preview` band, `extent="full"` inside `InfoDialog size="fullscreen"`. PDF on canvas (PDF.js, loaded only when a PDF opens), pictures, MP4, text, CSV, xlsx sheets, docx and pptx text. | 1 · evidence-documents | Never an `iframe`, `object` or `embed`, never the file's HTML. |
 | `OverlayFooterActions` | `ui/overlay/OverlayFooterActions.tsx` | Builds every footer; `outlinedFooterButtons` turns a ghost `Cancel` / `Back` into secondary. Stacks below 640 px. | all overlays | Never build a footer by hand. |
 | `TextInput`, `TextArea`, `Selector`, `RadioList`, `CheckboxInput`, `CheckboxList`, `FileInput`, `NumberInput` (A) | `@astryxdesign/core/*` | 28 px between fields, 12 px label to field; mark only optional fields; errors under the field; focus ring = 1 px ring border + 3 px halo at 30%; single-line fields 40 px at every width (claude.ai's field); fields stop at 40rem; date and number fields at most 16rem outside a `FormRow`. | 322 / 222 / 196 / 79 / 60 / 23 / 23 / 12 | — |
 | `MultiSelector` (A) | `@astryxdesign/core/MultiSelector` | In a form `triggerDisplay="labels"`; `count` is for filter bars. | 50 · 20 | — |

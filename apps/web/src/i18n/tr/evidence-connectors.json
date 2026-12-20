@@ -581,7 +581,18 @@
     "partPassed": "Geçti",
     "partDidNotPass": "Geçmedi",
     "observationsDidNotPass_one": "{{observations}} geçmedi.",
-    "observationsDidNotPass_other": "{{observations}} geçmedi."
+    "observationsDidNotPass_other": "{{observations}} geçmedi.",
+    "preview": {
+      "title": "Önizleme",
+      "loading": "{{fileName}} yükleniyor",
+      "couldNotLoad": "Dosya yüklenemedi",
+      "tryAgainOrDownload": "Yeniden deneyin ya da dosyayı indirin.",
+      "fullScreen": "Tam ekran",
+      "fullScreenOf": "{{fileName}} dosyasını tam ekran aç",
+      "open": "Önizle",
+      "openVersion": "{{version}}. sürümü önizle",
+      "close": "Kapat"
+    }
   },
   "connectors": {
     "checked": "Kontrol edildi",

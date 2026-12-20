@@ -412,9 +412,28 @@
   font-weight: var(--font-weight-normal);
 }
 
+.oc-peek-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--spacing-2);
+}
+
 @media (width < 40rem) {
   .oc-peek-file {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  /* Preview and Download share one row under the file on a phone, as a pair of equal buttons. */
+  .oc-panel .oc-peek-file > .oc-peek-file-actions {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  }
+
+  .oc-panel .oc-peek-file > .oc-peek-file-actions > .astryx-button {
+    inline-size: 100%;
+    min-block-size: var(--spacing-11);
   }
 
   .oc-panel .oc-peek-file > a.astryx-button[download] {

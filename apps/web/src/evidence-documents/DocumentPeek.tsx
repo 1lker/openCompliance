@@ -21,6 +21,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, InlineFacts, TightStack, ListRow, PageFailure, RecordPages, Rows, TruncatedMachineValue } from "../ui/layout";
 import { PeekFile } from "../ui/overlay/PeekFile";
+import { previewKind } from "../ui/preview/FilePreview";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
 import { PeekBand, PeekProperties, PeekPropertyList } from "../ui/overlay/ResultCard";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -29,6 +30,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { canPinDocumentToControl } from "./controlPinning";
 import { CreateDocumentRedactionDrawer } from "./CreateDocumentRedactionDrawer";
+import { DocumentPreviewBand, DocumentPreviewDialog } from "./DocumentPreview";
 import { retentionHolderHref } from "./holderLinks";
 import { PinToControlDrawer } from "./PinToControlDrawer";
 import { ThroughApiToken } from "./ThroughApiToken";
@@ -53,6 +55,7 @@ function DocumentVersionRow({
   isStorageSetUp,
   canReadRetention,
   onAccessChange,
+  onPreview,
 }: {
   access?: WorkspaceAccess;
   documentId: string;
@@ -60,6 +63,8 @@ function DocumentVersionRow({
   isStorageSetUp: boolean;
   canReadRetention: boolean;
   onAccessChange?: (error?: ApiError) => void;
+  /** Opens this version in the full-screen preview; absent when the app cannot show its file. */
+  onPreview?: (version: DocumentVersion) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const recordId = `${documentId}:v${version.version}`;
@@ -92,6 +97,8 @@ function DocumentVersionRow({
     </TightStack>
   );
   const canDownload = !isTombstoned && isStorageSetUp;
+  const canPreview = canDownload && access !== undefined && onPreview !== undefined
+    && previewKind(version.contentType, version.fileName) !== null;
 
   const versionLabel = t("evidence.version", { version: version.version });
   const facts: ComponentProps<typeof PeekPropertyList>["rows"] = [
@@ -123,7 +130,10 @@ function DocumentVersionRow({
             : [t("evidence.file"), versionLabel, formatBytes(version.sizeBytes)]}
           label={t("evidence.download")}
           href={canDownload ? downloadHref(documentId, version.version) : undefined}
-          downloadLabel={t("evidence.downloadVersion", { version: version.version })} />
+          downloadLabel={t("evidence.downloadVersion", { version: version.version })}
+          onPreview={canPreview ? () => onPreview(version) : undefined}
+          previewLabel={t("evidence.preview.open")}
+          previewAccessibleLabel={t("evidence.preview.openVersion", { version: version.version })} />
       )}
       status={isTombstoned
         ? <LifecycleText kind="retention" state="tombstoned" />
@@ -240,6 +250,7 @@ function DocumentPeekBody({
   onCreateRedaction,
   createRedactionButtonRef,
   onAccessChange,
+  onPreview,
 }: {
   access?: WorkspaceAccess;
   detail: DocumentDetail;
@@ -253,6 +264,7 @@ function DocumentPeekBody({
   onCreateRedaction: (version: DocumentVersion) => void;
   createRedactionButtonRef: RefObject<HTMLButtonElement | null>;
   onAccessChange?: (error?: ApiError) => void;
+  onPreview: (version: DocumentVersion) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const { document } = detail;
@@ -263,6 +275,9 @@ function DocumentPeekBody({
   const canCreateRedaction = notDemo && meets(access, "program_management:workspace");
   const nonTombstonedVersions = detail.versions.filter((version) => !version.tombstonedAt && version.fileName !== "[deleted]");
   const defaultTargetVersion = nonTombstonedVersions[0] ?? null;
+  // The panel shows the newest version whose file is still stored: the current one unless retention deleted it.
+  const current = document.currentVersion;
+  const previewVersion = !current.tombstonedAt && current.fileName !== "[deleted]" ? current : defaultTargetVersion;
 
   return (
     <>
@@ -281,6 +296,9 @@ function DocumentPeekBody({
         { label: t("evidence.classification"), value: classificationLabels[document.classification] },
         { label: t("evidence.lastUploaded"), value: <DateText value={document.currentVersion.uploadedAt} withTime /> },
       ]} />
+      {access && isStorageSetUp && previewVersion && (
+        <DocumentPreviewBand access={access} documentId={document.id} version={previewVersion} onOpenFull={onPreview} />
+      )}
       <PeekBand title={t("evidence.versions")}>
         <Rows aria-label={t("evidence.versions")}>
           {detail.versions.map((version) => (
@@ -292,6 +310,7 @@ function DocumentPeekBody({
               isStorageSetUp={isStorageSetUp}
               canReadRetention={canReadRetention}
               onAccessChange={onAccessChange}
+              onPreview={onPreview}
             />
           ))}
         </Rows>
@@ -393,6 +412,7 @@ export function DocumentPeek({
   const [redactingVersion, setRedactingVersion] = useState<DocumentVersion | null>(null);
   const [holdingRecordId, setHoldingRecordId] = useState<string | null>(null);
   const [pinningToControl, setPinningToControl] = useState(false);
+  const [previewingVersion, setPreviewingVersion] = useState<DocumentVersion | null>(null);
 
   if (detail.kind === "ready") lastTitle.current = detail.value.document.title;
   useRecordTitle(updateDocumentTitle && detail.kind === "ready" ? detail.value.document.title : undefined);
@@ -416,6 +436,7 @@ export function DocumentPeek({
 
   useEffect(() => {
     if (!isOpen) {
+      setPreviewingVersion(null);
       setRedactingVersion(null);
       setHoldingRecordId(null);
       setPinningToControl(false);
@@ -424,6 +445,7 @@ export function DocumentPeek({
   }, [isOpen]);
 
   useEffect(() => {
+    setPreviewingVersion(null);
     setRedactingVersion(null);
     setHoldingRecordId(null);
     setPinningToControl(false);
@@ -545,9 +567,20 @@ export function DocumentPeek({
             }}
             createRedactionButtonRef={createRedactionButtonRef}
             onAccessChange={onAccessChange}
+            onPreview={setPreviewingVersion}
           />
         )}
       </PeekPanel>
+      {access && readyDetail && (
+        <DocumentPreviewDialog
+          access={access}
+          documentId={readyDetail.document.id}
+          documentTitle={readyDetail.document.title}
+          version={isOpen ? previewingVersion : null}
+          isStorageSetUp={isStorageSetUp}
+          onClose={() => setPreviewingVersion(null)}
+        />
+      )}
       {access && readyDetail && (
         <CreateDocumentRedactionDrawer
           isOpen={isOpen && redactingVersion !== null}
