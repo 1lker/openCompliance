@@ -1,6 +1,6 @@
+import { BackLink } from "../ui/layout/BackLink";
 import { useTranslation } from "react-i18next";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -90,7 +90,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
           title={t("evidence.exceptionEvidenceUnavailable")}
           description={unavailableDescription}
           headingLevel={2}
-          actions={<Button label={t("evidence.backToChecks")} href={views.evidence.href} variant="secondary" />}
+          actions={<BackLink label={t("evidence.backToChecks")} href={views.evidence.href} variant="secondary" />}
         />
       </Page>
     );
