@@ -576,7 +576,7 @@
     background: var(--color-background-surface);
   }
 
-  .oc-detail-page .oc-page-regions .oc-region[data-phone-frame]:not([data-title-hidden]) > .oc-region-header {
+  .oc-detail-page .oc-page-regions .oc-region[data-phone-frame]:not(.oc-region .oc-region):not([data-title-hidden]) > .oc-region-header {
     background: transparent;
     padding-block: 0;
   }
@@ -621,6 +621,13 @@
     font-size: var(--text-body-size);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary);
+  }
+
+  .oc-region[data-phone-frame] .oc-group-summary > :first-child > .astryx-text:last-child:not(:first-child) {
+    padding-inline: var(--spacing-1-5);
+    background: var(--color-background-surface);
+    border-radius: var(--radius-full);
+    line-height: var(--spacing-5);
   }
 
   .oc-region[data-phone-frame] .oc-row-section > button[aria-expanded]::before {
