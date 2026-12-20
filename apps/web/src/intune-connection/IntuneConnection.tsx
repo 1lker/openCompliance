@@ -1,4 +1,5 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { connectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -16,7 +17,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, Region } from "../ui/layout";
+import { ContentStack, Facts } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -247,9 +248,9 @@ export default function IntuneConnection({ access }: {
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = scheduledHeader({
+  const headerActions = connectorActions({
     label: t("providers.intune.microsoftIntuneConnectionActions"),
-    run: {
+    primary: {
       label: runLabel,
       loading: starting || running,
       disabled: starting || running || disconnected,
@@ -358,12 +359,11 @@ export default function IntuneConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      <ConnectorTestsRegion
+        running={running}
       >
         <IntuneTestsTable rows={testRows} running={running} />
-      </Region>
+      </ConnectorTestsRegion>
 
       <IntuneDevicesRegion
         parameters={connection.parameters}

@@ -1,4 +1,5 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { connectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -23,7 +24,6 @@ import {
   EmptyState,
   Facts,
   PageFailure,
-  PageHeaderMenu,
   Region,
   Rows,
   TightStack,
@@ -239,19 +239,17 @@ export default function RenderConnection({ access }: {
     else setDisconnectError(renderOverlayError(result));
   }
 
-  const headerActions = !isConnected ? (
-    <>
-      <Button
-        label={disconnected ? t("providers.render.reconnectRender") : t("providers.render.connectRender")}
-        variant="primary"
-        isDisabled={busy !== ""}
-        onClick={openConnect}
-      />
-      <PageHeaderMenu label={t("providers.render.renderConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
-    </>
-  ) : scheduledHeader({
+  const headerActions = !isConnected ? connectorActions({
     label: t("providers.render.renderConnectionActions"),
-    run: {
+    primary: {
+      label: disconnected ? t("providers.render.reconnectRender") : t("providers.render.connectRender"),
+      disabled: busy !== "",
+      start: openConnect,
+    },
+    items: [...connectionHeaderLinks, ...removal.items(true, true)],
+  }) : connectorActions({
+    label: t("providers.render.renderConnectionActions"),
+    primary: {
       label: runLabel,
       loading: busy === "run" || running,
       disabled: busy !== "" || running,
@@ -377,9 +375,9 @@ export default function RenderConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region isDescriptionShown
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: connectorCount(testRows.length) })}
+      <ConnectorTestsRegion isDescriptionShown
+        running={running}
+        meta={t("providers.common.tests2", { v0: connectorCount(testRows.length) })}
         description={testsDescription}
       >
         {!isConnected && latestRun === null ? (
@@ -397,7 +395,7 @@ export default function RenderConnection({ access }: {
             running={running}
           />
         )}
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region
         title={t("providers.common.access")}

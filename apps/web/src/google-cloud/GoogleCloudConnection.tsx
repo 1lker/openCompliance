@@ -1,6 +1,7 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorFindingScope } from "../connectors/rowFindings";
 import { ConnectorTestsTable, type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { connectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
@@ -299,9 +300,9 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   const disconnected = connection.disconnected;
   const runLabel = connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
-  const headerActions = scheduledHeader({
+  const headerActions = connectorActions({
     label: t("providers.googleCloud.googleCloudActions"),
-    run: {
+    primary: {
       label: runLabel,
       loading: action === "running",
       disabled: busy || disconnected,
@@ -375,8 +376,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
       overlays={<>{overlays}{removal.dialog}{credentials.isOpen && <ConnectorConnect provider="google_cloud" access={access} onReplacementClose={credentials.close} />}</>}
     >
       <ConnectorFindingScope rows={connection.projects.flatMap((project) => project.tests)}>
-        <Region
-          title={t("providers.common.tests")}
+        <ConnectorTestsRegion
           meta={connection.lastRun && !connection.lastRun.finishedAt
             ? <LifecycleText kind="connector_run" state="running" />
             : undefined}
@@ -389,7 +389,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
             rows={connection.tests.map((test) => summarizeTest(test, connection.projects))}
             running={false}
           />
-        </Region>
+        </ConnectorTestsRegion>
 
         <Region
           title={t("providers.googleCloud.projects2")}

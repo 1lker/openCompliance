@@ -1,4 +1,5 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { connectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -23,7 +24,6 @@ import {
   Facts,
   MachineText,
   PageFailure,
-  PageHeaderMenu,
   Region,
   Rows,
   type FactItem,
@@ -203,20 +203,18 @@ export default function DigitalOceanConnection({ access }: {
   const runLabel = latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
   const busy = state.connecting || state.verifying || state.runningNow || state.savingSchedule || state.disconnecting;
 
-  const headerActions = !isConnected ? (
-    <>
-      <Button
-        label={disconnected ? t("providers.digitalocean.reconnectDigitalOcean") : t("providers.digitalocean.connectDigitalOcean")}
-        variant="primary"
-        isLoading={state.connecting}
-        isDisabled={busy}
-        onClick={() => state.openConnect(disconnected ? "reconnect" : "connect")}
-      />
-      <PageHeaderMenu label={t("providers.digitalocean.digitaloceanConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
-    </>
-  ) : scheduledHeader({
+  const headerActions = !isConnected ? connectorActions({
     label: t("providers.digitalocean.digitaloceanConnectionActions"),
-    run: {
+    primary: {
+      label: disconnected ? t("providers.digitalocean.reconnectDigitalOcean") : t("providers.digitalocean.connectDigitalOcean"),
+      loading: state.connecting,
+      disabled: busy,
+      start: () => state.openConnect(disconnected ? "reconnect" : "connect"),
+    },
+    items: [...connectionHeaderLinks, ...removal.items(true, true)],
+  }) : connectorActions({
+    label: t("providers.digitalocean.digitaloceanConnectionActions"),
+    primary: {
       label: runLabel,
       loading: state.runningNow || running,
       disabled: state.runningNow || running || disconnected,
@@ -382,9 +380,9 @@ export default function DigitalOceanConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region isDescriptionShown
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests22", { v0: testRows.length })}
+      <ConnectorTestsRegion isDescriptionShown
+        running={running}
+        meta={t("providers.common.tests22", { v0: testRows.length })}
         description={testsDescription}
       >
         {!isConnected && latestRun === null ? (
@@ -402,7 +400,7 @@ export default function DigitalOceanConnection({ access }: {
             running={running}
           />
         )}
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region
         title={t("providers.common.access")}

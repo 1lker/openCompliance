@@ -1,14 +1,11 @@
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorText } from "../connectors/connectorText";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { evidenceHref } from "../overview-workflow/workflowState";
-import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { InlineFacts, InlineRow, MachineText, RegisterTable, TightStack } from "../ui/layout";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
@@ -19,8 +16,6 @@ import {
   type JumpcloudRun,
   type JumpcloudTestResult,
 } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 export const DISK_ENCRYPTION_PARAMETER_NAMES: Record<string, string> = {
   get maxDaysSinceLastCheckin() { return connectorText("providers.common.checkInAgeWindow"); },
@@ -93,87 +88,18 @@ function buildTestRows(run: JumpcloudRun | null): JumpcloudTestRow[] {
 
 export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null; running: boolean }) {
   const { t } = useTranslation("evidence-connectors");
-  const rows = buildTestRows(run);
-
-  const resultCell = (row: JumpcloudTestRow) => {
-    const outcome = (row.check?.outcome ?? row.summary?.outcome ?? "not_run") as CheckResult;
-    if (!row.summary) return <CheckResultBadge result={outcome} />;
-    return <TestResultCell result={outcome} coverage={COVERAGE_KINDS[row.summary.coverage]} />;
-  };
-
-  // Why the result is short of decided, under the test's title (one chip in the result column).
-  const reasonLine = (row: JumpcloudTestRow) => (
-    row.summary && row.summary.coverageReasons.length > 0
-      ? <Text type="supporting" color="secondary">{reasonText(row.summary.coverageReasons, row.unsetSettings)}</Text>
-      : null
-  );
-
-  const checkedTime = (row: JumpcloudTestRow) => (
-    row.finishedAt
-      ? <DateText value={row.finishedAt} withTime />
-      : running
-        ? <LifecycleText kind="connector_run" state="running" />
-        : null
-  );
-
-  const checkedCell = (row: JumpcloudTestRow) => (
-    row.check && row.finishedAt ? (
-      <TextLink href={evidenceHref(row.check.checkId)}><DateText value={row.finishedAt} withTime /><VisuallyHidden>{` · ${t("providers.common.openCheck")}`}</VisuallyHidden></TextLink>
-    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
-  );
-
-  const narrowColumns: TableColumn<JumpcloudTestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => {
-      const time = checkedTime(row);
-      const description = row.check?.description ?? row.summary?.description;
-      return (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {description && <Text type="supporting" color="secondary">{description}</Text>}
-          {reasonLine(row)}
-          {time && <Text type="supporting" color="secondary">{time}</Text>}
-          <InlineRow>
-            {resultCell(row)}
-            {row.check && <ActionLink href={evidenceHref(row.check.checkId)} label={t("providers.common.openCheck")} />}
-          </InlineRow>
-        </TightStack>
-      );
-    },
-  }];
-
-  const columns: TableColumn<JumpcloudTestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2.2, { minWidth: 0 }),
-      renderCell: (row) => {
-        const description = row.check?.description ?? row.summary?.description;
-        return (
-          <TightStack>
-            <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-            {description && <Text type="supporting" color="secondary">{description}</Text>}
-            {reasonLine(row)}
-          </TightStack>
-        );
-      },
-    },
-    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
-  ];
-
-  return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.jumpcloud.jumpcloudTests")}
-      data={rows}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
-    />
-  );
+  const rows = buildTestRows(run).map(({ ruleId, title, check, summary, unsetSettings, finishedAt }) => ({
+    ruleId,
+    title,
+    result: (check?.outcome ?? summary?.outcome ?? "not_run") as CheckResult,
+    summary: check?.description ?? summary?.description,
+    coverage: summary ? COVERAGE_KINDS[summary.coverage] : null,
+    coverageReasons: summary?.coverageReasons,
+    unsetSettings,
+    checkedAt: finishedAt,
+    checkId: check?.checkId ?? null,
+  }));
+  return <ConnectorTestsTable label={t("providers.jumpcloud.jumpcloudTests")} rows={rows} running={running} />;
 }
 
 function adminName(admin: JumpcloudAdministrator): string {

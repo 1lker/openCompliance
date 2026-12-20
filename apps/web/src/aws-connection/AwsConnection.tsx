@@ -1,5 +1,6 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { connectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
@@ -419,9 +420,9 @@ export default function AwsConnection({ access }: {
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
-  const headerActions = scheduledHeader({
+  const headerActions = connectorActions({
     label: t("providers.aws.awsConnectionActions"),
-    run: {
+    primary: {
       label: runLabel,
       loading: starting || running,
       disabled: starting || running || disconnected,
@@ -540,10 +541,9 @@ export default function AwsConnection({ access }: {
       facts={<Facts placement="page" items={connectionFacts} />}
       overlays={overlays}
     >
-      <Region
+      <ConnectorTestsRegion
         isDescriptionShown
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+        running={running}
         description={running ? t("providers.aws.aRunIsInProgressResultsUpdateHere") : undefined}
       >
         <ConnectorTestsTable
@@ -565,7 +565,7 @@ export default function AwsConnection({ access }: {
               : [],
           }))}
         />
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region
         title={t("providers.common.access")}

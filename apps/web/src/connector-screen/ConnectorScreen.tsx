@@ -1,8 +1,9 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { connectorActions } from "./ConnectorActions";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { grantLabel, grantPurpose } from "./grants";
 import { ConnectorTestsTable, type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -34,7 +35,6 @@ import {
   Page,
   type PageProps,
   PageFailure,
-  PageHeaderMenu,
   Region,
   Rows,
   TightStack,
@@ -289,44 +289,32 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   const narrow = useIsNarrow();
   const phoneActions = narrow ? setupActions : null;
   const headerActions = narrow ? null : setupActions;
-  if (denied || failure || setup) {
-    return (
-      <Page
-        type="connection"
-        mark={mark}
-        title={page.title}
-        actions={headerActions}
-        phoneActions={phoneActions}
-        headingId={setup ? headingId : page.headingId}
-        notice={page.notice}
-      >
-        {denied && <PageUnavailable reason={denied === "scope" ? "scope" : "role"} />}
-        {failure && <PageFailure kind="load" headingLevel={2} {...failure} />}
-        {setup && (
-          <SetupActionsContext.Provider value={setSetupActions}>
-            <ConnectorNotSetUp {...setup} provider={provider} labelledBy={headingId} />
-          </SetupActionsContext.Provider>
-        )}
-        {page.children}
-      </Page>
-    );
-  }
+  const showConnection = !denied && !failure && !setup;
+  const actions = showConnection && page.actions;
+  const pageStatus = health === undefined ? status : (
+    <ConnectorHealthText state={health} reason={healthReason} settingsMissing={settingsMissing} />
+  );
   return (
     <Page
-      {...page}
-      actions={headerActions && page.actions ? (
-        // Group the provider action with setup so both secondary labels stay visible before Connect.
-        <Actions align="end" aria-label={t("connections.actions", { label: providerDisplay[provider].label })}>
-          {page.actions}
-          {headerActions}
-        </Actions>
-      ) : headerActions ?? page.actions}
-      phoneActions={phoneActions}
+      {...(showConnection ? page : { title: page.title, notice: page.notice })}
       type="connection"
       mark={mark}
-      status={health === undefined ? status : <ConnectorHealthText state={health} reason={healthReason} settingsMissing={settingsMissing} />}
+      headingId={setup ? headingId : page.headingId}
+      status={showConnection ? pageStatus : undefined}
+      actions={headerActions && actions ? (
+        <Actions align="end" aria-label={t("connections.actions", { label: providerDisplay[provider].label })}>
+          {actions}
+          {headerActions}
+        </Actions>
+      ) : headerActions ?? actions}
+      phoneActions={phoneActions}
     >
-      <SetupActionsContext.Provider value={setSetupActions}>{page.children}</SetupActionsContext.Provider>
+      {denied && <PageUnavailable reason={denied === "scope" ? "scope" : "role"} />}
+      {failure && <PageFailure kind="load" headingLevel={2} {...failure} />}
+      <SetupActionsContext.Provider value={setSetupActions}>
+        {setup && <ConnectorNotSetUp {...setup} provider={provider} labelledBy={headingId} />}
+        {page.children}
+      </SetupActionsContext.Provider>
     </Page>
   );
 }
@@ -545,56 +533,47 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const run = connection.latestRun as NonNullable<C["latestRun"]> | null;
 
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button label={t("connections.enable")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
-      )}
-      <Button
-        label={run ? t("connections.runAgain") : t("connections.runNow")}
-        variant="primary"
-        isLoading={starting || running}
-        isDisabled={starting || running || disconnected}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("connections.actions", { label })}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("connections.edit"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-            {
-              label: t("connections.disable"),
-              isDisabled: savingSchedule,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("connections.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{
-              label: t("connections.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: togglingConnection,
-              onClick: () => {
-                setDisconnectFailed(false);
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          {
-            label: t("connections.remove"),
-            variant: "destructive" as const,
-            isDisabled: togglingConnection || removingConnection,
-            onClick: () => {
-              setRemoveFailure("");
-              setConfirmingRemove(true);
-            },
+  const headerActions = connectorActions({
+    label: t("connections.actions", { label }),
+    primary: {
+      label: run ? t("connections.runAgain") : t("connections.runNow"),
+      loading: starting || running,
+      disabled: starting || running || disconnected,
+      start: runNow,
+    },
+    schedule: {
+      labels: { enable: t("connections.enable"), edit: t("connections.edit"), disable: t("connections.disable") },
+      enabled: scheduleOn,
+      editDisabled: savingSchedule || disconnected,
+      disableDisabled: savingSchedule,
+      edit: openSchedule,
+      disable: () => changeSchedule({ intervalHours, enabled: false }, false),
+    },
+    items: [
+      ...credentials.items,
+      { type: "divider" as const },
+      ...(disconnected
+        ? [{ label: t("connections.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
+        : [{
+          label: t("connections.disconnect"),
+          variant: "destructive" as const,
+          isDisabled: togglingConnection,
+          onClick: () => {
+            setDisconnectFailed(false);
+            setConfirmingDisconnect(true);
           },
-        ]}
-      />
-    </>
-  );
+        }]),
+      {
+        label: t("connections.remove"),
+        variant: "destructive" as const,
+        isDisabled: togglingConnection || removingConnection,
+        onClick: () => {
+          setRemoveFailure("");
+          setConfirmingRemove(true);
+        },
+      },
+    ],
+  });
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = testsQuery.isRefetchError;
@@ -686,9 +665,10 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       facts={facts}
       overlays={overlays}
     >
-      <Region
+      <ConnectorTestsRegion
         title={t("connections.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : definition.testsMeta?.(testRows.length)}
+        running={running}
+        meta={definition.testsMeta?.(testRows.length)}
       >
         <ConnectorTestsTable
           label={t("connections.testList", { label })}
@@ -704,7 +684,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
           running={false}
           reasonOf={(row) => rowReason(row, settingsNamedFor.has(row.ruleId), sourceNamed)}
         />
-      </Region>
+      </ConnectorTestsRegion>
       {Details && (
         <RunNoticeContext.Provider value={{ running, sourceNamed }}>
           <Details connection={connection} run={run && !run.failure ? run : null} settingsNamedFor={settingsNamedFor} />

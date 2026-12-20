@@ -1,3 +1,4 @@
+import { connectorActions } from "./connector-screen/ConnectorActions";
 import ConnectorScreen from "./connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "./connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -45,7 +46,7 @@ import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
 import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
-import { Actions, ContentStack, Facts, MachineText, PageFailure, PageHeaderMenu, Region } from "./ui/layout";
+import { Actions, ContentStack, Facts, MachineText, PageFailure, Region } from "./ui/layout";
 import { ConfirmDialog } from "./ui/overlay/Dialogs";
 import { refuseUnlessDeferred } from "./ui/overlay/formAuthGuard";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
@@ -296,38 +297,33 @@ function ConfiguredView({
     }
   }
 
-  const headerActions = (
-    <>
-      <EnableGitHubSchedule state={schedule} />
-      <Button
-        label={hasRan ? t("providers.common.runAgain") : t("providers.common.runNow")}
-        variant="secondary"
-        isLoading={settingsTests.running}
-        isDisabled={!canRunTests}
-        onClick={() => void settingsTests.run()}
-      />
-      <PageHeaderMenu
-        label={t("providers.github.moreGitHubConnectionActions")}
-        items={[
-          ...connectionHeaderLinks,
-          ...(connector && connector.collection !== "disconnected"
-            ? [
-              { type: "divider" as const },
-              {
-                label: t("providers.common.disconnect"),
-                variant: "destructive" as const,
-                isDisabled: disconnecting,
-                onClick: () => {
-                  setDisconnectError("");
-                  setConfirmingDisconnect(true);
-                },
-              },
-            ]
-            : []),
-        ]}
-      />
-    </>
-  );
+  const headerActions = connectorActions({
+    label: t("providers.github.moreGitHubConnectionActions"),
+    secondary: <EnableGitHubSchedule state={schedule} />,
+    primary: {
+      label: hasRan ? t("providers.common.runAgain") : t("providers.common.runNow"),
+      loading: settingsTests.running,
+      disabled: !canRunTests,
+      start: () => void settingsTests.run(),
+    },
+    items: [
+      ...connectionHeaderLinks,
+      ...(connector && connector.collection !== "disconnected"
+        ? [
+          { type: "divider" as const },
+          {
+            label: t("providers.common.disconnect"),
+            variant: "destructive" as const,
+            isDisabled: disconnecting,
+            onClick: () => {
+              setDisconnectError("");
+              setConfirmingDisconnect(true);
+            },
+          },
+        ]
+        : []),
+    ],
+  });
 
   const connected = Boolean(connector && connector.collection !== "disconnected");
   const scheduleShown = showsGitHubSchedule(schedule);

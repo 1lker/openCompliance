@@ -14,7 +14,7 @@ import { useRowFindings } from "./rowFindings";
 import { formatCount } from "../ui/format";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { DateText, RelativeTime } from "../ui/DateText";
-import { ActionLink, RegisterTable } from "../ui/layout";
+import { ActionLink, RegisterTable, TightStack } from "../ui/layout";
 import { CompactDate, CompactRow, CompactStatus, useCompactRegisterLayout } from "../ui/layout/CompactRegister";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, type CheckResult } from "../ui/status/CheckResultBadge";
@@ -47,6 +47,9 @@ export type ConnectorTestRow = {
   overlappingSettings?: readonly string[];
   checkedAt: string | null;
   checkId: string | null;
+  /** A visible coverage fact supplied by the source, even alongside an insufficient result. */
+  coverageDetail?: string | null;
+  checkLabel?: string;
 };
 
 function defaultReason(row: ConnectorTestRow, settingsNamed: boolean): string | null {
@@ -99,6 +102,14 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
   const resultCell = (row: T) => {
     if (status(row) === "loading") return <CompactStatus><CellPendingSkeleton /></CompactStatus>;
     if (status(row) === "unavailable" || row.result === null) return <CompactStatus>{unavailable}</CompactStatus>;
+    if (row.coverage && row.coverageDetail !== undefined) {
+      return (
+        <TightStack>
+          <CompactStatus><TestResultCell result={row.result} /></CompactStatus>
+          <CoverageText coverage={row.coverage} detail={row.coverageDetail} />
+        </TightStack>
+      );
+    }
     return (
       <CompactStatus>
         <TestResultCell result={row.result} coverage={detailColumn === "coverage" ? null : row.coverage} />
@@ -108,7 +119,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
 
   const coverageCell = (row: T) => row.coverage && <CoverageText coverage={row.coverage} />;
   const checkLink = (row: T) => row.checkId && (
-    <ActionLink isFlush href={evidenceHref(row.checkId)} label={openCheck} />
+    <ActionLink isFlush href={evidenceHref(row.checkId)} label={openCheck} aria-label={row.checkLabel} />
   );
 
   const checkedCell = (row: T, narrow = false) => {

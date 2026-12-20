@@ -1,3 +1,5 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { connectorActions } from "../connector-screen/ConnectorActions";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { failingFinding } from "../evidence/checkFinding";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -27,7 +29,6 @@ import {
   InlineRow,
   ItemLines,
   PageFailure,
-  PageHeaderMenu,
   Region,
   RegisterTable,
   RowHoverActions,
@@ -38,7 +39,6 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddDomainDrawer from "./AddDomainDrawer";
 import ResultDrawer from "./ResultDrawer";
@@ -492,29 +492,18 @@ export default function EmailDomains({ access }: {
     );
   }
 
-  const runButton = (
-    <Button
-      label={runLabel}
-      variant="primary"
-      isLoading={running || vm.busy}
-      isDisabled={running || vm.busy}
-      onClick={() => void runNow()}
-    />
-  );
-
-  const headerMenu = scheduleOn ? (
-    <PageHeaderMenu
-      label={t("providers.emailDomains.emailDomainsActions")}
-      items={[
-        { label: t("providers.common.editSchedule"), isDisabled: vm.busy, onClick: () => openDrawer("schedule") },
-        { label: t("providers.common.disableSchedule"), isDisabled: vm.busy, onClick: () => void disableSchedule() },
-      ]}
-    />
-  ) : undefined;
-
-  const secondaryHeaderActions = !scheduleOn ? (
-    <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
-  ) : headerMenu;
+  const headerActions = connectorActions({
+    label: t("providers.emailDomains.emailDomainsActions"),
+    primary: { label: runLabel, loading: running || vm.busy, disabled: running || vm.busy, start: () => void runNow() },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: vm.busy,
+      disableDisabled: vm.busy,
+      edit: () => openDrawer("schedule"),
+      disable: () => void disableSchedule(),
+    },
+    items: [],
+  });
 
   const facts = (
     <Facts placement="page">
@@ -572,17 +561,7 @@ export default function EmailDomains({ access }: {
     <ConnectorScreen
       provider="email_domain"
       status={emailDomainsHeaderStatus(state)}
-      primaryAction={!lastRun ? runButton : undefined}
-      secondaryActions={!lastRun ? secondaryHeaderActions : undefined}
-      actions={lastRun ? (
-        <>
-          {!scheduleOn && (
-            <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
-          )}
-          {runButton}
-          {headerMenu}
-        </>
-      ) : undefined}
+      actions={headerActions}
       notice={(
         <PageNotice
           loadError={vm.status === "error"}
@@ -594,11 +573,10 @@ export default function EmailDomains({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
+      <ConnectorTestsRegion
         isDescriptionShown
         description={exampleRun ? t("providers.emailDomains.exampleRun") : undefined}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+        running={running}
       >
         {testRows.length === 0 ? (
           <EmptyState
@@ -617,7 +595,7 @@ export default function EmailDomains({ access }: {
             onOpen={(domain, result) => setOpened({ domain, result })}
           />
         )}
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region
         title={t("providers.emailDomains.domains2")}

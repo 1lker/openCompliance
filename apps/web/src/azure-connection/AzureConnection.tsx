@@ -1,6 +1,7 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorFindingScope } from "../connectors/rowFindings";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { connectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -208,11 +209,11 @@ function NotConfigured({ connection, access }: {
       provider="azure"
       setup={{ access, consequence: t("providers.azure.theAzureSecurityTestsDoNotRunUntil") }}
     >
-      <Region title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
+      <ConnectorTestsRegion title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
         <Rows aria-label={t("providers.azure.azureTests")}>
           {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{test.title}</Text>} />)}
         </Rows>
-      </Region>
+      </ConnectorTestsRegion>
     </ConnectorScreen>
   );
 }
@@ -288,9 +289,9 @@ export default function AzureConnection({ access }: {
     if (error) toast.failed(error);
   }
 
-  const headerActions = scheduledHeader({
+  const headerActions = connectorActions({
     label: t("providers.azure.azureConnectionActions"),
-    run: {
+    primary: {
       label: connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow"),
       loading: starting || running,
       disabled: connection.disconnected || running || starting,
@@ -367,8 +368,7 @@ export default function AzureConnection({ access }: {
       facts={<AzureFacts connection={connection} />}
       overlays={overlays}
     >
-      <Region
-        title={t("providers.common.tests")}
+      <ConnectorTestsRegion
         meta={t("providers.azure.subscriptionTests", { count: connection.subscriptions.length, amount: connectorCount(connection.subscriptions.length), tests: connectorCount(connection.tests.length) })}
         description={t("providers.azure.eachTestSLatestResultPerSubscriptionA")}
       >
@@ -393,7 +393,7 @@ export default function AzureConnection({ access }: {
             </ContentStack>
           </ConnectorFindingScope>
         )}
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region
         title={t("providers.common.access")}

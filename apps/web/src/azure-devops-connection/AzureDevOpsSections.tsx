@@ -1,3 +1,4 @@
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -9,8 +10,6 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type ReactNode } from "react";
-import { evidenceHref } from "../overview-workflow/workflowState";
-import { testHref } from "../test-catalog/display";
 import { originText, type TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
 import {
@@ -27,7 +26,7 @@ import {
 } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
@@ -47,8 +46,6 @@ import type {
   AzureDevopsRepository,
   AzureDevopsScopePurpose,
 } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 function SupportingLine({ facts }: { facts: readonly (ReactNode | false | null | undefined)[] }) {
   const shown = facts.filter((fact): fact is ReactNode => Boolean(fact));
@@ -131,86 +128,17 @@ export function TestsTable({
   running: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const resultCell = (row: AzureDevOpsTestRow) => {
-    if (row.result === "not_run") return <CheckResultBadge result="not_run" />;
-    return (
-      <TightStack>
-        <CheckResultBadge result={row.result} />
-        {row.coverage && (
-          <CoverageText
-            coverage={row.coverage}
-            detail={row.targetCount > 1 ? t("providers.common.targets", { v0: row.targetCount }) : undefined}
-          />
-        )}
-      </TightStack>
-    );
-  };
-
-  const checkedTime = (row: AzureDevOpsTestRow) => (
-    row.finishedAt
-      ? <DateText value={row.finishedAt} withTime />
-      : running
-        ? <LifecycleText kind="connector_run" state="running" />
-        : null
-  );
-
-  const checkedCell = (row: AzureDevOpsTestRow) => (
-    row.finishedAt ? (
-      <TightStack>
-        <DateText value={row.finishedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
-      </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
-  );
-
-  const narrowColumns: TableColumn<AzureDevOpsTestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => {
-      const time = checkedTime(row);
-      return (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {time && <Text type="supporting" color="secondary">{time}</Text>}
-          <InlineRow>
-            {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
-          </InlineRow>
-        </TightStack>
-      );
-    },
-  }];
-
-  const columns: TableColumn<AzureDevOpsTestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
-    },
-    {
-      key: "result",
-      header: t("providers.common.result"),
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-      renderCell: resultCell,
-    },
-    {
-      key: "checked",
-      header: t("providers.common.checked"),
-      width: proportional(1.1, { minWidth: 0 }),
-      renderCell: checkedCell,
-    },
-  ];
-
   return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.azureDevops.azureDevOpsTests")}
-      data={rows}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
+    <ConnectorTestsTable
+      label={t("providers.azureDevops.azureDevOpsTests")}
+      labels={{ openCheck: t("providers.common.openCheck2") }}
+      rows={rows.map(({ finishedAt, targetCount, ...row }) => ({
+        ...row,
+        checkedAt: finishedAt,
+        coverageDetail: targetCount > 1 ? t("providers.common.targets", { v0: targetCount }) : null,
+      }))}
+      running={running}
+      checkAction="always"
     />
   );
 }

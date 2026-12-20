@@ -1,4 +1,4 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { connectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -189,9 +189,9 @@ export default function EntraConnection({ access }: {
     if (error) toast.failed(error);
   }
 
-  const headerActions = scheduledHeader({
+  const headerActions = connectorActions({
     label: t("providers.entra.microsoftEntraIDConnectionActions"),
-    run: {
+    primary: {
       label: connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow"),
       loading: starting || running,
       disabled: connection.disconnected || running || starting,

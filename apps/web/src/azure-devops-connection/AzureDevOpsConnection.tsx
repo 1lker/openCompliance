@@ -1,7 +1,7 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { connectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -14,7 +14,7 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ParameterValue, SettingChange, TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, MachineText, PageFailure, PageHeaderMenu, Region } from "../ui/layout";
+import { ContentStack, Facts, MachineText, PageFailure } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -350,15 +350,11 @@ export default function AzureDevOpsConnection({ access }: {
   // Configured on the server, not yet connected to an Azure DevOps organisation.
   if (!details) {
     const testRows = buildAzureDevOpsTestRows(view.tests, null);
-    const unconnectedActions = (
-      <>
-        <Button label={t("providers.azureDevops.connectAzureDevOps")} variant="primary" onClick={openConnect} />
-        <PageHeaderMenu
-          label={t("providers.azureDevops.azureDevOpsConnectionActions")}
-          items={[...connectionHeaderLinks, ...removal.items(true, true)]}
-        />
-      </>
-    );
+    const unconnectedActions = connectorActions({
+      label: t("providers.azureDevops.azureDevOpsConnectionActions"),
+      primary: { label: t("providers.azureDevops.connectAzureDevOps"), start: openConnect },
+      items: [...connectionHeaderLinks, ...removal.items(true, true)],
+    });
 
     const unconnectedFacts = (
       <ContentStack as="section" aria-label={t("providers.common.connection")}>
@@ -394,12 +390,11 @@ export default function AzureDevOpsConnection({ access }: {
         facts={unconnectedFacts}
         overlays={<>{connectOverlay}{removal.dialog}</>}
       >
-        <Region
-          title={t("providers.common.tests")}
+        <ConnectorTestsRegion
           description={t("providers.azureDevops.connectAnAzureDevOpsOrganisationToRunThese")}
         >
           <TestsTable rows={testRows} running={false} />
-        </Region>
+        </ConnectorTestsRegion>
 
         <AccessSection scopes={view.scopes} auditingConfirmedOff={false} />
       </ConnectorScreen>
@@ -419,9 +414,9 @@ export default function AzureDevOpsConnection({ access }: {
       ? "error"
       : "loading";
 
-  const headerActions = scheduledHeader({
+  const headerActions = connectorActions({
     label: t("providers.azureDevops.azureDevOpsConnectionActions"),
-    run: {
+    primary: {
       label: runLabel,
       loading: runNowMutation.isPending || running,
       disabled: runNowMutation.isPending || running || disconnected,
@@ -609,10 +604,9 @@ export default function AzureDevOpsConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region
+      <ConnectorTestsRegion
         isDescriptionShown
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+        running={running}
         description={
           view.latestRun === null
             ? running
@@ -624,7 +618,7 @@ export default function AzureDevOpsConnection({ access }: {
         }
       >
         <TestsTable rows={testRows} running={running} />
-      </Region>
+      </ConnectorTestsRegion>
 
       <RepositoriesSection
         repositories={view.repositories}

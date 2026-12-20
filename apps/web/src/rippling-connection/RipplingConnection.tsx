@@ -1,4 +1,5 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { connectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
@@ -705,9 +706,9 @@ export default function RipplingConnection({ access }: {
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = scheduledHeader({
+  const headerActions = connectorActions({
     label: t("providers.rippling.ripplingConnectionActions"),
-    run: {
+    primary: {
       label: runLabel,
       loading: starting || running,
       disabled: starting || running || disconnected,
@@ -817,11 +818,11 @@ export default function RipplingConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      <ConnectorTestsRegion
+        running={running}
         description={t("providers.rippling.everyTestThatRunsOnRipplingOrReads")}>
         <RipplingTestsTable rows={testRows} running={running} />
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region title={t("providers.common.devices")}
         description={(

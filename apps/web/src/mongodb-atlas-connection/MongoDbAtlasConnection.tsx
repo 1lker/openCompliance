@@ -1,4 +1,5 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { connectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -25,7 +26,6 @@ import {
   Facts,
   MachineText,
   PageFailure,
-  PageHeaderMenu,
   Region,
   Rows,
   type FactItem,
@@ -312,19 +312,17 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
   const runLabel = latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
   const anyBusy = connecting || verifying || starting || savingSchedule || disconnecting;
 
-  const headerActions = !active ? (
-    <>
-      <Button
-        label={disconnected ? t("providers.mongodbAtlas.reconnectMongoDBAtlas") : t("providers.mongodbAtlas.connectMongoDBAtlas")}
-        variant="primary"
-        isDisabled={anyBusy}
-        onClick={() => openConnect(disconnected ? "reconnect" : "connect")}
-      />
-      <PageHeaderMenu label={t("providers.mongodbAtlas.mongodbAtlasConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
-    </>
-  ) : scheduledHeader({
+  const headerActions = !active ? connectorActions({
     label: t("providers.mongodbAtlas.mongodbAtlasConnectionActions"),
-    run: {
+    primary: {
+      label: disconnected ? t("providers.mongodbAtlas.reconnectMongoDBAtlas") : t("providers.mongodbAtlas.connectMongoDBAtlas"),
+      disabled: anyBusy,
+      start: () => openConnect(disconnected ? "reconnect" : "connect"),
+    },
+    items: [...connectionHeaderLinks, ...removal.items(true, true)],
+  }) : connectorActions({
+    label: t("providers.mongodbAtlas.mongodbAtlasConnectionActions"),
+    primary: {
       label: runLabel,
       loading: starting || running,
       disabled: starting || running || anyBusy,
@@ -497,10 +495,10 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
       facts={facts}
       overlays={overlays}
     >
-      <Region
+      <ConnectorTestsRegion
         isDescriptionShown
-        title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: connectorCount(testCount) })}
+        running={running}
+        meta={t("providers.common.tests2", { v0: connectorCount(testCount) })}
         description={active || latestRun !== null
           ? testsDescription
           : t("providers.mongodbAtlas.connectAMongoDBAtlasOrganizationToRunAutomated")}
@@ -516,7 +514,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
             {disconnected ? t("providers.mongodbAtlas.reconnectMongoDBAtlas") : t("providers.mongodbAtlas.connectMongoDBAtlas")}
           </EmptyState>
         )}
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region
         title={t("providers.common.access")}

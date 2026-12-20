@@ -1,4 +1,5 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { connectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
@@ -30,7 +31,6 @@ import {
   MachineText,
   Notice,
   PageFailure,
-  PageHeaderMenu,
   Region,
   Rows,
   TightStack,
@@ -563,29 +563,24 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   const runLabel = run ? t("providers.common.runAgain2") : t("providers.common.runNow");
   const regionText = connection.region ? REGION_LABELS[connection.region] : t("providers.common.notAvailable");
 
-  const headerActions = !details ? (
-    <>
-      <Button
-        label={t("providers.jumpcloud.connectJumpCloud")}
-        variant="primary"
-        isDisabled={busy || disconnected}
-        onClick={() => openConnect("connect")}
-      />
-      <PageHeaderMenu
-        label={t("providers.jumpcloud.jumpcloudConnectionActions")}
-        items={[
-          ...connectionHeaderLinks,
-          ...(disconnected ? [
-            { type: "divider" as const },
-            { label: t("providers.common.reconnect"), isDisabled: busy, onClick: reconnect },
-          ] : []),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  ) : scheduledHeader({
+  const headerActions = !details ? connectorActions({
     label: t("providers.jumpcloud.jumpcloudConnectionActions"),
-    run: {
+    primary: {
+      label: t("providers.jumpcloud.connectJumpCloud"),
+      disabled: busy || disconnected,
+      start: () => openConnect("connect"),
+    },
+    items: [
+      ...connectionHeaderLinks,
+      ...(disconnected ? [
+        { type: "divider" as const },
+        { label: t("providers.common.reconnect"), isDisabled: busy, onClick: reconnect },
+      ] : []),
+      ...removal.items(disconnected),
+    ],
+  }) : connectorActions({
+    label: t("providers.jumpcloud.jumpcloudConnectionActions"),
+    primary: {
       label: runLabel,
       loading: startingRun || running,
       disabled: busy || running || disconnected,
@@ -750,13 +745,12 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       )}
 
       {(details || run) && (
-        <Region isDescriptionShown
-          title={t("providers.common.tests")}
-          meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+        <ConnectorTestsRegion isDescriptionShown
+          running={running}
           description={testsDescription}
         >
           <JumpcloudTestsTable run={run} running={running} />
-        </Region>
+        </ConnectorTestsRegion>
       )}
 
       {administrators !== null && (

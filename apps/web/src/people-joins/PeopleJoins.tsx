@@ -1,20 +1,21 @@
+import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
+import { connectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/people";
 import { i18n } from "../i18n";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
-import { evidenceHref } from "../overview-workflow/workflowState";
 import { workspaceHref } from "../routes/paths";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { reasonText, testHref } from "../test-catalog/display";
+import { reasonText } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -23,13 +24,11 @@ import {
   InlineFacts,
   ListRow,
   PageFailure,
-  PageHeaderMenu,
   Region,
-  RegisterTable,
   Rows,
   TightStack,
 } from "../ui/layout";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { PeopleStatus } from "../people-register/PeopleStatus";
@@ -52,8 +51,6 @@ import type {
   PeopleJoinsTrainingImportSummary,
 } from "./transport";
 import { usePeopleJoins } from "./usePeopleJoins";
-import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 import { setupGuide } from "../connector-coverage/display";
 import { SetupGuideLinks } from "../ui/GuideLinks";
 
@@ -95,48 +92,16 @@ function testRows(latestRun: PeopleJoinsRunSummary | null, answered: PeopleJoins
 
 function TestsTable({ rows }: { rows: readonly TestRow[] }) {
   const { t } = useTranslation("people");
-  const result = (row: TestRow) => (
-    <TightStack>
-      <CheckResultBadge result={row.result} />
-      {row.coverage && <CoverageText coverage={row.coverage} detail={row.why ?? undefined} />}
-    </TightStack>
-  );
-  const checked = (row: TestRow) => (row.checkedAt ? (
-    <TightStack>
-      <DateText value={row.checkedAt} withTime />
-      {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("peopleJoins.openCheck")} />}
-    </TightStack>
-  ) : null);
-  const narrowColumns: TableColumn<TestRow>[] = [{
-    key: "test",
-    header: t("peopleJoins.test"),
-    width: proportional(1),
-    renderCell: (row) => (
-      <TightStack>
-        <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-        {result(row)}
-        {checked(row)}
-      </TightStack>
-    ),
-  }];
-  const columns: TableColumn<TestRow>[] = [
-    {
-      key: "test",
-      header: t("peopleJoins.test"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
-    },
-    { key: "result", header: t("peopleJoins.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: result },
-    { key: "checked", header: t("peopleJoins.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checked },
-  ];
   return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("peopleJoins.peopleJoinsTests")}
-      data={rows}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
+    <ConnectorTestsTable
+      label={t("peopleJoins.peopleJoinsTests")}
+      labels={{
+        test: t("peopleJoins.test"), result: t("peopleJoins.result"),
+        checked: t("peopleJoins.checked"), openCheck: t("peopleJoins.openCheck"),
+      }}
+      running={false}
+      rows={rows.map(({ why, ...row }) => ({ ...row, coverageDetail: why }))}
+      checkAction="always"
     />
   );
 }
@@ -285,21 +250,16 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
     });
   }
 
-  const runButton = (
-    <Button
-      label={latestRun ? t("peopleJoins.runAgain") : t("peopleJoins.runNow")}
-      variant={latestRun ? "secondary" : "primary"}
-      isLoading={run.isPending}
-      isDisabled={run.isPending}
-      onClick={startRun}
-    />
-  );
-  const menu = (
-    <PageHeaderMenu
-      label={t("peopleJoins.peopleJoinsActions")}
-      items={[{ label: t("peopleJoins.manageConnectors"), href: workspaceHref("connectors") }, ...connectionHeaderLinks]}
-    />
-  );
+  const headerActions = connectorActions({
+    label: t("peopleJoins.peopleJoinsActions"),
+    primary: {
+      label: latestRun ? t("peopleJoins.runAgain") : t("peopleJoins.runNow"),
+      loading: run.isPending,
+      disabled: run.isPending,
+      start: startRun,
+    },
+    items: [{ label: t("peopleJoins.manageConnectors"), href: workspaceHref("connectors") }, ...connectionHeaderLinks],
+  });
 
   const importOpen = importing !== undefined;
   const screening = state.latestScreeningImport;
@@ -322,9 +282,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
     <ConnectorScreen
       provider="people_joins"
       health={hasNothingToRead ? "not_configured" : state.health}
-      primaryAction={!latestRun ? runButton : undefined}
-      secondaryActions={!latestRun ? menu : undefined}
-      actions={latestRun ? <>{runButton}{menu}</> : undefined}
+      actions={headerActions}
       notice={status.isRefetchError ? (
         <PageFailure
           kind="refresh"
@@ -372,7 +330,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
         </>
       )}
     >
-      <Region title={t("peopleJoins.tests")}>
+      <ConnectorTestsRegion title={t("peopleJoins.tests")}>
         {latestRun && state.importsAfterLatestRun.length > 0 && (
           <Text as="p" color="secondary" role="status">{importedAfterRunText(state.importsAfterLatestRun)}</Text>
         )}
@@ -382,7 +340,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
           </Text>
         )}
         <TestsTable rows={testRows(latestRun, lastRun)} />
-      </Region>
+      </ConnectorTestsRegion>
 
       <Region
         title={t("peopleJoins.screeningRecords")}
