@@ -2,13 +2,16 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useId, type ReactNode } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
 import { useIsNarrow } from "./breakpoints";
 import { Actions } from "./layout/Actions";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
 import "./ui.css";
 import { DescriptionTip, isTipDescription, visibleDescription } from "./DescriptionTip";
+
+/** A page can reserve its heading bands for titles, counts and actions. */
+export const RegionDescriptionPlacement = createContext<"header" | "body">("header");
 
 /**
  * A headed region of a page (LAYOUT-SPEC §1 and §3, DESIGN 4.1 and 4.2):
@@ -45,7 +48,7 @@ export function Region({
   pairActionsOnPhone = false,
   menu,
   selection,
-  notice,
+  banner,
   isFocusTarget = false,
   "aria-busy": ariaBusy,
   children,
@@ -86,7 +89,7 @@ export function Region({
    */
   selection?: ReactNode;
   /** A banner spanning the region, outside the inset for prose and rows. */
-  notice?: ReactNode;
+  banner?: ReactNode;
   /** Script moves focus to the title to announce the region; the title is never in the Tab order. */
   isFocusTarget?: boolean;
   /** Explicit busy state forwarded onto the region section when a region reports loading state. */
@@ -121,7 +124,10 @@ export function Region({
     ? <DescriptionTip title={title} description={description} />
     : null;
   const shownDescription = tip ? null : isTitleHidden || isDescriptionShown ? description : visibleDescription(description);
+  const descriptionInBody = useContext(RegionDescriptionPlacement) === "body" && !isTitleHidden;
   const descriptionNode = shownDescription ? <Text color="secondary">{shownDescription}</Text> : null;
+  const bodyDescription = descriptionInBody ? descriptionNode : null;
+  const hasBody = children !== undefined && children !== null && children !== false;
   const metaNode = meta ? (
     <Text type="supporting" color="secondary" hasTabularNumbers className={metaLabel ? "oc-region-fact" : undefined}>
       {metaLabel && <span>{metaLabel} </span>}{meta}
@@ -156,7 +162,7 @@ export function Region({
                 {selection !== undefined && <span className="oc-region-select">{selection}</span>}
                 {titleGroup}
               </div>
-              {descriptionNode && (
+              {!descriptionInBody && descriptionNode && (
                 <div className="oc-region-description">{descriptionNode}</div>
               )}
             </div>
@@ -179,9 +185,12 @@ export function Region({
         </div>
       )}
       {paired && <div className="oc-region-action-pair">{actions}</div>}
-      {notice}
-      {children !== undefined && children !== null && children !== false && (
-        <VStack gap={4}>{children}</VStack>
+      {banner}
+      {(bodyDescription || hasBody) && (
+        <VStack gap={4}>
+          {bodyDescription && <div className="oc-region-body-description">{bodyDescription}</div>}
+          {children}
+        </VStack>
       )}
     </VStack>
   );

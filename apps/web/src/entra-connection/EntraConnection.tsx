@@ -1,4 +1,4 @@
-import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -189,9 +189,9 @@ export default function EntraConnection({ access }: {
     if (error) toast.failed(error);
   }
 
-  const headerActions = scheduledHeader({
+  const headerActions: ConnectorActions = {
     label: t("providers.entra.microsoftEntraIDConnectionActions"),
-    run: {
+    primary: {
       label: connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow"),
       loading: starting || running,
       disabled: connection.disconnected || running || starting,
@@ -204,21 +204,18 @@ export default function EntraConnection({ access }: {
       edit: openSchedule,
       disable: () => void submitSchedule(false, intervalHours),
     },
-    items: [
-      ...credentials.items,
-      { type: "divider" as const },
-      ...(connection.disconnected
-        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: () => void reconnect() }]
-        : [{
-          label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
-          onClick: () => {
-            setDisconnectError("");
-            setConfirmingDisconnect(true);
-          },
-        }]),
-      ...removal.items(connection.disconnected),
-    ],
-  });
+    items: credentials.items,
+    lifecycle: {
+      disconnected: connection.disconnected,
+      busy: togglingConnection,
+      reconnect,
+      confirmDisconnect: () => {
+        setDisconnectError("");
+        setConfirmingDisconnect(true);
+      },
+      removal: removal.items(connection.disconnected),
+    },
+  };
 
   const overlays = (
     <>

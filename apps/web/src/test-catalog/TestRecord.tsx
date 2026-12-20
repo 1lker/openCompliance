@@ -827,7 +827,7 @@ export default function TestRecord({
       {activeTab === "runs" && (
         <Region
           title={t("tests.runs")}
-          notice={activePageError && detail.status !== "error" && (
+          banner={activePageError && detail.status !== "error" && (
             <PageFailure
               kind="load"
               title={activePageError.direction === "newer" ? t("tests.newerError") : t("tests.olderError")}
