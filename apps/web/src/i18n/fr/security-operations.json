@@ -367,7 +367,6 @@
     "recordSections": "Sections de la fiche",
     "testSections": "Sections de la fiche de test",
     "sectionCount": "{{label}} · {{number}}",
-    "whyItMatters": "Pourquoi c’est important",
     "rationale": {
       "aws-s3-account-public-access-block@1": "Une erreur de permission peut rendre les fichiers publics.",
       "aws-cloudtrail-all-regions@1": "Des journaux incomplets peuvent masquer qui a modifié les paramètres du compte.",

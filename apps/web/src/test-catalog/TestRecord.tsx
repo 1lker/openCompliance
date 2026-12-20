@@ -67,9 +67,11 @@ import {
   restOfChecks,
   runInsufficientReason,
   setupActionLabel,
+  testEntryResult,
   versionLabel,
   whyItMatters,
 } from "./display";
+import { GapGuidance } from "./PeekGuidance";
 import { LatestFinding } from "./LatestFinding";
 import { formatPermission } from "./permissions";
 import {
@@ -736,18 +738,13 @@ export default function TestRecord({
     ? testRecordHref(entry.ruleId, "settings", filters)
     : undefined;
 
+  const showConnection = !reviewer && entry.state === "disabled";
+  const showGap = !reviewer && testEntryResult(entry) === "insufficient_evidence";
   const facts = (
     <Facts placement="page">
-      {!reviewer && entry.state === "disabled" ? (
+      {showConnection && (
         <MetadataListItem label={t("tests.connection")}>
           <ConnectorHealthText state={entry.connectorHealth} />
-        </MetadataListItem>
-      ) : (
-        <MetadataListItem label={t("tests.latestResult")}>
-          <TightStack>
-            <EntryState entry={entry} settingsHref={settingsHref} fix={connects && setup.href && !connectorAction ? { href: setup.href, label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector") } : undefined} reviewer={reviewer} />
-            <LatestFinding access={access} entry={entry} />
-          </TightStack>
         </MetadataListItem>
       )}
       <MetadataListItem label={t("tests.lastCompleteRun")}>
@@ -792,12 +789,28 @@ export default function TestRecord({
       facts={facts}
       compactOnPhone
     >
+      {!showConnection && (
+        <Facts placement="stack">
+          <MetadataListItem label={t("tests.latestResult")}>
+            <TightStack>
+              <EntryState entry={entry} settingsHref={settingsHref} fix={connects && setup.href && !connectorAction ? { href: setup.href, label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector") } : undefined} reviewer={reviewer} />
+              {showGap && <GapGuidance entry={entry} />}
+              <LatestFinding access={access} entry={entry} />
+            </TightStack>
+          </MetadataListItem>
+        </Facts>
+      )}
       {(summary || why) && (
         <Tile variant="record">
-          {summary && <WrittenText as="p">{summary}</WrittenText>}
+          {summary && (
+            <TightStack>
+              <Text type="supporting" color="secondary">{t("tests.whatItChecks")}</Text>
+              <WrittenText as="p">{summary}</WrittenText>
+            </TightStack>
+          )}
           {why && (
             <TightStack>
-              <Text type="supporting" color="secondary">{t("tests.whyItMatters")}</Text>
+              <Text type="supporting" color="secondary">{t("tests.peekWhy")}</Text>
               <WrittenText as="p">{why}</WrittenText>
             </TightStack>
           )}

@@ -367,7 +367,6 @@
     "recordSections": "Kayıt bölümleri",
     "testSections": "Test kaydının bölümleri",
     "sectionCount": "{{label}} · {{number}}",
-    "whyItMatters": "Neden önemli?",
     "rationale": {
       "aws-s3-account-public-access-block@1": "Yanlış bir izin dosyaları herkese açabilir.",
       "aws-cloudtrail-all-regions@1": "Eksik kayıtlar hesap ayarlarını kimin değiştirdiğini gizleyebilir.",

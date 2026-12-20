@@ -367,7 +367,6 @@
     "recordSections": "Recordsecties",
     "testSections": "Testrecordsecties",
     "sectionCount": "{{label}} · {{number}}",
-    "whyItMatters": "Waarom dit belangrijk is",
     "rationale": {
       "aws-s3-account-public-access-block@1": "Een verkeerde machtiging kan bestanden openbaar maken.",
       "aws-cloudtrail-all-regions@1": "Bij ontbrekende loggegevens is soms onduidelijk wie de accountinstellingen heeft gewijzigd.",

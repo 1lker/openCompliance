@@ -26,13 +26,13 @@ import { OwnerField } from "../ui/people/OwnerField";
 import { StatusMark } from "../ui/status/StatusMark";
 import { PeekNotFound } from "../ui/states";
 import { partitionRequirementGroups } from "./activeFrameworks";
-import { cadenceText, EntryState, firstSentence, lastCompleteRun, setupActionLabel, testEntryResult, versionLabel } from "./display";
+import { cadenceText, EntryState, firstSentence, lastCompleteRun, setupActionLabel, testEntryResult, versionLabel, whyItMatters } from "./display";
 import { PeekGuidance } from "./PeekGuidance";
 import { ResultPeek } from "./ResultPeek";
 import { testRecordHref, type CatalogFilters } from "./route";
 import { changesSettings } from "./TestSettings";
 import { changesTestOwner } from "./TestOwnerFact";
-import { changeTestOwner, readRule, type TestCatalogEntry, type TestRuleDetail, type TestRuleVersion } from "./transport";
+import { changeTestOwner, readRule, type TestCatalogEntry, type TestRuleDetail } from "./transport";
 
 /** Distinct controls (for operators) plus mapped requirements, matching the Mappings tab count. */
 export function testMappingsCount(detail: TestRuleDetail, reviewer: boolean): number {
@@ -119,8 +119,8 @@ export default function TestPeek({
 
   const test = loaded?.entry ?? entry;
   const result = testEntryResult(test, reviewer);
-  const current: TestRuleVersion & { whyItMatters?: string | null } = test.current;
-  const why = current.whyItMatters?.trim();
+  const { current } = test;
+  const why = whyItMatters(current);
   const canChange = changesTestOwner(access);
   const owner = test.owner?.person ?? null;
   const groups = partitionRequirementGroups(test.requirements, activeFrameworks, filters.framework).shown;

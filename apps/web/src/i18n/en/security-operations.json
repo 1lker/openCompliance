@@ -367,7 +367,6 @@
     "recordSections": "Record sections",
     "testSections": "Test record sections",
     "sectionCount": "{{label}} · {{number}}",
-    "whyItMatters": "Why it matters",
     "rationale": {
       "aws-s3-account-public-access-block@1": "Account-wide safeguards help prevent a mistaken permission from exposing stored files to everyone.",
       "aws-cloudtrail-all-regions@1": "Gaps in the activity log can hide who changed account settings.",

@@ -12,14 +12,15 @@ export function readsChecks(access: WorkspaceAccess): boolean {
 }
 
 /**
- * What a failed check found, in at most two secondary lines (the rest in its tooltip), read from the check. Nothing
+ * What a failed check found. Lists show two lines with the rest in a tooltip, records show the full finding. Nothing
  * while it loads; `fallback` when the member may not read checks or the check cannot tell. The read never refuses the
  * screen around it, which only borrows it.
  */
-export function FailingFinding({ access, checkId, fallback = null }: {
+export function FailingFinding({ access, checkId, fallback = null, showFull = false }: {
   access: WorkspaceAccess;
   checkId: string;
   fallback?: ReactNode;
+  showFull?: boolean;
 }) {
   const readable = readsChecks(access);
   const check = useQuery({
@@ -30,5 +31,6 @@ export function FailingFinding({ access, checkId, fallback = null }: {
   });
   if (readable && check.isPending) return null;
   const finding = check.data ? failingFinding(check.data) : undefined;
+  if (finding && showFull) return <Text>{finding.text}</Text>;
   return finding ? <Text color="secondary" maxLines={2}>{finding.text}</Text> : <>{fallback}</>;
 }

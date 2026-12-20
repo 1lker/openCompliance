@@ -367,7 +367,6 @@
     "recordSections": "Abschnitte des Datensatzes",
     "testSections": "Abschnitte des Testdatensatzes",
     "sectionCount": "{{label}} · {{number}}",
-    "whyItMatters": "Warum das wichtig ist",
     "rationale": {
       "aws-s3-account-public-access-block@1": "Eine falsche Berechtigung kann Dateien öffentlich machen.",
       "aws-cloudtrail-all-regions@1": "Bei Lücken im Protokoll bleibt unklar, wer die Kontoeinstellungen geändert hat.",

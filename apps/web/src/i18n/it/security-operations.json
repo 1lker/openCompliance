@@ -367,7 +367,6 @@
     "recordSections": "Sezioni del record",
     "testSections": "Sezioni del record del test",
     "sectionCount": "{{label}} · {{number}}",
-    "whyItMatters": "Perché è importante",
     "rationale": {
       "aws-s3-account-public-access-block@1": "Un permesso errato può rendere pubblici i file.",
       "aws-cloudtrail-all-regions@1": "Se mancano registrazioni, può essere difficile risalire a chi ha modificato le impostazioni dell’account.",

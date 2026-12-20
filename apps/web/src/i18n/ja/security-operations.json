@@ -367,7 +367,6 @@
     "recordSections": "記録のセクション",
     "testSections": "テスト記録のセクション",
     "sectionCount": "{{label}} · {{number}}",
-    "whyItMatters": "重要な理由",
     "rationale": {
       "aws-s3-account-public-access-block@1": "権限の設定ミスでファイルが一般公開されるおそれがあります。",
       "aws-cloudtrail-all-regions@1": "ログに抜けがあると、誰がアカウント設定を変更したか追跡できない場合があります。",
