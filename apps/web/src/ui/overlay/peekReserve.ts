@@ -83,16 +83,19 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
     }
     const wasFirst = isFirst;
     isFirst = false;
-    const moved = row.getBoundingClientRect().top - top;
-    if (Math.abs(moved) < 1) return;
     const scroller = findScroller(row);
     if (!scroller) {
       stop();
       return;
     }
+    // A wrapped toolbar can move the visible area below the row's original position.
+    // Keep the entire leading edge in view, including the padding around the focused title.
+    const targetTop = Math.max(top, scroller.getBoundingClientRect().top + scroller.clientTop);
+    const moved = row.getBoundingClientRect().top - targetTop;
+    if (Math.abs(moved) < 1) return;
     const before = scroller.scrollTop;
     scroller.scrollTop += moved;
-    if (Math.abs(row.getBoundingClientRect().top - top) <= 2) return;
+    if (Math.abs(row.getBoundingClientRect().top - targetTop) <= 2) return;
     // The list cannot scroll that far. A change that landed at once (the filters' own line) is then shown whole, in
     // one step, not part of the way; later the row is left where the scroll got it. Either way the hold ends, so the
     // row does not go part of the way and back as the room to scroll comes and goes.
@@ -135,9 +138,10 @@ function setFold(root: HTMLElement, isFolded: boolean): void {
 
 /** The row a peek was opened from, as `PeekPanel` finds it to give focus back; other `aria-current` marks are not rows. */
 function findOpenedRow(): HTMLElement | null {
-  return (
-    findPageFrame()?.querySelector<HTMLElement>('.oc-register-table [aria-current="true"]:not(.oc-row-trigger)') ?? null
+  const current = findPageFrame()?.querySelector<HTMLElement>(
+    '.oc-register-table [aria-current="true"]:not(.oc-row-trigger)',
   );
+  return current?.closest("tr") ?? current ?? null;
 }
 
 /**

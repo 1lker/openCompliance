@@ -51,7 +51,7 @@ For a shared installation set `OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`. Generate 
 
 Shared installations disable demo and example data, the first setup link and implicit workspace creation by access commands. Workspace administrators cannot read, save or switch installation-wide connector settings in the app. They can connect [DigitalOcean](connectors/digitalocean-setup.md) with an account of their own, which needs the [server encryption secret](server-encryption.md). Other connectors that need a credential are not available yet. They can see the installation status without the confirming member’s ID. Only the server operator can confirm the installation identity with the `confirm-instance` command. Sign-in links identify the workspace. For identity sign-in without an invitation, give members their workspace ID.
 
-Before starting in `multi`, remove [installation-wide connector settings](multi-workspace-connectors.md), including Prowler and task sync, and leave `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE`, `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` and `OPEN_COMPLIANCE_TRUST_CENTER_BIND` unset. Omit the separate Trust Center site overlay. Even one nonempty setting stops startup and the error names the setting. `check-deployment` reports the same name in `blockedSetting` without the value. Turning a connector off does not clear its settings. If the database already contains installation-wide connector settings, keep that installation in `single` and use a fresh database for shared hosting until workspace migration is available.
+Before starting in `multi`, remove [installation-wide connector settings](multi-workspace-connectors.md), including Prowler and task sync, and leave `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE` and `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` unset. Omit the separate Trust Center site overlay, which sets both. `OPEN_COMPLIANCE_TRUST_CENTER_BIND` alone is allowed: it serves [each workspace’s Trust Center on its own address](#each-workspaces-own-address-on-a-shared-installation). Even one nonempty setting stops startup and the error names the setting. `check-deployment` reports the same name in `blockedSetting` without the value. Turning a connector off does not clear its settings. If the database already contains installation-wide connector settings, keep that installation in `single` and use a fresh database for shared hosting until workspace migration is available.
 
 In `multi`, `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` defaults to `invite`. The `approval` and `open` settings both require [outgoing email](notifications.md). Use the [platform API](api.md#platform-api) to provision companies. For public [company sign-up](api.md#company-sign-up), link to `/signup` on the app origin. Choose `approval` for operator review or `open` for automatic creation after email verification. Run `check-deployment` before starting. It reports `deploymentMode`, `workspaceSignup` and `deploymentValid`. An invalid setting, missing or invalid required key, or missing required SMTP configuration fails the check and stops startup.
 
@@ -182,6 +182,19 @@ Both host names share the proxy's address and port; the proxy picks the certific
 | `OPEN_COMPLIANCE_TRUST_CENTER_BIND` | The site listener's `ip:port`, for example `0.0.0.0:3001`. Without it, the site's origin only sets the canonical address and the address shown under **Trust Center**. |
 
 Set the listener without an origin to let an administrator choose the address in the app instead: the listener then serves the domain verified under **Trust Center → Settings → Custom domain**, and changes with it without a restart. Routing that name to the listener and its certificate stay yours.
+
+### Each workspace's own address on a shared installation
+
+With `OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`, set only `OPEN_COMPLIANCE_TRUST_CENTER_BIND`. Each workspace's administrator chooses an address under **Trust Center → Settings → Custom domain** and proves it with the DNS records the app shows. The listener then reads the host name of each request and serves the Trust Center of the workspace that proved it, with its downloads and access links. An address belongs to one workspace at a time, and a change applies without a restart.
+
+Every other host name gets `404` on every path, as does a request that names none. The listener never falls back to a workspace, so point your load balancer's health check at the app's own listener instead.
+
+Your proxy has two jobs here:
+
+- Pass the visitor's host name on unchanged in the `Host` header. The listener does not read `X-Forwarded-Host`.
+- Hold a certificate for each address, and route it to the listener. The app does not request certificates for them.
+
+### Startup checks and removal
 
 A workspace without an origin, an invalid origin and a site with the public demo stop the server at startup. When you take the site down, also remove its DNS record, so the name does not point at an address someone else may get.
 

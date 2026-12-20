@@ -125,6 +125,8 @@ export type ActionsProps = {
   align?: "start" | "end" | "between";
   /** When set, stretches action buttons across the row below the named breakpoint. */
   stretchBelow?: "narrow" | "compact";
+  /** Let two text buttons share the phone row, wrapping only when their labels need more space. */
+  sharePair?: boolean;
   /**
    * For a start-aligned row that opens with a ghost button under text: pulls the row left by the ghost button's
    * inline padding, so its label lines up with the text above while its hover fill stays whole.
@@ -144,6 +146,7 @@ export type ActionsProps = {
 export function Actions({
   align = "start",
   stretchBelow,
+  sharePair = false,
   isFlush = false,
   "aria-label": ariaLabel,
   ref,
@@ -189,6 +192,7 @@ export function Actions({
       vAlign="center"
       justify={align}
       aria-label={ariaLabel}
+      data-oc-pair={sharePair && narrow || undefined}
       className={["oc-actions", stretched && "oc-actions-stretched", isFlush && "oc-actions-flush"].filter(Boolean).join(" ")}
     >
       {children}

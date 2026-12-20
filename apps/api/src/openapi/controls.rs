@@ -195,6 +195,7 @@ define_openapi! {
         control_register::document_pins::pin,
         control_register::audit_request_lists::list,
         control_register::audit_request_lists::read,
+        control_register::required_documents::list,
         control_register::evidence_items::list,
         control_register::evidence_items::add,
         control_register::evidence_items::revise,

@@ -1,5 +1,15 @@
 {
   "evidence": {
+    "uploadedDocuments": "アップロード済みの文書",
+    "requiredDocuments": "必要な文書",
+    "missingDocument": "未収集",
+    "dueOrStale": "期限間近・期限切れ",
+    "filesCount": "ファイル {{countText}}",
+    "requiredCount": "必要書類 {{countText}}",
+    "uploadNamedItem": "{{name}}をアップロード",
+    "versionUploadedAt": "アップロード日時",
+    "versionRetention": "保存期間",
+    "uploadForItem": "アップロード",
     "finding": {
       "rowFailed": "{{failing}} 件失敗：{{items}}",
       "row": "{{total}} 件中 {{failing}} 件 · {{items}}",
@@ -639,6 +649,7 @@
     "settingsCount_other": "設定\u00a0{{count}}\u00a0件",
     "unsetNames": "未設定の項目：{{names}}",
     "noPeopleRoster": "人事システムの従業員名簿がありません",
+    "noCompleteRun": "完了した実行なし",
     "lastRunIncomplete": "前回の実行が未完了",
     "theSecretFileCannotBeRead": "シークレットファイルを読み取れません。",
     "theSecretReferenceIsNotARegular": "参照先がシークレットディレクトリ内の通常ファイルではありません。",

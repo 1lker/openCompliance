@@ -63,7 +63,7 @@ export function UploadDocumentAction() {
   const { t } = useTranslation("evidence-connectors");
   if (!useDocumentUploadAvailable()) return null;
   return (
-    <Actions stretchBelow="narrow">
+    <Actions sharePair stretchBelow="narrow">
       <EvidenceFormAction />
       <Button label={t("evidence.uploadDocument")} variant="primary" onClick={requestDocumentUpload} />
     </Actions>

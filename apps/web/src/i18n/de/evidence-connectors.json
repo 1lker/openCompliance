@@ -1,5 +1,15 @@
 {
   "evidence": {
+    "uploadedDocuments": "Hochgeladene Dokumente",
+    "requiredDocuments": "Erforderliche Dokumente",
+    "missingDocument": "Fehlend",
+    "dueOrStale": "Bald fällig oder veraltet",
+    "filesCount": "Dateien {{countText}}",
+    "requiredCount": "Erforderlich {{countText}}",
+    "uploadNamedItem": "{{name}} hochladen",
+    "versionUploadedAt": "Hochgeladen am",
+    "versionRetention": "Aufbewahrung",
+    "uploadForItem": "Hochladen",
     "finding": {
       "rowFailed": "{{failing}} fehlgeschlagen: {{items}}",
       "row": "{{failing}} von {{total}} · {{items}}",
@@ -639,6 +649,7 @@
     "settingsCount_other": "{{count}}\u00a0Einstellungen",
     "unsetNames": "Nicht festgelegt: {{names}}",
     "noPeopleRoster": "Keine Personalliste aus einem HR-System",
+    "noCompleteRun": "Kein vollständiger Lauf",
     "lastRunIncomplete": "Letzter Lauf unvollständig",
     "theSecretFileCannotBeRead": "Die Datei mit dem Geheimnis kann nicht gelesen werden.",
     "theSecretReferenceIsNotARegular": "Der Verweis auf das Geheimnis zeigt auf keine reguläre Datei im Verzeichnis für Geheimnisse.",

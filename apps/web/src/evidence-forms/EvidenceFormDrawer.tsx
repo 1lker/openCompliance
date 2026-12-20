@@ -89,7 +89,7 @@ export default function EvidenceFormDrawer({ access, onClose }: { access: Worksp
   }
 
   return (
-    <FormDrawer title={t("evidence.newEvidenceForm")} size="wide" onClose={onClose} onSubmit={submit} submitLabel={t("evidence.saveEvidence")} disabledReason={disabledReason}
+    <FormDrawer inlineFooterActions="share" title={t("evidence.newEvidenceForm")} size="wide" onClose={onClose} onSubmit={submit} submitLabel={t("evidence.saveEvidence")} disabledReason={disabledReason}
       isSubmitting={busy} isDirty={dirty} onFormChange={() => setDirty(true)}
       error={save.isError ? failureMessage(save.error) : undefined}>
       <FormSection title={t("evidence.basics")} description={t("evidence.saveARestrictedDocumentAndPinIt")}>

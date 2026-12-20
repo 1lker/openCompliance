@@ -1,5 +1,15 @@
 {
   "evidence": {
+    "uploadedDocuments": "Geüploade documenten",
+    "requiredDocuments": "Vereiste documenten",
+    "missingDocument": "Ontbrekend",
+    "dueOrStale": "Binnenkort te vernieuwen of verouderd",
+    "filesCount": "Bestanden {{countText}}",
+    "requiredCount": "Vereist {{countText}}",
+    "uploadNamedItem": "{{name}} uploaden",
+    "versionUploadedAt": "Geüpload op",
+    "versionRetention": "Bewaartermijn",
+    "uploadForItem": "Uploaden",
     "finding": {
       "rowFailed": "{{failing}} mislukt: {{items}}",
       "row": "{{failing}} van {{total}} · {{items}}",
@@ -639,6 +649,7 @@
     "settingsCount_other": "{{count}}\u00a0instellingen",
     "unsetNames": "Niet ingesteld: {{names}}",
     "noPeopleRoster": "Geen personeelslijst uit een HR-systeem",
+    "noCompleteRun": "Geen volledige uitvoering",
     "lastRunIncomplete": "Laatste uitvoering onvolledig",
     "theSecretFileCannotBeRead": "Het bestand met het geheim kan niet worden gelezen.",
     "theSecretReferenceIsNotARegular": "De verwijzing naar het geheim wijst niet naar een gewoon bestand in de map met geheimen.",

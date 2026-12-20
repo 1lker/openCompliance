@@ -86,6 +86,7 @@ export function PinToControlDrawer({
 
   return (
     <FormDrawer
+      inlineFooterActions="share"
       isOpen={isOpen && activeVersion !== null}
       title={t("evidence.pinToControl")}
       subtitle={documentTitle}

@@ -81,6 +81,7 @@ const ocIcons = {
   "oc:controls": <ShieldCheck {...iconProps} />,
   "oc:frameworks": <BookOpen {...iconProps} />,
   "oc:risks": <ShieldAlert {...iconProps} />,
+  "oc:document": <FileText {...iconProps} />,
   "oc:policies": <FileText {...iconProps} />,
   "oc:applicability": <ListChecks {...iconProps} />,
   "oc:audits": <Briefcase {...iconProps} />,

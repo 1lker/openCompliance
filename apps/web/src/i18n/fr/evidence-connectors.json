@@ -1,5 +1,15 @@
 {
   "evidence": {
+    "uploadedDocuments": "Documents importés",
+    "requiredDocuments": "Documents requis",
+    "missingDocument": "Manquants",
+    "dueOrStale": "À échéance proche ou périmés",
+    "filesCount": "Fichiers {{countText}}",
+    "requiredCount": "Requis {{countText}}",
+    "uploadNamedItem": "Importer {{name}}",
+    "versionUploadedAt": "Importé le",
+    "versionRetention": "Conservation",
+    "uploadForItem": "Importer",
     "finding": {
       "rowFailed": "Échecs ({{failing}}) : {{items}}",
       "row": "{{failing}} sur {{total}} · {{items}}",
@@ -650,6 +660,7 @@
     "settingsCount_other": "{{count}}\u00a0paramètres",
     "unsetNames": "Non défini : {{names}}",
     "noPeopleRoster": "Aucune liste du personnel d’un système RH",
+    "noCompleteRun": "Aucune exécution complète",
     "lastRunIncomplete": "Dernière exécution incomplète",
     "theSecretFileCannotBeRead": "Impossible de lire le fichier du secret.",
     "theSecretReferenceIsNotARegular": "La référence du secret ne désigne pas un fichier ordinaire du répertoire des secrets.",

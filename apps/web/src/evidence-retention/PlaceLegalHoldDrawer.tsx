@@ -191,6 +191,7 @@ export function PlaceLegalHoldDrawer({
 
   return (
     <FormDrawer
+      inlineFooterActions="share"
       cancelLabel={t("cancel")}
       title={t("retention.placeHold")}
       isOpen={open}
