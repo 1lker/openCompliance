@@ -1,5 +1,6 @@
 import { SETUP_PHASES } from "./home/setupPhases";
 import { i18n } from "./i18n";
+import { PendingConnectorsFrame } from "./connectors/ConnectorsShell";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { isSettingsView } from "./settings/sections";
 import { parseEvidenceRoute } from "./evidence/route";
@@ -305,7 +306,7 @@ export function WorkspacePending({ view, record = false }: { view?: WorkspaceVie
   // session is known, the first paint goes by the role this browser signed in with last time.
   const manager = access ? meets(access, MANAGE_INCIDENTS_REQUIRES) : signedInHint() === "operator";
   const pendingActions = manager ? headerActions?.manager : headerActions?.everyone;
-  return (
+  const skeleton = (
     <PageSkeleton
       kind={kind}
       setupPhases={kind === "dashboard" && manager ? SETUP_PHASES : undefined}
@@ -318,6 +319,10 @@ export function WorkspacePending({ view, record = false }: { view?: WorkspaceVie
       headerActions={pendingActions}
     />
   );
+  if (access && (view === "assets" || view === "connectors" || view === "connector-coverage")) {
+    return <PendingConnectorsFrame view={view}>{skeleton}</PendingConnectorsFrame>;
+  }
+  return skeleton;
 }
 
 export function WorkspaceEntryPending() {

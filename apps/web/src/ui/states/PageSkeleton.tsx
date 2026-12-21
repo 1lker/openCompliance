@@ -992,3 +992,18 @@ export function PageSkeleton({
     </Page>
   );
 }
+
+/** Mirror the fixed search field and the foldable facet triggers at the end of a tab strip. */
+export function SearchFacetsSkeleton() {
+  const narrow = useIsNarrow();
+  const height = narrow
+    ? "calc(var(--spacing-11) + 2 * var(--border-width))"
+    : "calc(var(--size-element-md) + 2 * var(--border-width))";
+  return (
+    <HStack className="oc-skeleton-pulse" aria-hidden="true" gap={2}>
+      <Control height={height} width={narrow ? FILTER_CHIP_WIDTHS[0] : "calc(var(--spacing-12) * 4 + var(--spacing-8))"} isPill />
+      <Control height={height} width={FILTER_CHIP_WIDTHS[1]} isPill />
+      {!narrow && <Control height={height} width={FILTER_CHIP_WIDTHS[2]} isPill />}
+    </HStack>
+  );
+}
