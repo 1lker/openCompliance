@@ -19,12 +19,12 @@
     "test:matrix": "playwright test"
   },
   "dependencies": {
-    "@astryxdesign/core": "0.7.17",
-    "@astryxdesign/theme-neutral": "0.7.17",
+    "@astryxdesign/core": "0.7.24",
+    "@astryxdesign/theme-neutral": "0.7.24",
     "@fontsource-variable/inter": "5.3.2",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@stylexjs/stylex": "0.19.2",
-    "@tanstack/react-query": "5.108.6",
+    "@tanstack/react-query": "5.108.7",
     "@tanstack/react-router": "1.171.0",
     "@tiptap/core": "3.35.2",
     "@tiptap/extension-table": "3.35.2",
@@ -33,23 +33,23 @@
     "@tiptap/react": "3.35.2",
     "@tiptap/starter-kit": "3.35.2",
     "i18next": "27.2.13",
-    "lucide-react": "1.88.0",
+    "lucide-react": "1.91.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-i18next": "18.0.3"
   },
   "devDependencies": {
-    "@astryxdesign/cli": "0.7.17",
+    "@astryxdesign/cli": "0.7.24",
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.65.2",
-    "@types/node": "26.6.11",
+    "@playwright/test": "1.66.0",
+    "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "@typescript-eslint/parser": "8.74.0",
+    "@typescript-eslint/parser": "8.75.0",
     "@vitejs/plugin-react": "5.2.0",
-    "eslint": "10.16.0",
+    "eslint": "10.17.0",
     "openapi-typescript": "7.13.0",
     "typescript": "5.9.3",
-    "vite": "8.4.1"
+    "vite": "8.4.3"
   }
 }
