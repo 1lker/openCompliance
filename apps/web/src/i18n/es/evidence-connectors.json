@@ -2001,6 +2001,7 @@
       "loadFailed": "No se pudo cargar la programación de GitHub",
       "rateLimited": "GitHub limitó la frecuencia de las solicitudes de recopilación. Inténtelo de nuevo más tarde.",
       "shorterPeriod": "Este intervalo superó el límite de pull requests. Seleccione un período más corto.",
+      "continueFromCheckpoint": "La recopilación se detuvo al alcanzar su límite de tiempo. Use el punto de control como inicio y vuelva a recopilar para continuar.",
       "scopeChanged": "La conexión de GitHub cambió desde esta ejecución. No se pueden recuperar los datos de la ejecución con la conexión actual.",
       "githubUnavailable": "GitHub no está disponible. Inténtelo de nuevo más tarde.",
       "collectionFailed": "No se pudieron recopilar los datos de este intervalo. Inténtelo de nuevo.",

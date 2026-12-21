@@ -1965,6 +1965,7 @@
       "loadFailed": "GitHub-Zeitplan konnte nicht geladen werden",
       "rateLimited": "GitHub hat die Anzahl der Anfragen bei der Erfassung begrenzt. Versuchen Sie es später erneut.",
       "shorterPeriod": "In diesem Zeitraum wurde das Limit für Pull Requests überschritten. Wählen Sie einen kürzeren Zeitraum.",
+      "continueFromCheckpoint": "Die Erfassung wurde an ihrem Zeitlimit beendet. Verwenden Sie den Erfassungsstand als Start und erfassen Sie erneut, um fortzufahren.",
       "scopeChanged": "Die Verbindung zu GitHub hat sich seit diesem Lauf geändert. Mit der aktuellen Verbindung ist keine Nacherfassung für diesen Lauf möglich.",
       "githubUnavailable": "GitHub ist nicht verfügbar. Versuchen Sie es später erneut.",
       "collectionFailed": "Dieser Zeitraum konnte nicht erfasst werden. Versuchen Sie es erneut.",

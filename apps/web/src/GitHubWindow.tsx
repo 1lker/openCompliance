@@ -21,6 +21,7 @@ type WindowResult = components["schemas"]["WindowResult"];
 const sourceMessages = new Map([
   ["source_rate_limited", "connectors.githubSchedule.rateLimited"],
   ["source_window_limit", "connectors.githubSchedule.shorterPeriod"],
+  ["run_budget_reached", "connectors.githubSchedule.continueFromCheckpoint"],
   ["source_page_limit", "connectors.runReasons.source_page_limit"],
   ["source_scope_unavailable", "connectors.runReasons.source_scope_unavailable"],
   ["source_authentication_failed", "connectors.runReasons.source_authentication_failed"],
@@ -147,6 +148,8 @@ export default function GitHubWindow({
   const [cutoff, setCutoff] = useState("");
   const [startCheckpoint, setStartCheckpoint] = useState<string>();
   const [result, setResult] = useState<WindowResult>();
+  /** The start the shown result was collected from. */
+  const [resultStart, setResultStart] = useState<string>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
@@ -201,6 +204,7 @@ export default function GitHubWindow({
       const result = await collectWindow(workspaceId, memberId, start, end, requestSignal, backfill?.runId, repositoryId);
       if (!requestSignal.aborted) {
         setResult(result);
+        setResultStart(start);
         if (result.reason !== "non_contiguous_window") onHealthChanged?.();
       }
     } catch (failure) {
@@ -219,6 +223,11 @@ export default function GitHubWindow({
   const incomplete = result?.status === "incomplete";
   const conflict = result?.reason === "non_contiguous_window";
   const explanation = result?.reason ? sourceMessages.get(result.reason) : undefined;
+  // A window split into parts can stop after recording some of them: the checkpoint then moved.
+  const reachedInstant = result?.checkpoint ? exactInstant(result.checkpoint) : undefined;
+  const resultStartInstant = resultStart ? exactInstant(resultStart) : undefined;
+  const advanced = !conflict && typeof reachedInstant === "bigint" && typeof resultStartInstant === "bigint"
+    && reachedInstant > resultStartInstant;
   return (
     <form onSubmit={(event) => void submit(event)} aria-labelledby={headingId}>
       <ContentStack>
@@ -294,7 +303,7 @@ export default function GitHubWindow({
               {result.checkpoint ? (
                 <Text as="p">
                   <Trans ns="evidence-connectors"
-                    i18nKey={incomplete ? "connectors.githubSchedule.checkpointStays" : "connectors.githubSchedule.checkpointAt"}
+                    i18nKey={incomplete && !advanced ? "connectors.githubSchedule.checkpointStays" : "connectors.githubSchedule.checkpointAt"}
                     components={{ date: <DateText value={result.checkpoint} withTime /> }} />
                 </Text>
               ) : (

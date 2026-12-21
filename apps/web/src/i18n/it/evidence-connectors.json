@@ -2001,6 +2001,7 @@
       "loadFailed": "Impossibile caricare la pianificazione GitHub",
       "rateLimited": "GitHub ha limitato le richieste di raccolta. Riprovare più tardi.",
       "shorterPeriod": "Questo intervallo ha superato il limite di pull request. Scegliere un periodo più breve.",
+      "continueFromCheckpoint": "La raccolta si è fermata al limite di tempo. Iniziare dal punto di ripresa e raccogliere di nuovo per proseguire.",
       "scopeChanged": "La connessione a GitHub è cambiata dopo questa esecuzione. Non è possibile recuperarne i dati con la connessione attuale.",
       "githubUnavailable": "GitHub non disponibile. Riprovare più tardi.",
       "collectionFailed": "Impossibile raccogliere i dati per questo intervallo. Riprovare.",

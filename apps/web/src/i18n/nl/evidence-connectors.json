@@ -1965,6 +1965,7 @@
       "loadFailed": "Kan de GitHub-planning niet laden",
       "rateLimited": "GitHub heeft het aantal aanvragen tijdens het verzamelen beperkt. Probeer het later opnieuw.",
       "shorterPeriod": "Het aantal pull requests voor deze periode overschreed de limiet. Kies een kortere periode.",
+      "continueFromCheckpoint": "Het verzamelen is gestopt bij de tijdslimiet. Gebruik het hervatpunt als begin en verzamel opnieuw om verder te gaan.",
       "scopeChanged": "De verbinding met GitHub is sinds deze uitvoering gewijzigd. Je kunt deze uitvoering niet aanvullen met de huidige verbinding.",
       "githubUnavailable": "GitHub is niet beschikbaar. Probeer het later opnieuw.",
       "collectionFailed": "Kan voor deze periode geen gegevens verzamelen. Probeer het opnieuw.",

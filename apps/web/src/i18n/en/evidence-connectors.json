@@ -1965,6 +1965,7 @@
       "loadFailed": "Could not load the GitHub schedule",
       "rateLimited": "GitHub rate limited collection. Try again later.",
       "shorterPeriod": "This window exceeded the pull request limit. Choose a shorter period.",
+      "continueFromCheckpoint": "Collection stopped at its time limit. Use the checkpoint as the start and collect again to continue.",
       "scopeChanged": "The GitHub connection changed since this run. This run cannot be backfilled with the current connection.",
       "githubUnavailable": "GitHub is unavailable. Try again later.",
       "collectionFailed": "Could not collect this window. Try again.",

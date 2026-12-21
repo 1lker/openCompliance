@@ -1965,6 +1965,7 @@
       "loadFailed": "GitHub zamanlaması yüklenemedi",
       "rateLimited": "GitHub veri toplama isteklerini sınırladı. Daha sonra tekrar deneyin.",
       "shorterPeriod": "Bu zaman aralığında çekme isteği sınırı aşıldı. Daha kısa bir dönem seçin.",
+      "continueFromCheckpoint": "Veri toplama süre sınırında durdu. Devam etmek için kontrol noktasını başlangıç olarak kullanın ve yeniden toplayın.",
       "scopeChanged": "Bu çalıştırmadan sonra GitHub bağlantısı değişti. Mevcut bağlantıyla bu çalıştırmanın eksik verileri toplanamaz.",
       "githubUnavailable": "GitHub’a erişilemiyor. Daha sonra tekrar deneyin.",
       "collectionFailed": "Bu zaman aralığının verileri toplanamadı. Tekrar deneyin.",

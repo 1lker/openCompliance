@@ -2001,6 +2001,7 @@
       "loadFailed": "Não foi possível carregar o agendamento do GitHub",
       "rateLimited": "O GitHub limitou as requisições de coleta. Tente novamente mais tarde.",
       "shorterPeriod": "Este intervalo excedeu o limite de pull requests. Escolha um período mais curto.",
+      "continueFromCheckpoint": "A coleta parou ao atingir o limite de tempo. Use o ponto de controle como início e colete novamente para continuar.",
       "scopeChanged": "A conexão com o GitHub mudou desde esta execução. A conexão atual não permite refazer a coleta desse período.",
       "githubUnavailable": "O GitHub está indisponível. Tente novamente mais tarde.",
       "collectionFailed": "Não foi possível coletar os dados deste intervalo. Tente novamente.",

@@ -38,7 +38,7 @@ use crate::{
 };
 
 pub(crate) const PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
-const CAPTURE_TIMEOUT: Duration = Duration::from_secs(90);
+pub(crate) const CAPTURE_TIMEOUT: Duration = Duration::from_secs(90);
 /// Why a job recorded no window for a repository marked out of scope while it ran.
 const NOT_SELECTED: &str = "connector_repository_not_selected";
 
@@ -655,7 +655,7 @@ async fn collect(
     let full_name = prepared.full_name().to_owned();
     tokio::time::timeout(
         CAPTURE_TIMEOUT,
-        connection.capture_window(prepared, from, until),
+        connection.capture_window(&prepared, from, until),
     )
     .await
     .map_err(|_| "source_timeout")?
