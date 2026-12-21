@@ -28,8 +28,10 @@ if (!base) {
 
 // The numbers the banner states. README.md, scripts/record-demo.mjs and the website state them too.
 const FRAMEWORKS = 30;
-const CONNECTORS = 43;
+const CONNECTORS = 57;
 const CONTROL = "Independent approval of production changes";
+// The check the Evidence screenshot opens beside the list: a real pull request of this repository, with its observations.
+const CHECK = /^Change approval #712/;
 // The same browser identity on every machine, so the search field's shortcut hint does not change.
 const USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -48,7 +50,7 @@ async function session(width, height, mode) {
     timezoneId: "UTC",
   });
   await context.addInitScript((appearance) => {
-    localStorage.setItem("open-compliance.appearance.v3", JSON.stringify({ mode: appearance, accent: "green" }));
+    localStorage.setItem("open-compliance.appearance.v4", JSON.stringify({ mode: appearance, accent: "indigo" }));
     Object.defineProperty(navigator, "platform", { get: () => "Linux x86_64" });
   }, mode);
   const page = await context.newPage();
@@ -56,8 +58,9 @@ async function session(width, height, mode) {
   await page.getByRole("button", { name: /ilker/i }).first().click();
   await page.getByText("Next audit").first().waitFor({ state: "visible", timeout: 30_000 });
   /** Opens a path and returns its screenshot once `ready` text is on screen and loading has ended. */
-  const shot = async (path, ready) => {
+  const shot = async (path, ready, open) => {
     await page.goto(base + path);
+    if (open) await page.getByRole("link", { name: open }).first().click();
     await page.getByText(ready).first().waitFor({ state: "visible", timeout: 30_000 });
     await page.waitForLoadState("networkidle").catch(() => {});
     await page.locator('[aria-busy="true"]').first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => {});
@@ -144,7 +147,7 @@ for (const mode of ["light", "dark"]) {
   const desktop = await session(1440, 900, mode);
   const frameworks = await desktop.shot("/frameworks", "Applicability statements");
   const controls = await desktop.shot("/controls", CONTROL);
-  const evidence = await desktop.shot("/evidence", "Observations");
+  const evidence = await desktop.shot("/evidence", "Observations", CHECK);
   shots[mode] = { frameworks, controls, evidence };
   save(`home${suffix}`, await desktop.shot("/", "Needs attention"));
   save(`controls${suffix}`, controls);
