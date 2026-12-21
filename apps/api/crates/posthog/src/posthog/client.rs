@@ -353,8 +353,22 @@ fn settings(
     })
 }
 /// The longest name PostHog reports that a label keeps: an email, a domain, an organization or
-/// project name.
-const NAME_MAX: usize = 254;
+/// project name. A label adds at most "Organization " or " (Administrator)" to it and must stay
+/// within the 256 characters a failing resource's name may have.
+const NAME_MAX: usize = 200;
+
+/// Characters that change how text around them reads without showing themselves: zero-width
+/// characters, bidirectional embeddings, overrides and isolates, and the byte-order mark.
+fn hides_or_reorders(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
 
 /// A name PostHog reported, when it is one people can read.
 fn readable(value: &Value) -> Option<&str> {
@@ -362,7 +376,7 @@ fn readable(value: &Value) -> Option<&str> {
         .as_str()
         .map(str::trim)
         .filter(|name| !name.is_empty() && name.chars().count() <= NAME_MAX)
-        .filter(|name| !name.chars().any(char::is_control))
+        .filter(|name| !name.chars().any(|c| c.is_control() || hides_or_reorders(c)))
 }
 
 /// "Project Web app": the resource under the name PostHog reports for it, else under its ID.

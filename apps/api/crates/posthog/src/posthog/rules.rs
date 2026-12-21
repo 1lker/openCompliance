@@ -1,4 +1,6 @@
-//! Versioned PostHog rules. Receipts retain only typed signals and resource identifiers.
+//! Versioned PostHog rules. Receipts retain typed signals, resource identifiers and the names
+//! PostHog reports for them: the email and role of each administrator and owner, and organization,
+//! project and domain names.
 use crate::connector_contract::{
     CheckFinding, CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
     FAILING_RESOURCES_MAX, FailingResource, FindingUnit, Observation, Outcome as ContractOutcome,
@@ -596,7 +598,7 @@ impl Receipt {
                     key: "resources-not-listed".into(),
                     label: "Not listed".into(),
                     detail: format!(
-                        "{} more resources are counted above and not listed here.",
+                        "Resources counted above and not listed here: {}.",
                         ordered.len() - keep
                     ),
                     source: CATALOG[i].versions[0].checks.into(),
@@ -613,31 +615,33 @@ impl Receipt {
         let total = summary.total;
         let judged = serde_json::to_value(&summary).unwrap_or_default();
         let outcome = summary.outcome().contract();
-        portable::fit_check(workspace, ordered.len().min(LISTED_RESOURCES_MAX), |keep| {
-            CheckResult::new(
-                Collection {
-                    rule,
-                    target: Target {
-                        id: self.target.clone(),
-                        name: format!("PostHog {}", self.target),
+        let fitted =
+            portable::fit_check(workspace, ordered.len().min(LISTED_RESOURCES_MAX), |keep| {
+                CheckResult::new(
+                    Collection {
+                        rule,
+                        target: Target {
+                            id: self.target.clone(),
+                            name: format!("PostHog {}", self.target),
+                        },
+                        run: CollectionRun {
+                            requested_scope: vec![rule.id.into()],
+                            window_from: None,
+                            as_of: self.observed_at,
+                            collector_version: "posthog-collector@1",
+                            started_at,
+                            finished_at: self.observed_at,
+                        },
+                        coverage: source.coverage(),
                     },
-                    run: CollectionRun {
-                        requested_scope: vec![rule.id.into()],
-                        window_from: None,
-                        as_of: self.observed_at,
-                        collector_version: "posthog-collector@1",
-                        started_at,
-                        finished_at: self.observed_at,
-                    },
-                    coverage: source.coverage(),
-                },
-                outcome,
-                listed(keep),
-                rule.statement.to_owned(),
-            )
-            .with_judged(judged.clone())
-            .with_finding(CheckFinding::new(unit, total, &failed_labels))
-            .with_failing_resources(Some(failed.clone()))
-        })
+                    outcome,
+                    listed(keep),
+                    rule.statement.to_owned(),
+                )
+                .with_judged(judged.clone())
+                .with_finding(CheckFinding::new(unit, total, &failed_labels))
+                .with_failing_resources(Some(failed.clone()))
+            });
+        portable::without_unfit_resources(workspace, fitted)
     }
 }
