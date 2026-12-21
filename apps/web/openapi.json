@@ -115954,7 +115954,7 @@
           },
           "itemKey": {
             "type": "string",
-            "description": "The item's key: `system:<id>` or `connector:<provider/rule/target>`."
+            "description": "The item's key: `system:<id>` or `connector:<provider/rule/target>`. A service account\nends when it is revoked, expires or is handed over, and is never confirmed by hand."
           },
           "memberId": {
             "type": "string"
@@ -164239,6 +164239,7 @@
           "observed",
           "confirmed",
           "still_active",
+          "recorded",
           "not_verified"
         ]
       },
@@ -164252,6 +164253,8 @@
           "targetName",
           "provider",
           "systemId",
+          "serviceAccountId",
+          "serviceAccountEnd",
           "owner",
           "ownerEligible",
           "dueOffsetDays",
@@ -164295,7 +164298,7 @@
           },
           "key": {
             "type": "string",
-            "description": "`connector:<provider/rule/target>` or `system:<id>`."
+            "description": "`connector:<provider/rule/target>`, `system:<id>` or `service-account:<id>`."
           },
           "kind": {
             "$ref": "#/components/schemas/OffboardingSystemKind"
@@ -164329,7 +164332,8 @@
           "owner": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/PersonRef"
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member who owns a checklist task, or who answers for a service account. For one the\nleaver handed over: the member who took it over."
               },
               {
                 "type": "null"
@@ -164360,6 +164364,24 @@
             ],
             "format": "date",
             "description": "The day the removal or checklist completion counts on."
+          },
+          "serviceAccountEnd": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OffboardingServiceAccountEnd",
+                "description": "For a service account that is no longer the leaver's: how it ended."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "serviceAccountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a service account: its ID."
           },
           "state": {
             "$ref": "#/components/schemas/OffboardingState"
@@ -164570,6 +164592,15 @@
           }
         }
       },
+      "OffboardingServiceAccountEnd": {
+        "type": "string",
+        "description": "How a service account stopped being the leaver's.",
+        "enum": [
+          "revoked",
+          "expired",
+          "handed_over"
+        ]
+      },
       "OffboardingSettings": {
         "type": "object",
         "description": "The workspace's offboarding setting.",
@@ -164718,7 +164749,8 @@
           "connector",
           "system",
           "shared_account",
-          "checklist"
+          "checklist",
+          "service_account"
         ]
       },
       "OffboardingSystemResponse": {

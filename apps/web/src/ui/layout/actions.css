@@ -93,3 +93,8 @@
   flex: 1 1 var(--oc-action-basis);
   min-inline-size: max-content;
 }
+
+/* A translated submit label may be wider than the footer even on a line by itself. */
+.oc-overlay-footer-row .oc-actions[data-oc-pair] > .astryx-button {
+  min-inline-size: fit-content;
+}

@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
+  worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
+  its token expires or an administrator hands it to another member.
 - Updates keep a copy of the database. Before an update applies new migrations, the app copies its database
   on the same PostgreSQL server as `<database>_before_<migration>`, without sign-in state, and keeps one copy,
   so an update can be undone by swapping two databases ([Undo an update](docs/workspace-recovery.md#undo-an-update)).
