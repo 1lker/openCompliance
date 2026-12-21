@@ -45,6 +45,8 @@ function rememberActivation(href: string) {
   window.addEventListener("keydown", cancel, options);
   window.addEventListener("focusin", (event) => {
     const target = event.target;
+    // Closing the overflow menu gives its trigger focus before the selected screen mounts.
+    if (target instanceof Element && target.closest(".oc-area-nav .oc-tabs-more")) return;
     if (target instanceof HTMLAnchorElement && target.matches(".oc-area-nav-link") && target.getAttribute("href") === href) return;
     cancel();
   }, options);
@@ -103,7 +105,7 @@ export function AreaNav({
     const activated = activatedTab;
     if (!activated || activated.href !== currentHref) return;
     const focused = document.activeElement;
-    if (focused && focused !== document.body) return;
+    if (focused && focused !== document.body && !focused.closest(".oc-area-nav .oc-tabs-more")) return;
     navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus({ preventScroll: true });
   }, [currentHref]);
 
