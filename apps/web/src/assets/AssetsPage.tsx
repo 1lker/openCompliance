@@ -31,7 +31,7 @@ import {
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { Mark } from "../ui/marks/Mark";
 import { PersonFact } from "../ui/Person";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { RegionSkeleton, SearchFacetsSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -225,7 +225,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     </FilterBar>
   );
 
-  const showFilters = list.isLoading || filtered || route.page > 1 || Boolean(page && page.counts.total + page.matching > 0);
+  const showFilters = filtered || route.page > 1 || Boolean(page && page.counts.total + page.matching > 0);
 
   function sourceFacts(asset: Asset) {
     if (asset.provider !== "aws") return [asset.provider ? assetKindText(asset) : t("manualSystemSource")];
@@ -299,9 +299,10 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   ) : undefined;
 
   const closeDrawer = () => navigate({ ...route, openRecord: false });
+  const tools = showFilters ? filterBar : list.isLoading ? <SearchFacetsSkeleton /> : undefined;
 
   return withRegisterLocale(
-    <PageHostProvider areaTabs={connectorsViewTabs(access, "assets", showFilters ? filterBar : undefined)}>
+    <PageHostProvider areaTabs={connectorsViewTabs(access, "assets", tools)}>
       <Page
         type="register"
         primaryAction={(

@@ -61,7 +61,12 @@ export function PendingConnectorsFrame({ view, children }: { view: ConnectorTabV
   const adding = view === "connectors" && new URLSearchParams(search).get("mode") === "add" && access.workspaceId !== "demo";
   const end = view === "connector-coverage" || adding ? undefined : <SearchFacetsSkeleton />;
   return (
-    <PageHostProvider title={title} mark={null} areaTabs={connectorsViewTabs(access, view, end)}>
+    <PageHostProvider
+      title={title}
+      mark={null}
+      pageType={view === "connector-coverage" ? "overview" : "register"}
+      areaTabs={connectorsViewTabs(access, view, end)}
+    >
       {children}
     </PageHostProvider>
   );
