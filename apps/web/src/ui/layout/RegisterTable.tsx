@@ -574,8 +574,10 @@ export function RegisterTable<T extends Record<string, unknown>>({
       }
       if (sortHeaders?.facts.length) alignSortHeader(container);
       // Anticipate a peek's final column width as soon as the filter row wraps.
-      const limit = container.closest<HTMLElement>("[data-peek-column-limit]")?.dataset.peekColumnLimit;
-      const wide = Math.min(width, limit ? Number(limit) : width) >= ROW_COLUMNS_MIN_PX;
+      const limit = factHeaders && !sortable
+        ? container.closest<HTMLElement>("[data-peek-column-limit]")?.dataset.peekColumnLimit
+        : undefined;
+      const wide = width >= ROW_COLUMNS_MIN_PX && (limit === undefined || Number(limit) >= ROW_COLUMNS_MIN_PX);
       // The rows' titles are the same in both layouts, so they say when the table holds other records. No titles
       // (the rows are loading, or the table is between two renders) says nothing.
       const titles = Array.from(container.querySelectorAll(".oc-list-row-title"), (title) => title.textContent).join("\n");

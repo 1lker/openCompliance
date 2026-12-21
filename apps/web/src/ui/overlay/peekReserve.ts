@@ -86,10 +86,12 @@ function findScroller(element: HTMLElement): HTMLElement | null {
 function holdRowInPlace(row: HTMLElement, top: number): () => void {
   let frame = 0;
   let stopped = false;
+  let observer: ResizeObserver | undefined;
   let isFirst = true;
   const started = performance.now();
   const stop = () => {
     stopped = true;
+    observer?.disconnect();
     cancelAnimationFrame(frame);
     window.removeEventListener("wheel", stop);
     window.removeEventListener("touchmove", stop);
@@ -110,7 +112,8 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
     }
     // At the first row, keep the list at its start. A taller toolbar can otherwise
     // consume the list's top inset and leave it partially scrolled after closing.
-    if (scroller.scrollTop === 0 && row === scroller.querySelector("tbody tr")) return;
+    if (scroller.scrollTop === 0 && scroller.getBoundingClientRect().top > top
+      && row === scroller.querySelector("tbody tr")) return;
     // A wrapped toolbar can move the visible area below the row's original position.
     // Keep the entire leading edge in view, including the padding around the focused title.
     const targetTop = Math.max(top, scroller.getBoundingClientRect().top + scroller.clientTop);
@@ -135,6 +138,13 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
   window.addEventListener("touchmove", stop, { passive: true });
   window.addEventListener("keydown", stop);
   window.addEventListener("pointerdown", stop);
+  // A register can change its column mode after the animation frame callback. Recheck
+  // the row when the table actually resizes, before a displaced row reaches the screen.
+  const table = row.closest("table");
+  if (table && typeof ResizeObserver !== "undefined") {
+    observer = new ResizeObserver(hold);
+    observer.observe(table);
+  }
   // Once now, before the next paint: a change that lands at once (a line of filters under the tabs) is never seen.
   hold();
   if (!stopped) frame = requestAnimationFrame(tick);
