@@ -20126,7 +20126,10 @@ export interface components {
              *     export from the system's admin console.
              */
             documentIds?: string[];
-            /** @description The item's key: `system:<id>` or `connector:<provider/rule/target>`. */
+            /**
+             * @description The item's key: `system:<id>` or `connector:<provider/rule/target>`. A service account
+             *     ends when it is revoked, expires or is handed over, and is never confirmed by hand.
+             */
             itemKey: string;
             memberId: string;
             /** @description A ticket number, link or other reference. Optional only when the checklist permits it. */
@@ -33724,7 +33727,7 @@ export interface components {
          * @description What proves, or fails to prove, one item.
          * @enum {string}
          */
-        OffboardingEvidence: "observed" | "confirmed" | "still_active" | "not_verified";
+        OffboardingEvidence: "observed" | "confirmed" | "still_active" | "recorded" | "not_verified";
         /** @description One access removal or checklist task for a leaver. */
         OffboardingItem: {
             confirmation: components["schemas"]["OffboardingConfirmation"] | null;
@@ -33734,7 +33737,7 @@ export interface components {
             dueOffsetDays: number | null;
             evidence: components["schemas"]["OffboardingEvidence"];
             evidenceRequired: boolean;
-            /** @description `connector:<provider/rule/target>` or `system:<id>`. */
+            /** @description `connector:<provider/rule/target>`, `system:<id>` or `service-account:<id>`. */
             key: string;
             kind: components["schemas"]["OffboardingSystemKind"];
             /**
@@ -33759,6 +33762,9 @@ export interface components {
              * @description The day the removal or checklist completion counts on.
              */
             removedOn: string | null;
+            serviceAccountEnd: components["schemas"]["OffboardingServiceAccountEnd"] | null;
+            /** @description For a service account: its ID. */
+            serviceAccountId: string | null;
             state: components["schemas"]["OffboardingState"];
             /** @description For a system tracked by hand: its ID. */
             systemId: string | null;
@@ -33835,6 +33841,11 @@ export interface components {
              */
             sampledAt: string;
         };
+        /**
+         * @description How a service account stopped being the leaver's.
+         * @enum {string}
+         */
+        OffboardingServiceAccountEnd: "revoked" | "expired" | "handed_over";
         /** @description The workspace's offboarding setting. */
         OffboardingSettings: {
             /** @description Whether the workspace has not set its own value and the default applies. */
@@ -33888,7 +33899,7 @@ export interface components {
          * @description What kind of system an item is.
          * @enum {string}
          */
-        OffboardingSystemKind: "connector" | "system" | "shared_account" | "checklist";
+        OffboardingSystemKind: "connector" | "system" | "shared_account" | "checklist" | "service_account";
         OffboardingSystemResponse: {
             access: components["schemas"]["Member"];
             system: components["schemas"]["OffboardingSystem"];
