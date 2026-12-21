@@ -326,6 +326,7 @@ impl Anthropic {
         if org["id"] != target || org["type"] != "organization" {
             return Err(SourceError::NotFound);
         }
+        data.organization_name = org["name"].as_str().map(str::to_owned);
         let users: Vec<Account> = self.list("users", None, token, deadline, refused).await?;
         let invites: Vec<Account> = self.list("invites", None, token, deadline, refused).await?;
         if users.is_empty()
@@ -397,6 +398,9 @@ struct Page {
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Data {
+    /// The organization's name as Anthropic reported it, to name the account on screens.
+    #[serde(default)]
+    pub organization_name: Option<String>,
     pub users: Vec<Account>,
     pub invites: Vec<Account>,
     pub keys: Vec<Key>,

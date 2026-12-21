@@ -513,6 +513,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
             target: "ins_Test".into(),
             observed_at: Utc::now(),
             staff_organizations: Some(staff),
+            environment: listing.environment,
             members: listing.members,
             source_error: listing.error,
         };

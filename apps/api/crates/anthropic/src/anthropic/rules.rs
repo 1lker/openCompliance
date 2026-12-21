@@ -198,9 +198,13 @@ impl Outcome {
 /// The error that held back the most: a failed organization or member read, else a failed API
 /// key read.
 pub fn primary_source_error(inputs: &Inputs) -> Option<SourceError> {
-    inputs.source_error.or(inputs.keys_source_error).or_else(|| {
-        matches!(inputs.data.key_scope, KeyScope::NonAdmin).then_some(SourceError::PermissionDenied)
-    })
+    inputs
+        .source_error
+        .or(inputs.keys_source_error)
+        .or_else(|| {
+            matches!(inputs.data.key_scope, KeyScope::NonAdmin)
+                .then_some(SourceError::PermissionDenied)
+        })
 }
 pub fn permission_granted(inputs: &Inputs) -> Option<bool> {
     match primary_source_error(inputs) {
@@ -521,10 +525,11 @@ impl Inputs {
             CheckResult::new(
                 Collection {
                     rule,
-                    target: Target {
-                        id: self.target.clone(),
-                        name: format!("Anthropic {}", self.target),
-                    },
+                    target: Target::named(
+                        self.target.clone(),
+                        self.data.organization_name.as_deref(),
+                        format!("Anthropic {}", self.target),
+                    ),
                     run: CollectionRun {
                         requested_scope: ["users", "invites", "api_keys"]
                             .map(str::to_owned)

@@ -26,7 +26,7 @@ use crate::{
     people::{PersonRef, person_json},
     route_guard, valid_id,
     validation::{multiline_text, optional_text, positive_id, text},
-    vendors::{ProcessingRole, VendorStatus},
+    vendors::{ProcessingRole, VendorStatus, catalog},
 };
 
 pub mod access_requests;
@@ -41,7 +41,7 @@ pub mod questionnaires;
 pub mod subscriptions;
 pub mod updates;
 
-use branding::{BrandAccent, PublicSection, TrustCenterCommitment, TrustCenterFaq};
+use branding::{BrandAccent, PageDesign, PublicSection, TrustCenterCommitment, TrustCenterFaq};
 use extras::{FrameworkSetting, PublicFramework, TrustCenterFramework, TrustCenterLink};
 
 /// Maximum JSON request body size accepted on operator Trust Center write endpoints.
@@ -152,6 +152,8 @@ pub(crate) struct TrustCenterSettings {
     /// Accent of the public page; null keeps it neutral.
     #[schema(required = true)]
     brand_accent: Option<BrandAccent>,
+    /// How the public page is laid out.
+    design: PageDesign,
     /// Where the favicon is served; null when none is set.
     #[schema(required = true)]
     favicon_url: Option<String>,
@@ -204,13 +206,21 @@ pub(crate) struct TrustCenterDocument {
 }
 
 /// Read-only public subprocessor entry taken live from the vendor register (IAN-311).
-/// Only the fields IAN-311 names appear here; internal vendor fields are never selected or sent.
+/// Only the fields IAN-311 names appear here, with the catalog vendor the published name itself
+/// names, so the page can show that vendor's logo; internal vendor fields are never selected or sent.
 #[derive(Clone, Debug, Deserialize, FromRow, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PublicSubprocessor {
     name: String,
     processing_role: ProcessingRole,
     status: VendorStatus,
+    /// The ID of the public vendor catalog's entry with exactly the published name, or `null` when
+    /// the catalog has none. It is worked out from the name alone and never from the catalog vendor
+    /// the record was started from or linked to: a record published under another name must not
+    /// name its vendor through a logo.
+    #[serde(default)]
+    #[sqlx(default)]
+    catalog_vendor_id: Option<String>,
 }
 
 /// Operator Trust Center overview: settings, full disclosure history, and live subprocessor preview.
@@ -300,6 +310,9 @@ pub struct UpdateTrustCenterSettings {
     #[serde(default, deserialize_with = "deserialize_optional_accent")]
     #[schema(value_type = Option<BrandAccent>)]
     brand_accent: Option<Option<BrandAccent>>,
+    /// How the public page is laid out; omitted preserves it.
+    #[serde(default)]
+    design: Option<PageDesign>,
     /// A PNG or ICO file up to 32 KB, base64-encoded; null removes it, omitted preserves it.
     #[serde(default, deserialize_with = "deserialize_optional_nullable")]
     #[schema(value_type = Option<String>)]
@@ -452,6 +465,8 @@ pub struct PublicTrustCenter {
     /// Accent of the page; null keeps it neutral.
     #[schema(required = true)]
     brand_accent: Option<BrandAccent>,
+    /// How the page is laid out.
+    design: PageDesign,
     /// Where the organisation's favicon is served: the one set for the Trust Center, else the icon
     /// made from the workspace's logo; null when it has neither.
     #[schema(required = true)]
@@ -483,6 +498,7 @@ struct StoredSettings {
     nda_exempt: Vec<String>,
     hidden_sections: Vec<String>,
     brand_accent: Option<BrandAccent>,
+    design: PageDesign,
     favicon: Option<Vec<u8>>,
     custom_domain: Option<String>,
     custom_domain_token: Option<String>,
@@ -710,7 +726,7 @@ async fn load_settings(
                 s.subprocessors_enabled, s.frameworks_enabled,
                 n.body AS nda_text, s.nda_version, s.access_days, s.contact_email,
                 s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.hidden_sections, s.brand_accent,
-                s.favicon, s.custom_domain, s.custom_domain_token, s.custom_domain_verified_at,
+                s.design, s.favicon, s.custom_domain, s.custom_domain_token, s.custom_domain_verified_at,
                 s.custom_domain_checked_at, s.custom_domain_alias, s.custom_domain_certificate,
                 s.custom_domain_certificate_at, s.updated_at,
                 {updated_by} AS updated_by
@@ -750,6 +766,7 @@ async fn load_settings(
             nda_exempt: row.nda_exempt,
             hidden_sections: branding::stored_sections(&row.hidden_sections),
             brand_accent: row.brand_accent,
+            design: row.design,
             favicon_url: row
                 .favicon
                 .map(|bytes| branding::favicon_path(workspace_id, &bytes)),
@@ -797,6 +814,7 @@ async fn load_settings(
             nda_exempt: Vec::new(),
             hidden_sections: Vec::new(),
             brand_accent: None,
+            design: PageDesign::default(),
             favicon_url: None,
             faqs,
             commitments,
@@ -830,11 +848,16 @@ async fn load_subprocessors(
          ORDER BY lower(v.name) ASC, v.vendor_id ASC",
         listed_subprocessor_condition("$1")
     );
-    sqlx::query_as::<_, PublicSubprocessor>(sqlx::AssertSqlSafe(&statement[..]))
+    let mut listed = sqlx::query_as::<_, PublicSubprocessor>(sqlx::AssertSqlSafe(&statement[..]))
         .bind(workspace_id)
         .fetch_all(connection)
         .await
-        .map_err(errors::database_unavailable)
+        .map_err(errors::database_unavailable)?;
+    // The logo follows the published name and nothing else, so the stored catalog link is never read here.
+    for entry in &mut listed {
+        entry.catalog_vendor_id = catalog::id_named(&entry.name).map(str::to_owned);
+    }
+    Ok(listed)
 }
 
 async fn load_document(
@@ -987,6 +1010,7 @@ pub async fn update_settings(
         nda_exempt: Vec<String>,
         hidden_sections: Vec<String>,
         brand_accent: Option<BrandAccent>,
+        design: PageDesign,
         favicon: Option<Vec<u8>>,
         favicon_content_type: Option<String>,
     }
@@ -1002,7 +1026,8 @@ pub async fn update_settings(
     let existing: Option<Existing> = sqlx::query_as(
         "SELECT s.title, s.summary, s.frameworks_enabled, n.body AS nda_text, s.nda_version,
                 s.access_days, s.contact_email, s.privacy_url, s.auto_approve_domains,
-                s.nda_exempt, s.hidden_sections, s.brand_accent, s.favicon, s.favicon_content_type
+                s.nda_exempt, s.hidden_sections, s.brand_accent, s.design, s.favicon,
+                s.favicon_content_type
          FROM trust_center_settings s
          LEFT JOIN trust_center_nda_versions n
            ON (n.workspace_id, n.version) = (s.workspace_id, s.nda_version)
@@ -1027,6 +1052,7 @@ pub async fn update_settings(
         nda_exempt: Vec::new(),
         hidden_sections: Vec::new(),
         brand_accent: None,
+        design: PageDesign::default(),
         favicon: None,
         favicon_content_type: None,
     });
@@ -1068,6 +1094,7 @@ pub async fn update_settings(
         Some(raw) => branding::nda_exempt(raw)?,
     };
     let brand_accent = input.brand_accent.unwrap_or(existing.brand_accent);
+    let design = input.design.unwrap_or(existing.design);
     let (favicon, favicon_content_type) = match input.favicon {
         None => (existing.favicon, existing.favicon_content_type),
         Some(None) => (None, None),
@@ -1115,10 +1142,10 @@ pub async fn update_settings(
               nda_version, access_days, updated_by_member_id, contact_email, privacy_url,
               auto_approve_domains, nda_exempt, brand_accent, favicon, favicon_content_type,
               public_visible, indexing_enabled, privacy_requests_enabled, questionnaire_uploads_enabled,
-              hidden_sections, updated_at)
+              hidden_sections, design, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
                  COALESCE($16, true), COALESCE($17, true), COALESCE($18, false), COALESCE($19, false),
-                 $20, statement_timestamp())
+                 $20, $21, statement_timestamp())
          ON CONFLICT (workspace_id) DO UPDATE
              SET title = EXCLUDED.title,
                  summary = EXCLUDED.summary,
@@ -1136,6 +1163,7 @@ pub async fn update_settings(
                  nda_exempt = EXCLUDED.nda_exempt,
                  hidden_sections = EXCLUDED.hidden_sections,
                  brand_accent = EXCLUDED.brand_accent,
+                 design = EXCLUDED.design,
                  favicon = EXCLUDED.favicon,
                  favicon_content_type = EXCLUDED.favicon_content_type,
                  updated_by_member_id = EXCLUDED.updated_by_member_id,
@@ -1161,6 +1189,7 @@ pub async fn update_settings(
     .bind(input.privacy_requests_enabled)
     .bind(input.questionnaire_uploads_enabled)
     .bind(&hidden_sections)
+    .bind(design)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -2082,13 +2111,14 @@ async fn load_public(
         contact_email: Option<String>,
         privacy_url: Option<String>,
         brand_accent: Option<BrandAccent>,
+        design: PageDesign,
         favicon: Option<Vec<u8>>,
         updated_at: DateTime<Utc>,
     }
     let settings_row: Option<PublicSettings> = sqlx::query_as(
         "SELECT title, summary, subprocessors_enabled, frameworks_enabled, public_visible, indexing_enabled,
                 questionnaire_uploads_enabled, hidden_sections, nda_version IS NOT NULL AS nda_required, contact_email, privacy_url,
-                brand_accent, favicon, updated_at
+                brand_accent, design, favicon, updated_at
          FROM trust_center_settings
          WHERE workspace_id = $1",
     )
@@ -2132,6 +2162,7 @@ async fn load_public(
         contact_email,
         privacy_url,
         brand_accent,
+        design,
         favicon_url,
         settings_updated_at,
     ) = match settings_row {
@@ -2144,6 +2175,7 @@ async fn load_public(
             row.contact_email,
             row.privacy_url,
             row.brand_accent,
+            row.design,
             row.favicon
                 .map(|bytes| branding::favicon_path(&slug, &bytes))
                 .or(logo_favicon_url),
@@ -2158,6 +2190,7 @@ async fn load_public(
             None,
             None,
             None,
+            PageDesign::default(),
             logo_favicon_url,
             None,
         ),
@@ -2255,6 +2288,7 @@ async fn load_public(
             privacy_url,
             links,
             brand_accent,
+            design,
             favicon_url,
             logo_url,
             faqs,

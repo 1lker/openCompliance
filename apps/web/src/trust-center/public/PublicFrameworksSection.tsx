@@ -1,7 +1,7 @@
 import { Trans, useTranslation } from "react-i18next";
-import { PublicFrameworkTile, PublicTileGrid, TextLink } from "../../ui/layout";
+import { BadgeCheck } from "lucide-react";
+import { PublicFrameworkTile, PublicSection, PublicTileGrid, TextLink } from "../../ui/layout";
 import { MarkEmblem } from "../../ui/marks/Mark";
-import { Region } from "../../ui/Region";
 import { FrameworkStatusText } from "../TrustStatus";
 import { PUBLIC_SECTIONS } from "./sections";
 import type { PublicFramework } from "./types";
@@ -13,12 +13,11 @@ import type { PublicFramework } from "./types";
 export function PublicFrameworksSection({ frameworks }: { frameworks: readonly PublicFramework[] }) {
   const { t } = useTranslation("trust-center");
   return (
-    <Region
+    <PublicSection
+      id={PUBLIC_SECTIONS.frameworks}
       title={t("framework.title")}
-      headingId={PUBLIC_SECTIONS.frameworks}
-      level={2}
+      icon={<BadgeCheck size={18} />}
       description={t("visitor.standards")}
-      isDescriptionShown
     >
       <PublicTileGrid aria-label={t("framework.title")}>
         {frameworks.map((framework, index) => (
@@ -39,6 +38,6 @@ export function PublicFrameworksSection({ frameworks }: { frameworks: readonly P
           />
         ))}
       </PublicTileGrid>
-    </Region>
+    </PublicSection>
   );
 }

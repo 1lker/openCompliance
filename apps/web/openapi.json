@@ -116924,6 +116924,7 @@
           "health",
           "healthReason",
           "resources",
+          "resourceName",
           "secretReference",
           "previousSecretReference",
           "rotatedAt",
@@ -117019,6 +117020,13 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "resourceName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name the source last reported for the first resource (an organization's name), so a\nscreen names the account rather than show its identifier. Null when the recorded results\ncarry only the identifier."
           },
           "resources": {
             "type": "array",
@@ -167801,6 +167809,15 @@
           }
         }
       },
+      "PageDesign": {
+        "type": "string",
+        "description": "How the public page is laid out. Every design shows the same sections; only where the links to\nthem stand and how the sections are framed differ.",
+        "enum": [
+          "classic",
+          "sidebar",
+          "grid"
+        ]
+      },
       "PagerdutyAuditTrailAssessment": {
         "type": "object",
         "description": "Assessment of Rule 4 (`pagerduty-audit-trail-available`).",
@@ -178644,13 +178661,20 @@
       },
       "PublicSubprocessor": {
         "type": "object",
-        "description": "Read-only public subprocessor entry taken live from the vendor register (IAN-311).\nOnly the fields IAN-311 names appear here; internal vendor fields are never selected or sent.",
+        "description": "Read-only public subprocessor entry taken live from the vendor register (IAN-311).\nOnly the fields IAN-311 names appear here, with the catalog vendor the published name itself\nnames, so the page can show that vendor's logo; internal vendor fields are never selected or sent.",
         "required": [
           "name",
           "processingRole",
           "status"
         ],
         "properties": {
+          "catalogVendorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of the public vendor catalog's entry with exactly the published name, or `null` when\nthe catalog has none. It is worked out from the name alone and never from the catalog vendor\nthe record was started from or linked to: a record published under another name must not\nname its vendor through a logo."
+          },
           "name": {
             "type": "string"
           },
@@ -178683,6 +178707,7 @@
           "privacyUrl",
           "links",
           "brandAccent",
+          "design",
           "faviconUrl",
           "logoUrl",
           "faqs",
@@ -178713,6 +178738,10 @@
               "null"
             ],
             "description": "Address visitors write to with security questions."
+          },
+          "design": {
+            "$ref": "#/components/schemas/PageDesign",
+            "description": "How the page is laid out."
           },
           "documents": {
             "type": "array",
@@ -206117,6 +206146,7 @@
           "ndaExempt",
           "hiddenSections",
           "brandAccent",
+          "design",
           "faviconUrl",
           "faqs",
           "commitments",
@@ -206172,6 +206202,10 @@
                 "type": "null"
               }
             ]
+          },
+          "design": {
+            "$ref": "#/components/schemas/PageDesign",
+            "description": "How the public page is laid out."
           },
           "faqs": {
             "type": "array",
@@ -207865,6 +207899,17 @@
               "null"
             ],
             "description": "The organisation's own domain for the page; null removes it, omitted preserves it. A new\ndomain gets a new proof to publish and starts unverified."
+          },
+          "design": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageDesign",
+                "description": "How the public page is laid out; omitted preserves it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "faqs": {
             "type": [

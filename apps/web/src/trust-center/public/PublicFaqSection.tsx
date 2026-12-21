@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Text } from "@astryxdesign/core/Text";
-import { DividerRows, ProseMeasure, PublicPanel } from "../../ui/layout";
+import { CircleHelp } from "lucide-react";
+import { DividerRows, ProseMeasure, PublicPanel, PublicSection } from "../../ui/layout";
 import { PUBLIC_SECTIONS } from "./sections";
-import { Region } from "../../ui/Region";
 import { WrittenText } from "../../ui/WrittenText";
 import type { TrustCenterFaq } from "./types";
 
@@ -14,7 +14,7 @@ import type { TrustCenterFaq } from "./types";
 export function PublicFaqSection({ faqs }: { faqs: readonly TrustCenterFaq[] }) {
   const { t } = useTranslation("trust-center");
   return (
-    <Region title={t("faq.title")} headingId={PUBLIC_SECTIONS.questions} level={2}>
+    <PublicSection id={PUBLIC_SECTIONS.questions} title={t("faq.title")} icon={<CircleHelp size={18} />}>
       <PublicPanel>
       <DividerRows as="ul" aria-label={t("faq.title")}>
         {faqs.map((faq, index) => (
@@ -30,6 +30,6 @@ export function PublicFaqSection({ faqs }: { faqs: readonly TrustCenterFaq[] }) 
         ))}
       </DividerRows>
       </PublicPanel>
-    </Region>
+    </PublicSection>
   );
 }

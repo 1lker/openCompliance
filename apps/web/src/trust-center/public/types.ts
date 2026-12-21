@@ -16,6 +16,10 @@ export type BrandAccent = components["schemas"]["BrandAccent"];
 
 /** Every accent a Trust Center can take, in the order the settings offer them. */
 export const BRAND_ACCENTS = ["blue", "violet", "teal", "cyan", "pink", "orange", "amber"] as const satisfies readonly BrandAccent[];
+
+/** Every design a Trust Center's public page can take, in the order the settings offer them. */
+export type PublicDesign = components["schemas"]["PageDesign"];
+export const PUBLIC_DESIGNS = ["classic", "sidebar", "grid"] as const satisfies readonly PublicDesign[];
 export type PublicProcessingRole = components["schemas"]["ProcessingRole"];
 export type PublicVendorStatus = components["schemas"]["VendorStatus"];
 
