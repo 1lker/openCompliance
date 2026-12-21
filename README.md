@@ -91,7 +91,7 @@ One step creates a server in your own account with HTTPS, a separate data disk a
   </tr>
   <tr>
     <td valign="top"><b>Checks, tests and documents</b><br>Every check stores what it observed and which rule version judged it. Evidence requests, uploaded documents, retention and a vulnerability register sit beside them.</td>
-    <td valign="top"><b>30 frameworks</b><br>SOC 2 (all five categories), ISO/IEC 27001, 27701 and 42001, PCI DSS, NIST CSF 2.0 and SP 800-53, HIPAA, GDPR, NIS2, DORA, the EU AI Act, FedRAMP, CMMC 2.0, KVKK and <a href="docs/framework-packs.md">more</a>, or your own pack. Starter controls come mapped to each.</td>
+    <td valign="top"><b>30 frameworks</b><br>SOC 2 (all five Trust Services Categories), ISO/IEC 27001, 27701 and 42001, ISO 22301, PCI DSS, NIST CSF 2.0, NIST SP 800-53 and 800-171, HIPAA, GDPR, UK GDPR, PIPEDA, CCPA/CPRA, NIS2, DORA, EU AI Act, Cyber Resilience Act, FedRAMP, CMMC 2.0, NYDFS 500, FTC Safeguards, Essential Eight, Cyber Essentials, NIST AI RMF, KVKK and <a href="docs/framework-packs.md">more</a>, or your own pack. Starter controls come mapped to each framework.</td>
   </tr>
   <tr>
     <td valign="top"><b>Controls and policies</b><br>Controls with owners, review dates and evidence health. Policies with an editor, named approvers, signatures and acknowledgements.</td>
@@ -110,7 +110,7 @@ One step creates a server in your own account with HTTPS, a separate data disk a
     <td valign="top"><b>Automation and AI</b><br>A versioned API with scoped tokens, the <code>oc</code> command-line client for scripts and CI, task sync with Linear and Asana, and an MCP server so AI assistants can answer questions about your program and, when a member allows it, comment on its records.</td>
   </tr>
   <tr>
-    <td colspan="2" valign="top"><b>Your brand and language</b><br>Your logo in the app, the Trust Center, emails and exports. The interface ships in English, Turkish, German, French, Spanish, Italian, Brazilian Portuguese, Dutch and Japanese, and the public Trust Center in fourteen languages; a text not translated yet appears in English. Each member picks a language under <b>Settings → Account</b> (see <a href="docs/languages.md">languages</a>).</td>
+    <td colspan="2" valign="top"><b>Your brand and language</b><br>Your logo in the app, the Trust Center, emails and exports. The interface ships in English, Turkish, German, French, Spanish, Italian, Brazilian Portuguese, Dutch and Japanese, and the public Trust Center in fourteen languages; a text not translated yet appears in English. Each member picks a language under <b>Settings → Account</b>, or leaves it on <b>Auto</b> to follow the browser; a workspace administrator sets the default (see <a href="docs/languages.md">languages</a>).</td>
   </tr>
 </table>
 
@@ -194,4 +194,4 @@ Published at [1lker.github.io/openCompliance/docs](https://1lker.github.io/openC
 
 ## License
 
-[Apache License 2.0](LICENSE). The interface is built on [Astryx](https://github.com/meta/astryx) by Meta Open Source (MIT); see [DESIGN.md](DESIGN.md).
+[Apache License 2.0](LICENSE). Built with Rust and React; the interface is built on [Astryx](https://github.com/meta/astryx) by Meta Open Source (MIT); see [DESIGN.md](DESIGN.md).
