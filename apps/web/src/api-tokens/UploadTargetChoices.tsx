@@ -1,10 +1,11 @@
 import { translate } from "../i18n/activity-tokens";
 import { useTranslation } from "react-i18next";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import type { SearchableItem, TypeaheadStatus } from "@astryxdesign/core/Typeahead";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
@@ -115,34 +116,47 @@ function EveryTarget<T>({ targets, toItem, value, words, isDisabled, onChange }:
 }) {
   const { query, choices, readByHand } = targets;
   const [adding, setAdding] = useState(false);
+  // Whether this attempt has asked for a page: a page that failed before it stays failed until one is read, so only
+  // a failure of this attempt's own read ends it.
+  const asked = useRef(false);
+  // The count takes focus when the button that had it goes away because every target is chosen.
+  const count = useRef<HTMLElement>(null);
+  const [focusCount, setFocusCount] = useState(false);
   const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = query;
   // Reads page after page while adding, then chooses every target read, keeping what was chosen before.
   useEffect(() => {
-    if (!adding) return;
-    if (isFetchNextPageError) {
+    if (!adding || isFetching) return;
+    if (isFetchNextPageError && asked.current) {
       setAdding(false);
     } else if (hasNextPage) {
-      if (!isFetching) readByHand(fetchNextPage);
-    } else if (!isFetching) {
+      asked.current = true;
+      readByHand(fetchNextPage);
+    } else {
       setAdding(false);
+      setFocusCount(true);
       const chosen = new Set(value.map(({ id }) => id));
       onChange([...value, ...choices.map(toItem).filter(({ id }) => !chosen.has(id))]);
     }
   }, [adding, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage, readByHand, choices, toItem, value, onChange]);
   const chosenIds = new Set(value.map(({ id }) => id));
   const everyChosen = !hasNextPage && choices.every((choice) => chosenIds.has(toItem(choice).id));
+  useEffect(() => {
+    if (!focusCount) return;
+    setFocusCount(false);
+    if (everyChosen) count.current?.focus();
+  }, [focusCount, everyChosen]);
   return (
     <TightStack>
       <InlineRow>
-        <Text type="supporting" color="secondary">
+        <Text type="supporting" color="secondary" ref={count} tabIndex={-1}>
           {hasNextPage ? words.chosen(value.length) : words.chosenOf(value.length, choices.length)}
         </Text>
         {!everyChosen && (
           <Button label={words.add} variant="secondary" isLoading={adding} isDisabled={isDisabled}
-            onClick={() => setAdding(true)} />
+            onClick={() => { asked.current = false; setAdding(true); }} />
         )}
       </InlineRow>
-      {isFetchNextPageError && !adding && <Text type="supporting" color="secondary" role="status">{words.failed}</Text>}
+      {isFetchNextPageError && !adding && <Banner status="error" role="alert" title={words.failed} />}
     </TightStack>
   );
 }
