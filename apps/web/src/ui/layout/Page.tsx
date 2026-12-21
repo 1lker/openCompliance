@@ -628,7 +628,7 @@ function WorkspacePage({
       className={headerClassName}
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
-      <VStack ref={headerRef} gap={mobileRegister ? 2 : 4}>
+      <VStack ref={headerRef} gap={mobileRegister || (narrow && resolvedAreaTabs) ? 2 : 4}>
         {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           isRecord={isRecord}
           compactActions={compactOnPhone}
