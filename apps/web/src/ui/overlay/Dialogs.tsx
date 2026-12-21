@@ -576,6 +576,8 @@ export type InfoDialogProps = {
   /** Shows a close icon button in the header; set false when Close button in footer is the sole dismiss control. */
   hasHeaderClose?: boolean;
   footer?: ReactNode;
+  /** A single task that leaves the dialog open to read its result. Shares the footer with Close. */
+  primaryAction?: ReactNode;
   /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
@@ -594,6 +596,7 @@ export function InfoDialog({
   closeLabel = i18n.t("shell-home:dialog.close"),
   hasHeaderClose = true,
   footer,
+  primaryAction,
   returnFocusFallbackRef,
   children,
 }: InfoDialogProps) {
@@ -608,12 +611,13 @@ export function InfoDialog({
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
-    { title, subtitle, purpose, closeLabel, hasHeaderClose, footer, children },
+    { title, subtitle, purpose, closeLabel, hasHeaderClose, footer, primaryAction, children },
     renderedOpen,
   );
 
   const close = (open: boolean) => { if (!open && !isClosing) onClose(); };
 
+  const closeAction = <Button label={retained.closeLabel} variant="secondary" isDisabled={isClosing} onClick={() => close(false)} />;
   const infoNode = (
     <Dialog ref={setDialogNode} isOpen={effectiveOpen} onOpenChange={close} purpose={retained.purpose} width={DIALOG_WIDTH}>
       {renderedOpen ? (
@@ -634,9 +638,11 @@ export function InfoDialog({
             )}
             footer={(
               <LayoutFooter hasDivider={false}>
-                <OverlayFooterActions>
-                  {retained.footer ?? <Button label={retained.closeLabel} variant="secondary" isDisabled={isClosing} onClick={() => close(false)} />}
-                </OverlayFooterActions>
+                {retained.primaryAction ? (
+                  <OverlayFooterActions inlinePair="always" cancelAction={closeAction} primaryAction={retained.primaryAction} />
+                ) : (
+                  <OverlayFooterActions>{retained.footer ?? closeAction}</OverlayFooterActions>
+                )}
               </LayoutFooter>
             )}
           />

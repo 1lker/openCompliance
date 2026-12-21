@@ -267,3 +267,42 @@
     margin-block: calc((var(--spacing-5) - var(--spacing-11)) / 2);
   }
 }
+
+/* Use the actual form width for FieldPair, including inside a narrow dialog on a wide screen. */
+.oc-date-pair {
+  container-type: inline-size;
+}
+
+.oc-date-pair .astryx-date-input {
+  max-inline-size: none;
+}
+
+@container (inline-size < 26rem) {
+  .oc-date-pair .oc-field-pair > :nth-child(2) {
+    margin-block-start: var(--oc-field-gap);
+  }
+}
+
+.oc-fixed-date {
+  display: grid;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-date-pair .oc-fixed-date {
+  grid-template-rows: subgrid;
+  align-self: stretch;
+  row-gap: 0;
+}
+
+.oc-date-pair .oc-fixed-date > :first-child {
+  margin-block-end: var(--oc-field-label-gap);
+}
+
+.oc-date-pair .oc-fixed-date > :nth-child(2) {
+  align-self: center;
+}
+
+.oc-date-pair .oc-fixed-date > .oc-actions {
+  margin-block-start: var(--spacing-2);
+}
