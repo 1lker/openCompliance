@@ -386,8 +386,10 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         complete_locally["coverage"],
         coverage_with_count(&complete, Some(0))
     );
-    assert_eq!(complete_locally["freshness"], "unscheduled");
-    assert_eq!(complete_locally["cadence"], Value::Null);
+    assert_eq!(
+        complete_locally["cadence"]["intervalHours"],
+        crate::connector_contract::schedule::FIRST_INTERVAL_HOURS
+    );
     let failure_at = record_fixture_window(
         &pool,
         &workspace,
@@ -426,11 +428,10 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         .await;
     }
     let snapshot = workspace_snapshot(&pool, &workspace).await;
-    // Persist cadence separately; a recent attempt does not make an old checkpoint current.
+    // Fix the default schedule's window. A recent attempt does not make an old checkpoint current.
     sqlx::query(
-        "INSERT INTO github_check_schedules
-         (workspace_id,installation_id,repository_id,start_at,interval_hours,enabled,next_due_at)
-         VALUES ($1,2,51,'2026-01-01',24,true,'2026-01-03')",
+        "UPDATE github_check_schedules SET start_at = '2026-01-01', next_due_at = '2026-01-03'
+         WHERE workspace_id = $1",
     )
     .bind(&workspace)
     .execute(&pool)

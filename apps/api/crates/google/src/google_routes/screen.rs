@@ -26,7 +26,7 @@ use crate::{
     connector_contract::{
         Provider,
         health::{self, HealthState},
-        schedule::INTERVAL_HOURS,
+        schedule::{FIRST_INTERVAL_HOURS, INTERVAL_HOURS},
     },
     errors,
 };
@@ -261,9 +261,6 @@ pub async fn status(
     Ok(Json(status))
 }
 
-/// The interval a schedule row gets when a run request creates it; the row stays off.
-const REQUESTED_RUN_INTERVAL_HOURS: i32 = 24;
-
 #[utoipa::path(
     post,
     path = "/api/connectors/google-workspace/run",
@@ -298,14 +295,14 @@ pub async fn request_run(
     {
         return Err(errors::conflict(ErrorCode::GoogleNotConnected));
     }
-    // A workspace that never set a schedule has no row yet: the request adds one that stays off.
+    // A request on an existing schedule never changes its cadence or turns it back on.
     // A request already waiting keeps its first requester; one the collector did not serve within
     // 15 minutes is replaced.
     sqlx::query(
         "INSERT INTO google_workspace_schedules
              (workspace_id, interval_hours, enabled, next_due_at,
               run_requested_at, run_requested_by_member_id)
-         VALUES ($1, $2, false, statement_timestamp() + make_interval(hours => $2),
+         VALUES ($1, $2, true, statement_timestamp() + make_interval(hours => $2),
                  statement_timestamp(), $3)
          ON CONFLICT (workspace_id) DO UPDATE SET
             run_requested_at = EXCLUDED.run_requested_at,
@@ -315,7 +312,7 @@ pub async fn request_run(
                 <= statement_timestamp() - interval '15 minutes'",
     )
     .bind(&member.workspace_id)
-    .bind(REQUESTED_RUN_INTERVAL_HOURS)
+    .bind(FIRST_INTERVAL_HOURS)
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await

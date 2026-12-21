@@ -39,6 +39,8 @@ use crate::{
 
 pub(crate) const PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(90);
+/// An explicit schedule choice, including turning collection off.
+pub(crate) const SCHEDULE_CONFIGURED: &str = "github_schedule_configured";
 /// Why a job recorded no window for a repository marked out of scope while it ran.
 const NOT_SELECTED: &str = "connector_repository_not_selected";
 
@@ -212,7 +214,7 @@ pub async fn configure(
         &mut tx,
         &member.workspace_id,
         &member.member_id,
-        "github_schedule_configured",
+        SCHEDULE_CONFIGURED,
         None,
     )
     .await
