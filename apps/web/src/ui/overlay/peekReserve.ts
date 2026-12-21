@@ -1,4 +1,5 @@
 import { useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import { flushSync } from "react-dom";
 
 /**
  * The least a list keeps beside a peek. With less room than this the peek lies over the page, as it always did; with
@@ -42,6 +43,7 @@ function markRowsThatWillWrap(frame: HTMLElement, roomForColumn: number): void {
 // Keep the register columns and toolbar in the same layout throughout the width transition.
 // The page's final inner width is known before the resize observer reports the first intermediate width.
 function setColumnLimit(page: HTMLElement, width?: number) {
+  if (width !== undefined && page.dataset.peekColumnLimit === String(width)) return;
   if (width === undefined) delete page.dataset.peekColumnLimit;
   else page.dataset.peekColumnLimit = String(width);
   page.dispatchEvent(new Event("oc:peek-columns", { bubbles: true }));
@@ -65,8 +67,13 @@ function releaseLayout(page: HTMLElement) {
   };
   const resize = page.getAnimations().find(animation =>
     animation instanceof CSSTransition && animation.transitionProperty.startsWith("padding-"));
-  if (resize) void resize.finished.then(release, release);
-  else release();
+  if (!resize) {
+    release();
+    return;
+  }
+  // Release the toolbar and React's column header in the same paint, also on cancellation.
+  const finish = () => flushSync(release);
+  void resize.finished.then(finish, finish);
 }
 
 /** The page's own scroller (`routes/scrollRestoration.ts` names the same two). */
@@ -98,7 +105,7 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
   let stopped = false;
   let observer: ResizeObserver | undefined;
   let isFirst = true;
-  const started = performance.now();
+  let lastResize = performance.now();
   const stop = () => {
     stopped = true;
     observer?.disconnect();
@@ -109,6 +116,7 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
     window.removeEventListener("pointerdown", stop);
   };
   const hold = () => {
+    if (stopped) return;
     if (!row.isConnected) {
       stop();
       return;
@@ -141,7 +149,7 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
   const tick = () => {
     hold();
     if (stopped) return;
-    if (performance.now() - started < SETTLE_MS) frame = requestAnimationFrame(tick);
+    if (performance.now() - lastResize < SETTLE_MS) frame = requestAnimationFrame(tick);
     else stop();
   };
   window.addEventListener("wheel", stop, { passive: true });
@@ -152,7 +160,10 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
   // the row when the table actually resizes, before a displaced row reaches the screen.
   const table = row.closest("table");
   if (table && typeof ResizeObserver !== "undefined") {
-    observer = new ResizeObserver(hold);
+    observer = new ResizeObserver(() => {
+      lastResize = performance.now();
+      hold();
+    });
     observer.observe(table);
   }
   // Once now, before the next paint: a change that lands at once (a line of filters under the tabs) is never seen.
