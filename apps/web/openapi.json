@@ -178580,13 +178580,20 @@
       },
       "PublicSubprocessor": {
         "type": "object",
-        "description": "Read-only public subprocessor entry taken live from the vendor register (IAN-311).\nOnly the fields IAN-311 names appear here; internal vendor fields are never selected or sent.",
+        "description": "Read-only public subprocessor entry taken live from the vendor register (IAN-311).\nOnly the fields IAN-311 names appear here, with the catalog vendor the record was started from, so\nthe page can show that vendor's logo; internal vendor fields are never selected or sent.",
         "required": [
           "name",
           "processingRole",
           "status"
         ],
         "properties": {
+          "catalogVendorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of the public vendor catalog's entry, or `null` for a record typed by hand. It names\nthe vendor the name already names and nothing about the workspace."
+          },
           "name": {
             "type": "string"
           },

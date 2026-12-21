@@ -188,6 +188,7 @@ function decodePublicSubprocessor(value: unknown): PublicSubprocessor {
     name: value.name,
     processingRole: value.processingRole,
     status: value.status,
+    catalogVendorId: typeof value.catalogVendorId === "string" ? value.catalogVendorId : null,
   };
 }
 

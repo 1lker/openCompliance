@@ -206,13 +206,18 @@ pub(crate) struct TrustCenterDocument {
 }
 
 /// Read-only public subprocessor entry taken live from the vendor register (IAN-311).
-/// Only the fields IAN-311 names appear here; internal vendor fields are never selected or sent.
+/// Only the fields IAN-311 names appear here, with the catalog vendor the record was started from, so
+/// the page can show that vendor's logo; internal vendor fields are never selected or sent.
 #[derive(Clone, Debug, Deserialize, FromRow, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PublicSubprocessor {
     name: String,
     processing_role: ProcessingRole,
     status: VendorStatus,
+    /// The ID of the public vendor catalog's entry, or `null` for a record typed by hand. It names
+    /// the vendor the name already names and nothing about the workspace.
+    #[serde(default)]
+    catalog_vendor_id: Option<String>,
 }
 
 /// Operator Trust Center overview: settings, full disclosure history, and live subprocessor preview.
@@ -834,8 +839,9 @@ async fn load_subprocessors(
     workspace_id: &str,
 ) -> Result<Vec<PublicSubprocessor>, AppError> {
     let statement = format!(
-        "SELECT v.name, v.processing_role, v.status
+        "SELECT v.name, v.processing_role, v.status, created.catalog_vendor_id
          FROM vendor_current v
+         JOIN vendors created ON (created.workspace_id,created.id)=(v.workspace_id,v.vendor_id)
          WHERE {}
          ORDER BY lower(v.name) ASC, v.vendor_id ASC",
         listed_subprocessor_condition("$1")

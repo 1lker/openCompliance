@@ -778,6 +778,7 @@ mod tests {
                 name: "Northwind Mail".to_owned(),
                 processing_role: ProcessingRole::Subprocessor,
                 status: VendorStatus::InUse,
+                catalog_vendor_id: None,
             }],
             frameworks: vec![PublicFramework {
                 name: "SOC 2".to_owned(),

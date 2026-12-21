@@ -602,8 +602,26 @@
   break-inside: avoid;
 }
 
+/* The vendor's own logo on a small tile of the surface, so a dark logo and a light one both stand clear of the frame. */
+.oc-portal-vendor-mark {
+  display: inline-flex;
+  flex: none;
+}
+
+.oc-portal-vendor-mark .oc-mark-emblem {
+  inline-size: var(--spacing-9);
+  block-size: var(--spacing-9);
+  border-radius: var(--radius-element);
+}
+
+.oc-portal-vendor-mark .oc-mark-emblem > .oc-mark-slot {
+  inline-size: var(--spacing-5);
+  block-size: var(--spacing-5);
+}
+
 .oc-portal-vendor-text {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   min-inline-size: 0;
   overflow-wrap: anywhere;

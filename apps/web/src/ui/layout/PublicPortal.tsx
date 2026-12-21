@@ -328,10 +328,11 @@ export function PublicVendorList({ "aria-label": ariaLabel, children }: { "aria-
   return <ul className="oc-portal-vendors" aria-label={ariaLabel}>{children}</ul>;
 }
 
-/** One subprocessor: its name over what it does with the data, and its status at the end of the row. */
-export function PublicVendor({ name, role, status }: { name: ReactNode; role: ReactNode; status: ReactNode }) {
+/** One subprocessor: its mark, its name over what it does with the data, and its status at the end of the row. */
+export function PublicVendor({ mark, name, role, status }: { mark: ReactNode; name: ReactNode; role: ReactNode; status: ReactNode }) {
   return (
     <li className="oc-portal-vendor">
+      <span className="oc-portal-vendor-mark">{mark}</span>
       <span className="oc-portal-vendor-text">
         <Text weight="medium">{name}</Text>
         <Text type="supporting" color="secondary">{role}</Text>
