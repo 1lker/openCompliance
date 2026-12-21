@@ -91,6 +91,7 @@ fn idc_user(
 
 fn active_instance() -> IdentityCenterInstance {
     IdentityCenterInstance {
+        owner_account_id: ACCOUNT.to_owned(),
         arn: INSTANCE_ARN.to_owned(),
         identity_store_id: IDENTITY_STORE_ID.to_owned(),
         name: Some("Northwind Org Identity Center".to_owned()),

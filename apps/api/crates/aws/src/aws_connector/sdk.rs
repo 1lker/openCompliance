@@ -52,12 +52,12 @@ use super::{
         IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy, InspectorAccountStatus,
         InspectorConfiguration, InspectorCoveredResource, InspectorFinding, LaunchConfiguration,
         LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter, ManagedInstance,
-        ManagedPolicy, ManagementEvents, MskCluster, NetworkInterface, Page, PasswordPolicy,
-        PolicyRead, PolicyResource, Principal, ProtectedResource, PublicAccessBlock,
-        RecorderLastStatus, RecoveryPoint, RedshiftCluster, RegionalService, ReplicationGroup,
-        RestoreJob, S3Bucket, S3BucketAclRead, S3BucketPolicyRead, S3BucketPolicyStatusRead,
-        S3BucketPublicAccessBlockRead, S3BucketVersioningRead, S3ObjectLockRead,
-        SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
+        ManagedPolicy, ManagementEvents, MskCluster, NetworkInterface, OrganizationStatus, Page,
+        PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
+        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, RegionalService,
+        ReplicationGroup, RestoreJob, S3Bucket, S3BucketAclRead, S3BucketPolicyRead,
+        S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead, S3BucketVersioningRead,
+        S3ObjectLockRead, SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
         SecurityHubControlStatus, SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots,
         Source, SsmAssociation, SsmComplianceItem, StandardStatus, Trail, TrailStatus,
         UserCredentials, Volume, Workgroup,
@@ -151,6 +151,8 @@ const RDS_PAGE: i32 = 100;
 /// to carry it, so a probe that is allowed reads nothing: the service answers that it does not
 /// exist.
 const PROBE_NAME: &str = "open-compliance-permission-probe";
+/// IAM Identity Center creates permission set roles under this path, including regional subpaths.
+const IDENTITY_CENTER_ROLE_PATH: &str = "/aws-reserved/sso.amazonaws.com/";
 /// The RDS filter that narrows a listing to one engine.
 const ENGINE_FILTER: &str = "engine";
 /// What EC2 answers a DryRun request with when the caller holds the permission; without it
@@ -467,7 +469,8 @@ impl Session {
         let config = self.regional(region);
         let result: Result<(), CallError> = match probe {
             Probe::AccountPublicAccessBlock => self.public_access_block().await.map(drop),
-            Probe::DescribeOrganization => self.standalone_account().await.map(drop),
+            Probe::DescribeOrganization => self.organization_status().await.map(drop),
+            Probe::ListRoles => self.has_identity_center_roles().await.map(drop),
             Probe::Regions => self.enabled_regions().await.map(drop),
             Probe::EbsEncryptionByDefault => self.ebs_encryption_by_default(region).await.map(drop),
             Probe::Trails => self.trails(region).await.map(drop),
@@ -677,6 +680,7 @@ enum Probe {
     AccountPublicAccessBlock,
     Regions,
     DescribeOrganization,
+    ListRoles,
     EbsEncryptionByDefault,
     Trails,
     TrailStatus,
@@ -741,6 +745,7 @@ impl Probe {
         Some(match action {
             "s3:GetAccountPublicAccessBlock" => Self::AccountPublicAccessBlock,
             "ec2:DescribeRegions" => Self::Regions,
+            super::rules::LIST_ROLES => Self::ListRoles,
             super::rules::DESCRIBE_ORGANIZATION => Self::DescribeOrganization,
             "ec2:GetEbsEncryptionByDefault" => Self::EbsEncryptionByDefault,
             "cloudtrail:DescribeTrails" => Self::Trails,
@@ -2540,8 +2545,34 @@ impl Source for Session {
         .await
     }
 
-    async fn standalone_account(&self) -> Result<bool, CallError> {
-        identity_center::standalone_account(self).await
+    async fn organization_status(&self) -> Result<OrganizationStatus, CallError> {
+        identity_center::organization_status(self).await
+    }
+
+    async fn has_identity_center_roles(&self) -> Result<bool, CallError> {
+        let iam = aws_sdk_iam::Client::new(&self.config);
+        let mut marker = None;
+        let mut seen = HashSet::new();
+        loop {
+            let output = iam
+                .list_roles()
+                .path_prefix(IDENTITY_CENTER_ROLE_PATH)
+                .set_marker(marker)
+                .send()
+                .await
+                .map_err(|error| classify(&error))?;
+            if !output.roles().is_empty() {
+                return Ok(true);
+            }
+            if !output.is_truncated() {
+                return Ok(false);
+            }
+            let next = next_page(output.marker()).ok_or(CallError::Unavailable)?;
+            if !seen.insert(next.clone()) {
+                return Err(CallError::Unavailable);
+            }
+            marker = Some(next);
+        }
     }
 
     async fn sso_instances(

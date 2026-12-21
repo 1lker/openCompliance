@@ -1166,6 +1166,14 @@ pub(crate) struct SecurityHubThreatFinding {
     pub(crate) created_at_unparseable: bool,
 }
 
+/// Account relationship established by AWS Organizations DescribeOrganization.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OrganizationStatus {
+    Standalone,
+    Management,
+    Member,
+}
+
 /// Lifecycle status of an AWS IAM Identity Center instance (`sso:ListInstances`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum IdentityCenterInstanceStatus {
@@ -1190,6 +1198,7 @@ pub(crate) struct IdentityCenterInstanceRegion {
 /// One AWS IAM Identity Center instance listed by `sso:ListInstances`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct IdentityCenterInstance {
+    pub(crate) owner_account_id: String,
     pub(crate) arn: String,
     pub(crate) identity_store_id: String,
     pub(crate) name: Option<String>,
@@ -1787,8 +1796,11 @@ pub(crate) trait Source: Sync {
         products: &[String],
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<SecurityHubThreatFinding>, CallError>> + Send;
-    /// Only AWSOrganizationsNotInUseException confirms a standalone account.
-    fn standalone_account(&self) -> impl Future<Output = Result<bool, CallError>> + Send;
+    fn organization_status(
+        &self,
+    ) -> impl Future<Output = Result<OrganizationStatus, CallError>> + Send;
+    /// Whether IAM lists any role under the Identity Center reserved path.
+    fn has_identity_center_roles(&self) -> impl Future<Output = Result<bool, CallError>> + Send;
     /// One page of AWS IAM Identity Center instances in a Region (`sso:ListInstances`).
     fn sso_instances(
         &self,

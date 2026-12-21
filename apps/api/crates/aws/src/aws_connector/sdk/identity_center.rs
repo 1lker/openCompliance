@@ -21,7 +21,7 @@ use crate::aws_connector::{
         IdentityCenterGroup, IdentityCenterGroupMembership, IdentityCenterInstance,
         IdentityCenterInstanceDetails, IdentityCenterInstanceRegion, IdentityCenterInstanceStatus,
         IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterPrincipalType,
-        IdentityCenterUser, IdentityCenterUserStatus, Page,
+        IdentityCenterUser, IdentityCenterUserStatus, OrganizationStatus, Page,
     },
 };
 
@@ -325,7 +325,9 @@ fn classify_parameterized_probe(answer: Result<Value, AwsHttpError>) -> Result<(
 }
 
 /// https://docs.aws.amazon.com/organizations/latest/APIReference/API_DescribeOrganization.html
-pub(super) async fn standalone_account(session: &Session) -> Result<bool, CallError> {
+pub(super) async fn organization_status(
+    session: &Session,
+) -> Result<OrganizationStatus, CallError> {
     let partition = aws_partition(session.home_region());
     let &(_, region) = ORGANIZATIONS_REGIONS
         .iter()
@@ -343,17 +345,34 @@ pub(super) async fn standalone_account(session: &Session) -> Result<bool, CallEr
         content_type: AMZ_JSON_1_1,
         amz_target: Some(DESCRIBE_ORGANIZATION_TARGET),
     };
-    classify_organization(sigv4::post_json_with_retry(session, &request, &json!({})).await)
+    classify_organization(
+        &session.account,
+        sigv4::post_json_with_retry(session, &request, &json!({})).await,
+    )
 }
 
-fn classify_organization(answer: Result<Value, AwsHttpError>) -> Result<bool, CallError> {
+fn classify_organization(
+    account: &str,
+    answer: Result<Value, AwsHttpError>,
+) -> Result<OrganizationStatus, CallError> {
     match answer {
-        Ok(_) => Ok(false),
+        Ok(body) => {
+            let management = body
+                .pointer("/Organization/MasterAccountId")
+                .and_then(Value::as_str)
+                .filter(|id| crate::aws_connector::account_id_shape(id))
+                .ok_or(CallError::Unavailable)?;
+            Ok(if management == account {
+                OrganizationStatus::Management
+            } else {
+                OrganizationStatus::Member
+            })
+        }
         Err(error)
             if error.status == reqwest::StatusCode::BAD_REQUEST.as_u16()
                 && error.code.as_deref() == Some(NOT_IN_USE) =>
         {
-            Ok(true)
+            Ok(OrganizationStatus::Standalone)
         }
         Err(error) => Err(error.classify()),
     }
@@ -530,7 +549,7 @@ fn resolve_primary_region(
 
 fn parse_instances_page(body: &Value) -> Result<Page<IdentityCenterInstance>, CallError> {
     let obj = require_object(body)?;
-    let list = optional_array(obj, "Instances")?;
+    let list = require_array(obj, "Instances")?;
     let mut items = Vec::with_capacity(list.len());
     for entry in list {
         let entry = require_object(entry)?;
@@ -540,7 +559,12 @@ fn parse_instances_page(body: &Value) -> Result<Page<IdentityCenterInstance>, Ca
         let status = parse_instance_status(require_non_empty_string(entry, "Status")?);
         let regions = parse_instance_regions(entry)?;
         let primary_region = resolve_primary_region(entry, &regions)?;
+        let owner_account_id = require_non_empty_string(entry, "OwnerAccountId")?;
+        if !crate::aws_connector::account_id_shape(&owner_account_id) {
+            return Err(CallError::Unavailable);
+        }
         items.push(IdentityCenterInstance {
+            owner_account_id,
             arn,
             identity_store_id,
             name,
@@ -1233,15 +1257,31 @@ mod tests {
             status: StatusCode::BAD_REQUEST.as_u16(),
             code: Some(super::NOT_IN_USE.to_owned()),
         };
-        assert_eq!(super::classify_organization(Err(standalone)), Ok(true));
-        assert!(super::classify_organization(Err(denied_err.clone())).is_err());
-        assert!(super::classify_organization(Err(err_500.clone())).is_err());
+        use super::OrganizationStatus;
+        const MEMBER: &str = "111122223333";
+        const MANAGEMENT: &str = "444455556666";
+        let organization = serde_json::json!({"Organization":{"MasterAccountId": MANAGEMENT}});
+        assert_eq!(
+            super::classify_organization(MEMBER, Ok(organization.clone())),
+            Ok(OrganizationStatus::Member)
+        );
+        assert_eq!(
+            super::classify_organization(MANAGEMENT, Ok(organization)),
+            Ok(OrganizationStatus::Management)
+        );
+        assert!(super::classify_organization(MEMBER, Ok(serde_json::json!({}))).is_err());
+        assert_eq!(
+            super::classify_organization(MEMBER, Err(standalone)),
+            Ok(OrganizationStatus::Standalone)
+        );
+        assert!(super::classify_organization(MEMBER, Err(denied_err.clone())).is_err());
+        assert!(super::classify_organization(MEMBER, Err(err_500.clone())).is_err());
         crate::aws_connector::tests::check_identity_center_absence().await;
 
         // Feed the classified live errors into all 3 Identity Center evaluators + portable export.
         let now = chrono::Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap();
         let reads = collect_idc::IdentityCenterReads {
-            standalone_without_instances: false,
+            absence: None,
             regions: vec![
                 collect_idc::RegionRead {
                     region: "eu-west-1".to_owned(),

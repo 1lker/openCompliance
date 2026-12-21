@@ -21,15 +21,16 @@ use crate::{
             format_duration_secs, parse_iso8601_duration_secs,
         },
         identity_center_settings::{
-            APPROVED_ADMIN_PRINCIPALS, JudgedIdentityCenterLeavers, JudgedPrivilegedAccess,
-            JudgedSessionDuration, LEAVER_GRACE_DAYS, MAX_SESSION_DURATION_HOURS,
-            normalize_principal_token, principal_token_digest, standalone_without_instances,
+            APPROVED_ADMIN_PRINCIPALS, IdentityCenterAbsence, JudgedIdentityCenterLeavers,
+            JudgedPrivilegedAccess, JudgedSessionDuration, LEAVER_GRACE_DAYS,
+            MAX_SESSION_DURATION_HOURS, normalize_principal_token, principal_token_digest,
         },
         source::{
             CallError, IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef,
             IdentityCenterGroup, IdentityCenterGroupMembership, IdentityCenterInstance,
             IdentityCenterInstanceStatus, IdentityCenterManagedPolicy, IdentityCenterPermissionSet,
-            IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus, Source,
+            IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus,
+            OrganizationStatus, Source,
         },
     },
     connector_contract::{
@@ -54,6 +55,10 @@ const LIST_USERS_CALL: &str = "Identity Store ListUsers";
 const LIST_GROUPS_CALL: &str = "Identity Store ListGroups";
 const LIST_GROUP_MEMBERSHIPS_CALL: &str = "Identity Store ListGroupMemberships";
 
+/// Regional evidence when only foreign instances were visible or none were listed.
+const NO_OWNED_INSTANCE: &str = "This account owns no IAM Identity Center instance in this Region.";
+/// Account summary when absence of permission sets could not be established.
+const UNPROVEN_ACCESS: &str = "This account owns no visible IAM Identity Center instance in the selected Regions. The available evidence cannot rule out organization access. Connect the management account or a delegated administrator to assess the organization instance.";
 const PRIVILEGED_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
 const LEAVERS_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
 const SESSION_SOURCE: &str = "AWS IAM Identity Center (sso-admin)";
@@ -63,7 +68,7 @@ const SESSION_SOURCE: &str = "AWS IAM Identity Center (sso-admin)";
 #[derive(Clone, Debug)]
 pub(crate) struct IdentityCenterReads {
     pub(crate) regions: Vec<RegionRead>,
-    pub(crate) standalone_without_instances: bool,
+    pub(crate) absence: Option<IdentityCenterAbsence>,
 }
 
 #[derive(Clone, Debug)]
@@ -273,6 +278,7 @@ pub(crate) async fn read<S: Source>(
     let mut failed_regions: BTreeSet<String> = BTreeSet::new();
     let selected_set: BTreeSet<String> = sorted_regions.iter().cloned().collect();
 
+    let mut has_owned_instance = false;
     for region in &sorted_regions {
         let listed = by(
             deadline,
@@ -283,6 +289,7 @@ pub(crate) async fn read<S: Source>(
             Ok(mut instances) => {
                 instances.sort_by(|a, b| a.arn.cmp(&b.arn));
                 for instance in &instances {
+                    has_owned_instance |= instance.owner_account_id == source.account_id();
                     if instance.status == IdentityCenterInstanceStatus::Active
                         && region_replication_non_active_status(instance, region).is_none()
                         && instance_primary_region(instance, region) == region.as_str()
@@ -299,12 +306,30 @@ pub(crate) async fn read<S: Source>(
         }
     }
 
-    // Check raw listings before filtering out inactive or replicated instances.
-    let standalone_without_instances = !listed_by_region.is_empty()
-        && listed_by_region
-            .iter()
-            .all(|(_, listed)| listed.as_ref().is_ok_and(Vec::is_empty))
-        && matches!(by(deadline, source.standalone_account()).await, Ok(true));
+    // Inactive and replicated owned instances still block a conclusion of absence.
+    let absence =
+        if !has_owned_instance && !listed_by_region.is_empty() && failed_regions.is_empty() {
+            match by(deadline, source.organization_status()).await {
+                Ok(OrganizationStatus::Standalone)
+                    if listed_by_region
+                        .iter()
+                        .all(|(_, listed)| listed.as_ref().is_ok_and(Vec::is_empty)) =>
+                {
+                    Some(IdentityCenterAbsence::Standalone)
+                }
+                Ok(OrganizationStatus::Member)
+                    if matches!(
+                        by(deadline, source.has_identity_center_roles()).await,
+                        Ok(false)
+                    ) =>
+                {
+                    Some(IdentityCenterAbsence::MemberWithoutRoles)
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
 
     let mut seen_instances = BTreeSet::new();
     let mut seen_user_stores = BTreeSet::new();
@@ -316,7 +341,10 @@ pub(crate) async fn read<S: Source>(
     // replicas against the primary Region and skipping ListPermissionSets on Account Instances.
     for (region, listed) in listed_by_region {
         let instances = match listed {
-            Ok(instances) => instances,
+            // Preserve normal evaluation when any owned instance exists. A foreign
+            // instance alone cannot establish access in this account.
+            Ok(instances) if has_owned_instance => instances,
+            Ok(_) => Vec::new(),
             Err(error) => {
                 region_reads.push(RegionRead {
                     region,
@@ -609,7 +637,7 @@ pub(crate) async fn read<S: Source>(
 
     IdentityCenterReads {
         regions: region_reads,
-        standalone_without_instances,
+        absence,
     }
 }
 
@@ -642,17 +670,27 @@ struct AdminHolder {
     assignments: BTreeSet<String>,
 }
 
-fn standalone_evaluation(settings: &Settings) -> Evaluation {
+fn absence_evaluation(settings: &Settings, absence: IdentityCenterAbsence) -> Evaluation {
+    let (reason, source) = match absence {
+        IdentityCenterAbsence::Standalone => (
+            "AWS Organizations confirmed this account is standalone. No IAM Identity Center instance was found in any selected Region.",
+            "AWS IAM Identity Center ListInstances and AWS Organizations DescribeOrganization",
+        ),
+        IdentityCenterAbsence::MemberWithoutRoles => (
+            "This account is in an AWS Organization but no IAM Identity Center permission set is provisioned in it. Access through IAM users is assessed separately.",
+            "AWS IAM Identity Center ListInstances, AWS Organizations DescribeOrganization and IAM ListRoles",
+        ),
+    };
     Evaluation::account(
         Outcome::NotApplicable,
         vec![fact(
             "identity-center-summary",
             "AWS IAM Identity Center",
-            "AWS Organizations confirmed this account is standalone. No IAM Identity Center instance was found in any selected Region.",
-            "AWS IAM Identity Center ListInstances and AWS Organizations DescribeOrganization",
+            reason,
+            source,
         )],
     )
-    .with_judging(settings.clone(), standalone_without_instances())
+    .with_judging(settings.clone(), absence.receipt())
 }
 
 /// Evaluates `aws-identity-center-privileged-access-approved@1` purely from collected reads and
@@ -661,8 +699,8 @@ pub(crate) fn privileged_access_approved(
     reads: &IdentityCenterReads,
     settings: &Settings,
 ) -> Evaluation {
-    if reads.standalone_without_instances {
-        return standalone_evaluation(settings);
+    if let Some(absence) = reads.absence {
+        return absence_evaluation(settings, absence);
     }
     if reads.regions.is_empty() {
         let judged = serde_json::to_value(JudgedPrivilegedAccess {
@@ -1024,9 +1062,7 @@ pub(crate) fn privileged_access_approved(
 
         let verdict =
             if region_unproven.is_empty() && region_gaps.is_empty() && region_info.is_empty() {
-                RegionVerdict::Pass(
-                    "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
-                )
+                RegionVerdict::Pass(NO_OWNED_INSTANCE.to_owned())
             } else {
                 RegionVerdict::Detailed {
                     failures: Vec::new(),
@@ -1149,7 +1185,7 @@ pub(crate) fn privileged_access_approved(
         evaluation.facts.push(fact(
             "identity-center-summary",
             "AWS IAM Identity Center",
-            "No AWS IAM Identity Center instance is visible to this account in the selected Regions. An organization instance is visible only to the management account and a delegated administrator, so connect one of those if the organization uses Identity Center; a member account cannot prove the result.",
+            UNPROVEN_ACCESS,
             PRIVILEGED_SOURCE,
         ));
     }
@@ -1417,8 +1453,8 @@ pub(crate) fn leavers_deactivated(
     settings: &Settings,
     finished_at: DateTime<Utc>,
 ) -> Evaluation {
-    if reads.standalone_without_instances {
-        return standalone_evaluation(settings);
+    if let Some(absence) = reads.absence {
+        return absence_evaluation(settings, absence);
     }
     if reads.regions.is_empty() {
         let judged = serde_json::to_value(JudgedIdentityCenterLeavers {
@@ -1549,9 +1585,7 @@ pub(crate) fn leavers_deactivated(
 
         let verdict =
             if region_unproven.is_empty() && region_gaps.is_empty() && region_info.is_empty() {
-                RegionVerdict::Pass(
-                    "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
-                )
+                RegionVerdict::Pass(NO_OWNED_INSTANCE.to_owned())
             } else {
                 RegionVerdict::Detailed {
                     failures: Vec::new(),
@@ -1651,7 +1685,7 @@ pub(crate) fn leavers_deactivated(
         evaluation.facts.push(fact(
             "identity-center-summary",
             "AWS IAM Identity Center",
-            "No AWS IAM Identity Center instance is visible to this account in the selected Regions. An organization instance is visible only to the management account and a delegated administrator, so connect one of those if the organization uses Identity Center; a member account cannot prove the result.",
+            UNPROVEN_ACCESS,
             LEAVERS_SOURCE,
         ));
     } else if has_active_instance && users_listed == 0 && !read_incomplete {
@@ -1989,8 +2023,8 @@ pub(crate) fn leavers_deactivated(
 /// Evaluates `aws-identity-center-session-duration@1` purely from collected reads and workspace
 /// settings.
 pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings) -> Evaluation {
-    if reads.standalone_without_instances {
-        return standalone_evaluation(settings);
+    if let Some(absence) = reads.absence {
+        return absence_evaluation(settings, absence);
     }
     if reads.regions.is_empty() {
         let judged = serde_json::to_value(JudgedSessionDuration {
@@ -2166,9 +2200,7 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
             && region_gaps.is_empty()
             && region_info.is_empty()
         {
-            RegionVerdict::Pass(
-                "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
-            )
+            RegionVerdict::Pass(NO_OWNED_INSTANCE.to_owned())
         } else {
             RegionVerdict::Detailed {
                 failures: region_failures,
@@ -2196,7 +2228,7 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
         evaluation.facts.push(fact(
             "identity-center-summary",
             "AWS IAM Identity Center",
-            "No AWS IAM Identity Center instance is visible to this account in the selected Regions. An organization instance is visible only to the management account and a delegated administrator, so connect one of those if the organization uses Identity Center; a member account cannot prove the result.",
+            UNPROVEN_ACCESS,
             SESSION_SOURCE,
         ));
     } else if has_active_instance && permission_set_count == 0 && !read_incomplete && !unproven {

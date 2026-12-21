@@ -391,9 +391,30 @@ impl JudgedPrivilegedAccess {
     }
 }
 
-/// A distinct receipt shape keeps older empty listings inconclusive on replay.
-pub(crate) fn standalone_without_instances() -> serde_json::Value {
-    serde_json::json!({"standalone_account": true, "instances_in_selected_regions": 0})
+/// Only these exact receipts prove absence. Earlier inconclusive listings stay inconclusive.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum IdentityCenterAbsence {
+    Standalone,
+    MemberWithoutRoles,
+}
+
+impl IdentityCenterAbsence {
+    pub(crate) fn receipt(self) -> serde_json::Value {
+        match self {
+            Self::Standalone => {
+                serde_json::json!({"standalone_account": true, "instances_in_selected_regions": 0})
+            }
+            Self::MemberWithoutRoles => serde_json::json!({
+                "organization_member": true,
+                "owned_instances_in_selected_regions": 0,
+                "identity_center_roles": 0,
+            }),
+        }
+    }
+
+    fn proven_by(receipt: &serde_json::Value) -> bool {
+        receipt == &Self::Standalone.receipt() || receipt == &Self::MemberWithoutRoles.receipt()
+    }
 }
 
 fn judge_privileged_access(judged: &Judged<'_>) -> Option<Outcome> {
@@ -403,7 +424,7 @@ fn judge_privileged_access(judged: &Judged<'_>) -> Option<Outcome> {
     {
         return None;
     }
-    if judged.judged == &standalone_without_instances() {
+    if IdentityCenterAbsence::proven_by(judged.judged) {
         return Some(Outcome::NotApplicable);
     }
     let inputs = serde_json::from_value::<JudgedPrivilegedAccess>(judged.judged.clone())
@@ -485,7 +506,7 @@ fn judge_leavers(judged: &Judged<'_>) -> Option<Outcome> {
     if !judged.settings.conforms(LEAVERS_PARAMS.parameters) {
         return None;
     }
-    if judged.judged == &standalone_without_instances() {
+    if IdentityCenterAbsence::proven_by(judged.judged) {
         return Some(Outcome::NotApplicable);
     }
     let inputs = serde_json::from_value::<JudgedIdentityCenterLeavers>(judged.judged.clone())
@@ -571,7 +592,7 @@ fn judge_session_duration(judged: &Judged<'_>) -> Option<Outcome> {
     if !judged.settings.conforms(SESSION_DURATION_PARAMS.parameters) {
         return None;
     }
-    if judged.judged == &standalone_without_instances() {
+    if IdentityCenterAbsence::proven_by(judged.judged) {
         return Some(Outcome::NotApplicable);
     }
     let inputs = serde_json::from_value::<JudgedSessionDuration>(judged.judged.clone())

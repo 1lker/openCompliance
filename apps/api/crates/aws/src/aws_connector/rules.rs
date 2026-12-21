@@ -974,16 +974,32 @@ pub(crate) const SECURITY_FINDINGS_TIMELY_TRIAGE: RuleIdentity = identity(
     "Unarchived Amazon GuardDuty findings and active NEW AWS Security Hub threat findings do not exceed the workspace's configured triage SLA for their severity band in any selected Region.",
 );
 
-/// Confirms standalone status when every selected Region lists zero instances.
+/// Reads the reserved role path for member accounts without an owned instance.
+pub(crate) const LIST_ROLES: &str = "iam:ListRoles";
+/// Distinguishes standalone, management and member accounts.
 pub(crate) const DESCRIBE_ORGANIZATION: &str = "organizations:DescribeOrganization";
 
-pub(crate) const IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED: RuleIdentity = identity(
+// Portable records bind the ordered permissions as well as the version. Keep the
+// earlier lists available only for replay, never for collection or verification probes.
+macro_rules! identity_center_rule {
+    ($rule:ident, $history:ident, $id:literal, [$($read:literal),+ $(,)?], $title:literal, $statement:literal $(,)?) => {
+        pub(crate) const $rule: RuleIdentity = identity(
+            $id, concat!($id, "@1"), $id,
+            &["ec2:DescribeRegions", DESCRIBE_ORGANIZATION, LIST_ROLES, $($read),+],
+            $title, $statement,
+        );
+        const $history: [RuleIdentity; 2] = [
+            RuleIdentity { permissions: &["ec2:DescribeRegions", $($read),+], ..$rule },
+            RuleIdentity { permissions: &["ec2:DescribeRegions", DESCRIBE_ORGANIZATION, $($read),+], ..$rule },
+        ];
+    };
+}
+
+identity_center_rule!(
+    IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+    PRIVILEGED_HISTORY,
     "aws-identity-center-privileged-access-approved",
-    "aws-identity-center-privileged-access-approved@1",
-    "aws-identity-center-privileged-access-approved",
-    &[
-        "ec2:DescribeRegions",
-        DESCRIBE_ORGANIZATION,
+    [
         "sso:ListInstances",
         "sso:DescribeInstance",
         "sso:ListPermissionSets",
@@ -1001,27 +1017,20 @@ pub(crate) const IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED: RuleIdentity = iden
     "Every principal assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list.",
 );
 
-pub(crate) const IDENTITY_CENTER_LEAVERS_DEACTIVATED: RuleIdentity = identity(
+identity_center_rule!(
+    IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+    LEAVERS_HISTORY,
     "aws-identity-center-leavers-deactivated",
-    "aws-identity-center-leavers-deactivated@1",
-    "aws-identity-center-leavers-deactivated",
-    &[
-        "ec2:DescribeRegions",
-        DESCRIBE_ORGANIZATION,
-        "sso:ListInstances",
-        "identitystore:ListUsers",
-    ],
+    ["sso:ListInstances", "identitystore:ListUsers",],
     "AWS IAM Identity Center accounts disabled or removed for leavers",
     "Every person the HR people roster records as having left has no enabled AWS IAM Identity Center account past the grace period.",
 );
 
-pub(crate) const IDENTITY_CENTER_SESSION_DURATION: RuleIdentity = identity(
+identity_center_rule!(
+    IDENTITY_CENTER_SESSION_DURATION,
+    SESSION_HISTORY,
     "aws-identity-center-session-duration",
-    "aws-identity-center-session-duration@1",
-    "aws-identity-center-session-duration",
-    &[
-        "ec2:DescribeRegions",
-        DESCRIBE_ORGANIZATION,
+    [
         "sso:ListInstances",
         "sso:DescribeInstance",
         "sso:ListPermissionSets",
@@ -1030,6 +1039,14 @@ pub(crate) const IDENTITY_CENTER_SESSION_DURATION: RuleIdentity = identity(
     "AWS IAM Identity Center permission set session duration",
     "Every AWS IAM Identity Center permission set enforces a session duration at or below the configured maximum.",
 );
+
+/// Prior Identity Center permission lists for offline receipt verification.
+pub fn identity_center_history() -> impl Iterator<Item = RuleIdentity> {
+    PRIVILEGED_HISTORY
+        .into_iter()
+        .chain(LEAVERS_HISTORY)
+        .chain(SESSION_HISTORY)
+}
 
 pub(crate) const S3_BUCKETS_NOT_PUBLIC: RuleIdentity = identity(
     "aws-s3-buckets-not-public",
