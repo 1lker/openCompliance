@@ -17,10 +17,20 @@ type Checklist = {
   dueOffsetDays: number;
   evidenceRequired: boolean;
 };
-type AccessKind = Exclude<Schemas["OffboardingSystemKind"], "checklist">;
+type AccessKind = Exclude<Schemas["OffboardingSystemKind"], "checklist" | "service_account">;
 type Definition = Checklist | { kind: AccessKind; evidenceRequired: true; owner: null; ownerEligible: null; dueOffsetDays: null };
+/** A service account the leaver answered for: it ends on its own, and its owner is who answers for it or took it over. */
+type ServiceAccount = {
+  kind: "service_account";
+  owner: Schemas["PersonRef"];
+  ownerEligible: null;
+  dueOffsetDays: null;
+  evidenceRequired: false;
+  serviceAccountId: string;
+  confirmation: null;
+};
 export type OffboardingRecord = Omit<Schemas["OffboardingRecord"], "items"> & { items: OffboardingItem[] };
-export type OffboardingItem = Schemas["OffboardingItem"] & Definition;
+export type OffboardingItem = Schemas["OffboardingItem"] & (Definition | ServiceAccount);
 export type OffboardingState = Schemas["OffboardingState"];
 export type OffboardingSystem = Schemas["OffboardingSystem"] & Definition;
 export type OffboardingConnector = Schemas["OffboardingConnector"];
@@ -45,7 +55,8 @@ export type OffboardingPage = {
 
 const STATES = ["overdue", "late", "open", "on_time"] as const satisfies readonly OffboardingState[];
 const KINDS = ["connector", "system", "shared_account", "checklist"] as const satisfies readonly Definition["kind"][];
-const EVIDENCE = ["observed", "confirmed", "still_active", "not_verified"] as const satisfies readonly Schemas["OffboardingEvidence"][];
+const EVIDENCE = ["observed", "confirmed", "still_active", "recorded", "not_verified"] as const satisfies readonly Schemas["OffboardingEvidence"][];
+const ENDS = ["revoked", "expired", "handed_over"] as const satisfies readonly Schemas["OffboardingServiceAccountEnd"][];
 
 const path = "/api/program/offboarding";
 
@@ -92,11 +103,24 @@ function isSample(value: unknown): boolean {
     && isTimestamp(value.sampledAt);
 }
 
+/** A service account ends when it is revoked, expires or is handed over: never by a confirmation. */
+function isServiceAccount(value: Record<string, unknown>): boolean {
+  if (value.kind !== "service_account") return value.serviceAccountId === null && value.serviceAccountEnd === null;
+  const ended = value.evidence === "recorded"
+    ? isOneOf(ENDS, value.serviceAccountEnd) && isControlDate(value.removedOn) && (value.state === "late" || value.state === "on_time")
+    : value.evidence === "not_verified" && value.serviceAccountEnd === null && value.removedOn === null;
+  return ended && isId(value.serviceAccountId) && value.systemId === null && value.confirmation === null
+    && value.evidenceRequired === false && value.ownerEligible === null && value.dueOffsetDays === null
+    && isRecord(value.owner) && isNonBlankString(value.owner.id) && isPersonOf(value.owner, value.owner.id);
+}
+
 function isItem(value: unknown): value is OffboardingItem {
-  return isRecord(value) && isNonBlankString(value.key) && isDefinition(value) && isNonBlankString(value.name)
+  return isRecord(value) && isNonBlankString(value.key) && isServiceAccount(value)
+    && (value.kind === "service_account" || isDefinition(value)) && isNonBlankString(value.name)
     && isControlDate(value.deadlineOn)
     && isNullable(value.targetName, isNonBlankString) && isNullable(value.systemId, isId)
     && isOneOf(STATES, value.state) && isOneOf(EVIDENCE, value.evidence)
+    && (value.evidence !== "recorded" || value.kind === "service_account")
     && isNullable(value.removedOn, isControlDate) && isNullable(value.observedAt, isTimestamp)
     && isNullable(value.observedCheckId, isNonBlankString) && isNullable(value.lastActiveAt, isTimestamp)
     && (value.confirmation === null || isConfirmation(value.confirmation, value.evidenceRequired === false))
