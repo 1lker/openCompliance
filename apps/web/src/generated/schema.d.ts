@@ -37880,8 +37880,9 @@ export interface components {
          */
         PublicSubprocessor: {
             /**
-             * @description The ID of the public vendor catalog's entry, or `null` for a record typed by hand. It names
-             *     the vendor the name already names and nothing about the workspace.
+             * @description The ID of the public vendor catalog's entry the record was started from or, for a record typed
+             *     by hand, of the catalog vendor with exactly the record's name; `null` when there is neither.
+             *     It names the vendor the name already names and nothing about the workspace.
              */
             catalogVendorId?: string | null;
             name: string;
