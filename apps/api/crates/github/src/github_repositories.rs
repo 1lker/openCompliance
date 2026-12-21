@@ -157,6 +157,7 @@ pub async fn select_at_upgrade(
     .await?
     .is_some();
     if selected {
+        crate::github_schedule_store::schedule_selected(database, workspace, installation).await?;
         remember_name(database, workspace, installation, repository_id, full_name).await?;
         if let Some(member) = member {
             sqlx::query(

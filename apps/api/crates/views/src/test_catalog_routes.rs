@@ -510,6 +510,17 @@ pub(crate) async fn sources(
             HealthState::NotConfigured
         }
     };
+    let google_workspace_interval_hours = if google != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM google_workspace_schedules WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     let slack = health::current(tx, workspace, Provider::Slack)
         .await
         .map_err(errors::database_unavailable)?;
@@ -1608,6 +1619,7 @@ pub(crate) async fn sources(
         ],
         github_installation,
         github_interval_hours,
+        google_workspace_interval_hours,
         google_cloud_interval_hours,
         email_domain_interval_hours,
         azure_interval_hours,

@@ -455,7 +455,7 @@ impl Harness {
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
-    async fn enable_schedule(&self) {
+    async fn set_schedule(&self, enabled: bool) {
         let (status, body) = call(
             &self.router,
             &self.operator,
@@ -463,7 +463,8 @@ impl Harness {
             "/api/connectors/github/schedule",
             Some(json!({
                 "workspaceId": self.workspace, "memberId": "operator",
-                "intervalHours": 24, "enabled": true,
+                "intervalHours": crate::connector_contract::schedule::FIRST_INTERVAL_HOURS,
+                "enabled": enabled,
             })),
         )
         .await;
@@ -594,7 +595,7 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
     let test = harness(None).await;
     test.verify().await;
     test.select(&[API, WEB, WORKER]).await;
-    test.enable_schedule().await;
+    // Selection alone must make every repository eligible for the next scheduled run.
     test.run_due().await;
     let worker_checks = |pool: sqlx::PgPool, workspace: String| async move {
         sqlx::query_scalar::<_, i64>(
@@ -1002,6 +1003,33 @@ async fn the_first_verification_after_the_upgrade_selects_the_configured_reposit
     assert_eq!(web["decision"], "selected");
     assert_eq!(web["decidedAtUpgrade"], true);
     assert_eq!(report["rollUp"]["selected"], 1);
+
+    // Simulate an installation selected before default schedules were introduced.
+    let connection = crate::github_routes::connection(&test.state).unwrap();
+    sqlx::query("DELETE FROM github_check_schedules WHERE workspace_id = $1")
+        .bind(&test.workspace)
+        .execute(&test.pool)
+        .await
+        .unwrap();
+    crate::github_inventory::load_at_startup(&test.pool, connection)
+        .await
+        .unwrap();
+    let schedule = || {
+        sqlx::query_as::<_, (bool, i32)>(
+            "SELECT enabled, interval_hours FROM github_check_schedules WHERE workspace_id = $1",
+        )
+        .bind(&test.workspace)
+        .fetch_one(&test.pool)
+    };
+    let interval = crate::connector_contract::schedule::FIRST_INTERVAL_HOURS;
+    assert_eq!(schedule().await.unwrap(), (true, interval));
+    test.set_schedule(false).await;
+    test.select(&[WEB]).await;
+    crate::github_inventory::load_at_startup(&test.pool, connection)
+        .await
+        .unwrap();
+    assert_eq!(schedule().await.unwrap(), (false, interval));
+
     // Later verifications never select it again once a member decided otherwise.
     let (status, _) = test
         .decide(json!([{"repositoryId": WEB.to_string(), "decision": "out_of_scope", "reason": "Archived product"}]))
@@ -1049,7 +1077,7 @@ async fn a_selected_repository_listed_as_not_covered_is_neither_covered_nor_comp
     let test = harness(None).await;
     test.verify().await;
     test.select(&[API, WEB, WORKER]).await;
-    test.enable_schedule().await;
+    test.set_schedule(true).await;
     test.run_due().await;
     let report = test.repositories().await;
     assert_eq!(report["rollUp"]["complete"], 3);

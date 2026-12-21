@@ -12,7 +12,7 @@ use crate::{
     connector_contract::{
         Outcome as ContractOutcome, Provider,
         github::pull_request_number_sql,
-        schedule::{INTERVAL_HOURS, LEASE_SECONDS},
+        schedule::{FIRST_INTERVAL_HOURS, INTERVAL_HOURS, LEASE_SECONDS},
         store::{CheckAlertSubject, check_failed_dedupe_key, emit_check_failed_if_eligible},
     },
     github_approval::{Outcome, RULE_VERSION},
@@ -102,6 +102,34 @@ pub struct ScheduleHistory {
     pub(crate) installation_id: Option<NonZeroU64>,
     pub runs: Vec<ScheduleRun>,
     pub(crate) next_before: Option<String>,
+}
+
+/// The workspace clock covers every selection on the active installation. As in configure,
+/// its first repository identifies the scope and its first window starts now.
+pub(crate) async fn schedule_selected(
+    database: &mut sqlx::PgConnection,
+    workspace: &str,
+    installation: NonZeroU64,
+) -> Result<(), sqlx::Error> {
+    // Disabling before the first selection records an event but has no schedule row to update.
+    sqlx::query(
+        "INSERT INTO github_check_schedules
+             (workspace_id, installation_id, repository_id, interval_hours, enabled, start_at, next_due_at)
+         SELECT workspace_id, installation_id, repository_id, $3, true,
+                statement_timestamp(), statement_timestamp() + make_interval(hours => $3)
+         FROM github_repositories
+         WHERE workspace_id = $1 AND installation_id = $2::text::numeric AND decision = 'selected'
+           AND NOT EXISTS (SELECT 1 FROM access_events WHERE workspace_id = $1 AND kind = $4)
+         ORDER BY decided_at, repository_id LIMIT 1
+         ON CONFLICT (workspace_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(installation.to_string())
+    .bind(FIRST_INTERVAL_HOURS)
+    .bind(crate::github_schedule::SCHEDULE_CONFIGURED)
+    .execute(database)
+    .await?;
+    Ok(())
 }
 
 pub async fn configure(

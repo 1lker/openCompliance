@@ -928,6 +928,9 @@ async fn complete_run(
     // whole grant for that Google account, which would also end the token just stored.
     let mut consented = false;
     if let (Some(seal), Some(refresh)) = (config.seal.as_ref(), refresh.as_ref()) {
+        crate::google_schedule::schedule_grant(&mut tx, &current.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
         grant::store(
             &mut tx,
             seal,

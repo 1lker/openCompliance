@@ -17,12 +17,79 @@ use crate::{
     connector_contract::{
         CoverageReason, Provider,
         health::{HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{FIRST_INTERVAL_HOURS, LEASE_SECONDS, POLL_INTERVAL},
     },
     connector_inventory,
     google_routes::{Config, collect, grant, roster},
     oidc_store,
 };
+
+/// Older connections have a stored grant but may have only run on request.
+pub async fn schedule_existing(pool: &sqlx::PgPool, config: &Config) -> Result<(), sqlx::Error> {
+    if config.seal().is_none() {
+        return Ok(());
+    }
+    let workspace = config.workspace();
+    let mut tx = pool.begin().await?;
+    if !connector_inventory::disconnected_held(&mut tx, workspace, Provider::GoogleWorkspace).await?
+        && sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM google_workspace_grants WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut *tx)
+        .await?
+    {
+        schedule_grant(&mut tx, workspace).await?;
+    }
+    tx.commit().await
+}
+
+/// Called in the consent or startup transaction. Lock a possible legacy Run again row before
+/// checking Activity in a fresh statement, so a concurrent operator save always wins.
+pub(crate) async fn schedule_grant(
+    database: &mut sqlx::PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    let requested_only = sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM google_workspace_schedules
+         WHERE workspace_id = $1 AND NOT enabled AND interval_hours = $2
+           AND (run_requested_at IS NOT NULL OR claim_fence > 0)
+         FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(FIRST_INTERVAL_HOURS)
+    .fetch_optional(&mut *database)
+    .await?;
+    if requested_only.is_some() {
+        // A manual request used to create a disabled clock without a schedule event. If
+        // Activity has been purged we cannot rule out an opt-out, so leave the clock alone.
+        sqlx::query(
+            "UPDATE google_workspace_schedules
+             SET enabled = true, next_due_at = CASE WHEN lease_expires_at IS NULL
+                 THEN statement_timestamp() + make_interval(hours => interval_hours)
+                 ELSE next_due_at END
+             WHERE workspace_id = $1
+               AND NOT EXISTS (SELECT 1 FROM access_events WHERE workspace_id = $1 AND kind = $2)
+               AND NOT EXISTS (SELECT 1 FROM evidence_retention_tombstones
+                               WHERE workspace_id = $1 AND evidence_class = 'activity_log')",
+        )
+        .bind(workspace)
+        .bind(crate::google_routes::screen::SCHEDULE_CONFIGURED)
+        .execute(database)
+        .await?;
+    } else {
+        sqlx::query(
+            "INSERT INTO google_workspace_schedules (workspace_id, interval_hours, enabled, next_due_at)
+             VALUES ($1, $2, true, statement_timestamp() + make_interval(hours => $2))
+             ON CONFLICT (workspace_id) DO NOTHING",
+        )
+        .bind(workspace)
+        .bind(FIRST_INTERVAL_HOURS)
+        .execute(database)
+        .await?;
+    }
+    Ok(())
+}
 
 /// A claimed run, fenced against a later claim or a schedule change.
 #[derive(Debug)]

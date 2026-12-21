@@ -75,7 +75,7 @@ These APIs need no extra licence. Without the Chrome APIs only the Chrome and de
 **7. Check that it works**
 
 1. The first run lists every administrator under **Administrator roster**. Accept or exclude each one ([Administrator roster](#administrator-roster)), then choose **Run again**. Until then the run reads incomplete.
-2. Choose **Enable schedule** so Google Workspace is read without you. The schedule needs the server's encryption secret; the cloud installer always sets one.
+2. Check the next scheduled run. When the server can store the grant, collection repeats every 24 hours by default. This needs the server's encryption secret, which the cloud installer sets.
 3. Connected looks like this: the page reads **Connected · Verified** with the time of the last complete run, and each test lists its result under **Tests**.
 
 | What you see | What to do |
@@ -140,7 +140,7 @@ When the encryption secret is set, consent asks Google for offline access and Op
 
 ## Scheduled collection
 
-An operator enables the schedule on the Google Workspace screen (`PUT /api/connectors/google-workspace/schedule` with `intervalHours` from 1 to 168). The same poll, lease and fence that run scheduled GitHub collection run it. Each due run refreshes an access token from the stored refresh token, reads role assignments and the roster accounts, and records the result through the shared check contract with the run time, the roster size and the coverage. Google quota errors (`429`, or `403` with a rate-limit reason) are retried with exponential backoff that honours `Retry-After`; a collection that still hits the limit records partial coverage with the `rate_limit` reason. Every list is read until Google returns no page token, including empty pages that still carry one.
+The first consent that stores a refresh token starts a 24-hour schedule. Later consents keep your settings, including a schedule you turned off. An operator can change the interval or disable collection on the Google Workspace screen (`PUT /api/connectors/google-workspace/schedule` with `intervalHours` from 1 to 168). The same poll, lease and fence that run scheduled GitHub collection run it. Each due run refreshes an access token from the stored refresh token, reads role assignments and the roster accounts, and records the result through the shared check contract with the run time, the roster size and the coverage. Google quota errors (`429`, or `403` with a rate-limit reason) are retried with exponential backoff that honours `Retry-After`; a collection that still hits the limit records partial coverage with the `rate_limit` reason. Every list is read until Google returns no page token, including empty pages that still carry one.
 
 ## Administrator roster
 

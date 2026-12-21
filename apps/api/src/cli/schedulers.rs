@@ -185,10 +185,11 @@ pub(super) async fn start_and_layer(
         "Google Workspace",
         google_routes::Config::load(&state.access, oidc),
     );
-    if let Some(config) = google.as_deref()
-        && let Some(user_ids) = config.legacy_user_ids()
-    {
-        google_routes::roster::seed_legacy(&state.pool, config.workspace(), user_ids).await?;
+    if let Some(config) = google.as_deref() {
+        if let Some(user_ids) = config.legacy_user_ids() {
+            google_routes::roster::seed_legacy(&state.pool, config.workspace(), user_ids).await?;
+        }
+        google_schedule::schedule_existing(&state.pool, config).await?;
     }
     let google_scheduler = google
         .clone()

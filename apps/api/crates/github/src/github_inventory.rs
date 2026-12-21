@@ -260,10 +260,18 @@ pub async fn reload_unreadable_key(
     Ok(())
 }
 
-/// Loads the active key at startup. A key that cannot be read never stops the server: health
-/// becomes failing, recorded once, and every source call fails until the key is readable.
+/// Schedules existing selections and loads the active key at startup. An unreadable key never
+/// stops the server. Health becomes failing once and source calls fail until the key is readable.
 pub async fn load_at_startup(pool: &PgPool, connection: &Connection) -> Result<(), sqlx::Error> {
     let mut database = pool.acquire().await?;
+    if collecting(&mut database, connection).await? {
+        crate::github_schedule_store::schedule_selected(
+            &mut database,
+            connection.workspace(),
+            connection.installation_id(),
+        )
+        .await?;
+    }
     let key = active_key(&mut database, connection).await?;
     let failing = key.credentials.is_err();
     connection.use_key(key);
