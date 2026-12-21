@@ -436,6 +436,7 @@
   "riskLink": " · Risiko: ",
   "item": "Eintrag",
   "catalogCheckFailed": "Das Verzeichnis konnte nicht auf {{name}} geprüft werden. Wählen Sie den Eintrag erneut aus.",
+  "catalogAlreadyLinked": "{{name}} im Register ist bereits mit {{catalog}} verknüpft.",
   "riskScore": "Risiko {{level}} ({{likelihood}} × {{impact}})",
   "mitigate": "Mindern",
   "accept": "Akzeptieren",

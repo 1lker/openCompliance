@@ -151,6 +151,15 @@ pub async fn edit(
     input.fields.normalize()?;
     input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)?;
     input.catalog_vendor_id = optional_catalog_vendor_id(input.catalog_vendor_id.as_deref())?;
+    // A link names a vendor the starter catalog ships: an unknown ID would leave no way back in the form.
+    if let Some(catalog_vendor_id) = &input.catalog_vendor_id
+        && !super::catalog::shipped()?
+            .vendors
+            .iter()
+            .any(|vendor| &vendor.id == catalog_vendor_id)
+    {
+        return Err(invalid());
+    }
     let digest = request_digest("edit", &input)?;
     let fields = &input.fields;
     let reason = &input.dpa_exemption_reason;

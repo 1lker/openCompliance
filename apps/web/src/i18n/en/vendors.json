@@ -436,6 +436,7 @@
   "riskLink": " · Risk: ",
   "item": "item",
   "catalogCheckFailed": "The register could not be checked for {{name}}. Pick it again.",
+  "catalogAlreadyLinked": "{{name}} on the register is already linked to {{catalog}}.",
   "riskScore": "{{level}} risk ({{likelihood}} × {{impact}})",
   "mitigate": "Mitigate",
   "accept": "Accept",

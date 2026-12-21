@@ -291,7 +291,7 @@ pub(super) async fn revise(
                 if let Some(catalog_vendor_id) = change.catalog_vendor_id {
                     sqlx::query(
                         "UPDATE vendors SET catalog_vendor_id = $3
-                         WHERE workspace_id = $1 AND id = $2",
+                         WHERE workspace_id = $1 AND id = $2 AND catalog_vendor_id IS NULL",
                     )
                     .bind(&member.workspace_id)
                     .bind(id)

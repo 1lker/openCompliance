@@ -278,19 +278,30 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   const linkable = vendor !== null && !vendor.catalogVendorId;
   const pick = useCatalogPick({
     onAccessChange,
-    checkRegister: vendor === null,
+    linkingVendorId: linkable && vendor ? vendor.id : undefined,
     onOpenExisting: (existing) => {
       if (dirty.current) setRegistered(existing);
       else onOpenExisting?.(existing);
     },
-    onFill: (fill) => {
+    onFill: (fill, picked) => {
       setEntityIndex(0);
       if (vendor) {
-        // Linking fills only what the record leaves empty: what the operator wrote stays.
+        // Linking fills only what the record leaves empty: what the operator wrote stays. The legal entity is taken
+        // only from the catalog entity in the record's country, or with its country when the record has none.
         setFields((previous) => {
           const next = { ...previous };
-          for (const key of Object.keys(fill) as (keyof typeof fill)[]) {
-            if (key !== "name" && !String(previous[key] ?? "").trim()) next[key] = fill[key];
+          for (const key of ["service", "website", "trustPageUrl", "securityPageUrl", "subprocessorsUrl"] as const) {
+            if (!previous[key].trim()) next[key] = fill[key];
+          }
+          if (!previous.legalEntity.trim()) {
+            const country = previous.country.trim();
+            const entity = country
+              ? picked.legalEntities.find((candidate) => entityCountryName(candidate) === country)
+              : picked.legalEntities[0];
+            if (entity) {
+              next.legalEntity = entity.name;
+              if (!country) next.country = entityCountryName(entity);
+            }
           }
           return next;
         });

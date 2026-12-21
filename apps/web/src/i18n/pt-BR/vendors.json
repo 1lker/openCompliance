@@ -436,6 +436,7 @@
   "riskLink": " · Risco: ",
   "item": "item",
   "catalogCheckFailed": "Não foi possível verificar se {{name}} já está no cadastro. Selecione novamente.",
+  "catalogAlreadyLinked": "{{name}} no registro já está vinculado a {{catalog}}.",
   "riskScore": "Risco {{level}} ({{likelihood}} × {{impact}})",
   "mitigate": "Mitigar",
   "accept": "Aceitar",

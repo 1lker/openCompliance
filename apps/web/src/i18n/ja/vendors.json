@@ -436,6 +436,7 @@
   "riskLink": " · リスク：",
   "item": "項目",
   "catalogCheckFailed": "台帳で{{name}}を確認できませんでした。選び直してください。",
+  "catalogAlreadyLinked": "台帳の{{name}}はすでに{{catalog}}に関連付けられています。",
   "riskScore": "{{level}}リスク（{{likelihood}} × {{impact}}）",
   "mitigate": "低減",
   "accept": "受容",

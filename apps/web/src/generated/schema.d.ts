@@ -24654,8 +24654,8 @@ export interface components {
         };
         EditVendor: components["schemas"]["VendorRevisionBinding"] & components["schemas"]["VendorFields"] & {
             /**
-             * @description Links the vendor to this starter catalog vendor, for a vendor added by hand. Left out or
-             *     null, the vendor keeps the catalog vendor it has.
+             * @description Links a vendor added by hand to this starter catalog vendor, which must be one the catalog
+             *     ships. Left out or null, or for a vendor already linked, the vendor keeps its catalog vendor.
              */
             catalogVendorId?: string | null;
             /**

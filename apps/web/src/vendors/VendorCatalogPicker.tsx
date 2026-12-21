@@ -80,7 +80,9 @@ export function VendorCatalogPicker({ access, pick, isDisabled, linking = false 
       startIcon="search"
       isDisabled={isDisabled || !vendors || pick.checking}
       emptySearchText={tVendor("noCatalogMatch")}
-      status={pick.failed ? { type: "error", message: tVendor("catalogCheckFailed", { name: pick.failed.name }) } : undefined}
+      status={pick.failed ? { type: "error", message: tVendor("catalogCheckFailed", { name: pick.failed.name }) }
+        : pick.taken ? { type: "error", message: tVendor("catalogAlreadyLinked", { catalog: pick.taken.vendor.name, name: pick.taken.existing.name }) }
+          : undefined}
       renderItem={(item) => {
         const vendor = byId.get(item.id);
         const mark = vendor ? catalogMark(vendor) : null;

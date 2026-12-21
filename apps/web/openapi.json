@@ -131633,7 +131633,7 @@
                   "string",
                   "null"
                 ],
-                "description": "Links the vendor to this starter catalog vendor, for a vendor added by hand. Left out or\nnull, the vendor keeps the catalog vendor it has."
+                "description": "Links a vendor added by hand to this starter catalog vendor, which must be one the catalog\nships. Left out or null, or for a vendor already linked, the vendor keeps its catalog vendor."
               },
               "dpaExemptionReason": {
                 "type": [
