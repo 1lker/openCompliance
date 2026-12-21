@@ -44,6 +44,19 @@
   padding-block: var(--spacing-1) var(--spacing-4);
 }
 
+/* The two touch targets supply the space between the title, holder and facts. */
+@media (width < 40rem), (pointer: coarse) {
+  .oc-holder-line {
+    row-gap: 0;
+    padding-block: 0 var(--spacing-3);
+  }
+
+  .oc-holder-line .oc-owner-field {
+    margin-block: 0;
+    min-block-size: var(--spacing-11);
+  }
+}
+
 @media (width < 40rem) {
   .oc-holder-line {
     flex-direction: column;
