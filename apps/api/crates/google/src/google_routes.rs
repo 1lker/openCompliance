@@ -131,6 +131,11 @@ impl Config {
         self.seal.as_ref()
     }
 
+    /// Whether this server can use a stored grant without a browser.
+    pub fn unattended_available(&self) -> bool {
+        self.seal.is_some()
+    }
+
     pub fn legacy_user_ids(&self) -> Option<&[String]> {
         self.legacy_user_ids.as_deref()
     }

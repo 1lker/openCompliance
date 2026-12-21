@@ -107,6 +107,7 @@ pub struct PlatformConfigs {
     pub azure: AzureConfig,
     pub entra: EntraConfig,
     pub okta: OktaConfig,
+    google_workspace: Option<Arc<crate::google_routes::Config>>,
     pub google_cloud: GoogleCloudConfig,
     pub supabase: SupabaseConfig,
     pub vercel: VercelConfig,
@@ -180,6 +181,10 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .get::<Arc<aws_connector::Config>>()
                 .cloned()
                 .map(Extension),
+            google_workspace: parts
+                .extensions
+                .get::<Arc<crate::google_routes::Config>>()
+                .cloned(),
             google_cloud: parts
                 .extensions
                 .get::<Arc<google_cloud::Config>>()
@@ -510,9 +515,16 @@ pub(crate) async fn sources(
             HealthState::NotConfigured
         }
     };
-    let google_workspace_interval_hours = if google != HealthState::NotConfigured {
+    let google_workspace_interval_hours = if google != HealthState::NotConfigured
+        && platforms
+            .google_workspace
+            .as_ref()
+            .is_some_and(|config| config.workspace() == workspace && config.unattended_available())
+    {
         sqlx::query_scalar::<_, i32>(
-            "SELECT interval_hours FROM google_workspace_schedules WHERE workspace_id = $1 AND enabled",
+            "SELECT interval_hours FROM google_workspace_schedules
+             JOIN google_workspace_grants USING (workspace_id)
+             WHERE workspace_id = $1 AND enabled",
         )
         .bind(workspace)
         .fetch_optional(&mut **tx)

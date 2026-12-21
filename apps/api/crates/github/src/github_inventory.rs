@@ -1,7 +1,7 @@
 //! GitHub in the inventory: repositories as resources, the App private key as the secret.
 
 use serde::Serialize;
-use sqlx::{PgConnection, PgPool};
+use sqlx::{Connection as _, PgConnection, PgPool};
 use utoipa::ToSchema;
 
 use std::{num::NonZeroU64, sync::Arc};
@@ -264,15 +264,16 @@ async fn schedule_existing(
     database: &mut PgConnection,
     connection: &Connection,
 ) -> Result<(), sqlx::Error> {
-    if collecting(database, connection).await? {
+    let mut tx = database.begin().await?;
+    if gate(&mut tx, connection).await? == Gate::Collect {
         crate::github_schedule_store::schedule_selected(
-            database,
+            &mut tx,
             connection.workspace(),
             connection.installation_id(),
         )
         .await?;
     }
-    Ok(())
+    tx.commit().await
 }
 
 /// Load the active key before attempting the optional schedule backfill. An unreadable key

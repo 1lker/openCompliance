@@ -157,7 +157,7 @@ The collector verifies the selected repository against the installation’s acce
 
 Selecting the first repository starts a schedule for all selected repositories. The first scheduled run is due 24 hours later. An operator can change the interval to 1–168 hours or turn the schedule off. Selecting more repositories keeps that choice. The schedule uses UTC and records the rule version, observation time, coverage, result, and evidence links for each completed delivery. An unavailable source appears in the run history as insufficient evidence and leaves the last complete checkpoint in place.
 
-The app resumes persisted work after a restart and records each due run once. Settings changes are audited. After changing the GitHub App installation, save the schedule again to verify its new scope.
+The app resumes persisted work after a restart and records each due run once. Settings changes are audited. After reinstalling the GitHub App, select repositories on the new installation. The schedule moves to that installation and keeps its interval and on/off setting. The next collection window starts when the schedule moves.
 
 ### Catch up after an outage or a busy week
 

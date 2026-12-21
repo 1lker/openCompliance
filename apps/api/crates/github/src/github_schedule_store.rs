@@ -104,6 +104,21 @@ pub struct ScheduleHistory {
     pub(crate) next_before: Option<String>,
 }
 
+/// Serialize the default with operator saves even before a workspace has a schedule row.
+/// Check Activity in a separate statement so a waiting transaction sees the committed choice.
+async fn lock_schedule(
+    database: &mut sqlx::PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('github-schedule:' || $1::text, 0))",
+    )
+    .bind(workspace)
+    .execute(database)
+    .await?;
+    Ok(())
+}
+
 /// The workspace clock covers every selection on the active installation. As in configure,
 /// its first repository identifies the scope and its first window starts now.
 pub(crate) async fn schedule_selected(
@@ -111,17 +126,31 @@ pub(crate) async fn schedule_selected(
     workspace: &str,
     installation: NonZeroU64,
 ) -> Result<(), sqlx::Error> {
-    // Disabling before the first selection records an event but has no schedule row to update.
+    lock_schedule(database, workspace).await?;
+    // Without a row, a prior opt-out lives only in Activity. Purged history is inconclusive.
+    // An existing row is authoritative: move it only on reinstall and fence the old worker.
     sqlx::query(
         "INSERT INTO github_check_schedules
              (workspace_id, installation_id, repository_id, interval_hours, enabled, start_at, next_due_at)
-         SELECT workspace_id, installation_id, repository_id, $3, true,
+         SELECT repo.workspace_id, repo.installation_id, repo.repository_id, $3, true,
                 statement_timestamp(), statement_timestamp() + make_interval(hours => $3)
-         FROM github_repositories
-         WHERE workspace_id = $1 AND installation_id = $2::text::numeric AND decision = 'selected'
-           AND NOT EXISTS (SELECT 1 FROM access_events WHERE workspace_id = $1 AND kind = $4)
-         ORDER BY decided_at, repository_id LIMIT 1
-         ON CONFLICT (workspace_id) DO NOTHING",
+         FROM github_repositories repo
+         LEFT JOIN github_check_schedules saved ON saved.workspace_id = repo.workspace_id
+         WHERE repo.workspace_id = $1 AND repo.installation_id = $2::text::numeric
+           AND repo.decision = 'selected'
+           AND (saved.installation_id <> repo.installation_id OR (
+               saved.workspace_id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM access_events WHERE workspace_id = $1 AND kind = $4)
+               AND NOT EXISTS (SELECT 1 FROM evidence_retention_tombstones
+                               WHERE workspace_id = $1 AND evidence_class = 'activity_log')
+           ))
+         ORDER BY repo.decided_at, repo.repository_id LIMIT 1
+         ON CONFLICT (workspace_id) DO UPDATE SET
+             installation_id = EXCLUDED.installation_id, repository_id = EXCLUDED.repository_id,
+             start_at = EXCLUDED.start_at,
+             next_due_at = EXCLUDED.start_at + make_interval(hours => github_check_schedules.interval_hours),
+             lease_expires_at = NULL, claim_fence = github_check_schedules.claim_fence + 1
+         WHERE github_check_schedules.installation_id <> EXCLUDED.installation_id",
     )
     .bind(workspace)
     .bind(installation.to_string())
@@ -148,6 +177,7 @@ pub async fn configure(
         ));
     }
 
+    lock_schedule(transaction, workspace).await?;
     if let Some(scope) = scope {
         sqlx::query(
             "INSERT INTO github_check_schedules
@@ -920,6 +950,102 @@ mod tests {
         assert_eq!(schedule.interval_hours, 24);
         assert_eq!(schedule.next_run_at, None);
         tx.rollback().await.unwrap();
+
+        // An opt-out before the first selection has no row to lock. Selection must wait
+        // for the save to commit and then see its Activity event.
+        let mut saving = pool.begin().await.unwrap();
+        configure(&mut saving, &other, None, FIRST_INTERVAL_HOURS, false)
+            .await
+            .unwrap();
+        let mut selecting = pool.begin().await.unwrap();
+        {
+            let selection = crate::github_repositories::select_at_upgrade(
+                &mut selecting,
+                &other,
+                scope.installation_id,
+                scope.repository_id,
+                "example/scope",
+                Some("operator"),
+            );
+            tokio::pin!(selection);
+            /// Allow a competing selection to reach the schedule lock.
+            const LOCK_WAIT: std::time::Duration = std::time::Duration::from_millis(200);
+            assert!(
+                tokio::time::timeout(LOCK_WAIT, &mut selection)
+                    .await
+                    .is_err()
+            );
+            crate::access::event(
+                &mut saving,
+                &other,
+                "operator",
+                crate::github_schedule::SCHEDULE_CONFIGURED,
+                None,
+            )
+            .await
+            .unwrap();
+            saving.commit().await.unwrap();
+            assert!(selection.await.unwrap());
+        }
+        assert!(
+            read(&mut selecting, &other, None)
+                .await
+                .unwrap()
+                .schedule
+                .is_none()
+        );
+
+        // After Activity retention, only the tombstone warns of a possible opt-out.
+        sqlx::query(
+            "WITH purged AS (
+                 DELETE FROM access_events WHERE workspace_id = $1 AND kind = $2
+                 RETURNING workspace_id, id, occurred_at
+             )
+             INSERT INTO evidence_retention_tombstones
+                 (workspace_id, evidence_class, record_id, original_digest, recorded_at,
+                  deleted_by_member_id, deletion_trigger, deletion_reason)
+             SELECT workspace_id, 'activity_log', id::text, 'sha256:' || repeat('0', 64), occurred_at,
+                    'operator', 'manual', 'Expired activity' FROM purged",
+        )
+        .bind(&other)
+        .bind(crate::github_schedule::SCHEDULE_CONFIGURED)
+        .execute(&mut *selecting)
+        .await
+        .unwrap();
+        schedule_selected(&mut selecting, &other, scope.installation_id)
+            .await
+            .unwrap();
+        assert!(
+            read(&mut selecting, &other, None)
+                .await
+                .unwrap()
+                .schedule
+                .is_none()
+        );
+
+        // A real schedule is authoritative even after Activity retention. A reinstall
+        // carries its settings forward and invalidates any lease from the old installation.
+        let old = Scope {
+            installation_id: NonZeroU64::MIN,
+            ..scope
+        };
+        /// Use a non-default cadence so a reset on reinstall is visible.
+        const CUSTOM_HOURS: i32 = 12;
+        for enabled in [true, false] {
+            configure(&mut selecting, &other, Some(old), CUSTOM_HOURS, enabled)
+                .await
+                .unwrap();
+            schedule_selected(&mut selecting, &other, scope.installation_id)
+                .await
+                .unwrap();
+            let moved = read(&mut selecting, &other, None).await.unwrap();
+            assert_eq!(moved.installation_id, Some(scope.installation_id));
+            let schedule = moved.schedule.unwrap();
+            assert_eq!(schedule.interval_hours, CUSTOM_HOURS);
+            assert_eq!(schedule.enabled, enabled);
+            assert_eq!(schedule.next_run_at.is_some(), enabled);
+        }
+        selecting.rollback().await.unwrap();
     }
 
     #[tokio::test]

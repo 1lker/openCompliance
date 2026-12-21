@@ -129,11 +129,8 @@ pub async fn select_at_upgrade(
     full_name: &str,
     member: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
-    // Upgrades of one workspace serialize on the workspace row.
-    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR UPDATE")
-        .bind(workspace)
-        .execute(&mut *database)
-        .await?;
+    // Serialize upgrades without blocking a concurrent schedule save's workspace foreign key.
+    crate::access::lock_workspace(database, workspace).await?;
     let selected = sqlx::query_scalar::<_, bool>(
         "INSERT INTO github_repositories
              (workspace_id, installation_id, repository_id, full_name, accessible,
@@ -157,9 +154,11 @@ pub async fn select_at_upgrade(
     .await?
     .is_some();
     if selected {
-        crate::github_schedule_store::schedule_selected(database, workspace, installation).await?;
         remember_name(database, workspace, installation, repository_id, full_name).await?;
+        // A scheduled job already holds its schedule row and must not take the locks in reverse.
         if let Some(member) = member {
+            crate::github_schedule_store::schedule_selected(database, workspace, installation)
+                .await?;
             sqlx::query(
                 "INSERT INTO access_events (workspace_id, member_id, kind, github_repository_id)
                  VALUES ($1, $2, 'github_repository_selected', $3::text::numeric)",

@@ -795,6 +795,14 @@ async fn a_refused_token_keeps_the_schedule_recording_insufficient_evidence() {
         setup.decide("1001", "accept", "Owner").await.0,
         StatusCode::OK
     );
+    async fn cadence(client: &Client, operator: &str) -> Value {
+        let rule = crate::connector_contract::google::ADMIN_RULE.id;
+        let (code, detail) = client
+            .send("GET", &format!("/api/test-catalog/{rule}"), operator, None)
+            .await;
+        assert_eq!(code, StatusCode::OK, "{detail}");
+        detail["entry"]["cadence"].clone()
+    }
     let schedule = &setup.status().await["schedule"];
     assert_eq!(schedule["enabled"], true);
     assert_eq!(
@@ -802,6 +810,20 @@ async fn a_refused_token_keeps_the_schedule_recording_insufficient_evidence() {
         crate::connector_contract::schedule::FIRST_INTERVAL_HOURS
     );
     assert!(schedule["nextRunAt"].is_string());
+    assert_eq!(
+        cadence(&setup.client, &setup.operator).await,
+        json!({"kind": "scheduled", "intervalHours": schedule["intervalHours"]})
+    );
+    let unsealed = Client {
+        app: crate::app(setup.state.clone(), Path::new("unused")).layer(axum::Extension(
+            Config::fixture(setup.workspace.clone(), setup.config.secret_file()),
+        )),
+        seen: Seen::default(),
+    };
+    assert_eq!(
+        cadence(&unsealed, &setup.operator).await,
+        json!({"kind": "on_request"})
+    );
 
     // Before automatic scheduling, Run again left a disabled row after the claim finished.
     sqlx::query(
@@ -824,6 +846,10 @@ async fn a_refused_token_keeps_the_schedule_recording_insufficient_evidence() {
     assert_eq!(status["health"], "revoked");
     assert!(status["grant"].is_null());
     assert_eq!(status["schedule"]["enabled"], true);
+    assert_eq!(
+        cadence(&setup.client, &setup.operator).await,
+        json!({"kind": "on_request"})
+    );
 
     // Only an operator turns it off, and Activity records it; turning it on again needs a new
     // consent.
