@@ -1,13 +1,14 @@
 //! Verify against the running connector, never an endpoint supplied in the save.
 //! The settings and inventory versions must still match after the provider replies.
-//! These connectors run on the installation's settings, so only those are read here.
+//! These connectors keep no connection of their own: they run on the installation's settings or,
+//! in `multi` mode, on those the workspace saved for itself.
 
 use crate::{
     AppError, ErrorCode, connector_contract::Provider, connector_inventory as inventory, errors,
     test_catalog_routes::PlatformConfigs,
 };
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::saved_settings::{Change, Connection, Scope};
+use open_compliance_connectors::saved_settings::{self, Change, Connection, Scope};
 use open_compliance_connectors::{account_identity, saved_settings::Candidate};
 
 type Versions = Vec<(String, DateTime<Utc>)>;
@@ -21,9 +22,13 @@ fn changed() -> AppError {
     errors::conflict(ErrorCode::ConnectorScopeChanged)
 }
 
-async fn versions(conn: &mut sqlx::PgConnection, provider: Provider) -> Result<Versions, AppError> {
-    sqlx::query_as("SELECT setting, updated_at FROM connector_settings WHERE workspace_id IS NULL AND provider=$1 ORDER BY setting FOR UPDATE")
-        .bind(provider.as_str()).fetch_all(conn).await.map_err(errors::database_unavailable)
+async fn versions(
+    conn: &mut sqlx::PgConnection,
+    scope: Scope<'_>,
+    provider: Provider,
+) -> Result<Versions, AppError> {
+    sqlx::query_as("SELECT setting, updated_at FROM connector_settings WHERE workspace_id IS NOT DISTINCT FROM $1 AND provider=$2 ORDER BY setting FOR UPDATE")
+        .bind(scope.workspace_id()).bind(provider.as_str()).fetch_all(conn).await.map_err(errors::database_unavailable)
 }
 
 impl Fence {
@@ -49,6 +54,7 @@ impl Fence {
     pub(super) async fn check(
         &self,
         conn: &mut sqlx::PgConnection,
+        scope: Scope<'_>,
         workspace: &str,
         provider: Provider,
     ) -> Result<(), AppError> {
@@ -58,19 +64,15 @@ impl Fence {
         if !inventory::connected_since(conn, workspace, provider, self.inventory)
             .await
             .map_err(errors::database_unavailable)?
-            || versions(conn, provider).await? != self.settings
+            || versions(conn, scope, provider).await? != self.settings
             || (self.identity.is_some()
                 && account_identity::verified(conn, workspace, provider, true)
                     .await
                     .map_err(errors::database_unavailable)?
                     != self.identity)
-            || open_compliance_connectors::saved_settings::turned_off(
-                &mut *conn,
-                Scope::Installation,
-                provider,
-            )
-            .await
-            .map_err(errors::database_unavailable)?
+            || saved_settings::turned_off(&mut *conn, scope, provider)
+                .await
+                .map_err(errors::database_unavailable)?
         {
             return Err(changed());
         }
@@ -91,6 +93,7 @@ const RETARGETABLE: [Provider; 5] = [
 
 pub(super) async fn verify(
     pool: &sqlx::PgPool,
+    scope: Scope<'_>,
     workspace: &str,
     connection: &'static Connection,
     changes: &[(String, Change)],
@@ -148,6 +151,15 @@ pub(super) async fn verify(
     if !configured {
         return Ok(None);
     }
+    // A server that hosts several workspaces always has the connector. A workspace has it while its
+    // own settings are in use.
+    if let Scope::Workspace(own) = scope
+        && !saved_settings::connected(pool, own, provider)
+            .await
+            .map_err(errors::database_unavailable)?
+    {
+        return Ok(None);
+    }
     let removing = changes
         .iter()
         .all(|(_, change)| matches!(change, Change::Clear));
@@ -156,7 +168,7 @@ pub(super) async fn verify(
             && configs.snyk.as_ref().is_some_and(|c| c.org_id().is_some()));
     let fence = {
         let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
-        let settings = versions(&mut conn, provider).await?;
+        let settings = versions(&mut conn, scope, provider).await?;
         if !settings
             .iter()
             .any(|(name, _)| connection.field(name).is_some_and(|field| field.secret))
@@ -359,7 +371,16 @@ pub(super) async fn verify(
             .await
         }
         Provider::Kubernetes => verify!(kubernetes),
-        Provider::Cloudflare => verify!(cloudflare),
+        Provider::Cloudflare => {
+            let config = {
+                let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+                crate::cloudflare::routes::configured_for(&configs.cloudflare, &mut conn, workspace)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                    .ok_or_else(changed)?
+            };
+            Box::pin(config.accepts_replacement(value.trim())).await
+        }
         Provider::Vercel => verify!(vercel),
         Provider::Supabase => verify!(supabase),
         Provider::Netlify => verify!(netlify),

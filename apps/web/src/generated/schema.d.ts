@@ -12010,6 +12010,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/release-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getReleaseUpdate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations": {
         parameters: {
             query?: never;
@@ -19833,7 +19849,10 @@ export interface components {
         };
         CloudflareConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Cloudflare account connected in the deployment settings. */
+            /**
+             * @description Whether this workspace has a Cloudflare account connected: in the deployment settings or, on
+             *     a server that hosts several workspaces, with the account and token it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected on the Connectors screen: scheduled runs are
@@ -20467,6 +20486,12 @@ export interface components {
             /** @description The reference replaced by the last rotation, kept until the new one completes a run. */
             previousSecretReference: string | null;
             provider: components["schemas"]["ConnectorProvider"];
+            /**
+             * @description The name the source last reported for the first resource (an organization's name), so a
+             *     screen names the account rather than show its identifier. Null when the recorded results
+             *     carry only the identifier.
+             */
+            resourceName: string | null;
             /** @description Repositories for GitHub; the customer for Google Workspace. */
             resources: string[];
             /** Format: date-time */
@@ -24653,6 +24678,11 @@ export interface components {
             nextBefore: string | null;
         };
         EditVendor: components["schemas"]["VendorRevisionBinding"] & components["schemas"]["VendorFields"] & {
+            /**
+             * @description Links a vendor added by hand to this starter catalog vendor, which must be one the catalog
+             *     ships. Left out or null, or for a vendor already linked, the vendor keeps its catalog vendor.
+             */
+            catalogVendorId?: string | null;
             /**
              * @description Why the vendor receives personal data without a data processing agreement, up to 2,000
              *     characters. Replaces the recorded reason. An approved or in-use vendor that shares personal
@@ -31010,6 +31040,17 @@ export interface components {
             /** @description Used only on Auto when no browser language is available. */
             workspaceDefault: string;
         };
+        LatestRelease: {
+            /** @description Its release notes. */
+            notesUrl: string;
+            /**
+             * Format: date-time
+             * @description When it was published.
+             */
+            publishedAt?: string | null;
+            /** @description The newest release, such as `0.1.6`. */
+            version: string;
+        };
         /** @description One legal hold (active or released) overriding retention until explicitly released. */
         LegalHold: {
             evidenceClass: components["schemas"]["EvidenceRetentionClass"];
@@ -32457,12 +32498,19 @@ export interface components {
         /**
          * @description Request body for `POST /api/connectors/mongodb-atlas/connect`.
          *     Credentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on
-         *     the server and never accepted in HTTP request bodies.
+         *     the server or, when it hosts several workspaces, from the secret this workspace saved, and
+         *     never accepted in HTTP request bodies.
          */
         MongodbAtlasConnectRequest: {
-            /** @description OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`. */
+            /**
+             * @description OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`
+             *     or the one this workspace saved.
+             */
             clientId?: string | null;
-            /** @description MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID`. */
+            /**
+             * @description MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID` or the
+             *     one this workspace saved.
+             */
             orgId?: string | null;
             parameters?: components["schemas"]["MongodbAtlasParameters"] | null;
         };
@@ -32480,6 +32528,7 @@ export interface components {
             permissions: components["schemas"]["MongodbAtlasPermissionPurpose"][];
             running: boolean;
             schedule: components["schemas"]["MongodbAtlasSchedule"] | null;
+            /** @description The path of the secret file on the server; empty when this workspace saved the secret. */
             secretReference: string;
         };
         MongodbAtlasConnectionDetails: {
@@ -34743,6 +34792,12 @@ export interface components {
             sourceNote: string;
             superseded?: boolean;
         };
+        /**
+         * @description How the public page is laid out. Every design shows the same sections; only where the links to
+         *     them stand and how the sections are framed differ.
+         * @enum {string}
+         */
+        PageDesign: "classic" | "sidebar" | "grid";
         /** @description Assessment of Rule 4 (`pagerduty-audit-trail-available`). */
         PagerdutyAuditTrailAssessment: {
             coverage: components["schemas"]["ConnectorCoverage"];
@@ -37858,9 +37913,17 @@ export interface components {
         PublicSection: "commitments" | "faqs" | "links";
         /**
          * @description Read-only public subprocessor entry taken live from the vendor register (IAN-311).
-         *     Only the fields IAN-311 names appear here; internal vendor fields are never selected or sent.
+         *     Only the fields IAN-311 names appear here, with the catalog vendor the published name itself
+         *     names, so the page can show that vendor's logo; internal vendor fields are never selected or sent.
          */
         PublicSubprocessor: {
+            /**
+             * @description The ID of the public vendor catalog's entry with exactly the published name, or `null` when
+             *     the catalog has none. It is worked out from the name alone and never from the catalog vendor
+             *     the record was started from or linked to: a record published under another name must not
+             *     name its vendor through a logo.
+             */
+            catalogVendorId?: string | null;
             name: string;
             processingRole: components["schemas"]["ProcessingRole"];
             status: components["schemas"]["VendorStatus"];
@@ -37872,6 +37935,8 @@ export interface components {
             commitments: components["schemas"]["TrustCenterCommitment"][];
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
+            /** @description How the page is laid out. */
+            design: components["schemas"]["PageDesign"];
             documents: components["schemas"]["PublicTrustCenterDocument"][];
             emailEnabled: boolean;
             faqs: components["schemas"]["TrustCenterFaq"][];
@@ -39137,6 +39202,12 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        ReleaseUpdate: {
+            /** @description The release this server runs. */
+            current: string;
+            latest?: components["schemas"]["LatestRelease"] | null;
+            status: components["schemas"]["UpdateStatus"];
+        };
         /**
          * @description A connector remediation task closed without proof while its connector was disconnected,
          *     shown alongside the failed check in auditor engagement views and handoffs.
@@ -39363,12 +39434,14 @@ export interface components {
          *
          *     Credentials are never accepted in HTTP request bodies; workspace and optional organization
          *     audit API keys are read strictly from server-configured secret files
-         *     (`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`).
+         *     (`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`) or, when
+         *     the server hosts several workspaces, from the keys this workspace saved.
          */
         RenderConnectRequest: {
             /**
              * @description Optional Scale/Enterprise Render organization ID (requires
-             *     `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server).
+             *     `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server or an audit log key this
+             *     workspace saved).
              */
             orgId?: string | null;
             /** @description Optional Render owner ID to select if a key sees more than one workspace. */
@@ -45799,6 +45872,8 @@ export interface components {
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
             customDomain: components["schemas"]["CustomDomain"] | null;
+            /** @description How the public page is laid out. */
+            design: components["schemas"]["PageDesign"];
             /** @description Questions and answers the public page lists, in order. */
             faqs: components["schemas"]["TrustCenterFaq"][];
             /** @description Where the favicon is served; null when none is set. */
@@ -46213,6 +46288,8 @@ export interface components {
             label: string;
             severity: components["schemas"]["IncidentSeverity"];
         };
+        /** @enum {string} */
+        UpdateStatus: "available" | "current" | "off" | "unknown";
         /** @description A training's new fields and audience, replacing the old ones. */
         UpdateTraining: {
             audience: components["schemas"]["TrainingAudienceInput"];
@@ -46270,6 +46347,7 @@ export interface components {
              *     domain gets a new proof to publish and starts unverified.
              */
             customDomain?: string | null;
+            design?: components["schemas"]["PageDesign"] | null;
             /** @description The full list of questions and answers, in order; omitted preserves it. */
             faqs?: components["schemas"]["TrustCenterFaq"][] | null;
             /** @description A PNG or ICO file up to 32 KB, base64-encoded; null removes it, omitted preserves it. */
@@ -69393,7 +69471,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description MongoDB Atlas refused the Service Account credentials or permissions; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed while Atlas was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -71884,7 +71962,7 @@ export interface operations {
                     "application/json": components["schemas"]["RenderConnection"];
                 };
             };
-            /** @description Invalid parameters, org ID, or unreadable server token file */
+            /** @description Invalid parameters or org ID, or an API key that cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -71920,7 +71998,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Render refused the API key or required scope; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -109741,6 +109819,44 @@ export interface operations {
             };
         };
     };
+    getReleaseUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether a newer release than this server's is out. The server asks GitHub at most twice a day and sends nothing about the installation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseUpdate"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administrator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listRemediationTasks: {
         parameters: {
             query?: {
@@ -122017,7 +122133,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Expected revision is stale, the vendor has ended, or the request ID belongs to a different change */
+            /** @description Expected revision is stale, the vendor has ended, the request ID belongs to a different change, or another vendor on the register is already linked to the catalog vendor */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -135,7 +135,7 @@ pub async fn create(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor or owner unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change", body = ApiError),
+        (status = 409, description = "Expected revision is stale, the vendor has ended, the request ID belongs to a different change, or another vendor on the register is already linked to the catalog vendor", body = ApiError),
         (status = 500, description = "The revision could not be stored", body = ApiError)
     )
 )]
@@ -150,6 +150,16 @@ pub async fn edit(
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.fields.normalize()?;
     input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)?;
+    input.catalog_vendor_id = optional_catalog_vendor_id(input.catalog_vendor_id.as_deref())?;
+    // A link names a vendor the starter catalog ships: an unknown ID would leave no way back in the form.
+    if let Some(catalog_vendor_id) = &input.catalog_vendor_id
+        && !super::catalog::shipped()?
+            .vendors
+            .iter()
+            .any(|vendor| &vendor.id == catalog_vendor_id)
+    {
+        return Err(invalid());
+    }
     let digest = request_digest("edit", &input)?;
     let fields = &input.fields;
     let reason = &input.dpa_exemption_reason;
@@ -163,6 +173,7 @@ pub async fn edit(
             kind: VendorChange::Edited,
             reopen_reason: None,
             require_active_owner: false,
+            catalog_vendor_id: input.catalog_vendor_id.as_deref(),
         },
         |mut draft, _, _| {
             draft.require_open()?;
@@ -209,6 +220,7 @@ pub async fn answer_tier(
             kind: VendorChange::Tiered,
             reopen_reason: None,
             require_active_owner: false,
+            catalog_vendor_id: None,
         },
         |mut draft, today, _| {
             draft.require_open()?;
@@ -263,6 +275,7 @@ pub async fn approve(
             kind: VendorChange::Approved,
             reopen_reason: None,
             require_active_owner: false,
+            catalog_vendor_id: None,
         },
         |mut draft, _, member| {
             if draft.status != VendorStatus::Proposed {
@@ -315,6 +328,7 @@ pub async fn start_use(
             kind: VendorChange::InUse,
             reopen_reason: None,
             require_active_owner: false,
+            catalog_vendor_id: None,
         },
         |mut draft, _, _| {
             if draft.status != VendorStatus::Approved {
@@ -365,6 +379,7 @@ pub async fn offboard(
             kind: VendorChange::Ended,
             reopen_reason: None,
             require_active_owner: false,
+            catalog_vendor_id: None,
         },
         |mut draft, _, _| {
             draft.require_open()?;
@@ -418,6 +433,7 @@ pub async fn change_owner(
             kind: VendorChange::Edited,
             reopen_reason: None,
             require_active_owner: true,
+            catalog_vendor_id: None,
         },
         |mut draft, _, _| {
             draft.require_open()?;
@@ -464,6 +480,7 @@ pub async fn reopen(
             kind: VendorChange::Reopened,
             reopen_reason: Some(&reason),
             require_active_owner: false,
+            catalog_vendor_id: None,
         },
         |mut draft, _, _| {
             if draft.status != VendorStatus::Ended {

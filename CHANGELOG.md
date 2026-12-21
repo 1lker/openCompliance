@@ -7,6 +7,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Updates keep a copy of the database. Before an update applies new migrations, the app copies its database
+  on the same PostgreSQL server as `<database>_before_<migration>`, without sign-in state, and keeps one copy,
+  so an update can be undone by swapping two databases ([Undo an update](docs/workspace-recovery.md#undo-an-update)).
+  A failed update keeps the copy taken before it. If the copy cannot be made, the app stops before migrating and
+  says why. A database role that may not create databases gets no copy and a warning.
+  `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` turns it off; use it when more than one server shares the database.
+- New release notice: administrators see "0.1.6 is available" above Settings in the sidebar, and the newest
+  release with its notes under About. The server asks GitHub's public releases API at most twice a day and
+  sends nothing about the installation. `OPEN_COMPLIANCE_UPDATE_CHECK=off` turns it off.
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Render
+  account from Connectors, with its own organization audit log key if it has one, its own MongoDB Atlas
+  organization and its own Cloudflare account.
+
 ## 0.1.5 (2026-12-20)
 
 - Heroku connector removed. Heroku has been in maintenance mode since February 2026 and the connector could

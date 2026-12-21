@@ -400,10 +400,11 @@ impl Configured {
         listed.push((
             Provider::Cloudflare,
             Listed::Only(
-                match cloudflare::routes::configured_for(&platforms.cloudflare, workspace) {
-                    Some(config) => BTreeSet::from([config.target().to_owned()]),
-                    None => BTreeSet::new(),
-                },
+                cloudflare::routes::configured_for(&platforms.cloudflare, connection, workspace)
+                    .await?
+                    .map(|config| config.target().to_owned())
+                    .into_iter()
+                    .collect(),
             ),
         ));
         listed.push((
@@ -1003,35 +1004,33 @@ impl Configured {
             );
             listed.push((Provider::Slack, Listed::Only(BTreeSet::from([team_id]))));
         }
-        let render_scopes =
-            if render_connector::routes::configured_for(&platforms.render, workspace).is_some()
-                && connector_inventory::collection_state(
-                    connection,
-                    workspace,
-                    Provider::Render,
-                    true,
-                )
+        let render_configured =
+            render_connector::routes::configured_for(&platforms.render, connection, workspace)
                 .await?
-                    == CollectionState::Connected
-            {
-                connected_target(connection, "render_connections", workspace)
-                    .await?
-                    .into_iter()
-                    .map(|(target_id, target_name)| {
-                        names.insert(
-                            (
-                                Provider::Render.as_str(),
-                                ScopeKind::Workspace,
-                                target_id.clone(),
-                            ),
-                            target_name,
-                        );
-                        target_id
-                    })
-                    .collect()
-            } else {
-                BTreeSet::new()
-            };
+                .is_some();
+        let render_scopes = if render_configured
+            && connector_inventory::collection_state(connection, workspace, Provider::Render, true)
+                .await?
+                == CollectionState::Connected
+        {
+            connected_target(connection, "render_connections", workspace)
+                .await?
+                .into_iter()
+                .map(|(target_id, target_name)| {
+                    names.insert(
+                        (
+                            Provider::Render.as_str(),
+                            ScopeKind::Workspace,
+                            target_id.clone(),
+                        ),
+                        target_name,
+                    );
+                    target_id
+                })
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
         listed.push((Provider::Render, Listed::Only(render_scopes)));
         let digitalocean_configured = digitalocean_connector::routes::configured_for(
             &platforms.digitalocean,
@@ -1069,36 +1068,41 @@ impl Configured {
             BTreeSet::new()
         };
         listed.push((Provider::Digitalocean, Listed::Only(digitalocean_scopes)));
-        let mongodb_atlas_scopes =
-            if mongodb_atlas_connector::routes::configured_for(&platforms.mongodb_atlas, workspace)
-                .is_some()
-                && connector_inventory::collection_state(
-                    connection,
-                    workspace,
-                    Provider::MongodbAtlas,
-                    true,
-                )
+        let mongodb_atlas_configured = mongodb_atlas_connector::routes::configured_for(
+            &platforms.mongodb_atlas,
+            connection,
+            workspace,
+        )
+        .await?
+        .is_some();
+        let mongodb_atlas_scopes = if mongodb_atlas_configured
+            && connector_inventory::collection_state(
+                connection,
+                workspace,
+                Provider::MongodbAtlas,
+                true,
+            )
+            .await?
+                == CollectionState::Connected
+        {
+            connected_target(connection, "mongodb_atlas_connections", workspace)
                 .await?
-                    == CollectionState::Connected
-            {
-                connected_target(connection, "mongodb_atlas_connections", workspace)
-                    .await?
-                    .into_iter()
-                    .map(|(target_id, target_name)| {
-                        names.insert(
-                            (
-                                Provider::MongodbAtlas.as_str(),
-                                ScopeKind::Organization,
-                                target_id.clone(),
-                            ),
-                            target_name,
-                        );
-                        target_id
-                    })
-                    .collect()
-            } else {
-                BTreeSet::new()
-            };
+                .into_iter()
+                .map(|(target_id, target_name)| {
+                    names.insert(
+                        (
+                            Provider::MongodbAtlas.as_str(),
+                            ScopeKind::Organization,
+                            target_id.clone(),
+                        ),
+                        target_name,
+                    );
+                    target_id
+                })
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
         listed.push((Provider::MongodbAtlas, Listed::Only(mongodb_atlas_scopes)));
         if let Some(Extension(config)) = google
             && config.workspace() == workspace

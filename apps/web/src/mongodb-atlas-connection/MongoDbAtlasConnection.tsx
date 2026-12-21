@@ -375,6 +375,11 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
   ] : [];
 
   const secretFile = details?.secretReference || connection.secretReference;
+  // There is no file when an administrator saved the secret in the app.
+  const secretFileFact: FactItem[] = secretFile ? [{
+    label: t("providers.mongodbAtlas.secretFile"),
+    value: <Identifier value={secretFile} label={t("providers.mongodbAtlas.secretFilePath")} isWhole />,
+  }] : [];
   const accessFacts: FactItem[] = details ? [
     {
       label: t("providers.common.organizationID"),
@@ -388,21 +393,11 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
         ? <Identifier value={details.clientId} label={t("providers.mongodbAtlas.serviceAccountClientID2")} />
         : t("providers.common.notAvailable"),
     },
-    {
-      label: t("providers.mongodbAtlas.secretFile"),
-      value: secretFile
-        ? <Identifier value={secretFile} label={t("providers.mongodbAtlas.secretFilePath")} isWhole />
-        : t("providers.common.notAvailable"),
-    },
+    ...secretFileFact,
     { label: t("providers.common.connectedBy"), value: <Person person={details.connectedBy} /> },
     { label: t("providers.common.connected"), value: <DateText value={details.connectedAt} withTime /> },
   ] : [
-    {
-      label: t("providers.mongodbAtlas.secretFile"),
-      value: secretFile
-        ? <Identifier value={secretFile} label={t("providers.mongodbAtlas.secretFilePath")} isWhole />
-        : t("providers.common.notConfigured"),
-    },
+    ...secretFileFact,
     ...(connection.defaultOrgId
       ? [{
         label: t("providers.mongodbAtlas.defaultOrganizationID"),

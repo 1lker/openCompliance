@@ -1,7 +1,7 @@
 import { InternationalizationProvider } from "@astryxdesign/core/i18n";
-import { type ComponentProps, useEffect, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PublicTrustCenterFrame } from "../../ui/layout";
+import { PublicPortalFrame, PublicTrustCenterFrame } from "../../ui/layout";
 
 type Messages = NonNullable<ComponentProps<typeof InternationalizationProvider>["messages"]>[string];
 
@@ -24,11 +24,8 @@ const COMPONENT_WORDS: Readonly<Record<string, readonly [string, () => Promise<{
   uk: ["uk-UA", () => import("@astryxdesign/core/locales/uk-UA.generated.js")],
 };
 
-/**
- * Standalone frame for the anonymous public Trust Center page (centered 960 px column,
- * zero internal workspace chrome), with the design system's own words in the visitor's language.
- */
-export function PublicTrustCenterShell(props: ComponentProps<typeof PublicTrustCenterFrame>) {
+/** The design system's own words in the visitor's language, where Astryx ships them. */
+function VisitorWords({ children }: { children: ReactNode }) {
   const { i18n } = useTranslation("trust-visitor");
   const [loaded, setLoaded] = useState<{ locale: string; messages: Messages }>();
   const words = COMPONENT_WORDS[i18n.language];
@@ -43,7 +40,20 @@ export function PublicTrustCenterShell(props: ComponentProps<typeof PublicTrustC
   const ready = words && loaded?.locale === words[0] ? loaded : undefined;
   return (
     <InternationalizationProvider locale={ready?.locale ?? "en"} messages={ready ? { [ready.locale]: ready.messages } : {}}>
-      <PublicTrustCenterFrame {...props} />
+      {children}
     </InternationalizationProvider>
   );
+}
+
+/**
+ * Standalone frame for a page beside the public Trust Center (a state without its content, an access grant, a policy
+ * to acknowledge), with the design system's own words in the visitor's language.
+ */
+export function PublicTrustCenterShell(props: ComponentProps<typeof PublicTrustCenterFrame>) {
+  return <VisitorWords><PublicTrustCenterFrame {...props} /></VisitorWords>;
+}
+
+/** The public Trust Center in the design its organisation chose, with the design system's own words in the visitor's language. */
+export function PublicPortalShell(props: ComponentProps<typeof PublicPortalFrame>) {
+  return <VisitorWords><PublicPortalFrame {...props} /></VisitorWords>;
 }

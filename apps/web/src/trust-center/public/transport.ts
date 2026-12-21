@@ -7,6 +7,8 @@ import { isTrustCenterUpdate, type TrustCenterUpdate } from "../types";
 import {
   BRAND_ACCENTS,
   type BrandAccent,
+  PUBLIC_DESIGNS,
+  type PublicDesign,
   type PublicAccessGrant,
   type PublicCertificate,
   type PublicFramework,
@@ -132,6 +134,10 @@ function isBrandAccent(value: unknown): value is BrandAccent {
   return typeof value === "string" && (BRAND_ACCENTS as readonly string[]).includes(value);
 }
 
+function isPublicDesign(value: unknown): value is PublicDesign {
+  return typeof value === "string" && (PUBLIC_DESIGNS as readonly string[]).includes(value);
+}
+
 function decodeCommitment(value: unknown): TrustCenterCommitment {
   if (
     !isRecord(value)
@@ -182,6 +188,7 @@ function decodePublicSubprocessor(value: unknown): PublicSubprocessor {
     name: value.name,
     processingRole: value.processingRole,
     status: value.status,
+    catalogVendorId: typeof value.catalogVendorId === "string" ? value.catalogVendorId : null,
   };
 }
 
@@ -243,6 +250,7 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     privacyUrl: value.privacyUrl ?? null,
     links: Array.isArray(value.links) ? value.links.map(decodeLink) : [],
     brandAccent: isBrandAccent(value.brandAccent) ? value.brandAccent : null,
+    design: isPublicDesign(value.design) ? value.design : "classic",
     faviconUrl: typeof value.faviconUrl === "string" ? value.faviconUrl : null,
     logoUrl: typeof value.logoUrl === "string" ? value.logoUrl : null,
     faqs: Array.isArray(value.faqs) ? value.faqs.map(decodeFaq) : [],

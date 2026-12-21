@@ -346,7 +346,8 @@ pub fn routes() -> ApiRoutes {
             "/api-tokens",
             route_guard::get(Members(ADMINISTER), api_tokens::list)
                 .post(DirectMembers(ADMINISTER), api_tokens::create)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+                // Room for a token that uploads to every control and evidence request of a large workspace.
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/api-tokens/{token_id}/revoke",

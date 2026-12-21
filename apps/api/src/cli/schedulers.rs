@@ -135,6 +135,9 @@ pub(super) async fn start_and_layer(
             .map(|value| value.to_string_lossy().into_owned())
             .as_deref(),
     )?;
+    open_compliance_views::release_update::enabled(
+        crate::config::environment(open_compliance_views::release_update::SETTING).as_deref(),
+    )?;
     let (rippling, bamboohr, deel) = hr_connectors;
     // A connector whose settings are refused stays off; the server and the others start.
     // Connectors start without shared sign-in: an administrator connects them from the app on any
@@ -258,17 +261,30 @@ pub(super) async fn start_and_layer(
     let vercel_schedule = vercel
         .clone()
         .map(|config| tokio::spawn(vercel::schedule(state.pool.clone(), config)));
-    let cloudflare = enabled_or_off("Cloudflare", cloudflare::Config::load(&state.access, oidc));
+    let cloudflare = enabled_or_off(
+        "Cloudflare",
+        if state.access.multi_workspace {
+            for_each_workspace(|secret| {
+                cloudflare::Connector::for_each_workspace(secret, state.pool.clone())
+            })
+        } else {
+            cloudflare::Connector::load(&state.access, oidc)
+        },
+    );
     let cloudflare_schedule = cloudflare
         .clone()
-        .map(|config| tokio::spawn(cloudflare::schedule(state.pool.clone(), config)));
+        .map(|connector| tokio::spawn(cloudflare::schedule(state.pool.clone(), connector)));
     let netlify = enabled_or_off("Netlify", netlify::Config::load(&state.access, oidc));
     let netlify_schedule = netlify
         .clone()
         .map(|config| tokio::spawn(netlify::schedule(state.pool.clone(), config)));
     let render = enabled_or_off(
         "Render",
-        render_connector::Config::load(&state.access, oidc),
+        if state.access.multi_workspace {
+            for_each_workspace(render_connector::Config::for_each_workspace)
+        } else {
+            render_connector::Config::load(&state.access, oidc)
+        },
     );
     let render_schedule = render
         .clone()
@@ -286,7 +302,11 @@ pub(super) async fn start_and_layer(
         .map(|config| tokio::spawn(digitalocean_connector::schedule(state.pool.clone(), config)));
     let mongodb_atlas = enabled_or_off(
         "MongoDB Atlas",
-        mongodb_atlas_connector::Config::load(&state.access, oidc),
+        if state.access.multi_workspace {
+            for_each_workspace(mongodb_atlas_connector::Config::for_each_workspace)
+        } else {
+            mongodb_atlas_connector::Config::load(&state.access, oidc)
+        },
     );
     let mongodb_atlas_schedule = mongodb_atlas.clone().map(|config| {
         tokio::spawn(mongodb_atlas_connector::schedule(

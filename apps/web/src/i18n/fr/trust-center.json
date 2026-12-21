@@ -224,10 +224,17 @@
     "orange": "Orange",
     "amber": "Ambre"
   },
+  "design": {
+    "classic": "Classique",
+    "sidebar": "Barre latérale",
+    "grid": "Cartes"
+  },
   "page": {
     "edit": "Modifier la page publique",
     "hint": "Présentation de votre organisation et apparence du Trust Center public.",
     "heading": "En-tête public",
+    "design": "Mise en page",
+    "designHint": "Chaque mise en page affiche les mêmes sections. Seuls l’emplacement des liens et le cadre des sections changent.",
     "accent": "Couleur d’accentuation",
     "colour": "Cette couleur s’applique aux boutons, aux liens et aux contours de focus de la page publique.",
     "icon": "Favicon",

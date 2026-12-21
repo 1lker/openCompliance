@@ -53,7 +53,7 @@ pub(crate) async fn write_run(
     let mut check_ids = Vec::new();
     let mut complete = collected.failure.is_none();
     for i in 0..RULES.len() {
-        let check = receipt.check(i, collected.started_at);
+        let check = receipt.check(config.workspace(), i, collected.started_at);
         complete &= check.collection().coverage.complete_for_connection();
         check_ids.push(store::record(connection, config.workspace(), &check).await?);
     }

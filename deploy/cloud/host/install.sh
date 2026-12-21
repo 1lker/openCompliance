@@ -149,7 +149,7 @@ trust_overlay() {
 }
 
 # Whether the app may serve an address chosen in its settings: not the demo, and not shared
-# hosting, which refuses to start with a Trust Center listener.
+# hosting, where every workspace can choose one and this proxy is set up for a single address.
 site_from_app_allowed() {
     [ "$OC_DEMO" != true ] && [ "$(settings_value OPEN_COMPLIANCE_DEPLOYMENT_MODE || true)" != multi ]
 }

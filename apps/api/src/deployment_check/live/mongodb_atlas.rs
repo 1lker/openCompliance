@@ -78,7 +78,9 @@ pub(super) async fn probes(
     paused: bool,
 ) -> Vec<Probe> {
     match setup {
-        ConnectorSetup::Ready(config) if scope.includes(config.workspace()) => {
+        ConnectorSetup::Ready(config)
+            if config.workspace().is_some_and(|id| scope.includes(id)) =>
+        {
             if paused {
                 return vec![paused_probe(ProbeId::MongodbAtlasConnection)];
             }

@@ -173,6 +173,11 @@ pub struct Inputs {
     #[serde(default)]
     #[schema(required = true)]
     pub staff_organizations: Option<Vec<String>>,
+    /// The instance's environment, `production` or `development`, when Clerk reported it: Clerk
+    /// gives an instance no name, so screens name it by its environment.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub environment: Option<String>,
     pub members: Vec<Member>,
     #[schema(required = true)]
     pub source_error: Option<SourceError>,
@@ -583,10 +588,15 @@ pub fn check_result(
         CheckResult::new(
             Collection {
                 rule: CHECK_RULE,
-                target: Target {
-                    id: inputs.target.clone(),
-                    name: format!("Clerk {}", inputs.target),
-                },
+                target: Target::named(
+                    inputs.target.clone(),
+                    inputs
+                        .environment
+                        .as_deref()
+                        .map(|environment| format!("Clerk {environment} instance"))
+                        .as_deref(),
+                    format!("Clerk {}", inputs.target),
+                ),
                 run: CollectionRun {
                     requested_scope: inputs.staff_organizations.clone().unwrap_or_default(),
                     window_from: None,

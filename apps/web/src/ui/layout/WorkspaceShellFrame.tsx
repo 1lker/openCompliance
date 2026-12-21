@@ -36,6 +36,15 @@ export type ShellNavItem = {
   count?: number;
 };
 
+/** A newer release than the server's, for an administrator: a link to its release notes above Settings. */
+export type ShellUpdateNotice = {
+  /** Short, in the sidebar row: "0.1.6 is available". */
+  label: string;
+  /** The whole sentence, for the tooltip and assistive technology. */
+  description: string;
+  href: string;
+};
+
 export type ShellNavGroup = {
   id: string;
   title: string;
@@ -102,6 +111,7 @@ export function WorkspaceShellFrame({
   publicLinks,
   navGroups,
   pinnedFooterNav,
+  updateNotice,
   inbox,
   footer,
   workspaceName: name,
@@ -117,6 +127,7 @@ export function WorkspaceShellFrame({
   publicLinks?: readonly ShellNavItem[];
   navGroups: readonly ShellNavGroup[];
   pinnedFooterNav?: ShellNavItem;
+  updateNotice?: ShellUpdateNotice;
   /** The member's inbox: a row of its own in the sidebar's Overview group, with its unread count. */
   inbox?: ShellNavItem;
   footer: ReactNode;
@@ -277,6 +288,7 @@ export function WorkspaceShellFrame({
       publicLinks={publicLinks}
       inbox={inbox}
       settings={pinnedFooterNav}
+      updateNotice={updateNotice}
       dock={footer}
       workspaceName={workspaceName}
       workspaceMark={workspaceMark}
