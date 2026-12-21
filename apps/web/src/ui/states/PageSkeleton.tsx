@@ -130,8 +130,9 @@ function SkeletonRows({ count, hasStatus = true }: { count: number; hasStatus?: 
   );
 }
 
-/** Which filter row a register has: view tabs with search and filters on one line, tabs only, filters only, or none. */
-export type RegisterToolbarSkeleton = "tabs-filters" | "tabs" | "filters" | "none";
+type HeaderToolbar = "tabs-filters" | "tabs" | "filters";
+/** A header toolbar, a search inside the list, tabs over a count, or no toolbar. */
+export type RegisterToolbarSkeleton = HeaderToolbar | "none" | "body-search" | "tabs-count";
 
 /**
  * The register's filter row (DESIGN.md §4.9) as the loaded page stands it: the view tabs (the current one a filled
@@ -139,7 +140,7 @@ export type RegisterToolbarSkeleton = "tabs-filters" | "tabs" | "filters" | "non
  * slot (`tabs-filters`); the tabs alone on their hairline (`tabs`); or the filters alone (`filters`). The rows then
  * start where the loaded table starts. Below 640 px the tabs keep their line and the search takes the line under them.
  */
-function RegisterToolbarSkeleton({ variant, filters, hasSearch }: { variant: Exclude<RegisterToolbarSkeleton, "none">; filters: number; hasSearch: boolean }) {
+function RegisterToolbarSkeleton({ variant, filters, hasSearch }: { variant: HeaderToolbar; filters: number; hasSearch: boolean }) {
   const hasTabs = variant !== "filters";
   const hasFilters = variant !== "tabs";
   return (
@@ -204,6 +205,15 @@ function RecordTabsSkeleton() {
       {["3.25rem", "4.25rem", "3rem", "3.75rem"].map((width, index) => (
         <span key={index} className="oc-skeleton-tab"><Line width={width} /></span>
       ))}
+    </div>
+  );
+}
+
+/** Count on a separate line below tabs, aligned with the loaded count-only FilterBar. */
+export function CountToolbarSkeleton() {
+  return (
+    <div className="oc-skeleton-count-toolbar oc-skeleton-pulse" aria-hidden="true">
+      <Bar width="8.5rem" height={3} />
     </div>
   );
 }
@@ -929,6 +939,14 @@ export function PageSkeleton({
           <SkeletonRows count={6} />
           <CheckDetailSkeletonBody />
         </div>
+      ) : toolbar === "body-search" ? (
+        <VStack gap={4}>
+          <div className="oc-skeleton-body-search">
+            <Control width="100%" height="var(--oc-skeleton-control)" isPill />
+            <Bar width="4.5rem" height={3} />
+          </div>
+          <SkeletonRows count={fillRows} />
+        </VStack>
       ) : (
         <SkeletonRows count={fillRows} />
       )}
@@ -958,12 +976,14 @@ export function PageSkeleton({
       </Page>
     );
   }
+  const headerTools = kind === "register" && !hasAreaTabs && toolbar !== "body-search" ? toolbar : "none";
   return (
     <Page
       type={pageType}
-      toolbar={kind === "register" && toolbar !== "none" && !hasAreaTabs
-        ? <RegisterToolbarSkeleton variant={toolbar} filters={filters} hasSearch={hasSearch} />
-        : undefined}
+      tabs={headerTools === "tabs-count" ? <RecordTabsSkeleton /> : undefined}
+      toolbar={headerTools === "tabs-count"
+        ? <CountToolbarSkeleton />
+        : headerTools !== "none" && <RegisterToolbarSkeleton variant={headerTools} filters={filters} hasSearch={hasSearch} />}
       hideHeader={hideHeader}
       actions={pendingActions}
       overlays={overlays}
