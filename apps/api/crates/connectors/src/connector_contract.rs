@@ -191,17 +191,30 @@ pub struct Target {
 /// The longest target name a record keeps (`connector_check_records.target_name`).
 pub const TARGET_NAME_MAX: usize = 256;
 
+/// Characters that change how text around them reads without showing themselves: zero-width
+/// characters, bidirectional embeddings, overrides and isolates, and the byte-order mark.
+fn hides_or_reorders(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
 impl Target {
     /// A target under the name its source reported for it (an organization's name), so people
     /// can tell which account it is, or under `fallback` when the source reported no name that
-    /// fits: empty, too long or holding control characters.
+    /// fits: empty, too long, or holding control characters or ones that hide or reorder text.
     pub fn named(id: String, reported: Option<&str>, fallback: String) -> Self {
         let name = reported
             .map(str::trim)
             .filter(|name| {
                 !name.is_empty()
                     && name.chars().count() <= TARGET_NAME_MAX
-                    && !name.chars().any(char::is_control)
+                    && !name.chars().any(|c| c.is_control() || hides_or_reorders(c))
             })
             .map_or(fallback, str::to_owned);
         Self { id, name }

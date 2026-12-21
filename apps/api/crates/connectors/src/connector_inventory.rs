@@ -423,6 +423,10 @@ impl Bootstrap {
     }
 }
 
+/// The connectors whose account ID people cannot read, so the list shows the name the source
+/// reported for it. Only these read it: every other provider's row shows its resources as set.
+const NAMES_ITS_RESOURCE: [Provider; 3] = [Provider::Anthropic, Provider::Openai, Provider::Clerk];
+
 pub async fn describe(
     connection: &mut PgConnection,
     workspace: &str,
@@ -433,8 +437,10 @@ pub async fn describe(
     let (resources, secret_reference) = bootstrap.effective(row.as_ref());
     let times = store::run_times(connection, workspace, provider, &bootstrap.resources).await?;
     let resource_name = match resources.first() {
-        Some(resource) => store::resource_name(connection, workspace, provider, resource).await?,
-        None => None,
+        Some(resource) if NAMES_ITS_RESOURCE.contains(&provider) => {
+            store::resource_name(connection, workspace, provider, resource).await?
+        }
+        _ => None,
     };
     let disconnected = row.as_ref().and_then(|row| {
         Some(Disconnection {
