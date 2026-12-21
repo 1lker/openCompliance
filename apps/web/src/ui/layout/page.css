@@ -2556,6 +2556,8 @@ button.oc-list-row-trigger {
 
 .oc-list-row-action[data-reserved] {
   inline-size: var(--oc-row-action-width, auto);
+  /* Keep the translated label measurable even when the previous slot was narrower. */
+  min-inline-size: max-content;
   justify-content: flex-start;
 }
 
