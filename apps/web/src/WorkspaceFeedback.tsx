@@ -136,7 +136,7 @@ type SkeletonLayout = {
   rows?: number;
   /**
    * The register's filter row: view tabs with search and filters on one line (the default), view tabs only, filters
-   * only, or none. A view inside an area shell (Connectors, Audits, Privacy) has its tab row from the shell already.
+   * only, a body search, tabs above a count, or none. A view inside an area shell (Connectors, Audits, Privacy) has its tab row from the shell already.
    */
   toolbar?: RegisterToolbarSkeleton;
   filters?: number;
@@ -174,7 +174,7 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   "applicability-statements": { kind: "register" },
   policies: { kind: "register", headerActions: { manager: ["secondary", "icon", "primary"], everyone: ["icon"] } },
   "assigned-policies": { kind: "register" },
-  members: { kind: "register", toolbar: "body-filters", filters: 0 },
+  members: { kind: "register", toolbar: "body-search" },
   scim: { kind: "register", rows: 3, toolbar: "none" },
   "api-tokens": { kind: "register", rows: 3, toolbar: "none" },
   "ai-assistants": { kind: "register", rows: 2, toolbar: "none" },
