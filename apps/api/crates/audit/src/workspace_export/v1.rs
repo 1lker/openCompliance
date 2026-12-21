@@ -2460,7 +2460,7 @@ pub(super) const TABLES: &[Table] = &[
     table!(trust_center_settings, Export(Workspace),
         Export(Portable) => [workspace_id, title, summary, subprocessors_enabled,
             updated_by_member_id, updated_at, nda_version, access_days, frameworks_enabled,
-            contact_email, brand_accent, favicon_content_type, indexing_enabled,
+            contact_email, brand_accent, design, favicon_content_type, indexing_enabled,
             privacy_requests_enabled, questionnaire_uploads_enabled],
         Export(Project) => [privacy_url, auto_approve_domains, favicon, nda_exempt, custom_domain,
             public_visible, hidden_sections],

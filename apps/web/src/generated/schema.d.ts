@@ -34792,6 +34792,12 @@ export interface components {
             sourceNote: string;
             superseded?: boolean;
         };
+        /**
+         * @description How the public page is laid out. Every design shows the same sections; only where the links to
+         *     them stand and how the sections are framed differ.
+         * @enum {string}
+         */
+        PageDesign: "classic" | "sidebar" | "grid";
         /** @description Assessment of Rule 4 (`pagerduty-audit-trail-available`). */
         PagerdutyAuditTrailAssessment: {
             coverage: components["schemas"]["ConnectorCoverage"];
@@ -37907,9 +37913,17 @@ export interface components {
         PublicSection: "commitments" | "faqs" | "links";
         /**
          * @description Read-only public subprocessor entry taken live from the vendor register (IAN-311).
-         *     Only the fields IAN-311 names appear here; internal vendor fields are never selected or sent.
+         *     Only the fields IAN-311 names appear here, with the catalog vendor the published name itself
+         *     names, so the page can show that vendor's logo; internal vendor fields are never selected or sent.
          */
         PublicSubprocessor: {
+            /**
+             * @description The ID of the public vendor catalog's entry with exactly the published name, or `null` when
+             *     the catalog has none. It is worked out from the name alone and never from the catalog vendor
+             *     the record was started from or linked to: a record published under another name must not
+             *     name its vendor through a logo.
+             */
+            catalogVendorId?: string | null;
             name: string;
             processingRole: components["schemas"]["ProcessingRole"];
             status: components["schemas"]["VendorStatus"];
@@ -37921,6 +37935,8 @@ export interface components {
             commitments: components["schemas"]["TrustCenterCommitment"][];
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
+            /** @description How the page is laid out. */
+            design: components["schemas"]["PageDesign"];
             documents: components["schemas"]["PublicTrustCenterDocument"][];
             emailEnabled: boolean;
             faqs: components["schemas"]["TrustCenterFaq"][];
@@ -45856,6 +45872,8 @@ export interface components {
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
             customDomain: components["schemas"]["CustomDomain"] | null;
+            /** @description How the public page is laid out. */
+            design: components["schemas"]["PageDesign"];
             /** @description Questions and answers the public page lists, in order. */
             faqs: components["schemas"]["TrustCenterFaq"][];
             /** @description Where the favicon is served; null when none is set. */
@@ -46329,6 +46347,7 @@ export interface components {
              *     domain gets a new proof to publish and starts unverified.
              */
             customDomain?: string | null;
+            design?: components["schemas"]["PageDesign"] | null;
             /** @description The full list of questions and answers, in order; omitted preserves it. */
             faqs?: components["schemas"]["TrustCenterFaq"][] | null;
             /** @description A PNG or ICO file up to 32 KB, base64-encoded; null removes it, omitted preserves it. */

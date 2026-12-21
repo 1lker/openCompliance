@@ -6,7 +6,7 @@ import { useActionToast } from "../../ui/feedback";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Clock, Mail, ShieldCheck } from "lucide-react";
 import { DateText } from "../../ui/DateText";
-import { EmptyState, PageFailure, ProseMeasure, PublicMeta, PublicMetaItem, TextLink, type PublicNavItem } from "../../ui/layout";
+import { EmptyState, PageFailure, PublicMeta, PublicMetaItem, TextLink, type PublicNavItem } from "../../ui/layout";
 import { PageHeader } from "../../ui/PageHeader";
 import { WrittenText } from "../../ui/WrittenText";
 import { PublicContactSection } from "./PublicContactSection";
@@ -16,7 +16,7 @@ import { PublicFaqSection } from "./PublicFaqSection";
 import { PublicFrameworksSection } from "./PublicFrameworksSection";
 import { PublicSubprocessorsSection } from "./PublicSubprocessorsSection";
 import { PUBLIC_SECTIONS } from "./sections";
-import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
+import { PublicPortalShell, PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { PublicTrustCenterSkeleton } from "./PublicTrustCenterSkeleton";
 import { PublicUpdatesSection } from "./PublicUpdatesSection";
 import { QuestionnaireForm } from "./QuestionnaireForm";
@@ -89,16 +89,17 @@ export function PublicTrustCenterPage({
   const showsUpdates = data.updates.length > 0 || data.emailEnabled;
   const showsSubprocessors = data.subprocessorsEnabled && data.subprocessors.length > 0;
   const nav: PublicNavItem[] = [
-    data.frameworks.length > 0 && { href: `#${PUBLIC_SECTIONS.frameworks}`, label: tc("framework.title") },
-    data.commitments.length > 0 && { href: `#${PUBLIC_SECTIONS.security}`, label: t("nav.security") },
-    { href: `#${PUBLIC_SECTIONS.documents}`, label: tc("tabs.documents") },
-    showsUpdates && { href: `#${PUBLIC_SECTIONS.updates}`, label: t("updates.title") },
-    data.faqs.length > 0 && { href: `#${PUBLIC_SECTIONS.questions}`, label: t("nav.questions") },
-    showsSubprocessors && { href: `#${PUBLIC_SECTIONS.subprocessors}`, label: tc("vendors.title") },
+    data.frameworks.length > 0 && { href: `#${PUBLIC_SECTIONS.frameworks}`, label: tc("framework.title"), count: data.frameworks.length },
+    data.commitments.length > 0 && { href: `#${PUBLIC_SECTIONS.security}`, label: t("nav.security"), count: data.commitments.length },
+    { href: `#${PUBLIC_SECTIONS.documents}`, label: tc("tabs.documents"), count: data.documents.length },
+    showsUpdates && { href: `#${PUBLIC_SECTIONS.updates}`, label: t("updates.title"), count: data.updates.length },
+    data.faqs.length > 0 && { href: `#${PUBLIC_SECTIONS.questions}`, label: t("nav.questions"), count: data.faqs.length },
+    showsSubprocessors && { href: `#${PUBLIC_SECTIONS.subprocessors}`, label: tc("vendors.title"), count: data.subprocessors.length },
   ].filter((item) => item !== false);
 
   return (
-    <PublicTrustCenterShell
+    <PublicPortalShell
+      design={data.design}
       logo={data.logoUrl ? { src: data.logoUrl, name: data.title } : undefined}
       name={data.title}
       tagline={t("trustCenter")}
@@ -106,44 +107,36 @@ export function PublicTrustCenterPage({
       navLabel={t("nav.label")}
       languageMenu={languageMenu}
       appearanceMenu={appearanceMenu}
-      pageHeader={(
-        <PageHeader
-          title={data.title}
-          primaryAction={data.questionnaireUploadsEnabled && (
-            <Button label={t("upload.title")} variant="primary" onClick={() => setUploading(true)} />
-          )}
-          secondaryActions={data.privacyRequestsEnabled && (
+      title={<bdi>{data.title}</bdi>}
+      actions={(data.questionnaireUploadsEnabled || data.privacyRequestsEnabled) && (
+        <>
+          {data.privacyRequestsEnabled && (
             <Button label={t("privacy.title")} variant="secondary" onClick={() => setForm("privacy")} />
           )}
-        />
-      )}
-      intro={(summary || data.contactEmail || data.privacyUrl || data.updatedAt) && (
-        <>
-          {summary && (
-            <ProseMeasure>
-              <WrittenText color="secondary">{summary}</WrittenText>
-            </ProseMeasure>
-          )}
-          {(data.contactEmail || data.privacyUrl || data.updatedAt) && (
-            <PublicMeta>
-              {data.contactEmail && (
-                <PublicMetaItem icon={<Mail size={16} />}>
-                  <TextLink href={`mailto:${data.contactEmail}`}><bdi>{data.contactEmail}</bdi></TextLink>
-                </PublicMetaItem>
-              )}
-              {data.privacyUrl && (
-                <PublicMetaItem icon={<ShieldCheck size={16} />}>
-                  <TextLink href={data.privacyUrl} target="_blank" rel="noopener noreferrer">{tc("contact.privacy")}</TextLink>
-                </PublicMetaItem>
-              )}
-              {data.updatedAt && (
-                <PublicMetaItem icon={<Clock size={16} />}>
-                  {tc("visitor.updated")} <DateText value={data.updatedAt} withTime />
-                </PublicMetaItem>
-              )}
-            </PublicMeta>
+          {data.questionnaireUploadsEnabled && (
+            <Button label={t("upload.title")} variant="primary" onClick={() => setUploading(true)} />
           )}
         </>
+      )}
+      summary={summary && <WrittenText color="secondary">{summary}</WrittenText>}
+      meta={(data.contactEmail || data.privacyUrl || data.updatedAt) && (
+        <PublicMeta>
+          {data.contactEmail && (
+            <PublicMetaItem icon={<Mail size={16} />}>
+              <TextLink href={`mailto:${data.contactEmail}`}><bdi>{data.contactEmail}</bdi></TextLink>
+            </PublicMetaItem>
+          )}
+          {data.privacyUrl && (
+            <PublicMetaItem icon={<ShieldCheck size={16} />}>
+              <TextLink href={data.privacyUrl} target="_blank" rel="noopener noreferrer">{tc("contact.privacy")}</TextLink>
+            </PublicMetaItem>
+          )}
+          {data.updatedAt && (
+            <PublicMetaItem icon={<Clock size={16} />}>
+              {tc("visitor.updated")} <DateText value={data.updatedAt} withTime />
+            </PublicMetaItem>
+          )}
+        </PublicMeta>
       )}
       footer={<PublicPoweredBy />}
       notice={state.refreshFailed ? (
@@ -204,7 +197,7 @@ export function PublicTrustCenterPage({
         )}
       </OverlayPresence>
 
-    </PublicTrustCenterShell>
+    </PublicPortalShell>
   );
 }
 

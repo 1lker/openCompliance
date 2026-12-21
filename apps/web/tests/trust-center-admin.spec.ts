@@ -90,6 +90,7 @@ function makeOverview(overrides: Partial<TrustCenterOverview> = {}): TrustCenter
       autoApproveDomains: [],
       ndaExempt: [],
       brandAccent: null,
+      design: "classic",
       faviconUrl: null,
       faqs: [],
       commitments: [],

@@ -25,6 +25,7 @@ export type TrustCenterAccessRequest = components["schemas"]["TrustCenterAccessR
 export type AccessRequestStatus = components["schemas"]["AccessRequestStatus"];
 export type AccessRequestDocument = components["schemas"]["AccessRequestDocument"];
 export type BrandAccent = components["schemas"]["BrandAccent"];
+export type PageDesign = components["schemas"]["PageDesign"];
 export type TrustCenterFaq = components["schemas"]["TrustCenterFaq"];
 export type PublicSection = components["schemas"]["PublicSection"];
 export type TrustCenterCommitment = components["schemas"]["TrustCenterCommitment"];
@@ -57,6 +58,13 @@ export const brandAccentLabels: Record<BrandAccent, string> = {
   pink: "accent.pink",
   orange: "accent.orange",
   amber: "accent.amber",
+};
+
+/** Every design the public page can take, with its name, in the order the settings offer them. */
+export const pageDesignLabels: Record<PageDesign, string> = {
+  classic: "design.classic",
+  sidebar: "design.sidebar",
+  grid: "design.grid",
 };
 
 /** Largest favicon the server takes, in bytes. */
@@ -111,6 +119,8 @@ export interface UpdateSettingsInput {
   frameworks?: FrameworkSetting[];
   ndaExempt?: string[];
   brandAccent?: BrandAccent | null;
+  /** Omitted keeps the design the page has. */
+  design?: PageDesign;
   /** A PNG or ICO file, base64-encoded; null removes the favicon. */
   favicon?: string | null;
   faqs?: TrustCenterFaq[];

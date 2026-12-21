@@ -13,7 +13,7 @@ import "./public-portal.css";
  * The first Tab stop of a page with no app shell: a link that moves focus past the top bar to the page's main region
  * (WCAG 2.4.1). It stays off screen until it has keyboard focus. The workspace's own comes from Astryx's `AppShell`.
  */
-function SkipToContent({ targetId, label }: { targetId: string; label: string }) {
+export function SkipToContent({ targetId, label }: { targetId: string; label: string }) {
   return (
     <a
       className="oc-skip-link"
@@ -27,7 +27,7 @@ function SkipToContent({ targetId, label }: { targetId: string; label: string })
 }
 
 const SIGN_IN_MAIN_ID = "oc-sign-in-main";
-const PORTAL_MAIN_ID = "oc-portal-main";
+export const PORTAL_MAIN_ID = "oc-portal-main";
 
 /**
  * Minimal full-height canvas frame used while the initial `/api/session` check is in flight
@@ -95,15 +95,12 @@ export function SignInFrame({
   );
 }
 
-/** One section the top bar links to, by the fragment of its heading. */
-export type PublicNavItem = { href: string; label: string };
-
 /**
  * The top bar's start. With the organisation's logo: the logo, then the tagline. Without one, and when the image
  * cannot be read: a tile with the first letter of the organisation's name, then the name over the tagline. A page with
  * no organisation yet (loading, not found) shows the product name.
  */
-function PublicBrand({ logo, name, tagline }: { logo?: { src: string; name: string }; name?: string; tagline?: string }) {
+export function PublicBrand({ logo, name, tagline }: { logo?: { src: string; name: string }; name?: string; tagline?: string }) {
   const [failed, setFailed] = useState<string>();
   if (logo && failed !== logo.src) {
     return (
@@ -113,7 +110,7 @@ function PublicBrand({ logo, name, tagline }: { logo?: { src: string; name: stri
       </div>
     );
   }
-  if (!name) return <Text weight="semibold">Open Compliance</Text>;
+  if (!name) return <div className="oc-portal-brand"><Text weight="semibold">Open Compliance</Text></div>;
   const letter = Array.from(name.trim())[0]?.toLocaleUpperCase() ?? "";
   return (
     <div className="oc-portal-brand">
@@ -138,8 +135,6 @@ export function PublicTrustCenterFrame({
   logo,
   name,
   tagline,
-  nav,
-  navLabel,
   languageMenu,
   appearanceMenu,
   pageHeader,
@@ -156,10 +151,6 @@ export function PublicTrustCenterFrame({
   name?: string;
   /** What the page is, under the name: `Trust Center`. */
   tagline?: string;
-  /** Links to the page's sections. */
-  nav?: readonly PublicNavItem[];
-  /** The accessible name of the section links. */
-  navLabel?: string;
   languageMenu?: ReactNode;
   appearanceMenu?: ReactNode;
   /** Optional page title header, the first thing in the intro band. */
@@ -184,13 +175,6 @@ export function PublicTrustCenterFrame({
               <Text weight="medium" maxLines={1}><bdi>{documentBrand.name}</bdi></Text>
             </div>
           ) : <PublicBrand logo={logo} name={name} tagline={tagline} />}
-          {nav && nav.length > 0 && (
-            <nav className="oc-portal-nav" aria-label={navLabel}>
-              {nav.map((item) => (
-                <a key={item.href} href={item.href} className="oc-portal-nav-link">{item.label}</a>
-              ))}
-            </nav>
-          )}
           <div className="oc-portal-controls">
             {languageMenu}
             {appearanceMenu}
@@ -246,107 +230,5 @@ export function PublicDocument({ title, facts, children, consent, error, field, 
         {action}
       </form>
     </article>
-  );
-}
-
-/** How to reach the organisation and when the page last changed: one line of small facts, each behind its icon. */
-export function PublicMeta({ children }: { children?: ReactNode }) {
-  return <ul className="oc-portal-meta">{children}</ul>;
-}
-
-export function PublicMetaItem({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <li className="oc-portal-meta-item">
-      <span className="oc-portal-meta-icon" aria-hidden="true">{icon}</span>
-      <Text color="secondary" className="oc-portal-meta-text">{children}</Text>
-    </li>
-  );
-}
-
-/** A section's content in one hairline frame on the surface: a list of rows, a table, a timeline. */
-export function PublicPanel({ children }: { children?: ReactNode }) {
-  return <div className="oc-portal-panel">{children}</div>;
-}
-
-/** The framework tiles: as many to a row as fit, two to a row on a phone. */
-export function PublicTileGrid({ "aria-label": ariaLabel, children }: { "aria-label": string; children?: ReactNode }) {
-  return <ul className="oc-portal-tiles" aria-label={ariaLabel}>{children}</ul>;
-}
-
-/**
- * One framework: its emblem on a quiet band, then its name, the status the organisation states and the published
- * document that proves it.
- */
-export function PublicFrameworkTile({ emblem, name, status, proof }: {
-  emblem: ReactNode;
-  name: ReactNode;
-  status?: ReactNode;
-  proof?: ReactNode;
-}) {
-  return (
-    <li className="oc-portal-tile">
-      <div className="oc-portal-tile-emblem">{emblem}</div>
-      <div className="oc-portal-tile-body">
-        <Text weight="medium">{name}</Text>
-        {status && <div className="oc-portal-tile-status">{status}</div>}
-        {proof && <Text type="supporting" color="secondary" className="oc-portal-tile-proof">{proof}</Text>}
-      </div>
-    </li>
-  );
-}
-
-/** The security commitments: as many cards to a row as fit, one to a row on a phone. */
-export function PublicCardGrid({ "aria-label": ariaLabel, children }: { "aria-label": string; children?: ReactNode }) {
-  return <ul className="oc-portal-cards" aria-label={ariaLabel}>{children}</ul>;
-}
-
-/**
- * One statement the organisation makes about itself: an icon tile, an optional small label saying what it is about,
- * a title and a few lines under it.
- */
-export function PublicCard({ icon, label, title, children }: {
-  icon: ReactNode;
-  label?: ReactNode;
-  title: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <li className="oc-portal-card">
-      <span className="oc-portal-row-icon" aria-hidden="true">{icon}</span>
-      <span className="oc-portal-card-title">
-        {label && <Text type="supporting" color="secondary">{label}</Text>}
-        <Text weight="medium">{title}</Text>
-      </span>
-      {children}
-    </li>
-  );
-}
-
-/** Cards that belong together under one heading, as the reference portal groups its security commitments. */
-export function PublicCardGroup({ title, children }: { title?: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="oc-portal-card-group">
-      {title && <Text as="h3" weight="medium" className="oc-portal-card-group-title">{title}</Text>}
-      {children}
-    </div>
-  );
-}
-
-/** The rows of a document list: a list with a hairline between rows, inside a `PublicPanel`. */
-export function PublicRows({ "aria-label": ariaLabel, children }: { "aria-label": string; children?: ReactNode }) {
-  return <ul className="oc-portal-rows" aria-label={ariaLabel}>{children}</ul>;
-}
-
-/**
- * One published document: an icon tile that says whether it opens at once or on request, what it is, and its one
- * action at the end. On a phone the action takes its own line under the text.
- */
-export function PublicDocumentRow({ icon, children, action }: { icon: ReactNode; children: ReactNode; action?: ReactNode }) {
-  return (
-    <li className="oc-portal-row">
-      <span className="oc-portal-row-icon" aria-hidden="true">{icon}</span>
-      <div className="oc-portal-row-text">{children}</div>
-      {action && <div className="oc-portal-row-action">{action}</div>}
-    </li>
   );
 }
