@@ -1490,6 +1490,19 @@ ol.oc-rows {
   inline-size: 100%;
 }
 
+/* A multi-line selection needs the full height of its wrapped label, including on touch screens. */
+.oc-setting-control-pair-second .astryx-selector {
+  block-size: auto;
+}
+
+/* As in fields.css, centre a full touch target on a single-line field. Taller values grow the field. */
+@media (width < 40rem), (pointer: coarse) {
+  .oc-setting-control-pair-second .astryx-selector > button {
+    margin-block: calc(-1 * var(--spacing-1));
+    padding-block: var(--spacing-2);
+  }
+}
+
 @container (width < 44rem) {
   .oc-setting-control-pair {
     grid-template-columns: 16rem;
@@ -1503,6 +1516,7 @@ ol.oc-rows {
 @container (width < 32rem) {
   .oc-setting-rows[data-controls="paired"] .oc-setting-row {
     flex-direction: column;
+    align-items: flex-start;
     gap: var(--spacing-2);
   }
 
