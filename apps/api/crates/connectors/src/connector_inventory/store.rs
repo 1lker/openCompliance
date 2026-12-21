@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 
 use crate::{
-    connector_contract::Provider,
+    connector_contract::{self, Provider},
     people::{PersonRef, person_sql},
 };
 
@@ -247,8 +247,11 @@ pub(crate) async fn run_times(
     resources: &[String],
 ) -> Result<RunTimes, sqlx::Error> {
     let query = match provider {
-        // A run started from the connector's page or a test's Run records its results without a
-        // scheduled run row, so both kinds count. Results of one run share its start time.
+        // Unattended runs keep a row per repository window. A window read from the connector's page
+        // keeps one in `github_collection_runs`, complete only without a failure. A test run from
+        // the connector's page or a test's Run keeps only its results, which share the run's start;
+        // it is complete only when every result is. Change approvals are recorded per pull request
+        // and belong to the windows above, so they are not runs of their own.
         Provider::Github => {
             "WITH recorded_runs AS (
                 SELECT max(checks.checked_at) AS finished_at,
@@ -256,11 +259,14 @@ pub(crate) async fn run_times(
                 FROM connector_check_records record
                 JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
                 WHERE record.workspace_id = $1 AND record.provider = 'github'
-                  AND record.target_id NOT LIKE 'prowler:%'
+                  AND record.rule_id <> $2
                 GROUP BY record.record #>> '{run,startedAt}'
              ),
              runs AS (
                 SELECT recorded_at AS finished_at, complete FROM github_scheduled_check_runs
+                WHERE workspace_id = $1
+                UNION ALL
+                SELECT recorded_at, failure IS NULL FROM github_collection_runs
                 WHERE workspace_id = $1
                 UNION ALL
                 SELECT finished_at, complete FROM recorded_runs
@@ -273,8 +279,9 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM github_check_schedules WHERE workspace_id = $1 AND enabled)
                     AS next_run_at"
         }
-        // The same for Google Workspace: directory runs keep a receipt, its other tests only their
-        // results, and the schedule says when the next unattended run is due.
+        // The same for Google Workspace. A run's results share its start, and it is complete only
+        // when every result is. A directory run whose result was recorded is that run; one with no
+        // recorded result (it failed before recording) still counts, by its receipt's coverage.
         Provider::GoogleWorkspace => {
             "WITH recorded_runs AS (
                 SELECT max(checks.checked_at) AS finished_at,
@@ -285,8 +292,13 @@ pub(crate) async fn run_times(
                 GROUP BY record.record #>> '{run,startedAt}'
              ),
              runs AS (
-                SELECT recorded_at AS finished_at, receipt->>'coverage' = 'complete' AS complete
-                FROM google_directory_runs WHERE workspace_id = $1
+                SELECT run.recorded_at AS finished_at, run.receipt->>'coverage' = 'complete' AS complete
+                FROM google_directory_runs run
+                WHERE run.workspace_id = $1
+                  AND NOT EXISTS (
+                    SELECT 1 FROM connector_check_records record
+                    WHERE (record.workspace_id, record.check_id) = (run.workspace_id, run.check_id)
+                  )
                 UNION ALL
                 SELECT finished_at, complete FROM recorded_runs
              )
@@ -1027,6 +1039,7 @@ pub(crate) async fn run_times(
         | Provider::Notion
         | Provider::Confluence
         | Provider::Zendesk => query.bind(resources),
+        Provider::Github => query.bind(connector_contract::github::RULE.id),
         _ => query,
     }
     .fetch_one(connection)
