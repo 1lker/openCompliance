@@ -384,13 +384,24 @@ export function openWorkbook(bytes: ArrayBuffer, formatDate: (calendarDate: stri
   return { sheetNames: entries.map((entry) => entry.name), readSheet: readSheetOnce };
 }
 
+/**
+ * Parts of a paragraph that hold no text of their own: its properties (whose `tab` elements define tab stops, not
+ * tabs) and the fallback copy Word keeps of a text box beside the current one (`mc:Fallback`).
+ */
+const NOT_PARAGRAPH_TEXT = new Set(["pPr", "rPr", "Fallback"]);
+
 function paragraphText(paragraph: Element): string {
   let text = "";
-  for (const node of descendants(paragraph, "*")) {
-    if (node.localName === "t" && node.parentElement?.localName === "r") text += node.textContent ?? "";
-    else if (node.localName === "tab") text += "\t";
-    else if (node.localName === "br" || node.localName === "cr") text += "\n";
-  }
+  const visit = (node: Element) => {
+    for (const child of Array.from(node.children)) {
+      if (NOT_PARAGRAPH_TEXT.has(child.localName)) continue;
+      if (child.localName === "t" && child.parentElement?.localName === "r") text += child.textContent ?? "";
+      else if (child.localName === "tab") text += "\t";
+      else if (child.localName === "br" || child.localName === "cr") text += "\n";
+      else visit(child);
+    }
+  };
+  visit(paragraph);
   return text;
 }
 

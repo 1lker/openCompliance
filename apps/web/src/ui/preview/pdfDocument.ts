@@ -4,7 +4,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 /**
  * PDF.js, loaded only when a PDF is previewed (this module is imported lazily). It parses the file in its own worker
  * and paints each page onto a canvas: the bytes never become a document of the app's origin, no script in the PDF
- * runs, and nothing loads from another origin. The fonts, character maps and image decoders PDF.js fetches by itself
+ * runs, and nothing loads from another origin. The fonts, character maps and colour profiles PDF.js fetches by itself
  * are served from the app's own `/assets` (the `pdfjs-resources` plugin in `vite.config.ts` copies them there under
  * the library's version, so a newer PDF.js never reads an older cached copy).
  */
@@ -21,7 +21,8 @@ export function openPdf(bytes: ArrayBuffer): { promise: Promise<PDFDocumentProxy
     data: new Uint8Array(bytes.slice(0)),
     cMapUrl: `${RESOURCE_BASE}cmaps/`,
     standardFontDataUrl: `${RESOURCE_BASE}standard_fonts/`,
-    wasmUrl: `${RESOURCE_BASE}wasm/`,
+    // The content security policy does not let the page compile WebAssembly, so PDF.js uses its JavaScript decoders.
+    useWasm: false,
     iccUrl: `${RESOURCE_BASE}iccs/`,
     enableXfa: false,
     stopAtErrors: false,

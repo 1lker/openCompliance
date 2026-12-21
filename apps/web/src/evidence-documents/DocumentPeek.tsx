@@ -412,7 +412,9 @@ export function DocumentPeek({
   const [redactingVersion, setRedactingVersion] = useState<DocumentVersion | null>(null);
   const [holdingRecordId, setHoldingRecordId] = useState<string | null>(null);
   const [pinningToControl, setPinningToControl] = useState(false);
-  const [previewingVersion, setPreviewingVersion] = useState<DocumentVersion | null>(null);
+  // The version shown full screen, with its document: the dialog shows it only while that document is the one open, so
+  // moving to another record never reads the other record's file under this version number.
+  const [previewing, setPreviewing] = useState<{ documentId: string; version: DocumentVersion } | null>(null);
 
   if (detail.kind === "ready") lastTitle.current = detail.value.document.title;
   useRecordTitle(updateDocumentTitle && detail.kind === "ready" ? detail.value.document.title : undefined);
@@ -436,7 +438,7 @@ export function DocumentPeek({
 
   useEffect(() => {
     if (!isOpen) {
-      setPreviewingVersion(null);
+      setPreviewing(null);
       setRedactingVersion(null);
       setHoldingRecordId(null);
       setPinningToControl(false);
@@ -445,7 +447,7 @@ export function DocumentPeek({
   }, [isOpen]);
 
   useEffect(() => {
-    setPreviewingVersion(null);
+    setPreviewing(null);
     setRedactingVersion(null);
     setHoldingRecordId(null);
     setPinningToControl(false);
@@ -567,7 +569,7 @@ export function DocumentPeek({
             }}
             createRedactionButtonRef={createRedactionButtonRef}
             onAccessChange={onAccessChange}
-            onPreview={setPreviewingVersion}
+            onPreview={(version) => setPreviewing({ documentId: detail.value.document.id, version })}
           />
         )}
       </PeekPanel>
@@ -576,9 +578,9 @@ export function DocumentPeek({
           access={access}
           documentId={readyDetail.document.id}
           documentTitle={readyDetail.document.title}
-          version={isOpen ? previewingVersion : null}
+          version={isOpen && previewing?.documentId === readyDetail.document.id ? previewing.version : null}
           isStorageSetUp={isStorageSetUp}
-          onClose={() => setPreviewingVersion(null)}
+          onClose={() => setPreviewing(null)}
         />
       )}
       {access && readyDetail && (

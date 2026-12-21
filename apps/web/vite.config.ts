@@ -1,14 +1,16 @@
 import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { posix } from "node:path";
+import { fileURLToPath } from "node:url";
 import en from "./src/i18n/en.json";
 import tr from "./src/i18n/tr.json";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-/** PDF.js's own resource folders the file preview reads: fonts PDFs name but do not embed, character maps, image decoders. */
-const PDFJS_RESOURCE_FOLDERS = ["cmaps", "standard_fonts", "wasm", "iccs"] as const;
-/** Files of those folders the preview never uses: PDF.js's JavaScript engine for scripts inside PDFs, which stay off. */
-const PDFJS_UNUSED_FILES = /^quickjs-eval\./;
+/**
+ * PDF.js's own resource folders the file preview reads: fonts PDFs name but do not embed, character maps, colour
+ * profiles. Its WebAssembly decoders are left out: the content security policy does not let the page compile them.
+ */
+const PDFJS_RESOURCE_FOLDERS = ["cmaps", "standard_fonts", "iccs"] as const;
 const pdfjsRoot = new URL("./node_modules/pdfjs-dist/", import.meta.url);
 const pdfjsVersion = (JSON.parse(readFileSync(new URL("package.json", pdfjsRoot), "utf8")) as { version: string }).version;
 /** Where the file preview reads them, under the library's version; must match `RESOURCE_BASE` in `src/ui/preview/pdfDocument.ts`. */
@@ -18,8 +20,8 @@ function pdfjsResourceFiles(): { folder: string; name: string; path: string }[] 
   return PDFJS_RESOURCE_FOLDERS.flatMap((folder) => {
     const directory = new URL(`${folder}/`, pdfjsRoot);
     return readdirSync(directory)
-      .filter((name) => !PDFJS_UNUSED_FILES.test(name) && statSync(new URL(name, directory)).isFile())
-      .map((name) => ({ folder, name, path: new URL(name, directory).pathname }));
+      .filter((name) => statSync(new URL(name, directory)).isFile())
+      .map((name) => ({ folder, name, path: fileURLToPath(new URL(name, directory)) }));
   });
 }
 
@@ -36,12 +38,17 @@ export default defineConfig({
         server.middlewares.use((request, response, next) => {
           const path = files.get((request.url ?? "").split("?")[0] ?? "");
           if (!path) return next();
-          createReadStream(path).pipe(response);
+          createReadStream(path)
+            .on("error", () => {
+              response.statusCode = 404;
+              response.end();
+            })
+            .pipe(response);
         });
       },
       generateBundle() {
         for (const file of pdfjsResourceFiles()) {
-          this.emitFile({ type: "asset", fileName: join(pdfjsResourceBase, file.folder, file.name), source: readFileSync(file.path) });
+          this.emitFile({ type: "asset", fileName: posix.join(pdfjsResourceBase, file.folder, file.name), source: readFileSync(file.path) });
         }
       },
     },
