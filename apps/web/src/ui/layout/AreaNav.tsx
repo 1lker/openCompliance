@@ -119,7 +119,7 @@ export function AreaNav({
                   onSelect(item.id);
                 }}
               >
-                {item.label}
+                <span className="oc-area-nav-label" data-label={item.label}><span>{item.label}</span></span>
                 {item.endContent !== undefined && item.endContent !== null && <>{" "}{formatFigure(item.endContent)}</>}
               </a>
             </li>
