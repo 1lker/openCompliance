@@ -362,6 +362,26 @@ pub fn shipped() -> Result<&'static VendorCatalog, AppError> {
         .map_err(|_| AppError::internal(ErrorCode::VendorCatalogUnavailable))
 }
 
+/// The ID of the catalog vendor named exactly `name`, ignoring case and the spaces around it. The
+/// public Trust Center shows that vendor's logo beside a subprocessor whose record was typed by
+/// hand and so names no catalog vendor. A name that only resembles a catalog vendor's matches none.
+pub(crate) fn id_named(name: &str) -> Option<&'static str> {
+    let lowered = |value: &'_ str| {
+        value
+            .trim()
+            .chars()
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    let wanted = lowered(name);
+    shipped()
+        .ok()?
+        .vendors
+        .iter()
+        .find(|vendor| lowered(&vendor.name) == wanted)
+        .map(|vendor| vendor.id.as_str())
+}
+
 #[utoipa::path(
     get,
     path = "/api/vendors/catalog",

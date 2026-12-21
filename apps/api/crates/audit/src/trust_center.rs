@@ -26,7 +26,7 @@ use crate::{
     people::{PersonRef, person_json},
     route_guard, valid_id,
     validation::{multiline_text, optional_text, positive_id, text},
-    vendors::{ProcessingRole, VendorStatus},
+    vendors::{ProcessingRole, VendorStatus, catalog},
 };
 
 pub mod access_requests;
@@ -214,8 +214,9 @@ pub(crate) struct PublicSubprocessor {
     name: String,
     processing_role: ProcessingRole,
     status: VendorStatus,
-    /// The ID of the public vendor catalog's entry, or `null` for a record typed by hand. It names
-    /// the vendor the name already names and nothing about the workspace.
+    /// The ID of the public vendor catalog's entry the record was started from or, for a record typed
+    /// by hand, of the catalog vendor with exactly the record's name; `null` when there is neither.
+    /// It names the vendor the name already names and nothing about the workspace.
     #[serde(default)]
     catalog_vendor_id: Option<String>,
 }
@@ -846,11 +847,17 @@ async fn load_subprocessors(
          ORDER BY lower(v.name) ASC, v.vendor_id ASC",
         listed_subprocessor_condition("$1")
     );
-    sqlx::query_as::<_, PublicSubprocessor>(sqlx::AssertSqlSafe(&statement[..]))
+    let mut listed = sqlx::query_as::<_, PublicSubprocessor>(sqlx::AssertSqlSafe(&statement[..]))
         .bind(workspace_id)
         .fetch_all(connection)
         .await
-        .map_err(errors::database_unavailable)
+        .map_err(errors::database_unavailable)?;
+    for entry in &mut listed {
+        if entry.catalog_vendor_id.is_none() {
+            entry.catalog_vendor_id = catalog::id_named(&entry.name).map(str::to_owned);
+        }
+    }
+    Ok(listed)
 }
 
 async fn load_document(
