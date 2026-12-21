@@ -714,6 +714,11 @@
   gap: var(--spacing-12);
 }
 
+/* A single section has no navigation to occupy the first track. */
+.oc-portal[data-design="sidebar"] .oc-portal-content:only-child {
+  grid-column: 1 / -1;
+}
+
 .oc-portal-side {
   position: sticky;
   inset-block-start: calc(var(--oc-portal-bar-size) + var(--spacing-8));
