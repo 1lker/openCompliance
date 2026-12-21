@@ -49,6 +49,8 @@ function rememberActivation(area: string, href: string) {
   const activation: TabActivation = { area, href, cancel };
   activatedTab = activation;
   let returningFromMenu = true;
+  // Tabbing into browser chrome sends no focusin event to the next control.
+  window.addEventListener("blur", cancel, { signal: controller.signal });
   window.addEventListener("pointerdown", cancel, options);
   window.addEventListener("keydown", (event) => {
     returningFromMenu = false;
