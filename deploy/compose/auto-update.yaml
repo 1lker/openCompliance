@@ -1,0 +1,23 @@
+# Updates the app to the newest image of its tag every Sunday at 04:00 UTC, with Watchtower.
+# Use it with compose.image.yaml, after a backup plan is in place (docs/updates.md):
+#   docker compose -f compose.yaml -f compose.image.yaml -f deploy/compose/auto-update.yaml up -d
+# Only the app is updated: Watchtower changes containers that carry the enable label, and only the
+# app has it. PostgreSQL stays on the image compose.yaml pins.
+# nickfedor/watchtower is the maintained fork of containrrr/watchtower, which was archived in
+# December 2025. It reads the Docker socket, which gives it full control of Docker on this host.
+services:
+  app:
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+
+  watchtower:
+    image: nickfedor/watchtower:1.25.1@sha256:9d46211c4dcdb089b8a7e5245feb4be86e5c7c8ea099c13366cbd73db46106b6
+    restart: unless-stopped
+    command:
+      - --label-enable
+      - --cleanup
+      - --schedule
+      # Seconds first: every Sunday at 04:00 UTC, when the cloud installs update too.
+      - "0 0 4 * * 0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
