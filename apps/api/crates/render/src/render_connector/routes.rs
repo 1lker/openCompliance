@@ -12,12 +12,14 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    Config, EVENT_CONNECTED, EVENT_SCHEDULE_CONFIGURED, Trigger, deadline, disconnect_inner,
-    observe_stored, persist_run,
+    Config, EVENT_CONNECTED, EVENT_SCHEDULE_CONFIGURED, ORG_AUDIT_TOKEN_FILE_ENV, ORG_ID_ENV,
+    TOKEN_FILE_ENV, Trigger,
+    client::ApiKey,
+    deadline, disconnect_inner, disconnected_or_turned_off, observe_stored, persist_run,
     rules::{Parameters, Plan, SCOPE_PURPOSES, SourceError, coverage_reason},
     store::{self, NewConnection, Run},
     valid_org_id,
@@ -37,15 +39,32 @@ use crate::{
 
 type RenderExt = Option<Extension<Arc<Config>>>;
 
-/// Returns the Render configuration for `workspace`, hiding any other workspace's connector.
-pub fn configured_for(ext: &RenderExt, workspace: &str) -> Option<Arc<Config>> {
+/// Returns the Render configuration that checks new keys for `workspace`'s connection. Where
+/// workspaces save their own keys it does not ask for a saved one: this one is about to be.
+fn checking_for(ext: &RenderExt, workspace: &str) -> Option<Arc<Config>> {
     ext.as_ref()
         .map(|Extension(config)| config.clone())
-        .filter(|config| config.workspace() == workspace)
+        .filter(|config| config.workspace().is_none_or(|id| id == workspace))
+}
+
+/// Returns the Render configuration when `workspace` has the connector set up on this server,
+/// hiding that another workspace does.
+pub async fn configured_for(
+    ext: &RenderExt,
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Arc<Config>>, sqlx::Error> {
+    let Some(Extension(config)) = ext else {
+        return Ok(None);
+    };
+    let set_up = config.set_up_for(connection, workspace).await?;
+    Ok(set_up.then(|| config.clone()))
 }
 
 /// Verify the proposed credentials against the existing target. Drop the pool lease
 /// before calling the provider and leave all writes to the guarded settings transaction.
+/// Where workspaces save their own settings the organization ID may come with the keys: it has to
+/// be the connected one, because the audit log key is sealed for it.
 pub async fn prepare_replacement(
     pool: &sqlx::PgPool,
     workspace: &str,
@@ -61,19 +80,26 @@ pub async fn prepare_replacement(
     let Some(stored) = stored else {
         return Ok(None);
     };
-    let config = configured_for(ext, workspace)
+    let config = checking_for(ext, workspace)
         .ok_or_else(|| errors::conflict(ErrorCode::ConnectorUnavailable))?;
     let refused = || errors::conflict(ErrorCode::SecretReferenceUnverified);
-    use super::client::ApiKey;
-    let key = "OPEN_COMPLIANCE_RENDER_TOKEN_FILE";
-    let audit = "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE";
-    if !candidate.only(&[key, audit]) {
+    let allowed: &[&str] = match config.workspace() {
+        Some(_) => &[TOKEN_FILE_ENV, ORG_AUDIT_TOKEN_FILE_ENV],
+        None => &[TOKEN_FILE_ENV, ORG_AUDIT_TOKEN_FILE_ENV, ORG_ID_ENV],
+    };
+    if !candidate.only(allowed) {
         return Err(errors::invalid());
+    }
+    if candidate
+        .get(ORG_ID_ENV)
+        .is_some_and(|org| stored.org_id.as_deref() != Some(org))
+    {
+        return Err(refused());
     }
     // The two keys authorize independent endpoints. Keep an omitted key sealed,
     // even when the provider would no longer accept it.
     let until = deadline();
-    let sealed = if let Some(value) = candidate.get(key) {
+    let sealed = if let Some(value) = candidate.get(TOKEN_FILE_ENV) {
         let token = ApiKey::parse(value).ok_or_else(refused)?;
         let owners = config.render().owners(&token, until).await;
         if owners.error.is_some() {
@@ -100,7 +126,7 @@ pub async fn prepare_replacement(
     } else {
         stored.sealed_token
     };
-    let sealed_audit = if let Some(value) = candidate.get(audit) {
+    let sealed_audit = if let Some(value) = candidate.get(ORG_AUDIT_TOKEN_FILE_ENV) {
         let org = stored.org_id.as_deref().ok_or_else(refused)?;
         let audit_key = ApiKey::parse(value).ok_or_else(refused)?;
         config
@@ -197,7 +223,8 @@ pub struct Connection {
 ///
 /// Credentials are never accepted in HTTP request bodies; workspace and optional organization
 /// audit API keys are read strictly from server-configured secret files
-/// (`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`).
+/// (`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`) or, when
+/// the server hosts several workspaces, from the keys this workspace saved.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = RenderConnectRequest)]
@@ -206,7 +233,8 @@ pub struct ConnectRequest {
     #[serde(default)]
     pub owner_id: Option<String>,
     /// Optional Scale/Enterprise Render organization ID (requires
-    /// `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server).
+    /// `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server or an audit log key this
+    /// workspace saved).
     #[serde(default)]
     pub org_id: Option<String>,
     /// Optional operator-declared workspace plan (`hobby`, `pro`, `scale`, `enterprise`, `unknown`).
@@ -300,8 +328,8 @@ async fn read_view(
     Ok(Connection {
         access: member,
         configured: true,
-        has_token_file: config.has_token_file(),
-        secret_reference: Some(config.secret_reference().reference().to_owned()),
+        has_token_file: true,
+        secret_reference: config.token_file(),
         health,
         disconnected,
         connection,
@@ -321,7 +349,15 @@ async fn operator_without_tx(
     state.access.require_private_mode()?;
     state.access.require_origin(headers)?;
     let member = access::current_member(state, headers).await?;
-    let config = configured_for(render, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let mut conn = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let config = configured_for(render, &mut conn, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     Ok((member, config))
 }
 
@@ -358,7 +394,9 @@ pub async fn read(
 ) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&render, &member.workspace_id);
+    let config = configured_for(&render, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let view = read_view(&mut tx, config.as_deref(), member)
         .await
         .map_err(errors::database_unavailable)?;
@@ -373,11 +411,11 @@ pub async fn read(
     request_body = ConnectRequest,
     responses(
         (status = 200, description = "Render workspace verified, sealed, and connected", body = Connection),
-        (status = 400, description = "Invalid parameters, org ID, or unreadable server token file", body = ApiError),
+        (status = 400, description = "Invalid parameters or org ID, or an API key that cannot be read", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "Render connector is not enabled for this workspace", body = ApiError),
-        (status = 409, description = "Render refused the API key or required scope", body = ApiError),
+        (status = 409, description = "Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed)", body = ApiError),
         (status = 429, description = "Render API rate limit exceeded", body = ApiError),
         (status = 500, description = "Could not save Render connection", body = ApiError),
         (status = 502, description = "Render API was unavailable", body = ApiError)
@@ -412,44 +450,41 @@ pub async fn connect(
         None => None,
     };
 
-    let token = config
-        .read_bootstrap_token()
-        .await
-        .map_err(|_| errors::invalid_code(ErrorCode::RenderTokenFileUnreadable))?;
+    let credentials = {
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
+        config
+            .read_credentials(&mut conn, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?
+    };
+    let token = credentials
+        .token
+        .as_ref()
+        .ok_or_else(|| errors::invalid_code(ErrorCode::RenderTokenFileUnreadable))?;
 
-    let (org_id, org_audit_token) = match payload.org_id.as_deref() {
-        Some(raw_org) => {
-            let trimmed_org = raw_org.trim();
-            if !valid_org_id(trimmed_org) {
-                return Err(errors::invalid());
-            }
-            if !config.has_org_audit_token_file() {
-                return Err(errors::invalid_code(ErrorCode::RenderOrgAuditPairRequired));
-            }
-            let org_tok = config
-                .read_bootstrap_org_audit_token()
-                .await
-                .ok_or_else(|| errors::invalid_code(ErrorCode::RenderOrgAuditPairRequired))?
-                .map_err(|_| errors::invalid_code(ErrorCode::RenderOrgAuditTokenFileUnreadable))?;
-            (Some(trimmed_org.to_owned()), Some(org_tok))
+    let wanted_org = match payload.org_id.as_deref().map(str::trim) {
+        Some(id) if !valid_org_id(id) => return Err(errors::invalid()),
+        wanted => wanted,
+    };
+    let org_audit = match &credentials.org_audit {
+        Some(saved) => {
+            let org_tok = saved.token.as_ref().ok_or_else(|| {
+                errors::invalid_code(ErrorCode::RenderOrgAuditTokenFileUnreadable)
+            })?;
+            Some((wanted_org.unwrap_or(&saved.org_id), org_tok))
         }
-        None => match config.default_org_id() {
-            Some(default_org) => {
-                let org_tok = config
-                    .read_bootstrap_org_audit_token()
-                    .await
-                    .ok_or_else(|| errors::invalid_code(ErrorCode::RenderOrgAuditPairRequired))?
-                    .map_err(|_| {
-                        errors::invalid_code(ErrorCode::RenderOrgAuditTokenFileUnreadable)
-                    })?;
-                (Some(default_org.to_owned()), Some(org_tok))
-            }
-            None => (None, None),
-        },
+        None if wanted_org.is_some() => {
+            return Err(errors::invalid_code(ErrorCode::RenderOrgAuditPairRequired));
+        }
+        None => None,
     };
 
     let call_deadline = deadline();
-    let owners = config.render().owners(&token, call_deadline).await;
+    let owners = config.render().owners(token, call_deadline).await;
     let owners_error = owners.error;
     let owner = match wanted_owner {
         Some(wanted) => {
@@ -460,7 +495,7 @@ pub async fn connect(
             } else if let Some(error) = owners_error {
                 return Err(upstream_failure(error));
             } else {
-                match config.render().owner(&token, wanted, call_deadline).await {
+                match config.render().owner(token, wanted, call_deadline).await {
                     Ok(Some(owner)) if owner.id == wanted => owner,
                     Ok(None) => {
                         return Err(errors::conflict(ErrorCode::RenderOwnerNotFound));
@@ -482,7 +517,7 @@ pub async fn connect(
         }
     };
 
-    if let (Some(oid), Some(org_tok)) = (org_id.as_deref(), org_audit_token.as_ref()) {
+    if let Some((oid, org_tok)) = org_audit {
         match config
             .render()
             .probe_org_audit_logs(org_tok, oid, call_deadline)
@@ -498,21 +533,28 @@ pub async fn connect(
 
     let sealed_token = config
         .seal()
-        .seal_workspace_token(&member.workspace_id, &owner.id, &token)
+        .seal_workspace_token(&member.workspace_id, &owner.id, token)
         .ok_or_else(|| AppError::internal(ErrorCode::RenderSealUnavailable))?;
-    let sealed_org_token = match (org_id.as_deref(), org_audit_token.as_ref()) {
-        (Some(oid), Some(org_tok)) => Some(
+    let sealed_org_token = match org_audit {
+        Some((oid, org_tok)) => Some(
             config
                 .seal()
                 .seal_org_audit_token(&member.workspace_id, oid, org_tok)
                 .ok_or_else(|| AppError::internal(ErrorCode::RenderSealUnavailable))?,
         ),
-        _ => None,
+        None => None,
     };
 
     let plan = payload.plan.unwrap_or(Plan::Unknown);
 
     let mut tx = write_tx(&state, &headers, &member).await?;
+    if !config
+        .still_connects_with(&mut tx, &member.workspace_id, &credentials)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+    }
     let _ = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
@@ -548,7 +590,7 @@ pub async fn connect(
             target_name: &owner.name,
             plan,
             sealed_token: &sealed_token,
-            org_id: org_id.as_deref(),
+            org_id: org_audit.map(|(oid, _)| oid),
             sealed_org_audit_token: sealed_org_token.as_deref(),
             parameters: &parameters,
         },
@@ -884,11 +926,12 @@ pub async fn run_now(
     };
 
     // Perform all upstream Render HTTP calls with NO database transaction open.
-    let collected = observe_stored(&config, &stored, roster, run_deadline).await;
+    let collected =
+        observe_stored(&config, &member.workspace_id, &stored, roster, run_deadline).await;
 
     let write_outcome: Result<Connection, AppError> = async {
         let mut tx = write_tx(&state, &headers, &member).await?;
-        if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Render)
+        if disconnected_or_turned_off(&mut tx, &config, &member.workspace_id)
             .await
             .map_err(errors::database_unavailable)?
         {
@@ -965,7 +1008,10 @@ pub async fn configure_schedule(
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&render, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&render, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
@@ -1026,7 +1072,10 @@ pub async fn disconnect(
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&render, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&render, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     if !disconnect_inner(&mut tx, &member.workspace_id, &member.member_id)
         .await
         .map_err(errors::database_unavailable)?

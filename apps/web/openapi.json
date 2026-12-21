@@ -26429,7 +26429,7 @@
             }
           },
           "409": {
-            "description": "MongoDB Atlas refused the Service Account credentials or permissions; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed while Atlas was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -29287,7 +29287,7 @@
             }
           },
           "400": {
-            "description": "Invalid parameters, org ID, or unreadable server token file",
+            "description": "Invalid parameters or org ID, or an API key that cannot be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -29327,7 +29327,7 @@
             }
           },
           "409": {
-            "description": "Render refused the API key or required scope; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -77382,6 +77382,47 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/release-update": {
+      "get": {
+        "tags": [
+          "release_update"
+        ],
+        "operationId": "getReleaseUpdate",
+        "responses": {
+          "200": {
+            "description": "Whether a newer release than this server's is out. The server asks GitHub at most twice a day and sends nothing about the installation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseUpdate"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/remediations": {
       "get": {
         "tags": [
@@ -92572,7 +92613,7 @@
             }
           },
           "409": {
-            "description": "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change",
+            "description": "Expected revision is stale, the vendor has ended, the request ID belongs to a different change, or another vendor on the register is already linked to the catalog vendor",
             "content": {
               "application/json": {
                 "schema": {
@@ -115058,7 +115099,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Cloudflare account connected in the deployment settings."
+            "description": "Whether this workspace has a Cloudflare account connected: in the deployment settings or, on\na server that hosts several workspaces, with the account and token it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -131628,6 +131669,13 @@
           {
             "type": "object",
             "properties": {
+              "catalogVendorId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Links a vendor added by hand to this starter catalog vendor, which must be one the catalog\nships. Left out or null, or for a vendor already linked, the vendor keeps its catalog vendor."
+              },
               "dpaExemptionReason": {
                 "type": [
                   "string",
@@ -154433,6 +154481,31 @@
           }
         }
       },
+      "LatestRelease": {
+        "type": "object",
+        "required": [
+          "version",
+          "notesUrl"
+        ],
+        "properties": {
+          "notesUrl": {
+            "type": "string",
+            "description": "Its release notes."
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was published."
+          },
+          "version": {
+            "type": "string",
+            "description": "The newest release, such as `0.1.6`."
+          }
+        }
+      },
       "LegalHold": {
         "type": "object",
         "description": "One legal hold (active or released) overriding retention until explicitly released.",
@@ -154828,6 +154901,26 @@
             "type": [
               "string",
               "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinearApprovalAssignment": {
+        "type": "object",
+        "description": "Assignment at a verified workflow transition. Null assignee means unassigned.",
+        "required": [
+          "assignee"
+        ],
+        "properties": {
+          "assignee": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinearActor"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
@@ -155396,6 +155489,16 @@
           "reason"
         ],
         "properties": {
+          "approvalAssignment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinearApprovalAssignment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "approvalAt": {
             "type": [
               "string",
@@ -155436,6 +155539,16 @@
           },
           "identifier": {
             "type": "string"
+          },
+          "implementationAssignment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinearApprovalAssignment"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "implementedAt": {
             "type": [
@@ -159519,21 +159632,21 @@
       },
       "MongodbAtlasConnectRequest": {
         "type": "object",
-        "description": "Request body for `POST /api/connectors/mongodb-atlas/connect`.\nCredentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on\nthe server and never accepted in HTTP request bodies.",
+        "description": "Request body for `POST /api/connectors/mongodb-atlas/connect`.\nCredentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on\nthe server or, when it hosts several workspaces, from the secret this workspace saved, and\nnever accepted in HTTP request bodies.",
         "properties": {
           "clientId": {
             "type": [
               "string",
               "null"
             ],
-            "description": "OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`."
+            "description": "OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`\nor the one this workspace saved."
           },
           "orgId": {
             "type": [
               "string",
               "null"
             ],
-            "description": "MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID`."
+            "description": "MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID` or the\none this workspace saved."
           },
           "parameters": {
             "oneOf": [
@@ -159635,7 +159748,8 @@
             ]
           },
           "secretReference": {
-            "type": "string"
+            "type": "string",
+            "description": "The path of the secret file on the server; empty when this workspace saved the secret."
           }
         }
       },
@@ -182827,6 +182941,33 @@
         },
         "additionalProperties": false
       },
+      "ReleaseUpdate": {
+        "type": "object",
+        "required": [
+          "status",
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "type": "string",
+            "description": "The release this server runs."
+          },
+          "latest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LatestRelease",
+                "description": "The newest release, when it is known."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/UpdateStatus"
+          }
+        }
+      },
       "RemediationClosureWithoutProof": {
         "type": "object",
         "description": "A connector remediation task closed without proof while its connector was disconnected,\nshown alongside the failed check in auditor engagement views and handoffs.",
@@ -183541,14 +183682,14 @@
       },
       "RenderConnectRequest": {
         "type": "object",
-        "description": "Request body for `POST /api/connectors/render/connect`.\n\nCredentials are never accepted in HTTP request bodies; workspace and optional organization\naudit API keys are read strictly from server-configured secret files\n(`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`).",
+        "description": "Request body for `POST /api/connectors/render/connect`.\n\nCredentials are never accepted in HTTP request bodies; workspace and optional organization\naudit API keys are read strictly from server-configured secret files\n(`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`) or, when\nthe server hosts several workspaces, from the keys this workspace saved.",
         "properties": {
           "orgId": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Optional Scale/Enterprise Render organization ID (requires\n`OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server)."
+            "description": "Optional Scale/Enterprise Render organization ID (requires\n`OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server or an audit log key this\nworkspace saved)."
           },
           "ownerId": {
             "type": [
@@ -207572,6 +207713,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "UpdateStatus": {
+        "type": "string",
+        "enum": [
+          "available",
+          "current",
+          "off",
+          "unknown"
+        ]
       },
       "UpdateTraining": {
         "type": "object",

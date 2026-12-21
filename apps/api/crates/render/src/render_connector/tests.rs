@@ -15,7 +15,7 @@ use serde_json::json;
 use tracing_subscriber::fmt::MakeWriter;
 
 use super::{
-    Config, TokenSeal,
+    Config, Serves, TokenSeal,
     client::{ApiKey, Render, rate_limit_reset, redact_log_endpoint},
     deadline, observe_with_tokens,
     routes::ConnectRequest,
@@ -758,8 +758,7 @@ fn config_load_and_token_seal_enforce_security_invariants() {
     let cfg = Config::load_with(&private_policy, true, &map(&base), secret)
         .unwrap()
         .unwrap();
-    assert_eq!(cfg.workspace(), WORKSPACE);
-    assert!(cfg.has_token_file());
+    assert_eq!(cfg.workspace(), Some(WORKSPACE));
     assert_eq!(
         cfg.secret_reference().reference(),
         tok_path.to_str().unwrap()
@@ -781,8 +780,11 @@ fn config_load_and_token_seal_enforce_security_invariants() {
     let cfg_full = Config::load_with(&private_policy, true, &map(&full), secret)
         .unwrap()
         .unwrap();
-    assert!(cfg_full.has_token_file());
-    assert!(cfg_full.has_org_audit_token_file());
+    assert!(matches!(
+        &cfg_full.serves,
+        Serves::Workspace { org_audit: Some((org_id, file)), .. }
+            if org_id == ORG_ID && *file == org_path
+    ));
     assert!(
         !cfg_full
             .secret_reference()

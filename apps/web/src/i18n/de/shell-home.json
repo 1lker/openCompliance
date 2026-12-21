@@ -1880,7 +1880,11 @@
     "built": "Benutzeroberfläche erstellt mit {{name}}",
     "creditLicense": "Lizenz von {{name}}",
     "credit": "<credit/> ist ein Open-Source-Designsystem von {{author}}. Die eigene Designsprache von Open Compliance baut darauf auf.",
-    "dev": "Entwicklungsversion"
+    "dev": "Entwicklungsversion",
+    "updateAvailable": "{{version}} ist verfügbar",
+    "updateAvailableHint": "Open Compliance {{version}} ist verfügbar. Versionshinweise öffnen",
+    "newest": "Neueste Version",
+    "releaseNotes": "Versionshinweise zu {{version}}"
   },
   "headline": {
     "check_failed": "Prüfung fehlgeschlagen: {{title}}",

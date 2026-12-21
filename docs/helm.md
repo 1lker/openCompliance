@@ -179,11 +179,18 @@ helm upgrade office "$CHART" -n compliance -f site.yaml --wait --timeout 15m
 kubectl -n compliance exec deployment/oc-office -c app -- open-compliance-api check-deployment
 ```
 
+To get each new release as a pull request in your deployment repository, see [Kubernetes with Helm and Renovate](updates.md#kubernetes-with-helm-and-renovate).
+
 Restart the Deployment after changing database credentials in place. Changing the
 encryption secret would make existing encrypted data unreadable. Migrations only go
-forward. If the new version migrated the database, restore the pre-upgrade backup into
-an isolated installation with the previous image before switching traffic back.
-Helm rollback alone cannot undo database changes.
+forward, and Helm rollback alone cannot undo database changes. Before an update
+migrates, the app copies its database on the same PostgreSQL server as
+`<database>_before_<migration>`; [Undo an update](workspace-recovery.md#undo-an-update)
+swaps it back. With more than one replica, set
+`OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off`, because the copy needs the database to
+itself, and take a backup before upgrading instead. The pre-upgrade backup stays the
+way back when there is no copy: restore it into an isolated installation with the
+previous image before switching traffic back.
 
 Uninstalling the release retains the evidence claim and any trial database claim.
 To reuse the evidence claim on reinstall, set `evidence.existingClaim: oc-office-files`.

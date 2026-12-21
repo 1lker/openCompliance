@@ -401,6 +401,7 @@ pub fn issue_json_with_labels_page(
         "team": { "id": team_id, "key": team_key, "name": "Engineering" },
         "state": { "id": format!("state-{state_name}"), "name": state_name, "type": "completed" },
         "creator": creator,
+        "assignee": null,
         "labels": {
             "nodes": label_nodes,
             "pageInfo": page_info_json(labels_has_next, labels_end_cursor),
@@ -482,6 +483,8 @@ pub fn state_transition_json(
         "fromState": from_state.map(|name| json!({ "id": format!("st-{name}"), "name": name, "type": "started" })),
         "toState": to_state.map(|name| json!({ "id": format!("st-{name}"), "name": name, "type": "started" })),
         "actor": actor,
+        "fromAssignee": null,
+        "toAssignee": null,
     })
 }
 
@@ -827,29 +830,48 @@ impl FakeLinear {
 
     /// Fixture A1/A2-fail: one issue self-approved by its creator before implementation.
     pub fn serve_self_approved(&self, as_of: DateTime<Utc>) {
+        self.serve_assignment(as_of, None, None);
+    }
+
+    pub fn serve_assignment(
+        &self,
+        as_of: DateTime<Utc>,
+        assignee: Option<Value>,
+        reassignment: Option<Value>,
+    ) {
         let created = as_of - Duration::hours(6);
         let approved_at = as_of - Duration::hours(4);
         let implemented_at = as_of - Duration::hours(2);
         self.serve_default_teams();
-        self.set_issues(
-            "",
-            vec![Page::data(issues_data(
-                vec![issue_json(
-                    "iss-102",
-                    "ENG-102",
-                    "team-eng-1",
-                    "ENG",
-                    "Relax ingress allowlist",
-                    "Deployed",
-                    Some(user_json(CREATOR_ID, "Alice Chen")),
-                    created,
-                    Some(implemented_at),
-                    vec!["change"],
-                )],
-                false,
-                None,
-            ))],
+        let mut issue = issue_json(
+            "iss-102",
+            "ENG-102",
+            "team-eng-1",
+            "ENG",
+            "Relax ingress allowlist",
+            "Deployed",
+            Some(user_json(CREATOR_ID, "Alice Chen")),
+            created,
+            Some(implemented_at),
+            vec!["change"],
         );
+        let cursor = reassignment.as_ref().map(|_| "assignment");
+        if let Some(change) = reassignment {
+            // The self-approver is not the creator. Only the next history page reveals the move.
+            issue["creator"] = user_json(APPROVER_ID, "Priya Shah");
+            self.set_issue_history(
+                "iss-102",
+                "assignment",
+                vec![Page::data(issue_history_data(
+                    "iss-102",
+                    vec![change],
+                    false,
+                    None,
+                ))],
+            );
+        }
+        issue["assignee"] = assignee.unwrap_or(Value::Null);
+        self.set_issues("", vec![Page::data(issues_data(vec![issue], false, None))]);
         self.set_issue_details(
             "iss-102",
             vec![Page::data(issue_details_data(
@@ -870,8 +892,8 @@ impl FakeLinear {
                         Some(user_json(CREATOR_ID, "Alice Chen")),
                     ),
                 ],
-                false,
-                None,
+                cursor.is_some(),
+                cursor,
                 Vec::new(),
                 false,
                 None,

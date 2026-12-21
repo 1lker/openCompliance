@@ -90,7 +90,9 @@ pub(crate) async fn token_readable(path: &Path) -> bool {
 
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::CloudflareConnection;
-    if token_readable(Path::new(&config.token_file())).await {
+    if let Some(path) = config.token_file()
+        && token_readable(path).await
+    {
         Probe::ok(id, "configured")
             .with_hint("Reads the Account API Token from OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE.")
     } else {

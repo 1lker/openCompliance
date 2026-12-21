@@ -300,7 +300,8 @@ pub const LINEAR_WORKFLOW_COPY: WorkflowCopy = WorkflowCopy {
 pub struct WorkflowCycleInput<'a, A> {
     pub transitions: &'a [WorkflowTransition<'a, A>],
     pub approved_states: &'a BTreeSet<String>,
-    pub requester_id: &'a str,
+    /// Resolve the person who must be independent of the approver at this transition.
+    pub requester_at: &'a dyn Fn(DateTime<Utc>) -> Option<&'a str>,
     pub entries: &'a [DateTime<Utc>],
     pub first_candidate_idx: usize,
     pub standard_window_start: DateTime<Utc>,
@@ -363,9 +364,26 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
     next_impl: Option<DateTime<Utc>>,
     emergency: EmergencyPolicy<'_>,
 ) -> Result<CycleOutcome<A>, TicketingOverflow> {
-    let requester_id = input.requester_id;
+    let requester_at = input.requester_at;
     let domain = input.domain;
     let copy = input.copy;
+
+    // The implementer must be independent of the approval too. A fixed requester
+    // (access requests and legacy rules) resolves to the same person at both times.
+    let unknown_owner = || CycleOutcome {
+        standing: SharedStanding::UnreadableHistory,
+        approver: None,
+        approval_at: None,
+        implemented_at: cycle_impl,
+        retrospective_deadline: None,
+        missing_parameter: None,
+        reason: "Assignment history and creator identity do not establish separation of duties."
+            .to_owned(),
+    };
+    let Some(implementer) = requester_at(cycle_impl) else {
+        return Ok(unknown_owner());
+    };
+    let owners_at = |at| requester_at(at).map(|owner| [owner, implementer]);
 
     let pre_impl: Vec<&WorkflowTransition<'_, A>> = all_approval_transitions
         .iter()
@@ -385,10 +403,13 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
             .filter(|transition| transition.created_at == latest_at)
             .collect();
 
+        let Some(owners) = owners_at(latest_at) else {
+            return Ok(unknown_owner());
+        };
         let mut self_actors: Vec<&A> = latest
             .iter()
             .filter_map(|transition| transition.actor)
-            .filter(|actor| trimmed_actor_id(Some(*actor)) == Some(requester_id))
+            .filter(|actor| trimmed_actor_id(Some(*actor)).is_some_and(|id| owners.contains(&id)))
             .collect();
         self_actors.sort_by(|a, b| a.actor_id().cmp(b.actor_id()));
         if let Some(&actor) = self_actors.first() {
@@ -427,7 +448,9 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
             let mut independent: Vec<&A> = latest
                 .iter()
                 .filter_map(|transition| transition.actor)
-                .filter(|actor| trimmed_actor_id(Some(*actor)).is_some_and(|id| id != requester_id))
+                .filter(|actor| {
+                    trimmed_actor_id(Some(*actor)).is_some_and(|id| !owners.contains(&id))
+                })
                 .collect();
             independent.sort_by(|a, b| a.actor_id().cmp(b.actor_id()));
             let actor = independent[0];
@@ -500,10 +523,15 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
                     .filter(|transition| transition.created_at == latest_at)
                     .collect();
 
+                let Some(owners) = owners_at(latest_at) else {
+                    return Ok(unknown_owner());
+                };
                 let mut self_actors: Vec<&A> = latest
                     .iter()
                     .filter_map(|transition| transition.actor)
-                    .filter(|actor| trimmed_actor_id(Some(*actor)) == Some(requester_id))
+                    .filter(|actor| {
+                        trimmed_actor_id(Some(*actor)).is_some_and(|id| owners.contains(&id))
+                    })
                     .collect();
                 self_actors.sort_by(|a, b| a.actor_id().cmp(b.actor_id()));
                 if let Some(&actor) = self_actors.first() {
@@ -547,7 +575,7 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
                         .iter()
                         .filter_map(|transition| transition.actor)
                         .filter(|actor| {
-                            trimmed_actor_id(Some(*actor)).is_some_and(|id| id != requester_id)
+                            trimmed_actor_id(Some(*actor)).is_some_and(|id| !owners.contains(&id))
                         })
                         .collect();
                     independent.sort_by(|a, b| a.actor_id().cmp(b.actor_id()));
@@ -575,10 +603,11 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
                         && next_impl.is_none_or(|next_at| transition.created_at <= next_at)
                 })
                 .filter_map(|transition| {
+                    let owners = owners_at(transition.created_at)?;
                     transition
                         .actor
                         .filter(|actor| {
-                            trimmed_actor_id(Some(*actor)).is_some_and(|id| id != requester_id)
+                            trimmed_actor_id(Some(*actor)).is_some_and(|id| !owners.contains(&id))
                         })
                         .map(|actor| (transition.created_at, actor))
                 })
@@ -610,9 +639,13 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
                             && next_impl.is_none_or(|next_at| transition.created_at <= next_at)
                     })
                     .filter_map(|transition| {
+                        let owners = owners_at(transition.created_at)?;
                         transition
                             .actor
-                            .filter(|actor| trimmed_actor_id(Some(*actor)) == Some(requester_id))
+                            .filter(|actor| {
+                                trimmed_actor_id(Some(*actor))
+                                    .is_some_and(|id| owners.contains(&id))
+                            })
                             .map(|actor| (transition.created_at, actor))
                     })
                     .collect();
@@ -718,10 +751,16 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
             })
             .collect();
         known_actors.sort_by(|a, b| (a.0, a.1.actor_id()).cmp(&(b.0, b.1.actor_id())));
+        if known_actors
+            .iter()
+            .any(|(at, _)| requester_at(*at).is_none())
+        {
+            return Ok(unknown_owner());
+        }
         let all_self = !known_actors.is_empty()
-            && known_actors
-                .iter()
-                .all(|(_, actor)| actor.actor_id().trim() == requester_id);
+            && known_actors.iter().all(|(at, actor)| {
+                owners_at(*at).is_some_and(|owners| owners.contains(&actor.actor_id().trim()))
+            });
         if all_self {
             let (created_at, actor) = known_actors[0];
             return Ok(CycleOutcome {
@@ -739,9 +778,9 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
                 ),
             });
         }
-        let independent_after = known_actors
-            .into_iter()
-            .find(|(_, actor)| actor.actor_id().trim() != requester_id);
+        let independent_after = known_actors.into_iter().find(|(at, actor)| {
+            owners_at(*at).is_some_and(|owners| !owners.contains(&actor.actor_id().trim()))
+        });
         let (created_at, actor) = match independent_after {
             Some((at, actor)) => (at, Some(actor.clone())),
             None => (post_impl[0].created_at, None),

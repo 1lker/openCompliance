@@ -602,6 +602,7 @@ pub async fn record(
         kind: VendorChange::Reviewed,
         reopen_reason: None,
         require_active_owner: false,
+        catalog_vendor_id: None,
     };
     let fresh = match reader {
         Some(Extension(reader)) => {

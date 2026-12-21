@@ -9,6 +9,7 @@ import {
   Check,
   ChevronRight,
   ChevronsUpDown,
+  CircleArrowUp,
   CircleCheck,
   FileSearch,
   House,
@@ -24,7 +25,7 @@ import { createContext, useId, useState, type MouseEvent, type ReactNode, type S
 import { ShortcutTooltip } from "../ShortcutTooltip";
 import { goShortcut, shortcuts } from "../shortcuts";
 import { WorkspaceBrandMark } from "./BrandMark";
-import type { ShellNavGroup, ShellNavItem } from "./WorkspaceShellFrame";
+import type { ShellNavGroup, ShellNavItem, ShellUpdateNotice } from "./WorkspaceShellFrame";
 
 /** Where the account dock renders: the icon column (avatar only), the open sidebar or the sheet (a full row). */
 export const DockModeContext = createContext<"rail" | "drawer" | "sidebar">("rail");
@@ -107,6 +108,31 @@ function MenuLink({
   return (
     <li className="oc-sb-item">
       <ShortcutTooltip label={label ?? item.label} keys={goShortcut(item.key)} placement="end">{link}</ShortcutTooltip>
+    </li>
+  );
+}
+
+/**
+ * A newer release: its release notes open in a new tab. The row reads like the menu links beside it, with the
+ * accent on its icon; as icons, the tooltip carries the sentence.
+ */
+function UpdateLink({ notice, collapsed }: { notice: ShellUpdateNotice; collapsed: boolean }) {
+  return (
+    <li className="oc-sb-item">
+      <Tooltip content={notice.description} placement="end" isEnabled={collapsed}>
+        <a
+          href={notice.href}
+          className="oc-sb-btn oc-sb-update"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={notice.description}
+        >
+          <Glyph icon={CircleArrowUp} />
+          <span className="oc-sb-body">
+            <span className="oc-sb-label">{notice.label}</span>
+          </span>
+        </a>
+      </Tooltip>
     </li>
   );
 }
@@ -301,6 +327,7 @@ export function AppSidebar({
   publicLinks,
   inbox,
   settings,
+  updateNotice,
   dock,
   workspaceName,
   workspaceMark,
@@ -316,6 +343,7 @@ export function AppSidebar({
   publicLinks?: readonly ShellNavItem[];
   inbox?: ShellNavItem;
   settings?: ShellNavItem;
+  updateNotice?: ShellUpdateNotice;
   dock: ReactNode;
   workspaceName: ReactNode;
   /** The mark before the name: the workspace's logo. Without it, the product mark. */
@@ -442,9 +470,10 @@ export function AppSidebar({
       </div>
 
       <div className="oc-sb-footer">
-        {settings && (
+        {(updateNotice || settings) && (
           <ul className="oc-sb-menu">
-            <MenuLink item={settings} icon={Settings} collapsed={collapsed} onNavigate={follow} />
+            {updateNotice && <UpdateLink notice={updateNotice} collapsed={collapsed} />}
+            {settings && <MenuLink item={settings} icon={Settings} collapsed={collapsed} onNavigate={follow} />}
           </ul>
         )}
         <div className="oc-sb-user">

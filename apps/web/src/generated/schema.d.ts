@@ -12010,6 +12010,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/release-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getReleaseUpdate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations": {
         parameters: {
             query?: never;
@@ -19833,7 +19849,10 @@ export interface components {
         };
         CloudflareConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Cloudflare account connected in the deployment settings. */
+            /**
+             * @description Whether this workspace has a Cloudflare account connected: in the deployment settings or, on
+             *     a server that hosts several workspaces, with the account and token it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected on the Connectors screen: scheduled runs are
@@ -24656,6 +24675,11 @@ export interface components {
             nextBefore: string | null;
         };
         EditVendor: components["schemas"]["VendorRevisionBinding"] & components["schemas"]["VendorFields"] & {
+            /**
+             * @description Links a vendor added by hand to this starter catalog vendor, which must be one the catalog
+             *     ships. Left out or null, or for a vendor already linked, the vendor keeps its catalog vendor.
+             */
+            catalogVendorId?: string | null;
             /**
              * @description Why the vendor receives personal data without a data processing agreement, up to 2,000
              *     characters. Replaces the recorded reason. An approved or in-use vendor that shares personal
@@ -31013,6 +31037,17 @@ export interface components {
             /** @description Used only on Auto when no browser language is available. */
             workspaceDefault: string;
         };
+        LatestRelease: {
+            /** @description Its release notes. */
+            notesUrl: string;
+            /**
+             * Format: date-time
+             * @description When it was published.
+             */
+            publishedAt?: string | null;
+            /** @description The newest release, such as `0.1.6`. */
+            version: string;
+        };
         /** @description One legal hold (active or released) overriding retention until explicitly released. */
         LegalHold: {
             evidenceClass: components["schemas"]["EvidenceRetentionClass"];
@@ -31127,6 +31162,10 @@ export interface components {
         LinearActor: {
             id: string;
             name: string | null;
+        };
+        /** @description Assignment at a verified workflow transition. Null assignee means unassigned. */
+        LinearApprovalAssignment: {
+            assignee: components["schemas"]["LinearActor"] | null;
         };
         /** @description Full assessment stored in the receipt and returned on the Linear connection view. */
         LinearAssessment: {
@@ -31311,6 +31350,7 @@ export interface components {
         };
         /** @description Per-issue evaluation result stored in the receipt and returned by `GET /api/connectors/linear`. */
         LinearTicketResult: {
+            approvalAssignment?: components["schemas"]["LinearApprovalAssignment"] | null;
             /** Format: date-time */
             approvalAt: string | null;
             approver: components["schemas"]["LinearActor"] | null;
@@ -31319,6 +31359,7 @@ export interface components {
             /** @description Configured emergency label matched on this issue, if any. */
             emergencyLabelMatched: string | null;
             identifier: string;
+            implementationAssignment?: components["schemas"]["LinearApprovalAssignment"] | null;
             /** Format: date-time */
             implementedAt: string | null;
             issueId: string;
@@ -32454,12 +32495,19 @@ export interface components {
         /**
          * @description Request body for `POST /api/connectors/mongodb-atlas/connect`.
          *     Credentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on
-         *     the server and never accepted in HTTP request bodies.
+         *     the server or, when it hosts several workspaces, from the secret this workspace saved, and
+         *     never accepted in HTTP request bodies.
          */
         MongodbAtlasConnectRequest: {
-            /** @description OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`. */
+            /**
+             * @description OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`
+             *     or the one this workspace saved.
+             */
             clientId?: string | null;
-            /** @description MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID`. */
+            /**
+             * @description MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID` or the
+             *     one this workspace saved.
+             */
             orgId?: string | null;
             parameters?: components["schemas"]["MongodbAtlasParameters"] | null;
         };
@@ -32477,6 +32525,7 @@ export interface components {
             permissions: components["schemas"]["MongodbAtlasPermissionPurpose"][];
             running: boolean;
             schedule: components["schemas"]["MongodbAtlasSchedule"] | null;
+            /** @description The path of the secret file on the server; empty when this workspace saved the secret. */
             secretReference: string;
         };
         MongodbAtlasConnectionDetails: {
@@ -39142,6 +39191,12 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        ReleaseUpdate: {
+            /** @description The release this server runs. */
+            current: string;
+            latest?: components["schemas"]["LatestRelease"] | null;
+            status: components["schemas"]["UpdateStatus"];
+        };
         /**
          * @description A connector remediation task closed without proof while its connector was disconnected,
          *     shown alongside the failed check in auditor engagement views and handoffs.
@@ -39368,12 +39423,14 @@ export interface components {
          *
          *     Credentials are never accepted in HTTP request bodies; workspace and optional organization
          *     audit API keys are read strictly from server-configured secret files
-         *     (`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`).
+         *     (`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`) or, when
+         *     the server hosts several workspaces, from the keys this workspace saved.
          */
         RenderConnectRequest: {
             /**
              * @description Optional Scale/Enterprise Render organization ID (requires
-             *     `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server).
+             *     `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server or an audit log key this
+             *     workspace saved).
              */
             orgId?: string | null;
             /** @description Optional Render owner ID to select if a key sees more than one workspace. */
@@ -46218,6 +46275,8 @@ export interface components {
             label: string;
             severity: components["schemas"]["IncidentSeverity"];
         };
+        /** @enum {string} */
+        UpdateStatus: "available" | "current" | "off" | "unknown";
         /** @description A training's new fields and audience, replacing the old ones. */
         UpdateTraining: {
             audience: components["schemas"]["TrainingAudienceInput"];
@@ -69398,7 +69457,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description MongoDB Atlas refused the Service Account credentials or permissions; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed while Atlas was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -71889,7 +71948,7 @@ export interface operations {
                     "application/json": components["schemas"]["RenderConnection"];
                 };
             };
-            /** @description Invalid parameters, org ID, or unreadable server token file */
+            /** @description Invalid parameters or org ID, or an API key that cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -71925,7 +71984,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Render refused the API key or required scope; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -109746,6 +109805,44 @@ export interface operations {
             };
         };
     };
+    getReleaseUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether a newer release than this server's is out. The server asks GitHub at most twice a day and sends nothing about the installation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseUpdate"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administrator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listRemediationTasks: {
         parameters: {
             query?: {
@@ -122022,7 +122119,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Expected revision is stale, the vendor has ended, or the request ID belongs to a different change */
+            /** @description Expected revision is stale, the vendor has ended, the request ID belongs to a different change, or another vendor on the register is already linked to the catalog vendor */
             409: {
                 headers: {
                     [name: string]: unknown;

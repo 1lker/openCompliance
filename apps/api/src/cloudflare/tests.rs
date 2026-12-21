@@ -19,7 +19,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config,
+    Config, Connector,
     routes::{configure_schedule, read, run_now},
     rules::{
         ACCOUNT_2FA_ENFORCED, ACCOUNT_SETTINGS_READ, ALL_MEMBERS_2FA, ALWAYS_USE_HTTPS,
@@ -96,7 +96,7 @@ async fn shown(state: &AppState, cloudflare: &CloudflareExt, headers: &HeaderMap
         "/connectors/cloudflare",
         read(
             State(state.clone()),
-            cloudflare.clone().map(Extension),
+            cloudflare.clone().map(Connector::of).map(Extension),
             headers.clone(),
         ),
     )
@@ -119,7 +119,7 @@ async fn started(
         "/connectors/cloudflare/runs",
         run_now(
             State(state.clone()),
-            cloudflare.clone().map(Extension),
+            cloudflare.clone().map(Connector::of).map(Extension),
             headers.clone(),
             Ok(Json(request.unwrap())),
         ),
@@ -150,7 +150,7 @@ async fn scheduled_every(
         "/connectors/cloudflare/schedule",
         configure_schedule(
             State(state.clone()),
-            cloudflare.clone().map(Extension),
+            cloudflare.clone().map(Connector::of).map(Extension),
             headers.clone(),
             Ok(Json(request.unwrap())),
         ),
@@ -644,7 +644,7 @@ async fn auth_and_cross_workspace_isolation_return_byte_identical_404_bodies() {
     let config = Config::fixture(&owner, ACCOUNT_ID, fake.origin.clone(), file);
 
     // Unauthenticated requests through the full router return 401.
-    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config.clone())));
     let (status, _) = raw_request(
         &deployment,
         Method::GET,
