@@ -770,15 +770,84 @@ async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
             .await
             .unwrap();
     }
+
+    // Hand-overs within the end date itself: Omar's relay reached Ada at 10:00 and went back to
+    // him at 15:00, and Ada's round trip went to Omar at 10:00 and back to her at 15:00.
+    let mut same_day = Vec::new();
+    for (cookie, name) in [(&omar, "Morning relay"), (&ada, "Round trip")] {
+        let (status, bytes) = send(
+            &f.app,
+            Method::POST,
+            "/api/api-tokens",
+            cookie,
+            Some(json!({
+                "serviceAccount": true,
+                "requestId": format!("offboarding-same-day-{}", same_day.len()),
+                "name": name,
+                "scopes": ["read_status"],
+                "expiresOn": expires_on,
+            })),
+        )
+        .await;
+        let body = json_of(&bytes);
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let account = body["token"]["serviceAccountId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        sqlx::query(
+            "UPDATE api_tokens SET created_at = $3
+             WHERE workspace_id = $1 AND service_account_id = $2::bigint",
+        )
+        .bind(&f.workspace)
+        .bind(&account)
+        .bind(before - Duration::days(1))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+        same_day.push(account);
+    }
+    for (account, first, second) in [(&same_day[0], "ada", "omar"), (&same_day[1], "omar", "ada")] {
+        for (to, hour) in [(first, 10), (second, 15)] {
+            hand_over(account, to).await;
+            sqlx::query(
+                "UPDATE access_events SET occurred_at = $4
+                 WHERE workspace_id = $1 AND kind = 'service_account_reassigned'
+                   AND api_token_id = $2::bigint AND service_responsibility->>'to' = $3",
+            )
+            .bind(&f.workspace)
+            .bind(account)
+            .bind(to)
+            .bind(at(left_on, hour))
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        }
+    }
+
     let record = f.record(departure).await;
     let items = services(&record);
     let names: Vec<_> = items.iter().map(|item| item["name"].clone()).collect();
     assert_eq!(
         names,
-        [json!("Billing sync"), json!("Shared sync")],
+        [
+            json!("Billing sync"),
+            json!("Morning relay"),
+            json!("Round trip"),
+            json!("Shared sync")
+        ],
         "{record}"
     );
     assert_eq!(items[0]["state"], "overdue");
+    // Ada answered for the relay for part of her end date, and it left her that day.
+    assert_eq!(items[1]["state"], "on_time");
     assert_eq!(items[1]["serviceAccountEnd"], "handed_over");
+    assert_eq!(items[1]["removedOn"], left_on.to_string());
     assert_eq!(items[1]["owner"]["id"], "omar");
+    // The round trip came back to Ada the same day, so it was still hers when the day ended.
+    assert_eq!(items[2]["state"], "overdue");
+    assert_eq!(items[2]["serviceAccountEnd"], Value::Null);
+    assert_eq!(items[2]["owner"]["id"], "ada");
+    assert_eq!(items[3]["serviceAccountEnd"], "handed_over");
+    assert_eq!(items[3]["owner"]["id"], "omar");
 }
