@@ -2024,12 +2024,6 @@
       "startNext": "Avviare l’intervallo successivo dal punto di ripresa.",
       "incomplete": "Raccolta incompleta",
       "complete": "Raccolta completa",
-      "captured_one": "{{number}} pull request acquisita.",
-      "captured_many": "{{number}} pull request acquisite.",
-      "captured_other": "{{number}} pull request acquisite.",
-      "checkpointStays": "Il punto di ripresa resta al <date/>.",
-      "checkpointAt": "Punto di ripresa: <date/>.",
-      "unset": "Il punto di ripresa resta da impostare.",
       "coverageHint": "Lo stato della raccolta descrive la copertura dell’origine. Gli esiti delle verifiche vengono valutati separatamente.",
       "useCheckpoint": "Inizia dal punto di ripresa"
     },

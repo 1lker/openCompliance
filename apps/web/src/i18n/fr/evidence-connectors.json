@@ -2024,12 +2024,6 @@
       "startNext": "Commencez la période suivante au point de reprise.",
       "incomplete": "Collecte incomplète",
       "complete": "Collecte complète",
-      "captured_one": "{{number}} pull request collectée.",
-      "captured_other": "{{number}} pull requests collectées.",
-      "captured_many": "{{number}} pull requests collectées.",
-      "checkpointStays": "Le point de reprise reste au <date/>.",
-      "checkpointAt": "Le point de reprise est au <date/>.",
-      "unset": "Le point de reprise reste indéfini.",
       "coverageHint": "L’état de la collecte décrit la couverture de la source. Les résultats des vérifications sont évalués séparément.",
       "useCheckpoint": "Commencer au point de reprise"
     },

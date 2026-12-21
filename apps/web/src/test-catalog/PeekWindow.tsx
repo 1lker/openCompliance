@@ -40,6 +40,7 @@ export default function PeekWindow({ access, title, onClose, onReload }: {
           repositories={selectedRepositories(repositories.state)}
           onAccessFailure={accessFailure}
           onHealthChanged={onReload}
+          isDialog
         />
       )}
     </InfoDialog>

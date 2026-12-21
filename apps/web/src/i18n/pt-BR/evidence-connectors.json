@@ -2024,12 +2024,6 @@
       "startNext": "Inicie o próximo intervalo no ponto de controle.",
       "incomplete": "Coleta incompleta",
       "complete": "Coleta completa",
-      "captured_one": "{{number}} pull request capturada.",
-      "captured_other": "{{number}} pull requests capturadas.",
-      "captured_many": "{{number}} pull requests capturadas.",
-      "checkpointStays": "O ponto de controle permanece em <date/>.",
-      "checkpointAt": "O ponto de controle está em <date/>.",
-      "unset": "O ponto de controle continua indefinido.",
       "coverageHint": "O status da coleta descreve a cobertura da fonte. Os resultados das verificações são avaliados separadamente.",
       "useCheckpoint": "Usar ponto de controle como início"
     },

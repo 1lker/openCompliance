@@ -1988,11 +1988,6 @@
       "startNext": "Start the next window at the checkpoint.",
       "incomplete": "Collection incomplete",
       "complete": "Collection complete",
-      "captured_one": "{{number}} pull request captured.",
-      "captured_other": "{{number}} pull requests captured.",
-      "checkpointStays": "Checkpoint stays at <date/>.",
-      "checkpointAt": "Checkpoint is at <date/>.",
-      "unset": "Checkpoint remains unset.",
       "coverageHint": "Collection status describes source coverage. Check outcomes are evaluated separately.",
       "useCheckpoint": "Use checkpoint as start"
     },

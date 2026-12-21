@@ -1988,11 +1988,6 @@
       "startNext": "次の期間をチェックポイントから開始します。",
       "incomplete": "収集未完了",
       "complete": "収集完了",
-      "captured_one": "プルリクエスト{{number}}件を取得しました。",
-      "captured_other": "プルリクエスト{{number}}件を取得しました。",
-      "checkpointStays": "チェックポイントは<date/>のままです。",
-      "checkpointAt": "チェックポイントは<date/>です。",
-      "unset": "チェックポイントは未設定のままです。",
       "coverageHint": "収集状況は取得元の網羅範囲を示します。チェック結果は別に評価されます。",
       "useCheckpoint": "チェックポイントを開始日時に使用"
     },

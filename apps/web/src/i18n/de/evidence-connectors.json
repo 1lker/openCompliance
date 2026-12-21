@@ -1988,11 +1988,6 @@
       "startNext": "Beginnen Sie den nächsten Zeitraum beim letzten Erfassungsstand.",
       "incomplete": "Erfassung unvollständig",
       "complete": "Erfassung abgeschlossen",
-      "captured_one": "{{number}} Pull Request erfasst.",
-      "captured_other": "{{number}} Pull Requests erfasst.",
-      "checkpointStays": "Erfassungsstand bleibt bei <date/>.",
-      "checkpointAt": "Erfassungsstand ist <date/>.",
-      "unset": "Erfassungsstand bleibt offen.",
       "coverageHint": "Der Erfassungsstatus beschreibt die Quellenabdeckung. Prüfergebnisse werden separat ausgewertet.",
       "useCheckpoint": "Erfassungsstand als Start verwenden"
     },

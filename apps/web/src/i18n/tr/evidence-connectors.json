@@ -1988,11 +1988,6 @@
       "startNext": "Sonraki zaman aralığını kontrol noktasından başlatın.",
       "incomplete": "Veri toplama tamamlanmadı",
       "complete": "Veri toplama tamamlandı",
-      "captured_one": "{{number}} çekme isteği kaydedildi.",
-      "captured_other": "{{number}} çekme isteği kaydedildi.",
-      "checkpointStays": "Kontrol noktası değişmedi: <date/>.",
-      "checkpointAt": "Kontrol noktası: <date/>.",
-      "unset": "Kontrol noktası hâlâ belirlenmedi.",
       "coverageHint": "Veri toplama durumu kaynak kapsamını gösterir. Doğrulama sonuçları ayrı değerlendirilir.",
       "useCheckpoint": "Kontrol noktasını başlangıç olarak kullan"
     },
