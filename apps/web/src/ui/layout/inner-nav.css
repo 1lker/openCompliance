@@ -284,7 +284,8 @@
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
     align-self: flex-start;
-    min-block-size: var(--size-element-md);
+    /* The tallest single-line facet is one border wider than the nominal control height. */
+    min-block-size: calc(var(--size-element-md) + var(--border-width));
   }
 }
 
