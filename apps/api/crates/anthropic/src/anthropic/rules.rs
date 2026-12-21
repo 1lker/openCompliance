@@ -1,5 +1,5 @@
 //! Organization membership and active API keys. Only the local receipt holds the HR snapshot.
-use super::client::Data;
+use super::client::{Data, KeyScope};
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
@@ -198,7 +198,9 @@ impl Outcome {
 /// The error that held back the most: a failed organization or member read, else a failed API
 /// key read.
 pub fn primary_source_error(inputs: &Inputs) -> Option<SourceError> {
-    inputs.source_error.or(inputs.keys_source_error)
+    inputs.source_error.or(inputs.keys_source_error).or_else(|| {
+        matches!(inputs.data.key_scope, KeyScope::NonAdmin).then_some(SourceError::PermissionDenied)
+    })
 }
 pub fn permission_granted(inputs: &Inputs) -> Option<bool> {
     match primary_source_error(inputs) {
@@ -214,6 +216,9 @@ pub fn health_reason(inputs: &Inputs) -> Option<String> {
         (Some(error), _) => source_error_reason(error),
         (None, Some(SourceError::PermissionDenied)) => KEYS_REFUSED.to_owned(),
         (None, Some(error)) => source_error_reason(error),
+        (None, None) if matches!(inputs.data.key_scope, KeyScope::NonAdmin) => {
+            return Some(inputs.data.key_scope.summary());
+        }
         (None, None) => return None,
     };
     Some(match &inputs.data.refusal {
@@ -337,6 +342,9 @@ fn evaluate_keys(inputs: &Inputs) -> Evaluation {
         }
     }
     let mut coverage = Coverage::complete();
+    if matches!(inputs.data.key_scope, KeyScope::NonAdmin) {
+        coverage = coverage.and(true, CoverageReason::MissingPermission);
+    }
     if facts.future {
         coverage = coverage.and(true, CoverageReason::SourceUnavailable)
     }
@@ -344,7 +352,8 @@ fn evaluate_keys(inputs: &Inputs) -> Evaluation {
         outcome: facts.outcome(now, days),
         judged: serde_json::json!(facts),
         summary: format!(
-            "{} active keys, {} without a principal, {} outside policy.",
+            "{} {} active keys, {} without a principal, {} outside policy.",
+            inputs.data.key_scope.summary(),
             facts.active,
             facts.unbound,
             failures.len()
