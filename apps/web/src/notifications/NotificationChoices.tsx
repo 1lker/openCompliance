@@ -91,7 +91,7 @@ function emailOptions(defaultChoice: NotificationChoice) {
 
 // A rich label lets the translated default marker wrap with its choice.
 function emailLabel(option: SelectorOptionData) {
-  return <span>{option.label}</span>;
+  return <Text as="span">{option.label}</Text>;
 }
 
 function digestDescription(preferences: MyNotificationPreferences, cadence: DigestCadence) {
