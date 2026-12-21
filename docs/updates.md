@@ -18,7 +18,7 @@ Pin a release such as `0.1.5` when you want to choose when to update, and `lates
 ## Before an update
 
 - An update applies every database migration since your version in one start, so you can skip releases.
-- Migrations only go forward. An older version refuses to start on a database a newer one has migrated. To go back, restore the backup taken before the update.
+- Migrations only go forward. An older version refuses to start on a database a newer one has migrated. To go back, swap in the copy the app took before migrating ([Undo an update](workspace-recovery.md#undo-an-update)) or restore the backup taken before the update.
 - Take a backup first: [Backup, restore, and upgrade](workspace-recovery.md). If updates run on their own, schedule a nightly backup so a recent one always exists.
 
 ## Update by hand
