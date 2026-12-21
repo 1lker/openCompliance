@@ -242,6 +242,44 @@ pub(super) struct Change<'a> {
     pub(super) catalog_vendor_id: Option<&'a str>,
 }
 
+/// Links a vendor added by hand to a starter catalog vendor. A vendor already linked keeps its
+/// link, and a catalog vendor another vendor still on the register is linked to is refused.
+async fn link_catalog_vendor(
+    tx: &mut Transaction<'static, Postgres>,
+    member: &Member,
+    id: i64,
+    catalog_vendor_id: &str,
+) -> Result<(), AppError> {
+    let taken = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (
+             SELECT 1 FROM vendors other
+             WHERE other.workspace_id = $1 AND other.id <> $2 AND other.catalog_vendor_id = $3
+               AND (SELECT r.status FROM vendor_revisions r
+                    WHERE (r.workspace_id, r.vendor_id) = (other.workspace_id, other.id)
+                    ORDER BY r.revision DESC LIMIT 1) <> 'ended')",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(catalog_vendor_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if taken {
+        return Err(conflict(ErrorCode::Conflict));
+    }
+    sqlx::query(
+        "UPDATE vendors SET catalog_vendor_id = $3
+         WHERE workspace_id = $1 AND id = $2 AND catalog_vendor_id IS NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(catalog_vendor_id)
+    .execute(&mut **tx)
+    .await
+    .map_err(errors::database_input)?;
+    Ok(())
+}
+
 /// Runs one vendor change for an authorized operator: replay, stale check, the change itself,
 /// the rules, and the new revision, in one transaction.
 pub(super) async fn revise(
@@ -289,16 +327,7 @@ pub(super) async fn revise(
                 )
                 .await?;
                 if let Some(catalog_vendor_id) = change.catalog_vendor_id {
-                    sqlx::query(
-                        "UPDATE vendors SET catalog_vendor_id = $3
-                         WHERE workspace_id = $1 AND id = $2 AND catalog_vendor_id IS NULL",
-                    )
-                    .bind(&member.workspace_id)
-                    .bind(id)
-                    .bind(catalog_vendor_id)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(errors::database_input)?;
+                    link_catalog_vendor(&mut tx, &member, id, catalog_vendor_id).await?;
                 }
                 if let Some(tier) = next.tier
                     && (next.data_shared != before.data_shared

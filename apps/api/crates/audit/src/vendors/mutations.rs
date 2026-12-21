@@ -135,7 +135,7 @@ pub async fn create(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor or owner unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change", body = ApiError),
+        (status = 409, description = "Expected revision is stale, the vendor has ended, the request ID belongs to a different change, or another vendor on the register is already linked to the catalog vendor", body = ApiError),
         (status = 500, description = "The revision could not be stored", body = ApiError)
     )
 )]

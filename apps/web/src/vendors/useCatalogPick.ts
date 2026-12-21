@@ -48,6 +48,8 @@ export function useCatalogPick({ onAccessChange, onFill, onOpenExisting, linking
         if (own.signal.aborted) return;
         setPending(null);
         if (existing && linkingVendorId !== undefined) {
+          // A refused pick leaves no catalog vendor chosen, so saving never links one the picker no longer shows.
+          setChosen(null);
           setTaken({ vendor, existing });
           return;
         }

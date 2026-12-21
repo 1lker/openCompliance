@@ -122024,7 +122024,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Expected revision is stale, the vendor has ended, or the request ID belongs to a different change */
+            /** @description Expected revision is stale, the vendor has ended, the request ID belongs to a different change, or another vendor on the register is already linked to the catalog vendor */
             409: {
                 headers: {
                     [name: string]: unknown;
