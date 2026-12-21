@@ -192,12 +192,14 @@ The AWS connector runs three IAM Identity Center access-governance checks throug
 
 **Account and Region scope.** Deploy the read-only role in the **AWS Organizations management account** or a **delegated administrator account** where AWS IAM Identity Center is enabled. Open Compliance discovers IAM Identity Center across selected Regions (`OPEN_COMPLIANCE_AWS_REGIONS` or all enabled Regions), reads permission sets and account assignments from each instance's authoritative `PrimaryRegion`, and deduplicates replicated Regions against that primary Region with no extra AWS charge. If you restrict `OPEN_COMPLIANCE_AWS_REGIONS`, include each instance's `PrimaryRegion` or the three checks fail closed with a coverage gap. Account Instances (`PermissionSetsEnabled: false`) do not support AWS account permission-set assignments: `aws-identity-center-privileged-access-approved@1` and `aws-identity-center-session-duration@1` evaluate as `insufficient_evidence` with complete coverage while overall AWS connector health remains verified, and **Verify connection** reports the 7 permission-set actions as not checked yet rather than missing. In accounts where no active IAM Identity Center instance exists, **Verify connection** probes `sso:ListInstances` and reports the remaining 11 parameterized Identity Center actions as not checked yet.
 
-**Accounts without an owned instance.** All three checks require complete instance listings in every selected Region. If none of the listed instances belongs to this account, the checks report `not_applicable` in two cases:
+**Instance visibility.** The checks evaluate every listed instance, including an organization instance visible to a delegated administrator and owned by the management account. An empty IAM role path in the administrator account does not change that evaluation.
 
-- [DescribeOrganization](https://docs.aws.amazon.com/organizations/latest/APIReference/API_DescribeOrganization.html) returns `AWSOrganizationsNotInUseException` and no instance was listed in any selected Region.
-- The organization management account ID differs from the connected account ID and [ListRoles](https://docs.aws.amazon.com/IAM/latest/APIReference/API_ListRoles.html) returns zero roles across all pages under `/aws-reserved/sso.amazonaws.com/`. This includes regional subpaths. An organization instance owned by another account does not establish that its permission sets are provisioned here.
+Only when every selected Region returns a complete, empty instance list can the checks report `not_applicable` for absence of Identity Center access. Either of these conditions must also hold:
 
-A role in the reserved path, a management account with no instance, or a denied or incomplete read leaves the result at `insufficient_evidence`. IAM user access is assessed separately.
+- [DescribeOrganization](https://docs.aws.amazon.com/organizations/latest/APIReference/API_DescribeOrganization.html) returns `AWSOrganizationsNotInUseException`.
+- The organization management account ID differs from the connected account ID and [ListRoles](https://docs.aws.amazon.com/IAM/latest/APIReference/API_ListRoles.html) returns zero roles across all pages under `/aws-reserved/sso.amazonaws.com/`. This includes regional subpaths.
+
+With no visible instance, a role in the reserved path, a management account, or a denied or incomplete read leaves the result at `insufficient_evidence`. IAM user access is assessed separately.
 
 **Required permissions (14 read-only actions).** AWS managed `SecurityAudit` already includes all 14 actions below, so existing `OpenComplianceReadOnly` roles using AWS-owned keys (the default for single-Region instances) require no redeployment and no KMS permissions. No write permissions and no credential or secret reads are required.
 
@@ -206,8 +208,8 @@ A role in the reserved path, a management account with no instance, or a denied 
 | Action | Why it is needed | Checks |
 | --- | --- | --- |
 | `organizations:DescribeOrganization` | Distinguishes standalone, management and member accounts | All three Identity Center checks |
-| `iam:ListRoles` | Checks the reserved IAM Identity Center role path in member accounts without an owned instance | All three Identity Center checks |
-| `sso:ListInstances` | Discovers IAM Identity Center instances, their owner account IDs, each instance's `PrimaryRegion` / `Regions[]` replication metadata, and its `IdentityStoreId` across Regions | `aws-identity-center-privileged-access-approved@1`, `aws-identity-center-leavers-deactivated@1`, `aws-identity-center-session-duration@1` |
+| `iam:ListRoles` | Checks the reserved IAM Identity Center role path in member accounts without a visible instance | All three Identity Center checks |
+| `sso:ListInstances` | Discovers IAM Identity Center instances, each instance's `PrimaryRegion` / `Regions[]` replication metadata, and its `IdentityStoreId` across Regions | `aws-identity-center-privileged-access-approved@1`, `aws-identity-center-leavers-deactivated@1`, `aws-identity-center-session-duration@1` |
 | `sso:DescribeInstance` | Reads `PermissionSetsEnabled` so Account Instances are recognized without failing on permission-set reads | `aws-identity-center-privileged-access-approved@1`, `aws-identity-center-session-duration@1` |
 | `sso:ListPermissionSets` | Lists every permission set ARN provisioned in each active Organization Instance's primary Region | `aws-identity-center-privileged-access-approved@1`, `aws-identity-center-session-duration@1` |
 | `sso:DescribePermissionSet` | Reads each permission set's name and ISO-8601 `SessionDuration` | `aws-identity-center-privileged-access-approved@1`, `aws-identity-center-session-duration@1` |

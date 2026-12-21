@@ -2116,13 +2116,20 @@ fn details(evaluation: &collect::Evaluation) -> String {
 }
 
 /// Exercise discovery and offline replay together for the Identity Center HTTP error test.
-pub(super) async fn check_identity_center_absence() {
+pub(super) async fn check_identity_center_absence(
+    parse_instances: fn(&serde_json::Value) -> Answer<Page<IdentityCenterInstance>>,
+) {
     let mut fake = healthy();
     let settings = essential_eight::healthy_settings();
     fake.sso_instances
         .insert((US.to_owned(), None), page(Vec::new()));
     use OrganizationStatus::{Management, Member, Standalone};
     use Outcome::{InsufficientEvidence, NotApplicable};
+    let checks = [
+        rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        rules::IDENTITY_CENTER_SESSION_DURATION,
+    ];
     for (organization, roles, expected) in [
         (Ok(Standalone), Err(CallError::Unavailable), NotApplicable),
         (Ok(Management), Ok(false), InsufficientEvidence),
@@ -2139,11 +2146,7 @@ pub(super) async fn check_identity_center_absence() {
     ] {
         fake.organization = organization;
         fake.identity_center_roles = roles;
-        for rule in [
-            rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
-            rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
-            rules::IDENTITY_CENTER_SESSION_DURATION,
-        ] {
+        for rule in checks {
             let (eval, finished) = eval_rule(&fake, &settings, rule).await;
             assert_eq!(eval.outcome, expected, "{}", rule.id);
             assert_eq!(replay_eval(&fake, rule, eval, finished).unwrap(), expected);
@@ -2160,27 +2163,34 @@ pub(super) async fn check_identity_center_absence() {
         );
     }
     fake.identity_center_roles = Ok(false);
-    identity_center::healthy_account(&mut fake);
-    let rule = rules::IDENTITY_CENTER_SESSION_DURATION;
-    assert_eq!(outcome(&fake, rule).await, Outcome::Passed);
-    let key = (US.to_owned(), None);
-    fake.sso_instances
-        .get_mut(&key)
-        .unwrap()
-        .as_mut()
-        .unwrap()
-        .items[0]
-        .owner_account_id = PARTNER_ACCOUNT.to_owned();
-    assert_eq!(outcome(&fake, rule).await, NotApplicable);
-    fake.identity_center_roles = Ok(true);
-    assert_eq!(outcome(&fake, rule).await, InsufficientEvidence);
-    fake.identity_center_roles = Ok(false);
     fake.sso_instances
         .insert((EU.to_owned(), None), Err(CallError::Denied));
-    assert_eq!(
-        outcome(&fake, rules::IDENTITY_CENTER_SESSION_DURATION).await,
-        Outcome::InsufficientEvidence
-    );
+    for rule in checks {
+        assert_eq!(outcome(&fake, rule).await, InsufficientEvidence);
+    }
+
+    // The delegated administrator sees the management account's instance even
+    // when no permission set is provisioned in the administrator's own account.
+    identity_center::healthy_account(&mut fake);
+    let key = (US.to_owned(), None);
+    let instance = &fake.sso_instances[&key].as_ref().unwrap().items[0];
+    let delegated = parse_instances(&serde_json::json!({"Instances": [{
+        "OwnerAccountId": PARTNER_ACCOUNT,
+        "InstanceArn": instance.arn,
+        "IdentityStoreId": instance.identity_store_id,
+        "PrimaryRegion": US,
+        "Status": "ACTIVE"
+    }]}))
+    .unwrap();
+    fake.sso_instances.insert(key, Ok(delegated));
+    for rule in checks {
+        let (eval, finished) = eval_rule(&fake, &settings, rule).await;
+        assert_eq!(eval.outcome, Outcome::Passed, "{}", rule.id);
+        assert_eq!(
+            replay_eval(&fake, rule, eval, finished).unwrap(),
+            Outcome::Passed
+        );
+    }
 }
 
 /// A denied GenerateCredentialReport is named as the call that failed, not the report read
@@ -3849,7 +3859,6 @@ mod lease {
                 &self,
             ) -> Result<Vec<IdentityCenterInstance>, CallError> {
                 Ok(vec![IdentityCenterInstance {
-                    owner_account_id: super::ACCOUNT.to_owned(),
                     arn: "arn:aws:sso:::instance/ssoins-7223000000000001".to_owned(),
                     identity_store_id: "d-9067000001".to_owned(),
                     name: Some("Org".to_owned()),

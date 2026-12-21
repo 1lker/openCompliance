@@ -974,7 +974,7 @@ pub(crate) const SECURITY_FINDINGS_TIMELY_TRIAGE: RuleIdentity = identity(
     "Unarchived Amazon GuardDuty findings and active NEW AWS Security Hub threat findings do not exceed the workspace's configured triage SLA for their severity band in any selected Region.",
 );
 
-/// Reads the reserved role path for member accounts without an owned instance.
+/// Reads the reserved role path for member accounts without a visible instance.
 pub(crate) const LIST_ROLES: &str = "iam:ListRoles";
 /// Distinguishes standalone, management and member accounts.
 pub(crate) const DESCRIBE_ORGANIZATION: &str = "organizations:DescribeOrganization";

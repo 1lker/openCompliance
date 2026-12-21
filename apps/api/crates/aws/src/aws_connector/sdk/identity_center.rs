@@ -559,12 +559,7 @@ fn parse_instances_page(body: &Value) -> Result<Page<IdentityCenterInstance>, Ca
         let status = parse_instance_status(require_non_empty_string(entry, "Status")?);
         let regions = parse_instance_regions(entry)?;
         let primary_region = resolve_primary_region(entry, &regions)?;
-        let owner_account_id = require_non_empty_string(entry, "OwnerAccountId")?;
-        if !crate::aws_connector::account_id_shape(&owner_account_id) {
-            return Err(CallError::Unavailable);
-        }
         items.push(IdentityCenterInstance {
-            owner_account_id,
             arn,
             identity_store_id,
             name,
@@ -1276,7 +1271,8 @@ mod tests {
         );
         assert!(super::classify_organization(MEMBER, Err(denied_err.clone())).is_err());
         assert!(super::classify_organization(MEMBER, Err(err_500.clone())).is_err());
-        crate::aws_connector::tests::check_identity_center_absence().await;
+        crate::aws_connector::tests::check_identity_center_absence(super::parse_instances_page)
+            .await;
 
         // Feed the classified live errors into all 3 Identity Center evaluators + portable export.
         let now = chrono::Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap();

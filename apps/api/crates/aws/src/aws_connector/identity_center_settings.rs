@@ -406,7 +406,7 @@ impl IdentityCenterAbsence {
             }
             Self::MemberWithoutRoles => serde_json::json!({
                 "organization_member": true,
-                "owned_instances_in_selected_regions": 0,
+                "instances_in_selected_regions": 0,
                 "identity_center_roles": 0,
             }),
         }

@@ -55,10 +55,10 @@ const LIST_USERS_CALL: &str = "Identity Store ListUsers";
 const LIST_GROUPS_CALL: &str = "Identity Store ListGroups";
 const LIST_GROUP_MEMBERSHIPS_CALL: &str = "Identity Store ListGroupMemberships";
 
-/// Regional evidence when only foreign instances were visible or none were listed.
-const NO_OWNED_INSTANCE: &str = "This account owns no IAM Identity Center instance in this Region.";
+/// Regional evidence for an empty instance listing.
+const NO_VISIBLE_INSTANCE: &str = "No IAM Identity Center instance is visible in this Region.";
 /// Account summary when absence of permission sets could not be established.
-const UNPROVEN_ACCESS: &str = "This account owns no visible IAM Identity Center instance in the selected Regions. The available evidence cannot rule out organization access. Connect the management account or a delegated administrator to assess the organization instance.";
+const UNPROVEN_ACCESS: &str = "No IAM Identity Center instance is visible in the selected Regions. The available evidence cannot rule out organization access. Connect the management account or a delegated administrator to assess the organization instance.";
 const PRIVILEGED_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
 const LEAVERS_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
 const SESSION_SOURCE: &str = "AWS IAM Identity Center (sso-admin)";
@@ -278,7 +278,6 @@ pub(crate) async fn read<S: Source>(
     let mut failed_regions: BTreeSet<String> = BTreeSet::new();
     let selected_set: BTreeSet<String> = sorted_regions.iter().cloned().collect();
 
-    let mut has_owned_instance = false;
     for region in &sorted_regions {
         let listed = by(
             deadline,
@@ -289,7 +288,6 @@ pub(crate) async fn read<S: Source>(
             Ok(mut instances) => {
                 instances.sort_by(|a, b| a.arn.cmp(&b.arn));
                 for instance in &instances {
-                    has_owned_instance |= instance.owner_account_id == source.account_id();
                     if instance.status == IdentityCenterInstanceStatus::Active
                         && region_replication_non_active_status(instance, region).is_none()
                         && instance_primary_region(instance, region) == region.as_str()
@@ -306,30 +304,28 @@ pub(crate) async fn read<S: Source>(
         }
     }
 
-    // Inactive and replicated owned instances still block a conclusion of absence.
-    let absence =
-        if !has_owned_instance && !listed_by_region.is_empty() && failed_regions.is_empty() {
-            match by(deadline, source.organization_status()).await {
-                Ok(OrganizationStatus::Standalone)
-                    if listed_by_region
-                        .iter()
-                        .all(|(_, listed)| listed.as_ref().is_ok_and(Vec::is_empty)) =>
-                {
-                    Some(IdentityCenterAbsence::Standalone)
-                }
-                Ok(OrganizationStatus::Member)
-                    if matches!(
-                        by(deadline, source.has_identity_center_roles()).await,
-                        Ok(false)
-                    ) =>
-                {
-                    Some(IdentityCenterAbsence::MemberWithoutRoles)
-                }
-                _ => None,
+    // A delegated administrator can see an instance owned by the management account.
+    // Only complete, empty listings across all selected Regions establish absence.
+    let absence = if !listed_by_region.is_empty()
+        && listed_by_region
+            .iter()
+            .all(|(_, listed)| listed.as_ref().is_ok_and(Vec::is_empty))
+    {
+        match by(deadline, source.organization_status()).await {
+            Ok(OrganizationStatus::Standalone) => Some(IdentityCenterAbsence::Standalone),
+            Ok(OrganizationStatus::Member)
+                if matches!(
+                    by(deadline, source.has_identity_center_roles()).await,
+                    Ok(false)
+                ) =>
+            {
+                Some(IdentityCenterAbsence::MemberWithoutRoles)
             }
-        } else {
-            None
-        };
+            _ => None,
+        }
+    } else {
+        None
+    };
 
     let mut seen_instances = BTreeSet::new();
     let mut seen_user_stores = BTreeSet::new();
@@ -341,10 +337,7 @@ pub(crate) async fn read<S: Source>(
     // replicas against the primary Region and skipping ListPermissionSets on Account Instances.
     for (region, listed) in listed_by_region {
         let instances = match listed {
-            // Preserve normal evaluation when any owned instance exists. A foreign
-            // instance alone cannot establish access in this account.
-            Ok(instances) if has_owned_instance => instances,
-            Ok(_) => Vec::new(),
+            Ok(instances) => instances,
             Err(error) => {
                 region_reads.push(RegionRead {
                     region,
@@ -1062,7 +1055,7 @@ pub(crate) fn privileged_access_approved(
 
         let verdict =
             if region_unproven.is_empty() && region_gaps.is_empty() && region_info.is_empty() {
-                RegionVerdict::Pass(NO_OWNED_INSTANCE.to_owned())
+                RegionVerdict::Pass(NO_VISIBLE_INSTANCE.to_owned())
             } else {
                 RegionVerdict::Detailed {
                     failures: Vec::new(),
@@ -1585,7 +1578,7 @@ pub(crate) fn leavers_deactivated(
 
         let verdict =
             if region_unproven.is_empty() && region_gaps.is_empty() && region_info.is_empty() {
-                RegionVerdict::Pass(NO_OWNED_INSTANCE.to_owned())
+                RegionVerdict::Pass(NO_VISIBLE_INSTANCE.to_owned())
             } else {
                 RegionVerdict::Detailed {
                     failures: Vec::new(),
@@ -2200,7 +2193,7 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
             && region_gaps.is_empty()
             && region_info.is_empty()
         {
-            RegionVerdict::Pass(NO_OWNED_INSTANCE.to_owned())
+            RegionVerdict::Pass(NO_VISIBLE_INSTANCE.to_owned())
         } else {
             RegionVerdict::Detailed {
                 failures: region_failures,

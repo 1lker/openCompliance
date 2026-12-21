@@ -1198,7 +1198,6 @@ pub(crate) struct IdentityCenterInstanceRegion {
 /// One AWS IAM Identity Center instance listed by `sso:ListInstances`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct IdentityCenterInstance {
-    pub(crate) owner_account_id: String,
     pub(crate) arn: String,
     pub(crate) identity_store_id: String,
     pub(crate) name: Option<String>,
