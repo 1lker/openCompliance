@@ -21,15 +21,16 @@ use crate::{
             format_duration_secs, parse_iso8601_duration_secs,
         },
         identity_center_settings::{
-            APPROVED_ADMIN_PRINCIPALS, JudgedIdentityCenterLeavers, JudgedPrivilegedAccess,
-            JudgedSessionDuration, LEAVER_GRACE_DAYS, MAX_SESSION_DURATION_HOURS,
-            normalize_principal_token, principal_token_digest,
+            APPROVED_ADMIN_PRINCIPALS, IdentityCenterAbsence, JudgedIdentityCenterLeavers,
+            JudgedPrivilegedAccess, JudgedSessionDuration, LEAVER_GRACE_DAYS,
+            MAX_SESSION_DURATION_HOURS, normalize_principal_token, principal_token_digest,
         },
         source::{
             CallError, IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef,
             IdentityCenterGroup, IdentityCenterGroupMembership, IdentityCenterInstance,
             IdentityCenterInstanceStatus, IdentityCenterManagedPolicy, IdentityCenterPermissionSet,
-            IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus, Source,
+            IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus,
+            OrganizationStatus, Source,
         },
     },
     connector_contract::{
@@ -54,6 +55,10 @@ const LIST_USERS_CALL: &str = "Identity Store ListUsers";
 const LIST_GROUPS_CALL: &str = "Identity Store ListGroups";
 const LIST_GROUP_MEMBERSHIPS_CALL: &str = "Identity Store ListGroupMemberships";
 
+/// Regional evidence for an empty instance listing.
+const NO_VISIBLE_INSTANCE: &str = "No IAM Identity Center instance is visible in this Region.";
+/// Account summary when absence of permission sets could not be established.
+const UNPROVEN_ACCESS: &str = "No IAM Identity Center instance is visible in the selected Regions. The available evidence cannot rule out organization access. Connect the management account or a delegated administrator to assess the organization instance.";
 const PRIVILEGED_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
 const LEAVERS_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
 const SESSION_SOURCE: &str = "AWS IAM Identity Center (sso-admin)";
@@ -63,6 +68,7 @@ const SESSION_SOURCE: &str = "AWS IAM Identity Center (sso-admin)";
 #[derive(Clone, Debug)]
 pub(crate) struct IdentityCenterReads {
     pub(crate) regions: Vec<RegionRead>,
+    pub(crate) absence: Option<IdentityCenterAbsence>,
 }
 
 #[derive(Clone, Debug)]
@@ -297,6 +303,29 @@ pub(crate) async fn read<S: Source>(
             }
         }
     }
+
+    // A delegated administrator can see an instance owned by the management account.
+    // Only complete, empty listings across all selected Regions establish absence.
+    let absence = if !listed_by_region.is_empty()
+        && listed_by_region
+            .iter()
+            .all(|(_, listed)| listed.as_ref().is_ok_and(Vec::is_empty))
+    {
+        match by(deadline, source.organization_status()).await {
+            Ok(OrganizationStatus::Standalone) => Some(IdentityCenterAbsence::Standalone),
+            Ok(OrganizationStatus::Member)
+                if matches!(
+                    by(deadline, source.has_identity_center_roles()).await,
+                    Ok(false)
+                ) =>
+            {
+                Some(IdentityCenterAbsence::MemberWithoutRoles)
+            }
+            _ => None,
+        }
+    } else {
+        None
+    };
 
     let mut seen_instances = BTreeSet::new();
     let mut seen_user_stores = BTreeSet::new();
@@ -601,6 +630,7 @@ pub(crate) async fn read<S: Source>(
 
     IdentityCenterReads {
         regions: region_reads,
+        absence,
     }
 }
 
@@ -633,12 +663,38 @@ struct AdminHolder {
     assignments: BTreeSet<String>,
 }
 
+fn absence_evaluation(settings: &Settings, absence: IdentityCenterAbsence) -> Evaluation {
+    let (reason, source) = match absence {
+        IdentityCenterAbsence::Standalone => (
+            "AWS Organizations confirmed this account is standalone. No IAM Identity Center instance was found in any selected Region.",
+            "AWS IAM Identity Center ListInstances and AWS Organizations DescribeOrganization",
+        ),
+        IdentityCenterAbsence::MemberWithoutRoles => (
+            "This account is in an AWS Organization but no IAM Identity Center permission set is provisioned in it. Access through IAM users is assessed separately.",
+            "AWS IAM Identity Center ListInstances, AWS Organizations DescribeOrganization and IAM ListRoles",
+        ),
+    };
+    Evaluation::account(
+        Outcome::NotApplicable,
+        vec![fact(
+            "identity-center-summary",
+            "AWS IAM Identity Center",
+            reason,
+            source,
+        )],
+    )
+    .with_judging(settings.clone(), absence.receipt())
+}
+
 /// Evaluates `aws-identity-center-privileged-access-approved@1` purely from collected reads and
 /// workspace settings.
 pub(crate) fn privileged_access_approved(
     reads: &IdentityCenterReads,
     settings: &Settings,
 ) -> Evaluation {
+    if let Some(absence) = reads.absence {
+        return absence_evaluation(settings, absence);
+    }
     if reads.regions.is_empty() {
         let judged = serde_json::to_value(JudgedPrivilegedAccess {
             has_active_instance: false,
@@ -999,9 +1055,7 @@ pub(crate) fn privileged_access_approved(
 
         let verdict =
             if region_unproven.is_empty() && region_gaps.is_empty() && region_info.is_empty() {
-                RegionVerdict::Pass(
-                    "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
-                )
+                RegionVerdict::Pass(NO_VISIBLE_INSTANCE.to_owned())
             } else {
                 RegionVerdict::Detailed {
                     failures: Vec::new(),
@@ -1124,7 +1178,7 @@ pub(crate) fn privileged_access_approved(
         evaluation.facts.push(fact(
             "identity-center-summary",
             "AWS IAM Identity Center",
-            "No AWS IAM Identity Center instance is visible to this account in the selected Regions. An organization instance is visible only to the management account and a delegated administrator, so connect one of those if the organization uses Identity Center; a member account cannot prove the result.",
+            UNPROVEN_ACCESS,
             PRIVILEGED_SOURCE,
         ));
     }
@@ -1392,6 +1446,9 @@ pub(crate) fn leavers_deactivated(
     settings: &Settings,
     finished_at: DateTime<Utc>,
 ) -> Evaluation {
+    if let Some(absence) = reads.absence {
+        return absence_evaluation(settings, absence);
+    }
     if reads.regions.is_empty() {
         let judged = serde_json::to_value(JudgedIdentityCenterLeavers {
             has_active_instance: false,
@@ -1521,9 +1578,7 @@ pub(crate) fn leavers_deactivated(
 
         let verdict =
             if region_unproven.is_empty() && region_gaps.is_empty() && region_info.is_empty() {
-                RegionVerdict::Pass(
-                    "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
-                )
+                RegionVerdict::Pass(NO_VISIBLE_INSTANCE.to_owned())
             } else {
                 RegionVerdict::Detailed {
                     failures: Vec::new(),
@@ -1623,7 +1678,7 @@ pub(crate) fn leavers_deactivated(
         evaluation.facts.push(fact(
             "identity-center-summary",
             "AWS IAM Identity Center",
-            "No AWS IAM Identity Center instance is visible to this account in the selected Regions. An organization instance is visible only to the management account and a delegated administrator, so connect one of those if the organization uses Identity Center; a member account cannot prove the result.",
+            UNPROVEN_ACCESS,
             LEAVERS_SOURCE,
         ));
     } else if has_active_instance && users_listed == 0 && !read_incomplete {
@@ -1961,6 +2016,9 @@ pub(crate) fn leavers_deactivated(
 /// Evaluates `aws-identity-center-session-duration@1` purely from collected reads and workspace
 /// settings.
 pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings) -> Evaluation {
+    if let Some(absence) = reads.absence {
+        return absence_evaluation(settings, absence);
+    }
     if reads.regions.is_empty() {
         let judged = serde_json::to_value(JudgedSessionDuration {
             has_active_instance: false,
@@ -2135,9 +2193,7 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
             && region_gaps.is_empty()
             && region_info.is_empty()
         {
-            RegionVerdict::Pass(
-                "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
-            )
+            RegionVerdict::Pass(NO_VISIBLE_INSTANCE.to_owned())
         } else {
             RegionVerdict::Detailed {
                 failures: region_failures,
@@ -2165,7 +2221,7 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
         evaluation.facts.push(fact(
             "identity-center-summary",
             "AWS IAM Identity Center",
-            "No AWS IAM Identity Center instance is visible to this account in the selected Regions. An organization instance is visible only to the management account and a delegated administrator, so connect one of those if the organization uses Identity Center; a member account cannot prove the result.",
+            UNPROVEN_ACCESS,
             SESSION_SOURCE,
         ));
     } else if has_active_instance && permission_set_count == 0 && !read_incomplete && !unproven {

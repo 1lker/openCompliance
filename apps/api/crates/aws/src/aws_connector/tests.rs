@@ -36,12 +36,12 @@ use super::{
         InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
         LaunchConfiguration, LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter,
         ManagedInstance, ManagedPolicy, ManagementEvents, MetricTransformation, MskCluster,
-        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
-        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
-        RegionalService, ReplicationGroup, RestoreJob, S3Bucket, S3BucketAclGrant, S3BucketAclRead,
-        S3BucketPolicyRead, S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead,
-        S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock, S3ObjectLockRead,
-        SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
+        NetworkInterface, OrganizationStatus, Page, PasswordPolicy, PolicyRead, PolicyResource,
+        Principal, ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint,
+        RedshiftCluster, RegionalService, ReplicationGroup, RestoreJob, S3Bucket, S3BucketAclGrant,
+        S3BucketAclRead, S3BucketPolicyRead, S3BucketPolicyStatusRead,
+        S3BucketPublicAccessBlockRead, S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock,
+        S3ObjectLockRead, SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
         SecurityHubControlStatus, SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots,
         Source, SsmAssociation, SsmComplianceItem, StandardStatus, Trail, TrailStatus,
         UserCredentials, Volume, Workgroup,
@@ -224,6 +224,8 @@ struct Fake {
     security_hub_threat_findings:
         HashMap<(String, Option<String>), Answer<Page<SecurityHubThreatFinding>>>,
     security_hub_threat_products_queried: Arc<Mutex<Vec<Vec<String>>>>,
+    organization: Answer<OrganizationStatus>,
+    identity_center_roles: Answer<bool>,
     sso_instances: HashMap<(String, Option<String>), Answer<Page<IdentityCenterInstance>>>,
     sso_describe_instance: HashMap<(String, String), Answer<IdentityCenterInstanceDetails>>,
     sso_permission_sets: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
@@ -681,6 +683,8 @@ fn healthy() -> Fake {
         guardduty_get_findings_batches: Arc::new(Mutex::new(Vec::new())),
         security_hub_threat_findings: HashMap::new(),
         security_hub_threat_products_queried: Arc::new(Mutex::new(Vec::new())),
+        organization: Ok(OrganizationStatus::Management),
+        identity_center_roles: Err(CallError::Unavailable),
         sso_instances: HashMap::new(),
         sso_describe_instance: HashMap::new(),
         sso_permission_sets: HashMap::new(),
@@ -1499,6 +1503,12 @@ impl Source for Fake {
         });
         Ok(page)
     }
+    async fn organization_status(&self) -> Answer<OrganizationStatus> {
+        self.organization
+    }
+    async fn has_identity_center_roles(&self) -> Answer<bool> {
+        self.identity_center_roles
+    }
     async fn sso_instances(
         &self,
         region: &str,
@@ -2105,6 +2115,84 @@ fn details(evaluation: &collect::Evaluation) -> String {
         .join(" | ")
 }
 
+/// Exercise discovery and offline replay together for the Identity Center HTTP error test.
+pub(super) async fn check_identity_center_absence(
+    parse_instances: fn(&serde_json::Value) -> Answer<Page<IdentityCenterInstance>>,
+) {
+    let mut fake = healthy();
+    let settings = essential_eight::healthy_settings();
+    fake.sso_instances
+        .insert((US.to_owned(), None), page(Vec::new()));
+    use OrganizationStatus::{Management, Member, Standalone};
+    use Outcome::{InsufficientEvidence, NotApplicable};
+    let checks = [
+        rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        rules::IDENTITY_CENTER_SESSION_DURATION,
+    ];
+    for (organization, roles, expected) in [
+        (Ok(Standalone), Err(CallError::Unavailable), NotApplicable),
+        (Ok(Management), Ok(false), InsufficientEvidence),
+        (Ok(Member), Ok(false), NotApplicable),
+        (Ok(Member), Ok(true), InsufficientEvidence),
+        (Ok(Member), Err(CallError::Denied), InsufficientEvidence),
+        (
+            Ok(Member),
+            Err(CallError::Unavailable),
+            InsufficientEvidence,
+        ),
+        (Err(CallError::Denied), Ok(false), InsufficientEvidence),
+        (Err(CallError::Unavailable), Ok(false), InsufficientEvidence),
+    ] {
+        fake.organization = organization;
+        fake.identity_center_roles = roles;
+        for rule in checks {
+            let (eval, finished) = eval_rule(&fake, &settings, rule).await;
+            assert_eq!(eval.outcome, expected, "{}", rule.id);
+            assert_eq!(replay_eval(&fake, rule, eval, finished).unwrap(), expected);
+        }
+    }
+    // Legacy empty listings carry no proof that the account has no provisioned roles.
+    fake.organization = Ok(Member);
+    fake.identity_center_roles = Ok(true);
+    for historical in rules::identity_center_history() {
+        let (eval, finished) = eval_rule(&fake, &settings, historical).await;
+        assert_eq!(
+            replay_eval(&fake, historical, eval, finished).unwrap(),
+            InsufficientEvidence
+        );
+    }
+    fake.identity_center_roles = Ok(false);
+    fake.sso_instances
+        .insert((EU.to_owned(), None), Err(CallError::Denied));
+    for rule in checks {
+        assert_eq!(outcome(&fake, rule).await, InsufficientEvidence);
+    }
+
+    // The delegated administrator sees the management account's instance even
+    // when no permission set is provisioned in the administrator's own account.
+    identity_center::healthy_account(&mut fake);
+    let key = (US.to_owned(), None);
+    let instance = &fake.sso_instances[&key].as_ref().unwrap().items[0];
+    let delegated = parse_instances(&serde_json::json!({"Instances": [{
+        "OwnerAccountId": PARTNER_ACCOUNT,
+        "InstanceArn": instance.arn,
+        "IdentityStoreId": instance.identity_store_id,
+        "PrimaryRegion": US,
+        "Status": "ACTIVE"
+    }]}))
+    .unwrap();
+    fake.sso_instances.insert(key, Ok(delegated));
+    for rule in checks {
+        let (eval, finished) = eval_rule(&fake, &settings, rule).await;
+        assert_eq!(eval.outcome, Outcome::Passed, "{}", rule.id);
+        assert_eq!(
+            replay_eval(&fake, rule, eval, finished).unwrap(),
+            Outcome::Passed
+        );
+    }
+}
+
 /// A denied GenerateCredentialReport is named as the call that failed, not the report read
 /// the run never reached.
 #[tokio::test]
@@ -2164,7 +2252,12 @@ fn replayed(
         check_id: format!("{prefix}-{}", hex_lower(digest)),
         record,
     }
-    .replay_judged(rules::ALL, &judges)
+    .replay_judged(
+        rules::ALL
+            .into_iter()
+            .chain(rules::identity_center_history()),
+        &judges,
+    )
 }
 
 /// The healthy account, except that GetCredentialReport never answers.
@@ -2633,6 +2726,12 @@ impl Source for Hanging {
         self.0
             .security_hub_threat_findings(region, products, token)
             .await
+    }
+    async fn organization_status(&self) -> Answer<OrganizationStatus> {
+        self.0.organization
+    }
+    async fn has_identity_center_roles(&self) -> Answer<bool> {
+        self.0.identity_center_roles
     }
     async fn sso_instances(
         &self,
