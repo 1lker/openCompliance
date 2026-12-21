@@ -1880,7 +1880,11 @@
     "built": "Arayüz {{name}} ile geliştirildi",
     "creditLicense": "{{name}} lisansı",
     "credit": "<credit/>, {{author}} tarafından geliştirilen açık kaynaklı bir tasarım sistemidir. Open Compliance’ın kendi tasarım dili bu sistemi temel alır.",
-    "dev": "Geliştirme sürümü"
+    "dev": "Geliştirme sürümü",
+    "updateAvailable": "{{version}} yayında",
+    "updateAvailableHint": "Open Compliance {{version}} yayında. Sürüm notlarını aç",
+    "newest": "En yeni sürüm",
+    "releaseNotes": "{{version}} sürüm notları"
   },
   "headline": {
     "check_failed": "Doğrulama başarısız oldu: {{title}}",

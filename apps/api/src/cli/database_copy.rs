@@ -105,6 +105,10 @@ struct Source {
     pending: usize,
     may_copy: bool,
     server_version: i32,
+    /// When a release last started on the database (`release_history`), in microseconds since
+    /// 1970, or 0 when none is recorded. An unfinished copy remembers it, so that a copy is
+    /// resumed only while no start has succeeded since the failed update.
+    last_start: i64,
 }
 
 /// One of this database's copies, as its name and comment describe it.
@@ -113,6 +117,8 @@ struct OwnCopy {
     migration: i64,
     /// The migration its update was going to, while that update has not finished.
     unfinished_target: Option<i64>,
+    /// `Source::last_start` when the unfinished copy was made.
+    last_start: Option<i64>,
 }
 
 /// Copies the database when it has applied migrations before and this build has migrations it has
@@ -163,13 +169,17 @@ pub(crate) async fn before_migrations(
     let copies = own_copies(&mut maintenance, &prefix, &tag)
         .await
         .map_err(|_| unreadable())?;
-    // An update that failed part way: the database is past its copy but short of its target.
+    // An update that failed: the database is short of its target and no release has started on
+    // it since, so nothing has served it since the copy was made (a restart loop resumes the copy
+    // instead of copying again). A start that succeeded in between (pinning back to an older
+    // release) means the copy no longer shows the database as it was before this update.
     let resumed = copies
         .iter()
         .filter(|copy| {
-            copy.unfinished_target.is_some_and(|until| {
-                copy.migration < source.newest_applied && source.newest_applied < until
-            })
+            copy.last_start == Some(source.last_start)
+                && copy.unfinished_target.is_some_and(|until| {
+                    copy.migration <= source.newest_applied && source.newest_applied < until
+                })
         })
         .min_by_key(|copy| copy.migration)
         .map(|copy| copy.name.clone());
@@ -196,7 +206,10 @@ pub(crate) async fn before_migrations(
         source.newest_applied,
         release::release()
     );
-    let unfinished = format!("{finished}; update to migration {target} not finished");
+    let unfinished = format!(
+        "{finished}; update to migration {target} not finished; last start {}",
+        source.last_start
+    );
     match make_copy(
         &mut maintenance,
         options,
@@ -247,6 +260,7 @@ enum CopyProblem {
     Busy,
     DiskFull,
     NameTaken,
+    OldCopyInUse,
     Other(String),
 }
 
@@ -276,6 +290,10 @@ impl CopyProblem {
             Self::NameTaken => format!(
                 "a database named {name} already exists, and it is not a copy this app made. \
                  Rename or drop it, and start again"
+            ),
+            Self::OldCopyInUse => format!(
+                "an earlier copy named {name} could not be dropped, most likely because a \
+                 connection to it is open. Close the connections to {name} and start again"
             ),
             Self::Other(reason) => format!("{reason}. Start again once that is fixed"),
         };
@@ -308,7 +326,20 @@ async fn make_copy(
     .await
     .map_err(|error| CopyProblem::of(&error))?;
     if taken {
-        return Err(CopyProblem::NameTaken);
+        let ours = sqlx::query_scalar::<_, bool>(
+            "SELECT left(coalesce(shobj_description(oid, 'pg_database'), ''), length($2)) = $2
+             FROM pg_database WHERE datname = $1",
+        )
+        .bind(name)
+        .bind(owner_tag(&source.database))
+        .fetch_one(&mut *maintenance)
+        .await
+        .unwrap_or(false);
+        return Err(if ours {
+            CopyProblem::OldCopyInUse
+        } else {
+            CopyProblem::NameTaken
+        });
     }
     tracing::info!(
         copy = %name,
@@ -399,10 +430,12 @@ async fn own_copies(
     prefix: &str,
     tag: &str,
 ) -> Result<Vec<OwnCopy>, sqlx::Error> {
-    let rows = sqlx::query_as::<_, (String, i64, Option<i64>)>(
+    let rows = sqlx::query_as::<_, (String, i64, Option<i64>, Option<i64>)>(
         "SELECT datname::text, substr(datname, length($1) + 1)::bigint,
                 substring(shobj_description(oid, 'pg_database')
-                          FROM '; update to migration ([0-9]+) not finished$')::bigint
+                          FROM '; update to migration ([0-9]{1,18}) not finished; last start [0-9]{1,18}$')::bigint,
+                substring(shobj_description(oid, 'pg_database')
+                          FROM '; update to migration [0-9]{1,18} not finished; last start ([0-9]{1,18})$')::bigint
          FROM pg_database
          WHERE left(datname, length($1)) = $1 AND substr(datname, length($1) + 1) ~ '^[0-9]{1,18}$'
            AND left(coalesce(shobj_description(oid, 'pg_database'), ''), length($2)) = $2",
@@ -413,10 +446,11 @@ async fn own_copies(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(name, migration, unfinished_target)| OwnCopy {
+        .map(|(name, migration, unfinished_target, last_start)| OwnCopy {
             name,
             migration,
             unfinished_target,
+            last_start,
         })
         .collect())
 }
@@ -428,7 +462,7 @@ async fn finished_comment(
 ) -> Result<String, sqlx::Error> {
     sqlx::query_scalar::<_, String>(
         "SELECT regexp_replace(shobj_description(oid, 'pg_database'),
-                               '; update to migration [0-9]+ not finished$', '')
+                               '; update to migration [0-9]+ not finished; last start [0-9]+$', '')
          FROM pg_database WHERE datname = $1",
     )
     .bind(name)
@@ -515,6 +549,14 @@ async fn read_source(options: &PgConnectOptions, known: &[i64]) -> io::Result<Op
     .fetch_one(&mut connection)
     .await
     .map_err(|_| unreadable())?;
+    // A database from before migration 0258 has no history; any error reads as no start recorded.
+    let last_start = sqlx::query_scalar::<_, i64>(
+        "SELECT coalesce((extract(epoch FROM max(last_started_at)) * 1000000)::bigint, 0)
+         FROM release_history",
+    )
+    .fetch_one(&mut connection)
+    .await
+    .unwrap_or(0);
     let _ = connection.close().await;
     Ok(Some(Source {
         database,
@@ -522,6 +564,7 @@ async fn read_source(options: &PgConnectOptions, known: &[i64]) -> io::Result<Op
         pending,
         may_copy,
         server_version,
+        last_start,
     }))
 }
 

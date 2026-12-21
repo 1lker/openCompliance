@@ -950,6 +950,8 @@ select_external_pg_client() {
     fail "Unsupported external PostgreSQL major version ${server_major}: no matching client is available. Supported external PostgreSQL major versions are 15, 16, 17, and 18 (or install host PostgreSQL ${server_major} or newer client utilities)."
 }
 
+# The sign-in tables left out below are also emptied in the copy the app takes before migrating:
+# keep this list and SIGN_IN_TABLES in apps/api/src/cli/database_copy.rs the same.
 run_pg_dump() {
     case "$pg_client" in
         bundled_container)

@@ -4,7 +4,8 @@ use crate::{
     ApiError, ErrorCode, access, ai_assistant, ai_drafting, api_tokens, approval_example,
     assignment_members, audit_engagement, control_register, evidence_retention, first_setup,
     incidents, installation_identity, limits, members, my_work, oidc_routes, ops_health,
-    ops_metrics, setup_check, vendors, workspace_activity, workspace_brand, workspace_name,
+    ops_metrics, release_update, setup_check, vendors, workspace_activity, workspace_brand,
+    workspace_name,
 };
 use open_compliance_identity::{
     embedding, language_settings, my_name, password_sign_in, platform, roles, saml, scim,
@@ -35,6 +36,7 @@ define_openapi! {
         ops_health::health,
         ops_health::live,
         ops_health::ready,
+        release_update::read,
         ops_metrics::public_endpoint,
         access::current_session,
         access::session_lifetime,

@@ -226,7 +226,12 @@ pub async fn in_use<'e>(
 /// saved settings every time; none for one that seals a copy of the secret with its connection.
 fn read_every_time(provider: Provider) -> Option<&'static str> {
     match provider {
-        Provider::Cloudflare => Some("OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE"),
+        // Its one secret field in the registry, so the key is written in one place.
+        Provider::Cloudflare => connection(provider)?
+            .fields
+            .iter()
+            .find(|field| field.secret)
+            .map(|field| field.key),
         _ => None,
     }
 }

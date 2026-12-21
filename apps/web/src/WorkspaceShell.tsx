@@ -4,6 +4,7 @@ import { useRecordSearch } from "./command-search/recordSearch";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useId, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
+import { newerReleaseQuery } from "./about/releaseUpdate";
 import type { WorkspaceAccess } from "./api";
 import { AppearanceDialogHost, AppearanceMenu, AppearanceMenuItems, useAppearance, useAppearanceCommands } from "./appearance";
 import { auditsAreaTitle, isAuditsView } from "./audits/sections";
@@ -281,6 +282,7 @@ export default function WorkspaceShell({
   children: ReactNode;
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
+  const newerRelease = useQuery(newerReleaseQuery(access)).data ?? undefined;
   const pageHeadingId = useId();
   const { locationHref, search, publicDemo } = useWorkspaceRoute();
   notePacksNavigation(locationHref);
@@ -510,6 +512,11 @@ export default function WorkspaceShell({
       navGroups={navGroups}
       inbox={inbox}
       pinnedFooterNav={pinnedFooterNav}
+      updateNotice={newerRelease && {
+        label: t("about.updateAvailable", { version: newerRelease.version }),
+        description: t("about.updateAvailableHint", { version: newerRelease.version }),
+        href: newerRelease.notesUrl,
+      }}
       footer={footer}
       workspaceName={access ? <WorkspacePanelName access={access} /> : undefined}
       workspaceMark={access ? <WorkspacePanelMark access={access} /> : undefined}
@@ -521,7 +528,7 @@ export default function WorkspaceShell({
       overlays={(
         <>
           <OverlayPresence value={aboutOpen}>
-            <AboutDialog onClose={() => setAboutOpen(false)} />
+            <AboutDialog newerRelease={newerRelease} onClose={() => setAboutOpen(false)} />
           </OverlayPresence>
           {access && <AppearanceDialogHost />}
         </>

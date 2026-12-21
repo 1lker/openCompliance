@@ -26,6 +26,7 @@
 - [Install on Google Cloud, AWS or Oracle Cloud](../deploy/cloud/README.md): one-step installs with HTTPS and nightly backups
 - [Where to keep the server encryption secret](server-encryption.md): a mounted file or envelope encryption with a cloud key service, and [how to rotate it](encryption-rotation.md)
 - [Backup, restore and upgrade](workspace-recovery.md)
+- [Keep Open Compliance up to date](updates.md): image tags, updating by hand and automatic updates with Watchtower or Renovate
 - [Recovery drill](recovery-drill.md): the last lost-server exercise, its timings and findings
 - [Optional Compose overlays](../deploy/compose/README.md): external PostgreSQL and connector secrets
 - [Operations](operations.md): health probes, metrics, logs and alerting

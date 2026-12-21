@@ -6,15 +6,25 @@ import { ContentStack, Facts, InlineRow, MachineText, TightStack } from "../ui/l
 import { InfoDialog } from "../ui/overlay/Dialogs";
 import { ASTRYX_CREDIT, OPEN_COMPLIANCE_LICENSE } from "./credits";
 import { releaseLabel, releaseQuery } from "./release";
+import type { NewerRelease } from "./releaseUpdate";
 import { TextLink } from "../ui/layout/TextLink";
 
 /**
  * What Open Compliance is and what its interface is built on, with the design system's license and link.
  * The visible Close button is the only control named Close: the header has no close button of its own.
  * Astryx still closes an info dialog on Escape and on a click outside it.
- * The version is the server's release, asked for once when the dialog first opens.
+ * The version is the server's release, asked for once when the dialog first opens. An administrator also sees
+ * the newest release, when it is newer, with a link to its release notes.
  */
-export default function AboutDialog({ isOpen = true, onClose }: { isOpen?: boolean; onClose: () => void }) {
+export default function AboutDialog({
+  isOpen = true,
+  newerRelease,
+  onClose,
+}: {
+  isOpen?: boolean;
+  newerRelease?: NewerRelease;
+  onClose: () => void;
+}) {
   const { t } = useTranslation("shell-home");
   const release = useQuery({ ...releaseQuery, enabled: isOpen });
   const version = release.data !== undefined
@@ -33,6 +43,16 @@ export default function AboutDialog({ isOpen = true, onClose }: { isOpen?: boole
           placement="peek"
           items={[
             { label: t("about.version"), value: version },
+            ...(newerRelease
+              ? [{
+                  label: t("about.newest"),
+                  value: (
+                    <TextLink href={newerRelease.notesUrl} isExternalLink>
+                      {t("about.releaseNotes", { version: newerRelease.version })}
+                    </TextLink>
+                  ),
+                }]
+              : []),
             { label: t("about.license"), value: OPEN_COMPLIANCE_LICENSE.license },
             {
               label: t("about.text"),

@@ -108,7 +108,8 @@ Restore the original server encryption secret before opening traffic. For file d
 Migrations only go forward. Before an update applies new migrations, the app copies its database on the same PostgreSQL server, as `<database>_before_<migration>`: with the bundled database that is `portable_before_576`, for a database that had applied migration 576. The log says when it copies and which copy it keeps.
 
 - **One copy at a time.** The app drops its earlier copy before it makes a new one, so the server holds the database and one copy. Each copy's comment names the database it came from and, until the update finishes, the migration the update was going to (`\l+` in `psql`). The app only ever reuses or drops databases whose comment names its own.
-- **A failed update keeps its copy.** An update that fails part way leaves a half-updated database. The next start finds the unfinished copy and keeps it, rather than copying the half-updated database. A copy whose update failed before changing anything is made again at the next update, so it never misses what was written in between.
+- **A failed update keeps its copy.** An update that fails part way leaves a half-updated database. Each start after it, until one succeeds, keeps that copy rather than copying the half-updated database. Once any version has started on the database again, for example after you went back to the previous one, the next update drops that copy and makes a new one, so it never misses what was written in between.
+- **`<database>_before_partial` is the app's own working name** while it makes a copy. A database left under that name is unfinished, safe to drop, and dropped by the next update.
 - **Sign-in state is left out,** as in a backup: the copy holds no sessions, sign-in codes, password resets, passkey challenges, embed links or unused invitations, and other roles cannot connect to it. After an undo, everyone signs in again.
 - **It is not a backup.** It lives on the same server, holds no evidence files and uses as much disk as the database. Keep taking [backups](#take-a-backup). Records erased after the update, for example for a privacy request, stay in the copy until the next update replaces it or you drop it.
 - **When it cannot be made, nothing is migrated.** The app waits about a minute for other connections to the database to close (a `psql` session, a backup, a connection pooler) and then stops, as it does when the disk is full or another database already has the copy's name. The message says which. Fix that and start again, or take a backup and set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off`.
@@ -119,7 +120,8 @@ Migrations only go forward. Before an update applies new migrations, the app cop
 To go back to the version you had, stop automatic updates first, so the newer version is not started again, then stop the app, swap the databases and start the previous image. With the bundled database:
 
 ```sh
-docker compose stop watchtower app   # leave out watchtower if you do not use deploy/compose/auto-update.yaml
+docker compose -f compose.yaml -f compose.image.yaml -f deploy/compose/auto-update.yaml stop watchtower app
+# without automatic updates: docker compose -f compose.yaml -f compose.image.yaml stop app
 docker compose exec -T db psql -U portable -d postgres \
   -c 'ALTER DATABASE portable RENAME TO portable_after_update' \
   -c 'ALTER DATABASE portable_before_576 RENAME TO portable' \

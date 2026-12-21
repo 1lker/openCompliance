@@ -12010,6 +12010,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/release-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getReleaseUpdate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations": {
         parameters: {
             query?: never;
@@ -31013,6 +31029,17 @@ export interface components {
             /** @description Used only on Auto when no browser language is available. */
             workspaceDefault: string;
         };
+        LatestRelease: {
+            /** @description Its release notes. */
+            notesUrl: string;
+            /**
+             * Format: date-time
+             * @description When it was published.
+             */
+            publishedAt?: string | null;
+            /** @description The newest release, such as `0.1.6`. */
+            version: string;
+        };
         /** @description One legal hold (active or released) overriding retention until explicitly released. */
         LegalHold: {
             evidenceClass: components["schemas"]["EvidenceRetentionClass"];
@@ -39148,6 +39175,12 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        ReleaseUpdate: {
+            /** @description The release this server runs. */
+            current: string;
+            latest?: components["schemas"]["LatestRelease"] | null;
+            status: components["schemas"]["UpdateStatus"];
+        };
         /**
          * @description A connector remediation task closed without proof while its connector was disconnected,
          *     shown alongside the failed check in auditor engagement views and handoffs.
@@ -46226,6 +46259,8 @@ export interface components {
             label: string;
             severity: components["schemas"]["IncidentSeverity"];
         };
+        /** @enum {string} */
+        UpdateStatus: "available" | "current" | "off" | "unknown";
         /** @description A training's new fields and audience, replacing the old ones. */
         UpdateTraining: {
             audience: components["schemas"]["TrainingAudienceInput"];
@@ -109745,6 +109780,44 @@ export interface operations {
             };
             /** @description Restore drill could not be read */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getReleaseUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether a newer release than this server's is out. The server asks GitHub at most twice a day and sends nothing about the installation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseUpdate"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administrator access is required; or the route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

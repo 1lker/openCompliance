@@ -179,6 +179,8 @@ helm upgrade office "$CHART" -n compliance -f site.yaml --wait --timeout 15m
 kubectl -n compliance exec deployment/oc-office -c app -- open-compliance-api check-deployment
 ```
 
+To get each new release as a pull request in your deployment repository, see [Kubernetes with Helm and Renovate](updates.md#kubernetes-with-helm-and-renovate).
+
 Restart the Deployment after changing database credentials in place. Changing the
 encryption secret would make existing encrypted data unreadable. Migrations only go
 forward, and Helm rollback alone cannot undo database changes. Before an update
