@@ -155,7 +155,7 @@ type SkeletonLayout = {
 const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   overview: { kind: "dashboard" },
   evidence: { kind: "split" },
-  "evidence-retention": { kind: "register", rows: 4, toolbar: "none" },
+  "evidence-retention": { kind: "register", rows: 4, toolbar: "tabs-count" },
   engagements: { kind: "register" },
   findings: { kind: "register" },
   "internal-audits": { kind: "register" },
@@ -174,7 +174,7 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   "applicability-statements": { kind: "register" },
   policies: { kind: "register", headerActions: { manager: ["secondary", "icon", "primary"], everyone: ["icon"] } },
   "assigned-policies": { kind: "register" },
-  members: { kind: "register", toolbar: "filters", filters: 0 },
+  members: { kind: "register", toolbar: "body-filters", filters: 0 },
   scim: { kind: "register", rows: 3, toolbar: "none" },
   "api-tokens": { kind: "register", rows: 3, toolbar: "none" },
   "ai-assistants": { kind: "register", rows: 2, toolbar: "none" },

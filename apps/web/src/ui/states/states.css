@@ -616,6 +616,24 @@
   padding-inline: var(--spacing-3);
 }
 
+.oc-skeleton-count-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-block-size: var(--size-element-md);
+}
+
+@media (width < 40rem) {
+  .oc-layout-header:has(.oc-skeleton-count-toolbar) .oc-skeleton-tabs {
+    min-block-size: var(--spacing-11);
+  }
+
+  .oc-skeleton-count-toolbar {
+    justify-content: flex-start;
+    min-block-size: var(--spacing-4);
+  }
+}
+
 .oc-skeleton-tabs {
   display: flex;
   align-items: center;
