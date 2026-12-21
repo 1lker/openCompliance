@@ -75,7 +75,7 @@ export function FacetSkeleton() {
     <span className="oc-skeleton-pulse" aria-hidden="true">
       <Control
         width={FILTER_CHIP_WIDTHS[0]}
-        height={narrow ? "var(--spacing-11)" : "calc(var(--size-element-md) + var(--border-width))"}
+        height={narrow ? "var(--spacing-11)" : "calc(var(--size-element-md) + 2 * var(--border-width))"}
         isPill
       />
     </span>
