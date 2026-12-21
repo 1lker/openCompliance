@@ -224,6 +224,7 @@ struct Fake {
     security_hub_threat_findings:
         HashMap<(String, Option<String>), Answer<Page<SecurityHubThreatFinding>>>,
     security_hub_threat_products_queried: Arc<Mutex<Vec<Vec<String>>>>,
+    standalone: Answer<bool>,
     sso_instances: HashMap<(String, Option<String>), Answer<Page<IdentityCenterInstance>>>,
     sso_describe_instance: HashMap<(String, String), Answer<IdentityCenterInstanceDetails>>,
     sso_permission_sets: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
@@ -681,6 +682,7 @@ fn healthy() -> Fake {
         guardduty_get_findings_batches: Arc::new(Mutex::new(Vec::new())),
         security_hub_threat_findings: HashMap::new(),
         security_hub_threat_products_queried: Arc::new(Mutex::new(Vec::new())),
+        standalone: Ok(false),
         sso_instances: HashMap::new(),
         sso_describe_instance: HashMap::new(),
         sso_permission_sets: HashMap::new(),
@@ -1499,6 +1501,9 @@ impl Source for Fake {
         });
         Ok(page)
     }
+    async fn standalone_account(&self) -> Answer<bool> {
+        self.standalone
+    }
     async fn sso_instances(
         &self,
         region: &str,
@@ -2105,6 +2110,38 @@ fn details(evaluation: &collect::Evaluation) -> String {
         .join(" | ")
 }
 
+/// Exercise discovery and offline replay together for the Identity Center HTTP error test.
+pub(super) async fn check_identity_center_absence() {
+    let mut fake = healthy();
+    let settings = essential_eight::healthy_settings();
+    fake.sso_instances
+        .insert((US.to_owned(), None), page(Vec::new()));
+    for (standalone, expected) in [
+        (Ok(true), Outcome::NotApplicable),
+        (Ok(false), Outcome::InsufficientEvidence),
+        (Err(CallError::Denied), Outcome::InsufficientEvidence),
+        (Err(CallError::Unavailable), Outcome::InsufficientEvidence),
+    ] {
+        fake.standalone = standalone;
+        for rule in [
+            rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+            rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+            rules::IDENTITY_CENTER_SESSION_DURATION,
+        ] {
+            let (eval, finished) = eval_rule(&fake, &settings, rule).await;
+            assert_eq!(eval.outcome, expected, "{}", rule.id);
+            assert_eq!(replay_eval(&fake, rule, eval, finished).unwrap(), expected);
+        }
+    }
+    fake.standalone = Ok(true);
+    fake.sso_instances
+        .insert((EU.to_owned(), None), Err(CallError::Denied));
+    assert_eq!(
+        outcome(&fake, rules::IDENTITY_CENTER_SESSION_DURATION).await,
+        Outcome::InsufficientEvidence
+    );
+}
+
 /// A denied GenerateCredentialReport is named as the call that failed, not the report read
 /// the run never reached.
 #[tokio::test]
@@ -2633,6 +2670,9 @@ impl Source for Hanging {
         self.0
             .security_hub_threat_findings(region, products, token)
             .await
+    }
+    async fn standalone_account(&self) -> Answer<bool> {
+        self.0.standalone
     }
     async fn sso_instances(
         &self,

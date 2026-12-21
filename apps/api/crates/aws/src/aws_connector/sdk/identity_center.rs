@@ -25,7 +25,20 @@ use crate::aws_connector::{
     },
 };
 
-/// AWS JSON 1.1 content type required by both `sso-admin` and `identitystore`.
+/// AWS Organizations SigV4 signing name.
+const ORGANIZATIONS_SERVICE: &str = "organizations";
+/// AWS Organizations JSON operation for the caller's organization.
+const DESCRIBE_ORGANIZATION_TARGET: &str = "AWSOrganizationsV20161128.DescribeOrganization";
+/// The only service error proving the caller belongs to no organization.
+const NOT_IN_USE: &str = "AWSOrganizationsNotInUseException";
+/// Global signing Regions per partition (https://docs.aws.amazon.com/general/latest/gr/ao.html).
+const ORGANIZATIONS_REGIONS: &[(&str, &str)] = &[
+    ("aws", "us-east-1"),
+    ("aws-us-gov", "us-gov-west-1"),
+    ("aws-cn", "cn-northwest-1"),
+];
+
+/// AWS JSON 1.1 content type shared by Identity Center, Identity Store and Organizations.
 const AMZ_JSON_1_1: &str = "application/x-amz-json-1.1";
 /// SigV4 signing service name for IAM Identity Center (`sso-admin`).
 const SSO_ADMIN_SERVICE: &str = "sso";
@@ -308,6 +321,41 @@ fn classify_parameterized_probe(answer: Result<Value, AwsHttpError>) -> Result<(
             }
             other => Err(other),
         },
+    }
+}
+
+/// https://docs.aws.amazon.com/organizations/latest/APIReference/API_DescribeOrganization.html
+pub(super) async fn standalone_account(session: &Session) -> Result<bool, CallError> {
+    let partition = aws_partition(session.home_region());
+    let &(_, region) = ORGANIZATIONS_REGIONS
+        .iter()
+        .find(|(name, _)| *name == partition)
+        .ok_or(CallError::Unavailable)?;
+    let url = Url::parse(&format!(
+        "https://{ORGANIZATIONS_SERVICE}.{region}.{}/",
+        sigv4::dns_suffix(region)
+    ))
+    .map_err(|_| CallError::Unavailable)?;
+    let request = JsonPost {
+        url: &url,
+        region,
+        service: ORGANIZATIONS_SERVICE,
+        content_type: AMZ_JSON_1_1,
+        amz_target: Some(DESCRIBE_ORGANIZATION_TARGET),
+    };
+    classify_organization(sigv4::post_json_with_retry(session, &request, &json!({})).await)
+}
+
+fn classify_organization(answer: Result<Value, AwsHttpError>) -> Result<bool, CallError> {
+    match answer {
+        Ok(_) => Ok(false),
+        Err(error)
+            if error.status == reqwest::StatusCode::BAD_REQUEST.as_u16()
+                && error.code.as_deref() == Some(NOT_IN_USE) =>
+        {
+            Ok(true)
+        }
+        Err(error) => Err(error.classify()),
     }
 }
 
@@ -1181,9 +1229,19 @@ mod tests {
         assert_eq!(err_500.classify(), CallError::Unavailable);
         server.abort();
 
+        let standalone = super::AwsHttpError {
+            status: StatusCode::BAD_REQUEST.as_u16(),
+            code: Some(super::NOT_IN_USE.to_owned()),
+        };
+        assert_eq!(super::classify_organization(Err(standalone)), Ok(true));
+        assert!(super::classify_organization(Err(denied_err.clone())).is_err());
+        assert!(super::classify_organization(Err(err_500.clone())).is_err());
+        crate::aws_connector::tests::check_identity_center_absence().await;
+
         // Feed the classified live errors into all 3 Identity Center evaluators + portable export.
         let now = chrono::Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap();
         let reads = collect_idc::IdentityCenterReads {
+            standalone_without_instances: false,
             regions: vec![
                 collect_idc::RegionRead {
                     region: "eu-west-1".to_owned(),

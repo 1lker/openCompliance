@@ -1787,6 +1787,8 @@ pub(crate) trait Source: Sync {
         products: &[String],
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<SecurityHubThreatFinding>, CallError>> + Send;
+    /// Only AWSOrganizationsNotInUseException confirms a standalone account.
+    fn standalone_account(&self) -> impl Future<Output = Result<bool, CallError>> + Send;
     /// One page of AWS IAM Identity Center instances in a Region (`sso:ListInstances`).
     fn sso_instances(
         &self,

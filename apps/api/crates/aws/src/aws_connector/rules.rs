@@ -974,12 +974,16 @@ pub(crate) const SECURITY_FINDINGS_TIMELY_TRIAGE: RuleIdentity = identity(
     "Unarchived Amazon GuardDuty findings and active NEW AWS Security Hub threat findings do not exceed the workspace's configured triage SLA for their severity band in any selected Region.",
 );
 
+/// Confirms standalone status when every selected Region lists zero instances.
+pub(crate) const DESCRIBE_ORGANIZATION: &str = "organizations:DescribeOrganization";
+
 pub(crate) const IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED: RuleIdentity = identity(
     "aws-identity-center-privileged-access-approved",
     "aws-identity-center-privileged-access-approved@1",
     "aws-identity-center-privileged-access-approved",
     &[
         "ec2:DescribeRegions",
+        DESCRIBE_ORGANIZATION,
         "sso:ListInstances",
         "sso:DescribeInstance",
         "sso:ListPermissionSets",
@@ -1003,6 +1007,7 @@ pub(crate) const IDENTITY_CENTER_LEAVERS_DEACTIVATED: RuleIdentity = identity(
     "aws-identity-center-leavers-deactivated",
     &[
         "ec2:DescribeRegions",
+        DESCRIBE_ORGANIZATION,
         "sso:ListInstances",
         "identitystore:ListUsers",
     ],
@@ -1016,6 +1021,7 @@ pub(crate) const IDENTITY_CENTER_SESSION_DURATION: RuleIdentity = identity(
     "aws-identity-center-session-duration",
     &[
         "ec2:DescribeRegions",
+        DESCRIBE_ORGANIZATION,
         "sso:ListInstances",
         "sso:DescribeInstance",
         "sso:ListPermissionSets",

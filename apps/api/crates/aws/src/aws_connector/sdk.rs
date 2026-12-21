@@ -467,6 +467,7 @@ impl Session {
         let config = self.regional(region);
         let result: Result<(), CallError> = match probe {
             Probe::AccountPublicAccessBlock => self.public_access_block().await.map(drop),
+            Probe::DescribeOrganization => self.standalone_account().await.map(drop),
             Probe::Regions => self.enabled_regions().await.map(drop),
             Probe::EbsEncryptionByDefault => self.ebs_encryption_by_default(region).await.map(drop),
             Probe::Trails => self.trails(region).await.map(drop),
@@ -675,6 +676,7 @@ impl Session {
 enum Probe {
     AccountPublicAccessBlock,
     Regions,
+    DescribeOrganization,
     EbsEncryptionByDefault,
     Trails,
     TrailStatus,
@@ -739,6 +741,7 @@ impl Probe {
         Some(match action {
             "s3:GetAccountPublicAccessBlock" => Self::AccountPublicAccessBlock,
             "ec2:DescribeRegions" => Self::Regions,
+            super::rules::DESCRIBE_ORGANIZATION => Self::DescribeOrganization,
             "ec2:GetEbsEncryptionByDefault" => Self::EbsEncryptionByDefault,
             "cloudtrail:DescribeTrails" => Self::Trails,
             "cloudtrail:GetTrailStatus" => Self::TrailStatus,
@@ -2535,6 +2538,10 @@ impl Source for Session {
             token,
         )
         .await
+    }
+
+    async fn standalone_account(&self) -> Result<bool, CallError> {
+        identity_center::standalone_account(self).await
     }
 
     async fn sso_instances(

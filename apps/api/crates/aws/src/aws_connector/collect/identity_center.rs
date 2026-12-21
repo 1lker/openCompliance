@@ -23,7 +23,7 @@ use crate::{
         identity_center_settings::{
             APPROVED_ADMIN_PRINCIPALS, JudgedIdentityCenterLeavers, JudgedPrivilegedAccess,
             JudgedSessionDuration, LEAVER_GRACE_DAYS, MAX_SESSION_DURATION_HOURS,
-            normalize_principal_token, principal_token_digest,
+            normalize_principal_token, principal_token_digest, standalone_without_instances,
         },
         source::{
             CallError, IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef,
@@ -63,6 +63,7 @@ const SESSION_SOURCE: &str = "AWS IAM Identity Center (sso-admin)";
 #[derive(Clone, Debug)]
 pub(crate) struct IdentityCenterReads {
     pub(crate) regions: Vec<RegionRead>,
+    pub(crate) standalone_without_instances: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -297,6 +298,13 @@ pub(crate) async fn read<S: Source>(
             }
         }
     }
+
+    // Check raw listings before filtering out inactive or replicated instances.
+    let standalone_without_instances = !listed_by_region.is_empty()
+        && listed_by_region
+            .iter()
+            .all(|(_, listed)| listed.as_ref().is_ok_and(Vec::is_empty))
+        && matches!(by(deadline, source.standalone_account()).await, Ok(true));
 
     let mut seen_instances = BTreeSet::new();
     let mut seen_user_stores = BTreeSet::new();
@@ -601,6 +609,7 @@ pub(crate) async fn read<S: Source>(
 
     IdentityCenterReads {
         regions: region_reads,
+        standalone_without_instances,
     }
 }
 
@@ -633,12 +642,28 @@ struct AdminHolder {
     assignments: BTreeSet<String>,
 }
 
+fn standalone_evaluation(settings: &Settings) -> Evaluation {
+    Evaluation::account(
+        Outcome::NotApplicable,
+        vec![fact(
+            "identity-center-summary",
+            "AWS IAM Identity Center",
+            "AWS Organizations confirmed this account is standalone. No IAM Identity Center instance was found in any selected Region.",
+            "AWS IAM Identity Center ListInstances and AWS Organizations DescribeOrganization",
+        )],
+    )
+    .with_judging(settings.clone(), standalone_without_instances())
+}
+
 /// Evaluates `aws-identity-center-privileged-access-approved@1` purely from collected reads and
 /// workspace settings.
 pub(crate) fn privileged_access_approved(
     reads: &IdentityCenterReads,
     settings: &Settings,
 ) -> Evaluation {
+    if reads.standalone_without_instances {
+        return standalone_evaluation(settings);
+    }
     if reads.regions.is_empty() {
         let judged = serde_json::to_value(JudgedPrivilegedAccess {
             has_active_instance: false,
@@ -1392,6 +1417,9 @@ pub(crate) fn leavers_deactivated(
     settings: &Settings,
     finished_at: DateTime<Utc>,
 ) -> Evaluation {
+    if reads.standalone_without_instances {
+        return standalone_evaluation(settings);
+    }
     if reads.regions.is_empty() {
         let judged = serde_json::to_value(JudgedIdentityCenterLeavers {
             has_active_instance: false,
@@ -1961,6 +1989,9 @@ pub(crate) fn leavers_deactivated(
 /// Evaluates `aws-identity-center-session-duration@1` purely from collected reads and workspace
 /// settings.
 pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings) -> Evaluation {
+    if reads.standalone_without_instances {
+        return standalone_evaluation(settings);
+    }
     if reads.regions.is_empty() {
         let judged = serde_json::to_value(JudgedSessionDuration {
             has_active_instance: false,
