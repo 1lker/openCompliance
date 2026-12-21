@@ -21,7 +21,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, InlineFacts, TightStack, ListRow, PageFailure, RecordPages, Rows, TruncatedMachineValue } from "../ui/layout";
 import { PeekFile } from "../ui/overlay/PeekFile";
-import { previewKind } from "../ui/preview/FilePreview";
+import { previewKind, previewTypeLabel } from "../ui/preview/FilePreview";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
 import { PeekBand, PeekProperties, PeekPropertyList } from "../ui/overlay/ResultCard";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -127,7 +127,7 @@ function DocumentVersionRow({
           name={isTombstoned ? versionLabel : version.fileName}
           facts={isTombstoned
             ? [t("evidence.file"), t("evidence.deletedUnderRetention")]
-            : [t("evidence.file"), versionLabel, formatBytes(version.sizeBytes)]}
+            : [previewTypeLabel(version.contentType, version.fileName) ?? t("evidence.file"), versionLabel, formatBytes(version.sizeBytes)]}
           label={t("evidence.download")}
           href={canDownload ? downloadHref(documentId, version.version) : undefined}
           downloadLabel={t("evidence.downloadVersion", { version: version.version })}

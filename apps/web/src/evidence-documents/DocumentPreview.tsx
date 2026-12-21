@@ -13,6 +13,7 @@ import {
   FileIdentity,
   FilePreview,
   FilePreviewColumn,
+  type FilePreviewOpener,
   PreviewPending,
   PreviewUnsupported,
   previewKind,
@@ -43,13 +44,13 @@ function useVersionBytes(access: WorkspaceAccess, documentId: string, version: D
   });
 }
 
-function PreviewBody({ access, documentId, version, extent, isEnabled = true, onOpen }: {
+function PreviewBody({ access, documentId, version, extent, isEnabled = true, open }: {
   access: WorkspaceAccess;
   documentId: string;
   version: DocumentVersion;
   extent: "summary" | "full";
   isEnabled?: boolean;
-  onOpen?: () => void;
+  open?: FilePreviewOpener;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const query = useVersionBytes(access, documentId, version, isEnabled);
@@ -68,7 +69,7 @@ function PreviewBody({ access, documentId, version, extent, isEnabled = true, on
     );
   }
   return (
-    <FilePreview bytes={query.data} contentType={version.contentType} fileName={version.fileName} extent={extent} onOpen={onOpen} />
+    <FilePreview bytes={query.data} contentType={version.contentType} fileName={version.fileName} extent={extent} open={open} />
   );
 }
 
@@ -96,7 +97,8 @@ function useSettled(key: string, delay: number): boolean {
 /**
  * The file itself in the document panel (DESIGN.md "File preview"): the file's name, type and version over the top of
  * its first page, rows or lines, on a stage of fixed height, so the reader sees which file this is and what it says
- * before relying on it. `Full screen` in the band's header, or a click on the file, opens the whole file.
+ * before relying on it. `Full screen` in the stage's corner (shown on hover), or a click on the file, opens the
+ * whole file.
  */
 export function DocumentPreviewBand({ access, documentId, version, onOpenFull }: {
   access: WorkspaceAccess;
@@ -105,24 +107,11 @@ export function DocumentPreviewBand({ access, documentId, version, onOpenFull }:
   onOpenFull: (version: DocumentVersion) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const canPreview = previewKind(version.contentType, version.fileName) !== null;
   const versionKey = `${documentId}:${version.version}`;
   const isSettled = useSettled(versionKey, AUTO_PREVIEW_DELAY_MS);
   const type = previewTypeLabel(version.contentType, version.fileName);
-  const openFull = () => onOpenFull(version);
   return (
-    <PeekBand
-      title={t("evidence.preview.title")}
-      actions={canPreview ? (
-        <Button
-          label={t("evidence.preview.fullScreen")}
-          aria-label={t("evidence.preview.fullScreenOf", { fileName: version.fileName })}
-          variant="secondary"
-          icon={<Icon icon="oc:fullScreen" size="sm" />}
-          onClick={openFull}
-        />
-      ) : undefined}
-    >
+    <PeekBand title={t("evidence.preview.title")}>
       <FileIdentity
         fileName={version.fileName}
         facts={[...(type ? [type] : []), t("evidence.version", { version: version.version })]}
@@ -133,7 +122,11 @@ export function DocumentPreviewBand({ access, documentId, version, onOpenFull }:
         version={version}
         extent="summary"
         isEnabled={isSettled}
-        onOpen={openFull}
+        open={{
+          onOpen: () => onOpenFull(version),
+          label: t("evidence.preview.fullScreen"),
+          accessibleLabel: t("evidence.preview.fullScreenOf", { fileName: version.fileName }),
+        }}
       />
     </PeekBand>
   );

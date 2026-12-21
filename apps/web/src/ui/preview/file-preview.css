@@ -75,6 +75,33 @@
   background: var(--color-overlay-hover);
 }
 
+/* The open button in the stage's bottom corner: shown on hover and keyboard focus, always on a touch screen. */
+.oc-file-preview-stage-action {
+  position: absolute;
+  inset-block-end: var(--spacing-3);
+  inset-inline-end: var(--spacing-3);
+  z-index: 1;
+  opacity: 0;
+  transition: opacity var(--duration-fast) ease-out;
+}
+
+.oc-file-preview-stage:hover .oc-file-preview-stage-action,
+.oc-file-preview-stage-action:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .oc-file-preview-stage-action {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oc-file-preview-stage-action {
+    transition: none;
+  }
+}
+
 /* PDF pages: each page is a sheet of paper on the panel, as wide as the column, one under the other. */
 .oc-file-preview-pages {
   display: grid;

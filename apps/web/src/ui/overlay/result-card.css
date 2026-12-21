@@ -380,12 +380,23 @@
   overflow-wrap: anywhere;
 }
 
+/*
+ * A file row: the mark, the file's name with its facts, and under the name its actions (Preview, Download), so a long
+ * file name keeps the full width instead of wrapping beside the buttons.
+ */
 .oc-peek-file {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--spacing-3);
+  column-gap: var(--spacing-3);
+  row-gap: var(--spacing-2);
   inline-size: 100%;
+}
+
+.oc-peek-file > .oc-peek-file-actions,
+.oc-peek-file > a.astryx-button[download] {
+  grid-column: 2;
+  justify-self: start;
 }
 
 .oc-peek-file-mark {
@@ -415,18 +426,15 @@
 .oc-peek-file-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: var(--spacing-2);
 }
 
 @media (width < 40rem) {
-  .oc-peek-file {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
   /* Preview and Download share one row under the file on a phone, as a pair of equal buttons. */
   .oc-panel .oc-peek-file > .oc-peek-file-actions {
     grid-column: 1 / -1;
+    justify-self: stretch;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   }
@@ -438,6 +446,7 @@
 
   .oc-panel .oc-peek-file > a.astryx-button[download] {
     grid-column: 1 / -1;
+    justify-self: stretch;
     inline-size: 100%;
     min-block-size: var(--spacing-11);
   }

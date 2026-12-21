@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -29,6 +30,7 @@ import "./file-preview.css";
  * or plain text: an uploaded file never becomes markup or a frame of the app's origin.
  */
 export type FilePreviewExtent = "summary" | "full";
+export type FilePreviewOpener = SummaryOpener;
 
 export type PreviewKind = "pdf" | "image" | "video" | "text" | "csv" | "xlsx" | "docx" | "pptx";
 
@@ -123,15 +125,18 @@ function Caption({ children }: { children: ReactNode }) {
   return <Text color="secondary" type="supporting">{children}</Text>;
 }
 
-/** How a summary opens the whole file: clicking anywhere on the file calls `onOpen`. */
-type SummaryOpener = { onOpen: () => void };
+/**
+ * How a summary opens the whole file: the stage's corner button (`label`, named for screen readers by
+ * `accessibleLabel`) and a click anywhere on the file call `onOpen`.
+ */
+type SummaryOpener = { onOpen: () => void; label: string; accessibleLabel: string };
 const SummaryOpenerContext = createContext<SummaryOpener | null>(null);
 
 /**
  * The frame a summary shows the file in: a tinted stage of fixed greatest height, so a tall page or a long sheet never
- * pushes the record's versions and details out of reach. What does not fit fades out at the bottom, and a click
- * anywhere on the file opens the full screen. The click target is for the pointer only: keyboard and screen reader users
- * reach the same action through the band's `Full screen` button, so the panel has one tab stop for it, not two.
+ * pushes the record's versions and details out of reach. What does not fit fades out at the bottom. The open button
+ * sits in the stage's bottom corner and shows while the pointer is over the file or the button has keyboard focus
+ * (always on a touch screen, which has no hover); a click anywhere else on the file opens the same full screen.
  */
 function Stage({ children }: { children: ReactNode }) {
   const opener = useContext(SummaryOpenerContext);
@@ -154,7 +159,18 @@ function Stage({ children }: { children: ReactNode }) {
     <div className="oc-file-preview-stage" ref={stageRef} data-clipped={isClipped || undefined} data-opens={opener ? true : undefined}>
       <div className="oc-file-preview-stage-content" ref={contentRef}>{children}</div>
       {opener && (
-        <button type="button" className="oc-file-preview-stage-open" tabIndex={-1} aria-hidden="true" onClick={opener.onOpen} />
+        <>
+          <button type="button" className="oc-file-preview-stage-open" tabIndex={-1} aria-hidden="true" onClick={opener.onOpen} />
+          <div className="oc-file-preview-stage-action">
+            <Button
+              label={opener.label}
+              aria-label={opener.accessibleLabel}
+              variant="secondary"
+              icon={<Icon icon="oc:fullScreen" size="sm" />}
+              onClick={opener.onOpen}
+            />
+          </div>
+        </>
       )}
     </div>
   );
@@ -700,18 +716,15 @@ export function PreviewUnsupported() {
   return <CannotShow title={commonText("preview.unsupported")} />;
 }
 
-/**
- * `onOpen`, for a summary, makes the whole file a click target that opens the full screen (the record panel's band
- * also offers it as a `Full screen` button, the keyboard's way in).
- */
-export function FilePreview({ bytes, contentType, fileName, extent, onOpen }: {
+/** `open`, for a summary, puts an open button on the file's stage and makes the whole file open the full screen. */
+export function FilePreview({ bytes, contentType, fileName, extent, open }: {
   bytes: ArrayBuffer;
   contentType: string;
   fileName: string;
   extent: FilePreviewExtent;
-  onOpen?: () => void;
+  open?: SummaryOpener;
 }) {
-  const opener = useMemo(() => (onOpen ? { onOpen } : null), [onOpen]);
+  const opener = open ?? null;
   return (
     <SummaryOpenerContext.Provider value={extent === "summary" ? opener : null}>
       <FileContent bytes={bytes} contentType={contentType} fileName={fileName} extent={extent} />
