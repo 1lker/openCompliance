@@ -68,6 +68,20 @@ function Control({ width, height = "var(--size-element-sm)", isPill = false }: {
   return <Skeleton width={width} height={height} radius={isPill ? "rounded" : 2} />;
 }
 
+/** Reserve one line for a register’s facets, or the Filters button on a phone. */
+export function FacetSkeleton() {
+  const narrow = useIsNarrow();
+  return (
+    <span className="oc-skeleton-pulse" aria-hidden="true">
+      <Control
+        width={FILTER_CHIP_WIDTHS[0]}
+        height={narrow ? "var(--spacing-11)" : "calc(var(--size-element-md) + 2 * var(--border-width))"}
+        isPill
+      />
+    </span>
+  );
+}
+
 /** Widths of the two lines of a placeholder row, alternating so a column of rows reads as text, not as a grid. */
 const ROW_LINE_WIDTHS = [
   ["min(82%, 15rem)", "min(58%, 10rem)"],
