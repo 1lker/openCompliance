@@ -26,11 +26,17 @@ export type AreaNavProps = {
 };
 
 const ACTIVATED_TAB_WINDOW_MS = 4000;
-let activatedTab: { href: string; cancel: () => void } | undefined;
+type TabActivation = {
+  area: string;
+  href: string;
+  sibling?: { href: string; location: string };
+  cancel: () => void;
+};
+let activatedTab: TabActivation | undefined;
 
 // A loading shell and the loaded view can each mount the same link. Keep its focus through both,
 // but stop immediately when the member moves on, even if the next control also gets unmounted.
-function rememberActivation(href: string) {
+function rememberActivation(area: string, href: string) {
   activatedTab?.cancel();
   const controller = new AbortController();
   const options = { capture: true, signal: controller.signal };
@@ -40,15 +46,26 @@ function rememberActivation(href: string) {
     activatedTab = undefined;
   };
   const timer = window.setTimeout(cancel, ACTIVATED_TAB_WINDOW_MS);
-  activatedTab = { href, cancel };
+  const activation: TabActivation = { area, href, cancel };
+  activatedTab = activation;
+  let returningFromMenu = true;
   window.addEventListener("pointerdown", cancel, options);
-  window.addEventListener("keydown", cancel, options);
+  window.addEventListener("keydown", (event) => {
+    returningFromMenu = false;
+    if (event.key !== "Tab" && event.key !== "Shift") cancel();
+  }, options);
   window.addEventListener("focusin", (event) => {
     const target = event.target;
     // Closing the overflow menu gives its trigger focus before the selected screen mounts.
-    if (target instanceof Element && target.closest(".oc-area-nav .oc-tabs-more")) return;
-    if (target instanceof HTMLAnchorElement && target.matches(".oc-area-nav-link") && target.getAttribute("href") === href) return;
-    cancel();
+    if (returningFromMenu && target instanceof Element && target.closest(".oc-area-nav .oc-tabs-more")) return;
+    returningFromMenu = false;
+    const nav = target instanceof HTMLAnchorElement ? target.closest(".oc-area-nav") : null;
+    if (!nav || nav.getAttribute("aria-label") !== area
+        || nav.querySelector('[aria-current="page"]')?.getAttribute("href") !== href) return cancel();
+    const link = target instanceof HTMLAnchorElement ? target.getAttribute("href") : null;
+    if (!link) return cancel();
+    // Tab can move within the strip while the request is pending. Follow that choice only on this URL.
+    activation.sibling = link === href ? undefined : { href: link, location: window.location.href };
   }, options);
 }
 
@@ -68,7 +85,7 @@ export function AreaNav({
   onSelect,
 }: AreaNavProps) {
   const navRef = useRef<HTMLElement>(null);
-  const { menu, isFolded } = usePhoneTabs(navRef, items, currentId, onSelect, rememberActivation);
+  const { menu, isFolded } = usePhoneTabs(navRef, items, currentId, onSelect, href => rememberActivation(label, href));
   const hasTabs = items.length > 1;
   // The tabs by id: a new set of tabs mounts new items for the observer below to watch.
   const tabIds = items.map((item) => item.id).join("\n");
@@ -103,11 +120,14 @@ export function AreaNav({
   const currentHref = items.find((item) => item.id === currentId)?.href;
   useLayoutEffect(() => {
     const activated = activatedTab;
-    if (!activated || activated.href !== currentHref) return;
+    if (!activated || activated.area !== label || activated.href !== currentHref) return;
+    if (activated.sibling && activated.sibling.location !== window.location.href) return activated.cancel();
     const focused = document.activeElement;
     if (focused && focused !== document.body && !focused.closest(".oc-area-nav .oc-tabs-more")) return;
-    navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus({ preventScroll: true });
-  }, [currentHref]);
+    const href = activated.sibling?.href ?? activated.href;
+    const links = navRef.current?.querySelectorAll<HTMLAnchorElement>(".oc-area-nav-link");
+    Array.from(links ?? []).find(link => link.getAttribute("href") === href)?.focus({ preventScroll: true });
+  }, [currentHref, label]);
 
   if (!hasTabs) return null;
 
@@ -129,7 +149,7 @@ export function AreaNav({
                 aria-current={isCurrent ? "page" : undefined}
                 onClick={(event: MouseEvent<HTMLAnchorElement>) => {
                   if (!isPlainLinkClick(event)) return;
-                  rememberActivation(item.href);
+                  rememberActivation(label, item.href);
                   if (!onSelect) return;
                   event.preventDefault();
                   onSelect(item.id);
