@@ -711,8 +711,6 @@
   "pushResults": "Enviar resultados",
   "pushResultsHint": "Enviar resultados apenas das regras personalizadas selecionadas abaixo. Sem acesso a status, evidências ou registros.",
   "pushRuleRequired": "O token de envio de resultados precisa de pelo menos uma regra personalizada.",
-  "pushNeedsRule": "Defina primeiro uma regra personalizada: um token que envia resultados informa apenas regras personalizadas.",
-  "defineRuleOnTests": "Abrir Testes",
   "readStatus": "Ler status",
   "readStatusHint": "Quantas verificações passaram, falharam ou estão sem evidências e quando ocorreu a última execução. Sem acesso a evidências ou registros.",
   "reason": "Motivo",

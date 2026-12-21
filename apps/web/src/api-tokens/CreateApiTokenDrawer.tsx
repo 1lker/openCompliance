@@ -16,8 +16,6 @@ import { sessionScopeKey } from "../shared/access";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
-import { TextLink } from "../ui/layout/TextLink";
-import { workspaceHref } from "../routes/paths";
 import { fieldStatus, useServerError, type FieldProblem, type FieldProblems } from "../ui/feedback";
 import { formatCount } from "../ui/format";
 import { formatDate } from "../i18n/incidents-actions-registers";
@@ -142,6 +140,8 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
   useEffect(() => {
     if (noRulesDefined) setScopes((current) => (current.includes("push_results") ? current.filter((scope) => scope !== "push_results") : current));
   }, [noRulesDefined]);
+  // The preset scope that could not be offered is no change of the person's.
+  const offeredScopes = noRulesDefined ? initialScopes.filter((scope) => scope !== "push_results") : initialScopes;
   // The linked rule is chosen once, when it is among the rules read. Until then the next page is read on its own, so a
   // rule past the first page is chosen too; an unknown rule leaves the choice to the person.
   const linkedRule = useRef(preset?.rule);
@@ -216,7 +216,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
       // A chosen scope whose requirement cannot be met yet says so beside the scopes, and focus moves there.
       noRuleToChoose ? { field: "scopes", message: noRuleToChoose } : null,
       noUploadTarget ? { field: "scopes", message: noUploadTarget } : null,
-      // A list with nothing to choose says so in the footer, which keeps the form from submitting.
+      // A list with choices and none chosen says so beside the list.
       !pushes || customRules.length || !ruleChoices.length ? null : { field: "customRules", message: t("chooseRule") },
       !uploads || evidenceRequests.length || controls.length || noUploadTarget ? null
         : { field: "uploadTargets", message: t("chooseUploadTarget") },
@@ -237,7 +237,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
   return (
     <FormDrawer cancelLabel={t("cancel")} title={t(service ? "createService" : "createAPIToken")} size={pushes || uploads ? "wide" : "default"}
       onClose={onClose} onSubmit={submit} submitLabel={t(service ? "createService" : "createAPIToken")} isSubmitting={busy}
-      isDirty={Boolean(name.trim()) || scopes.join() !== initialScopes.join() || customRules.join() !== initialRules.join()
+      isDirty={Boolean(name.trim()) || scopes.join() !== offeredScopes.join() || customRules.join() !== initialRules.join()
         || evidenceRequests.length > 0 || controls.length > 0
         || expiresOn !== expiry.defaultExpiresOn || dateRejected}
       error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
@@ -271,9 +271,10 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
           }));
         }}>
         {availableScopes.map((scope) => (scope === "push_results" && noRulesDefined ? (
-          // With no custom rule the scope cannot be met: it is unavailable, and says why and where to define one.
+          // With no custom rule the scope cannot be met: it is unavailable and says where to define one. No link
+          // goes here: a disabled item takes no pointer events.
           <CheckboxListItem key={scope} value={scope} label={apiTokenScopes[scope].label} isDisabled
-            description={<>{t("pushNeedsRule")} <TextLink href={workspaceHref("tests")}>{t("defineRuleOnTests")}</TextLink></>} />
+            description={<>{t("defineRuleHint")}</>} />
         ) : (
           // A node, not a string: the list item cuts a string description to one line.
           <CheckboxListItem key={scope} value={scope} label={apiTokenScopes[scope].label}

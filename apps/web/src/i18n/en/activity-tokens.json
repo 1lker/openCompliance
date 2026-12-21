@@ -705,8 +705,6 @@
   "pushResults": "Push results",
   "pushResultsHint": "Report results for the custom rules chosen below, and no other. No status, evidence or records.",
   "pushRuleRequired": "A token that pushes results needs at least one custom rule.",
-  "pushNeedsRule": "Define a custom rule first: a token that pushes results reports only for custom rules.",
-  "defineRuleOnTests": "Open Tests",
   "readStatus": "Read status",
   "readStatusHint": "How many checks passed, failed or lack evidence, and when the latest ran. No evidence or records.",
   "reason": "Reason",

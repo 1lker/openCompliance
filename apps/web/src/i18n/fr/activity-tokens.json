@@ -711,8 +711,6 @@
   "pushResults": "Transmettre des résultats",
   "pushResultsHint": "Transmettre des résultats uniquement pour les règles personnalisées choisies ci-dessous. Aucun accès au statut, aux preuves ni aux fiches.",
   "pushRuleRequired": "Un jeton qui transmet des résultats nécessite au moins une règle personnalisée.",
-  "pushNeedsRule": "Définissez d’abord une règle personnalisée : un jeton qui envoie des résultats ne rend compte que de règles personnalisées.",
-  "defineRuleOnTests": "Ouvrir Tests",
   "readStatus": "Lire le statut",
   "readStatusHint": "Afficher le nombre de vérifications réussies, en échec ou avec des preuves insuffisantes, ainsi que la date de la dernière exécution. Aucun accès aux preuves ni aux fiches.",
   "reason": "Motif",

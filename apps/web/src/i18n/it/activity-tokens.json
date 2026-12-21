@@ -711,8 +711,6 @@
   "pushResults": "Invia risultati",
   "pushResultsHint": "Invia i risultati solo per le regole personalizzate selezionate di seguito. Non consente di leggere lo stato, le evidenze o i record.",
   "pushRuleRequired": "Per inviare risultati con un token serve almeno una regola personalizzata.",
-  "pushNeedsRule": "Definisci prima una regola personalizzata: un token che invia risultati riporta solo per regole personalizzate.",
-  "defineRuleOnTests": "Apri Test",
   "readStatus": "Leggi stato",
   "readStatusHint": "Mostra quante verifiche sono state superate, quante non sono state superate, quante sono prive di evidenze e quando è stata eseguita l’ultima. Non consente di leggere evidenze o record.",
   "reason": "Motivo",

@@ -705,8 +705,6 @@
   "pushResults": "Resultaten versturen",
   "pushResultsHint": "Rapporteer alleen resultaten voor de hieronder gekozen aangepaste regels. Geen toegang tot status, bewijs of records.",
   "pushRuleRequired": "Een token dat resultaten verstuurt, vereist minstens één aangepaste regel.",
-  "pushNeedsRule": "Definieer eerst een eigen regel: een token dat resultaten verstuurt, rapporteert alleen voor eigen regels.",
-  "defineRuleOnTests": "Tests openen",
   "readStatus": "Status lezen",
   "readStatusHint": "Bekijk hoeveel controles zijn geslaagd, hoeveel er zijn mislukt, voor hoeveel er bewijs ontbreekt en wanneer de laatste controle is uitgevoerd. Geen toegang tot bewijs of records.",
   "reason": "Reden",

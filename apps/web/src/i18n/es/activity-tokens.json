@@ -711,8 +711,6 @@
   "pushResults": "Enviar resultados",
   "pushResultsHint": "Envía resultados solo para las reglas personalizadas seleccionadas a continuación. No permite consultar estados, evidencias ni registros.",
   "pushRuleRequired": "Un token que envía resultados requiere al menos una regla personalizada.",
-  "pushNeedsRule": "Defina primero una regla personalizada: un token que envía resultados solo informa de reglas personalizadas.",
-  "defineRuleOnTests": "Abrir Pruebas",
   "readStatus": "Consultar estado",
   "readStatusHint": "Indica cuántas comprobaciones se superaron, fallaron o carecen de evidencia y cuándo se ejecutó la última. No permite consultar evidencias ni registros.",
   "reason": "Motivo",
