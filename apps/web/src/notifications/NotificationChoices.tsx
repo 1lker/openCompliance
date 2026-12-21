@@ -1,7 +1,7 @@
 import { formatHourUtc } from "../ui/format";
 import { i18n } from "../i18n";
 import { Button } from "@astryxdesign/core/Button";
-import { Selector } from "@astryxdesign/core/Selector";
+import { Selector, SelectorOption, type SelectorOptionData } from "@astryxdesign/core/Selector";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -87,6 +87,11 @@ function emailOptions(defaultChoice: NotificationChoice) {
     value,
     label: value === defaultChoice ? t("notifications.default", { label: emailLabels[value] }) : emailLabels[value],
   }));
+}
+
+// A rich label lets the translated default marker wrap with its choice.
+function emailLabel(option: SelectorOptionData) {
+  return <span>{option.label}</span>;
 }
 
 function digestDescription(preferences: MyNotificationPreferences, cadence: DigestCadence) {
@@ -175,6 +180,8 @@ function ChoiceRow({ category, inApp, choice, defaultChoice, defaultInApp, email
               isLabelHidden
               value={choice}
               options={emailOptions(defaultChoice)}
+              renderValue={emailLabel}
+              renderOption={(option) => <SelectorOption label={emailLabel(option)} />}
               onChange={(value) => {
                 if (value && value !== choice) onChange({ inApp, choice: value as NotificationChoice });
               }}
@@ -299,6 +306,7 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
       <Region title={t("notifications.digest")}>
         <SettingRows aria-label={t("notifications.digest")}>
           <SettingRow
+            keepValueWhole
             label={t("notifications.digestEmail")}
             description={digestDescription(saved, current.digest)}
             value={(

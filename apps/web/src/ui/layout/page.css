@@ -1490,6 +1490,11 @@ ol.oc-rows {
   inline-size: 100%;
 }
 
+/* A multi-line selection needs the full height of its wrapped label, including on touch screens. */
+.oc-setting-control-pair-second .astryx-selector {
+  block-size: auto;
+}
+
 @container (width < 44rem) {
   .oc-setting-control-pair {
     grid-template-columns: 16rem;
@@ -1503,6 +1508,7 @@ ol.oc-rows {
 @container (width < 32rem) {
   .oc-setting-rows[data-controls="paired"] .oc-setting-row {
     flex-direction: column;
+    align-items: flex-start;
     gap: var(--spacing-2);
   }
 
