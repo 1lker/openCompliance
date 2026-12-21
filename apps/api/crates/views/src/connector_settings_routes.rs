@@ -502,6 +502,12 @@ pub async fn save(
             (change.key, value)
         })
         .collect();
+    // Each check reads one change per key, and the rows are written in order, so a repeated key
+    // could pass a check with one value and save another.
+    let mut keys = std::collections::HashSet::new();
+    if !changes.iter().all(|(key, _)| keys.insert(key.as_str())) {
+        return Err(errors::invalid());
+    }
     if connection.provider == Provider::Confluence && !crate::confluence::valid_changes(&changes) {
         return Err(errors::invalid());
     }

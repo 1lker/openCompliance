@@ -274,14 +274,39 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   const [entityIndex, setEntityIndex] = useState(0);
   const dirty = useRef(false);
   // A catalog vendor fills what the catalog knows about the vendor. What the operator knows about their own use of it stays empty.
+  // A vendor added by hand can be linked to its catalog vendor later; a linked vendor keeps the one it has.
+  const linkable = vendor !== null && !vendor.catalogVendorId;
   const pick = useCatalogPick({
     onAccessChange,
+    linkingVendorId: linkable && vendor ? vendor.id : undefined,
     onOpenExisting: (existing) => {
       if (dirty.current) setRegistered(existing);
       else onOpenExisting?.(existing);
     },
-    onFill: (fill) => {
+    onFill: (fill, picked) => {
       setEntityIndex(0);
+      if (vendor) {
+        // Linking fills only what the record leaves empty: what the operator wrote stays. The legal entity is taken
+        // only from the catalog entity in the record's country, or with its country when the record has none.
+        setFields((previous) => {
+          const next = { ...previous };
+          for (const key of ["service", "website", "trustPageUrl", "securityPageUrl", "subprocessorsUrl"] as const) {
+            if (!previous[key].trim()) next[key] = fill[key];
+          }
+          if (!previous.legalEntity.trim()) {
+            const country = previous.country.trim();
+            const entity = country
+              ? picked.legalEntities.find((candidate) => entityCountryName(candidate) === country)
+              : picked.legalEntities[0];
+            if (entity) {
+              next.legalEntity = entity.name;
+              if (!country) next.country = entityCountryName(entity);
+            }
+          }
+          return next;
+        });
+        return;
+      }
       // The agreement link starts empty for every pick: the catalog's is offered under the field, not filled in.
       setFields((previous) => ({ ...previous, ...fill, dpaUrl: "", dataShared: "", processingRole: "" }));
       setShownBadLinks({});
@@ -347,7 +372,9 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       subprocessorsUrl: fields.subprocessorsUrl.trim() || null,
     };
     void write.run((requestId, signal) => vendor
-      ? changeVendor(access, vendor, "revisions", requestId, { ...base, dpaExemptionReason: reason.trim() || null }, signal)
+      ? changeVendor(access, vendor, "revisions", requestId, {
+        ...base, dpaExemptionReason: reason.trim() || null, catalogVendorId: linkable ? pick.chosen?.id ?? null : null,
+      }, signal)
       : createVendor(access, requestId, { ...base, catalogVendorId: pick.chosen?.id ?? null }, signal).then((result) => { createdId.current = result.vendor.id; }),
     () => {
       if (vendor) {
@@ -361,7 +388,8 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   }
   const createdId = useRef<string | null>(null);
   const isDirty = (Object.keys(opened) as (keyof FormFields)[]).some((key) => (fields[key] ?? "") !== (opened[key] ?? ""))
-    || reason !== (vendor?.dpaExemptionReason ?? "");
+    || reason !== (vendor?.dpaExemptionReason ?? "")
+    || (linkable && pick.chosen !== null);
   dirty.current = isDirty;
   const submitMissing = missing ?? (vendor && !isDirty ? t("changeRequired") : null);
   const entityOptions = !vendor && pick.chosen && pick.chosen.legalEntities.length > 1
@@ -378,7 +406,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       size="wide" busy={write.busy} waiting={pick.checking} error={write.error} missing={submitMissing}
       isDirty={isDirty} formRef={formRef} onClose={onClose} onSubmit={submit}>
       <FormSection title={t("vendor")}>
-      {!vendor && <VendorCatalogPicker access={access} pick={pick} isDisabled={write.busy} />}
+      {(!vendor || linkable) && <VendorCatalogPicker access={access} pick={pick} isDisabled={write.busy} linking={linkable} />}
       <TextInput label={t("name")} value={fields.name} onChange={set("name")} isDisabled={locked} />
       {entityOptions.length > 0 && pick.chosen && (
         <Selector

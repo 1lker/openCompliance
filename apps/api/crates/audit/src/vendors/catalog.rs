@@ -634,6 +634,8 @@ mod tests {
         ("paypal", "paypal-trustcenter.com"),
         ("perplexity", "perplexity.com"),
         ("postmark", "activecampaign.com"),
+        ("qdrant-cloud", "qdrant.com"),
+        ("qdrant-cloud", "qdrant.io"),
         ("replicate", "cloudflarestatus.com"),
         ("runway", "runwayml.com"),
         ("segment", "twilio.com"),

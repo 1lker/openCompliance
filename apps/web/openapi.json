@@ -77382,6 +77382,47 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/release-update": {
+      "get": {
+        "tags": [
+          "release_update"
+        ],
+        "operationId": "getReleaseUpdate",
+        "responses": {
+          "200": {
+            "description": "Whether a newer release than this server's is out. The server asks GitHub at most twice a day and sends nothing about the installation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseUpdate"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/remediations": {
       "get": {
         "tags": [
@@ -92572,7 +92613,7 @@
             }
           },
           "409": {
-            "description": "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change",
+            "description": "Expected revision is stale, the vendor has ended, the request ID belongs to a different change, or another vendor on the register is already linked to the catalog vendor",
             "content": {
               "application/json": {
                 "schema": {
@@ -131628,6 +131669,13 @@
           {
             "type": "object",
             "properties": {
+              "catalogVendorId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Links a vendor added by hand to this starter catalog vendor, which must be one the catalog\nships. Left out or null, or for a vendor already linked, the vendor keeps its catalog vendor."
+              },
               "dpaExemptionReason": {
                 "type": [
                   "string",
@@ -154430,6 +154478,31 @@
           "workspaceDefault": {
             "type": "string",
             "description": "Used only on Auto when no browser language is available."
+          }
+        }
+      },
+      "LatestRelease": {
+        "type": "object",
+        "required": [
+          "version",
+          "notesUrl"
+        ],
+        "properties": {
+          "notesUrl": {
+            "type": "string",
+            "description": "Its release notes."
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was published."
+          },
+          "version": {
+            "type": "string",
+            "description": "The newest release, such as `0.1.6`."
           }
         }
       },
@@ -182857,6 +182930,33 @@
         },
         "additionalProperties": false
       },
+      "ReleaseUpdate": {
+        "type": "object",
+        "required": [
+          "status",
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "type": "string",
+            "description": "The release this server runs."
+          },
+          "latest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LatestRelease",
+                "description": "The newest release, when it is known."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/UpdateStatus"
+          }
+        }
+      },
       "RemediationClosureWithoutProof": {
         "type": "object",
         "description": "A connector remediation task closed without proof while its connector was disconnected,\nshown alongside the failed check in auditor engagement views and handoffs.",
@@ -207607,6 +207707,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "UpdateStatus": {
+        "type": "string",
+        "enum": [
+          "available",
+          "current",
+          "off",
+          "unknown"
+        ]
       },
       "UpdateTraining": {
         "type": "object",

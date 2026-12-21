@@ -12010,6 +12010,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/release-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getReleaseUpdate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations": {
         parameters: {
             query?: never;
@@ -24657,6 +24673,11 @@ export interface components {
         };
         EditVendor: components["schemas"]["VendorRevisionBinding"] & components["schemas"]["VendorFields"] & {
             /**
+             * @description Links a vendor added by hand to this starter catalog vendor, which must be one the catalog
+             *     ships. Left out or null, or for a vendor already linked, the vendor keeps its catalog vendor.
+             */
+            catalogVendorId?: string | null;
+            /**
              * @description Why the vendor receives personal data without a data processing agreement, up to 2,000
              *     characters. Replaces the recorded reason. An approved or in-use vendor that shares personal
              *     data needs either this, a data processing agreement reference, or a link to one.
@@ -31012,6 +31033,17 @@ export interface components {
             nameManagedByDirectory: boolean;
             /** @description Used only on Auto when no browser language is available. */
             workspaceDefault: string;
+        };
+        LatestRelease: {
+            /** @description Its release notes. */
+            notesUrl: string;
+            /**
+             * Format: date-time
+             * @description When it was published.
+             */
+            publishedAt?: string | null;
+            /** @description The newest release, such as `0.1.6`. */
+            version: string;
         };
         /** @description One legal hold (active or released) overriding retention until explicitly released. */
         LegalHold: {
@@ -39163,6 +39195,12 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        ReleaseUpdate: {
+            /** @description The release this server runs. */
+            current: string;
+            latest?: components["schemas"]["LatestRelease"] | null;
+            status: components["schemas"]["UpdateStatus"];
+        };
         /**
          * @description A connector remediation task closed without proof while its connector was disconnected,
          *     shown alongside the failed check in auditor engagement views and handoffs.
@@ -46243,6 +46281,8 @@ export interface components {
             label: string;
             severity: components["schemas"]["IncidentSeverity"];
         };
+        /** @enum {string} */
+        UpdateStatus: "available" | "current" | "off" | "unknown";
         /** @description A training's new fields and audience, replacing the old ones. */
         UpdateTraining: {
             audience: components["schemas"]["TrainingAudienceInput"];
@@ -109772,6 +109812,44 @@ export interface operations {
             };
         };
     };
+    getReleaseUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether a newer release than this server's is out. The server asks GitHub at most twice a day and sends nothing about the installation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseUpdate"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administrator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listRemediationTasks: {
         parameters: {
             query?: {
@@ -122048,7 +122126,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Expected revision is stale, the vendor has ended, or the request ID belongs to a different change */
+            /** @description Expected revision is stale, the vendor has ended, the request ID belongs to a different change, or another vendor on the register is already linked to the catalog vendor */
             409: {
                 headers: {
                     [name: string]: unknown;

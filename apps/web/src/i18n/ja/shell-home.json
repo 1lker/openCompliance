@@ -1880,7 +1880,11 @@
     "built": "{{name}}を使用したインターフェース",
     "creditLicense": "{{name}}のライセンス",
     "credit": "<credit/>は{{author}}によるオープンソースのデザインシステムです。Open Compliance はこれを基に独自の統一デザインを採用しています。",
-    "dev": "開発版"
+    "dev": "開発版",
+    "updateAvailable": "{{version}} が利用可能です",
+    "updateAvailableHint": "Open Compliance {{version}} が利用可能です。リリースノートを開く",
+    "newest": "最新リリース",
+    "releaseNotes": "{{version}} のリリースノート"
   },
   "headline": {
     "check_failed": "チェック不合格：{{title}}",

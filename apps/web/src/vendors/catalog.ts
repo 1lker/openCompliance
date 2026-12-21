@@ -205,6 +205,15 @@ async function scanVendors(
   }
 }
 
+/** The register's vendor other than `exceptId` that is still on the register and already linked to this catalog entry, or `null`. */
+export async function findLinkedVendor(catalogVendorId: string, exceptId: string, signal: AbortSignal): Promise<Vendor | null> {
+  return scanVendors(
+    { view: "all", search: "", catalogVendorId },
+    (entry) => entry.id !== exceptId && entry.status !== "ended" && sameCatalogId(entry.catalogVendorId, catalogVendorId),
+    signal,
+  );
+}
+
 /**
  * The register's vendor that matches this catalog entry and is still on the register, or `null`. Checks the stored
  * catalog ID first so a vendor renamed in the register is still recognised, then falls back to exact-name matching for

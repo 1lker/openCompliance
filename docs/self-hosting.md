@@ -6,7 +6,7 @@ Choose [where to keep the server encryption secret](server-encryption.md) and pl
 
 ## Install on a cloud
 
-Google Cloud, AWS and Oracle Cloud each have a one-step install that creates a server with HTTPS, a separate data disk and nightly backups to a bucket. You enter where to install, a domain and an email. See [deploy/cloud](../deploy/cloud/README.md). To run the published image with Compose on your own server, add `-f compose.image.yaml` to the commands below and drop `--build`. `OPEN_COMPLIANCE_VERSION` chooses the image tag: `latest` (the default) is the newest release, `main` follows the main branch, and a release such as `1.2.3` stays on that release. `OPEN_COMPLIANCE_IMAGE` names another image, for example your own build.
+Google Cloud, AWS and Oracle Cloud each have a one-step install that creates a server with HTTPS, a separate data disk and nightly backups to a bucket. You enter where to install, a domain and an email. See [deploy/cloud](../deploy/cloud/README.md). To run the published image with Compose on your own server, add `-f compose.image.yaml` to the commands below and drop `--build`. `OPEN_COMPLIANCE_VERSION` chooses the image tag: `latest` (the default) is the newest release, `main` follows the main branch, and a release such as `1.2.3` stays on that release. `OPEN_COMPLIANCE_IMAGE` names another image, for example your own build. [Keep Open Compliance up to date](updates.md) explains the tags and how to update automatically.
 
 ## Run locally
 
@@ -224,6 +224,12 @@ Set `OPEN_COMPLIANCE_DUE_SOON_DAYS` to a whole number of days greater than zero 
 Operators open **Add starter controls** from the empty Controls page, the Frameworks screen or a framework's requirements to create controls from the shipped starter library, mapped to the frameworks they choose, or to import their own control list as CSV or JSON. The flow has four steps: frameworks (any chosen framework that is not active yet is activated after a confirmation), controls, one owner for the set, and a review that shows how many requirements of each framework now have a control and ends on the Controls list. A link with `starter=` (`frameworks`, `controls`, `owner` or `review`) opens the flow on that step on arrival; the flow itself changes no address. The server validates the shipped library at startup and refuses to start when it is invalid. When a framework is activated after adoption, the same drawer offers the library entries not adopted yet and, for controls already adopted, the new framework's mappings as an update the operator applies as a new revision.
 
 Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list import request the server accepts, as a whole number of bytes greater than zero. When it is unset, imports up to 2 MiB (2097152 bytes) are accepted. Larger requests are refused with `413` and nothing is created. An invalid value stops the server at startup.
+
+### New release notice
+
+Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.1.6 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
+
+Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or one that must not reach out, and the notice never shows. The server does not start with a value other than on or off. [Keep Open Compliance up to date](updates.md) explains how to update.
 
 ### Sign-in, provisioning and email
 

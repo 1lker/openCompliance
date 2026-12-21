@@ -1088,9 +1088,10 @@ async fn workspaces_connect_render_with_their_own_keys(pool: &sqlx::PgPool) {
     }
     keys_used();
     assert_eq!(collect().await, [run("north"), run("south")]);
-    assert_eq!(
-        keys_used(),
-        [north_key.clone(), north_audit.clone(), south_key.clone()].into()
+    // Compared without printing: a failure message would show the secrets.
+    assert!(
+        keys_used() == [north_key.clone(), north_audit.clone(), south_key.clone()].into(),
+        "each workspace's run used its own secret"
     );
     assert_eq!(collect().await, []);
 
@@ -1138,9 +1139,10 @@ async fn workspaces_connect_render_with_their_own_keys(pool: &sqlx::PgPool) {
     keys_used();
     all_due().await;
     assert_eq!(collect().await, [run("north"), run("south")]);
-    assert_eq!(
-        keys_used(),
-        [north_next.clone(), north_audit.clone(), south_key.clone()].into()
+    // Compared without printing: a failure message would show the secrets.
+    assert!(
+        keys_used() == [north_next.clone(), north_audit.clone(), south_key.clone()].into(),
+        "each workspace's run used its own secret"
     );
 
     // Keys removed while their account is being read connect nothing, and no other workspace's.
@@ -1306,9 +1308,10 @@ async fn workspaces_connect_mongodb_atlas_with_their_own_service_account(pool: &
     }
     secrets_used();
     assert_eq!(collect().await, [run("north"), run("south")]);
-    assert_eq!(
-        secrets_used(),
-        [north_secret.clone(), south_secret.clone()].into()
+    // Compared without printing: a failure message would show the secrets.
+    assert!(
+        secrets_used() == [north_secret.clone(), south_secret.clone()].into(),
+        "each workspace's run used its own secret"
     );
     assert_eq!(collect().await, []);
 
@@ -1355,9 +1358,10 @@ async fn workspaces_connect_mongodb_atlas_with_their_own_service_account(pool: &
     secrets_used();
     all_due().await;
     assert_eq!(collect().await, [run("north"), run("south")]);
-    assert_eq!(
-        secrets_used(),
-        [north_next.clone(), south_secret.clone()].into()
+    // Compared without printing: a failure message would show the secrets.
+    assert!(
+        secrets_used() == [north_next.clone(), south_secret.clone()].into(),
+        "each workspace's run used its own secret"
     );
 
     // Settings removed while their organization is being read connect nothing.
@@ -1512,9 +1516,10 @@ async fn workspaces_read_cloudflare_with_their_own_token(pool: &sqlx::PgPool) {
     all_due().await;
     tokens_used();
     assert_eq!(collect().await, [run("north"), run("south")]);
-    assert_eq!(
-        tokens_used(),
-        [north_token.clone(), south_token.clone()].into()
+    // Compared without printing: a failure message would show the secrets.
+    assert!(
+        tokens_used() == [north_token.clone(), south_token.clone()].into(),
+        "each workspace's run used its own secret"
     );
     assert_eq!(collect().await, []);
 
@@ -1555,9 +1560,10 @@ async fn workspaces_read_cloudflare_with_their_own_token(pool: &sqlx::PgPool) {
     tokens_used();
     all_due().await;
     assert_eq!(collect().await, [run("north"), run("south")]);
-    assert_eq!(
-        tokens_used(),
-        [north_next.clone(), south_token.clone()].into()
+    // Compared without printing: a failure message would show the secrets.
+    assert!(
+        tokens_used() == [north_next.clone(), south_token.clone()].into(),
+        "each workspace's run used its own secret"
     );
 
     // A run whose workspace removes its settings while the account is being read is not recorded.

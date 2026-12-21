@@ -23,6 +23,7 @@ pub mod notifications;
 pub mod ops_metrics;
 pub mod policy_reminders;
 pub mod record_comments;
+pub mod release_update;
 mod routes;
 pub mod setup_checklist;
 pub mod test_catalog_routes;
