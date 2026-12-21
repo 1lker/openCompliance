@@ -29,7 +29,7 @@ const ACTIVATED_TAB_WINDOW_MS = 4000;
 type TabActivation = {
   area: string;
   href: string;
-  sibling?: { href: string; location: string };
+  sibling?: { target: "more"; location: string } | { target: "link"; href: string; location: string };
   cancel: () => void;
 };
 let activatedTab: TabActivation | undefined;
@@ -59,13 +59,17 @@ function rememberActivation(area: string, href: string) {
     // Closing the overflow menu gives its trigger focus before the selected screen mounts.
     if (returningFromMenu && target instanceof Element && target.closest(".oc-area-nav .oc-tabs-more")) return;
     returningFromMenu = false;
-    const nav = target instanceof HTMLAnchorElement ? target.closest(".oc-area-nav") : null;
+    const nav = target instanceof Element ? target.closest(".oc-area-nav") : null;
     if (!nav || nav.getAttribute("aria-label") !== area
         || nav.querySelector('[aria-current="page"]')?.getAttribute("href") !== href) return cancel();
+    if (target instanceof HTMLButtonElement && target.closest(".oc-tabs-more")) {
+      activation.sibling = { target: "more", location: window.location.href };
+      return;
+    }
     const link = target instanceof HTMLAnchorElement ? target.getAttribute("href") : null;
     if (!link) return cancel();
     // Tab can move within the strip while the request is pending. Follow that choice only on this URL.
-    activation.sibling = link === href ? undefined : { href: link, location: window.location.href };
+    activation.sibling = link === href ? undefined : { target: "link", href: link, location: window.location.href };
   }, options);
 }
 
@@ -117,6 +121,7 @@ export function AreaNav({
     };
   }, [hasTabs, tabIds]);
 
+  const hasMenu = Boolean(menu);
   const currentHref = items.find((item) => item.id === currentId)?.href;
   useLayoutEffect(() => {
     const activated = activatedTab;
@@ -124,10 +129,15 @@ export function AreaNav({
     if (activated.sibling && activated.sibling.location !== window.location.href) return activated.cancel();
     const focused = document.activeElement;
     if (focused && focused !== document.body && !focused.closest(".oc-area-nav .oc-tabs-more")) return;
+    // PhoneTabs measures the links before it mounts the overflow trigger.
+    if (activated.sibling?.target === "more") {
+      navRef.current?.querySelector<HTMLButtonElement>(".oc-tabs-more button")?.focus({ preventScroll: true });
+      return;
+    }
     const href = activated.sibling?.href ?? activated.href;
     const links = navRef.current?.querySelectorAll<HTMLAnchorElement>(".oc-area-nav-link");
     Array.from(links ?? []).find(link => link.getAttribute("href") === href)?.focus({ preventScroll: true });
-  }, [currentHref, label]);
+  }, [currentHref, label, hasMenu]);
 
   if (!hasTabs) return null;
 
