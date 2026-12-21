@@ -2,6 +2,7 @@ import { SETUP_PHASES } from "./home/setupPhases";
 import { i18n } from "./i18n";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { isSettingsView } from "./settings/sections";
+import { parseEvidenceRoute } from "./evidence/route";
 import { EvidenceSections } from "./evidence-documents/EvidenceSections";
 import { EntryPendingFrame, Page, type PageType } from "./ui/layout";
 import {
@@ -291,7 +292,7 @@ export function WorkspacePending({ view, record = false }: { view?: WorkspaceVie
   if (record) return <PageSkeleton kind="record" label={labels[view]} hasSummary={recordSummary} />;
   // Keep the member's section links while the Checks register loads. Only its filters and rows
   // are placeholders. Never show a previous check or grant links from the signed-in hint.
-  if (view === "evidence" && session?.checkView && !session.roleRestricted && !session.requested
+  if (view === "evidence" && session?.checkView && !session.roleRestricted && !parseEvidenceRoute(session.search).checkId?.trim()
       && access?.role === "operator" && access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments")) {
     return (
       <Page type="register" tabs={<EvidenceSections current="checks" end={<FacetSkeleton />} />}>
