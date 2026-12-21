@@ -343,6 +343,9 @@ pub async fn decisions(
         .await
         .map_err(errors::database_unavailable)?;
     }
+    crate::github_schedule_store::schedule_selected(&mut tx, &member.workspace_id, installation)
+        .await
+        .map_err(errors::database_unavailable)?;
     let report = report(&mut tx, &member.workspace_id, installation)
         .await
         .map_err(errors::database_unavailable)?;
