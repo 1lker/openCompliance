@@ -82,6 +82,14 @@ All metric labels come from fixed enumerations (connector provider, queue kind, 
 | `open_compliance_evidence_store_bytes` | gauge | — | Total bytes stored in the private evidence directory |
 | `open_compliance_evidence_store_objects` | gauge | — | Total objects stored in the private evidence directory |
 
+## Database copy before migrations
+
+Before an update applies new migrations, the app copies its database on the same PostgreSQL server, so the update can be undone ([Undo an update](workspace-recovery.md#undo-an-update)).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS` | `on` | `off` skips the copy. Set it to `off` when more than one server uses the database, because the copy needs the database to itself. Invalid values stop startup. |
+
 ## Sign-in throttling
 
 `POST /api/session` enforces in-process rate limits on repeated failed access-code attempts per source IP and per targeted workspace member. Once either threshold is reached, further attempts receive `429 Too Many Requests` with a `Retry-After` header (in seconds) and `{"error":"rate_limited"}`.

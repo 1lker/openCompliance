@@ -8,10 +8,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - Updates keep a copy of the database. Before an update applies new migrations, the app copies its database
-  on the same PostgreSQL server as `<database>_before_<migration>` and keeps the newest copy, so an update can
-  be undone by swapping two databases ([Undo an update](docs/workspace-recovery.md#undo-an-update)). If the
-  copy fails, the app stops before migrating and says why. A database role that may not create databases gets
-  no copy and a warning. `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` turns it off.
+  on the same PostgreSQL server as `<database>_before_<migration>`, without sign-in state, and keeps one copy,
+  so an update can be undone by swapping two databases ([Undo an update](docs/workspace-recovery.md#undo-an-update)).
+  A failed update keeps the copy taken before it. If the copy cannot be made, the app stops before migrating and
+  says why. A database role that may not create databases gets no copy and a warning.
+  `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` turns it off; use it when more than one server shares the database.
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Render
   account from Connectors, with its own organization audit log key if it has one, its own MongoDB Atlas
   organization and its own Cloudflare account.

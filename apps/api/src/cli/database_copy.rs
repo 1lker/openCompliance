@@ -5,18 +5,26 @@
 //! holds no evidence files.
 //!
 //! The copy is named `<database>_before_<migration>`, after the newest migration the database had
-//! applied, and its comment says whose copy it is and whether its update has finished. sqlx
-//! commits each migration on its own, so an update that fails part way leaves a half-updated
-//! database: the next start finds the unfinished copy and keeps it rather than copying the
-//! half-updated database. Once the migrations have all applied, the copy is marked finished and
-//! every other copy of this database is dropped, so the server keeps one. Only databases whose
-//! comment names this database as their source are ever reused or dropped.
+//! applied. Its comment names the database it came from and, until the update finishes, the
+//! migration the update was going to. Only databases whose comment names this database are ever
+//! reused or dropped.
+//!
+//! - sqlx commits each migration on its own, so an update that fails part way leaves a
+//!   half-updated database. The next start finds the unfinished copy, sees that the database has
+//!   moved past it but not reached the update's target, and keeps it.
+//! - Any other copy is dropped before a new one is made, so the server holds the database and one
+//!   copy, never two.
+//! - The copy is made under a reserved name (`<database>_before_partial`), labelled, emptied of
+//!   sign-in state as backups are, and only then renamed: a start that dies on the way leaves the
+//!   reserved name, which the next start drops.
+//! - One advisory lock, held until the migrations end, keeps two servers starting at once from
+//!   copying a database the other is migrating.
 
-use std::{collections::HashSet, io};
+use std::{collections::HashSet, io, time::Duration};
 
 use open_compliance_core::{config, release};
 // Database names cannot be bound as parameters: every name below goes through `quote_identifier`
-// and the comment through `quote_literal`, which is what `AssertSqlSafe` vouches for.
+// and every comment through `quote_literal`, which is what `AssertSqlSafe` vouches for.
 use sqlx::{AssertSqlSafe, Connection, PgConnection, postgres::PgConnectOptions};
 
 /// Turns the copy off with `off`. It is on when unset.
@@ -25,12 +33,51 @@ pub(crate) const SETTING: &str = "OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS";
 /// Between the database's name and the migration in a copy's name.
 const COPY_INFIX: &str = "_before_";
 
+/// The name a copy has while it is made, after the prefix: never a migration number.
+const PARTIAL: &str = "partial";
+
 /// PostgreSQL's longest identifier in bytes (`NAMEDATALEN` - 1); a longer name would be cut.
 const MAX_IDENTIFIER_BYTES: usize = 63;
 
 /// Databases every PostgreSQL server has. `CREATE DATABASE … TEMPLATE` refuses while anyone,
 /// this process included, is connected to the database it copies, so the copy is made from here.
 const MAINTENANCE_DATABASES: [&str; 2] = ["postgres", "template1"];
+
+/// The advisory lock that one start holds from finding the copies until its migrations end.
+const COPY_LOCK: i64 = 0x004f_435f_434f_5059;
+
+/// How often a copy refused because someone else is connected to the database is tried again.
+/// PostgreSQL itself waits five seconds before each refusal, so this waits about a minute.
+const BUSY_ATTEMPTS: u32 = 6;
+/// The pause between two of those attempts.
+const BUSY_PAUSE: Duration = Duration::from_secs(5);
+
+/// The first PostgreSQL release (15) whose `CREATE DATABASE` can copy files instead of writing
+/// the whole database to the write-ahead log.
+const FILE_COPY_SINCE: i32 = 150_000;
+
+/// Sign-in state a backup leaves out (`scripts/workspace-recovery.sh`), emptied in the copy too:
+/// after an undo, a session revoked since the update must not work again.
+const SIGN_IN_TABLES: [&str; 11] = [
+    "access_codes",
+    "sign_in_challenges",
+    "passkey_registrations",
+    "passkey_sign_ins",
+    "password_resets",
+    "provider_sign_ins",
+    "sessions",
+    "embed_links",
+    "oidc_login_attempts",
+    "identity_invitations",
+    "first_setup_token",
+];
+
+/// SQLSTATE `object_in_use`: someone is connected to the database being copied.
+const OBJECT_IN_USE: &str = "55006";
+/// SQLSTATE `disk_full`.
+const DISK_FULL: &str = "53100";
+/// SQLSTATE `duplicate_database`.
+const DUPLICATE_DATABASE: &str = "42P04";
 
 /// Whether to copy, from [`SETTING`]'s value. Any other word is refused, so a mistyped "off"
 /// stops the server instead of updating without the copy the operator expects, or the other way.
@@ -42,29 +89,14 @@ pub(crate) fn enabled(value: Option<&str>) -> io::Result<bool> {
     }
 }
 
-/// Ends the comment of a copy whose update has not finished yet.
-const UNFINISHED: &str = " (update not finished)";
-
-/// The copy this start made or found, to keep once the migrations have applied.
+/// The copy this start made or kept. It holds the maintenance connection, and with it the
+/// advisory lock, until the migrations have ended.
 pub(crate) struct Kept {
-    maintenance: PgConnectOptions,
-    prefix: String,
+    maintenance: PgConnection,
     name: String,
-    /// Starts the comment of every copy of this database: only those are reused or dropped.
-    owner_tag: String,
-    /// The comment once the update has finished.
+    /// The copy's comment once its update has finished.
     finished: String,
 }
-
-/// The start of the comment that marks a copy of `database`.
-fn owner_tag(database: &str) -> String {
-    format!("Open Compliance copy of {database}, at migration ")
-}
-
-/// Every copy of the source database, by name: `<prefix><digits>` and a comment that names it.
-const OWN_COPIES: &str = "SELECT datname::text FROM pg_database
-     WHERE left(datname, length($1)) = $1 AND substr(datname, length($1) + 1) ~ '^[0-9]+$'
-       AND left(coalesce(shobj_description(oid, 'pg_database'), ''), length($2)) = $2";
 
 /// What the app's own database says before anything is migrated.
 struct Source {
@@ -72,13 +104,21 @@ struct Source {
     newest_applied: i64,
     pending: usize,
     may_copy: bool,
+    server_version: i32,
+}
+
+/// One of this database's copies, as its name and comment describe it.
+struct OwnCopy {
+    name: String,
+    migration: i64,
+    /// The migration its update was going to, while that update has not finished.
+    unfinished_target: Option<i64>,
 }
 
 /// Copies the database when it has applied migrations before and this build has migrations it has
-/// not: an update, never a new install. A role that may not copy the database (a managed service
-/// that keeps its own snapshots) and a server whose maintenance databases cannot be reached are
-/// told in the log, and the update goes on. Any other failure stops the start before anything is
-/// migrated, and says how to go on.
+/// not: an update, never a new install. A role that may not copy the database and a server whose
+/// maintenance databases cannot be reached are told in the log, and the update goes on. Any other
+/// failure stops the start before anything is migrated, and says how to go on.
 pub(crate) async fn before_migrations(
     options: &PgConnectOptions,
     known: &[i64],
@@ -86,160 +126,333 @@ pub(crate) async fn before_migrations(
     if !enabled(config::environment(SETTING).as_deref())? {
         return Ok(None);
     }
+    if read_source(options, known).await?.is_none() {
+        return Ok(None);
+    }
+    let Some(mut maintenance) = connect_maintenance(options).await else {
+        tracing::warn!(
+            "Applying new migrations without a copy of the database: neither the postgres nor \
+             the template1 database could be reached to make it"
+        );
+        return Ok(None);
+    };
+    let unreadable = || io::Error::other("Could not read the databases on the PostgreSQL server");
+    sqlx::query("SELECT pg_advisory_lock($1)")
+        .bind(COPY_LOCK)
+        .execute(&mut maintenance)
+        .await
+        .map_err(|_| unreadable())?;
+    // Read again under the lock: another server may have migrated the database meanwhile.
     let Some(source) = read_source(options, known).await? else {
+        let _ = maintenance.close().await;
         return Ok(None);
     };
     if !source.may_copy {
         tracing::warn!(
             pending = source.pending,
             "Applying new migrations without a copy of the database: this database role may not \
-             create a copy of it. Take a backup before updates (docs/workspace-recovery.md)"
+             create a copy of it. Take a backup or a snapshot before updates \
+             (docs/workspace-recovery.md)"
         );
+        let _ = maintenance.close().await;
         return Ok(None);
     }
-    let Some(mut maintenance) = connect_maintenance(options).await else {
-        tracing::warn!(
-            pending = source.pending,
-            "Applying new migrations without a copy of the database: neither the postgres nor \
-             the template1 database could be reached to make it"
-        );
-        return Ok(None);
-    };
+    let target = known.iter().copied().max().unwrap_or(source.newest_applied);
     let prefix = copy_prefix(&source.database);
-    let owner_tag = owner_tag(&source.database);
-    let unreadable = || io::Error::other("Could not read the databases on the PostgreSQL server");
-    // A copy whose update did not finish holds the database as it was before that update began.
-    let unfinished = sqlx::query_scalar::<_, String>(AssertSqlSafe(format!(
-        "{OWN_COPIES} AND right(shobj_description(oid, 'pg_database'), length($3)) = $3
-         ORDER BY substr(datname, length($1) + 1)::numeric LIMIT 1"
-    )))
-    .bind(&prefix)
-    .bind(&owner_tag)
-    .bind(UNFINISHED)
-    .fetch_optional(&mut maintenance)
-    .await
-    .map_err(|_| unreadable())?;
-    let (name, finished) = if let Some(name) = unfinished {
-        tracing::info!(copy = %name, "Keeping the copy of the database an unfinished update made");
-        let finished = sqlx::query_scalar::<_, String>(
-            "SELECT left(shobj_description(oid, 'pg_database'),
-                         length(shobj_description(oid, 'pg_database')) - length($2))
-             FROM pg_database WHERE datname = $1",
-        )
-        .bind(&name)
-        .bind(UNFINISHED)
-        .fetch_one(&mut maintenance)
+    let tag = owner_tag(&source.database);
+    let copies = own_copies(&mut maintenance, &prefix, &tag)
         .await
         .map_err(|_| unreadable())?;
-        (name, finished)
-    } else {
-        let name = format!("{prefix}{}", source.newest_applied);
-        let finished = format!(
-            "{owner_tag}{}, before release {} updated it",
-            source.newest_applied,
-            release::release()
-        );
-        tracing::info!(
-            copy = %name,
-            pending = source.pending,
-            "Copying the database before applying new migrations"
-        );
-        let create = format!(
-            "CREATE DATABASE {} TEMPLATE {}",
-            quote_identifier(&name),
-            quote_identifier(&source.database)
-        );
-        if let Err(error) = sqlx::raw_sql(AssertSqlSafe(create))
-            .execute(&mut maintenance)
+    // An update that failed part way: the database is past its copy but short of its target.
+    let resumed = copies
+        .iter()
+        .filter(|copy| {
+            copy.unfinished_target.is_some_and(|until| {
+                copy.migration < source.newest_applied && source.newest_applied < until
+            })
+        })
+        .min_by_key(|copy| copy.migration)
+        .map(|copy| copy.name.clone());
+    for copy in copies
+        .iter()
+        .filter(|copy| Some(&copy.name) != resumed.as_ref())
+    {
+        drop_database(&mut maintenance, &copy.name).await;
+    }
+    if let Some(name) = resumed {
+        tracing::info!(copy = %name, "Keeping the copy of the database an unfinished update made");
+        let finished = finished_comment(&mut maintenance, &name)
             .await
-        {
-            let reason = error
-                .as_database_error()
-                .map(|database| database.message().to_owned())
-                .unwrap_or_else(|| "the server did not answer".to_owned());
-            return Err(io::Error::other(copy_failed_message(
-                source.pending,
-                &reason,
-            )));
+            .map_err(|_| unreadable())?;
+        return Ok(Some(Kept {
+            maintenance,
+            name,
+            finished,
+        }));
+    }
+    let name = format!("{prefix}{}", source.newest_applied);
+    let finished = format!(
+        "{tag}{}, before release {} updated it",
+        source.newest_applied,
+        release::release()
+    );
+    let unfinished = format!("{finished}; update to migration {target} not finished");
+    match make_copy(
+        &mut maintenance,
+        options,
+        &source,
+        &prefix,
+        &name,
+        &unfinished,
+    )
+    .await
+    {
+        Ok(()) => Ok(Some(Kept {
+            maintenance,
+            name,
+            finished,
+        })),
+        Err(problem) => {
+            drop_database(&mut maintenance, &format!("{prefix}{PARTIAL}")).await;
+            let _ = maintenance.close().await;
+            Err(io::Error::other(problem.message(&name, source.pending)))
         }
-        // Without its comment the copy would not be known as this database's, nor as unfinished.
-        if comment_on(&mut maintenance, &name, &format!("{finished}{UNFINISHED}"))
-            .await
-            .is_err()
-        {
-            let _ = sqlx::raw_sql(AssertSqlSafe(format!(
-                "DROP DATABASE {}",
-                quote_identifier(&name)
-            )))
-            .execute(&mut maintenance)
-            .await;
-            return Err(io::Error::other(copy_failed_message(
-                source.pending,
-                "the copy could not be labelled",
-            )));
-        }
-        (name, finished)
-    };
-    let _ = maintenance.close().await;
-    Ok(Some(Kept {
-        maintenance: options.clone(),
-        prefix,
-        name,
-        owner_tag,
-        finished,
-    }))
+    }
 }
 
 impl Kept {
-    /// Marks the copy finished once the migrations have applied, then drops every other copy of
-    /// this database, so the server keeps one. While the mark fails nothing is dropped, and a copy
-    /// that cannot be dropped stays: the log names both.
-    pub(crate) async fn drop_older(self) {
-        let Some(mut maintenance) = connect_maintenance(&self.maintenance).await else {
-            return;
-        };
-        if comment_on(&mut maintenance, &self.name, &self.finished)
+    /// Marks the copy finished once the migrations have applied, and lets the next start go.
+    pub(crate) async fn finish(mut self) {
+        if set_comment(&mut self.maintenance, &self.name, &self.finished)
             .await
             .is_err()
         {
             tracing::warn!(
                 copy = %self.name,
-                "Could not mark the copy of the database as finished: drop it once this update \
-                 is known to be good, or the next update keeps it as its own copy"
+                "Could not mark the copy of the database as finished: the next update replaces it \
+                 once the database has reached this update's migrations"
             );
-            let _ = maintenance.close().await;
-            return;
+        } else {
+            tracing::info!(
+                copy = %self.name,
+                "The database as it was before this update is kept as a copy on the same server"
+            );
         }
-        let older = sqlx::query_scalar::<_, String>(AssertSqlSafe(format!(
-            "{OWN_COPIES} AND datname <> $3"
-        )))
-        .bind(&self.prefix)
-        .bind(&self.owner_tag)
-        .bind(&self.name)
-        .fetch_all(&mut maintenance)
-        .await
-        .unwrap_or_default();
-        for name in older {
-            let drop = format!("DROP DATABASE {}", quote_identifier(&name));
-            match sqlx::raw_sql(AssertSqlSafe(drop))
-                .execute(&mut maintenance)
-                .await
-            {
-                Ok(_) => tracing::info!(copy = %name, "Dropped an older copy of the database"),
-                Err(_) => {
-                    tracing::warn!(copy = %name, "Could not drop an older copy of the database")
-                }
-            }
-        }
-        tracing::info!(
-            copy = %self.name,
-            "The database as it was before this update is kept as a copy on the same server"
-        );
-        let _ = maintenance.close().await;
+        let _ = self.maintenance.close().await;
     }
 }
 
-async fn comment_on(
+/// Why a copy could not be made, for the message that stops the start.
+enum CopyProblem {
+    Busy,
+    DiskFull,
+    NameTaken,
+    Other(String),
+}
+
+impl CopyProblem {
+    fn of(error: &sqlx::Error) -> Self {
+        let Some(database) = error.as_database_error() else {
+            return Self::Other("the server did not answer".to_owned());
+        };
+        match database.code().as_deref() {
+            Some(OBJECT_IN_USE) => Self::Busy,
+            Some(DISK_FULL) => Self::DiskFull,
+            Some(DUPLICATE_DATABASE) => Self::NameTaken,
+            _ => Self::Other(database.message().to_owned()),
+        }
+    }
+
+    fn message(&self, name: &str, pending: usize) -> String {
+        let reason = match self {
+            Self::Busy => "another connection to the database stayed open for a minute (a psql \
+                           session, a backup, a connection pooler or another server of this app). \
+                           Close it and start again; with more than one server, turn the copy \
+                           off"
+            .to_owned(),
+            Self::DiskFull => "the PostgreSQL server has no room for a copy of the database. \
+                               Free disk space and start again"
+                .to_owned(),
+            Self::NameTaken => format!(
+                "a database named {name} already exists, and it is not a copy this app made. \
+                 Rename or drop it, and start again"
+            ),
+            Self::Other(reason) => format!("{reason}. Start again once that is fixed"),
+        };
+        format!(
+            "Could not copy the database before this update applies its migrations ({pending} \
+             new): {reason}. Nothing was migrated. To update without the copy, take a backup \
+             (docs/workspace-recovery.md) and set {SETTING}=off."
+        )
+    }
+}
+
+/// Makes the copy under the reserved name, labels it, keeps it from other roles, empties its
+/// sign-in state and gives it its name. Whatever is left under the reserved name on failure is
+/// dropped by the caller.
+async fn make_copy(
+    maintenance: &mut PgConnection,
+    options: &PgConnectOptions,
+    source: &Source,
+    prefix: &str,
+    name: &str,
+    unfinished: &str,
+) -> Result<(), CopyProblem> {
+    let partial = format!("{prefix}{PARTIAL}");
+    drop_database(maintenance, &partial).await;
+    let taken = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)",
+    )
+    .bind(name)
+    .fetch_one(&mut *maintenance)
+    .await
+    .map_err(|error| CopyProblem::of(&error))?;
+    if taken {
+        return Err(CopyProblem::NameTaken);
+    }
+    tracing::info!(
+        copy = %name,
+        pending = source.pending,
+        "Copying the database before applying new migrations"
+    );
+    let strategy = if source.server_version >= FILE_COPY_SINCE {
+        " STRATEGY = FILE_COPY"
+    } else {
+        ""
+    };
+    let create = format!(
+        "CREATE DATABASE {} TEMPLATE {}{strategy}",
+        quote_identifier(&partial),
+        quote_identifier(&source.database)
+    );
+    let mut attempt = 1;
+    loop {
+        match sqlx::raw_sql(AssertSqlSafe(create.clone()))
+            .execute(&mut *maintenance)
+            .await
+        {
+            Ok(_) => break,
+            Err(error) => match CopyProblem::of(&error) {
+                CopyProblem::Busy if attempt < BUSY_ATTEMPTS => {
+                    tracing::info!(
+                        attempt,
+                        "Another connection to the database is open; waiting to copy it"
+                    );
+                    attempt += 1;
+                    tokio::time::sleep(BUSY_PAUSE).await;
+                }
+                problem => return Err(problem),
+            },
+        }
+    }
+    set_comment(maintenance, &partial, unfinished)
+        .await
+        .map_err(|error| CopyProblem::of(&error))?;
+    let revoke = format!(
+        "REVOKE CONNECT, TEMPORARY ON DATABASE {} FROM PUBLIC",
+        quote_identifier(&partial)
+    );
+    sqlx::raw_sql(AssertSqlSafe(revoke))
+        .execute(&mut *maintenance)
+        .await
+        .map_err(|error| CopyProblem::of(&error))?;
+    empty_sign_in_state(options, &partial)
+        .await
+        .map_err(|error| CopyProblem::of(&error))?;
+    let rename = format!(
+        "ALTER DATABASE {} RENAME TO {}",
+        quote_identifier(&partial),
+        quote_identifier(name)
+    );
+    sqlx::raw_sql(AssertSqlSafe(rename))
+        .execute(&mut *maintenance)
+        .await
+        .map_err(|error| CopyProblem::of(&error))?;
+    Ok(())
+}
+
+/// Empties, in the copy, the sign-in tables its schema has.
+async fn empty_sign_in_state(options: &PgConnectOptions, copy: &str) -> Result<(), sqlx::Error> {
+    let mut connection = PgConnection::connect_with(&options.clone().database(copy)).await?;
+    let mut transaction = connection.begin().await?;
+    for table in SIGN_IN_TABLES {
+        let present = sqlx::query_scalar::<_, bool>("SELECT to_regclass($1) IS NOT NULL")
+            .bind(format!("public.{table}"))
+            .fetch_one(&mut *transaction)
+            .await?;
+        if present {
+            sqlx::raw_sql(AssertSqlSafe(format!(
+                "DELETE FROM public.{}",
+                quote_identifier(table)
+            )))
+            .execute(&mut *transaction)
+            .await?;
+        }
+    }
+    transaction.commit().await?;
+    connection.close().await
+}
+
+/// Every copy of the source database: `<prefix><digits>` with a comment that names it.
+async fn own_copies(
+    maintenance: &mut PgConnection,
+    prefix: &str,
+    tag: &str,
+) -> Result<Vec<OwnCopy>, sqlx::Error> {
+    let rows = sqlx::query_as::<_, (String, i64, Option<i64>)>(
+        "SELECT datname::text, substr(datname, length($1) + 1)::bigint,
+                substring(shobj_description(oid, 'pg_database')
+                          FROM '; update to migration ([0-9]+) not finished$')::bigint
+         FROM pg_database
+         WHERE left(datname, length($1)) = $1 AND substr(datname, length($1) + 1) ~ '^[0-9]{1,18}$'
+           AND left(coalesce(shobj_description(oid, 'pg_database'), ''), length($2)) = $2",
+    )
+    .bind(prefix)
+    .bind(tag)
+    .fetch_all(maintenance)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(name, migration, unfinished_target)| OwnCopy {
+            name,
+            migration,
+            unfinished_target,
+        })
+        .collect())
+}
+
+/// A resumed copy's comment without its unfinished note.
+async fn finished_comment(
+    maintenance: &mut PgConnection,
+    name: &str,
+) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT regexp_replace(shobj_description(oid, 'pg_database'),
+                               '; update to migration [0-9]+ not finished$', '')
+         FROM pg_database WHERE datname = $1",
+    )
+    .bind(name)
+    .fetch_one(maintenance)
+    .await
+}
+
+/// The start of the comment that marks a copy of `database`.
+fn owner_tag(database: &str) -> String {
+    format!("Open Compliance copy of {database} at migration ")
+}
+
+async fn drop_database(maintenance: &mut PgConnection, name: &str) {
+    let drop = format!("DROP DATABASE IF EXISTS {}", quote_identifier(name));
+    match sqlx::raw_sql(AssertSqlSafe(drop))
+        .execute(maintenance)
+        .await
+    {
+        Ok(_) => {}
+        Err(_) => tracing::warn!(copy = %name, "Could not drop an older copy of the database"),
+    }
+}
+
+async fn set_comment(
     maintenance: &mut PgConnection,
     database: &str,
     comment: &str,
@@ -291,9 +504,11 @@ async fn read_source(options: &PgConnectOptions, known: &[i64]) -> io::Result<Op
         let _ = connection.close().await;
         return Ok(None);
     }
-    // Copying needs CREATEDB and, unless superuser, ownership of the database it copies.
-    let (database, may_copy) = sqlx::query_as::<_, (String, bool)>(
-        "SELECT d.datname::text, r.rolsuper OR (r.rolcreatedb AND d.datdba = r.oid)
+    // Copying needs CREATEDB and, unless superuser, the rights of the database's owner.
+    let (database, may_copy, server_version) = sqlx::query_as::<_, (String, bool, i32)>(
+        "SELECT d.datname::text,
+                r.rolsuper OR (r.rolcreatedb AND pg_has_role(current_user, d.datdba, 'USAGE')),
+                current_setting('server_version_num')::int
          FROM pg_database d, pg_roles r
          WHERE d.datname = current_database() AND r.rolname = current_user",
     )
@@ -306,6 +521,7 @@ async fn read_source(options: &PgConnectOptions, known: &[i64]) -> io::Result<Op
         newest_applied,
         pending,
         may_copy,
+        server_version,
     }))
 }
 
@@ -331,15 +547,6 @@ fn copy_prefix(database: &str) -> String {
         end -= 1;
     }
     format!("{}{COPY_INFIX}", &database[..end])
-}
-
-fn copy_failed_message(pending: usize, reason: &str) -> String {
-    format!(
-        "Could not copy the database before this update applies its migrations ({pending} new): \
-         {reason}. Nothing was migrated. Stop every other connection to the database, or free \
-         disk space on the PostgreSQL server, and start again. To update without the copy, take \
-         a backup (docs/workspace-recovery.md) and set {SETTING}=off."
-    )
 }
 
 fn quote_identifier(name: &str) -> String {

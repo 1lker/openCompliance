@@ -213,7 +213,7 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
         .map_err(|_| io::Error::other("Could not connect to the configured PostgreSQL database"))?;
     migrate(&pool).await?;
     if let Some(copy) = copy {
-        copy.drop_older().await;
+        copy.finish().await;
     }
 
     if let Some(command) = command {

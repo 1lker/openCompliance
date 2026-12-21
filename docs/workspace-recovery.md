@@ -105,24 +105,30 @@ Restore the original server encryption secret before opening traffic. For file d
 
 ## Undo an update
 
-Migrations only go forward. Before an update applies new migrations, the app copies its database on the same PostgreSQL server, as `<database>_before_<migration>`: with the bundled database that is `portable_before_576`, for a database that had applied migration 576. Once the migrations have applied, the app drops its older copies, so the server keeps one. An update that fails part way leaves its copy marked unfinished, and the next start keeps that copy rather than copying the half-updated database. Each copy's comment names the database it came from and whether its update finished (`\l+` in `psql`), and the app only ever reuses or drops databases whose comment names its own. The log says when it copies and which copy it keeps.
+Migrations only go forward. Before an update applies new migrations, the app copies its database on the same PostgreSQL server, as `<database>_before_<migration>`: with the bundled database that is `portable_before_576`, for a database that had applied migration 576. The log says when it copies and which copy it keeps.
 
-- The copy is not a backup. It lives on the same server, holds no evidence files and uses as much disk as the database. Keep taking [backups](#take-a-backup).
-- If the copy fails, for example because another connection is open to the database or the disk is full, the app stops before it migrates anything and says why. Fix that and start again, or take a backup and set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` to update without the copy.
-- A database role that may not create databases, or does not own the app's database, gets no copy. The app logs a warning and updates. Managed services usually keep their own snapshots: take one before you update.
+- **One copy at a time.** The app drops its earlier copy before it makes a new one, so the server holds the database and one copy. Each copy's comment names the database it came from and, until the update finishes, the migration the update was going to (`\l+` in `psql`). The app only ever reuses or drops databases whose comment names its own.
+- **A failed update keeps its copy.** An update that fails part way leaves a half-updated database. The next start finds the unfinished copy and keeps it, rather than copying the half-updated database. A copy whose update failed before changing anything is made again at the next update, so it never misses what was written in between.
+- **Sign-in state is left out,** as in a backup: the copy holds no sessions, sign-in codes, password resets, passkey challenges, embed links or unused invitations, and other roles cannot connect to it. After an undo, everyone signs in again.
+- **It is not a backup.** It lives on the same server, holds no evidence files and uses as much disk as the database. Keep taking [backups](#take-a-backup). Records erased after the update, for example for a privacy request, stay in the copy until the next update replaces it or you drop it.
+- **When it cannot be made, nothing is migrated.** The app waits about a minute for other connections to the database to close (a `psql` session, a backup, a connection pooler) and then stops, as it does when the disk is full or another database already has the copy's name. The message says which. Fix that and start again, or take a backup and set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off`.
+- **More than one server** of the app on one database: a copy needs every connection closed, so set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` and take a backup before updates.
+- **Your own PostgreSQL:** the role needs `CREATEDB` and the rights of the database's owner, which managed services (Amazon RDS, Cloud SQL, Azure) usually give their administrator role. A role without them gets no copy: the app logs a warning and updates, so take a snapshot first. A copy does not carry database-level `GRANT`s or `ALTER DATABASE … SET` settings.
 - Set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` to turn the copy off. Any other value than `on` or `off` stops the start.
 
-To go back to the version you had, stop the app, swap the databases and start the previous image. With the bundled database:
+To go back to the version you had, stop automatic updates first, so the newer version is not started again, then stop the app, swap the databases and start the previous image. With the bundled database:
 
 ```sh
-docker compose stop app
+docker compose stop watchtower app   # leave out watchtower if you do not use deploy/compose/auto-update.yaml
 docker compose exec -T db psql -U portable -d postgres \
   -c 'ALTER DATABASE portable RENAME TO portable_after_update' \
-  -c 'ALTER DATABASE portable_before_576 RENAME TO portable'
-OPEN_COMPLIANCE_VERSION=0.1.5 docker compose -f compose.yaml -f compose.image.yaml up -d
+  -c 'ALTER DATABASE portable_before_576 RENAME TO portable' \
+  -c 'COMMENT ON DATABASE portable IS NULL' \
+  -c 'GRANT CONNECT, TEMPORARY ON DATABASE portable TO PUBLIC'
+OPEN_COMPLIANCE_VERSION=0.1.5 docker compose -f compose.yaml -f compose.image.yaml up -d app
 ```
 
-A copy does not carry database-level `GRANT`s or `ALTER DATABASE … SET` settings: on your own PostgreSQL server, apply them again to the renamed database. Records written after the update are only in `portable_after_update`. Drop it with `DROP DATABASE portable_after_update` once you no longer need it.
+Pin `OPEN_COMPLIANCE_VERSION` to the release you went back to until the problem is fixed. On your own PostgreSQL server, apply database-level grants and settings again to the renamed database. Records written after the update are only in `portable_after_update`. Drop it with `DROP DATABASE portable_after_update` once you no longer need it.
 
 ## Verify an isolated restore
 
