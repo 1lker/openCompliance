@@ -1,4 +1,5 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import { flushSync } from "react-dom";
 
 /**
  * The least a list keeps beside a peek. With less room than this the peek lies over the page, as it always did; with
@@ -39,6 +40,42 @@ function markRowsThatWillWrap(frame: HTMLElement, roomForColumn: number): void {
   }
 }
 
+// Keep the register columns and toolbar in the same layout throughout the width transition.
+// The page's final inner width is known before the resize observer reports the first intermediate width.
+function setColumnLimit(page: HTMLElement, width?: number) {
+  if (width !== undefined && page.dataset.peekColumnLimit === String(width)) return;
+  if (width === undefined) delete page.dataset.peekColumnLimit;
+  else page.dataset.peekColumnLimit = String(width);
+  page.dispatchEvent(new Event("oc:peek-columns", { bubbles: true }));
+}
+
+function subscribeLayout(listener: () => void) {
+  window.addEventListener("oc:peek-columns", listener);
+  return () => window.removeEventListener("oc:peek-columns", listener);
+}
+
+/** A separate toolbar should rejoin the tabs only once the page has widened. */
+export function usePeekColumnReserved() {
+  return useSyncExternalStore(subscribeLayout, () => Boolean(findPageFrame()?.dataset.peekColumnLimit), () => false);
+}
+
+function releaseLayout(page: HTMLElement) {
+  const release = () => {
+    if (document.documentElement.dataset.ocPeekPush) return;
+    clearWrapMarks(page);
+    setColumnLimit(page);
+  };
+  const resize = page.getAnimations().find(animation =>
+    animation instanceof CSSTransition && animation.transitionProperty.startsWith("padding-"));
+  if (!resize) {
+    release();
+    return;
+  }
+  // Release the toolbar and React's column header in the same paint, also on cancellation.
+  const finish = () => flushSync(release);
+  void resize.finished.then(finish, finish);
+}
+
 /** The page's own scroller (`routes/scrollRestoration.ts` names the same two). */
 const PAGE_SCROLLER_SELECTOR = '[data-oc-page-scroller="true"], .astryx-layout-content';
 
@@ -66,10 +103,12 @@ function findScroller(element: HTMLElement): HTMLElement | null {
 function holdRowInPlace(row: HTMLElement, top: number): () => void {
   let frame = 0;
   let stopped = false;
+  let observer: ResizeObserver | undefined;
   let isFirst = true;
-  const started = performance.now();
+  let lastResize = performance.now();
   const stop = () => {
     stopped = true;
+    observer?.disconnect();
     cancelAnimationFrame(frame);
     window.removeEventListener("wheel", stop);
     window.removeEventListener("touchmove", stop);
@@ -77,6 +116,7 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
     window.removeEventListener("pointerdown", stop);
   };
   const hold = () => {
+    if (stopped) return;
     if (!row.isConnected) {
       stop();
       return;
@@ -88,9 +128,13 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
       stop();
       return;
     }
+    // At the first row, keep the list at its start. A taller toolbar can otherwise
+    // consume the list's top inset and leave it partially scrolled after closing.
+    const edge = scroller.getBoundingClientRect().top + scroller.clientTop;
+    if (scroller.scrollTop === 0 && edge > top && row === scroller.querySelector("tbody tr")) return;
     // A wrapped toolbar can move the visible area below the row's original position.
     // Keep the entire leading edge in view, including the padding around the focused title.
-    const targetTop = Math.max(top, scroller.getBoundingClientRect().top + scroller.clientTop);
+    const targetTop = Math.max(top, edge);
     const moved = row.getBoundingClientRect().top - targetTop;
     if (Math.abs(moved) < 1) return;
     const before = scroller.scrollTop;
@@ -105,13 +149,23 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
   const tick = () => {
     hold();
     if (stopped) return;
-    if (performance.now() - started < SETTLE_MS) frame = requestAnimationFrame(tick);
+    if (performance.now() - lastResize < SETTLE_MS) frame = requestAnimationFrame(tick);
     else stop();
   };
   window.addEventListener("wheel", stop, { passive: true });
   window.addEventListener("touchmove", stop, { passive: true });
   window.addEventListener("keydown", stop);
   window.addEventListener("pointerdown", stop);
+  // A register can change its column mode after the animation frame callback. Recheck
+  // the row when the table actually resizes, before a displaced row reaches the screen.
+  const table = row.closest("table");
+  if (table && typeof ResizeObserver !== "undefined") {
+    observer = new ResizeObserver(() => {
+      lastResize = performance.now();
+      hold();
+    });
+    observer.observe(table);
+  }
   // Once now, before the next paint: a change that lands at once (a line of filters under the tabs) is never seen.
   hold();
   if (!stopped) frame = requestAnimationFrame(tick);
@@ -179,10 +233,11 @@ export function usePeekReservesPage(isActive: boolean, dialogRef: RefObject<HTML
         markRowsThatWillWrap(page, room);
         root.dataset.ocPeekPush = "true";
         setFold(root, true);
+        setColumnLimit(page, room);
       } else {
         if (root.dataset.ocPeekPush === "true") setFold(root, false);
-        if (page) clearWrapMarks(page);
         delete root.dataset.ocPeekPush;
+        if (page?.dataset.peekColumnLimit) releaseLayout(page);
       }
       if (row && top !== undefined) {
         lastRow = row;
@@ -213,11 +268,11 @@ export function usePeekReservesPage(isActive: boolean, dialogRef: RefObject<HTML
       const row = findOpenedRow() ?? (lastRow?.isConnected ? lastRow : null);
       const top = row?.getBoundingClientRect().top;
       const page = findPageFrame();
-      if (page) clearWrapMarks(page);
       if (root.dataset.ocPeekPush === "true") setFold(root, false);
       delete root.dataset.ocPeekOpen;
       delete root.dataset.ocPeekPush;
       root.style.removeProperty("--oc-peek-overlap");
+      if (page?.dataset.peekColumnLimit) releaseLayout(page);
       if (row && top !== undefined) holdRowInPlace(row, top);
     };
   }, [isActive, dialogRef]);
