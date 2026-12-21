@@ -18,6 +18,8 @@ const MAX_PART_BYTES = 24 * 1024 * 1024;
  * before they are parsed, so only their decoding scales with their size.
  */
 const MAX_SHEET_PART_BYTES = 64 * 1024 * 1024;
+/** The most uncompressed bytes one read takes from an archive, over all its parts: a crafted file of many parts stops here. */
+const MAX_READ_BYTES = 96 * 1024 * 1024;
 /** The most rows of one sheet a preview reads; the rest stay in the downloaded file. */
 export const MAX_SHEET_ROWS = 1_000;
 /** The most columns of one sheet a preview reads. */
@@ -31,7 +33,9 @@ const EXCEL_EPOCH_1900_MS = Date.UTC(1899, 11, 30);
 const EXCEL_EPOCH_1904_MS = Date.UTC(1904, 0, 1);
 const DAY_MS = 86_400_000;
 /** Built-in number formats (ECMA-376 18.8.30) that show a date. */
-const BUILT_IN_DATE_FORMATS = new Set([14, 15, 16, 17, 22, 27, 30, 36, 50, 57]);
+const BUILT_IN_DATE_FORMATS = new Set([14, 15, 16, 17, 27, 30, 36, 50, 57]);
+/** The built-in number format that shows a date and a time (`m/d/yy h:mm`). */
+const BUILT_IN_DATE_TIME_FORMAT = 22;
 /** Built-in number formats (ECMA-376 18.8.30) that show a time of day, with and without seconds. */
 const BUILT_IN_TIME_FORMATS = new Set([18, 20]);
 const BUILT_IN_TIME_SECONDS_FORMATS = new Set([19, 21, 45, 47]);
@@ -69,12 +73,14 @@ type Parts = Record<string, Uint8Array>;
 
 function readParts(bytes: Uint8Array, wanted: (name: string) => boolean, maxPartBytes = MAX_PART_BYTES): Parts {
   let tooLarge = false;
+  let total = 0;
   let parts: Parts;
   try {
     parts = unzipSync(bytes, {
       filter: (file: UnzipFileInfo) => {
-        if (!wanted(file.name)) return false;
-        if (file.originalSize > maxPartBytes) {
+        if (tooLarge || !wanted(file.name)) return false;
+        total += file.originalSize;
+        if (file.originalSize > maxPartBytes || total > MAX_READ_BYTES) {
           tooLarge = true;
           return false;
         }
@@ -195,13 +201,15 @@ function formatNumber(value: number): string {
 function customFormatStyle(code: string): NumberStyle {
   // Drop quoted text, escaped characters and colour or locale tags before looking for date and time parts.
   const bare = code.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, "");
-  if (/[#0?]/.test(bare.replace(/[dmyhs:./\-\s,]|AM\/PM|A\/P/gi, ""))) return "plain";
-  if (/[dy]/i.test(bare)) return "date";
+  // Fractions of a second (`ss.000`) are part of a time, not a number format.
+  const shape = bare.replace(/(s+)\.0+/gi, "$1");
+  if (/[#0?]/.test(shape.replace(/[dmyhs:./\-\s,]|AM\/PM|A\/P/gi, ""))) return "plain";
+  if (/[dy]/i.test(shape)) return /[hs]/i.test(shape) ? "dateTime" : "date";
   // Without a day or a year, `m` next to `h` or `s` is minutes: the format shows a time.
   const isElapsed = /\[(h+|m+|s+)\]/i.test(code);
-  if (!isElapsed && !/[hs]/i.test(bare)) return /m/i.test(bare) ? "date" : "plain";
+  if (!isElapsed && !/[hs]/i.test(shape)) return /m/i.test(shape) ? "date" : "plain";
   if (isElapsed) return "elapsed";
-  return /s/i.test(bare) ? "timeSeconds" : "time";
+  return /s/i.test(shape) ? "timeSeconds" : "time";
 }
 
 /** A day fraction as `HH:MM` (`HH:MM:SS` with seconds); elapsed time counts hours past 24. */
@@ -224,7 +232,7 @@ function serialToCalendarDate(serial: number, date1904: boolean): string | null 
   return date.toISOString().slice(0, 10);
 }
 
-type NumberStyle = "date" | "time" | "timeSeconds" | "elapsed" | "percent" | "plain";
+type NumberStyle = "date" | "dateTime" | "time" | "timeSeconds" | "elapsed" | "percent" | "plain";
 
 function numberStyles(parts: Parts): NumberStyle[] {
   const styles = xml(parts, "xl/styles.xml");
@@ -243,6 +251,7 @@ function numberStyles(parts: Parts): NumberStyle[] {
       return customFormatStyle(code);
     }
     if (BUILT_IN_DATE_FORMATS.has(id)) return "date";
+    if (id === BUILT_IN_DATE_TIME_FORMAT) return "dateTime";
     if (BUILT_IN_TIME_FORMATS.has(id)) return "time";
     if (BUILT_IN_TIME_SECONDS_FORMATS.has(id)) return "timeSeconds";
     if (id === BUILT_IN_ELAPSED_FORMAT) return "elapsed";
@@ -354,9 +363,11 @@ export function openWorkbook(bytes: ArrayBuffer, formatDate: (calendarDate: stri
         else if (value !== "") {
           const number = Number(value);
           const style = styles[Number(cell.getAttribute("s") ?? 0)] ?? "plain";
-          const calendarDate = style === "date" ? serialToCalendarDate(number, date1904) : null;
+          const calendarDate = style === "date" || style === "dateTime" ? serialToCalendarDate(number, date1904) : null;
           const time = style === "time" || style === "timeSeconds" || style === "elapsed" ? serialToTime(number, style) : null;
-          if (calendarDate) parsed = { text: formatDate(calendarDate), kind: "date" };
+          if (calendarDate && style === "dateTime") {
+            parsed = { text: `${formatDate(calendarDate)} ${serialToTime(number - Math.floor(number), "time") ?? ""}`.trim(), kind: "date" };
+          } else if (calendarDate) parsed = { text: formatDate(calendarDate), kind: "date" };
           else if (time) parsed = { text: time, kind: "date" };
           else if (style === "percent" && Number.isFinite(number)) parsed = { text: `${formatNumber(number * 100)}%`, kind: "number" };
           else parsed = { text: Number.isFinite(number) ? formatNumber(number) : value, kind: "number" };
@@ -455,14 +466,18 @@ export function readWordDocument(bytes: ArrayBuffer): WordDocument {
 
 /** Reads the text of each slide of a pptx, in the presentation's order. */
 export function readPresentation(bytes: ArrayBuffer): Presentation {
-  const parts = readParts(new Uint8Array(bytes), (name) => name === "ppt/presentation.xml" || name === "ppt/_rels/presentation.xml.rels" || /^ppt\/slides\/slide\d+\.xml$/.test(name));
+  const archive = new Uint8Array(bytes);
+  const parts = readParts(archive, (name) => name === "ppt/presentation.xml" || name === "ppt/_rels/presentation.xml.rels");
   const presentation = xml(parts, "ppt/presentation.xml");
   if (!presentation) throw new UnreadableFileError("The presentation part is missing");
   const targets = relationships(parts, "ppt/_rels/presentation.xml.rels", "ppt");
   const ids = descendants(presentation, "sldId");
-  const slides = ids.slice(0, MAX_SLIDES).map((id) => {
-    const target = targets.get(relationshipId(id) ?? "");
-    const slide = target ? xml(parts, target) : null;
+  const shownTargets = ids.slice(0, MAX_SLIDES).map((id) => targets.get(relationshipId(id) ?? "") ?? null);
+  // Only the slides the preview shows are unzipped, never every part the archive holds.
+  const wanted = new Set(shownTargets.filter((target): target is string => target !== null));
+  const slideParts = readParts(archive, (name) => wanted.has(name));
+  const slides = shownTargets.map((target) => {
+    const slide = target ? xml(slideParts, target) : null;
     const paragraphs = slide
       ? descendants(slide, "p").map((paragraph) => textOf(paragraph)).filter((text) => text.trim() !== "")
       : [];
