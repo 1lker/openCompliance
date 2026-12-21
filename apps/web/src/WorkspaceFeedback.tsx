@@ -2,10 +2,12 @@ import { SETUP_PHASES } from "./home/setupPhases";
 import { i18n } from "./i18n";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { isSettingsView } from "./settings/sections";
-import { EntryPendingFrame, type PageType } from "./ui/layout";
+import { EvidenceSections } from "./evidence-documents/EvidenceSections";
+import { EntryPendingFrame, Page, type PageType } from "./ui/layout";
 import {
   CheckDetailSkeletonBody,
   EntryPendingSkeleton,
+  FacetSkeleton,
   PageSkeleton,
   PendingBox,
   type HeaderActionSkeleton,
@@ -15,7 +17,7 @@ import {
   type SettingsSkeletonLayout,
 } from "./ui/states/PageSkeleton";
 import { useOptionalWorkspaceRoute } from "./routes/workspaceRouteContext";
-import { MANAGE_INCIDENTS_REQUIRES, meets } from "./workspace-session/capabilities";
+import { MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "./workspace-session/capabilities";
 import { signedInHint } from "./workspace-session/sessionHint";
 import type { WorkspaceView } from "./workspace-session/types";
 
@@ -282,10 +284,21 @@ export function CheckDetailPending() {
  * view (`/controls/12`), which loads as a record page, not as the list it belongs to.
  */
 export function WorkspacePending({ view, record = false }: { view?: WorkspaceView; record?: boolean }) {
-  const access = useOptionalWorkspaceRoute()?.access;
+  const session = useOptionalWorkspaceRoute();
+  const access = session?.access;
   if (!view) return <PageSkeleton kind="record" label={t("loading.loadingPage")} />;
   const { kind, rows, toolbar, filters, overview, settings, recordSummary = false, headerActions } = skeletonKind[view];
   if (record) return <PageSkeleton kind="record" label={labels[view]} hasSummary={recordSummary} />;
+  // Keep the member's section links while the Checks register loads. Only its filters and rows
+  // are placeholders. Never show a previous check or grant links from the signed-in hint.
+  if (view === "evidence" && session?.checkView && !session.roleRestricted && !session.requested
+      && access?.role === "operator" && access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments")) {
+    return (
+      <Page type="register" tabs={<EvidenceSections current="checks" end={<FacetSkeleton />} />}>
+        <PageSkeleton kind="register" label={labels.evidence} />
+      </Page>
+    );
+  }
   // The placeholders follow the screen's own rule (`manageRisks`, `managePolicies`, `MANAGE_INCIDENTS_REQUIRES`, My work's
   // team queue all need programme management), so a member who gets no button sees no placeholder for one. Before the
   // session is known, the first paint goes by the role this browser signed in with last time.
