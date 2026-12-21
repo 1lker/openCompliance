@@ -76567,6 +76567,53 @@
         "x-required-capability": "public"
       }
     },
+    "/api/public/trust-center/{slug}/share-image": {
+      "get": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "getTrustCenterShareImage",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture link previews and a phone's home screen show for the Trust Center: a square PNG made from the workspace's logo",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace has no logo the server can read, or the Trust Center is not public",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/public/trust-center/{slug}/subscriptions": {
       "post": {
         "tags": [

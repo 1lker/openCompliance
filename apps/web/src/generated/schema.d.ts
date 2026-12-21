@@ -11882,6 +11882,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/trust-center/{slug}/share-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTrustCenterShareImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/trust-center/{slug}/subscriptions": {
         parameters: {
             query?: never;
@@ -109152,6 +109168,38 @@ export interface operations {
             };
             /** @description Too many submissions */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getTrustCenterShareImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture link previews and a phone's home screen show for the Trust Center: a square PNG made from the workspace's logo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": number[];
+                };
+            };
+            /** @description The workspace has no logo the server can read, or the Trust Center is not public */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

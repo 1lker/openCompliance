@@ -23,14 +23,33 @@ const PRINT_MAX_HEIGHT: u32 = 144;
 const TAB_ICON_SIDE: u32 = 64;
 /// The tab icons kept in memory, one per workspace: a few kilobytes each.
 const TAB_ICONS_KEPT: usize = 64;
+/// The side of the square picture a link preview and a phone's home screen show for the workspace's
+/// public page, in pixels: more than the 300 px the large preview services ask for, and small
+/// enough that chat apps show it as a thumbnail beside the page's title.
+pub const SHARE_IMAGE_SIDE: u32 = 600;
+/// The ground kept clear to the left and right of the logo in that picture, in pixels: a home
+/// screen rounds the corners off, and a preview crops to a circle in places.
+const SHARE_IMAGE_MARGIN: u32 = 96;
+/// The tallest the logo is drawn in that picture, in pixels. Some previews show only a wide band
+/// across the middle of the picture (1.91 to 1, so 314 of its 600 rows); the logo stays inside it.
+const SHARE_LOGO_HEIGHT: u32 = 288;
+/// The share pictures kept in memory, one per workspace: a few tens of kilobytes each.
+const SHARE_IMAGES_KEPT: usize = 32;
+/// The ground of the share picture: white, and near black under a logo drawn for a dark page.
+const SHARE_GROUND_LIGHT: [u8; 3] = [255, 255, 255];
+const SHARE_GROUND_DARK: [u8; 3] = [17, 17, 17];
+/// The mean brightness, of 255, from which a logo counts as drawn for a dark page.
+const LIGHT_LOGO_FROM: u64 = 200;
 
-/// A finished tab icon; `None` for a logo that cannot be decoded.
-type TabIcon = Option<Arc<[u8]>>;
+/// A finished picture made from a logo; `None` for a logo that cannot be decoded.
+type Rendered = Option<Arc<[u8]>>;
 
-/// The finished tab icons by workspace and the time its logo was uploaded, newest last. Anyone can
-/// ask for a public icon, so each logo is decoded once, and the lock lets one decode run at a time.
-static TAB_ICONS: tokio::sync::Mutex<VecDeque<(String, DateTime<Utc>, TabIcon)>> =
-    tokio::sync::Mutex::const_new(VecDeque::new());
+/// Finished pictures by workspace and the time its logo was uploaded, newest last. Anyone can ask
+/// for a public one, so each logo is decoded once, and the lock lets one decode run at a time.
+type RenderedByLogo = tokio::sync::Mutex<VecDeque<(String, DateTime<Utc>, Rendered)>>;
+
+static TAB_ICONS: RenderedByLogo = tokio::sync::Mutex::const_new(VecDeque::new());
+static SHARE_IMAGES: RenderedByLogo = tokio::sync::Mutex::const_new(VecDeque::new());
 
 /// A workspace's logo, decoded and scaled down for print.
 #[derive(Clone)]
@@ -75,6 +94,49 @@ fn tab_icon_png(bytes: &[u8], media_type: &str) -> Option<Vec<u8>> {
     );
     let mut file = Cursor::new(Vec::new());
     icon.write_to(&mut file, ImageFormat::Png).ok()?;
+    Some(file.into_inner())
+}
+
+/// The picture a link preview shows for the workspace's public page, and a phone's home screen for
+/// its shortcut: an opaque square PNG with the whole logo centred on a plain ground, white unless
+/// the logo itself is light. `None` when the file cannot be decoded within the limits. It decodes
+/// on the calling thread: call it from a blocking task.
+fn share_image_png(bytes: &[u8], media_type: &str) -> Option<Vec<u8>> {
+    let logo = decode_upload(bytes, media_type)?
+        .resize(
+            SHARE_IMAGE_SIDE - 2 * SHARE_IMAGE_MARGIN,
+            SHARE_LOGO_HEIGHT,
+            FilterType::Lanczos3,
+        )
+        .into_rgba8();
+    // Each pixel counts by how much of it is drawn, so a transparent ground says nothing.
+    let (mut brightness, mut drawn) = (0_u64, 0_u64);
+    for pixel in logo.pixels() {
+        let [red, green, blue, alpha] = pixel.0.map(u64::from);
+        brightness += alpha * (299 * red + 587 * green + 114 * blue) / 1000;
+        drawn += alpha;
+    }
+    let [red, green, blue] = if drawn > 0 && brightness / drawn >= LIGHT_LOGO_FROM {
+        SHARE_GROUND_DARK
+    } else {
+        SHARE_GROUND_LIGHT
+    };
+    let mut picture = image::RgbaImage::from_pixel(
+        SHARE_IMAGE_SIDE,
+        SHARE_IMAGE_SIDE,
+        image::Rgba([red, green, blue, u8::MAX]),
+    );
+    image::imageops::overlay(
+        &mut picture,
+        &logo,
+        i64::from((SHARE_IMAGE_SIDE - logo.width()) / 2),
+        i64::from((SHARE_IMAGE_SIDE - logo.height()) / 2),
+    );
+    let mut file = Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(picture)
+        .into_rgb8()
+        .write_to(&mut file, ImageFormat::Png)
+        .ok()?;
     Some(file.into_inner())
 }
 
@@ -187,8 +249,48 @@ pub async fn tab_icon(
     connection: &mut sqlx::PgConnection,
     workspace: &str,
     updated_at: DateTime<Utc>,
-) -> Result<TabIcon, sqlx::Error> {
-    let mut icons = TAB_ICONS.lock().await;
+) -> Result<Rendered, sqlx::Error> {
+    rendered(
+        &TAB_ICONS,
+        TAB_ICONS_KEPT,
+        tab_icon_png,
+        connection,
+        workspace,
+        updated_at,
+    )
+    .await
+}
+
+/// The picture a link preview shows for `workspace`'s public page, made from the logo uploaded at
+/// `updated_at`, or `None` when that logo is gone or cannot be decoded. The same rules as
+/// [`tab_icon`]: the caller has already established that the reader may see this workspace's logo.
+pub async fn share_image(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+    updated_at: DateTime<Utc>,
+) -> Result<Rendered, sqlx::Error> {
+    rendered(
+        &SHARE_IMAGES,
+        SHARE_IMAGES_KEPT,
+        share_image_png,
+        connection,
+        workspace,
+        updated_at,
+    )
+    .await
+}
+
+/// The picture `render` makes from the logo `workspace` uploaded at `updated_at`: from `cache`
+/// when it is there, and otherwise made once and kept among the newest `kept`.
+async fn rendered(
+    cache: &'static RenderedByLogo,
+    kept: usize,
+    render: fn(&[u8], &str) -> Option<Vec<u8>>,
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+    updated_at: DateTime<Utc>,
+) -> Result<Rendered, sqlx::Error> {
+    let mut icons = cache.lock().await;
     if let Some((_, _, icon)) = icons
         .iter()
         .find(|(owner, at, _)| owner == workspace && *at == updated_at)
@@ -210,9 +312,9 @@ pub async fn tab_icon(
     let owner = workspace.to_owned();
     // The lock goes with the work: a reader who leaves does not let a second decode start.
     Ok(tokio::task::spawn_blocking(move || {
-        let icon: TabIcon = tab_icon_png(&bytes, &media_type).map(Arc::from);
-        icons.retain(|(kept, _, _)| *kept != owner);
-        if icons.len() >= TAB_ICONS_KEPT {
+        let icon: Rendered = render(&bytes, &media_type).map(Arc::from);
+        icons.retain(|(held, _, _)| *held != owner);
+        if icons.len() >= kept {
             icons.pop_front();
         }
         icons.push_back((owner, updated_at, icon.clone()));

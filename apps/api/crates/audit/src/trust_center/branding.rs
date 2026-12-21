@@ -113,14 +113,37 @@ pub(crate) fn favicon_path(slug: &str, bytes: &[u8]) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    format!("/api/public/trust-center/{slug}/favicon?v={version}")
+    format!("{}?v={version}", favicon_route(slug))
+}
+
+/// The public route that serves `slug`'s favicon, without a version: where the site's
+/// `/favicon.ico` sends a client that never read the page.
+pub(crate) fn favicon_route(slug: &str) -> String {
+    format!("/api/public/trust-center/{slug}/favicon")
+}
+
+/// The public route that serves the picture made from `slug`'s logo, without a version: where
+/// the site's `/apple-touch-icon.png` sends a client that never read the page.
+pub(crate) fn share_image_route(slug: &str) -> String {
+    format!("/api/public/trust-center/{slug}/share-image")
 }
 
 /// Where the page loads the icon made from the workspace's logo, while no favicon is set. The
 /// query names the logo's upload time, so a replaced logo is a new address.
 pub(crate) fn logo_favicon_path(slug: &str, updated_at: chrono::DateTime<chrono::Utc>) -> String {
     format!(
-        "/api/public/trust-center/{slug}/favicon?v=logo-{}",
+        "{}?v=logo-{}",
+        favicon_route(slug),
+        updated_at.timestamp_millis()
+    )
+}
+
+/// Where a link preview and a phone's home screen load the picture made from the workspace's
+/// logo. The query names the logo's upload time, so a replaced logo is a new address.
+pub(crate) fn share_image_path(slug: &str, updated_at: chrono::DateTime<chrono::Utc>) -> String {
+    format!(
+        "{}?v={}",
+        share_image_route(slug),
         updated_at.timestamp_millis()
     )
 }

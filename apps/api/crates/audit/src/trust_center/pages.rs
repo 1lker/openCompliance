@@ -1,7 +1,9 @@
 //! The public Trust Center as pages crawlers and link previews read: the page rendered into the
 //! web app's `index.html` (title, description, canonical address, Open Graph and Twitter tags,
 //! schema.org data, the page's content as plain HTML, and the payload the web app starts from),
-//! `robots.txt` and `sitemap.xml`. The web app then renders the same page over the plain HTML.
+//! `robots.txt` and `sitemap.xml`, and on the site `/favicon.ico` and `/apple-touch-icon.png`,
+//! which lead to the workspace's own icons. The web app then renders the same page over the
+//! plain HTML.
 //!
 //! On the app (`APP_ORIGIN`) the page answers at `/trust/<workspace>`; on the Trust Center site
 //! (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`, or an address chosen in the settings) at `/`. Both name
@@ -11,14 +13,14 @@ use std::{fmt::Write as _, path::Path, sync::Arc};
 
 use axum::{
     http::{HeaderValue, StatusCode, header},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
 };
 use chrono::{DateTime, SecondsFormat, Utc};
 use futures_util::TryStreamExt;
 use serde_json::{Value, json};
 
 use super::{
-    PublicPage, PublicTrustCenter, extras::FrameworkStatus, has_public_content,
+    PublicPage, PublicTrustCenter, branding, extras::FrameworkStatus, has_public_content,
     listed_subprocessor_condition, load_public, public_url,
 };
 use crate::{
@@ -64,6 +66,14 @@ async fn render(state: AppState, request: PageRequest) -> Option<Response> {
                 .await,
             )
         }
+        // The two addresses a client tries when it never read the page's own icon links. The
+        // public routes they lead to answer 404 while the workspace has nothing to show.
+        (Surface::TrustCenter, "/favicon.ico") => {
+            Some(Redirect::temporary(&branding::favicon_route(site?.workspace())).into_response())
+        }
+        (Surface::TrustCenter, "/apple-touch-icon.png") => Some(
+            Redirect::temporary(&branding::share_image_route(site?.workspace())).into_response(),
+        ),
         (Surface::TrustCenter, path) if path.starts_with("/access/") => {
             let site = site?;
             let token = path.strip_prefix("/access/")?;
@@ -221,7 +231,12 @@ fn origin_of(canonical: &str) -> &str {
     }
 }
 
-fn structured_data(payload: &PublicTrustCenter, canonical: &str, description: &str) -> Value {
+fn structured_data(
+    payload: &PublicTrustCenter,
+    canonical: &str,
+    description: &str,
+    image: Option<&str>,
+) -> Value {
     let origin = origin_of(canonical);
     let documents: Vec<Value> = payload
         .documents
@@ -259,6 +274,9 @@ fn structured_data(payload: &PublicTrustCenter, canonical: &str, description: &s
     });
     if let Some(updated_at) = payload.updated_at {
         page["dateModified"] = Value::String(updated_at.to_rfc3339_opts(SecondsFormat::Secs, true));
+    }
+    if let Some(image) = image {
+        page["image"] = Value::String(image.to_owned());
     }
     if !payload.faqs.is_empty() {
         let questions: Vec<Value> = payload
@@ -473,12 +491,13 @@ fn content(payload: &PublicTrustCenter) -> String {
     out
 }
 
-/// The web app's `index.html` without the `<link rel="icon">` tags it names.
+/// The web app's `index.html` without the product's own icons it names: the `<link rel="icon">`
+/// tags and the `<link rel="apple-touch-icon">` tag, which chat apps show beside a link's preview.
 fn without_icons(template: &str) -> String {
-    const ICON: &str = "<link rel=\"icon\"";
+    const ICONS: [&str; 2] = ["<link rel=\"icon\"", "<link rel=\"apple-touch-icon\""];
     let mut page = String::with_capacity(template.len());
     let mut rest = template;
-    while let Some(start) = rest.find(ICON) {
+    while let Some(start) = ICONS.iter().filter_map(|icon| rest.find(icon)).min() {
         let Some(end) = rest[start..].find('>') else {
             break;
         };
@@ -564,10 +583,35 @@ fn published_page(template: &str, found: &PublicPage, canonical: &str, on_site: 
     // names: a browser picks among every icon a page names, not the last one.
     let without_product_icons;
     let mut template = template;
-    if let Some(favicon) = payload.favicon_url.as_deref() {
+    if payload.favicon_url.is_some() || found.share_image_path.is_some() {
         without_product_icons = without_icons(template);
         template = &without_product_icons;
+    }
+    if let Some(favicon) = payload.favicon_url.as_deref() {
         let _ = write!(head, "<link rel=\"icon\" href=\"{}\" />", escape(favicon));
+    }
+    // The picture made from the organisation's logo is what a link preview shows, and what a
+    // phone and a chat app show as the site's icon. Preview services need its whole address.
+    let share_image = found
+        .share_image_path
+        .as_deref()
+        .map(|path| format!("{}{path}", origin_of(canonical)));
+    if let (Some(path), Some(image)) = (found.share_image_path.as_deref(), share_image.as_deref()) {
+        let _ = write!(
+            head,
+            "<link rel=\"apple-touch-icon\" href=\"{path}\" />\
+             <meta property=\"og:image\" content=\"{image}\" />\
+             <meta property=\"og:image:type\" content=\"image/png\" />\
+             <meta property=\"og:image:width\" content=\"{side}\" />\
+             <meta property=\"og:image:height\" content=\"{side}\" />\
+             <meta property=\"og:image:alt\" content=\"{title}\" />\
+             <meta name=\"twitter:image\" content=\"{image}\" />\
+             <meta name=\"twitter:image:alt\" content=\"{title}\" />",
+            path = escape(path),
+            image = escape(image),
+            side = open_compliance_core::workspace_logo::SHARE_IMAGE_SIDE,
+            title = escape(title),
+        );
     }
     if on_site {
         let _ = write!(
@@ -580,7 +624,12 @@ fn published_page(template: &str, found: &PublicPage, canonical: &str, on_site: 
         head,
         "<script type=\"application/ld+json\">{}</script>\
          <script type=\"application/json\" id=\"{PAYLOAD_ID}\">{}</script>",
-        script_json(&structured_data(payload, canonical, &description)),
+        script_json(&structured_data(
+            payload,
+            canonical,
+            &description,
+            share_image.as_deref()
+        )),
         script_json(&serde_json::to_value(payload).expect("the payload serializes")),
     );
     head.push_str("<style>");
@@ -805,6 +854,7 @@ mod tests {
             &PublicPage {
                 payload: payload(),
                 indexable,
+                share_image_path: None,
             },
             "https://trust.acme.test/",
             on_site,

@@ -1755,6 +1755,9 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     // Serves the favicon an operator set for the public Trust Center page, or the icon made from
     // the workspace's logo, only while that page is public.
     ("GET", "/public/trust-center/{slug}/favicon"),
+    // Serves the picture link previews show for the public Trust Center page, made from the
+    // workspace's logo, only while that page is public.
+    ("GET", "/public/trust-center/{slug}/share-image"),
     // Visitors can ask for a confirmation email without joining a workspace.
     ("POST", "/public/trust-center/{slug}/subscriptions"),
     // The single-use email token proves ownership of the address.
