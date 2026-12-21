@@ -5,6 +5,7 @@ import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { AreaNav, ViewTabs, type AreaNavItem } from "../ui/layout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
+import { SearchFacetsSkeleton } from "../ui/states/PageSkeleton";
 import { providerDisplay } from "./providerDisplay";
 import {
   connectorsAreaTitle,
@@ -50,6 +51,20 @@ export function connectorsViewTabs(access: WorkspaceAccess, view: ConnectorTabVi
   const hasEnd = end !== undefined && end !== null && end !== false;
   if (visibleConnectorOverviewItems(access).length < 2 && !hasEnd) return undefined;
   return <ConnectorsViewTabs view={view} end={hasEnd ? end : undefined} />;
+}
+
+/** The route can still be matching, so the normal section host may not have mounted yet. */
+export function PendingConnectorsFrame({ view, children }: { view: ConnectorTabView; children: ReactNode }) {
+  const { access, locationHref, search, roleRestricted } = useWorkspaceRoute();
+  const title = connectorsAreaTitle(view, access, locationHref);
+  if (!access || !title || roleRestricted) return children;
+  const adding = view === "connectors" && new URLSearchParams(search).get("mode") === "add" && access.workspaceId !== "demo";
+  const end = view === "connector-coverage" || adding ? undefined : <SearchFacetsSkeleton />;
+  return (
+    <PageHostProvider title={title} mark={null} areaTabs={connectorsViewTabs(access, view, end)}>
+      {children}
+    </PageHostProvider>
+  );
 }
 
 /**

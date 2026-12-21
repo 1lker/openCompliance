@@ -225,7 +225,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     </FilterBar>
   );
 
-  const showFilters = filtered || route.page > 1 || Boolean(page && page.counts.total + page.matching > 0);
+  const showFilters = list.isLoading || filtered || route.page > 1 || Boolean(page && page.counts.total + page.matching > 0);
 
   function sourceFacts(asset: Asset) {
     if (asset.provider !== "aws") return [asset.provider ? assetKindText(asset) : t("manualSystemSource")];
