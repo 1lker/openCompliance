@@ -24673,6 +24673,11 @@ export interface components {
         };
         EditVendor: components["schemas"]["VendorRevisionBinding"] & components["schemas"]["VendorFields"] & {
             /**
+             * @description Links a vendor added by hand to this starter catalog vendor, which must be one the catalog
+             *     ships. Left out or null, or for a vendor already linked, the vendor keeps its catalog vendor.
+             */
+            catalogVendorId?: string | null;
+            /**
              * @description Why the vendor receives personal data without a data processing agreement, up to 2,000
              *     characters. Replaces the recorded reason. An approved or in-use vendor that shares personal
              *     data needs either this, a data processing agreement reference, or a link to one.
@@ -122103,7 +122108,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Expected revision is stale, the vendor has ended, or the request ID belongs to a different change */
+            /** @description Expected revision is stale, the vendor has ended, the request ID belongs to a different change, or another vendor on the register is already linked to the catalog vendor */
             409: {
                 headers: {
                     [name: string]: unknown;
