@@ -182,8 +182,8 @@
     color var(--duration-fast) var(--ease-standard);
 }
 
-/* Reserve the selected weight even before activation. The measuring text occupies the same grid cell
- * but stays out of the accessible name and cannot duplicate the count or its requests. */
+/* Keep the regular label as the width reference so selection cannot change which links fit.
+ * Centre the heavier text in the same cell, borrowing space from the pill padding. */
 .oc-area-nav-label {
   display: grid;
   justify-items: center;
@@ -198,7 +198,11 @@
 .oc-area-nav-label::before {
   content: attr(data-label);
   visibility: hidden;
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-normal);
+}
+
+.oc-area-nav-link[aria-current="page"] .oc-area-nav-label > span {
+  margin-inline: calc(-1 * var(--spacing-1));
 }
 
 .oc-area-nav-link:hover {
@@ -438,6 +442,19 @@
   border-radius: var(--radius-full);
   color: var(--color-text-secondary);
   font-weight: var(--font-weight-medium);
+}
+
+/* Secondary labels already have the same weight in both states. */
+.oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-label {
+  display: contents;
+}
+
+.oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-label::before {
+  content: none;
+}
+
+.oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-label > span {
+  margin-inline: 0;
 }
 
 .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link:hover {

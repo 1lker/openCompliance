@@ -561,11 +561,6 @@
     block-size: auto;
   }
 
-  /* Keep room for the selected weight of adjacent pills without shrinking the menu's touch target. */
-  .oc-area-nav .oc-tabs-more button {
-    padding-inline: var(--spacing-2);
-  }
-
   .oc-tabs-more {
     flex: none;
   }
