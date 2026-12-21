@@ -3562,6 +3562,7 @@ th[aria-sort] .oc-register-sort > button {
   .oc-register-sort > button {
     min-block-size: var(--spacing-6);
     block-size: auto;
+    padding-block: 0;
   }
 
   /* Stacked registers share the heading row between two sort labels and their arrows. */
