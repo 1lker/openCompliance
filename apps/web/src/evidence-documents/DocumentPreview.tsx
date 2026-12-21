@@ -69,7 +69,15 @@ function PreviewBody({ access, documentId, version, extent, isEnabled = true, op
     );
   }
   return (
-    <FilePreview bytes={query.data} contentType={version.contentType} fileName={version.fileName} extent={extent} open={open} />
+    // Keyed by document and version, so a failure shown for one file never carries over to the next.
+    <FilePreview
+      key={`${documentId}:${version.version}`}
+      bytes={query.data}
+      contentType={version.contentType}
+      fileName={version.fileName}
+      extent={extent}
+      open={open}
+    />
   );
 }
 

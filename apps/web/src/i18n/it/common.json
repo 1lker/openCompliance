@@ -500,6 +500,7 @@
     "startOnly": "Viene mostrato solo l’inizio di questo file. Scaricalo per leggere il resto.",
     "tooLarge": "Questo file è troppo grande per l’anteprima. Scaricalo per aprirlo.",
     "slideOf": "Diapositiva {{slide}} di {{total}}",
+    "slidesCut": "Sono mostrate le prime {{shown}} di {{total}} diapositive. Scarica il file per il resto.",
     "zoom": "Zoom",
     "zoomIn": "Ingrandisci",
     "zoomOut": "Riduci",

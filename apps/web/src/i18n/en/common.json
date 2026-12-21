@@ -499,6 +499,7 @@
     "startOnly": "Only the start of this file is shown. Download it to read the rest.",
     "tooLarge": "This file is too large to preview here. Download it to open it.",
     "slideOf": "Slide {{slide}} of {{total}}",
+    "slidesCut": "Showing the first {{shown}} of {{total}} slides. Download the file for the rest.",
     "zoom": "Zoom",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",

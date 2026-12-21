@@ -222,6 +222,17 @@ function Zoomable({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * The nearest ancestor that scrolls vertically, or null for the window. A box that only scrolls sideways (the zoom
+ * frame) also computes `overflow-y: auto`, so it counts only when its content is taller than it.
+ */
+function scrollParent(element: Element): Element | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) return node;
+  }
+  return null;
+}
+
 function PdfPage({ document, number, total, extent }: {
   document: PDFDocumentProxy;
   number: number;
@@ -246,12 +257,14 @@ function PdfPage({ document, number, total, extent }: {
       setIsNear(true);
       return;
     }
+    // The margins widen the box the pages scroll in (the dialog's body), not the window, which would clip them.
+    const root = scrollParent(frame);
     const paint = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) setIsNear(true);
-    }, { rootMargin: PAGE_PAINT_MARGIN });
+    }, { root, rootMargin: PAGE_PAINT_MARGIN });
     const release = new IntersectionObserver((entries) => {
       if (entries.every((entry) => !entry.isIntersecting)) setIsNear(false);
-    }, { rootMargin: PAGE_RELEASE_MARGIN });
+    }, { root, rootMargin: PAGE_RELEASE_MARGIN });
     paint.observe(frame);
     release.observe(frame);
     return () => {
@@ -326,11 +339,13 @@ function PdfPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePreview
     setState({ kind: "loading" });
     import("./pdfDocument")
       .then(({ openPdf }) => {
+        // The preview may have closed while PDF.js loaded; opening a document now would leave it and its worker behind.
+        if (cancelled) return null;
         const opened = openPdf(bytes);
         destroy = opened.destroy;
         return opened.promise;
       })
-      .then((document) => { if (!cancelled) setState({ kind: "ready", document }); })
+      .then((document) => { if (document && !cancelled) setState({ kind: "ready", document }); })
       .catch((error: unknown) => {
         if (cancelled) return;
         setState(error instanceof Error && error.name === "PasswordException" ? { kind: "locked" } : { kind: "failed" });
@@ -476,11 +491,17 @@ function columnName(index: number): string {
   return name;
 }
 
-function SheetTable({ rows, label, extent, isCut }: {
+/**
+ * How a sheet's rows were cut before they reached the table: not at all, at the preview's row and column limits
+ * (`limits`), or by bytes, so only the start of the file was read and its totals are unknown (`start`).
+ */
+type SheetCut = "none" | "limits" | "start";
+
+function SheetTable({ rows, label, extent, cut }: {
   rows: SheetCell[][];
   label: string;
   extent: FilePreviewExtent;
-  isCut: boolean;
+  cut: SheetCut;
 }) {
   const rowLimit = extent === "summary" ? SUMMARY_SHEET_ROWS : MAX_SHEET_ROWS;
   const columnLimit = extent === "summary" ? SUMMARY_SHEET_COLUMNS : MAX_SHEET_COLUMNS;
@@ -520,7 +541,7 @@ function SheetTable({ rows, label, extent, isCut }: {
           </table>
         </div>
       </Framed>
-      {isShortened && (
+      {isShortened && cut !== "start" && (
         <Caption>
           {commonText("preview.shownOf", {
             rows: formatCount(shown.length),
@@ -530,7 +551,8 @@ function SheetTable({ rows, label, extent, isCut }: {
           })}
         </Caption>
       )}
-      {isCut && <Caption>{commonText("preview.sheetCut", { rows: formatCount(MAX_SHEET_ROWS), columns: formatCount(MAX_SHEET_COLUMNS) })}</Caption>}
+      {cut === "start" && <Caption>{commonText("preview.startOnly")}</Caption>}
+      {cut === "limits" && <Caption>{commonText("preview.sheetCut", { rows: formatCount(MAX_SHEET_ROWS), columns: formatCount(MAX_SHEET_COLUMNS) })}</Caption>}
     </div>
   );
 }
@@ -538,13 +560,16 @@ function SheetTable({ rows, label, extent, isCut }: {
 function CsvPreview({ bytes, fileName, extent }: { bytes: ArrayBuffer; fileName: string; extent: FilePreviewExtent }) {
   const sheet = useMemo(() => {
     const decoded = decodeText(bytes, textLimit(extent));
-    const { rows, isCut } = parseCsv(decoded.text, MAX_SHEET_ROWS);
+    // A read cut by bytes ends mid-file: its last row may be partial, and no total from it describes the file.
+    const parsed = parseCsv(decoded.text, MAX_SHEET_ROWS);
+    const rows = decoded.isCut && !parsed.isCut ? parsed.rows.slice(0, -1) : parsed.rows;
+    const isWide = rows.some((row) => row.length > MAX_SHEET_COLUMNS);
     return {
-      rows: rows.map((row) => row.slice(0, MAX_SHEET_COLUMNS + 1).map((text): SheetCell => ({ text, kind: "text" }))),
-      isCut: isCut || decoded.isCut,
+      rows: rows.map((row) => row.slice(0, MAX_SHEET_COLUMNS).map((text): SheetCell => ({ text, kind: "text" }))),
+      cut: parsed.isCut ? "limits" as const : decoded.isCut ? "start" as const : isWide ? "limits" as const : "none" as const,
     };
   }, [bytes, extent]);
-  return <SheetTable rows={sheet.rows} label={fileName} extent={extent} isCut={sheet.isCut} />;
+  return <SheetTable rows={sheet.rows} label={fileName} extent={extent} cut={sheet.cut} />;
 }
 
 type Parsed<T> = { kind: "loading" } | { kind: "ready"; value: T } | { kind: "failed" } | { kind: "tooLarge" };
@@ -616,7 +641,7 @@ function WorkbookPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePr
       ) : (
         <Caption>{commonText("preview.sheetOf", { name: current.name, total: formatCount(sheets.length) })}</Caption>
       ))}
-      <SheetTable rows={current.rows} label={sheetLabel} extent={extent} isCut={current.isCut} />
+      <SheetTable rows={current.rows} label={sheetLabel} extent={extent} cut={current.isCut ? "limits" : "none"} />
     </div>
   );
 }
@@ -665,7 +690,7 @@ function WordPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePrevie
 function SlidesPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePreviewExtent }) {
   const parsed = useParsed(bytes, readPresentation);
   if (parsed.kind !== "ready") return <NotParsed parsed={parsed} />;
-  const { slides } = parsed.value;
+  const { slides, total } = parsed.value;
   if (slides.length === 0) return <Caption>{commonText("preview.noText")}</Caption>;
   const shown = extent === "summary" ? slides.slice(0, SUMMARY_SLIDES) : slides;
   return (
@@ -674,7 +699,7 @@ function SlidesPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePrev
         <ol className="oc-file-preview-slides">
           {shown.map((slide, index) => (
             <li key={index} className="oc-file-preview-slide">
-              <Caption>{commonText("preview.slideOf", { slide: formatCount(index + 1), total: formatCount(slides.length) })}</Caption>
+              <Caption>{commonText("preview.slideOf", { slide: formatCount(index + 1), total: formatCount(total) })}</Caption>
               {slide.paragraphs.length === 0
                 ? <Caption>{commonText("preview.noText")}</Caption>
                 : slide.paragraphs.map((paragraph, line) => (
@@ -686,6 +711,9 @@ function SlidesPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePrev
           ))}
         </ol>
       </Framed>
+      {extent === "full" && slides.length < total && (
+        <Caption>{commonText("preview.slidesCut", { shown: formatCount(slides.length), total: formatCount(total) })}</Caption>
+      )}
       <Caption>{commonText("preview.textOnly")}</Caption>
     </div>
   );

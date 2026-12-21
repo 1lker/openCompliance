@@ -499,6 +499,7 @@
     "startOnly": "Nur der Anfang dieser Datei wird angezeigt. Laden Sie sie herunter, um den Rest zu lesen.",
     "tooLarge": "Diese Datei ist zu groß für die Vorschau. Laden Sie sie herunter, um sie zu öffnen.",
     "slideOf": "Folie {{slide}} von {{total}}",
+    "slidesCut": "Die ersten {{shown}} von {{total}} Folien werden angezeigt. Laden Sie die Datei für den Rest herunter.",
     "zoom": "Zoom",
     "zoomIn": "Vergrößern",
     "zoomOut": "Verkleinern",

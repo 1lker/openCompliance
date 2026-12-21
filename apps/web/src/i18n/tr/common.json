@@ -499,6 +499,7 @@
     "startOnly": "Bu dosyanın yalnızca başı gösteriliyor. Kalanı için dosyayı indirin.",
     "tooLarge": "Bu dosya burada önizlenemeyecek kadar büyük. Açmak için indirin.",
     "slideOf": "Slayt {{slide}} / {{total}}",
+    "slidesCut": "{{total}} slayttan ilk {{shown}} tanesi gösteriliyor. Kalanı için dosyayı indirin.",
     "zoom": "Yakınlaştırma",
     "zoomIn": "Yakınlaştır",
     "zoomOut": "Uzaklaştır",

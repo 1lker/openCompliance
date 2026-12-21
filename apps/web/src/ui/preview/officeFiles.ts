@@ -32,6 +32,12 @@ const EXCEL_EPOCH_1904_MS = Date.UTC(1904, 0, 1);
 const DAY_MS = 86_400_000;
 /** Built-in number formats (ECMA-376 18.8.30) that show a date. */
 const BUILT_IN_DATE_FORMATS = new Set([14, 15, 16, 17, 22, 27, 30, 36, 50, 57]);
+/** Built-in number formats (ECMA-376 18.8.30) that show a time of day, with and without seconds. */
+const BUILT_IN_TIME_FORMATS = new Set([18, 20]);
+const BUILT_IN_TIME_SECONDS_FORMATS = new Set([19, 21, 45, 47]);
+/** The built-in number format that shows elapsed hours (`[h]:mm:ss`), which can pass 24. */
+const BUILT_IN_ELAPSED_FORMAT = 46;
+const SECONDS_PER_DAY = 86_400;
 /** Built-in number formats that show a percentage. */
 const BUILT_IN_PERCENT_FORMATS = new Set([9, 10]);
 /** Significant digits a number keeps, so binary rounding (0.1 + 0.2) never shows as 0.30000000000000004. */
@@ -52,7 +58,8 @@ export type DocumentBlock =
 export type WordDocument = { blocks: DocumentBlock[] };
 
 export type Slide = { paragraphs: string[] };
-export type Presentation = { slides: Slide[]; isCut: boolean };
+/** `total` counts every slide; `slides` holds at most `MAX_SLIDES` of them. */
+export type Presentation = { slides: Slide[]; total: number };
 
 export class UnreadableFileError extends Error {}
 /** A part of the file is larger than the preview reads (`MAX_PART_BYTES`). */
@@ -184,10 +191,29 @@ function formatNumber(value: number): string {
   return Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(NUMBER_PRECISION)));
 }
 
-function isDateFormatCode(code: string): boolean {
-  // Drop quoted text, escaped characters and colour or locale tags before looking for date parts.
+/** What a custom number format shows: a date, a time of day, elapsed time, or a plain number. */
+function customFormatStyle(code: string): NumberStyle {
+  // Drop quoted text, escaped characters and colour or locale tags before looking for date and time parts.
   const bare = code.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, "");
-  return /[dmy]/i.test(bare) && !/[#0?]/.test(bare.replace(/[dmyhs:./\-\s,]/gi, ""));
+  if (/[#0?]/.test(bare.replace(/[dmyhs:./\-\s,]|AM\/PM|A\/P/gi, ""))) return "plain";
+  if (/[dy]/i.test(bare)) return "date";
+  // Without a day or a year, `m` next to `h` or `s` is minutes: the format shows a time.
+  const isElapsed = /\[(h+|m+|s+)\]/i.test(code);
+  if (!isElapsed && !/[hs]/i.test(bare)) return /m/i.test(bare) ? "date" : "plain";
+  if (isElapsed) return "elapsed";
+  return /s/i.test(bare) ? "timeSeconds" : "time";
+}
+
+/** A day fraction as `HH:MM` (`HH:MM:SS` with seconds); elapsed time counts hours past 24. */
+function serialToTime(serial: number, style: "time" | "timeSeconds" | "elapsed"): string | null {
+  if (!Number.isFinite(serial) || serial < 0) return null;
+  const total = Math.round(serial * SECONDS_PER_DAY);
+  const seconds = style === "elapsed" ? total : total % SECONDS_PER_DAY;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const clock = `${pad(hours)}:${pad(minutes)}`;
+  return style === "time" ? clock : `${clock}:${pad(seconds % 60)}`;
 }
 
 function serialToCalendarDate(serial: number, date1904: boolean): string | null {
@@ -198,7 +224,7 @@ function serialToCalendarDate(serial: number, date1904: boolean): string | null 
   return date.toISOString().slice(0, 10);
 }
 
-type NumberStyle = "date" | "percent" | "plain";
+type NumberStyle = "date" | "time" | "timeSeconds" | "elapsed" | "percent" | "plain";
 
 function numberStyles(parts: Parts): NumberStyle[] {
   const styles = xml(parts, "xl/styles.xml");
@@ -214,9 +240,12 @@ function numberStyles(parts: Parts): NumberStyle[] {
     const code = custom.get(id);
     if (code !== undefined) {
       if (code.includes("%")) return "percent";
-      return isDateFormatCode(code) ? "date" : "plain";
+      return customFormatStyle(code);
     }
     if (BUILT_IN_DATE_FORMATS.has(id)) return "date";
+    if (BUILT_IN_TIME_FORMATS.has(id)) return "time";
+    if (BUILT_IN_TIME_SECONDS_FORMATS.has(id)) return "timeSeconds";
+    if (id === BUILT_IN_ELAPSED_FORMAT) return "elapsed";
     if (BUILT_IN_PERCENT_FORMATS.has(id)) return "percent";
     return "plain";
   });
@@ -326,7 +355,9 @@ export function openWorkbook(bytes: ArrayBuffer, formatDate: (calendarDate: stri
           const number = Number(value);
           const style = styles[Number(cell.getAttribute("s") ?? 0)] ?? "plain";
           const calendarDate = style === "date" ? serialToCalendarDate(number, date1904) : null;
+          const time = style === "time" || style === "timeSeconds" || style === "elapsed" ? serialToTime(number, style) : null;
           if (calendarDate) parsed = { text: formatDate(calendarDate), kind: "date" };
+          else if (time) parsed = { text: time, kind: "date" };
           else if (style === "percent" && Number.isFinite(number)) parsed = { text: `${formatNumber(number * 100)}%`, kind: "number" };
           else parsed = { text: Number.isFinite(number) ? formatNumber(number) : value, kind: "number" };
         }
@@ -426,5 +457,5 @@ export function readPresentation(bytes: ArrayBuffer): Presentation {
       : [];
     return { paragraphs };
   });
-  return { slides, isCut: ids.length > MAX_SLIDES };
+  return { slides, total: ids.length };
 }
