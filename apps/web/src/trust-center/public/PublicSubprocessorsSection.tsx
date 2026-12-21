@@ -10,8 +10,8 @@ import { publicProcessingRoleLabels, type PublicSubprocessor } from "./types";
 /**
  * Read-only public list of subprocessors from the vendor register (IAN-311). Rendered only when
  * the operator has enabled the subprocessor list and at least one active subprocessor exists,
- * showing strictly vendor name, processing role, and status, with the logo of the catalog vendor the
- * record was started from; a vendor typed by hand, or one the manifest has no logo for, keeps the neutral tile.
+ * showing strictly vendor name, processing role, and status, with the logo of the catalog vendor that
+ * has exactly the published name; a name the catalog or the manifest does not carry keeps the neutral tile.
  */
 export function PublicSubprocessorsSection({
   enabled,

@@ -363,8 +363,9 @@ pub fn shipped() -> Result<&'static VendorCatalog, AppError> {
 }
 
 /// The ID of the catalog vendor named exactly `name`, ignoring case and the spaces around it. The
-/// public Trust Center shows that vendor's logo beside a subprocessor whose record was typed by
-/// hand and so names no catalog vendor. A name that only resembles a catalog vendor's matches none.
+/// public Trust Center shows that vendor's logo beside a subprocessor published under that name,
+/// whether its record was started from the catalog or typed by hand. A name that only resembles a
+/// catalog vendor's matches none.
 pub(crate) fn id_named(name: &str) -> Option<&'static str> {
     let lowered = |value: &'_ str| {
         value

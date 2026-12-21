@@ -206,18 +206,20 @@ pub(crate) struct TrustCenterDocument {
 }
 
 /// Read-only public subprocessor entry taken live from the vendor register (IAN-311).
-/// Only the fields IAN-311 names appear here, with the catalog vendor the record was started from, so
-/// the page can show that vendor's logo; internal vendor fields are never selected or sent.
+/// Only the fields IAN-311 names appear here, with the catalog vendor the published name itself
+/// names, so the page can show that vendor's logo; internal vendor fields are never selected or sent.
 #[derive(Clone, Debug, Deserialize, FromRow, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PublicSubprocessor {
     name: String,
     processing_role: ProcessingRole,
     status: VendorStatus,
-    /// The ID of the public vendor catalog's entry the record was started from or, for a record typed
-    /// by hand, of the catalog vendor with exactly the record's name; `null` when there is neither.
-    /// It names the vendor the name already names and nothing about the workspace.
+    /// The ID of the public vendor catalog's entry with exactly the published name, or `null` when
+    /// the catalog has none. It is worked out from the name alone and never from the catalog vendor
+    /// the record was started from or linked to: a record published under another name must not
+    /// name its vendor through a logo.
     #[serde(default)]
+    #[sqlx(default)]
     catalog_vendor_id: Option<String>,
 }
 
@@ -840,9 +842,8 @@ async fn load_subprocessors(
     workspace_id: &str,
 ) -> Result<Vec<PublicSubprocessor>, AppError> {
     let statement = format!(
-        "SELECT v.name, v.processing_role, v.status, created.catalog_vendor_id
+        "SELECT v.name, v.processing_role, v.status
          FROM vendor_current v
-         JOIN vendors created ON (created.workspace_id,created.id)=(v.workspace_id,v.vendor_id)
          WHERE {}
          ORDER BY lower(v.name) ASC, v.vendor_id ASC",
         listed_subprocessor_condition("$1")
@@ -852,10 +853,9 @@ async fn load_subprocessors(
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?;
+    // The logo follows the published name and nothing else, so the stored catalog link is never read here.
     for entry in &mut listed {
-        if entry.catalog_vendor_id.is_none() {
-            entry.catalog_vendor_id = catalog::id_named(&entry.name).map(str::to_owned);
-        }
+        entry.catalog_vendor_id = catalog::id_named(&entry.name).map(str::to_owned);
     }
     Ok(listed)
 }

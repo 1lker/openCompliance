@@ -37907,14 +37907,15 @@ export interface components {
         PublicSection: "commitments" | "faqs" | "links";
         /**
          * @description Read-only public subprocessor entry taken live from the vendor register (IAN-311).
-         *     Only the fields IAN-311 names appear here, with the catalog vendor the record was started from, so
-         *     the page can show that vendor's logo; internal vendor fields are never selected or sent.
+         *     Only the fields IAN-311 names appear here, with the catalog vendor the published name itself
+         *     names, so the page can show that vendor's logo; internal vendor fields are never selected or sent.
          */
         PublicSubprocessor: {
             /**
-             * @description The ID of the public vendor catalog's entry the record was started from or, for a record typed
-             *     by hand, of the catalog vendor with exactly the record's name; `null` when there is neither.
-             *     It names the vendor the name already names and nothing about the workspace.
+             * @description The ID of the public vendor catalog's entry with exactly the published name, or `null` when
+             *     the catalog has none. It is worked out from the name alone and never from the catalog vendor
+             *     the record was started from or linked to: a record published under another name must not
+             *     name its vendor through a logo.
              */
             catalogVendorId?: string | null;
             name: string;
