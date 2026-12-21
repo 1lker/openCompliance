@@ -25,14 +25,30 @@ export type AreaNavProps = {
   onSelect?: (id: string) => void;
 };
 
-/**
- * The tab a member last activated, by its address. A tab that opens another screen of the same page takes the row down
- * with it, and the browser then drops focus to the document: the row that mounts with that tab current takes focus
- * back, so the keyboard stays on the tabs. Only for a short moment after the click, and only while nothing else has
- * taken focus.
- */
-let activatedTab: { href: string; at: number } | undefined;
 const ACTIVATED_TAB_WINDOW_MS = 4000;
+let activatedTab: { href: string; cancel: () => void } | undefined;
+
+// A loading shell and the loaded view can each mount the same link. Keep its focus through both,
+// but stop immediately when the member moves on, even if the next control also gets unmounted.
+function rememberActivation(href: string) {
+  activatedTab?.cancel();
+  const controller = new AbortController();
+  const options = { capture: true, signal: controller.signal };
+  const cancel = () => {
+    window.clearTimeout(timer);
+    controller.abort();
+    activatedTab = undefined;
+  };
+  const timer = window.setTimeout(cancel, ACTIVATED_TAB_WINDOW_MS);
+  activatedTab = { href, cancel };
+  window.addEventListener("pointerdown", cancel, options);
+  window.addEventListener("keydown", cancel, options);
+  window.addEventListener("focusin", (event) => {
+    const target = event.target;
+    if (target instanceof HTMLAnchorElement && target.matches(".oc-area-nav-link") && target.getAttribute("href") === href) return;
+    cancel();
+  }, options);
+}
 
 /**
  * Shared horizontal area navigation strip for sibling views (`Privacy`, `Connectors`, `Evidence`,
@@ -86,8 +102,6 @@ export function AreaNav({
   useLayoutEffect(() => {
     const activated = activatedTab;
     if (!activated || activated.href !== currentHref) return;
-    activatedTab = undefined;
-    if (performance.now() - activated.at > ACTIVATED_TAB_WINDOW_MS) return;
     const focused = document.activeElement;
     if (focused && focused !== document.body) return;
     navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus({ preventScroll: true });
@@ -113,7 +127,7 @@ export function AreaNav({
                 aria-current={isCurrent ? "page" : undefined}
                 onClick={(event: MouseEvent<HTMLAnchorElement>) => {
                   if (!isPlainLinkClick(event)) return;
-                  activatedTab = { href: item.href, at: performance.now() };
+                  rememberActivation(item.href);
                   if (!onSelect) return;
                   event.preventDefault();
                   onSelect(item.id);
