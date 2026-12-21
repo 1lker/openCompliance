@@ -1,6 +1,6 @@
 # OpenAI setup
 
-The connector uses GET requests to the OpenAI API Platform Admin API. It reads organization users and roles, invitations, non-archived projects and active project API key metadata. It does not read prompts, responses or audit events.
+The connector uses GET requests to the OpenAI API Platform Admin API. It reads the organization's display name, organization users and roles, invitations, non-archived projects and active project API key metadata. It does not read prompts, responses or audit events.
 
 1. As an API Platform organization owner, copy the organization ID from [General](https://platform.openai.com/settings/organization/general).
 2. In the same organization, open [Admin keys](https://platform.openai.com/settings/organization/admin-keys) and choose **Create new admin key**. Set **Organization Administration** to **Read** and leave every other permission off, including **Audit Logs**. Copy the key securely. A project key or ChatGPT workspace key cannot authenticate these requests. See [OpenAI’s Admin API guide](https://help.openai.com/en/articles/9687866-admin-and-audit-logs-api-for-the-api-platform).

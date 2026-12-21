@@ -512,10 +512,11 @@ impl Inputs {
             CheckResult::new(
                 Collection {
                     rule,
-                    target: Target {
-                        id: self.target.clone(),
-                        name: format!("Anthropic {}", self.target),
-                    },
+                    target: Target::named(
+                        self.target.clone(),
+                        self.data.organization_name.as_deref(),
+                        format!("Anthropic {}", self.target),
+                    ),
                     run: CollectionRun {
                         requested_scope: ["users", "invites", "api_keys"]
                             .map(str::to_owned)

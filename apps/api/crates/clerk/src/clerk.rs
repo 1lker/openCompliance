@@ -225,6 +225,7 @@ pub async fn observe(
         target: config.target.clone(),
         observed_at: started_at,
         staff_organizations: settings.names(rules::STAFF_ORGANIZATIONS),
+        environment: None,
         members: Vec::new(),
         source_error: None,
     };
@@ -252,6 +253,7 @@ pub async fn observe(
                     deadline,
                 )
                 .await;
+            inputs.environment = listing.environment;
             inputs.members = listing.members;
             inputs.source_error = listing.error;
             match listing.error {

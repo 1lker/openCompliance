@@ -116924,6 +116924,7 @@
           "health",
           "healthReason",
           "resources",
+          "resourceName",
           "secretReference",
           "previousSecretReference",
           "rotatedAt",
@@ -117019,6 +117020,13 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "resourceName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name the source last reported for the first resource (an organization's name), so a\nscreen names the account rather than show its identifier. Null when the recorded results\ncarry only the identifier."
           },
           "resources": {
             "type": "array",
