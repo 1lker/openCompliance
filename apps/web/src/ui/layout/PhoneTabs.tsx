@@ -3,6 +3,7 @@ import { Tab, type TabListProps, type TabProps } from "@astryxdesign/core/TabLis
 import { Children, cloneElement, isValidElement, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { useIsNarrow } from "../breakpoints";
+import { isPlainLinkClick } from "../plainLinkClick";
 import { formatCount, formatFigure } from "../format";
 import type { AreaNavItem } from "./AreaNav";
 
@@ -12,6 +13,7 @@ export function usePhoneTabs(
   items: readonly AreaNavItem[],
   currentId: string,
   onSelect?: (id: string) => void,
+  onActivate?: (href: string) => void,
 ) {
   const { t } = useTranslation("shell-home");
   const narrow = useIsNarrow();
@@ -67,7 +69,9 @@ export function usePhoneTabs(
             label={item.label}
             href={item.href || undefined}
             endContent={formatFigure(item.endContent)}
-            onClick={onSelect ? event => {
+            onClick={onSelect || onActivate ? event => {
+              if (item.href && isPlainLinkClick(event)) onActivate?.(item.href);
+              if (!onSelect) return;
               event.preventDefault();
               onSelect(item.id);
             } : undefined}

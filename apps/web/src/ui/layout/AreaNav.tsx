@@ -66,7 +66,7 @@ export function AreaNav({
   onSelect,
 }: AreaNavProps) {
   const navRef = useRef<HTMLElement>(null);
-  const { menu, isFolded } = usePhoneTabs(navRef, items, currentId, onSelect);
+  const { menu, isFolded } = usePhoneTabs(navRef, items, currentId, onSelect, rememberActivation);
   const hasTabs = items.length > 1;
   // The tabs by id: a new set of tabs mounts new items for the observer below to watch.
   const tabIds = items.map((item) => item.id).join("\n");
