@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
 
 /**
  * The least a list keeps beside a peek. With less room than this the peek lies over the page, as it always did; with
@@ -44,7 +44,17 @@ function markRowsThatWillWrap(frame: HTMLElement, roomForColumn: number): void {
 function setColumnLimit(page: HTMLElement, width?: number) {
   if (width === undefined) delete page.dataset.peekColumnLimit;
   else page.dataset.peekColumnLimit = String(width);
-  page.dispatchEvent(new Event("oc:peek-columns"));
+  page.dispatchEvent(new Event("oc:peek-columns", { bubbles: true }));
+}
+
+function subscribeLayout(listener: () => void) {
+  window.addEventListener("oc:peek-columns", listener);
+  return () => window.removeEventListener("oc:peek-columns", listener);
+}
+
+/** A separate toolbar should rejoin the tabs only once the page has widened. */
+export function usePeekColumnReserved() {
+  return useSyncExternalStore(subscribeLayout, () => Boolean(findPageFrame()?.dataset.peekColumnLimit), () => false);
 }
 
 function releaseLayout(page: HTMLElement) {
@@ -112,11 +122,11 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
     }
     // At the first row, keep the list at its start. A taller toolbar can otherwise
     // consume the list's top inset and leave it partially scrolled after closing.
-    if (scroller.scrollTop === 0 && scroller.getBoundingClientRect().top > top
-      && row === scroller.querySelector("tbody tr")) return;
+    const edge = scroller.getBoundingClientRect().top + scroller.clientTop;
+    if (scroller.scrollTop === 0 && edge > top && row === scroller.querySelector("tbody tr")) return;
     // A wrapped toolbar can move the visible area below the row's original position.
     // Keep the entire leading edge in view, including the padding around the focused title.
-    const targetTop = Math.max(top, scroller.getBoundingClientRect().top + scroller.clientTop);
+    const targetTop = Math.max(top, edge);
     const moved = row.getBoundingClientRect().top - targetTop;
     if (Math.abs(moved) < 1) return;
     const before = scroller.scrollTop;
