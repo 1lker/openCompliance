@@ -14,7 +14,7 @@ publish = false
 ctor-lite = "0.1.2"
 aws-lc-rs = "1.20"
 nornir-auth-saml = { version = "0.1.4", features = ["sp"] }
-roxmltree = "0.20"
+roxmltree = "0.21"
 axum = "0.8"
 base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["serde"] }
