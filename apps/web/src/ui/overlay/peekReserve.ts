@@ -39,6 +39,26 @@ function markRowsThatWillWrap(frame: HTMLElement, roomForColumn: number): void {
   }
 }
 
+// Keep the register columns and toolbar in the same layout throughout the width transition.
+// The page's final inner width is known before the resize observer reports the first intermediate width.
+function setColumnLimit(page: HTMLElement, width?: number) {
+  if (width === undefined) delete page.dataset.peekColumnLimit;
+  else page.dataset.peekColumnLimit = String(width);
+  page.dispatchEvent(new Event("oc:peek-columns"));
+}
+
+function releaseLayout(page: HTMLElement) {
+  const release = () => {
+    if (document.documentElement.dataset.ocPeekPush) return;
+    clearWrapMarks(page);
+    setColumnLimit(page);
+  };
+  const resize = page.getAnimations().find(animation =>
+    animation instanceof CSSTransition && animation.transitionProperty.startsWith("padding-"));
+  if (resize) void resize.finished.then(release, release);
+  else release();
+}
+
 /** The page's own scroller (`routes/scrollRestoration.ts` names the same two). */
 const PAGE_SCROLLER_SELECTOR = '[data-oc-page-scroller="true"], .astryx-layout-content';
 
@@ -88,6 +108,9 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
       stop();
       return;
     }
+    // At the first row, keep the list at its start. A taller toolbar can otherwise
+    // consume the list's top inset and leave it partially scrolled after closing.
+    if (scroller.scrollTop === 0 && row === scroller.querySelector("tbody tr")) return;
     // A wrapped toolbar can move the visible area below the row's original position.
     // Keep the entire leading edge in view, including the padding around the focused title.
     const targetTop = Math.max(top, scroller.getBoundingClientRect().top + scroller.clientTop);
@@ -179,10 +202,11 @@ export function usePeekReservesPage(isActive: boolean, dialogRef: RefObject<HTML
         markRowsThatWillWrap(page, room);
         root.dataset.ocPeekPush = "true";
         setFold(root, true);
+        setColumnLimit(page, room);
       } else {
         if (root.dataset.ocPeekPush === "true") setFold(root, false);
-        if (page) clearWrapMarks(page);
         delete root.dataset.ocPeekPush;
+        if (page?.dataset.peekColumnLimit) releaseLayout(page);
       }
       if (row && top !== undefined) {
         lastRow = row;
@@ -213,11 +237,11 @@ export function usePeekReservesPage(isActive: boolean, dialogRef: RefObject<HTML
       const row = findOpenedRow() ?? (lastRow?.isConnected ? lastRow : null);
       const top = row?.getBoundingClientRect().top;
       const page = findPageFrame();
-      if (page) clearWrapMarks(page);
       if (root.dataset.ocPeekPush === "true") setFold(root, false);
       delete root.dataset.ocPeekOpen;
       delete root.dataset.ocPeekPush;
       root.style.removeProperty("--oc-peek-overlap");
+      if (page?.dataset.peekColumnLimit) releaseLayout(page);
       if (row && top !== undefined) holdRowInPlace(row, top);
     };
   }, [isActive, dialogRef]);
