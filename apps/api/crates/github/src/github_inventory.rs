@@ -260,18 +260,25 @@ pub async fn reload_unreadable_key(
     Ok(())
 }
 
-/// Schedules existing selections and loads the active key at startup. An unreadable key never
-/// stops the server. Health becomes failing once and source calls fail until the key is readable.
-pub async fn load_at_startup(pool: &PgPool, connection: &Connection) -> Result<(), sqlx::Error> {
-    let mut database = pool.acquire().await?;
-    if collecting(&mut database, connection).await? {
+async fn schedule_existing(
+    database: &mut PgConnection,
+    connection: &Connection,
+) -> Result<(), sqlx::Error> {
+    if collecting(database, connection).await? {
         crate::github_schedule_store::schedule_selected(
-            &mut database,
+            database,
             connection.workspace(),
             connection.installation_id(),
         )
         .await?;
     }
+    Ok(())
+}
+
+/// Load the active key before attempting the optional schedule backfill. An unreadable key
+/// records failing health and source calls fail until the key is readable.
+pub async fn load_at_startup(pool: &PgPool, connection: &Connection) -> Result<(), sqlx::Error> {
+    let mut database = pool.acquire().await?;
     let key = active_key(&mut database, connection).await?;
     let failing = key.credentials.is_err();
     connection.use_key(key);
@@ -286,6 +293,9 @@ pub async fn load_at_startup(pool: &PgPool, connection: &Connection) -> Result<(
             },
         )
         .await?;
+    }
+    if let Err(error) = schedule_existing(&mut database, connection).await {
+        tracing::warn!(%error, "Could not set the default GitHub schedule at startup");
     }
     Ok(())
 }

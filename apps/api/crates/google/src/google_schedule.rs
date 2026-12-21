@@ -31,7 +31,8 @@ pub async fn schedule_existing(pool: &sqlx::PgPool, config: &Config) -> Result<(
     }
     let workspace = config.workspace();
     let mut tx = pool.begin().await?;
-    if !connector_inventory::disconnected_held(&mut tx, workspace, Provider::GoogleWorkspace).await?
+    if !connector_inventory::disconnected_held(&mut tx, workspace, Provider::GoogleWorkspace)
+        .await?
         && sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS (SELECT 1 FROM google_workspace_grants WHERE workspace_id = $1)",
         )
