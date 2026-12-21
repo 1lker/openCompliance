@@ -759,8 +759,9 @@ struct ServiceAccountRow {
     responsible: PersonRef,
     revoked_at: Option<DateTime<Utc>>,
     expired_at: Option<DateTime<Utc>>,
-    /// When an administrator first handed the account to another member, on or after the end
-    /// date. Later hand-overs do not change what the record says about the leaver.
+    /// When an administrator handed the account from the leaver to another member, ending the
+    /// last stretch the leaver answered for it that reached into the end date. Later hand-overs
+    /// do not change what the record says about the leaver.
     handed_over_at: Option<DateTime<Utc>>,
 }
 
@@ -782,10 +783,12 @@ impl ServiceAccountRow {
     }
 }
 
-/// The service accounts each leaver answered for on their end date. Whoever creates an account
-/// answers for it until an administrator hands it over, and each hand-over is in the activity log,
-/// so the member who answered at a moment is the one the next hand-over names as `from`, or the
-/// current one when none followed.
+/// The service accounts each leaver answered for at any moment of their end date. Whoever creates
+/// an account answers for it until an administrator hands it over, and each hand-over is in the
+/// activity log, so each stretch of time up to a hand-over belongs to the member it names as
+/// `from`, and the stretch after the last one to the current member. An account handed to the
+/// leaver and away again within the end date is theirs too, and one handed away and back that
+/// day is still theirs at its end.
 ///
 /// The leaver is the person's member. A person linked to no member is matched by contact email;
 /// with a link the email would only add another member's accounts.
@@ -816,8 +819,9 @@ async fn service_accounts(
     );
     sqlx::query_as::<_, ServiceAccountRow>(sqlx::AssertSqlSafe(format!(
         "WITH leaver AS (
-             SELECT departure.id AS departure_id, departure.day_start,
-                    departure.day_start + interval '24 hours' AS day_end,
+             SELECT departure.id AS departure_id,
+                    tstzrange(departure.day_start, departure.day_start + interval '24 hours')
+                        AS end_day,
                     array_agg(DISTINCT matched.member_id) AS members
              FROM unnest($2::bigint[], $3::text[], $4::text[], $5::timestamptz[])
                  AS departure(id, member_id, email, day_start)
@@ -833,7 +837,10 @@ async fn service_accounts(
          hand_over AS (
              SELECT event.id, event.api_token_id AS account_id, event.occurred_at,
                     event.service_responsibility->>'from' AS from_member,
-                    event.service_responsibility->>'to' AS to_member
+                    event.service_responsibility->>'to' AS to_member,
+                    lag(event.occurred_at) OVER (
+                        PARTITION BY event.api_token_id ORDER BY event.occurred_at, event.id
+                    ) AS previous_at
              FROM access_events event
              WHERE event.workspace_id = $1 AND event.kind = 'service_account_reassigned'
          ),
@@ -852,34 +859,45 @@ async fn service_accounts(
               AND credential.service_account_id = service.id
               AND NOT credential.replaced
              WHERE service.workspace_id = $1
+         ),
+         holding AS (
+             SELECT hand_over.account_id, hand_over.from_member AS member_id,
+                    tstzrange(hand_over.previous_at, hand_over.occurred_at) AS during
+             FROM hand_over
+             UNION ALL
+             SELECT account.id, account.responsible, tstzrange(last.occurred_at, NULL)
+             FROM account
+             LEFT JOIN (
+                 SELECT hand_over.account_id, max(hand_over.occurred_at) AS occurred_at
+                 FROM hand_over
+                 GROUP BY hand_over.account_id
+             ) AS last ON last.account_id = account.id
+         ),
+         held AS (
+             SELECT DISTINCT ON (leaver.departure_id, holding.account_id)
+                    leaver.departure_id, leaver.members, leaver.end_day, holding.account_id,
+                    lower(holding.during) AS since
+             FROM leaver
+             JOIN holding
+               ON holding.member_id = ANY(leaver.members) AND holding.during && leaver.end_day
+             ORDER BY leaver.departure_id, holding.account_id, lower(holding.during) DESC NULLS LAST
          )
-         SELECT leaver.departure_id, account.id, account.name, {responsible} AS responsible,
+         SELECT held.departure_id, account.id, account.name, {responsible} AS responsible,
                 account.revoked_at, account.expired_at, handed.occurred_at AS handed_over_at
-         FROM leaver
-         JOIN account ON account.created_at < leaver.day_end
+         FROM held
+         JOIN account
+           ON account.id = held.account_id AND account.created_at < upper(held.end_day)
          LEFT JOIN LATERAL (
              SELECT hand_over.occurred_at, hand_over.to_member
              FROM hand_over
              WHERE hand_over.account_id = account.id
-               AND hand_over.occurred_at >= leaver.day_start
-               AND hand_over.from_member = ANY(leaver.members)
-               AND hand_over.to_member <> ALL(leaver.members)
+               AND (held.since IS NULL OR hand_over.occurred_at >= held.since)
+               AND hand_over.from_member = ANY(held.members)
+               AND hand_over.to_member <> ALL(held.members)
              ORDER BY hand_over.occurred_at, hand_over.id
              LIMIT 1
          ) AS handed ON true
-         WHERE EXISTS (
-             SELECT 1
-             FROM (VALUES (leaver.day_start), (leaver.day_end)) AS moment(at)
-             WHERE COALESCE(
-                 (SELECT hand_over.from_member
-                  FROM hand_over
-                  WHERE hand_over.account_id = account.id AND hand_over.occurred_at >= moment.at
-                  ORDER BY hand_over.occurred_at, hand_over.id
-                  LIMIT 1),
-                 account.responsible
-             ) = ANY(leaver.members)
-         )
-         ORDER BY leaver.departure_id, lower(account.name), account.id"
+         ORDER BY held.departure_id, lower(account.name), account.id"
     )))
     .bind(workspace)
     .bind(&ids)
