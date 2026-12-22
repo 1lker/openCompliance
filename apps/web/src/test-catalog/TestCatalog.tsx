@@ -693,7 +693,9 @@ function CatalogList({
       return (
         <RowSections>
           {sections.map(({ section, rows }) => {
-            const inResultGroup = section !== NOT_NEEDED && !(reviewer && section === "disabled");
+            // A reviewer's test without a result of its own says so on its row.
+            const inResultGroup = section !== NOT_NEEDED
+              && !(reviewer && section === "disabled" && rows.some((entry) => entry.scopes.length === 0));
             const listed = sectionRows({ section, rows });
             return (
             <RowSection
