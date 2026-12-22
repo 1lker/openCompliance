@@ -25,7 +25,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   requests nobody owns and prepared answers are in the program managers', and an answer that was sent is in the
   auditor's. Each side is told about new requests, answers, returned answers and messages. Only a member who
   manages the program can own a request; one that already has another owner is listed as needing an owner.
-  Upgrade applies migration `0590_audit_request_notices`.
+  Upgrade applies migration `0585_audit_request_notices`.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.
