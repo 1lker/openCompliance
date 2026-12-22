@@ -34,7 +34,7 @@
     "of": "Eisen waaraan is voldaan: {{name}}",
     "unit": "van {{total}} voldaan",
     "metOf": "{{met}} van {{total}}",
-    "help": "Eisen waaraan aan het einde van elk getoond tijdvak was voldaan, op basis van het bewijs en de beoordelingen die toen waren vastgelegd. De bovenste lijn staat voor alle toepasselijke eisen.",
+    "help": "Eisen waaraan aan het einde van elk getoond tijdvak was voldaan, op basis van het bewijs en de beoordelingen die toen waren vastgelegd. Een tijdvak waarvan de resultaten door uw bewaarregels zijn verwijderd, staat als niet vastgelegd. Verwijderde bewijsdocumenten tellen niet meer mee, en alleen de tests die u nu volgt tellen mee. De bovenste lijn staat voor alle toepasselijke eisen.",
     "none": "Geen actieve normenkaders",
     "noneHint": "Activeer een normenkader om te volgen aan welke eisen is voldaan.",
     "openFrameworks": "Normenkaders openen"
@@ -47,7 +47,7 @@
     "framework": "Normenkader",
     "custom": "Eigen tests",
     "change": "Verandering",
-    "help": "Mislukte tests in de laatste resultaten en de verandering sinds de eerste resultaten in de periode. Eén test kan meerdere normenkaders ondersteunen.",
+    "help": "Mislukte tests in het laatste volledige tijdvak met resultaten en de verandering sinds het eerste volledige. Eén test kan meerdere normenkaders ondersteunen.",
     "noneFramework": "Geen test die in deze periode is uitgevoerd, ondersteunt een actief normenkader."
   }
 }

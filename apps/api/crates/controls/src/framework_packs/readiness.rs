@@ -70,8 +70,8 @@ use crate::{
         ORIGINAL_DEFINITION, TODAY_UTC,
         evidence_items::{
             EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus,
-            current_control_revision_join_sql, item_state_with_fallback,
-            latest_covering_evidence_on_sql, parse_interval,
+            covering_evidence_recorded_sql, current_control_revision_join_sql,
+            item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
         },
         evidence_schedule::{
             Freshness, FreshnessState, OnDay, control_test_results, freshness_join_on,
@@ -605,6 +605,21 @@ fn control_revision_then(before: &str) -> String {
     )
 }
 
+/// The name of the relation [`recorded_tests_cte`] defines.
+const RECORDED_TESTS: &str = "recorded_tests";
+
+/// SQL: a `WITH` item holding the [`RecordedTest`]s of the JSON parameter `parameter`, for
+/// [`OnDay::recorded_tests`].
+fn recorded_tests_cte(parameter: &str) -> String {
+    format!(
+        "{RECORDED_TESTS} AS MATERIALIZED (
+             SELECT * FROM jsonb_to_recordset({parameter}) AS t(
+                 provider text, rule_id text, check_id text, title text, result text,
+                 checked_at timestamptz, latest_at timestamptz)
+         )"
+    )
+}
+
 /// Judges the readiness of pack `pack` (its row ID, at `path`) in the member's workspace, today,
 /// or as of the end of `on` from the records made by then. `window` is the deployment's due-soon
 /// window for evidence documents.
@@ -833,7 +848,7 @@ async fn finish_batch(
         let on_day = OnDay {
             day: &day,
             recorded_before: Some("$4::timestamptz"),
-            recorded_tests: recorded_tests.map(|_| "recorded_tests"),
+            recorded_tests: recorded_tests.map(|_| RECORDED_TESTS),
         };
         let own_results = match on_day.recorded_tests {
             None => format!(
@@ -843,11 +858,7 @@ async fn finish_batch(
             Some(recorded) => recorded_test_results("c.workspace_id", "c.id", recorded, on_day),
         };
         sqlx::query_as::<_, ControlRow>(sqlx::AssertSqlSafe(format!(
-            "WITH recorded_tests AS MATERIALIZED (
-                 SELECT * FROM jsonb_to_recordset($5) AS t(
-                     provider text, rule_id text, check_id text, title text, result text,
-                     checked_at timestamptz, latest_at timestamptz)
-             )
+            "WITH {tests}
              SELECT c.id, COALESCE(latest.definition->>'title', c.title) AS title,
                     {owner} AS owner,
                     COALESCE(latest.definition->>'applicability', c.applicability::text) = 'excluded' AS excluded,
@@ -885,6 +896,7 @@ async fn finish_batch(
                               SELECT 1 FROM control_evidence_links linked
                               WHERE (linked.workspace_id, linked.control_id, linked.control_revision, linked.check_id)
                                   = (c.workspace_id, c.id, COALESCE(latest.revision, 1), own.check_id)
+                                AND ($4::timestamptz IS NULL OR linked.linked_at < $4)
                           )
                     ), '[]'::jsonb) AS checks
              FROM program_controls c
@@ -893,6 +905,7 @@ async fn finish_batch(
              WHERE c.workspace_id = $1 AND c.id = ANY($2)
                AND ($4::timestamptz IS NULL OR c.created_at < $4)
                AND (c.retired_at IS NULL OR ($4::timestamptz IS NOT NULL AND c.retired_at >= $4))",
+            tests = recorded_tests_cte("$5"),
             revision = control_revision_then("$4::timestamptz"),
             owner = person_json(
                 "c.workspace_id",
@@ -987,14 +1000,24 @@ async fn finish_batch(
     let mut items_by_control: HashMap<i64, Vec<ItemRow>> = HashMap::new();
     if !applicable_all.is_empty() {
         let current_rev = current_control_revision_join_sql("i", Some("$3::timestamptz"));
-        let latest_on = latest_covering_evidence_on_sql(
-            "i",
-            "latest.definition",
-            "current_rev.revision",
-            Some("$3::timestamptz"),
-        );
+        let latest_on = match recorded_tests {
+            None => latest_covering_evidence_on_sql(
+                "i",
+                "latest.definition",
+                "current_rev.revision",
+                Some("$3::timestamptz"),
+            ),
+            Some(_) => covering_evidence_recorded_sql(
+                "i",
+                "latest.definition",
+                "current_rev.revision",
+                "$3::timestamptz",
+                RECORDED_TESTS,
+            ),
+        };
         let items = sqlx::query_as::<_, ItemRow>(sqlx::AssertSqlSafe(format!(
-            "SELECT i.control_id, i.id::text AS id, latest.definition,
+            "WITH {tests}
+             SELECT i.control_id, i.id::text AS id, latest.definition,
                     {latest_on} AS latest_on
              FROM control_evidence_items i
              {current_rev}
@@ -1008,10 +1031,12 @@ async fn finish_batch(
                AND ($3::timestamptz IS NULL OR i.created_at < $3)
                AND latest.status = 'active' AND latest.definition->>'need' = 'required'
              ORDER BY i.control_id, i.id",
+            tests = recorded_tests_cte("$4"),
         )))
         .bind(workspace)
         .bind(&applicable_all)
         .bind(before)
+        .bind(DbJson(recorded_tests.unwrap_or_default()))
         .fetch_all(&mut *connection)
         .await
         .map_err(database_unavailable)?;

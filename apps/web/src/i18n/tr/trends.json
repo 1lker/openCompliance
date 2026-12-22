@@ -34,7 +34,7 @@
     "of": "Karşılanan gereksinimler: {{name}}",
     "unit": "/ {{total}} karşılandı",
     "metOf": "{{met}} / {{total}}",
-    "help": "Gösterilen her dönemin sonunda, o güne kadar kaydedilen kanıt ve incelemelere göre karşılanan gereksinimler. Üst çizgi, geçerli olan tüm gereksinimleri gösterir.",
+    "help": "Gösterilen her dönemin sonunda, o güne kadar kaydedilen kanıt ve incelemelere göre karşılanan gereksinimler. Sonuçları saklama kurallarınızla silinen dönemler kaydedilmedi olarak görünür. Silinen kanıt belgeleri artık sayılmaz; yalnızca bugün izlediğiniz testler sayılır. Üst çizgi, geçerli olan tüm gereksinimleri gösterir.",
     "none": "Etkin çerçeve yok",
     "noneHint": "Karşılanan gereksinimleri izlemek için bir çerçeveyi etkinleştirin.",
     "openFrameworks": "Çerçeveleri aç"
@@ -47,7 +47,7 @@
     "framework": "Çerçeve",
     "custom": "Özel testler",
     "change": "Değişim",
-    "help": "En son sonuçlardaki başarısız testler ve dönemin ilk sonuçlarına göre değişim. Bir test birden çok çerçeveyi destekleyebilir.",
+    "help": "Sonuç bulunan son tam dönemdeki başarısız testler ve ilk tam döneme göre değişim. Bir test birden çok çerçeveyi destekleyebilir.",
     "noneFramework": "Bu dönemde çalışan testlerin hiçbiri etkin bir çerçeveyi desteklemiyor."
   }
 }

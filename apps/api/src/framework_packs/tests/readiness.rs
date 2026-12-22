@@ -8,6 +8,8 @@ use super::*;
 use crate::evidence_store::EvidenceStore;
 
 const PACK: &str = "/api/framework-packs/custom/readiness-ops/2026";
+/// A connector test this release ships.
+const RULE: &str = "aws-identity-center-leavers-deactivated";
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 
 fn control_body(workspace: &str, request: &str, title: &str) -> Value {
@@ -325,6 +327,158 @@ async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_ot
     assert_eq!(status, StatusCode::OK, "{then}");
     assert_eq!(then["readiness"]["judgedOn"], json!(today - Days::new(1)));
     assert!(periods_of(&then, "Quarterly control").is_some(), "{then}");
+
+    a_past_day_counts_an_automated_item_through_the_controls_own_test().await;
+    a_failure_attached_later_holds_the_days_before_it_was_attached().await;
 }
 
-impl Fixture {}
+/// The first of the days the Trends checks below read, counted back from today.
+const TREND_DAYS: u64 = 3;
+/// When their connector run was recorded: before those days, and recent enough to still count.
+const RUN_DAYS_AGO: i32 = 5;
+
+impl Fixture {
+    /// One requirement with a control, both on record long before the days Trends is read for.
+    async fn long_standing_control(&self) -> i64 {
+        self.import_pack(1).await;
+        let control = self.control("Automated control", "R1").await;
+        for (table, column) in [
+            ("program_controls", "created_at"),
+            ("framework_requirement_mappings", "mapped_at"),
+            ("framework_pack_activations", "recorded_at"),
+        ] {
+            self.backdate(table, column, 400, "TRUE").await;
+        }
+        control
+    }
+
+    /// Records a run of `rule` as the check `run`.
+    async fn connector_run(&self, rule: &str, status: &str) {
+        sqlx::query(
+            "WITH run AS (
+                 INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+                 VALUES ($1,'run','Synthetic run','Synthetic','northwind-production',
+                         statement_timestamp()-make_interval(days=>$4),$3::check_status,$2||'@1')
+                 RETURNING workspace_id,id
+             )
+             INSERT INTO connector_check_records
+                 (workspace_id,check_id,provider,rule_id,rule_version,target_id,target_name,coverage,
+                  coverage_reasons,record)
+             SELECT workspace_id,id,'aws',$2,$2||'@1','target','target','complete','{}','{}' FROM run",
+        )
+        .bind(&self.workspace)
+        .bind(rule)
+        .bind(status)
+        .bind(RUN_DAYS_AGO)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    /// The requirements met on each of the last days and today, as Trends reads them; none where it
+    /// shows a gap.
+    async fn met_by_day(&self) -> Vec<Option<i64>> {
+        let today = self.today().await;
+        let (status, trends) = call(
+            &self.app,
+            &format!(
+                "/api/workspace/trends?from={}&to={today}",
+                today - Days::new(TREND_DAYS)
+            ),
+            Some(&self.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{trends}");
+        trends["frameworks"][0]["requirements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|figure| figure["met"].as_i64())
+            .collect()
+    }
+}
+
+/// A past day follows today's rule: a required automated evidence item is covered by the test it
+/// reads, though nobody attached a result.
+async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
+    let f = fixture().await;
+    let control = f.long_standing_control().await;
+    let (status, created) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId":f.workspace,"memberId":"operator","requestId":"automated-item",
+            "name":"Automated result","description":"Required automated evidence item.",
+            "type":"automated","cadence":"continuous","interval":null,"providingRole":"Engineering",
+            "need":"required","requiredWhen":null,"rule":format!("{RULE}@1")
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    f.backdate("control_evidence_items", "created_at", 400, "TRUE")
+        .await;
+    f.backdate("control_evidence_item_revisions", "revised_at", 400, "TRUE")
+        .await;
+    f.connector_run(RULE, "passed").await;
+    assert_eq!(f.met_by_day().await, [Some(1); 4]);
+
+    // Once retention has deleted the result, the days it counted on are a gap, never a figure.
+    sqlx::query(
+        "WITH deleted AS (DELETE FROM connector_check_records WHERE workspace_id=$1)
+         UPDATE checks SET tombstoned_at=statement_timestamp() WHERE workspace_id=$1",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(f.met_by_day().await, [None, None, None, Some(0)]);
+}
+
+/// A failed result somebody attaches today still held its control back on the days before.
+async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
+    let f = fixture().await;
+    let control = f.long_standing_control().await;
+    sqlx::query(
+        "UPDATE program_controls SET evidence_cadence='continuous_automated',automated_rule=$3||'@1'
+         WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&f.workspace)
+    .bind(control)
+    .bind(RULE)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // Evidence of its own, so that only the failed run keeps the requirement from being met.
+    sqlx::query(
+        "INSERT INTO control_manual_evidence
+            (workspace_id,control_id,control_revision,title,document_reference,document_digest,
+             evidence_on,submitted_by_member_id,request_id,recorded_at)
+         VALUES ($1,$2,1,'Review','review','sha256:'||repeat('b',64),$3,'operator','manual',
+                 statement_timestamp()-interval '10 days')",
+    )
+    .bind(&f.workspace)
+    .bind(control)
+    .bind(f.today().await - Days::new(10))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(f.met_by_day().await, [Some(1); 4]);
+    f.connector_run(RULE, "failed").await;
+    assert_eq!(f.met_by_day().await, [Some(0); 4]);
+    let (status, review) = call(&f.app, "/api/checks/run/review", Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    let (status, linked) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-links"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId":f.workspace,"memberId":"operator","expectedRevision":1,"checkId":"run",
+            "evidenceRevisionDigest":review["evidenceRevisionDigest"]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    assert_eq!(f.met_by_day().await, [Some(0); 4]);
+}

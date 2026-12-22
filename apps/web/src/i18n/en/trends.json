@@ -34,7 +34,7 @@
     "of": "Requirements met: {{name}}",
     "unit": "of {{total}} met",
     "metOf": "{{met}} of {{total}}",
-    "help": "Requirements met at the end of each period shown, from the evidence and reviews recorded by then. The top line is every requirement that applied.",
+    "help": "Requirements met at the end of each period shown, from the evidence and reviews on record by then. A period whose results were deleted under your retention rules reads as not recorded. Deleted evidence documents no longer count, and only the tests you follow today do. The top line is every requirement that applied.",
     "none": "No active frameworks",
     "noneHint": "Activate a framework to follow the requirements it meets.",
     "openFrameworks": "Open frameworks"
@@ -47,7 +47,7 @@
     "framework": "Framework",
     "custom": "Custom tests",
     "change": "Change",
-    "help": "Failed tests in the latest results, and the change since the first results in the period. One test can support several frameworks.",
+    "help": "Failed tests in the last complete period with results, and the change since the first complete one. One test can support several frameworks.",
     "noneFramework": "No test that ran in this period supports an active framework."
   }
 }

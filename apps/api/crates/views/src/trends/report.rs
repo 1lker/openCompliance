@@ -14,9 +14,10 @@ use crate::{
     control_register::policies::pdf::{Report, report_response},
 };
 
-/// What a cell says where nothing was collected or a framework was not active.
+/// What a cell says where nothing was collected, and where a framework was not active or results
+/// that counted then have been deleted.
 const NOT_COLLECTED: &str = "Not collected";
-const NOT_ACTIVE: &str = "Not active";
+const NOT_RECORDED: &str = "Not recorded";
 /// The name of the row of the workspace's custom tests.
 const CUSTOM_TESTS: &str = "Custom tests";
 const TITLE: &str = "Trends report";
@@ -61,9 +62,18 @@ fn counts(counts: &TestCounts) -> String {
     }
 }
 
-/// The failed tests of the first and the last step something was collected in.
-fn failed_change(tests: &[TestCounts]) -> (String, String) {
-    let mut collected = tests.iter().filter(|counts| counts.collected);
+/// The failed tests of the first and the last whole step something was collected in; of any step
+/// while no whole one has results.
+fn failed_change(steps: &[Span], tests: &[TestCounts]) -> (String, String) {
+    let is_whole = steps
+        .iter()
+        .zip(tests)
+        .any(|(step, counts)| step.whole && counts.collected);
+    let mut collected = steps
+        .iter()
+        .zip(tests)
+        .filter(|(step, counts)| counts.collected && (step.whole || !is_whole))
+        .map(|(_, counts)| counts);
     let first = collected.next();
     let last = collected.next_back().or(first);
     let failed = |counts: Option<&TestCounts>| {
@@ -85,7 +95,7 @@ fn requirements(framework: &FrameworkTrend, index: usize) -> String {
         .copied()
         .flatten()
         .map_or_else(
-            || NOT_ACTIVE.to_owned(),
+            || NOT_RECORDED.to_owned(),
             |figure| format!("{} of {}", figure.met, figure.applicable),
         )
 }
@@ -95,8 +105,9 @@ fn content(trends: &Trends) -> String {
     // Writing to a string never fails.
     let _ = write!(
         text,
-        "## Tests\n\nA test counts by the worst result of its runs in each step. \"No result\" is a \
-         test that ran before and not in that step. It is never counted as passed.\n\n\
+        "## Tests\n\nA test that ran in a step counts once, by the worst of the latest results on \
+         everything it checks. \"No result\" is a test that ran before and not in that step. It is \
+         never counted as passed.\n\n\
          | Period | Failed | Insufficient evidence | Passed | No result |\n|---|---|---|---|---|\n"
     );
     for (step, tests) in trends.steps.iter().zip(&trends.tests) {
@@ -105,11 +116,11 @@ fn content(trends: &Trends) -> String {
     if !trends.connectors.is_empty() {
         let _ = write!(
             text,
-            "\n## Failed tests by connector\n\nThe first and the last step each connector was read \
-             in, out of the tests that ran.\n\n| Connector | First | Last |\n|---|---|---|\n"
+            "\n## Failed tests by connector\n\nThe first and the last complete step each connector \
+             was read in, out of the tests that ran.\n\n| Connector | First | Last |\n|---|---|---|\n"
         );
         for connector in &trends.connectors {
-            let (first, last) = failed_change(&connector.tests);
+            let (first, last) = failed_change(&trends.steps, &connector.tests);
             let name = connector
                 .provider
                 .map_or(CUSTOM_TESTS, provider_display_name);
@@ -128,7 +139,7 @@ fn content(trends: &Trends) -> String {
              | Framework | First | Last |\n|---|---|---|\n"
         );
         for framework in tested {
-            let (first, last) = failed_change(&framework.tests);
+            let (first, last) = failed_change(&trends.steps, &framework.tests);
             let _ = writeln!(text, "| {} | {first} | {last} |", cell(&framework.name));
         }
     }
@@ -164,6 +175,13 @@ pub(super) async fn respond(
     if let Some(first) = trends.first_result_on {
         facts.push(("First recorded result", day(first)));
     }
+    facts.push((
+        "Limits",
+        "A period whose results were deleted under your retention rules has no requirements met on \
+         record. Deleted evidence documents no longer count in any period. Every period \
+         counts the tests you follow today."
+            .to_owned(),
+    ));
     facts.push((
         "Source",
         "Results and records as they were recorded. This report gives no audit opinion.".to_owned(),

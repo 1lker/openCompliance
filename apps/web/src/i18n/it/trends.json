@@ -34,7 +34,7 @@
     "of": "Requisiti soddisfatti: {{name}}",
     "unit": "su {{total}} soddisfatti",
     "metOf": "{{met}} su {{total}}",
-    "help": "Requisiti soddisfatti alla fine di ogni intervallo mostrato, in base alle evidenze e alle revisioni registrate fino ad allora. La linea superiore indica tutti i requisiti applicabili.",
+    "help": "Requisiti soddisfatti alla fine di ogni intervallo mostrato, in base alle evidenze e alle revisioni registrate fino ad allora. Un intervallo i cui risultati sono stati eliminati dalle regole di conservazione risulta non registrato. I documenti di evidenza eliminati non contano più, e contano solo i test seguiti oggi. La linea superiore indica tutti i requisiti applicabili.",
     "none": "Nessun framework attivo",
     "noneHint": "Attiva un framework per seguire i requisiti che soddisfa.",
     "openFrameworks": "Apri i framework"
@@ -47,7 +47,7 @@
     "framework": "Framework",
     "custom": "Test personalizzati",
     "change": "Variazione",
-    "help": "Test non superati negli ultimi risultati e variazione dai primi risultati del periodo. Un test può supportare più framework.",
+    "help": "Test non superati nell’ultimo intervallo completo con risultati e variazione dal primo completo. Un test può supportare più framework.",
     "noneFramework": "Nessun test eseguito in questo periodo supporta un framework attivo."
   }
 }

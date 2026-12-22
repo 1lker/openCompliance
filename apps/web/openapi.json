@@ -208201,7 +208201,7 @@
             "items": {
               "$ref": "#/components/schemas/TrendTestCounts"
             },
-            "description": "The tests that support the framework, one entry per step. Empty when no test that ran in\nthe period supports it."
+            "description": "The tests that support the framework, one entry per step. Empty when no test that ran in\nor before the period supports it."
           }
         }
       },
@@ -208229,7 +208229,8 @@
         "description": "One step of the period, both days counted (UTC). The first and the last may be shorter than\nthe others.",
         "required": [
           "from",
-          "to"
+          "to",
+          "whole"
         ],
         "properties": {
           "from": {
@@ -208239,6 +208240,10 @@
           "to": {
             "type": "string",
             "format": "date"
+          },
+          "whole": {
+            "type": "boolean",
+            "description": "Whether the step has all its days behind it. A step cut short by the period's edge, or\nstill under way, leaves out tests that have not run in it yet, so its counts are not\ncompared with a whole step's. A week that ends today is whole."
           }
         }
       },

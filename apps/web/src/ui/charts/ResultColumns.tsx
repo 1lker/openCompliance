@@ -30,6 +30,17 @@ function axisTop(largest: number): number {
   return top % 2 === 0 ? top : top + 1;
 }
 
+/**
+ * The first and the last whole step with results, which a change is counted between. A step cut short leaves out the
+ * tests that have not run in it yet, so comparing it would show a fall nobody worked for.
+ */
+export function comparedSteps(steps: readonly ChartStep[], values: readonly ResultCounts[]): { first: number; last: number } | undefined {
+  const whole = values.flatMap((counts, index) => (counts.collected && !steps[index]?.isPart ? [index] : []));
+  const [first] = whole;
+  const last = whole[whole.length - 1];
+  return first === undefined || last === undefined ? undefined : { first, last };
+}
+
 function Column({ counts, top }: { counts: ResultCounts; top: number }) {
   if (!counts.collected) return null;
   return (
@@ -46,7 +57,7 @@ function Column({ counts, top }: { counts: ResultCounts; top: number }) {
  * insufficient evidence, passed and the tests without a result. A step in which nothing was collected is an empty
  * slot, never a column of passes. The counts above the plot are both the legend and the readout: they are the last
  * step's until the reader points at another or moves with the arrow keys, with how each count changed since the
- * period's first collected step.
+ * period's first whole step with results.
  */
 export function ResultColumns({ label, steps, values }: {
   label: string;
@@ -61,7 +72,7 @@ export function ResultColumns({ label, steps, values }: {
     passed: t("result.passed"),
     noResult: t("result.noResult"),
   };
-  const first = values.findIndex((counts) => counts.collected);
+  const first = comparedSteps(steps, values)?.first ?? -1;
   const top = axisTop(Math.max(0, ...values.filter((counts) => counts.collected).map(total)));
   const reader = useStepReader({
     label,
@@ -76,7 +87,7 @@ export function ResultColumns({ label, steps, values }: {
   });
   const shown = values[reader.index];
   const start = values[first];
-  const compared = shown?.collected && start && reader.index > first ? start : undefined;
+  const compared = shown?.collected && start && !steps[reader.index]?.isPart && reader.index > first ? start : undefined;
   return (
     <div className="oc-chart">
       <div className="oc-chart-readout" aria-hidden="true">

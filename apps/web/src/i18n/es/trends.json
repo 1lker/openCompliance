@@ -34,7 +34,7 @@
     "of": "Requisitos satisfechos: {{name}}",
     "unit": "de {{total}} satisfechos",
     "metOf": "{{met}} de {{total}}",
-    "help": "Requisitos satisfechos al final de cada intervalo mostrado, según la evidencia y las revisiones registradas hasta entonces. La línea superior representa todos los requisitos aplicables.",
+    "help": "Requisitos satisfechos al final de cada intervalo mostrado, según la evidencia y las revisiones registradas hasta entonces. Un intervalo cuyos resultados se eliminaron por sus reglas de conservación aparece como no registrado. Los documentos de evidencia eliminados ya no cuentan, y solo cuentan las pruebas que sigue hoy. La línea superior representa todos los requisitos aplicables.",
     "none": "No hay marcos activos",
     "noneHint": "Active un marco para seguir los requisitos que satisface.",
     "openFrameworks": "Abrir marcos"
@@ -47,7 +47,7 @@
     "framework": "Marco",
     "custom": "Pruebas personalizadas",
     "change": "Cambio",
-    "help": "Pruebas fallidas en los últimos resultados y cambio desde los primeros resultados del período. Una prueba puede respaldar varios marcos.",
+    "help": "Pruebas fallidas en el último intervalo completo con resultados y cambio desde el primero completo. Una prueba puede respaldar varios marcos.",
     "noneFramework": "Ninguna prueba ejecutada en este período respalda un marco activo."
   }
 }

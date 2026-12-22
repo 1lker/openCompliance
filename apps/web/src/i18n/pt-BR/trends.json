@@ -34,7 +34,7 @@
     "of": "Requisitos atendidos: {{name}}",
     "unit": "de {{total}} atendidos",
     "metOf": "{{met}} de {{total}}",
-    "help": "Requisitos atendidos no fim de cada intervalo exibido, conforme as evidências e revisões registradas até então. A linha superior representa todos os requisitos aplicáveis.",
+    "help": "Requisitos atendidos no fim de cada intervalo exibido, conforme as evidências e revisões registradas até então. Um intervalo cujos resultados foram excluídos pelas suas regras de retenção aparece como não registrado. Documentos de evidência excluídos não contam mais, e só contam os testes que você acompanha hoje. A linha superior representa todos os requisitos aplicáveis.",
     "none": "Nenhum referencial ativo",
     "noneHint": "Ative um referencial para acompanhar os requisitos que ele atende.",
     "openFrameworks": "Abrir referenciais"
@@ -47,7 +47,7 @@
     "framework": "Referencial",
     "custom": "Testes personalizados",
     "change": "Variação",
-    "help": "Testes que falharam nos últimos resultados e variação desde os primeiros resultados do período. Um teste pode apoiar vários referenciais.",
+    "help": "Testes que falharam no último intervalo completo com resultados e variação desde o primeiro completo. Um teste pode apoiar vários referenciais.",
     "noneFramework": "Nenhum teste executado neste período apoia um referencial ativo."
   }
 }

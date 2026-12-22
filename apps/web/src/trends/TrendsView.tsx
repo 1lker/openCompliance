@@ -13,7 +13,7 @@ import { familyPart, familyParts } from "../framework-packs/frameworkFamilies";
 import { workspaceHref } from "../routes/paths";
 import { saveBlob } from "../shared/download";
 import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
-import { ChartTable, ProgressTrend, ProgressTrendGrid, ResultColumns, ResultSpark, type ChartStep, type ChartTableRow } from "../ui/charts";
+import { ChartTable, comparedSteps, ProgressTrend, ProgressTrendGrid, ResultColumns, ResultSpark, type ChartStep, type ChartTableRow } from "../ui/charts";
 import { useActionToast } from "../ui/feedback";
 import { formatCount, formatDate, formatDayMonth, formatDaySpan, formatNumberChange } from "../ui/format";
 import { DateRangeFilter, Page, PageFailure, Region } from "../ui/layout";
@@ -29,15 +29,19 @@ import { downloadTrendsPdf, type TrendConnector, type TrendFramework, type Trend
 type Source = { key: string; name: string; mark?: { kind: "connector" | "framework"; id: string }; href?: string; tests: TrendTestCounts[] };
 
 function chartSteps(trends: Trends): ChartStep[] {
-  return trends.steps.map(({ from, to }) => ({ key: from, label: formatDaySpan(from, to), tick: formatDayMonth(to) }));
+  return trends.steps.map(({ from, to, whole }) => ({ key: from, label: formatDaySpan(from, to), tick: formatDayMonth(to), isPart: !whole }));
 }
 
-/** The first and the last step in which any of these tests ran, which a change is counted between. */
-function ends(tests: readonly TrendTestCounts[]): { first: TrendTestCounts; last: TrendTestCounts } | undefined {
-  const ran = tests.filter((counts) => counts.collected);
-  const [first] = ran;
-  const last = ran[ran.length - 1];
-  return first && last ? { first, last } : undefined;
+/**
+ * The failed tests of the last whole step with results and the change since the first whole one. While only a step cut
+ * short has results, its count stands without a change; a source that never ran in the period has neither.
+ */
+function failedTests(steps: readonly ChartStep[], tests: readonly TrendTestCounts[]): { failed?: number; change?: number } {
+  const compared = comparedSteps(steps, tests);
+  if (!compared) return { failed: tests.filter((counts) => counts.collected).pop()?.failed };
+  const failed = tests[compared.last]?.failed;
+  const before = tests[compared.first]?.failed;
+  return { failed, change: failed === undefined || before === undefined || compared.first === compared.last ? undefined : failed - before };
 }
 
 function connectorSource({ provider, tests }: TrendConnector, custom: string): Source {
@@ -67,11 +71,6 @@ function frameworkSource(trend: TrendFramework): Source {
     key: `${framework}:${edition}`, name, mark: frameworkMark(trend),
     href: origin === "shipped" ? workspaceHref("tests", { framework }) : undefined, tests,
   };
-}
-
-/** Failing sources first, the most failed tests on top, then by name. */
-function byFailed(left: Source, right: Source): number {
-  return (ends(right.tests)?.last.failed ?? -1) - (ends(left.tests)?.last.failed ?? -1) || left.name.localeCompare(right.name);
 }
 
 /** The first few of a list and a button for the rest. */
@@ -192,12 +191,17 @@ function RequirementsOverTime({ trends, steps }: { trends: Trends; steps: readon
   );
 }
 
-function TestsBySource({ trends, by, onBy }: { trends: Trends; by: TrendsBreakdown; onBy: (by: TrendsBreakdown) => void }) {
+function TestsBySource({ trends, steps, by, onBy }: { trends: Trends; steps: readonly ChartStep[]; by: TrendsBreakdown; onBy: (by: TrendsBreakdown) => void }) {
   const { t } = useTranslation("trends");
   const sources = (by === "framework"
     ? trends.frameworks.map(frameworkSource)
     : trends.connectors.map((connector) => connectorSource(connector, t("breakdown.custom")))
-  ).filter(({ tests }) => ends(tests)).sort(byFailed);
+  )
+    // A source whose tests ran before the period and not in it stays listed: it stopped being read.
+    .filter(({ tests }) => tests.some((counts) => counts.collected || counts.noResult > 0))
+    .map((source) => ({ ...source, ...failedTests(steps, source.tests) }))
+    // Failing sources first, the most failed tests on top, then by name.
+    .sort((left, right) => (right.failed ?? -1) - (left.failed ?? -1) || left.name.localeCompare(right.name));
   const { shown, toggle } = useCollapsed(sources);
   const title = by === "framework" ? t("breakdown.byFramework") : t("breakdown.byConnector");
   return (
@@ -223,16 +227,15 @@ function TestsBySource({ trends, by, onBy }: { trends: Trends; by: TrendsBreakdo
             { key: "failed", header: t("result.failed"), kind: "number" },
             { key: "change", header: t("breakdown.change"), kind: "number" },
           ]}
-          rows={shown.map(({ key, name, mark, href, tests }) => {
-            const compared = ends(tests);
+          rows={shown.map(({ key, name, mark, href, tests, failed, change }) => {
             const label = href ? <Link href={href} color="inherit"><bdi>{name}</bdi></Link> : <bdi>{name}</bdi>;
             return {
               key,
               cells: [
                 mark ? <Mark key="name" {...mark}>{label}</Mark> : label,
                 <ResultSpark key="trend" values={tests} />,
-                compared ? formatCount(compared.last.failed) : "–",
-                compared ? formatNumberChange(compared.last.failed - compared.first.failed) : "–",
+                failed === undefined ? "–" : formatCount(failed),
+                change === undefined ? "–" : formatNumberChange(change),
               ],
             };
           })}
@@ -292,7 +295,7 @@ export default function TrendsView({ access, search, onNavigateSearch }: {
           <>
             <TestsOverTime trends={trends} steps={steps} />
             <RequirementsOverTime trends={trends} steps={steps} />
-            <TestsBySource key={route.by} trends={trends} by={route.by} onBy={(by) => go({ by })} />
+            <TestsBySource key={route.by} trends={trends} steps={steps} by={route.by} onBy={(by) => go({ by })} />
           </>
         )}
       </Page>

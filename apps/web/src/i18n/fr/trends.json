@@ -34,7 +34,7 @@
     "of": "Exigences satisfaites : {{name}}",
     "unit": "sur {{total}} satisfaites",
     "metOf": "{{met}} sur {{total}}",
-    "help": "Exigences satisfaites à la fin de chaque intervalle affiché, d’après les preuves et les revues enregistrées à cette date. La ligne supérieure représente toutes les exigences applicables.",
+    "help": "Exigences satisfaites à la fin de chaque intervalle affiché, d’après les preuves et les revues enregistrées à cette date. Un intervalle dont les résultats ont été supprimés par vos règles de conservation apparaît comme non enregistré. Les documents de preuve supprimés ne comptent plus, et seuls les tests que vous suivez aujourd’hui comptent. La ligne supérieure représente toutes les exigences applicables.",
     "none": "Aucun référentiel actif",
     "noneHint": "Activez un référentiel pour suivre les exigences satisfaites.",
     "openFrameworks": "Ouvrir les référentiels"
@@ -47,7 +47,7 @@
     "framework": "Référentiel",
     "custom": "Tests personnalisés",
     "change": "Évolution",
-    "help": "Tests en échec dans les derniers résultats, et évolution depuis les premiers résultats de la période. Un test peut couvrir plusieurs référentiels.",
+    "help": "Tests en échec dans le dernier intervalle complet avec des résultats, et évolution depuis le premier intervalle complet. Un test peut couvrir plusieurs référentiels.",
     "noneFramework": "Aucun test exécuté pendant cette période ne couvre un référentiel actif."
   }
 }

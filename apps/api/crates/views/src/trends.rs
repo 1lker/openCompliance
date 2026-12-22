@@ -3,17 +3,21 @@
 //!
 //! Everything is read from what was recorded at the time; nothing is estimated and no snapshot is
 //! kept. The period is cut into steps (days, weeks or months), and in each step:
-//! - A test has the result its runs of that step gave: the worst across the latest run on each of
-//!   its targets. A test that ran before but not in the step has **no result** there, and a step
-//!   in which nothing ran is a gap (`collected` is false); neither is ever a pass. The tests are
-//!   the ones the workspace follows today and its custom tests, each counted from its first
-//!   recorded run, if it ran in the period at all.
+//! - A test that ran has the worst result across the latest run on each of its targets by the end
+//!   of the step, as the Tests page reads it. A test that ran before but not in the step has **no
+//!   result** there, and a step in which nothing ran is a gap (`collected` is false); neither is
+//!   ever a pass. The tests are the ones the workspace follows today and its custom tests, each
+//!   counted from its first recorded run, also when that was before the period.
 //! - A framework has the requirements met out of those that apply at the end of the step's last
 //!   day, by the one readiness rule (`framework_packs::readiness`) and the records made by then.
-//!   It has no figure while it was not active.
+//!   It has no figure while it was not active, and none for a past day on which a result deleted
+//!   since could still have counted ([`misses_results`]): without it a figure can read too low, and
+//!   too high where the deleted result was a failure.
 //!
-//! Evidence deleted under the retention rules is gone from the history too, so its days show as
-//! gaps. There is no figure across frameworks and none for the workspace.
+//! Two things of the past can't be read any more, and the screen and the PDF say so: an evidence
+//! document deleted under the retention rules no longer counts on any day, and which tests the
+//! workspace followed on a past day is not recorded, so today's choice counts throughout.
+//! There is no figure across frameworks and none for the workspace.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -82,6 +86,10 @@ enum Step {
 struct Span {
     from: NaiveDate,
     to: NaiveDate,
+    /// Whether the step has all its days behind it. A step cut short by the period's edge, or
+    /// still under way, leaves out tests that have not run in it yet, so its counts are not
+    /// compared with a whole step's. A week that ends today is whole.
+    whole: bool,
 }
 
 /// How many tests had each result in one step.
@@ -136,10 +144,11 @@ struct FrameworkTrend {
     parts: Vec<String>,
     /// The first day of its current stretch of being active.
     active_since: NaiveDate,
-    /// One entry per step; null while the framework was not active.
+    /// One entry per step; null while the framework was not active, and where results that counted
+    /// then have been deleted.
     requirements: Vec<Option<RequirementCount>>,
     /// The tests that support the framework, one entry per step. Empty when no test that ran in
-    /// the period supports it.
+    /// or before the period supports it.
     tests: Vec<TestCounts>,
 }
 
@@ -179,7 +188,7 @@ fn period(query: &TrendsQuery, today: NaiveDate) -> Option<(NaiveDate, NaiveDate
 }
 
 /// Cuts the period into steps: days, weeks counted back from its last day, or calendar months.
-fn steps(from: NaiveDate, to: NaiveDate) -> (Step, Vec<Span>) {
+fn steps(from: NaiveDate, to: NaiveDate, today: NaiveDate) -> (Step, Vec<Span>) {
     let days = (to - from).num_days() + 1;
     let step = if days <= DAILY_MAX_DAYS {
         Step::Day
@@ -201,6 +210,15 @@ fn steps(from: NaiveDate, to: NaiveDate) -> (Step, Vec<Span>) {
         spans.push(Span {
             from: start,
             to: end,
+            whole: match step {
+                Step::Day => end < today,
+                Step::Week => start.checked_add_days(Days::new(WEEK_DAYS - 1)) == Some(end),
+                Step::Month => {
+                    end < today
+                        && start.day() == 1
+                        && end.succ_opt().is_some_and(|next| next.day() == 1)
+                }
+            },
         });
         match start.pred_opt().filter(|_| start > from) {
             Some(before) => end = before,
@@ -322,6 +340,9 @@ fn severity(result: CheckStatus) -> u8 {
     }
 }
 
+/// What a run read: the kind of run and the target's identifier.
+type Target<'a> = (&'a str, &'a str);
+
 /// A test the report counts: its connector (none for a custom test) and its rule.
 type TestKey = (Option<Provider>, String);
 
@@ -346,52 +367,59 @@ fn key(row: &RunRow) -> Option<TestKey> {
     }
 }
 
-/// Folds the runs into each test's result per step. `retired` gives the moment a custom test was
-/// retired: from the step it falls in, a missing run is no longer a missing result.
+/// Folds the runs into each test's result per step. In a step the test ran in, its result is the
+/// worst across the latest run on every target by then, as the Tests page reads it: a target that
+/// was not read in the step keeps its last result, so a standing failure is never shown as a pass.
+/// `retired` gives the moment a custom test was retired: from the step it falls in, a missing run
+/// is no longer a missing result.
 fn history(
     rows: &[RunRow],
     ends: &[DateTime<Utc>],
     counted: impl Fn(&RunRow) -> bool,
     retired: &HashMap<String, DateTime<Utc>>,
 ) -> TestHistory {
-    let count = ends.len();
-    // Per test: the worst result of its runs in each step, with the time before the period first.
-    let mut worst: BTreeMap<TestKey, Vec<Option<CheckStatus>>> = BTreeMap::new();
+    // Per test: the latest result on each target in each step, with the time before the period
+    // first.
+    let mut runs: BTreeMap<TestKey, Vec<Vec<(Target<'_>, CheckStatus)>>> = BTreeMap::new();
     for row in rows.iter().filter(|row| counted(row)) {
         let (Some(key), Ok(step)) = (key(row), usize::try_from(row.step)) else {
             continue;
         };
-        let results = worst.entry(key).or_insert_with(|| vec![None; count + 1]);
-        if let Some(slot) = results.get_mut(step)
-            && slot.is_none_or(|known| severity(row.result) > severity(known))
-        {
-            *slot = Some(row.result);
+        let steps = runs
+            .entry(key)
+            .or_insert_with(|| vec![Vec::new(); ends.len() + 1]);
+        if let Some(step) = steps.get_mut(step) {
+            step.push(((row.kind.as_str(), row.target_id.as_str()), row.result));
         }
     }
-    worst
-        .into_iter()
-        .filter(|(_, results)| results.iter().skip(1).any(Option::is_some))
-        .map(|((provider, rule), results)| {
+    runs.into_iter()
+        .map(|((provider, rule), steps)| {
             let retired_at = retired.get(&rule).filter(|_| provider.is_none());
-            let mut last = results.first().copied().flatten();
-            let steps = results
-                .iter()
-                .skip(1)
+            let mut steps = steps.into_iter();
+            let mut standing: HashMap<Target<'_>, CheckStatus> =
+                steps.next().unwrap_or_default().into_iter().collect();
+            let results = steps
                 .zip(ends)
-                .map(|(result, end)| {
-                    last = result.or(last);
-                    match (result, last) {
-                        (Some(CheckStatus::NotApplicable), _)
-                        | (None, None | Some(CheckStatus::NotApplicable)) => None,
-                        (Some(result), _) => Some(StepResult::Ran(*result)),
-                        (None, Some(_)) => retired_at
+                .map(|(ran, end)| {
+                    let has_run = !ran.is_empty();
+                    standing.extend(ran);
+                    let worst = standing
+                        .values()
+                        .copied()
+                        .max_by_key(|result| severity(*result))
+                        .filter(|result| *result != CheckStatus::NotApplicable)?;
+                    if has_run {
+                        Some(StepResult::Ran(worst))
+                    } else {
+                        retired_at
                             .is_none_or(|at| at >= end)
-                            .then_some(StepResult::NoResult),
+                            .then_some(StepResult::NoResult)
                     }
                 })
-                .collect();
-            ((provider, rule), steps)
+                .collect::<Vec<_>>();
+            ((provider, rule), results)
         })
+        .filter(|(_, results)| results.iter().any(Option::is_some))
         .collect()
 }
 
@@ -554,6 +582,33 @@ async fn active_packs(
         .collect())
 }
 
+/// When each result deleted since was checked, for the ones that could count in the period.
+async fn deleted_results(
+    connection: &mut PgConnection,
+    workspace: &str,
+    from: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<DateTime<Utc>>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT checked_at FROM checks
+         WHERE workspace_id = $1 AND tombstoned_at IS NOT NULL
+           AND checked_at >= $2 - make_interval(days => $4) AND checked_at < $3",
+    )
+    .bind(workspace)
+    .bind(from)
+    .bind(end)
+    .bind(OWN_TEST_RESULT_DAYS)
+    .fetch_all(connection)
+    .await
+}
+
+/// Whether a result deleted since could still have counted at `end`: one checked in the
+/// [`OWN_TEST_RESULT_DAYS`] before it, within which every connector schedule runs again.
+fn misses_results(deleted: &[DateTime<Utc>], end: DateTime<Utc>) -> bool {
+    let oldest = end - chrono::Duration::days(i64::from(OWN_TEST_RESULT_DAYS));
+    deleted.iter().any(|at| *at >= oldest && *at < end)
+}
+
 /// The requirements of a framework's parts together, per step: those of the parts that were active
 /// then, and none where no part was.
 fn added_up<'a>(
@@ -592,7 +647,7 @@ async fn compute(
         .map_err(database_unavailable)?;
     let today = now.date_naive();
     let (from, to) = period(query, today).ok_or_else(invalid)?;
-    let (step, spans) = steps(from, to);
+    let (step, spans) = steps(from, to, today);
     let starts: Vec<DateTime<Utc>> = spans
         .iter()
         .map(|span| span.from.and_time(NaiveTime::MIN).and_utc())
@@ -638,6 +693,11 @@ async fn compute(
         .await
         .map_err(database_unavailable)?;
 
+    let first = *starts.first().ok_or_else(invalid)?;
+    let deleted = deleted_results(&mut *tx, workspace, first, end)
+        .await
+        .map_err(database_unavailable)?;
+
     // Walk the steps once, carrying the latest run on every target forward.
     let mut requirements: HashMap<i64, Vec<Option<RequirementCount>>> = HashMap::new();
     let mut latest: BTreeMap<(&str, &str), BTreeMap<&str, &RunRow>> = BTreeMap::new();
@@ -667,11 +727,12 @@ async fn compute(
                 edition: pack.edition.clone(),
             })
             .collect();
-        let mut figures: HashMap<i64, ReadinessFigure> = if active.is_empty() {
+        // Today is judged as every other screen judges it, a past day from its records.
+        let on = (span.to < today).then_some(span.to);
+        let is_gap = on.is_some() && misses_results(&deleted, *end);
+        let mut figures: HashMap<i64, ReadinessFigure> = if active.is_empty() || is_gap {
             HashMap::new()
         } else {
-            // Today is judged as every other screen judges it, a past day from its records.
-            let on = (span.to < today).then_some(span.to);
             let recorded = match on {
                 Some(_) => recorded_tests(&latest, *end, &followed),
                 None => Vec::new(),

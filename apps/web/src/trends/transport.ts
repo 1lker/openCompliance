@@ -16,7 +16,8 @@ export type TrendsPeriod = { from?: string; to?: string };
 const STEPS = ["day", "week", "month"] as const satisfies readonly Trends["step"][];
 
 function isSpan(value: unknown): value is TrendSpan {
-  return isRecord(value) && isControlDate(value.from) && isControlDate(value.to) && value.from <= value.to;
+  return isRecord(value) && isControlDate(value.from) && isControlDate(value.to) && value.from <= value.to
+    && typeof value.whole === "boolean";
 }
 
 function isCounts(value: unknown): value is TrendTestCounts {

@@ -18,7 +18,7 @@ use utoipa::ToSchema;
 
 use super::{
     PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins, evidence_links,
-    evidence_schedule::{EvidenceInterval, control_test_results},
+    evidence_schedule::{EvidenceInterval, OnDay, control_test_results, recorded_test_results},
     retirement::require_not_retired,
     revisions::{current_revision, require_control, require_own_control},
 };
@@ -485,21 +485,27 @@ fn covering_check_sql(
     )
 }
 
-/// SQL: today's results of the control's own connector tests ([`control_test_results`]) that the
-/// automated item `item_alias` whose current definition is `definition_expr` reads: the test of
-/// its rule, or every test the control names when the item names no rule. Any other item type
-/// reads none. Columns as [`control_test_results`] gives them.
-fn item_test_results_sql(item_alias: &str, definition_expr: &str) -> String {
-    let own = control_test_results(
-        &format!("{item_alias}.workspace_id"),
-        &format!("{item_alias}.control_id"),
-    );
+/// SQL: the results of the control's own connector tests in the relation `own` (today's from
+/// [`control_test_results`], a past day's from [`recorded_test_results`]) that the automated item
+/// whose current definition is `definition_expr` reads: the test of its rule, or every test the
+/// control names when the item names no rule. Any other item type reads none. Columns as
+/// [`control_test_results`] gives them.
+fn item_results_of(own: &str, definition_expr: &str) -> String {
     format!(
         "SELECT own.* FROM ({own}) own
          WHERE {definition_expr}->>'type' = 'automated'
            AND (NULLIF({definition_expr}->>'rule', '') IS NULL
                 OR own.rule_id = split_part({definition_expr}->>'rule', '@', 1))"
     )
+}
+
+/// [`item_results_of`] today's results for item `item_alias`.
+fn item_test_results_sql(item_alias: &str, definition_expr: &str) -> String {
+    let own = control_test_results(
+        &format!("{item_alias}.workspace_id"),
+        &format!("{item_alias}.control_id"),
+    );
+    item_results_of(&own, definition_expr)
 }
 
 /// SQL scalar expression (`date`): the newest covering evidence date for item `item_alias` across
@@ -509,7 +515,8 @@ fn item_test_results_sql(item_alias: &str, definition_expr: &str) -> String {
 /// checks. Read for today (`before` is `None`), an automated item is also covered by the
 /// connector tests it reads ([`item_test_results_sql`]) whose result is complete: a pass or a
 /// failure, never an insufficient result. A past day (a non-NULL `before`) reads the linked
-/// records alone.
+/// records alone, unless the caller hands the tests' results of that day
+/// ([`covering_evidence_recorded_sql`]).
 ///
 /// Every reader of evidence-item coverage (control page, framework readiness, ISO 27001 SoA live
 /// readiness, ISO 27001 ISMS traceability, and My work setup) calls this helper so coverage rules
@@ -519,6 +526,57 @@ pub fn latest_covering_evidence_on_sql(
     definition_expr: &str,
     control_revision_expr: &str,
     before: Option<&str>,
+) -> String {
+    // Today's read: `before` is absent, or a cut-off that is NULL when no past day is asked for.
+    let today = before.map_or_else(|| "TRUE".to_owned(), |cutoff| format!("{cutoff} IS NULL"));
+    covering_evidence_sql(
+        item_alias,
+        definition_expr,
+        control_revision_expr,
+        before,
+        &today,
+        &item_test_results_sql(item_alias, definition_expr),
+    )
+}
+
+/// [`latest_covering_evidence_on_sql`] on the past day that ends at `before`, with the results the
+/// tests had then in the relation `recorded` (`evidence_schedule::OnDay::recorded_tests`): an
+/// automated item is covered by its test then as it is today.
+pub(crate) fn covering_evidence_recorded_sql(
+    item_alias: &str,
+    definition_expr: &str,
+    control_revision_expr: &str,
+    before: &str,
+    recorded: &str,
+) -> String {
+    let own = recorded_test_results(
+        &format!("{item_alias}.workspace_id"),
+        &format!("{item_alias}.control_id"),
+        recorded,
+        OnDay {
+            recorded_before: Some(before),
+            ..OnDay::TODAY
+        },
+    );
+    covering_evidence_sql(
+        item_alias,
+        definition_expr,
+        control_revision_expr,
+        Some(before),
+        "TRUE",
+        &item_results_of(&own, definition_expr),
+    )
+}
+
+/// The expression both readers above share: `results` are the test results an automated item reads
+/// while the condition `reads_tests` holds.
+fn covering_evidence_sql(
+    item_alias: &str,
+    definition_expr: &str,
+    control_revision_expr: &str,
+    before: Option<&str>,
+    reads_tests: &str,
+    results: &str,
 ) -> String {
     let applicable_pin = super::APPLICABLE_PIN;
     let doc_before = before.map_or_else(String::new, |cutoff| {
@@ -533,16 +591,13 @@ pub fn latest_covering_evidence_on_sql(
         "l",
         before,
     );
-    // Today's read: `before` is absent, or a cut-off that is NULL when no past day is asked for.
-    let today = before.map_or_else(|| "TRUE".to_owned(), |cutoff| format!("{cutoff} IS NULL"));
     let own_tests = format!(
         ",
-            CASE WHEN {today} AND {definition_expr}->>'type' = 'automated' THEN (
+            CASE WHEN {reads_tests} AND {definition_expr}->>'type' = 'automated' THEN (
                 SELECT max((own.checked_at AT TIME ZONE 'UTC')::date)
-                FROM ({}) own
+                FROM ({results}) own
                 WHERE own.result IN ('passed', 'failed')
-            ) END",
-        item_test_results_sql(item_alias, definition_expr)
+            ) END"
     );
     format!(
         "GREATEST(

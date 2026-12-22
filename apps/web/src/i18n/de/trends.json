@@ -34,7 +34,7 @@
     "of": "Erfüllte Anforderungen: {{name}}",
     "unit": "von {{total}} erfüllt",
     "metOf": "{{met}} von {{total}}",
-    "help": "Erfüllte Anforderungen am Ende jedes angezeigten Zeitabschnitts, nach den bis dahin aufgezeichneten Nachweisen und Prüfungen. Die obere Linie steht für alle anwendbaren Anforderungen.",
+    "help": "Erfüllte Anforderungen am Ende jedes angezeigten Zeitabschnitts, nach den bis dahin aufgezeichneten Nachweisen und Prüfungen. Zeitabschnitte, deren Ergebnisse nach Ihren Aufbewahrungsregeln gelöscht wurden, erscheinen als nicht aufgezeichnet. Gelöschte Nachweisdokumente zählen nicht mehr, und es zählen nur die Tests, die Sie heute verfolgen. Die obere Linie steht für alle anwendbaren Anforderungen.",
     "none": "Keine aktiven Regelwerke",
     "noneHint": "Aktivieren Sie ein Regelwerk, um seine erfüllten Anforderungen zu verfolgen.",
     "openFrameworks": "Regelwerke öffnen"
@@ -47,7 +47,7 @@
     "framework": "Regelwerk",
     "custom": "Eigene Tests",
     "change": "Änderung",
-    "help": "Fehlgeschlagene Tests in den letzten Ergebnissen und die Änderung seit den ersten Ergebnissen im Zeitraum. Ein Test kann mehrere Regelwerke unterstützen.",
+    "help": "Fehlgeschlagene Tests im letzten vollständigen Zeitabschnitt mit Ergebnissen und die Änderung seit dem ersten vollständigen. Ein Test kann mehrere Regelwerke unterstützen.",
     "noneFramework": "Kein in diesem Zeitraum ausgeführter Test unterstützt ein aktives Regelwerk."
   }
 }

@@ -46354,7 +46354,7 @@ export interface components {
             requirements: (components["schemas"]["TrendRequirementCount"] | null)[];
             /**
              * @description The tests that support the framework, one entry per step. Empty when no test that ran in
-             *     the period supports it.
+             *     or before the period supports it.
              */
             tests: components["schemas"]["TrendTestCounts"][];
         };
@@ -46377,6 +46377,12 @@ export interface components {
             from: string;
             /** Format: date */
             to: string;
+            /**
+             * @description Whether the step has all its days behind it. A step cut short by the period's edge, or
+             *     still under way, leaves out tests that have not run in it yet, so its counts are not
+             *     compared with a whole step's. A week that ends today is whole.
+             */
+            whole: boolean;
         };
         /**
          * @description How long one step of the period is.
