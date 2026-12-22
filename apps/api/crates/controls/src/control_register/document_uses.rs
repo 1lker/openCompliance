@@ -23,8 +23,8 @@ use crate::{
     ApiError, AppError, AppState,
     access::Member,
     config::DueSoonWindow,
-    errors::{database_unavailable, not_found},
-    evidence_documents::documents_operator,
+    errors::database_unavailable,
+    evidence_documents::{documents_operator, workspace_document},
     validation::positive_id,
 };
 
@@ -169,17 +169,8 @@ pub async fn list(
 ) -> Result<Json<DocumentUses>, AppError> {
     let (mut tx, member) = documents_operator(&state, &headers, Some(&id)).await?;
     let id = positive_id(&id)?;
-    let is_known = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM evidence_documents WHERE (workspace_id, id) = ($1, $2))",
-    )
-    .bind(&member.workspace_id)
-    .bind(id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(database_unavailable)?;
-    if !is_known {
-        return Err(not_found());
-    }
+    // The one lookup every document read uses, so whoever may not see the document sees no use of it.
+    workspace_document(&mut tx, &member, id, false).await?;
     let item_latest_on =
         latest_covering_evidence_on_sql("i", "item.definition", "c.revision", None);
     // One row for each item, and one for the control itself when none of its items holds the

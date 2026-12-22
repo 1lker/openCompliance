@@ -44,10 +44,9 @@ pub use storage::discard_unreferenced_for_test;
 
 pub(crate) use ingest::existing_upload;
 pub use ingest::offered;
-pub(crate) use storage::{discard_unreferenced, record};
+pub(crate) use storage::{discard_unreferenced, record, workspace_document};
 
 use settings::DocumentLimits;
-use storage::workspace_document;
 
 use open_compliance_core::limits::PAGE_SIZE;
 const DIGEST_PREFIX: &str = "sha256:";
