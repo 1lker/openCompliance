@@ -772,7 +772,8 @@
     },
     "offboardingOverdue": "Achterstallige uitdiensttreding",
     "accessReviewAssigned": "Toegangsbeoordeling toegewezen",
-    "accessReviewOverdue": "Toegangsbeoordeling te laat"
+    "accessReviewOverdue": "Toegangsbeoordeling te laat",
+    "accessReviewNotStarted": "Geplande toegangsbeoordeling niet gestart"
   },
   "inbox": {
     "selectNotification": "Kies een melding om die hier te lezen.",
@@ -1907,7 +1908,8 @@
     "work_digest": "Je werkoverzicht: {{title}}",
     "offboarding_overdue": "De termijn voor de uitdiensttreding van {{title}} is verstreken",
     "access_review_assigned": "Toegangsbeoordeling aan je toegewezen: {{title}}",
-    "access_review_overdue": "Toegangsbeoordeling te laat: {{title}}"
+    "access_review_overdue": "Toegangsbeoordeling te laat: {{title}}",
+    "access_review_not_started": "Geplande toegangsbeoordeling niet gestart: {{title}}"
   },
   "mention": {
     "control": "{{author}} noemde je in een opmerking bij de maatregel {{title}}.",

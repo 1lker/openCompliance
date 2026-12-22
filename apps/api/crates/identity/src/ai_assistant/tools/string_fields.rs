@@ -103,7 +103,7 @@ const NON_PERSONAL: &[&str] = &[
     "measures", "measuresTaken", "mechanism", "medium", "memberId", "memberRole", "message",
     "method", "missingParameters", "mlDsaFingerprint", "model", "name", "nameHint", "names", "ndaAcceptedAt", "ndaText",
     "necessityAndProportionality", "need", "nextAfter", "nextBefore", "nextCursor",
-    "nextHistoryBefore", "nextRenewalOn", "nextReview", "nextReviewDueOn", "nextReviewOn", "nextRunAt", "nextTaskId",
+    "nextHistoryBefore", "nextOn", "nextRenewalOn", "nextReview", "nextReviewDueOn", "nextReviewOn", "nextRunAt", "nextTaskId",
     "nonconformityId", "nonconformityIds", "nonconformityTitle", "notApplicableReason",
     "notMeasuredReason", "note", "notes", "notificationDeadlineAt", "objective", "obligationKind", "observationId",
     "observedAt", "observedCheckId", "observedFrom", "occurredAt", "ocsfSchemaVersion",
