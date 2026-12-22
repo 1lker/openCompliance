@@ -3,7 +3,8 @@ use open_compliance_audit::data_subject_requests::store::DSR_OWNERS;
 use super::super::{Source, WorkAction, WorkKind};
 use crate::control_register::TODAY_UTC;
 
-/// Open data subject requests owned by the member, governed by their live statutory GDPR Art. 12(3)
+/// Open data subject requests owned by the member, or by nobody who may still own one, since the legal
+/// deadline runs on without them. Governed by their live statutory GDPR Art. 12(3)
 /// deadline (initial or extended due date plus completed and active identity-verification wait
 /// pause days, matching `data_subject_requests::store`).
 ///
@@ -61,7 +62,10 @@ fn query(extra: &str) -> String {
 }
 
 fn items() -> String {
-    query("\n           AND d.owner_member_id = $2")
+    query(&format!(
+        "\n           AND (d.owner_member_id = $2 OR NOT ({}))",
+        active_owner()
+    ))
 }
 
 fn everyone() -> String {

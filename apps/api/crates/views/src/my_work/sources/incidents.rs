@@ -6,7 +6,7 @@ use super::super::{Source, WorkAction, WorkKind};
 use crate::route_guard::MANAGE_PROGRAM;
 
 /// Real personal data breaches (`is_exercise = false`, kind `personal_data_breach` or `both`)
-/// owned by the member whose GDPR Art. 33(1) 72-hour supervisory authority notification clock is
+/// owned by the member, or by nobody who may still own one, whose GDPR Art. 33(1) 72-hour supervisory authority notification clock is
 /// still running (`aware_at` recorded, authority not yet notified, and notification not decided
 /// `not_required`). Mirrors `incidents::clock::compute_clock_state` and
 /// `incidents::store::compute_summary`: past the 72-hour UTC timestamp is `overdue`; when the
@@ -88,7 +88,10 @@ fn breaches_where(extra: &str) -> String {
 }
 
 fn breaches() -> String {
-    breaches_where("\n           AND i.owner_member_id = $2")
+    breaches_where(&format!(
+        "\n           AND (i.owner_member_id = $2 OR NOT ({}))",
+        active_owner("i.owner_member_id")
+    ))
 }
 
 fn everyone_breaches() -> String {
