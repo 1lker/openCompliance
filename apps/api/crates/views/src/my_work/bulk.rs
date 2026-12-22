@@ -31,7 +31,8 @@ use crate::{
     limits::TEXT_MAX,
     remediation_tasks::{
         REMEDIATION_OWNERS,
-        store::{TASK_OPEN, tell_owner, update_nonconformity_task},
+        store::{TASK_OPEN, update_nonconformity_task},
+        tell_owner,
     },
     route_guard::{Admits, Internal},
     valid_id,
@@ -723,15 +724,7 @@ pub(crate) async fn assign_remediation_owner(
     .execute(&mut **tx)
     .await
     .map_err(errors::database_input)?;
-    tell_owner(
-        tx,
-        &member.workspace_id,
-        task_id,
-        &member.member_id,
-        owner_member_id,
-    )
-    .await
-    .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    tell_owner(tx, member, task_id, owner_member_id).await?;
     Ok(None)
 }
 

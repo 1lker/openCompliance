@@ -350,7 +350,7 @@ pub(crate) async fn open(
 }
 
 /// Tells the member who got the task, unless they took it themselves.
-pub async fn tell_owner(
+pub(crate) async fn tell_owner(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
     id: i64,
