@@ -64,6 +64,20 @@ dialog.oc-command-menu {
   margin-block: min(14vh, 7.5rem) auto;
 }
 
+/* The search box is the palette: it always holds focus while the palette is open, so it draws no ring of its own. */
+.oc-command-menu .astryx-command-palette-input input:focus-visible {
+  outline: none;
+}
+
+.oc-command-menu .astryx-command-palette-input {
+  min-block-size: var(--spacing-10);
+}
+
+dialog.oc-command-menu.astryx-dialog .astryx-layout-footer {
+  border-block-start: var(--border-width) solid var(--color-border);
+  background-color: var(--color-background-popover);
+}
+
 dialog.oc-command-menu::backdrop {
   background: transparent;
 }
