@@ -1,6 +1,6 @@
 # Okta setup
 
-The Okta connector collects administrator multi-factor evidence for the administrator roster an operator confirms: for each administrator, whether a factor that proves possession of a device or key is enrolled, and whether the Okta Admin Console authentication policy requires two factors for them. Enrollment and enforcement are reported as separate results and never merged. It reads one Okta org through an API service app that signs in with a private key; it uses no user token and writes nothing to Okta.
+The Okta connector collects administrator multi-factor evidence for the administrator roster an operator confirms: for each administrator, whether a factor that proves possession of a device or key is enrolled, and whether the Okta Admin Console authentication policy requires two factors for them. Enrollment and enforcement are reported as separate results and never merged. The same run also checks the org's password policies, session limits, the second factor for every user, unused accounts and the number of super administrators. It reads one Okta org through an API service app that signs in with a private key; it uses no user token and writes nothing to Okta.
 
 ## Connect Okta step by step
 
@@ -26,11 +26,11 @@ A super administrator does these steps once. Okta allows only a super administra
 
    | Scope | What it lets the check read |
    | --- | --- |
-   | `okta.users.read` | Each administrator's status, enrolled factors, authenticator enrollments (Identity Engine only) and groups (`/api/v1/users/{id}`, `/factors`, `/authenticator-enrollments`, `/groups`). |
+   | `okta.users.read` | Every account's status, login and last sign-in (`/api/v1/users`), and each administrator's enrolled factors, authenticator enrollments (Identity Engine only) and groups (`/api/v1/users/{id}`, `/factors`, `/authenticator-enrollments`, `/groups`). |
    | `okta.users.read` (people) | Every account's name, email, department, title and status (`/api/v1/users`), only while Okta is chosen as the [source of people](people-joins-setup.md#people-from-an-identity-provider). |
    | `okta.roles.read` | Who holds an admin role, and the roles each user and group holds (`/api/v1/iam/assignees/users`, `/api/v1/users/{id}/roles`, `/api/v1/groups/{id}/roles`). |
-   | `okta.groups.read` | Every group and its members, to find roles held through a group (`/api/v1/groups`, `/api/v1/groups/{id}/users`). |
-   | `okta.policies.read` | The Okta Admin Console authentication policy and its rules (`/api/v1/policies?type=ACCESS_POLICY`, `/api/v1/policies/{id}/app`, `/api/v1/policies/{id}/rules`). |
+   | `okta.groups.read` | Every group and its members, to find roles held through a group, and the built-in Everyone group, to tell which policies cover everyone (`/api/v1/groups`, `/api/v1/groups/{id}/users`). |
+   | `okta.policies.read` | The password policies, global session policies and app sign-in policies with their rules, the Okta Admin Console policy included (`/api/v1/policies?type=PASSWORD`, `?type=OKTA_SIGN_ON` and `?type=ACCESS_POLICY`, `/api/v1/policies/{id}/app`, `/api/v1/policies/{id}/rules`). |
    | `okta.logStreams.read` | Optional: lists configured Okta Log Streams (`GET /api/v1/logStreams`) for `okta.log-streaming-enabled` (AWS EventBridge or Splunk Cloud). Non-secret destination metadata only; Splunk HEC tokens are never read, stored, or logged. Omitting this scope degrades only `okta.log-streaming-enabled` without affecting `okta.admin-mfa`. |
 
 4. On the **Admin Roles** tab, choose **Edit assignments** and assign the app the **Read-only Administrator** role. Okta's role comparison does not list viewing administrators for that role, so also assign a custom admin role with the permission **View roles, resources, and admin assignments** (`okta.iam.read`). Choose **Save Changes**. A service app is limited to the admin roles assigned to it, whatever its scopes allow.
@@ -97,6 +97,26 @@ The run passes when every active roster account is enrolled and enforced, every 
 Each run is recorded as an Evidence check through the shared connector contract (rule `okta.admin-mfa`), with health recorded on its own. The check is mapped to the starter controls **Administrator two-step verification** and **Privileged access restricted**.
 
 Each run also records the optional **Okta Log Streaming** check (`okta.log-streaming-enabled@1`) by reading `GET /api/v1/logStreams` (paginated with `limit=200` and RFC 5988 `Link` `next` cursors). It passes when at least one log stream has `status == "ACTIVE"` and matches any optional operator Settings configured on the test's page (`required_stream_type`: `aws_eventbridge` or `splunk_cloud_logstreaming`; `allowed_stream_names`: case-insensitive allowlist of stream names). It fails when zero log streams exist, every stream is `INACTIVE`, or no active stream matches the configured filters. It records insufficient evidence (without affecting `okta.admin-mfa`) when `okta.logStreams.read` is not granted (HTTP 403 / `invalid_scope`), HTTP 429 rate-limit retries exceed the run deadline, or `Link` pagination truncates or returns malformed data. Only non-secret destination metadata (`accountId`/`region`/`eventSourceName` for AWS EventBridge; `host`/`edition` for Splunk Cloud) is recorded; Splunk HEC tokens are never stored, logged, or exported. This check provides partial automated evidence for Essential Eight `ISM-1815` (exports events before Okta's 90-day System Log expiry; destination-side immutability is verified separately) and `ISM-1228` (exports identity events; downstream SIEM analysis is verified separately), and is mapped to the starter controls **Logging and monitoring** and **Records protection and retention**.
+
+### Checks on the whole org
+
+Every run records five more checks with the same four scopes. Each reads its own part of the org, so a part that was refused or stopped early leaves only the checks that need it as insufficient evidence. They do not change connection health or the result of `okta.admin-mfa`. Change a limit on the test's page under **Settings**.
+
+| Check | Passes when | Settings and their defaults |
+| --- | --- | --- |
+| Okta password policies are strong enough (`okta.password-policy`) | Every password policy in use asks for the minimum length, refuses common passwords and locks an account after the set number of failed attempts. | Minimum length 8 (NIST SP 800-63B-4, for a password used with a second factor; use 15 when the password is the only factor). At most 10 failed attempts (PCI DSS v4.0.1, 8.3.4). |
+| Okta sessions end on time (`okta.session-limits`) | Every global session rule that lets a user in ends an idle session and any session within the limits. No limit fails. | 60 idle minutes and 24 hours in all (NIST SP 800-63B-4, AAL2). |
+| Multi-factor authentication required for every Okta user (`okta.users-mfa-required`) | Every global session rule that lets a user in requires multi-factor authentication or, on Identity Engine, every rule of the app sign-in policies in use requires two factors. | None. |
+| No unused Okta accounts (`okta.inactive-accounts`) | Every account that can sign in has signed in to Okta within the set number of days. An account that never signed in counts from its activation. | 45 days (CIS Controls v8, Safeguard 5.3). |
+| Number of Okta super administrators (`okta.super-admin-count`) | The number of people who hold the super administrator role, directly or through a group, is within the range. | No default, because Okta publishes no number. The check is insufficient evidence until you set a range. |
+
+How they read policies:
+
+- Okta takes policies, and the rules in each, by priority, and the first rule whose conditions hold decides. A rule with no condition, in a policy for the **Everyone** group, therefore hides every rule after it, and the checks leave those hidden rules out. A condition this release does not know never hides a rule.
+- An app sign-in policy with no active app is left out. Which factors each user has enrolled is not part of the second factor check, and neither are the sign-on rules of single apps on Classic Engine.
+- A rule or policy that does not state a value the check needs, and an app sign-in rule that uses another verification method than Okta's assurance settings, is never read as a pass.
+
+For an account that must stay without signing in, such as an emergency account, record an exception on the test with a reason and an end date.
 
 ## Replay a run
 

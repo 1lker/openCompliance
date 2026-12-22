@@ -9,15 +9,23 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 
 use super::{
-    Config, Failure, deadline, directory_people, log_streams, observe,
+    Config, Failure, RunSettings, deadline, directory_people, log_streams, observe,
+    observe_with_settings, posture,
     roster::Decisions,
     rules::{self, Engine, Enrollment, Outcome, Receipt, SourceError},
-    test_support::{AIKO, ENGINE_PATH, FakeOkta, MARCUS, Page, ROSTER, lena_excluded, private_key},
+    test_support::{
+        AIKO, CONTRACTORS, ENGINE_PATH, EVERYONE, FakeOkta, MARCUS, PRIYA, Page, ROSTER,
+        lena_excluded, private_key,
+    },
 };
 use open_compliance_connectors::people_source::{AccountState, ReadFailure};
 
-use crate::connector_contract::{
-    CoverageState, FailingResource, Outcome as ContractOutcome, health::HealthState, portable,
+use crate::{
+    connector_contract::{
+        CheckResult, CoverageState, FailingResource, Outcome as ContractOutcome,
+        health::HealthState, portable,
+    },
+    test_settings::TestParameterValue,
 };
 
 fn config(fake: &FakeOkta, key: std::path::PathBuf) -> Arc<Config> {
@@ -185,6 +193,294 @@ async fn a_404_from_enrollments_is_never_no_enrollments_without_knowing_the_engi
         assert_eq!(fake.hits(&enrollments), 1, "{label}");
         assert_eq!(fake.hits(ENGINE_PATH), 1, "{label}");
     }
+    org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(&key).await;
+}
+
+const EVERYONE_GROUP: &str = "/api/v1/groups?filter=type+eq+%22BUILT_IN%22";
+const PASSWORDS: &str = "/api/v1/policies?type=PASSWORD";
+const PASSWORD_RULES: &str = "/api/v1/policies/pwddefault/rules";
+const SESSIONS: &str = "/api/v1/policies?type=OKTA_SIGN_ON";
+const SESSION_RULES: &str = "/api/v1/policies/sesdefault/rules";
+const DASHBOARD_RULES: &str = "/api/v1/policies/rstdashboard1/rules";
+const USERS: &str = "/api/v1/users";
+
+fn session_rule(id: &str, priority: u8, factor: bool, conditions: &Value) -> Value {
+    json!({
+        "id": id, "name": id, "status": "ACTIVE", "priority": priority, "conditions": conditions,
+        "actions": {"signon": {"access": "ALLOW", "requireFactor": factor,
+            "session": {"maxSessionIdleMinutes": 60, "maxSessionLifetimeMinutes": 1440}}}
+    })
+}
+
+fn password_policy(length: u8, common: bool, attempts: u8) -> Value {
+    json!([{
+        "id": "pwddefault", "name": "Default Policy", "status": "ACTIVE", "priority": 1,
+        "conditions": {"people": {"groups": {"include": [EVERYONE]}},
+            "authProvider": {"provider": "OKTA"}},
+        "settings": {"password": {
+            "complexity": {"minLength": length, "dictionary": {"common": {"exclude": common}}},
+            "lockout": {"maxAttempts": attempts}}}
+    }])
+}
+
+fn app_rule(factors: &str) -> Value {
+    json!([{"id": "ruldashboard", "name": "Catch-all Rule", "status": "ACTIVE", "priority": 99,
+        "actions": {"appSignOn": {"access": "ALLOW",
+            "verificationMethod": {"type": "ASSURANCE", "factorMode": factors}}}}])
+}
+
+/// An org every check on the whole org passes for.
+async fn sound_org() -> FakeOkta {
+    let anyone = json!({"network": {"connection": "ANYWHERE"}, "authContext": {"authType": "ANY"}});
+    let fake = FakeOkta::start().await;
+    fake.set(
+        EVERYONE_GROUP,
+        Page::ok(json!([{"id": EVERYONE, "profile": {"name": "Everyone"}}])),
+    );
+    fake.set(PASSWORDS, Page::ok(password_policy(12, true, 10)));
+    fake.set(
+        PASSWORD_RULES,
+        Page::ok(json!([{"id": "pwdrule", "name": "Default Rule"}])),
+    );
+    fake.set(
+        SESSIONS,
+        Page::ok(
+            json!([{"id": "sesdefault", "name": "Default Policy", "status": "ACTIVE",
+            "priority": 1, "conditions": {"people": {"groups": {"include": [EVERYONE]}}}}]),
+        ),
+    );
+    // The second rule is weak, but the first already decides for everyone.
+    fake.set(
+        SESSION_RULES,
+        Page::ok(json!([
+            session_rule("sesrule", 1, true, &anyone),
+            session_rule("hidden", 2, false, &anyone),
+        ])),
+    );
+    fake.set(DASHBOARD_RULES, Page::ok(app_rule("2FA")));
+    fake.set(
+        USERS,
+        Page::ok(json!([{"id": PRIYA, "status": "ACTIVE", "lastLogin": chrono::Utc::now()}]))
+            .then("/api/v1/users?after=1"),
+    );
+    fake.set("/api/v1/users?after=1", Page::ok(json!([])));
+    fake
+}
+
+/// A weak rule fails and is named, a part that was not read, or that says something this release
+/// does not know, is insufficient evidence, and every record replays to the same outcome.
+async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &std::path::Path) {
+    type Change = fn(&FakeOkta);
+    type Expected<'a> = &'a [(&'a str, ContractOutcome, &'a str)];
+    use ContractOutcome::{Failed, InsufficientEvidence as Unread, Passed};
+    let mfa = posture::policies::USERS_MFA.id;
+    let password = posture::policies::PASSWORD.id;
+    let session = posture::policies::SESSION.id;
+    let inactive = posture::accounts::INACTIVE.id;
+    let super_admins = posture::accounts::SUPER_ADMINS.id;
+    let cases: [(&str, Change, Expected<'_>); 17] = [
+        ("sound", |_| {}, &[]),
+        (
+            "no policy scope",
+            |fake| fake.revoke_scope(rules::POLICIES_SCOPE),
+            &[
+                (mfa, Unread, ""),
+                (password, Unread, ""),
+                (session, Unread, ""),
+            ],
+        ),
+        (
+            "no user scope",
+            |fake| fake.revoke_scope(rules::USERS_SCOPE),
+            &[(inactive, Unread, ""), (super_admins, Unread, "")],
+        ),
+        (
+            "Everyone group not found",
+            |fake| fake.set(EVERYONE_GROUP, Page::ok(json!([]))),
+            &[
+                (mfa, Unread, ""),
+                (password, Unread, ""),
+                (session, Unread, ""),
+            ],
+        ),
+        (
+            "last page of accounts missing",
+            |fake| fake.remove("/api/v1/users?after=1"),
+            &[(inactive, Unread, "")],
+        ),
+        (
+            "an account nobody uses",
+            |fake| {
+                fake.set(
+                    USERS,
+                    Page::ok(
+                        json!([{"id": MARCUS, "status": "LOCKED_OUT", "lastLogin": null,
+                        "activated": "2020-01-01T00:00:00.000Z"}]),
+                    ),
+                );
+            },
+            &[(inactive, Failed, "okta-user/00umarcus0lee0000002")],
+        ),
+        (
+            "an account status not known",
+            |fake| {
+                fake.set(
+                    USERS,
+                    Page::ok(json!([
+                        {"id": PRIYA, "status": "ACTIVE", "lastLogin": chrono::Utc::now()},
+                        {"id": MARCUS, "status": "FROZEN", "lastLogin": chrono::Utc::now()},
+                    ])),
+                );
+            },
+            &[(inactive, Unread, "")],
+        ),
+        (
+            "common passwords allowed",
+            |fake| fake.set(PASSWORDS, Page::ok(password_policy(12, false, 10))),
+            &[(password, Failed, "okta-policy/pwddefault")],
+        ),
+        (
+            "no lockout",
+            |fake| fake.set(PASSWORDS, Page::ok(password_policy(12, true, 0))),
+            &[(password, Failed, "okta-policy/pwddefault")],
+        ),
+        (
+            "no password policy in use",
+            |fake| fake.set(PASSWORDS, Page::ok(json!([]))),
+            &[(password, Unread, "")],
+        ),
+        (
+            "a session without a limit",
+            |fake| {
+                let mut rule = session_rule("sesrule", 1, true, &Value::Null);
+                rule["actions"]["signon"]["session"]["maxSessionLifetimeMinutes"] = json!(0);
+                fake.set(SESSION_RULES, Page::ok(json!([rule])));
+            },
+            &[(session, Failed, "okta-policy-rule/sesrule")],
+        ),
+        (
+            "a session whose limits are not stated",
+            |fake| {
+                let mut rule = session_rule("sesrule", 1, true, &Value::Null);
+                rule["actions"]["signon"]["session"] = Value::Null;
+                fake.set(SESSION_RULES, Page::ok(json!([rule])));
+            },
+            &[(session, Unread, "")],
+        ),
+        (
+            "a condition this release does not know hides no later rule",
+            |fake| {
+                fake.classic();
+                fake.set(
+                    SESSION_RULES,
+                    Page::ok(json!([
+                        session_rule("some", 1, true, &json!({"moonPhase": {"full": true}})),
+                        session_rule("rest", 2, false, &Value::Null),
+                    ])),
+                );
+            },
+            &[(mfa, Failed, "okta-policy-rule/rest")],
+        ),
+        (
+            "one factor for the session, engine not known",
+            |fake| {
+                fake.remove(ENGINE_PATH);
+                fake.set(
+                    SESSION_RULES,
+                    Page::ok(json!([session_rule("rest", 1, false, &Value::Null)])),
+                );
+            },
+            &[(mfa, Unread, "")],
+        ),
+        (
+            "one factor for the session, and for contractors in the Admin Console",
+            |fake| {
+                fake.set(
+                    SESSION_RULES,
+                    Page::ok(json!([session_rule("rest", 1, false, &Value::Null)])),
+                );
+            },
+            &[(mfa, Failed, "okta-policy-rule/rulcontractors")],
+        ),
+        (
+            "one factor for the session, app rules not read",
+            |fake| {
+                fake.remove(DASHBOARD_RULES);
+                fake.set(
+                    SESSION_RULES,
+                    Page::ok(json!([session_rule("rest", 1, false, &Value::Null)])),
+                );
+            },
+            &[(mfa, Unread, "")],
+        ),
+        (
+            "too many super administrators, two of them through a group",
+            |fake| {
+                fake.set(
+                    &format!("/api/v1/groups/{CONTRACTORS}/roles"),
+                    Page::ok(json!([{"id": "rag2", "type": "SUPER_ADMIN"}])),
+                );
+                fake.set(
+                    &format!("/api/v1/groups/{CONTRACTORS}/users"),
+                    Page::ok(json!([{"id": MARCUS, "status": "ACTIVE"},
+                        {"id": AIKO, "status": "ACTIVE"}])),
+                );
+            },
+            &[(super_admins, Failed, "")],
+        ),
+    ];
+    let mut settings = RunSettings::defaults();
+    settings.posture.super_admins = settings.posture.super_admins.with(
+        posture::accounts::SUPER_ADMIN_RANGE.key,
+        TestParameterValue::Range { min: 1, max: 2 },
+    );
+    for (label, change, expected) in cases {
+        let fake = sound_org().await;
+        change(&fake);
+        let config = config(&fake, key.to_path_buf());
+        let collected =
+            observe_with_settings(&config, &northwind_roster(), &settings, deadline()).await;
+        assert_eq!(collected.posture_checks.len(), posture::RULES.len());
+        for check in &collected.posture_checks {
+            let rule = check.collection().rule.id;
+            let (outcome, resource) = expected
+                .iter()
+                .find(|(id, ..)| *id == rule)
+                .map_or((Passed, ""), |(_, outcome, resource)| (*outcome, *resource));
+            assert_eq!(check.outcome(), outcome, "{label}: {rule}");
+            let named: Vec<&str> = check
+                .failing_resources()
+                .iter()
+                .map(|resource| resource.id.as_str())
+                .collect();
+            let wanted: Vec<&str> = [resource].into_iter().filter(|id| !id.is_empty()).collect();
+            assert_eq!(named, wanted, "{label}: {rule}");
+            assert_eq!(replayed(check), outcome, "{label}: {rule}");
+        }
+    }
+
+    // Okta publishes no number, so without a range the check waits for one.
+    let fake = sound_org().await;
+    let collected = observe(
+        &config(&fake, key.to_path_buf()),
+        &northwind_roster(),
+        deadline(),
+    )
+    .await;
+    let unset = collected
+        .posture_checks
+        .iter()
+        .find(|check| check.collection().rule.id == super_admins)
+        .unwrap();
+    assert_eq!(unset.outcome(), Unread);
+}
+
+fn replayed(check: &CheckResult) -> ContractOutcome {
+    portable::export("northwind", check)
+        .unwrap()
+        .replay_judged(posture::RULES, &posture::JUDGES)
+        .unwrap()
+        .outcome
 }
 
 const LOG_STREAMS_PAGE_1: &str = "/api/v1/logStreams?limit=200";
