@@ -18,6 +18,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { riskAcceptanceReasonCodes, riskAcceptanceReasons, type RiskAcceptanceReason } from "./acceptance";
 import type { AcceptanceProposal, Risk } from "./transport";
 import type { AcceptanceField } from "./useRiskAcceptance";
+import { focusFirstInvalid } from "../shared/formFocus";
 
 type DateValue = ComponentProps<typeof DateField>["value"];
 type ProposalField = AcceptanceField | "reasonCode";
@@ -26,17 +27,6 @@ type ProposalField = AcceptanceField | "reasonCode";
 export function normalizeAcceptanceReason(value: string): string | null {
   const text = trimProgramText(value);
   return isValidText(text, TEXT_MAX) ? text : null;
-}
-
-/** Moves focus to the first invalid control inside a form drawer (stepping into a radiogroup when needed). */
-export function focusFirstInvalid(form: HTMLFormElement | null) {
-  const target = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
-  if (!target) return;
-  if (target.matches("input, textarea, select, button, [tabindex]")) {
-    target.focus();
-  } else {
-    (target.querySelector<HTMLElement>("input:checked, input, textarea, select, button") ?? target).focus();
-  }
 }
 
 function reviewOnProblem(value: DateValue, rejected: boolean): string | undefined {

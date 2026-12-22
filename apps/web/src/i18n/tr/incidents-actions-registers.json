@@ -1842,6 +1842,7 @@
   "loadingExternalFindings": "Dış denetim bulguları yükleniyor",
   "loadingFindingDetails": "Bulgu ayrıntıları yükleniyor",
   "incidentStatus": "Olay durumu",
+  "setStatusTo": "Durumu “{{status}}” yap",
   "correctiveActionStatus": "Düzeltici faaliyet durumu",
   "markActionCompleted": "Faaliyeti tamamlandı olarak işaretle",
   "returnToOpen": "Açık durumuna döndür",

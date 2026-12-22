@@ -23,6 +23,7 @@ import {
   TRUST_CENTER_TITLE_MAX_CHARS,
   type TrustCenterSettings,
 } from "../types";
+import { focusFirstInvalid } from "../../shared/formFocus";
 
 const translate = i18n.getFixedT(null, "trust-center");
 
@@ -72,16 +73,6 @@ function validateSummary(value: string): string | undefined {
     return translate("validation.summaryMax", { max: formatCount(TRUST_CENTER_SUMMARY_MAX_CHARS) });
   }
   return undefined;
-}
-
-function focusFirstInvalid(form: HTMLFormElement | null) {
-  const target = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
-  if (!target) return;
-  if (target.matches("input, textarea, select, button, [tabindex]")) {
-    target.focus();
-  } else {
-    (target.querySelector<HTMLElement>("textarea, input, select, button") ?? target).focus();
-  }
 }
 
 /**

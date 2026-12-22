@@ -28,14 +28,12 @@ import {
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   buildScanRecordSearch,
   EMPTY_FINDINGS_FILTERS,
   hasActiveFindingsFilters,
   type ProwlerCatalogResponse,
-  type ProwlerEffectiveVerdict,
   type ProwlerFindingsFilters,
   type ProwlerFindingView,
   type ProwlerReportedVerdict,
@@ -44,6 +42,7 @@ import {
 } from "./prowlerRecordTransport";
 import { useProwlerScanFindings } from "./useProwlerScanFindings";
 import { TextLink } from "../ui/layout/TextLink";
+import { renderEffectiveVerdict } from "./effectiveVerdict";
 
 export type ProwlerFindingsRegionProps = {
   access: WorkspaceAccess;
@@ -61,19 +60,6 @@ export type ProwlerFindingsRegionProps = {
   onFindingsLoaded?: (findings: readonly ProwlerFindingView[]) => void;
   onAccessChange: (error?: ApiError) => void;
 };
-
-function renderEffectiveVerdict(verdict: ProwlerEffectiveVerdict) {
-  switch (verdict) {
-    case "passed":
-      return <CheckResultBadge result="passed" />;
-    case "failed":
-      return <CheckResultBadge result="failed" />;
-    case "insufficient_evidence":
-      return <CheckResultBadge result="insufficient_evidence" />;
-    case "excepted":
-      return <LifecycleText kind="prowler_verdict" state="excepted" />;
-  }
-}
 
 function suppressionSummary(finding: ProwlerFindingView): string | undefined {
   if (!finding.scannerSuppressed) return undefined;

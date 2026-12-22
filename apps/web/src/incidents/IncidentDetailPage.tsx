@@ -1298,7 +1298,7 @@ export default function IncidentDetailPage({
               transitions={[
                 ...(incident.state === "closed" ? reopenStateOptions : stateOptions)
                   .filter(({ value }) => value !== incident.state)
-                  .map(({ label, value }) => ({ label, onClick: () => openSingleFact("state", value) })),
+                  .map(({ label, value }) => ({ label, commandLabel: t("setStatusTo", { status: label }), onClick: () => openSingleFact("state", value) })),
                 ...(incident.state === "closed" ? [] : [{ label: closeLabel, onClick: () => openDrawer("close") }]),
               ]}
             />
