@@ -1,7 +1,7 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     access::Role,
-    audit_engagement::{may_answer, team_open},
+    audit_engagement::{requests::may_answer, team_open},
     route_guard::{Admits, MANAGE_PROGRAM},
 };
 
