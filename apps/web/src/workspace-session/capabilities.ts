@@ -136,6 +136,9 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
 /** What creating a control requires: `POST /api/controls`. */
 export const CREATE_CONTROL_REQUIRES = "program_management:workspace";
 
+/** What the whole team's queue on My work requires, and with it assigning a task. */
+export const TEAM_QUEUE_REQUIRES = "program_management:workspace";
+
 /** What adopting starter controls requires: `POST /api/starter-controls/adoptions`. */
 export const ADOPT_STARTER_CONTROLS_REQUIRES = "program_management:workspace";
 
