@@ -32,6 +32,9 @@ struct TopicEntry {
     #[serde(default)]
     instead_of: Vec<String>,
     terms: BTreeMap<String, Vec<String>>,
+    /// Words that name the topic in an answer only.
+    #[serde(default)]
+    answer: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -186,6 +189,8 @@ impl Lexicon {
 
 struct Lexicons {
     topics: Lexicon,
+    /// The words that name a topic in an answer only.
+    in_answers: Lexicon,
     /// The words that ask how often, how long, how many or who.
     asks: Lexicon,
     /// The words that tell it.
@@ -210,6 +215,7 @@ fn lexicons() -> &'static Lexicons {
         let nothing = Vec::new();
         Lexicons {
             topics: Lexicon::new(topics.iter().map(|(id, e)| (*id, &e.instead_of, &e.terms))),
+            in_answers: Lexicon::new(topics.iter().map(|(id, e)| (*id, &nothing, &e.answer))),
             asks: Lexicon::new(asks.iter().map(|(id, e)| (*id, &e.instead_of, &e.question))),
             tells: Lexicon::new(asks.iter().map(|(id, e)| (*id, &nothing, &e.answer))),
         }
@@ -248,6 +254,12 @@ fn words(folded: &str) -> impl Iterator<Item = &str> {
 /// The topics a text is about. Empty when it names none of them.
 pub(crate) fn of(text: &str) -> Topics {
     lexicons().topics.found(text)
+}
+
+/// The topics an answer names in words a question would not use: "kept for 12 months" is about
+/// retention, though no question asks it that way.
+pub(crate) fn named_in_answer(answer: &str) -> Topics {
+    lexicons().in_answers.found(answer)
 }
 
 /// What a question wants to know about its topics: how often, how long, how many, who. Empty for
