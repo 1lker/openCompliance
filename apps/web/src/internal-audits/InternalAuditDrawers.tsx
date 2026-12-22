@@ -21,6 +21,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { PersonRecord } from "../ui/Person";
 import { personName } from "../ui/personName";
+import { todayUtcDate } from "../iso27001-isms/labels";
 import {
   AUDIT_STATUS_LABELS,
   FINDING_GRADE_LABELS,
@@ -254,6 +255,7 @@ export function InternalAuditFormDrawer({
     }
     if (status === "completed") {
       if (!ISO_DATE.test(auditDate)) return t("chooseTheAuditDateBeforeMarkingCompleted");
+      if (auditDate > todayUtcDate()) return t("dateAfterToday");
       if (!areasCovered.trim()) return t("recordTheAreasCoveredBeforeMarkingCompleted");
       if (!evidenceReviewed.trim()) return t("recordTheEvidenceReviewedBeforeMarkingCompleted");
     }
@@ -529,6 +531,7 @@ export function InternalAuditFormDrawer({
               label={t("auditDateUTC")}
               value={toDateValue(auditDate)}
               onChange={(value) => setAuditDate(value ?? "")}
+              status={status === "completed" && auditDate > todayUtcDate() ? { type: "error", message: t("dateAfterToday") } : undefined}
               isOptional={status !== "completed"}
               isDisabled={busy}
             />

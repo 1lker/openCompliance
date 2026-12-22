@@ -682,6 +682,7 @@
   "managementReviewNavigation": "Navegação da análise crítica pela direção",
   "managementReview": "Análise crítica pela direção",
   "managementReviewMarkedComplete": "Análise crítica pela direção marcada como concluída.",
+  "dateAfterToday": "A data não pode ser posterior a hoje (UTC).",
   "completeRequiredReviewTopicsFirst": "Conclua primeiro os tópicos obrigatórios da análise",
   "addressEachRequiredTopicOrMarkItNot": "Antes de concluir, aborde cada tópico obrigatório ou marque como não aplicável e justifique.",
   "cannotMarkManagementReviewComplete": "Não é possível concluir a análise crítica pela direção",

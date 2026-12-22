@@ -666,6 +666,7 @@
   "managementReviewNavigation": "マネジメントレビューのナビゲーション",
   "managementReview": "マネジメントレビュー",
   "managementReviewMarkedComplete": "マネジメントレビューを完了にしました。",
+  "dateAfterToday": "今日より後の日付は指定できません（UTC）。",
   "completeRequiredReviewTopicsFirst": "先に必須のレビュー議題を完了してください",
   "addressEachRequiredTopicOrMarkItNot": "完了前に各必須議題に対応するか、理由を付けて適用外にしてください。",
   "cannotMarkManagementReviewComplete": "マネジメントレビューを完了にできません",

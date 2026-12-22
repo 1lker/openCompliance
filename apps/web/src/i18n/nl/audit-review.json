@@ -666,6 +666,7 @@
   "managementReviewNavigation": "Navigatie voor directiebeoordeling",
   "managementReview": "Directiebeoordeling",
   "managementReviewMarkedComplete": "Directiebeoordeling als voltooid gemarkeerd.",
+  "dateAfterToday": "De datum mag niet na vandaag liggen (UTC).",
   "completeRequiredReviewTopicsFirst": "Rond eerst de verplichte beoordelingsonderwerpen af",
   "addressEachRequiredTopicOrMarkItNot": "Behandel elk verplicht onderwerp of markeer het met opgave van reden als niet van toepassing voordat je afrondt.",
   "cannotMarkManagementReviewComplete": "Kan directiebeoordeling niet als voltooid markeren",

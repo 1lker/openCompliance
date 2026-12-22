@@ -666,6 +666,7 @@
   "managementReviewNavigation": "Yönetimin gözden geçirmesi için gezinme bağlantıları",
   "managementReview": "Yönetimin gözden geçirmesi",
   "managementReviewMarkedComplete": "Yönetimin gözden geçirmesi tamamlandı olarak işaretlendi.",
+  "dateAfterToday": "Tarih bugünden sonra olamaz (UTC).",
   "completeRequiredReviewTopicsFirst": "Önce zorunlu konuları tamamlayın",
   "addressEachRequiredTopicOrMarkItNot": "Tamamlamadan önce her zorunlu konuyu ele alın veya gerekçe belirterek uygulanamaz olarak işaretleyin.",
   "cannotMarkManagementReviewComplete": "Yönetimin gözden geçirmesi tamamlandı olarak işaretlenemez",

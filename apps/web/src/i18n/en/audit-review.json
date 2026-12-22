@@ -666,6 +666,7 @@
   "managementReviewNavigation": "Management review navigation",
   "managementReview": "Management review",
   "managementReviewMarkedComplete": "Management review marked complete.",
+  "dateAfterToday": "The date cannot be after today (UTC).",
   "completeRequiredReviewTopicsFirst": "Complete required review topics first",
   "addressEachRequiredTopicOrMarkItNot": "Address each required topic or mark it not applicable with a reason before completing.",
   "cannotMarkManagementReviewComplete": "Cannot mark management review complete",

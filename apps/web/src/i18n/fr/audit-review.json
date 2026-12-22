@@ -666,6 +666,7 @@
   "managementReviewNavigation": "Navigation de la revue de direction",
   "managementReview": "Revue de direction",
   "managementReviewMarkedComplete": "Revue de direction terminée.",
+  "dateAfterToday": "La date ne peut pas être postérieure à aujourd’hui (UTC).",
   "completeRequiredReviewTopicsFirst": "Traitez d’abord les sujets obligatoires",
   "addressEachRequiredTopicOrMarkItNot": "Traitez chaque sujet obligatoire ou marquez-le sans objet en justifiant ce choix avant de terminer.",
   "cannotMarkManagementReviewComplete": "Impossible de terminer la revue de direction",

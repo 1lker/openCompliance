@@ -21,6 +21,7 @@ import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, type PersonRecord } from "../ui/Person";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
+import { todayUtcDate } from "../iso27001-isms/labels";
 import {
   defaultDueDateForSeverity,
   GOVERNANCE_TEXT_MAX,
@@ -519,13 +520,15 @@ export function EffectivenessReviewDrawer({
     ? t("anotherMemberMustReviewEffectiveness")
     : !ISO_DATE.test(reviewedOn)
       ? t("chooseTheReviewDate")
-      : outcome === null
-        ? t("chooseWhetherTheCorrectiveActionWasEffective")
-        : missingCorrectiveAction
-          ? t("recordACorrectiveActionPlanBeforeClosing")
-          : !notes.trim()
-            ? t("describeTheEvidenceVerifiedDuringThisEffectiveness")
-            : null;
+      : reviewedOn > todayUtcDate()
+        ? t("dateAfterToday")
+        : outcome === null
+          ? t("chooseWhetherTheCorrectiveActionWasEffective")
+          : missingCorrectiveAction
+            ? t("recordACorrectiveActionPlanBeforeClosing")
+            : !notes.trim()
+              ? t("describeTheEvidenceVerifiedDuringThisEffectiveness")
+              : null;
 
   const isDirty = reviewedOn !== initialReviewedOnRef.current
     || outcome !== null
@@ -606,6 +609,7 @@ export function EffectivenessReviewDrawer({
         label={t("reviewedOnUTC")}
         value={toDateValue(reviewedOn)}
         onChange={(value) => setReviewedOn(value ?? "")}
+        status={reviewedOn > todayUtcDate() ? { type: "error", message: t("dateAfterToday") } : undefined}
         isDisabled={busy || isSameAsOwner}
       />
       <RadioList

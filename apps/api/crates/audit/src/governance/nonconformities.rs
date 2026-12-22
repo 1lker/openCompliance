@@ -17,7 +17,8 @@ use utoipa::ToSchema;
 
 use super::{
     PinTarget, ReadRecordQuery, ReadScope, Reader, RevisionQuery, WriteBinding, record_event,
-    request_digest, resolve_detail_read, reviewed_by, today_utc, valid_date, valid_opt_date,
+    request_digest, require_done_by_today, resolve_detail_read, reviewed_by, today_utc, valid_date,
+    valid_opt_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -2702,6 +2703,7 @@ pub async fn record_effectiveness_review(
         if current.status == NonconformityStatus::Closed {
             return Err(conflict(ErrorCode::NonconformityAlreadyClosed));
         }
+        require_done_by_today(&mut tx, input.reviewed_on, ErrorCode::ReviewedOnInFuture).await?;
         // Acceptance 3: effectiveness review MUST be performed by someone other than the owner.
         if member.member_id == current.owner_member_id {
             return Err(conflict(ErrorCode::SamePersonEffectivenessReview));
