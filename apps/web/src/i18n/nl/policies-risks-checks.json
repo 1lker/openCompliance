@@ -2059,6 +2059,7 @@
     "plan": "Plan"
   },
   "customTests": {
+    "lastResult": "Laatste resultaat",
     "create": "Nieuwe eigen test",
     "edit": "Eigen test bewerken",
     "turnOn": "Test inschakelen",

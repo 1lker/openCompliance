@@ -2059,6 +2059,7 @@
     "plan": "Plan"
   },
   "customTests": {
+    "lastResult": "Son sonuç",
     "create": "Yeni özel test",
     "edit": "Özel testi düzenle",
     "turnOn": "Testi etkinleştir",

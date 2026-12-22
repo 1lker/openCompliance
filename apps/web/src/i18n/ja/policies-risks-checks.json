@@ -2059,6 +2059,7 @@
     "plan": "計画"
   },
   "customTests": {
+    "lastResult": "最新の結果",
     "create": "カスタムテストを作成",
     "edit": "カスタムテストを編集",
     "turnOn": "テストを有効にする",

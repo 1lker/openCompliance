@@ -2059,6 +2059,7 @@
     "plan": "Plan"
   },
   "customTests": {
+    "lastResult": "Last result",
     "create": "New custom test",
     "edit": "Edit custom test",
     "turnOn": "Turn on test",

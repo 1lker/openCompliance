@@ -2145,6 +2145,7 @@
     "plan": "Plan"
   },
   "customTests": {
+    "lastResult": "Último resultado",
     "create": "Nueva prueba personalizada",
     "edit": "Editar prueba personalizada",
     "turnOn": "Activar prueba",

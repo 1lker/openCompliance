@@ -2145,6 +2145,7 @@
     "plan": "Piano"
   },
   "customTests": {
+    "lastResult": "Ultimo risultato",
     "create": "Nuovo test personalizzato",
     "edit": "Modifica test personalizzato",
     "turnOn": "Attiva test",

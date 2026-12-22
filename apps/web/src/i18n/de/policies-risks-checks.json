@@ -2059,6 +2059,7 @@
     "plan": "Tarif"
   },
   "customTests": {
+    "lastResult": "Letztes Ergebnis",
     "create": "Neuer eigener Test",
     "edit": "Eigenen Test bearbeiten",
     "turnOn": "Test aktivieren",
