@@ -535,6 +535,7 @@
   gap: var(--spacing-1) var(--spacing-3);
   min-inline-size: 0;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 /* The organisation's accent, where it chose one: the tint and ink of every "on" state, never a status colour. */
