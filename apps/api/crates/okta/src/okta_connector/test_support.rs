@@ -375,7 +375,7 @@ pub fn lena_excluded() -> Exclusion {
 
 /// A fresh P-256 private key in a file of its own, with its PEM.
 pub fn private_key() -> (tempfile::TempDir, PathBuf, String) {
-    let key = rcgen::KeyPair::generate().unwrap();
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
     let pem = key.serialize_pem();
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("okta-service-app.pem");
