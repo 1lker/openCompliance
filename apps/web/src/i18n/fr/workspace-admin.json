@@ -1721,7 +1721,12 @@
       "policy_review": "Revue de politique",
       "policy_publication": "Politique à publier",
       "policy_changes": "Modifications de la politique",
-      "document_signature": "Signature"
+      "document_signature": "Signature",
+      "ai_system_review": "Revue d’un système d’IA",
+      "obligation_review": "Revue d’une obligation",
+      "dpia_review": "Revue d’AIPD",
+      "transfer_assessment_review": "Revue d’une évaluation de transfert",
+      "management_review_action": "Action de revue de direction"
     },
     "scope": {
       "mine": "Mon travail",

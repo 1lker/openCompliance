@@ -1721,7 +1721,12 @@
       "policy_review": "Revisione della policy",
       "policy_publication": "Policy da pubblicare",
       "policy_changes": "Modifiche alla policy",
-      "document_signature": "Firma"
+      "document_signature": "Firma",
+      "ai_system_review": "Revisione di un sistema di IA",
+      "obligation_review": "Revisione di un obbligo",
+      "dpia_review": "Revisione DPIA",
+      "transfer_assessment_review": "Revisione di una valutazione di trasferimento",
+      "management_review_action": "Azione del riesame della direzione"
     },
     "scope": {
       "mine": "Personale",

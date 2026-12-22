@@ -1688,7 +1688,12 @@
       "policy_review": "Beleidsbeoordeling",
       "policy_publication": "Te publiceren beleid",
       "policy_changes": "Wijzigingen in beleid",
-      "document_signature": "Handtekening"
+      "document_signature": "Handtekening",
+      "ai_system_review": "Beoordeling van AI-systeem",
+      "obligation_review": "Beoordeling van verplichting",
+      "dpia_review": "DPIA-beoordeling",
+      "transfer_assessment_review": "Beoordeling van doorgiftebeoordeling",
+      "management_review_action": "Actie uit directiebeoordeling"
     },
     "scope": {
       "mine": "Van mij",

@@ -1688,7 +1688,12 @@
       "policy_review": "Politika gözden geçirmesi",
       "policy_publication": "Yayımlanacak politika",
       "policy_changes": "Politika değişiklikleri",
-      "document_signature": "İmza"
+      "document_signature": "İmza",
+      "ai_system_review": "Yapay zeka sistemi gözden geçirmesi",
+      "obligation_review": "Yükümlülük gözden geçirmesi",
+      "dpia_review": "DPIA gözden geçirmesi",
+      "transfer_assessment_review": "Aktarım değerlendirmesi gözden geçirmesi",
+      "management_review_action": "Yönetim gözden geçirmesi aksiyonu"
     },
     "scope": {
       "mine": "Benim",

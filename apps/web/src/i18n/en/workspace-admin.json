@@ -1688,7 +1688,12 @@
       "policy_review": "Policy review",
       "policy_publication": "Policy to publish",
       "policy_changes": "Policy changes",
-      "document_signature": "Signature"
+      "document_signature": "Signature",
+      "ai_system_review": "AI system review",
+      "obligation_review": "Obligation review",
+      "dpia_review": "DPIA review",
+      "transfer_assessment_review": "Transfer assessment review",
+      "management_review_action": "Management review action"
     },
     "scope": {
       "mine": "Mine",

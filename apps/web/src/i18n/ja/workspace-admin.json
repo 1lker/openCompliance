@@ -1688,7 +1688,12 @@
       "policy_review": "ポリシーのレビュー",
       "policy_publication": "公開待ちのポリシー",
       "policy_changes": "ポリシーの修正",
-      "document_signature": "署名"
+      "document_signature": "署名",
+      "ai_system_review": "AI システムのレビュー",
+      "obligation_review": "義務のレビュー",
+      "dpia_review": "DPIA のレビュー",
+      "transfer_assessment_review": "移転評価のレビュー",
+      "management_review_action": "マネジメントレビューのアクション"
     },
     "scope": {
       "mine": "自分のみ",

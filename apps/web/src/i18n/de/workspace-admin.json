@@ -1688,7 +1688,12 @@
       "policy_review": "Richtlinienprüfung",
       "policy_publication": "Richtlinie zu veröffentlichen",
       "policy_changes": "Änderungen an der Richtlinie",
-      "document_signature": "Unterschrift"
+      "document_signature": "Unterschrift",
+      "ai_system_review": "Prüfung eines KI-Systems",
+      "obligation_review": "Prüfung einer Verpflichtung",
+      "dpia_review": "DSFA-Überprüfung",
+      "transfer_assessment_review": "Überprüfung einer Transferbewertung",
+      "management_review_action": "Maßnahme aus Managementbewertung"
     },
     "scope": {
       "mine": "Meine",

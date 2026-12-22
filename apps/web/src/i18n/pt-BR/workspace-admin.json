@@ -1721,7 +1721,12 @@
       "policy_review": "Revisão de política",
       "policy_publication": "Política a publicar",
       "policy_changes": "Alterações na política",
-      "document_signature": "Assinatura"
+      "document_signature": "Assinatura",
+      "ai_system_review": "Revisão de sistema de IA",
+      "obligation_review": "Revisão de obrigação",
+      "dpia_review": "Revisão de RIPD",
+      "transfer_assessment_review": "Revisão de avaliação de transferência",
+      "management_review_action": "Ação da análise crítica pela direção"
     },
     "scope": {
       "mine": "Meus itens",

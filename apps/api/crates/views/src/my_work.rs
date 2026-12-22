@@ -102,10 +102,20 @@ pub enum WorkKind {
     PolicyChanges,
     /// A document that waits for the member's signature.
     DocumentSignature,
+    /// The next review of an AI system.
+    AiSystemReview,
+    /// The next review of a legal or contractual obligation.
+    ObligationReview,
+    /// The next review of a data protection impact assessment.
+    DpiaReview,
+    /// The next review of a transfer assessment.
+    TransferAssessmentReview,
+    /// An open action a management review decided.
+    ManagementReviewAction,
 }
 
 impl WorkKind {
-    const ALL: [Self; 49] = [
+    const ALL: [Self; 54] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -155,6 +165,11 @@ impl WorkKind {
         Self::PolicyPublication,
         Self::PolicyChanges,
         Self::DocumentSignature,
+        Self::AiSystemReview,
+        Self::ObligationReview,
+        Self::DpiaReview,
+        Self::TransferAssessmentReview,
+        Self::ManagementReviewAction,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -208,6 +223,11 @@ impl WorkKind {
             Self::PolicyPublication => "policy_publication",
             Self::PolicyChanges => "policy_changes",
             Self::DocumentSignature => "document_signature",
+            Self::AiSystemReview => "ai_system_review",
+            Self::ObligationReview => "obligation_review",
+            Self::DpiaReview => "dpia_review",
+            Self::TransferAssessmentReview => "transfer_assessment_review",
+            Self::ManagementReviewAction => "management_review_action",
         }
     }
 
@@ -292,6 +312,9 @@ pub(crate) enum WorkAction {
     RecordPolicyReview,
     RevisePolicy,
     SignDocument,
+    ReviewGovernanceRecord,
+    ReviewPrivacyAssessment,
+    CompleteManagementReviewAction,
 }
 
 impl WorkAction {
@@ -346,6 +369,9 @@ impl WorkAction {
             Self::RecordPolicyReview => "record_policy_review",
             Self::RevisePolicy => "revise_policy",
             Self::SignDocument => "sign_document",
+            Self::ReviewGovernanceRecord => "review_governance_record",
+            Self::ReviewPrivacyAssessment => "review_privacy_assessment",
+            Self::CompleteManagementReviewAction => "complete_management_review_action",
         }
     }
 }

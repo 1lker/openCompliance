@@ -1721,7 +1721,12 @@
       "policy_review": "Revisión de política",
       "policy_publication": "Política por publicar",
       "policy_changes": "Cambios en la política",
-      "document_signature": "Firma"
+      "document_signature": "Firma",
+      "ai_system_review": "Revisión de sistema de IA",
+      "obligation_review": "Revisión de obligación",
+      "dpia_review": "Revisión de EIPD",
+      "transfer_assessment_review": "Revisión de evaluación de transferencia",
+      "management_review_action": "Acción de la revisión por la dirección"
     },
     "scope": {
       "mine": "Lo mío",

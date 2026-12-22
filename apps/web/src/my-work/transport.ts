@@ -113,6 +113,9 @@ const workActions: readonly WorkAction[] = [
   "record_policy_review",
   "revise_policy",
   "sign_document",
+  "review_governance_record",
+  "review_privacy_assessment",
+  "complete_management_review_action",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueToday", "dueSoon", "upcoming"];
@@ -181,6 +184,11 @@ export const allWorkKinds: readonly WorkKind[] = [
   "policy_publication",
   "policy_changes",
   "document_signature",
+  "ai_system_review",
+  "obligation_review",
+  "dpia_review",
+  "transfer_assessment_review",
+  "management_review_action",
 ];
 const workKinds = allWorkKinds;
 
@@ -744,6 +752,15 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     // The treatment plan is on the risk's first tab.
     case "risk_treatment_item":
       return item.parentId ? riskRecordHref(item.parentId) : views["risk-register"].href;
+    case "ai_system_review":
+    case "obligation_review":
+      return workspaceHref("governance", { record: item.id });
+    case "dpia_review":
+      return workspaceHref("dpias", { record: item.id });
+    case "transfer_assessment_review":
+      return workspaceHref("transfer-assessments", { record: item.id });
+    case "management_review_action":
+      return item.parentId ? managementReviewHref(item.parentId, "decisions") : governanceHref({ section: "reviews" });
     case "document_signature":
       return workspaceHref("assigned-policies");
     case "policy_publication":
