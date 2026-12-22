@@ -19,7 +19,7 @@ Rules: DESIGN.md §4.5, "Skeletons and loading states", "Loading and refresh". C
   section the same frame, compact; only inside a card or a floating panel (peek, drawer, dialog, popover, Home card) quiet
   and start-aligned with no frame. An empty Settings pane is framed and centred. Never a bare "No … yet" `Text`
   (`pnpm lint` refuses it); a list with nothing yet hides its search and filters (`page.css`) but keeps a view switch (`FilterSelector isViewSwitch`, such as Active / Retired), `no-results` keeps them all.
-- A filter that matched nothing: `No <records> match` with `Clear filters`. No illustration in a list's empty state.
+- A filter that matched nothing: `No <records> match` with `Clear filters`. No illustration: the state's own icon tile is drawn by `EmptyState` on a page, never passed in.
 - New code does not import Astryx `EmptyState`; old sites move when their file is touched.
 
 ## Failure and conditions

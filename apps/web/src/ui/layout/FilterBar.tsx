@@ -274,6 +274,8 @@ function enhancePopoverFilter(child: ReactNode): ReactNode {
       isLabelHidden: false,
       isOptional: false,
       width: "100%",
+      // The label is on show here, so the empty box says what it means instead of repeating the label.
+      placeholder: translate("any"),
     });
   }
   if (child.type === MultiSelector) {
