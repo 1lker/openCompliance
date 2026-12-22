@@ -668,5 +668,32 @@
   "impact5": "Gravissimo",
   "tierScopeHint": "Il livello determina la frequenza dei riesami del fornitore e gli elementi da esaminare.",
   "treatmentAndResidualRisk": "Trattamento e rischio residuo",
-  "result": "Risultato"
+  "result": "Risultato",
+  "opening": {
+    "reviewOverdue": "Il riesame era previsto per il {{date}}.",
+    "reviewDueSoon": "Il prossimo riesame è previsto per il {{date}}.",
+    "certificateExpired": "Il certificato è scaduto il {{date}}.",
+    "noAgreement": "Riceve dati personali e non è registrato alcun accordo sul trattamento dei dati.",
+    "reviewedContinue": "L’ultimo riesame, del {{date}}, ha deciso di continuare con questo fornitore.",
+    "reviewedConditions": "L’ultimo riesame, del {{date}}, ha deciso di continuare con condizioni.",
+    "reviewedEnd": "L’ultimo riesame, del {{date}}, ha deciso di terminare il rapporto.",
+    "reviewed": "L’ultimo riesame di questo fornitore è del {{date}}.",
+    "notReviewed": "Questo fornitore non è ancora stato riesaminato.",
+    "ended": "Il rapporto con questo fornitore è terminato il {{date}}.",
+    "endedUndated": "Il rapporto con questo fornitore è terminato.",
+    "dataUnknown": "Non è registrato che cosa è successo ai tuoi dati.",
+    "noTier": "Questo fornitore non ha ancora un livello.",
+    "tierWhy": "Il livello determina la frequenza dei riesami.",
+    "findingsOverdue_one": "{{value}} rilievo degli ultimi riesami è scaduto.",
+    "findingsOverdue_many": "{{value}} rilievi degli ultimi riesami sono scaduti.",
+    "findingsOverdue_other": "{{value}} rilievi degli ultimi riesami sono scaduti.",
+    "findingsOpen_one": "{{value}} rilievo degli ultimi riesami è ancora aperto.",
+    "findingsOpen_many": "{{value}} rilievi degli ultimi riesami sono ancora aperti.",
+    "findingsOpen_other": "{{value}} rilievi degli ultimi riesami sono ancora aperti.",
+    "steps": "Percorso finora",
+    "overdueFindings": "Rilievi scaduti",
+    "openFindings": "Rilievi aperti",
+    "closedFindings": "Rilievi chiusi",
+    "late": "In ritardo"
+  }
 }
