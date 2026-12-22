@@ -193,6 +193,14 @@ pub struct SamlPost {
     confirm: Option<String>,
 }
 
+// SAML's own attributes carry no namespace. `Node::attribute` with a bare name also
+// matches a prefixed one, such as `x:Destination`, so compare the namespace too.
+fn unqualified<'a>(node: roxmltree::Node<'a, '_>, name: &str) -> Option<&'a str> {
+    node.attributes()
+        .find(|a| a.namespace().is_none() && a.name() == name)
+        .map(|a| a.value())
+}
+
 // The verifier also supports response-only signatures. Require an assertion signature
 // and never treat a solicited assertion as an unsolicited IdP launch.
 fn verify(xml: &str, expect: &sp::Expect<'_>) -> Result<sp::Assertion, AppError> {
@@ -201,6 +209,7 @@ fn verify(xml: &str, expect: &sp::Expect<'_>) -> Result<sp::Assertion, AppError>
         roxmltree::ParsingOptions {
             allow_dtd: false,
             nodes_limit: 50000,
+            entity_resolver: None,
         },
     )
     .map_err(|_| refused())?;
@@ -212,11 +221,11 @@ fn verify(xml: &str, expect: &sp::Expect<'_>) -> Result<sp::Assertion, AppError>
     if !assertion
         .children()
         .any(|n| n.has_tag_name(("http://www.w3.org/2000/09/xmldsig#", "Signature")))
-        || root.attribute("Destination") != Some(expect.acs_url)
-        || root.attribute("InResponseTo") != expect.request_id
+        || unqualified(root, "Destination") != Some(expect.acs_url)
+        || unqualified(root, "InResponseTo") != expect.request_id
         || assertion
             .descendants()
-            .filter_map(|n| n.attribute("InResponseTo"))
+            .filter_map(|n| unqualified(n, "InResponseTo"))
             .any(|id| Some(id) != expect.request_id)
         || doc.descendants().any(|n| n.ancestors().nth(64).is_some())
     {
@@ -295,13 +304,11 @@ pub async fn consume(
             roxmltree::ParsingOptions {
                 allow_dtd: false,
                 nodes_limit: 50000,
+                entity_resolver: None,
             },
         )
         .map_err(|_| refused())?;
-        let request = doc
-            .root_element()
-            .attribute("InResponseTo")
-            .map(str::to_owned);
+        let request = unqualified(doc.root_element(), "InResponseTo").map(str::to_owned);
         let assertion = verify(
             &xml,
             &sp::Expect {
@@ -666,6 +673,10 @@ pub(crate) async fn check_saml_assertions() {
     ] {
         rejected.push((name, signed.replace(assertion, &replacement), &expect));
     }
+
+    let namespaced_destination =
+        signed.replacen("Destination=", r#"xmlns:x="urn:other" x:Destination="#, 1);
+    rejected.push(("namespaced destination", namespaced_destination, &expect));
 
     for (name, response, policy) in rejected {
         assert!(verify(&response, policy).is_err(), "accepted {name}");
