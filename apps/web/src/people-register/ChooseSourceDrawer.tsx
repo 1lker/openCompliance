@@ -57,7 +57,7 @@ export default function ChooseSourceDrawer({
       error={saving.isError
         ? apiErrorCode(saving.error) === "people_source_not_connected"
           ? t("source.optionNotConnected")
-          : t("source.couldNotChange")
+          : apiErrorCode(saving.error) === "collection_paused" ? t("source.paused") : t("source.couldNotChange")
         : undefined}
     >
       <RadioList label={t("source.source")} value={choice} isDisabled={saving.isPending}

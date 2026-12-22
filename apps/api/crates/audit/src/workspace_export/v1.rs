@@ -1708,7 +1708,7 @@ pub(super) const TABLES: &[Table] = &[
     table!(people_sources, Export(Workspace),
         Export(Portable) => [workspace_id, provider, chosen_by_member_id, chosen_at, read_at,
             attempted_at, failure],
-        Never(Operational) => [connection_generation, next_read_at],
+        Never(Operational) => [connection_generation, kept_read_began_at, next_read_at],
     ),
     table!(personio_check_schedules, Export(Workspace),
         Export(Portable) => [workspace_id, interval_hours, enabled, updated_by_member_id,

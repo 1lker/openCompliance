@@ -14,6 +14,8 @@ CREATE TABLE people_sources (
     attempted_at timestamptz,
     -- Why the latest attempt read nothing; null after a complete read.
     failure text CHECK (failure IN ('refused', 'rate_limited', 'unavailable', 'not_connected')),
+    -- When the read that was kept last began. One that began earlier and ends later is not kept.
+    kept_read_began_at timestamptz,
     next_read_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     CHECK (failure IS NULL OR attempted_at IS NOT NULL)
 );
@@ -55,12 +57,10 @@ CREATE TABLE people_source_decisions (
     -- The state the account was in when it was decided. "Works here" covers only that state.
     account_state text NOT NULL
         CHECK (account_state IN ('active', 'not_started', 'suspended', 'deleted')),
-    -- Null when the people directory had already recorded that the person left.
-    decided_by_member_id text,
+    decided_by_member_id text NOT NULL,
     decided_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     PRIMARY KEY (workspace_id, id),
-    CHECK (left_on IS NULL OR decision = 'left'),
-    CHECK (decided_by_member_id IS NOT NULL OR decision = 'left')
+    CHECK (left_on IS NULL OR decision = 'left')
 );
 CREATE INDEX people_source_decisions_latest
     ON people_source_decisions (workspace_id, provider, account_id, id DESC);

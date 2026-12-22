@@ -35641,6 +35641,8 @@ export interface components {
         };
         /** @description One account of the chosen directory. */
         PeopleSourceAccount: {
+            /** @description The account is suspended or deleted, and another account that is in use has its address. */
+            addressInUse: boolean;
             /** Format: date-time */
             decidedAt: string | null;
             decidedBy: components["schemas"]["PersonRef"] | null;
@@ -35650,7 +35652,7 @@ export interface components {
             id: string;
             /**
              * Format: date
-             * @description The day the person left, when an operator recorded it.
+             * @description The day the person left, when an operator or the people directory recorded it.
              */
             leftOn: string | null;
             leftOutReason: components["schemas"]["PeopleSourceLeftOutReason"] | null;
@@ -99730,7 +99732,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The identity provider is not connected */
+            /** @description The identity provider is not connected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -99941,6 +99943,15 @@ export interface operations {
             };
             /** @description Workspace unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

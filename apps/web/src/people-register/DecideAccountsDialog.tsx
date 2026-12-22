@@ -69,6 +69,9 @@ export default function DecideAccountsDialog({
       if (failure instanceof ControlScopeError || isAuthError(failure)) onScopeError(failure);
     },
   });
+  // The address moved on to an account in use: the same person's newer one, or someone else's.
+  const isReplaced = only?.addressInUse === true;
+  const isRecordedLeaver = only != null && view === "to_confirm" && only.leftOn != null;
   const options = (["left", "here", "left_out"] as const).filter((option) => option !== REPEATS[view]);
 
   return (
@@ -83,12 +86,16 @@ export default function DecideAccountsDialog({
         ? apiErrorCode(saving.error) === "people_source_changed" ? t("source.accountChanged") : t("source.couldNotSave")
         : undefined}
     >
+      {isReplaced && <Text>{t("source.addressInUse", { email: only.email })}</Text>}
+      {!only && accounts.some((account) => account.addressInUse) && <Text>{t("source.addressesInUse")}</Text>}
+      {isRecordedLeaver && <Text>{t("source.recordedAsLeft")}</Text>}
       <RadioList label={t("source.answer")} isLabelHidden value={decision ?? ""} isDisabled={saving.isPending}
         onChange={(value) => setDecision(options.find((option) => option === value) ?? null)}>
         {options.map((option) => (
           <RadioListItem key={option} value={option} align="first-line"
             label={option === "left" ? t("source.hasLeft") : option === "here" ? t("source.worksHere") : t("source.notAPerson")}
-            description={option === "left" ? t("source.hasLeftHint") : option === "here" ? t("source.worksHereHint") : t("source.notAPersonHint")} />
+            description={option === "left" ? t(isReplaced ? "source.hasLeftReplacedHint" : "source.hasLeftHint")
+              : option === "here" ? (isRecordedLeaver ? undefined : t(isReplaced ? "source.worksHereReplacedHint" : "source.worksHereHint")) : t("source.notAPersonHint")} />
         ))}
       </RadioList>
       {decision === "left" && (only ? (

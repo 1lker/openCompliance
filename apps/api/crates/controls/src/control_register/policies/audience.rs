@@ -1369,7 +1369,8 @@ pub async fn create_person(
 
 /// The external references of people who came from a roster: the provider's name, a colon and its
 /// own ID of the person.
-const ROSTER_REF_PATTERN: &str = "^(rippling|bamboohr|deel|personio|google_workspace|okta|entra):";
+pub(crate) const ROSTER_REF_PATTERN: &str =
+    "^(rippling|bamboohr|deel|personio|google_workspace|okta|entra):";
 
 /// What applying a people roster changed in the directory.
 #[derive(Clone, Copy, Debug, Default)]
@@ -1392,6 +1393,7 @@ pub(crate) async fn apply_roster_people_in_tx(
     today: NaiveDate,
 ) -> Result<AppliedRoster, AppError> {
     let mut applied = AppliedRoster::default();
+    let from_directory = people_source::is_provider(recorded.provider);
     let roster_providers: Vec<&str> = recorded
         .providers()
         .into_iter()
@@ -1399,17 +1401,16 @@ pub(crate) async fn apply_roster_people_in_tx(
         .collect();
     // An HR roster carries no names. An identity provider's list does, with the day each account
     // was created, which stands in for the day a person joined when the directory has no hire date.
-    let listed_accounts: BTreeMap<String, people_source::Account> =
-        if people_source::is_provider(recorded.provider) {
-            people_source::accounts(&mut *connection, workspace_id, recorded.provider)
-                .await
-                .map_err(errors::database_unavailable)?
-                .into_iter()
-                .map(|account| (account.account_id.clone(), account))
-                .collect()
-        } else {
-            BTreeMap::new()
-        };
+    let listed_accounts: BTreeMap<String, people_source::Account> = if from_directory {
+        people_source::accounts(&mut *connection, workspace_id, recorded.provider)
+            .await
+            .map_err(errors::database_unavailable)?
+            .into_iter()
+            .map(|account| (account.account_id.clone(), account))
+            .collect()
+    } else {
+        BTreeMap::new()
+    };
     let clean_external_ref = |raw: &str| -> String {
         raw.trim()
             .chars()
@@ -1417,7 +1418,12 @@ pub(crate) async fn apply_roster_people_in_tx(
             .take(EXTERNAL_REF_MAX)
             .collect()
     };
-    for hr_person in &recorded.roster.people {
+    let mut people: Vec<&hr_roster::Person> = recorded.roster.people.iter().collect();
+    if from_directory {
+        // Leavers first, so someone who was given a leaver's address is not taken for them.
+        people.sort_by_key(|person| person.status != HrStatus::Leaver);
+    }
+    for hr_person in people {
         if only.is_some_and(|only| !only.contains(&hr_person.id)) {
             continue;
         }
@@ -1481,13 +1487,22 @@ pub(crate) async fn apply_roster_people_in_tx(
             Some(found) => Some(found),
             None => {
                 if let Some(ref em) = email {
+                    // An identity provider can give a leaver's address to a new account. Its
+                    // person is then not the leaver, and the leaver's old account does not close
+                    // the person of the new one.
                     let by_email: Vec<(i64, bool)> = sqlx::query_as(
                         "SELECT id, active FROM policy_directory_people
                          WHERE workspace_id = $1 AND lower(email) = lower($2)
+                           AND (NOT $3 OR CASE WHEN $4
+                                THEN split_part(COALESCE(external_ref, ''), ':', 1) <> $5
+                                ELSE active END)
                          LIMIT 2",
                     )
                     .bind(workspace_id)
                     .bind(em)
+                    .bind(from_directory)
+                    .bind(hr_person.status == HrStatus::Leaver)
+                    .bind(recorded.provider.as_str())
                     .fetch_all(&mut *connection)
                     .await
                     .map_err(errors::database_unavailable)?;

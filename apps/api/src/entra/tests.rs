@@ -1073,6 +1073,21 @@ async fn the_people_list_holds_every_page_or_nobody(
         assert_eq!(after, held, "{expected:?}");
     }
 
+    // A slow read that began before another one was kept does not replace it.
+    let mut other = pool.acquire().await.unwrap();
+    let slow = people_source::begin(&mut other, workspace)
+        .await
+        .unwrap()
+        .unwrap();
+    let (failure, _, complete, _, _) = read(microsoft::full_last_page()).await;
+    assert_eq!((failure, complete), (None, true));
+    assert!(
+        !people_source::store(&mut other, &slow, &Err(ReadFailure::Unavailable))
+            .await
+            .unwrap()
+    );
+    drop(other);
+
     // A complete list without Mei asks about them; it does not drop them.
     let (failure, held, complete, people, unconfirmed) = read((200, json!({ "value": [] }))).await;
     assert_eq!((failure, complete), (None, true));

@@ -128,7 +128,8 @@ pub enum LeftOutReason {
 pub enum Standing {
     /// In the list as someone who works here.
     Person,
-    /// Suspended or deleted, and nobody has said whether the person left.
+    /// Suspended or deleted, and nobody has said whether the person left; or in use although the
+    /// person is recorded as having left.
     ToConfirm,
     /// An operator confirmed that the person left.
     Left,
@@ -226,19 +227,51 @@ pub struct Account {
     /// Who decided, as [`open_compliance_core::people::PersonRef`].
     #[sqlx(json(nullable))]
     pub decided_by: Option<PersonRef>,
+    /// The day the people directory recorded that this account's person left, when nobody has
+    /// answered for the account since.
+    pub recorded_left_on: Option<NaiveDate>,
+}
+
+impl AccountState {
+    /// Suspended or deleted, so nobody can use the account.
+    fn gone(self) -> bool {
+        matches!(self, Self::Suspended | Self::Deleted)
+    }
 }
 
 impl Account {
-    fn gone(&self) -> bool {
-        matches!(self.state, AccountState::Suspended | AccountState::Deleted)
+    /// The day the account's person left, as an operator or the people directory recorded it.
+    pub fn person_left_on(&self) -> Option<NaiveDate> {
+        self.left_on.or(self.recorded_left_on)
+    }
+
+    /// The person left, by an operator's answer or the people directory's record. They stay a
+    /// leaver while an account that can be used waits for a new answer.
+    fn person_left(&self) -> bool {
+        self.decision == Some(Decision::Left) || self.recorded_left_on.is_some()
     }
 
     /// Where the account stands, and why when it is left out.
     pub fn standing(&self) -> (Standing, Option<LeftOutReason>) {
         match self.decision {
+            // Confirmed for a closed account that can be used again since.
+            Some(Decision::Left)
+                if !self.state.gone() && self.decided_state.is_some_and(AccountState::gone) =>
+            {
+                return (Standing::ToConfirm, None);
+            }
             Some(Decision::Left) => return (Standing::Left, None),
             Some(Decision::LeftOut) => return (Standing::LeftOut, Some(LeftOutReason::ByHand)),
-            Some(Decision::Here) if !self.gone() || self.decided_state == Some(self.state) => {
+            _ if self.recorded_left_on.is_some() => {
+                return if self.state.gone() {
+                    (Standing::Left, None)
+                } else {
+                    (Standing::ToConfirm, None)
+                };
+            }
+            Some(Decision::Here)
+                if !self.state.gone() || self.decided_state == Some(self.state) =>
+            {
                 return (Standing::Person, None);
             }
             // Someone said the person works here, so the address no longer leaves them out, and
@@ -249,7 +282,7 @@ impl Account {
         if let Some(reason) = left_out_reason(self.guest, self.email.as_deref()) {
             return (Standing::LeftOut, Some(reason));
         }
-        if self.gone() {
+        if self.state.gone() {
             (Standing::ToConfirm, None)
         } else {
             (Standing::Person, None)
@@ -262,7 +295,9 @@ impl Account {
             status,
             source_status: self.source_status.clone(),
             start_date: self.start_date,
-            end_date: (status == Status::Leaver).then_some(self.left_on).flatten(),
+            end_date: (status == Status::Leaver)
+                .then(|| self.person_left_on())
+                .flatten(),
             work_email: self.email.clone(),
             manager_id: None,
             department: self.department.clone(),
@@ -273,6 +308,24 @@ impl Account {
             screening: None,
         }
     }
+}
+
+/// The account in use that has the address of `account`, which is suspended or deleted: the same
+/// person's newer account, or that of someone who was given the address since.
+pub fn successor<'a>(accounts: &'a [Account], account: &Account) -> Option<&'a Account> {
+    let address = account.email.as_deref()?.to_lowercase();
+    if !account.state.gone() {
+        return None;
+    }
+    accounts.iter().find(|other| {
+        other.account_id != account.account_id
+            && !other.state.gone()
+            && other.standing().0 == Standing::Person
+            && other
+                .email
+                .as_deref()
+                .is_some_and(|email| email.to_lowercase() == address)
+    })
 }
 
 /// The workspace's chosen identity provider and how its last read went.
@@ -339,7 +392,8 @@ pub async fn chosen(
     .await
 }
 
-/// Every stored account of the workspace's source, by ID, with the newest decision about each.
+/// Every stored account of the workspace's source, by ID, with the newest decision about each and
+/// whether the people directory recorded since that its person left.
 pub async fn accounts(
     connection: &mut PgConnection,
     workspace: &str,
@@ -350,7 +404,7 @@ pub async fn accounts(
                 account.title, account.state, account.source_status, account.guest,
                 account.start_date, account.created_on, account.state_since,
                 decided.decision, decided.left_on, decided.account_state AS decided_state,
-                decided.decided_at,
+                decided.decided_at, recorded.left_on AS recorded_left_on,
                 ",
         person_sql!("account.workspace_id", "decided.decided_by_member_id"),
         " AS decided_by
@@ -362,6 +416,21 @@ pub async fn accounts(
                    = (account.workspace_id, account.provider, account.account_id)
              ORDER BY decision.id DESC LIMIT 1
          ) decided ON true
+         LEFT JOIN LATERAL (
+             SELECT person.left_on
+             FROM policy_directory_people person
+             WHERE person.workspace_id = account.workspace_id AND NOT person.active
+               AND (person.external_ref = account.provider || ':' || account.account_id
+                    OR lower(person.email) = lower(account.email))
+               AND (decided.decision IS NULL
+                    OR (decided.decision = 'here' AND decided.decided_at < person.left_at))
+               AND NOT EXISTS (
+                   SELECT 1 FROM policy_directory_people present
+                   WHERE present.workspace_id = account.workspace_id AND present.active
+                     AND (present.external_ref = account.provider || ':' || account.account_id
+                          OR lower(present.email) = lower(account.email)))
+             ORDER BY person.left_on DESC, person.id DESC LIMIT 1
+         ) recorded ON true
          WHERE account.workspace_id = $1 AND account.provider = $2
          ORDER BY account.account_id"
     ))
@@ -418,6 +487,9 @@ pub fn roster(source: &Source, accounts: &[Account]) -> Roster {
     }
     for account in accounts {
         match account.standing().0 {
+            Standing::ToConfirm if account.person_left() => {
+                roster.people.push(account.person(Status::Leaver));
+            }
             Standing::Person => roster.people.push(account.person(
                 if account.state == AccountState::NotStarted {
                     Status::NotStarted
@@ -450,6 +522,7 @@ pub struct Read {
     pub workspace: String,
     pub provider: Provider,
     chosen_at: DateTime<Utc>,
+    began_at: DateTime<Utc>,
     generation: i64,
 }
 
@@ -459,8 +532,8 @@ pub async fn begin(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Read>, sqlx::Error> {
-    let row = sqlx::query_as::<_, (String, DateTime<Utc>, i64)>(
-        "SELECT source.provider, source.chosen_at,
+    let row = sqlx::query_as::<_, (String, DateTime<Utc>, DateTime<Utc>, i64)>(
+        "SELECT source.provider, source.chosen_at, clock_timestamp(),
                 COALESCE(inventory.connection_generation, 0)
          FROM people_sources source
          LEFT JOIN connector_inventory inventory
@@ -471,11 +544,12 @@ pub async fn begin(
     .bind(workspace)
     .fetch_optional(connection)
     .await?;
-    Ok(row.and_then(|(provider, chosen_at, generation)| {
+    Ok(row.and_then(|(provider, chosen_at, began_at, generation)| {
         Some(Read {
             workspace: workspace.to_owned(),
             provider: Provider::parse(&provider)?,
             chosen_at,
+            began_at,
             generation,
         })
     }))
@@ -489,8 +563,8 @@ fn text(value: Option<&str>, max: usize) -> Option<String> {
 /// Keeps what a read returned, in the caller's transaction. A complete list replaces the stored
 /// accounts; an account it no longer holds is kept as deleted, so its person can be asked about.
 /// A failed read keeps the accounts and records why, and the people list is incomplete until the
-/// next complete read. Returns false, and keeps nothing, when the source was changed or the
-/// provider disconnected while the read ran.
+/// next complete read. Returns false, and keeps nothing, when the source was changed, the provider
+/// disconnected or a read that began later was kept while this one ran.
 pub async fn store(
     connection: &mut PgConnection,
     read: &Read,
@@ -500,11 +574,14 @@ pub async fn store(
         .await?;
     let held = sqlx::query_scalar::<_, bool>(
         "SELECT true FROM people_sources
-         WHERE workspace_id = $1 AND provider = $2 AND chosen_at = $3 FOR UPDATE",
+         WHERE workspace_id = $1 AND provider = $2 AND chosen_at = $3
+           AND (kept_read_began_at IS NULL OR kept_read_began_at <= $4)
+         FOR UPDATE",
     )
     .bind(&read.workspace)
     .bind(read.provider.as_str())
     .bind(read.chosen_at)
+    .bind(read.began_at)
     .fetch_optional(&mut *connection)
     .await?
     .is_some();
@@ -535,6 +612,7 @@ pub async fn store(
     sqlx::query(
         "UPDATE people_sources
          SET attempted_at = statement_timestamp(),
+             kept_read_began_at = $5,
              failure = $2,
              read_at = CASE WHEN $2::text IS NULL THEN statement_timestamp() ELSE read_at END,
              connection_generation = CASE WHEN $2::text IS NULL THEN $3
@@ -550,6 +628,7 @@ pub async fn store(
     } else {
         RETRY_HOURS
     })
+    .bind(read.began_at)
     .execute(connection)
     .await?;
     Ok(accounts.is_ok())

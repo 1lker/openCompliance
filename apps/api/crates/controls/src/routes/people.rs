@@ -29,12 +29,12 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/program/people-source",
             route_guard::get(Members(MANAGE_PROGRAM), people_source::read)
-                .put(Members(MANAGE_PROGRAM), people_source::choose)
+                .put_collecting(Members(MANAGE_PROGRAM), people_source::choose)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/program/people-source/read",
-            route_guard::post(Members(MANAGE_PROGRAM), people_source::read_now)
+            route_guard::post_collecting(Members(MANAGE_PROGRAM), people_source::read_now)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(

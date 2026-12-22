@@ -56,7 +56,7 @@ function isAccount(value: unknown): value is SourceAccount {
     && isNullable(value.title, isNonBlankString) && isOneOf(ACCOUNT_STATES, value.state)
     && isNullable(value.stateSince, isControlDate)
     && (value.leftOutReason === null || isOneOf(LEFT_OUT_REASONS, value.leftOutReason))
-    && isNullable(value.leftOn, isControlDate) && isNullable(value.decidedAt, isTimestamp)
+    && typeof value.addressInUse === "boolean" && isNullable(value.leftOn, isControlDate) && isNullable(value.decidedAt, isTimestamp)
     && (value.decidedBy === null
       || (isRecord(value.decidedBy) && typeof value.decidedBy.id === "string" && isPersonOf(value.decidedBy, value.decidedBy.id)));
 }

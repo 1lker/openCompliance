@@ -12,7 +12,7 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { workspaceHref } from "../routes/paths";
-import { isAuthError } from "../shared/apiError";
+import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -87,7 +87,8 @@ export function accountName(account: SourceAccount): string {
   return account.displayName ?? account.email ?? account.id;
 }
 
-function failureText(source: SourceState): string {
+/** Why the source's latest read gave no people list. */
+export function failureText(source: SourceState): string {
   const provider = providerDisplay[source.provider].label;
   switch (source.failure) {
     case "not_connected": return translate("source.failureNotConnected", { provider });
@@ -107,6 +108,8 @@ function StandingFact({ account, view }: { account: SourceAccount; view: SourceV
   const state = account.state === "suspended" ? t("source.suspended")
     : account.state === "deleted" ? t("source.deleted")
       : account.state === "not_started" ? t("source.notStarted") : null;
+  // Recorded as having left, and the account can still be used.
+  if (view === "to_confirm" && account.leftOn) return <>{t("source.leftOn")} <DateText value={account.leftOn} /></>;
   if (!state) return null;
   return account.stateSince ? <>{state} <DateText value={account.stateSince} /></> : state;
 }
@@ -185,7 +188,7 @@ export default function SourceTab({
     },
     onError: (failure) => {
       if (failure instanceof ControlScopeError || isAuthError(failure)) onScopeError(failure);
-      else toast.failed(t("source.couldNotRead"));
+      else toast.failed(apiErrorCode(failure) === "collection_paused" ? t("source.paused") : t("source.couldNotRead"));
     },
   });
 

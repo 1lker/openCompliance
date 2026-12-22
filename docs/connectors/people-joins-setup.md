@@ -29,6 +29,8 @@ A company with no HR system can take its people from Google Workspace, Okta or M
 - **What is kept:** the account's ID, name, work email, department, title, state and hire date where the directory holds one. Personal email addresses, phone numbers and home addresses are not kept.
 - **Left out by default:** guests from another organisation, and addresses that name a role or a system (`support@`, `svc-backup@`). An operator can put an account back or leave another one out.
 - **Leavers:** a suspended, deactivated or deleted account is listed under **To confirm** until an operator says whether the person left. Until then the tests that need the answer record insufficient evidence for that person.
+- **Recorded leavers:** someone the people directory already records as having left stays a leaver, also when their account can still be used. That account is listed under **To confirm**, and only an operator's answer brings the person back.
+- **Same address again:** when a suspended or deleted account's address belongs to another account in use, the question says so. **Still works here** moves the person to the newer account. **Has left** closes the person, and whoever has the address now is added separately.
 - **Hire dates:** only Microsoft Entra ID gives one (`employeeHireDate`). Where there is none, a test that needs it records insufficient evidence; the day the account was created is never used instead.
 - **Reads:** the directory is read when it is chosen, every 24 hours and with **Read now**. While the last read failed or the connector is disconnected, the tests have no people list and record insufficient evidence.
 

@@ -64136,7 +64136,7 @@
             }
           },
           "409": {
-            "description": "The identity provider is not connected",
+            "description": "The identity provider is not connected; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -64405,6 +64405,16 @@
           },
           "404": {
             "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -170964,10 +170974,15 @@
           "stateSince",
           "leftOutReason",
           "leftOn",
+          "addressInUse",
           "decidedBy",
           "decidedAt"
         ],
         "properties": {
+          "addressInUse": {
+            "type": "boolean",
+            "description": "The account is suspended or deleted, and another account that is in use has its address."
+          },
           "decidedAt": {
             "type": [
               "string",
@@ -171012,7 +171027,7 @@
               "null"
             ],
             "format": "date",
-            "description": "The day the person left, when an operator recorded it."
+            "description": "The day the person left, when an operator or the people directory recorded it."
           },
           "leftOutReason": {
             "oneOf": [

@@ -30,8 +30,8 @@ use crate::{
     control_register::policies::{
         MAX_BATCH_IDS,
         audience::{
-            apply_roster_people_in_tx, close_open_departure_in_tx, end_exclusion_in_tx,
-            ensure_workspace_members_present_in_tx, exclude_person_in_tx,
+            ROSTER_REF_PATTERN, apply_roster_people_in_tx, close_open_departure_in_tx,
+            end_exclusion_in_tx, ensure_workspace_members_present_in_tx, exclude_person_in_tx,
         },
         distribution,
     },
@@ -413,7 +413,6 @@ async fn keep(
     }
     // Members first, so an account of someone who signs in here is matched to them.
     ensure_workspace_members_present_in_tx(&mut *connection, &read.workspace).await?;
-    adopt_recorded_leavers(&mut *connection, &read.workspace).await?;
     apply(connection, &read.workspace, actor_member_id, None).await
 }
 
@@ -505,9 +504,11 @@ pub struct PeopleSourceAccount {
     /// Why the account is left out; null when it is not.
     #[schema(required = true)]
     pub left_out_reason: Option<LeftOutReason>,
-    /// The day the person left, when an operator recorded it.
+    /// The day the person left, when an operator or the people directory recorded it.
     #[schema(required = true)]
     pub left_on: Option<NaiveDate>,
+    /// The account is suspended or deleted, and another account that is in use has its address.
+    pub address_in_use: bool,
     #[schema(required = true)]
     pub decided_by: Option<PersonRef>,
     #[schema(required = true)]
@@ -572,7 +573,7 @@ pub async fn accounts(
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     let mut listed: Vec<(String, PeopleSourceAccount)> = stored
-        .into_iter()
+        .iter()
         .filter_map(|account| {
             let (standing, left_out_reason) = account.standing();
             let found = search.as_deref().is_none_or(|term| {
@@ -591,16 +592,17 @@ pub async fn accounts(
                 (
                     name,
                     PeopleSourceAccount {
-                        id: account.account_id,
-                        display_name: account.display_name,
-                        email: account.email,
-                        department: account.department,
-                        title: account.title,
+                        id: account.account_id.clone(),
+                        display_name: account.display_name.clone(),
+                        email: account.email.clone(),
+                        department: account.department.clone(),
+                        title: account.title.clone(),
                         state: account.state,
                         state_since: account.state_since,
                         left_out_reason,
-                        left_on: account.left_on,
-                        decided_by: account.decided_by,
+                        left_on: account.person_left_on(),
+                        address_in_use: store::successor(&stored, account).is_some(),
+                        decided_by: account.decided_by.clone(),
                         decided_at: account.decided_at,
                     },
                 )
@@ -672,7 +674,7 @@ pub async fn decide(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     bind(&member, &input.workspace_id, &input.member_id)?;
-    let ids: BTreeSet<String> = input
+    let mut ids: BTreeSet<String> = input
         .accounts
         .iter()
         .map(|account| account.id.clone())
@@ -712,21 +714,49 @@ pub async fn decide(
         if account.state != decided.state {
             return Err(changed());
         }
+        let successor = store::successor(&stored, account);
+        // The directory follows both accounts: the person moves to the newer one, or the newer one
+        // is someone else's and gets a person of its own.
+        ids.extend(successor.map(|newer| newer.account_id.clone()));
         store::decide(
             &mut tx,
             &member.workspace_id,
             source.provider(),
             account,
-            input.decision,
-            decided.left_on,
+            match (input.decision, successor) {
+                // The person is counted through the account they use now.
+                (Decision::Here, Some(_)) => Decision::LeftOut,
+                (decision, _) => decision,
+            },
+            (input.decision == Decision::Left)
+                .then(|| decided.left_on.or(account.recorded_left_on))
+                .flatten(),
             &member.member_id,
         )
         .await
         .map_err(errors::database_input)?;
-        let person = format!("{}:{}", source.provider().as_str(), account.account_id);
+        let reference = |account: &store::Account| {
+            format!("{}:{}", source.provider().as_str(), account.account_id)
+        };
+        let person = reference(account);
+        // Whatever the old account turns out to be, unless its person left, the newer account keeps
+        // the person.
+        if let Some(newer) = successor
+            && input.decision != Decision::Left
+        {
+            follow(&mut tx, &member.workspace_id, &person, &reference(newer)).await?;
+        }
         match input.decision {
             Decision::Here => {
-                restore(&mut tx, &member.workspace_id, &member.member_id, &person).await?;
+                let present = successor.unwrap_or(account);
+                restore(
+                    &mut tx,
+                    &member.workspace_id,
+                    &member.member_id,
+                    &reference(present),
+                    present.email.as_deref(),
+                )
+                .await?;
             }
             Decision::LeftOut => {
                 leave_out(&mut tx, &member.workspace_id, &member.member_id, &person).await?;
@@ -755,23 +785,70 @@ pub async fn decide(
     Ok(Json(answer))
 }
 
+/// Moves a person from an account that is gone to the one they use now, unless that one already
+/// has a person.
+async fn follow(
+    connection: &mut PgConnection,
+    workspace: &str,
+    from: &str,
+    to: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "UPDATE policy_directory_people person
+         SET external_ref = $3, updated_at = statement_timestamp()
+         WHERE person.workspace_id = $1 AND person.external_ref = $2
+           AND NOT EXISTS (SELECT 1 FROM policy_directory_people other
+                           WHERE other.workspace_id = $1 AND other.external_ref = $3)",
+    )
+    .bind(workspace)
+    .bind(from)
+    .bind(to)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
 /// A person who left and whom an operator says works here is active again, and what was closed
-/// because their account was left out is asked for again. A workspace member's own row follows
-/// their membership.
+/// because their account was left out is asked for again. They are found by the account or, when
+/// they left under an earlier account or source, by its address, and are linked to the account.
+/// The row of a present workspace member follows their membership; a former member's row is no
+/// longer tied to it.
 async fn restore(
     connection: &mut PgConnection,
     workspace: &str,
     actor_member_id: &str,
     external_ref: &str,
+    email: Option<&str>,
 ) -> Result<(), AppError> {
     let returned: Option<(i64, DateTime<Utc>)> = sqlx::query_as(
         "UPDATE policy_directory_people
-         SET active = true, left_on = NULL, left_at = NULL, updated_at = statement_timestamp()
-         WHERE workspace_id = $1 AND external_ref = $2 AND NOT active AND member_id IS NULL
+         SET active = true, left_on = NULL, left_at = NULL, member_id = NULL,
+             external_ref = CASE WHEN external_ref IS NULL OR external_ref ~ $4
+                                 THEN $2 ELSE external_ref END,
+             updated_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = (
+             SELECT person.id FROM policy_directory_people person
+             WHERE person.workspace_id = $1 AND NOT person.active
+               AND (person.external_ref = $2 OR lower(person.email) = lower($3))
+               AND NOT EXISTS (
+                   SELECT 1 FROM workspace_members member
+                   WHERE (member.workspace_id, member.member_id)
+                         = (person.workspace_id, person.member_id))
+               AND NOT EXISTS (
+                   SELECT 1 FROM policy_directory_people present
+                   WHERE present.workspace_id = $1 AND present.active
+                     AND (present.external_ref = $2 OR lower(present.email) = lower($3)))
+             ORDER BY (person.external_ref = $2) DESC NULLS LAST, person.left_on DESC,
+                      person.id DESC
+             LIMIT 1
+             FOR UPDATE)
          RETURNING id, updated_at",
     )
     .bind(workspace)
     .bind(external_ref)
+    .bind(email)
+    .bind(ROSTER_REF_PATTERN)
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -873,42 +950,6 @@ async fn leave_out(
         }
         Err(error) => Err(errors::database_unavailable(error)),
     }
-}
-
-/// A suspended or deleted account of someone the people directory already recorded as having left
-/// needs no second answer: that record, with its day, answers for the account.
-async fn adopt_recorded_leavers(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<(), AppError> {
-    sqlx::query(
-        "INSERT INTO people_source_decisions
-             (workspace_id, provider, account_id, decision, left_on, account_state)
-         SELECT DISTINCT ON (account.account_id)
-                account.workspace_id, account.provider, account.account_id, 'left',
-                person.left_on, account.state
-         FROM people_source_accounts account
-         JOIN policy_directory_people person
-           ON person.workspace_id = account.workspace_id
-          AND NOT person.active AND person.left_on IS NOT NULL
-          AND (person.external_ref = account.provider || ':' || account.account_id
-               OR lower(person.email) = lower(account.email))
-         WHERE account.workspace_id = $1 AND account.state IN ('suspended', 'deleted')
-           AND NOT EXISTS (
-               SELECT 1 FROM people_source_decisions decided
-               WHERE (decided.workspace_id, decided.provider, decided.account_id)
-                     = (account.workspace_id, account.provider, account.account_id))
-           AND NOT EXISTS (
-               SELECT 1 FROM policy_directory_people present
-               WHERE present.workspace_id = account.workspace_id AND present.active
-                 AND lower(present.email) = lower(account.email))
-         ORDER BY account.account_id, person.left_on DESC",
-    )
-    .bind(workspace)
-    .execute(connection)
-    .await
-    .map_err(errors::database_unavailable)?;
-    Ok(())
 }
 
 /// Marking a person as left on the People page answers for their account in the source too.

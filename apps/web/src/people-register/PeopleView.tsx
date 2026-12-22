@@ -19,7 +19,7 @@ import { exportOffboarding } from "./offboardingTransport";
 import OffboardingSetupDrawer from "./OffboardingSetupDrawer";
 import OrgChart from "./OrgChart";
 import PeopleList from "./PeopleList";
-import SourceTab from "./SourceTab";
+import SourceTab, { failureText } from "./SourceTab";
 import { leaversPageQuery, peopleKeys, peopleSourceQuery, rememberTraining } from "./queries";
 import { isPeopleTab, parsePeopleRoute, peopleHref, peopleSearch, type PeopleRoute, type PeopleTab } from "./route";
 import TrainingCatalogue from "./TrainingCatalogue";
@@ -72,6 +72,7 @@ export default function PeopleView({
   });
   // The list says when someone in the source may have left; without an answer it simply says nothing.
   const source = useQuery({ ...peopleSourceQuery(access), enabled: route.tab === "people" });
+  const unread = source.data?.source?.failure ? source.data.source : null;
   const toConfirm = source.data?.source?.current ? source.data.source.toConfirm : 0;
   const navigate = (next: Partial<PeopleRoute>, options: NavigateSearchOptions = { replace: true, settled: true }) =>
     onNavigateSearch(peopleSearch({ ...route, ...next }), options);
@@ -179,6 +180,10 @@ export default function PeopleView({
         <OrgChart access={access} route={route} onNavigate={navigate} onScopeError={onScopeError} />
       ) : (
         <>
+          {unread && (
+            <Notice status="warning" title={failureText(unread)} description={t("source.failureConsequence")}
+              action={<ActionLink href={peopleHref({ tab: "source" })} label={t("source.openSource")} />} />
+          )}
           {toConfirm > 0 && (
             <Notice status="info" title={t("source.mayHaveLeft", { count: toConfirm, value: inlineCount(toConfirm) })}
               action={<ActionLink href={peopleHref({ tab: "source", accounts: "to_confirm" })} label={t("source.reviewAccounts")} />} />
