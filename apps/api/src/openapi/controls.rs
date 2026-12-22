@@ -3,8 +3,8 @@
 use crate::{
     change_records, check_drafts, check_review, connector_record, control_register, custom_rules,
     devices, evidence_documents, evidence_upload, external_findings, framework_packs, hipaa_sra,
-    offboarding, people_register, prowler_imports, restore_drills, security_questionnaires,
-    training, vulnerabilities,
+    offboarding, people_register, people_source, prowler_imports, restore_drills,
+    security_questionnaires, training, vulnerabilities,
 };
 use open_compliance_controls::custom_tests;
 use open_compliance_controls::evidence_forms;
@@ -348,6 +348,11 @@ define_openapi! {
         people_register::org_chart,
         people_register::set_manager,
         people_register::training_records,
+        people_source::accounts,
+        people_source::choose,
+        people_source::decide,
+        people_source::read,
+        people_source::read_now,
         devices::list,
         devices::list_mine,
         training::list,

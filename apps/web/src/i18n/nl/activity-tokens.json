@@ -595,6 +595,8 @@
     "recovery_code_used": "Ingelogd met een herstelcode",
     "passkey_added": "Passkey toegevoegd",
     "passkey_removed": "Passkey verwijderd",
+    "people_source_changed": "Bron van personen gewijzigd",
+    "people_source_decided": "Accounts in de bron van personen beoordeeld",
     "email_settings_saved": "E-mailverzending ingesteld",
     "email_settings_removed": "E-mailverzending verwijderd",
     "password_reset_requested": "Herstellink voor wachtwoord aangevraagd",

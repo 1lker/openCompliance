@@ -64669,6 +64669,424 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/people-source": {
+      "get": {
+        "tags": [
+          "people_source"
+        ],
+        "operationId": "readPeopleSource",
+        "responses": {
+          "200": {
+            "description": "Where the workspace's people come from, how the last read went and which identity providers can be chosen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleSource"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The source of people could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "people_source"
+        ],
+        "operationId": "choosePeopleSource",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChoosePeopleSource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The source was chosen and, for an identity provider, read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleSource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a source of people",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required, or the session changed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The identity provider is not connected; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The source of people could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/people-source/accounts": {
+      "get": {
+        "tags": [
+          "people_source"
+        ],
+        "operationId": "listPeopleSourceAccounts",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Which accounts a list shows.",
+              "enum": [
+                "to_confirm",
+                "left_out",
+                "people",
+                "left"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Name, email or department contains this text (case-insensitive).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 accounts of the chosen identity provider, by name; empty while the HR systems are the source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleSourceAccounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Accounts could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/people-source/decisions": {
+      "post": {
+        "tags": [
+          "people_source"
+        ],
+        "operationId": "decidePeopleSourceAccounts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecidePeopleSourceAccounts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Decided, and the people directory brought in line",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleSource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision, or a leaving date in the future",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required, or the session changed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An account is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The source or an account changed since it was listed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/people-source/read": {
+      "post": {
+        "tags": [
+          "people_source"
+        ],
+        "operationId": "readPeopleSourceNow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadPeopleSource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The identity provider was read and the people directory brought in line, or the answer says why it could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleSource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required, or the session changed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The people read could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/people/org-chart": {
       "get": {
         "tags": [
@@ -115783,6 +116201,34 @@
           "role"
         ]
       },
+      "ChoosePeopleSource": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "provider"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "provider": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorProvider",
+                "description": "`google_workspace`, `okta` or `entra`; null for the connected HR systems."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CitationState": {
         "type": "string",
         "description": "Whether every citation points to a source the model was given.",
@@ -125168,6 +125614,7 @@
           "controls",
           "checkedControls",
           "owner",
+          "sourceDisconnectedAt",
           "access"
         ],
         "properties": {
@@ -125215,6 +125662,14 @@
               "$ref": "#/components/schemas/CustomRuleResult"
             },
             "description": "Newest first."
+          },
+          "sourceDisconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Since when the source of a test on connected data is disconnected, so that its results are\nfrom before then; null while it is connected; operators only."
           }
         }
       },
@@ -127086,6 +127541,40 @@
         },
         "additionalProperties": false
       },
+      "DecidePeopleSourceAccounts": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "provider",
+          "decision",
+          "accounts"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecidedAccount"
+            },
+            "maxItems": 500,
+            "minItems": 1
+          },
+          "decision": {
+            "$ref": "#/components/schemas/PeopleSourceDecision"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider",
+            "description": "The provider the accounts were listed from."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DecideProwlerFrameworkSuggestionRequest": {
         "type": "object",
         "description": "Request body for `POST /api/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision`.",
@@ -127231,6 +127720,38 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DecidedAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "leftOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the person left, for `left` only; null when it is not known."
+          },
+          "samePerson": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "For `here` only, and needed when the account has an `addressLeaver`: true when that person\nis back, false when the account is someone new's, whose record is then their own."
+          },
+          "state": {
+            "$ref": "#/components/schemas/PeopleSourceAccountState",
+            "description": "The state the operator saw, so nothing is decided about an account that changed since."
           }
         },
         "additionalProperties": false
@@ -136091,6 +136612,8 @@
           "false_positive_already_decided",
           "false_positive_pending",
           "fleet_run_in_progress",
+          "people_source_changed",
+          "people_source_not_connected",
           "personio_run_in_progress",
           "auth0_run_in_progress",
           "tailscale_run_in_progress",
@@ -146943,7 +147466,9 @@
           "unmapped_status",
           "conflicting_start_date",
           "conflicting_end_date",
-          "duplicate_work_email"
+          "duplicate_work_email",
+          "unconfirmed_leaver",
+          "unconfirmed_holder"
         ]
       },
       "HrPersonScreening": {
@@ -172375,6 +172900,333 @@
           }
         }
       },
+      "PeopleSource": {
+        "type": "object",
+        "description": "Where the workspace's people come from.",
+        "required": [
+          "access",
+          "source",
+          "hrSystems",
+          "options"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "hrSystems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProvider"
+            },
+            "description": "The connected HR systems. They are not read while an identity provider is the source."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleSourceOption"
+            }
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeopleSourceState",
+                "description": "The chosen identity provider; null while the connected HR systems are the source."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PeopleSourceAccount": {
+        "type": "object",
+        "description": "One account of the chosen directory.",
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "department",
+          "title",
+          "state",
+          "stateSince",
+          "leftOutReason",
+          "leftOn",
+          "addressInUse",
+          "addressLeaver",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "addressInUse": {
+            "type": "boolean",
+            "description": "The account is suspended or deleted, and another account that is in use has its address."
+          },
+          "addressLeaver": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeopleSourceAddressLeaver",
+                "description": "Someone recorded as having left who had this address and is not recorded under this\naccount. Whether the account is theirs or someone new's has to be said with `here`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "leftOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the person left, when an operator or the people directory recorded it."
+          },
+          "leftOutReason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeopleSourceLeftOutReason",
+                "description": "Why the account is left out; null when it is not."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/PeopleSourceAccountState"
+          },
+          "stateSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the account took this state, when it is known."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PeopleSourceAccountState": {
+        "type": "string",
+        "description": "Whether an account can be used.",
+        "enum": [
+          "active",
+          "not_started",
+          "suspended",
+          "deleted"
+        ]
+      },
+      "PeopleSourceAccounts": {
+        "type": "object",
+        "required": [
+          "access",
+          "accounts",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleSourceAccount"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Accounts matching the view and the search."
+          }
+        }
+      },
+      "PeopleSourceAddressLeaver": {
+        "type": "object",
+        "description": "A person who left and had the address an account has now.",
+        "required": [
+          "name",
+          "leftOn"
+        ],
+        "properties": {
+          "leftOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PeopleSourceDecision": {
+        "type": "string",
+        "description": "What an operator decided about an account.",
+        "enum": [
+          "here",
+          "left",
+          "left_out"
+        ]
+      },
+      "PeopleSourceFailure": {
+        "type": "string",
+        "description": "Why a directory could not be read in full.",
+        "enum": [
+          "refused",
+          "rate_limited",
+          "unavailable",
+          "not_connected"
+        ]
+      },
+      "PeopleSourceLeftOutReason": {
+        "type": "string",
+        "description": "Why an account is left out of the people list.",
+        "enum": [
+          "guest",
+          "shared_address",
+          "by_hand"
+        ]
+      },
+      "PeopleSourceOption": {
+        "type": "object",
+        "description": "An identity provider that can be the source.",
+        "required": [
+          "provider",
+          "connected",
+          "permission"
+        ],
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "permission": {
+            "type": "string",
+            "description": "The read permission the list needs, as the provider names it. The connector already holds\nit for its own tests, so choosing the provider asks for nothing more."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          }
+        }
+      },
+      "PeopleSourceState": {
+        "type": "object",
+        "description": "The chosen identity provider and what its last read gave.",
+        "required": [
+          "provider",
+          "chosenAt",
+          "readAt",
+          "failure",
+          "nextReadAt",
+          "current",
+          "people",
+          "toConfirm",
+          "left",
+          "leftOut"
+        ],
+        "properties": {
+          "chosenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "The accounts below are the directory's present ones. While false, tests that need a people\nlist have none."
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeopleSourceFailure",
+                "description": "Why the latest attempt read nothing."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "left": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "leftOut": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nextReadAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The last complete read; null before the first one."
+          },
+          "toConfirm": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "PeriodEvidence": {
         "type": "string",
         "description": "Whether a schedule period of a control had evidence, judged as of an audit period's last day.",
@@ -172933,6 +173785,9 @@
         "enum": [
           "member",
           "hr_roster",
+          "google_workspace",
+          "okta",
+          "entra",
           "manual"
         ]
       },
@@ -182560,6 +183415,22 @@
         "enum": [
           "reachable"
         ]
+      },
+      "ReadPeopleSource": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ReadVendorSignals": {
         "type": "object",
@@ -204772,6 +205643,14 @@
               "$ref": "#/components/schemas/TestSettingView"
             },
             "description": "The settings the rule judges with, each with where its value comes from. Empty for a rule\nwithout settings, and for a reviewer, who reads the values recorded on each result."
+          },
+          "sourceDisconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Since when the rule's source is disconnected, so that its runs are from before then; absent\nwhile it is connected or when it never was, and for a reviewer."
           },
           "starterControls": {
             "type": "array",

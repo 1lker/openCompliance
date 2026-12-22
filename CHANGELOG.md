@@ -10,6 +10,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Import from CSV on Risks, Vendors and Assets: each register has a template and reads files of up to 1,000 rows.
   Before anything is saved, a review names each problem by its line and shows which records are already there.
   An import only adds records: one with the same name stays as it is, so the same file can be imported again.
+- People can come from Google Workspace, Okta or Microsoft Entra ID. Choose the source under **People**,
+  **Source**; it then replaces the connected HR systems, so there is one source at any time. Accounts that are
+  no person are left out and can be corrected, and a suspended or deleted account is a possible leaver until
+  someone confirms it. The connectors need no new permission
+  ([People from an identity provider](docs/connectors/people-joins-setup.md#people-from-an-identity-provider)). Upgrade applies migration
+  `0584_people_sources`.
 - Security questionnaires: **Suggest answers** now matches a question to an earlier answer or a policy in force
   that covers the same topics in other words or another language, shows which topics they share, and says when the
   answer is in another language than the question. It leaves out an answer that does not say how often, how long,

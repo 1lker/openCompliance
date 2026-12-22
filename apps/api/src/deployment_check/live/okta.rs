@@ -3,7 +3,10 @@
 
 use std::{path::Path, sync::Arc};
 
-use crate::{access::AccessPolicy, okta_connector::Config};
+use crate::{
+    access::AccessPolicy,
+    okta_connector::{Config, client::PrivateKey},
+};
 
 use super::{
     ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace,
@@ -85,14 +88,11 @@ pub(super) async fn probes(
     }
 }
 
-/// Checks that the private key file is readable and holds an RSA or P-256 PEM private key,
-/// matching what the Okta client signs client assertions with, without printing or logging it.
+/// Checks that the private key file is readable and holds a key the Okta client can sign client
+/// assertions with, an RSA or P-256 PEM private key, without printing or logging it.
 pub(crate) async fn private_key_readable(path: &Path) -> bool {
     text_file_parses(path, |pem| {
-        let bytes = pem.trim().as_bytes();
-        let valid = jsonwebtoken::EncodingKey::from_rsa_pem(bytes).is_ok()
-            || jsonwebtoken::EncodingKey::from_ec_pem(bytes).is_ok();
-        valid.then_some(())
+        PrivateKey::new(pem.to_owned()).signs().then_some(())
     })
     .await
 }

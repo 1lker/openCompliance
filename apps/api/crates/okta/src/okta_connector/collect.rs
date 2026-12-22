@@ -4,6 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::{DateTime, Utc};
+use open_compliance_connectors::people_source::{AccountState, DirectoryAccount, ReadFailure};
 use serde::Deserialize;
 use tokio::time::Instant;
 
@@ -560,4 +562,118 @@ pub async fn review_accounts(
         .collect::<Vec<_>>()
         .await;
     rows.into_iter().collect()
+}
+
+/// The filter that lists deactivated users, which `GET /api/v1/users` leaves out on its own.
+const DEACTIVATED: &str = "status eq \"DEPROVISIONED\"";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DirectoryUser {
+    id: String,
+    status: String,
+    created: Option<DateTime<Utc>>,
+    status_changed: Option<DateTime<Utc>>,
+    profile: Option<DirectoryProfile>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DirectoryProfile {
+    email: Option<String>,
+    login: Option<String>,
+    display_name: Option<String>,
+    first_name: Option<String>,
+    last_name: Option<String>,
+    department: Option<String>,
+    title: Option<String>,
+}
+
+impl DirectoryUser {
+    fn account(self) -> DirectoryAccount {
+        let profile = self.profile.unwrap_or_default();
+        let name = profile
+            .display_name
+            .filter(|name| !name.trim().is_empty())
+            .or_else(|| {
+                let parts: Vec<String> = [profile.first_name, profile.last_name]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                (!parts.is_empty()).then(|| parts.join(" "))
+            });
+        DirectoryAccount {
+            id: self.id,
+            email: profile.email.or(profile.login),
+            display_name: name,
+            department: profile.department,
+            title: profile.title,
+            state: match self.status.as_str() {
+                "SUSPENDED" | "DEPROVISIONED" => AccountState::Suspended,
+                "STAGED" => AccountState::NotStarted,
+                _ => AccountState::Active,
+            },
+            source_status: self.status,
+            guest: false,
+            start_date: None,
+            created_on: self.created.map(|at| at.date_naive()),
+            state_since: self.status_changed.map(|at| at.date_naive()),
+        }
+    }
+}
+
+/// Every account of the connected org, the deactivated ones included, for the people list.
+pub async fn directory_people(
+    config: &super::Config,
+) -> Result<Vec<DirectoryAccount>, ReadFailure> {
+    let failure = |error: SourceError| match error {
+        SourceError::Authentication | SourceError::ScopeDenied => ReadFailure::Refused,
+        SourceError::RateLimited => ReadFailure::RateLimited,
+        _ => ReadFailure::Unavailable,
+    };
+    let key = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Okta,
+        super::PRIVATE_KEY_FILE,
+        &config.key_file,
+        |pem| Some(super::PrivateKey::new(pem.to_owned())),
+    )
+    .await
+    .ok_or(ReadFailure::Refused)?;
+    let client = &config.okta;
+    let token = client
+        .token_for_scope(
+            &key,
+            &config.client_id,
+            config.key_id.as_deref(),
+            USERS_SCOPE,
+        )
+        .await
+        .map_err(|error| match error {
+            super::TokenFailure::Key
+            | super::TokenFailure::Refused
+            | super::TokenFailure::Scope => ReadFailure::Refused,
+            super::TokenFailure::Unavailable | super::TokenFailure::ResponseTooLarge => {
+                ReadFailure::Unavailable
+            }
+        })?;
+    let deadline = super::deadline();
+    let mut users = client
+        .list::<DirectoryUser>("/api/v1/users", &[], array, &token, deadline)
+        .await
+        .map_err(failure)?;
+    // Read second and kept over the first list, so an account deactivated in between is not
+    // reported as active.
+    users.extend(
+        client
+            .list::<DirectoryUser>(
+                "/api/v1/users",
+                &[("filter", DEACTIVATED)],
+                array,
+                &token,
+                deadline,
+            )
+            .await
+            .map_err(failure)?,
+    );
+    Ok(users.into_iter().map(DirectoryUser::account).collect())
 }

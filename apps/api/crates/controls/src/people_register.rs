@@ -4,8 +4,8 @@
 //! pre-employment screening that names their work email, their groups and whether an exclusion
 //! takes them out of the counts.
 //!
-//! People come from workspace members, the HR roster sync and manual
-//! entries (`control_register::policies::audience`); policy counts come from the open distribution
+//! People come from workspace members, the HR roster sync or the identity provider chosen as the
+//! source of people ([`crate::people_source`]), and manual entries (`control_register::policies::audience`); policy counts come from the open distribution
 //! rounds of in-force policies; training counts from `training_person_status`; screening from the
 //! newest screening import (`people_joins`), which keeps a status and a date and never a report.
 
@@ -44,6 +44,10 @@ pub enum PersonSource {
     Member,
     /// The HR roster of a connected HR system.
     HrRoster,
+    /// The accounts of the identity provider that is the source of people.
+    GoogleWorkspace,
+    Okta,
+    Entra,
     /// Added by hand.
     Manual,
 }
@@ -508,6 +512,8 @@ const PEOPLE_CTE: &str = "WITH latest_screening AS (
                 manager.id AS manager_id, manager.display_name AS manager_name, manager.email AS manager_email,
                 CASE WHEN person.member_id IS NOT NULL THEN 'member'
                      WHEN person.external_ref ~ '^(rippling|bamboohr|deel|personio):' THEN 'hr_roster'
+                     WHEN person.external_ref ~ '^(google_workspace|okta|entra):'
+                          THEN split_part(person.external_ref, ':', 1)
                      ELSE 'manual' END AS source,
                 account.role AS member_role,
                 person.active, person.joined_on, person.left_on,
