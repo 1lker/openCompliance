@@ -493,7 +493,7 @@ export function CheckFilters({
   );
 
   return (
-    <FilterBar label={t("evidence.filterChecksByResultAndConnector")}>
+    <FilterBar label={t("evidence.filterChecksByResultAndConnector")} wrapBeforeFolding>
       <TextInput
         label={t("evidence.searchChecks")}
         isLabelHidden

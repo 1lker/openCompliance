@@ -458,10 +458,12 @@ function canTurnOff(provider: ConnectorProvider): boolean {
 
 /** Which columns a table of connectors keeps. */
 type TableShape = {
-  /** Every row is still to connect: the columns say what connecting needs. */
-  toConnect: boolean;
-  /** Some row says what needs a look; without one the table keeps no place for it. */
+  /** Some row is still to connect: the first place says what connecting it needs. */
+  hasSetup: boolean;
+  /** Some row says what needs a look, in the same first place. A table with neither keeps no place for it. */
   hasIssues: boolean;
+  /** Some row is still to connect and none has run: the last place holds the requirements that connecting would support. */
+  hasRequirements: boolean;
 };
 
 function hasIssue(row: ConnectorListRow): boolean {
@@ -469,9 +471,20 @@ function hasIssue(row: ConnectorListRow): boolean {
     || (row.kind === "own" && row.read.status === "ready" && row.read.connection.summaryTone !== undefined);
 }
 
+/** Whether a row has the time of a run or an import to show. */
+function hasRun(row: ConnectorListRow): boolean {
+  if (row.kind === "inventory") return row.connector.lastCompleteRunAt !== null;
+  if (row.kind === "own") return row.read.status === "ready" && row.read.connection.lastRunAt !== null;
+  return row.kind === "file_import" && row.read.status === "ready" && row.read.lastImportAt !== null;
+}
+
 function tableShape(rows: readonly ConnectorListRow[]): TableShape {
-  const hasIssues = rows.some(hasIssue);
-  return { toConnect: !hasIssues && rows.length > 0 && rows.every((row) => row.kind === "not_enabled"), hasIssues };
+  const hasSetup = rows.some((row) => row.kind === "not_enabled");
+  return {
+    hasSetup,
+    hasIssues: rows.some(hasIssue),
+    hasRequirements: hasSetup && !rows.some(hasRun),
+  };
 }
 
 /**
@@ -595,18 +608,18 @@ export default function ConnectorTable({
       const attention = summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined;
       // On a wide list the row is one line (DESIGN.md 4.3, "Columns on a wide register"): what needs a look, what it
       // reads, its tests and its last run, each under its own column name. Every fact of the meta line below is in one
-      // of them. Connectors still to connect say what connecting one needs in the first place, and how many
-      // requirements it would support in the last, so the places between stand on one x in every group.
+      // of them. A connector still to connect says what connecting it needs in the first place. The requirements it
+      // would support stand in the last place, or beside what it needs where another row of the table has run. Where none
+      // has, a row that says so (no scans imported yet) says it in the first place.
       const columns: RowColumn[] = [
-        ...(shape.toConnect ? [{ key: "setup", size: "detail" as const, content: effort }] : []),
-        ...(shape.hasIssues ? [{
+        ...(shape.hasSetup || shape.hasIssues ? [{
           key: "issue",
           size: "detail" as const,
-          content: <InlineFacts items={[attention, state, detail?.note, ...(connected ? [] : [requirements, effort])]} />,
+          content: <InlineFacts items={[attention, state, detail?.note, ...(connected ? [shape.hasRequirements ? ran : undefined] : [effort, shape.hasRequirements ? undefined : requirements])]} />,
         }] : []),
         { key: "target", size: "detail", content: attention ? undefined : summary },
         { key: "tests", size: "short", content: tests },
-        shape.toConnect ? { key: "requirements", size: "reference", content: requirements } : { key: "run", size: "reference", content: ran },
+        shape.hasRequirements ? { key: "requirements", size: "reference", content: requirements } : { key: "run", size: "reference", content: ran },
       ];
       return (
         <RowSummary
@@ -655,20 +668,27 @@ export default function ConnectorTable({
     },
   });
   const headersFor = (shape: TableShape) => [
-    ...(shape.toConnect ? [{ key: "setup", label: t("connectors.neededToConnect") }] : []),
-    ...(shape.hasIssues ? [{ key: "issue", label: t("connectors.issue") }] : []),
+    ...(shape.hasSetup || shape.hasIssues ? [{
+      key: "issue",
+      label: t(shape.hasSetup && shape.hasIssues ? "connectors.issueOrSetup" : shape.hasSetup ? "connectors.neededToConnect" : "connectors.issue"),
+    }] : []),
     { key: "target", label: t("connectors.reads") },
     { key: "tests", label: t("connectors.testsDetail") },
-    ...(shape.toConnect
+    ...(shape.hasRequirements
       ? hasFrameworks ? [{ key: "requirements", label: t("connectors.requirements") }] : []
       : [{ key: "run", label: t("connectors.lastCompleteRun") }]),
     { key: "status", label: t("connectors.status") },
   ];
   if (sections && sections.length > 0) {
-    const open = sections.filter((section) => section.isOpen);
-    // The column names stand once, over the first open group, and again where a group's own columns differ from it.
-    const isNamed = (section: ConnectorSection) =>
-      section === open.find((other) => tableShape(other.rows).toConnect === tableShape(section.rows).toConnect);
+    // The column names stand once, over the first open group, and again over a group with a column not named yet.
+    const seen = new Set<string>();
+    const named = new Set<string>();
+    for (const section of sections) {
+      if (!section.isOpen || section.rows.length === 0) continue;
+      const names = headersFor(tableShape(section.rows)).map(({ key, label }) => `${key}:${label}`);
+      if (names.some((name) => !seen.has(name))) named.add(section.id);
+      for (const name of names) seen.add(name);
+    }
     return (
       <RowSections>
         {sections.map((section) => {
@@ -689,7 +709,7 @@ export default function ConnectorTable({
               idKey="provider"
               verticalAlign="top"
               columns={[columnFor(shape)]}
-              factHeaders={isNamed(section) ? headersFor(shape) : undefined}
+              factHeaders={named.has(section.id) ? headersFor(shape) : undefined}
               isOneColumnList
             />
           </RowSection>

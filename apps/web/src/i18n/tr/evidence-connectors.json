@@ -2017,7 +2017,8 @@
     "saveConnection": "Bağlantıyı kaydet",
     "issue": "Sorun",
     "neededToConnect": "Bağlamak için gereken",
-    "requirements": "Gereksinimler"
+    "requirements": "Gereksinimler",
+    "issueOrSetup": "Sorun ya da kurulum"
   },
   "providers": {
     "aws": {

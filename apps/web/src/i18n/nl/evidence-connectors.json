@@ -2017,7 +2017,8 @@
     "saveConnection": "Verbinding opslaan",
     "issue": "Probleem",
     "neededToConnect": "Nodig om te verbinden",
-    "requirements": "Vereisten"
+    "requirements": "Vereisten",
+    "issueOrSetup": "Probleem of configuratie"
   },
   "providers": {
     "aws": {

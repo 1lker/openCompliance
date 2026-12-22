@@ -2017,7 +2017,8 @@
     "saveConnection": "Save connection",
     "issue": "Issue",
     "neededToConnect": "Needed to connect",
-    "requirements": "Requirements"
+    "requirements": "Requirements",
+    "issueOrSetup": "Issue or setup"
   },
   "providers": {
     "aws": {

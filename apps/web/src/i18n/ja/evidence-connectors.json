@@ -2017,7 +2017,8 @@
     "saveConnection": "接続を保存",
     "issue": "問題",
     "neededToConnect": "接続に必要なもの",
-    "requirements": "要件"
+    "requirements": "要件",
+    "issueOrSetup": "問題または設定"
   },
   "providers": {
     "aws": {

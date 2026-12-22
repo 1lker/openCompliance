@@ -2017,7 +2017,8 @@
     "saveConnection": "Verbindung speichern",
     "issue": "Problem",
     "neededToConnect": "Zum Verbinden nötig",
-    "requirements": "Anforderungen"
+    "requirements": "Anforderungen",
+    "issueOrSetup": "Problem oder Einrichtung"
   },
   "providers": {
     "aws": {

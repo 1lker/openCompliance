@@ -2054,7 +2054,8 @@
     "saveConnection": "Enregistrer la connexion",
     "issue": "Problème",
     "neededToConnect": "Requis pour connecter",
-    "requirements": "Exigences"
+    "requirements": "Exigences",
+    "issueOrSetup": "Problème ou configuration"
   },
   "providers": {
     "aws": {
