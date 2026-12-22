@@ -115,3 +115,8 @@
     gap: var(--spacing-0-5);
   }
 }
+
+/* A row whose title and facts wrap on a phone keeps its tile level with the title. */
+@media (width < 40rem) {
+  .oc-list-row-item:has(> .oc-list-row-leading > :is(.oc-section-tile, .oc-kind-tile)) { align-items: flex-start; }
+}
