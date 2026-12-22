@@ -202,10 +202,8 @@
   "scopeReturn": {
     "action": "Bring back into scope",
     "day": "First day back in scope (UTC)",
-    "dateHint": "Choose {{date}} or later to start a new period.",
     "dateError": "Choose a day on or after {{date}}.",
     "reason": "Reason",
-    "reasonHint": "Explain why this entry is back in scope.",
     "reasonError": "Enter a reason.",
     "length": "Use up to {{limit}} characters.",
     "saved": "New period saved for {{name}}.",

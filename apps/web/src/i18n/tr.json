@@ -202,10 +202,8 @@
   "scopeReturn": {
     "action": "Yeniden kapsama al",
     "day": "Kapsama dönüş tarihi (UTC)",
-    "dateHint": "Yeni dönem için {{date}} veya daha sonraki bir tarihi seçin.",
     "dateError": "{{date}} tarihini veya daha sonraki bir günü seçin.",
     "reason": "Gerekçe",
-    "reasonHint": "Kaydın neden yeniden kapsama alındığını açıklayın.",
     "reasonError": "Bir gerekçe girin.",
     "length": "En fazla {{limit}} karakter kullanın.",
     "saved": "{{name}} için yeni dönem kaydedildi.",
