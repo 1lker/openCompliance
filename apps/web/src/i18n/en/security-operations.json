@@ -580,6 +580,7 @@
     "secretScanningOff": "Secret scanning is off",
     "incompleteCoverage": "Coverage incomplete",
     "disconnected": "{{provider}} is not connected",
+    "disconnectedSince": "Since <date/>",
     "sharedEvidence": "Shared evidence",
     "openSettings": "Open test settings",
     "range": "{{min}} to {{max}}",

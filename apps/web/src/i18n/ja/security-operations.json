@@ -580,6 +580,7 @@
     "secretScanningOff": "シークレットスキャンが無効です",
     "incompleteCoverage": "網羅範囲が不完全",
     "disconnected": "{{provider}}は未接続です",
+    "disconnectedSince": "<date/>以降",
     "sharedEvidence": "共有証拠",
     "openSettings": "テスト設定を開く",
     "openCheck": "チェックを開く",

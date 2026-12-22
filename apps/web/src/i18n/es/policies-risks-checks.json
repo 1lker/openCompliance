@@ -2157,6 +2157,7 @@
     "listed_other": "{{value}} elementos, recopilados <date/>",
     "noSources": "No hay fuentes conectadas que probar",
     "noSourcesHint": "Conecta una fuente que liste repositorios, cuentas, recursos en la nube o dispositivos.",
+    "connection": "Conexión",
     "sourceDisconnected": "La fuente de esta prueba no está conectada",
     "sourceDisconnectedHint": "Conéctala y espera a que recopile una vez para editar la prueba.",
     "openConnectors": "Abrir conectores",

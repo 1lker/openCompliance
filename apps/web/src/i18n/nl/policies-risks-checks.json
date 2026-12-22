@@ -2071,6 +2071,7 @@
     "listed_other": "{{value}} items, verzameld <date/>",
     "noSources": "Geen verbonden bron om te testen",
     "noSourcesHint": "Verbind een bron met repository's, accounts, cloudresources of apparaten.",
+    "connection": "Verbinding",
     "sourceDisconnected": "De bron van deze test is niet verbonden",
     "sourceDisconnectedHint": "Verbind de bron en wacht op één verzameling om de test te bewerken.",
     "openConnectors": "Connectoren openen",
