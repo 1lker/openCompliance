@@ -1839,7 +1839,13 @@
       "nothingWaits": "Nothing is waiting for you in this engagement.",
       "lastTested": "Last tested <date/>",
       "fixOwner": "Fix owner: {{name}}",
-      "reports": "Reports"
+      "reports": "Reports",
+      "things_one": "{{value}} thing is waiting for you.",
+      "things_other": "{{value}} things are waiting for you.",
+      "retest": "1 finding is waiting for your retest.",
+      "report": "1 finding is waiting for your report.",
+      "latestReport": "Latest report",
+      "scope": "Scope: {{text}}"
     }
   },
   "assistants": {

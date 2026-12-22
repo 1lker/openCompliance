@@ -1877,7 +1877,14 @@
       "nothingWaits": "No hay nada pendiente de usted en esta auditoría.",
       "lastTested": "Última prueba <date/>",
       "fixOwner": "Responsable de la corrección: {{name}}",
-      "reports": "Informes"
+      "reports": "Informes",
+      "things_one": "{{value}} tarea le espera.",
+      "things_other": "{{value}} tareas le esperan.",
+      "things_many": "{{value}} tareas le esperan.",
+      "retest": "1 hallazgo espera su nueva prueba.",
+      "report": "1 hallazgo espera su informe.",
+      "latestReport": "Último informe",
+      "scope": "Alcance: {{text}}"
     }
   },
   "assistants": {

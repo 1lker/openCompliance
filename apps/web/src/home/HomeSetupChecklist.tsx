@@ -13,7 +13,7 @@ import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { firstOpenStep, programProfileQuery } from "../program-profile/transport";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionLink, HomeCard, ListRow, RowGoEnd, Rows, StepGroup, TightStack } from "../ui/layout";
+import { ActionLink, HomeCard, ListRow, RowGoEnd, Rows, StepGroup } from "../ui/layout";
 import { SetupGroupHeading } from "../ui/Setup";
 import { PageFailure } from "../ui/states/PageFailure";
 import { HomeSetupSkeleton } from "../ui/states/PageSkeleton";
@@ -343,27 +343,33 @@ function ChecklistRows({ groups, profile, access, byStage }: {
   const steps = new Map(groups.flatMap((group) => group.rows.map((row) => [row.key, row] as const)));
   const current = SETUP_PHASES.find((phase) =>
     (phase === "getSetUp" && profile?.action) || phaseSteps(phase).some((key) => steps.get(key)?.action));
+  // One phase at a time: its open steps under the progress bar. The stage view lists every stage and step.
+  const currentRows = current && [
+    ...(current === "getSetUp" && profile ? [profile] : []),
+    ...phaseSteps(current).flatMap((key) => steps.get(key) ?? []),
+  ].filter((row) => row.state !== "done");
+  if (currentRows?.length) {
+    return (
+      <Rows kind="steps" aria-label={t(`setup.${current}`)}>
+        {currentRows.map((row) => <StepRow key={row.key} step={row} access={access} compact />)}
+      </Rows>
+    );
+  }
+  // No step has an action left for this member: where each phase stands.
   return (
     <>
       {SETUP_PHASES.map((phase) => {
         const rows = phaseSteps(phase).flatMap((key) => steps.get(key) ?? []);
         if (phase === "getSetUp" && profile) rows.unshift(profile);
         if (!rows.length) return null;
-        const open = rows.filter((row) => row.state !== "done");
-        const done = rows.length - open.length;
+        const done = rows.filter((row) => row.state === "done").length;
         return (
-          <TightStack key={phase}>
-            <SetupGroupHeading
-              label={t(`setup.${phase}`)}
-              state={done === rows.length ? "done" : current === phase ? "in_progress" : "not_started"}
-              count={`${formatCount(done)}/${formatCount(rows.length)}`}
-            />
-            {current === phase && open.length > 0 && (
-              <Rows kind="steps" aria-label={t(`setup.${phase}`)}>
-                {open.map((row) => <StepRow key={row.key} step={row} access={access} compact />)}
-              </Rows>
-            )}
-          </TightStack>
+          <SetupGroupHeading
+            key={phase}
+            label={t(`setup.${phase}`)}
+            state={done === rows.length ? "done" : done > 0 ? "in_progress" : "not_started"}
+            count={`${formatCount(done)}/${formatCount(rows.length)}`}
+          />
         );
       })}
     </>

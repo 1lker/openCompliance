@@ -1839,7 +1839,13 @@
       "nothingWaits": "In dieser Prüfung wartet nichts auf Sie.",
       "lastTested": "Zuletzt getestet <date/>",
       "fixOwner": "Verantwortlich für die Behebung: {{name}}",
-      "reports": "Berichte"
+      "reports": "Berichte",
+      "things_one": "{{value}} Aufgabe wartet auf Sie.",
+      "things_other": "{{value}} Aufgaben warten auf Sie.",
+      "retest": "1 Befund wartet auf Ihren Nachtest.",
+      "report": "1 Befund wartet auf Ihren Bericht.",
+      "latestReport": "Neuester Bericht",
+      "scope": "Umfang: {{text}}"
     }
   },
   "assistants": {

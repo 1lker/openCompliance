@@ -1839,7 +1839,13 @@
       "nothingWaits": "Bu denetimde sizi bekleyen bir şey yok.",
       "lastTested": "Son test <date/>",
       "fixOwner": "Düzeltme sorumlusu: {{name}}",
-      "reports": "Raporlar"
+      "reports": "Raporlar",
+      "things_one": "Sizi bekleyen {{value}} iş var.",
+      "things_other": "Sizi bekleyen {{value}} iş var.",
+      "retest": "1 bulgu yeniden testinizi bekliyor.",
+      "report": "1 bulgu raporunuzu bekliyor.",
+      "latestReport": "Son rapor",
+      "scope": "Kapsam: {{text}}"
     }
   },
   "assistants": {

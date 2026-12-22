@@ -11,9 +11,10 @@ export { FilterBar, FilterFooter, FilterSelector, NarrowFilters, type FilterBarP
 export { CatalogueCard, type CatalogueCardProps } from "./CatalogueCard";
 export { BreakdownTile, ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";
 export {
-  HomeCard, HomeFocus, HomeGroup, HomeLeadAction, HomeSummary, HomeSummaryTile, HomeNote, HomePanel, HomeStack, MeterLine, MeterList, PhaseTrack,
-  HomeLegend, StackedBar, StartCard, StatLegend, StatLines, UrgencyText,
-  type HomeStat, type HomeSwatch, type HomeTone,
+  HomeAuditPanel, HomeBoard, HomeCard, HomeFigure, HomeFocus, HomeHeadline, HomeLeadAction, HomeNote, HomePanel,
+  HomePanelLink, HomeStack, HomeTabs, MeterLine, MeterList, PhaseList, StackedBar, StartCard, StatLegend, StatLines,
+  UrgencyText,
+  type HomeStat, type HomeSwatch, type HomeTone, type PhaseStep,
 } from "./HomeCards";
 export { FactAction } from "./FactAction";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";

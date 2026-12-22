@@ -56,8 +56,8 @@ verdict wording, a percentage only as an active framework's readiness and never 
 
 - A dated plan in phases (an audit engagement's plan): `PhasePlan` with each phase's name, date range, `PhaseStatusText`
   and at most one line of what it waits for; never a `Stepper`. Done comes from the record's own work, days from the
-  server's day. On Home the same plan is the `PhaseTrack` of the Next audit tile (`states` per phase, `note` for what
-  starts next).
+  server's day. On Home the same plan is the vertical `PhaseList` beside the work (a mark, a name and one date per
+  phase).
 
 ## Check
 

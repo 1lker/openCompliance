@@ -73,211 +73,13 @@
   padding-block-start: var(--spacing-2);
 }
 
-/* The card and its skeleton use the same band height and the same start as the queue. */
-.oc-home-focus-setup {
-  --oc-setup-band-height: var(--spacing-9);
-  container: setup-rail / inline-size;
-}
-
-/* The dashboard's sections stand on the page with no frame: only the figures above them have a surface. */
-.oc-home-focus[data-has-summary] {
-  --oc-home-inset: var(--spacing-4);
-}
-
-@media (width < 40rem) {
-  .oc-home-focus[data-has-summary] {
-    --oc-home-inset: var(--spacing-2);
-  }
-}
-
-.oc-home-focus[data-has-summary] .oc-home-stack {
-  gap: var(--spacing-2);
-}
-
-.oc-home-focus[data-has-summary] .oc-home-stack > :is(.oc-home-panel, .oc-home-card) {
-  padding: 0;
-  border: 0;
-  box-shadow: none;
-  overflow: visible;
-}
-
-.oc-home-focus[data-has-summary] .oc-home-card {
-  overflow: visible;
-  --oc-row-inset: var(--spacing-2);
-  --oc-row-reach: 0px;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
-.oc-home-focus[data-has-summary] .oc-home-card-head {
-  padding: 0;
-}
-
-.oc-home-focus[data-has-summary] .oc-home-card-title {
-  flex: 1;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  row-gap: var(--spacing-1);
-}
-
-.oc-home-focus[data-has-summary] .oc-home-card-body {
-  padding: var(--spacing-2) 0 0;
-}
-
-.oc-home-focus[data-has-summary] .oc-home-card-foot {
-  padding: var(--spacing-2) var(--oc-row-inset) 0;
-  border: 0;
-}
-
-.oc-home-focus[data-has-summary] .oc-home-focus-activity .oc-home-card-body {
-  padding-block-start: 0;
-}
-
-.oc-home-focus-activity .oc-list-row-item {
-  padding-block: var(--spacing-1);
-}
-
-.oc-home-focus-setup .oc-home-card-body {
-  gap: var(--spacing-2);
-}
-
-.oc-home-focus-setup :is(.oc-home-card, .oc-home-card-title > h2) {
-  scroll-margin-block-start: calc(var(--oc-setup-scroll-offset, 0px) + var(--spacing-4));
-}
-
-.oc-setup-phase-heading {
-  margin: 0;
-  font: inherit;
-}
-
-/* The phase in progress shows its half-filled mark and its open steps, with no fill: a filled row reads as selected. */
-.oc-setup-phase-heading .oc-group-band[data-current] {
-  background: none;
-  color: var(--color-text-primary);
-}
-
-.oc-setup-phase-heading .oc-group-band {
-  min-block-size: var(--oc-setup-band-height);
-}
-
-@media (width < 40rem) {
-  .oc-home-focus-setup {
-    /* On phones the shell scrolls underneath its sticky header. */
-    --oc-setup-scroll-offset: var(--oc-inset-header-size, 0px);
-  }
-}
-
-@container setup-rail (width < 25rem) {
-  .oc-home-focus-setup .astryx-progress-bar > div:first-child {
-    flex-wrap: wrap;
-    gap: var(--spacing-1) var(--spacing-2);
-  }
-
-  .oc-home-focus-setup .astryx-progress-bar > div:first-child > span {
-    font-size: var(--text-supporting-size);
-  }
-}
-
 /* A quiet action link's label lines up with the text above it: the ghost button's own inset hangs outside. */
 .oc-home-card-foot > .oc-action-link:first-child {
   margin-inline-start: calc(-1 * var(--spacing-3));
 }
 
 .oc-home-card-actions > .oc-action-link:last-child {
-  margin-inline-end: calc(-1 * min(var(--spacing-3), var(--oc-home-inset, var(--spacing-3))));
-}
-
-/* ── Group of work (a heading on the ground, as every list group's) ── */
-.oc-home-group {
-  min-inline-size: 0;
-}
-
-.oc-home-group-head {
-  display: flex;
-  align-items: center;
-  margin: 0;
-  font: inherit;
-}
-
-.oc-home-group-head > a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-block-size: var(--spacing-9);
-  max-inline-size: 40%;
-  padding-inline: var(--spacing-2);
-  font-size: var(--text-supporting-size);
-  color: var(--oc-current-ink);
-}
-
-.oc-home-group-trigger .oc-group-band {
-  grid-template-columns: auto minmax(0, auto) auto;
-  justify-content: start;
-}
-
-/* The chevron, then the group's mark, side by side with no gap, so the label starts where the rows' titles do. */
-.oc-home-group-trigger .oc-group-band > :first-child {
-  grid-auto-flow: column;
-}
-
-.oc-home-group-trigger {
-  flex: 1;
-  min-inline-size: 0;
-  display: block;
-  inline-size: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-element);
-  background: transparent;
-  text-align: start;
-  cursor: pointer;
-}
-
-.oc-home-group-trigger:hover .oc-group-band {
-  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
-}
-
-.oc-home-group-trigger:focus-visible {
-  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
-  outline-offset: calc(-1 * var(--focus-outline-width));
-}
-
-.oc-home-group-dot {
-  flex: none;
-  inline-size: var(--spacing-2);
-  block-size: var(--spacing-2);
-  border-radius: var(--radius-full);
-  background: var(--color-border-strong, var(--color-text-secondary));
-}
-
-.oc-home-group-dot[data-tone="danger"] {
-  background: var(--color-error);
-}
-
-.oc-home-group-dot[data-tone="attention"] {
-  background: var(--color-warning);
-}
-
-.oc-home-group-body {
-  --oc-row-inset: var(--spacing-2);
-  --oc-row-reach: 0px;
-}
-
-.oc-home-group-body .oc-list-row-item {
-  padding-block: var(--spacing-2);
-  min-block-size: var(--spacing-11);
-  align-content: center;
-}
-
-.oc-home-group-body .oc-list-row-title {
-  font-size: var(--oc-text-meta-size);
-  line-height: var(--oc-text-meta-leading);
-}
-
-.oc-home-group-body .oc-list-row-meta-line {
-  --text-supporting-size: var(--font-size-sm);
-  --text-supporting-leading: var(--oc-text-meta-leading);
+  margin-inline-end: calc(-1 * var(--spacing-3));
 }
 
 /* Work rows in a card: at most two lines of title, one quiet line under it. The whole title is the link's name. */
@@ -366,10 +168,10 @@
 }
 
 .oc-home-figure-value {
-  font-size: var(--font-size-4xl);
-  line-height: var(--text-display-2-leading);
+  font-size: 1.25rem;
+  line-height: 1.75rem;
   font-weight: var(--font-weight-semibold, 600);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-primary);
 }
@@ -377,175 +179,6 @@
 .oc-home-figure-unit {
   font-size: var(--text-body-size);
   color: var(--color-text-secondary);
-}
-
-/* ── Summary band ── */
-/* Each figure stands on its own soft surface, equal in width, with no frame and no hairline (product owner, 22 Dec 2026). */
-.oc-home-summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: var(--spacing-3);
-}
-
-/* No figure has answered yet: no empty frame. */
-.oc-home-summary:empty,
-.oc-home-focus-summary:has(> .oc-home-summary:empty) {
-  display: none;
-}
-
-.oc-home-summary-tile {
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-  border-radius: var(--oc-radius-surface);
-  background: var(--oc-surface-soft);
-}
-
-.oc-home-summary-tile > a {
-  display: flex;
-  align-items: stretch;
-  flex: 1;
-  min-inline-size: 0;
-  border-radius: inherit;
-  text-decoration: none;
-}
-
-.oc-home-summary-tile > a:hover {
-  background: var(--color-overlay-hover);
-}
-
-.oc-home-summary-tile > a:focus-visible {
-  outline: var(--focus-outline-width) solid var(--color-accent);
-  outline-offset: -2px;
-}
-
-.oc-home-summary-tile-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-2);
-  flex: 1;
-  min-inline-size: 0;
-  padding: var(--spacing-5);
-}
-
-.oc-home-summary-label {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  font-size: var(--text-supporting-size);
-  line-height: var(--text-supporting-leading);
-  font-weight: var(--font-weight-medium, 500);
-  color: var(--color-text-secondary);
-}
-
-.oc-home-summary .oc-home-figure-value {
-  overflow-wrap: anywhere;
-  font-size: var(--font-size-4xl);
-  line-height: 1.1;
-  letter-spacing: -0.03em;
-}
-
-.oc-home-summary .oc-home-figure[data-tone="danger"] .oc-home-figure-value {
-  color: var(--color-text-error);
-}
-
-.oc-home-summary-detail {
-  display: flex;
-  flex-direction: column;
-  row-gap: var(--spacing-1);
-  min-inline-size: 0;
-  font-size: var(--text-supporting-size);
-  line-height: var(--text-supporting-leading);
-  color: var(--color-text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-/* A line wraps rather than hide a fact (a flagged count at the end of a line on a phone). */
-.oc-home-summary-detail > * {
-  overflow-wrap: anywhere;
-}
-
-.oc-home-summary-tile[data-featured] .oc-home-summary-detail {
-  flex-direction: row;
-  flex-wrap: wrap;
-  column-gap: var(--spacing-3);
-}
-
-.oc-home-summary-tile[data-featured] .oc-home-summary-detail > :first-child {
-  flex-basis: 100%;
-}
-
-.oc-home-summary-tile[data-featured] .oc-home-phases {
-  gap: var(--spacing-1);
-}
-
-.oc-home-summary-action {
-  display: flex;
-  padding: 0 var(--spacing-5) var(--spacing-3);
-}
-
-.oc-home-summary-action > .oc-action-link:first-child {
-  margin-inline-start: calc(-1 * var(--spacing-3));
-}
-
-.oc-home-summary-tile:has(> .oc-home-summary-action) .oc-home-summary-tile-body {
-  padding-block-end: var(--spacing-2);
-}
-
-
-.oc-home-summary-chart {
-  display: block;
-  padding-block-start: var(--spacing-2);
-}
-
-/* Give the timeline the full first row when three tiles cannot fit side by side.
- * Keep the original pair layout if there is no timeline, or only two tiles. */
-.oc-home-focus-summary {
-  container: home-summary / inline-size;
-}
-
-@container home-summary (width >= 40rem) {
-  .oc-home-summary:has(> [data-featured]:first-child:nth-last-child(3)) {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 5fr) minmax(0, 3fr);
-  }
-}
-
-@container home-summary (width < 40rem) {
-  .oc-home-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .oc-home-summary-tile:only-child,
-  .oc-home-summary-tile[data-featured]:first-child:nth-last-child(3),
-  .oc-home-summary:not(:has([data-featured])) .oc-home-summary-tile:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-
-  .oc-home-summary-tile-body {
-    padding: var(--spacing-4);
-  }
-
-  .oc-home-summary .oc-home-figure-value {
-    font-size: var(--font-size-2xl);
-  }
-
-  .oc-home-summary-chart {
-    padding-block-start: var(--spacing-1);
-  }
-
-  /* Leave the trailing button inset available to longer translated labels. */
-  .oc-home-summary-action {
-    padding: 0 0 var(--spacing-2);
-    padding-inline-start: var(--spacing-4);
-  }
-
-  .oc-home-summary-action .oc-action-link {
-    min-inline-size: 0;
-  }
-
-  .oc-home-summary-tile:has(> .oc-home-summary-action) .oc-home-summary-tile-body {
-    padding-block-end: 0;
-  }
 }
 
 /* ── Count lines (a legend, a card of counts) ── */
@@ -614,6 +247,10 @@
   --oc-home-fill: light-dark(var(--oc-gray-8), var(--oc-gray-10));
 }
 
+:is(.oc-home-swatch, .oc-home-stacked-part)[data-swatch="rest"] {
+  --oc-home-fill: var(--color-background-gray);
+}
+
 .oc-home-swatch {
   background: var(--oc-home-fill);
 }
@@ -654,7 +291,7 @@
 .oc-home-stacked {
   display: block;
   inline-size: 100%;
-  block-size: var(--spacing-3);
+  block-size: var(--spacing-2);
   border-radius: var(--radius-full);
   overflow: hidden;
 }
@@ -667,105 +304,6 @@
 
 .oc-home-stacked-part {
   fill: var(--oc-home-fill);
-}
-
-/* ── Phase track ── */
-.oc-home-phases {
-  container-type: inline-size;
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-2);
-}
-
-.oc-home-phase-track {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: var(--spacing-1-5);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.oc-home-phase {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-2);
-  min-inline-size: 0;
-}
-
-.oc-home-phase-bar {
-  display: block;
-  block-size: var(--spacing-1-5);
-  border-radius: var(--radius-full);
-  background: var(--color-background-gray);
-}
-
-/* A phase is time passing, not a result: the track is neutral (gray 11 done, half of it under way), so it never reads
-   as the passed green of the checks beside it, whatever the accent. Only a late phase takes a status fill. */
-.oc-home-phase[data-state="done"] .oc-home-phase-bar {
-  background: var(--oc-gray-11);
-}
-
-.oc-home-phase[data-state="current"] .oc-home-phase-bar {
-  background: linear-gradient(90deg, var(--oc-gray-11) 0 50%, var(--oc-gray-7) 50% 100%);
-}
-
-.oc-home-phase-name {
-  font-size: var(--text-supporting-size);
-  line-height: var(--text-supporting-leading);
-  color: var(--color-text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.oc-home-phase[data-state="current"] .oc-home-phase-name {
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-medium, 500);
-}
-
-.oc-home-phase-now {
-  display: none;
-  font-size: var(--text-supporting-size);
-  color: var(--color-text-secondary);
-}
-
-.oc-home-phase[data-late="true"] .oc-home-phase-bar {
-  background: var(--color-error);
-}
-
-.oc-home-phase-note {
-  font-size: var(--text-supporting-size);
-  line-height: var(--text-supporting-leading);
-  color: var(--color-text-secondary);
-}
-
-/* More than four steps never fit their names: the track alone, and the current phase named under it. */
-.oc-home-phases[data-compact="true"] .oc-home-phase-name {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-.oc-home-phases[data-compact="true"] .oc-home-phase-now {
-  display: block;
-}
-
-/* Too narrow for four names: the track alone, and the current phase named under it. */
-@container (width < 280px) {
-  .oc-home-phase-name {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .oc-home-phase-now {
-    display: block;
-  }
 }
 
 /* ── Meters (framework readiness, people shares) ── */
@@ -886,90 +424,6 @@
   padding: 0;
 }
 
-/* Work bands provide the frame, with one shared text column down the panel. */
-.oc-home-panel[data-flush="true"]:has(> .oc-home-group) {
-  display: grid;
-  gap: var(--spacing-2);
-}
-
-/* ── Dashboard columns ── */
-/* Below 1024 px one column in the phone's order (a flex column, so a part that is absent leaves no gap behind). */
-.oc-home-focus {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-5);
-}
-
-.oc-home-focus-rail { display: contents; }
-.oc-home-focus-main { order: 1; min-inline-size: 0; }
-.oc-home-focus-summary { order: 2; min-inline-size: 0; }
-.oc-home-focus-coverage { order: 3; }
-.oc-home-focus-setup { order: 4; min-inline-size: 0; }
-.oc-home-focus-activity { order: 5; min-inline-size: 0; }
-
-.oc-home-focus-coverage,
-.oc-home-focus-setup {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-5);
-  min-inline-size: 0;
-}
-
-@media (width >= 64rem) {
-  .oc-home-focus {
-    display: grid;
-    align-items: start;
-    grid-template-columns: minmax(0, 1fr) clamp(300px, 40%, 400px);
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      "main rail"
-      "activity rail";
-    column-gap: var(--spacing-10);
-    row-gap: var(--spacing-8);
-  }
-  .oc-home-focus:not([data-has-main]) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "rail" "activity";
-  }
-  .oc-home-focus-main { grid-area: main; }
-  .oc-home-focus-activity { grid-area: activity; }
-  .oc-home-focus-rail {
-    grid-area: rail;
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-8);
-    min-inline-size: 0;
-  }
-}
-
-
-@media (width >= 64rem) {
-  .oc-home-focus[data-has-main]:not([data-has-summary]) .oc-home-focus-rail {
-    padding-block-start: var(--spacing-12);
-  }
-}
-
-@media (width < 40rem) {
-  .oc-home-focus[data-has-summary] {
-    gap: var(--spacing-8);
-  }
-
-  .oc-home-focus[data-has-summary] .oc-home-stack {
-    gap: var(--spacing-1);
-    padding-block-start: var(--spacing-1);
-  }
-
-  .oc-home-stack-head .oc-home-card-actions {
-    margin-inline-start: auto;
-  }
-
-  /* The outer card already provides the trailing inset. */
-  .oc-home-group-body .oc-list-row-item {
-    padding-block: var(--spacing-1-5);
-    padding-inline-end: 0;
-  }
-}
-
 /* An action below a summary starts at the content edge on phones. */
 .oc-home-card .oc-divider-row:first-child {
   padding-block-start: 0;
@@ -989,37 +443,6 @@
   justify-content: flex-start;
 }
 
-/* The other results beside the tests' figure: each a swatch, its name and its count, the bar's own legend. */
-.oc-home-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-1) var(--spacing-4);
-}
-
-.oc-home-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-1-5);
-}
-
-.oc-home-legend-item > .oc-home-swatch {
-  inline-size: var(--spacing-2);
-  block-size: var(--spacing-2);
-  border-radius: var(--radius-full);
-}
-
-.oc-home-legend-item > strong {
-  white-space: nowrap;
-  overflow-wrap: normal;
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-semibold);
-}
-
-.oc-home-summary-label > .oc-kind-tile[data-tone="danger"] {
-  background: var(--oc-red-3);
-  color: var(--oc-red-11);
-}
-
 /* The row to start with: Home's first piece of work on the soft surface, with its action as the page's one primary. */
 .oc-home-lead-end {
   display: inline-flex;
@@ -1034,28 +457,21 @@
   padding-inline-start: calc(1.75rem + var(--spacing-3));
 }
 
-.oc-home-focus .oc-list-row-item:has(.oc-home-lead-end) {
-  padding: var(--spacing-4) var(--spacing-4) var(--spacing-4) var(--oc-row-inset, var(--spacing-2));
-  margin-block-end: var(--spacing-2);
-  border-radius: var(--oc-radius-surface);
-  background: var(--oc-surface-soft);
-}
-
-.oc-home-focus .oc-list-row-item:has(.oc-home-lead-end) .oc-list-row-title {
-  font-size: var(--oc-text-row-size);
-  line-height: var(--oc-text-row-leading, var(--oc-text-meta-leading));
-}
-
 /* ── Start card (an outside role's My work) ── */
+.oc-start {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-8);
+}
+
 .oc-start-card {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-6);
   min-inline-size: 0;
-  padding: var(--spacing-6);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
-  background: var(--color-background-surface);
+  padding: var(--spacing-7);
+  border-radius: 1.25rem;
+  background: var(--oc-surface-soft);
 }
 
 .oc-start-card-head {
@@ -1087,6 +503,7 @@
 }
 
 .oc-start-card-progress {
+  max-inline-size: 26rem;
   display: flex;
   flex-direction: column;
   gap: var(--spacing-3);
@@ -1094,6 +511,11 @@
 
 .oc-start-card-progress .oc-home-stacked {
   block-size: var(--spacing-2);
+}
+
+.oc-start-card-progress .oc-stat-legend {
+  display: flex;
+  flex-wrap: wrap;
 }
 
 .oc-start-card-list {
@@ -1106,8 +528,7 @@
 
 @media (width < 40rem) {
   .oc-start-card {
-    gap: var(--spacing-5);
-    padding: var(--spacing-4);
+    padding: var(--spacing-5);
   }
 
   /* The button spans the card under the facts, where the thumb is. */
@@ -1120,13 +541,487 @@
     inline-size: 100%;
   }
 
-  .oc-start-card-progress .oc-stat-legend {
-    display: flex;
-    flex-wrap: wrap;
-  }
-
   /* Home's first row keeps its button under everything the row says. */
   .oc-list-row-body > .oc-home-lead-end {
     padding-block-start: var(--spacing-2);
+  }
+}
+
+/* ── The page's opening sentence ── */
+.oc-home-headline {
+  max-inline-size: 640px;
+  margin: 0;
+  font-size: 1.625rem;
+  line-height: 2.125rem;
+  font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--color-text-primary);
+}
+
+.oc-home-headline-rest {
+  color: var(--color-text-secondary);
+}
+
+/* The sentence stands in the title's place; the title stays for a screen reader. */
+.oc-page-layout:has(.oc-home-headline) .oc-page-header {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  min-block-size: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.oc-page-layout:has(.oc-home-headline) .oc-page-content-after-header {
+  padding-block-start: 0;
+}
+
+/* ── The board ── */
+.oc-home-board {
+  --oc-setup-band-height: var(--spacing-9);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-11);
+}
+
+.oc-home-now {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-9);
+  min-inline-size: 0;
+}
+
+.oc-home-headline + .oc-home-now {
+  margin-block-start: calc(-1 * var(--spacing-3));
+}
+
+.oc-home-now-main,
+.oc-home-now-aside {
+  min-inline-size: 0;
+}
+
+.oc-home-now-aside:empty,
+.oc-home-setup:empty {
+  display: none;
+}
+
+/* What stands under the work, with no frame: only the lead above it has a surface. */
+.oc-home-below,
+.oc-home-program {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-11) var(--spacing-10);
+  align-items: start;
+}
+
+.oc-home-board .oc-home-card {
+  --oc-row-inset: var(--spacing-2);
+  --oc-row-reach: 0px;
+  overflow: visible;
+  border: 0;
+  background: none;
+}
+
+.oc-home-setup {
+  container: home-setup / inline-size;
+}
+
+.oc-home-board .oc-home-card-head {
+  padding: 0;
+}
+
+.oc-home-board .oc-home-card-title {
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: var(--spacing-1);
+}
+
+.oc-home-board .oc-home-card-title > :is(h2, h3) {
+  scroll-margin-block-start: calc(var(--oc-setup-scroll-offset, 0px) + var(--spacing-4));
+}
+
+.oc-home-board .oc-home-card-body {
+  padding: var(--spacing-3) 0 0;
+}
+
+.oc-home-board .oc-home-card-foot {
+  padding: var(--spacing-2) 0 0;
+  border: 0;
+}
+
+.oc-setup-phase-heading {
+  margin: 0;
+  font: inherit;
+}
+
+/* The phase in progress shows its half-filled mark and its open steps, with no fill: a filled row reads as selected. */
+.oc-setup-phase-heading .oc-group-band[data-current] {
+  background: none;
+  color: var(--color-text-primary);
+}
+
+.oc-setup-phase-heading .oc-group-band {
+  min-block-size: var(--oc-setup-band-height);
+}
+
+@container home-setup (width < 25rem) {
+  .astryx-progress-bar > div:first-child {
+    flex-wrap: wrap;
+    gap: var(--spacing-1) var(--spacing-2);
+  }
+
+  .astryx-progress-bar > div:first-child > span {
+    font-size: var(--text-supporting-size);
+  }
+}
+
+.oc-home-setup .oc-home-card-body {
+  gap: var(--spacing-3);
+}
+
+.oc-home-board .oc-home-setup .oc-home-card {
+  --oc-row-inset: 0px;
+}
+
+.oc-home-setup .oc-group-band {
+  padding-inline: 0;
+}
+
+@media (width >= 40rem) {
+  .oc-home-program:has(> .oc-home-card ~ .oc-home-card) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* The checklist is the tall one: it takes the last column, and the record fills the space under the others. */
+@media (width >= 64rem) {
+  .oc-home-below:has(> .oc-home-setup:not(:empty)) {
+    grid-template-columns: minmax(0, 1fr) 17.5rem;
+    grid-template-rows: auto 1fr;
+    column-gap: var(--spacing-12);
+  }
+
+  .oc-home-below > .oc-home-setup {
+    grid-area: 1 / 2 / span 2;
+  }
+}
+
+@media (width >= 64rem) {
+  .oc-home-now:has(> .oc-home-now-aside:not(:empty)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 17.5rem;
+    align-items: start;
+    column-gap: var(--spacing-12);
+  }
+}
+
+/* ── Kinds of work as pill tabs over one list ── */
+.oc-home-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.oc-home-tab-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1);
+}
+
+.oc-home-tab {
+  min-block-size: var(--spacing-8);
+  padding-inline: var(--spacing-3);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.oc-home-tab:hover {
+  background: var(--color-overlay-hover);
+}
+
+.oc-home-tab[aria-pressed="true"] {
+  background: var(--color-background-gray);
+  color: var(--color-text-primary);
+}
+
+.oc-home-tab:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: 0;
+}
+
+.oc-home-tab-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.oc-home-tab[data-tone="danger"] .oc-home-tab-count {
+  color: var(--color-text-error);
+}
+
+.oc-home-tab-foot {
+  font-size: var(--font-size-base);
+}
+
+.oc-home-group {
+  --oc-row-inset: 0px;
+  --oc-row-reach: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-home-group .oc-list-row-item {
+  padding-block: var(--spacing-2);
+  min-block-size: var(--spacing-11);
+  align-content: center;
+}
+
+.oc-home-group .oc-list-row-item:has(.oc-list-row-meta-line) {
+  min-block-size: 3.5rem;
+}
+
+.oc-home-group .oc-list-row-title {
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
+}
+
+.oc-home-group .oc-list-row-meta-line {
+  --text-supporting-size: var(--font-size-sm);
+  --text-supporting-leading: var(--oc-text-meta-leading);
+}
+
+/* The page's one lead surface. */
+.oc-home-group .oc-list-row-item:has(.oc-home-lead-end) {
+  margin-block-end: var(--spacing-3);
+  margin-inline: 0;
+  padding: var(--spacing-7);
+  border-radius: 1.25rem;
+  background: var(--oc-surface-soft);
+}
+
+.oc-home-group .oc-list-row-item:has(.oc-home-lead-end) .oc-list-row-title {
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+}
+
+/* ── The audit beside the work ── */
+.oc-home-audit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+  min-inline-size: 0;
+}
+
+.oc-home-audit-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+
+.oc-home-audit-head > h2 {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--spacing-8);
+  font-size: var(--oc-text-section-size);
+  line-height: var(--oc-text-section-leading);
+  font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: -0.01em;
+}
+
+.oc-home-audit-title {
+  font-size: var(--font-size-base);
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.oc-home-figure[data-tone="danger"] .oc-home-figure-value {
+  color: var(--color-text-error);
+}
+
+.oc-home-audit-links {
+  display: flex;
+  flex-direction: column;
+}
+
+.oc-home-audit-links > a {
+  display: block;
+  border-radius: var(--radius-element);
+  text-decoration: none;
+}
+
+.oc-home-panel-line {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-block-size: var(--spacing-9);
+  font-size: var(--font-size-base);
+}
+
+.oc-home-panel-line-text {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.oc-home-audit-links > a:hover {
+  background: var(--color-overlay-hover);
+}
+
+/* ── Phases in time, one under the other ── */
+.oc-phase-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oc-phase {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--spacing-4) minmax(0, 1fr);
+  column-gap: var(--spacing-3);
+  padding-block-end: var(--spacing-3);
+}
+
+.oc-phase:last-child {
+  padding-block-end: 0;
+}
+
+/* The line runs from one mark to the next: solid ink behind a finished phase, the empty track after it. */
+.oc-phase:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--spacing-5) calc(-1 * var(--spacing-0-5));
+  inset-inline-start: calc(var(--spacing-2) - 1px);
+  inline-size: 2px;
+  background: var(--color-background-gray);
+}
+
+.oc-phase[data-state="done"]:not(:last-child)::before {
+  background: var(--oc-gray-8);
+}
+
+.oc-phase-mark {
+  display: grid;
+  place-items: center;
+  inline-size: var(--spacing-4);
+  block-size: var(--spacing-4);
+  margin-block-start: var(--spacing-0-5);
+  border: 2px solid var(--oc-gray-7);
+  border-radius: var(--radius-full);
+}
+
+.oc-phase[data-state="done"] .oc-phase-mark {
+  border-color: var(--oc-gray-8);
+  background: var(--oc-gray-8);
+  color: var(--color-background-surface);
+}
+
+.oc-phase[data-state="current"] .oc-phase-mark {
+  border: 5px solid var(--color-accent);
+}
+
+.oc-phase[data-state="late"] .oc-phase-mark {
+  border: 5px solid var(--color-error);
+}
+
+.oc-phase-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--spacing-2);
+  min-inline-size: 0;
+  font-size: var(--font-size-base);
+  line-height: 1.25rem;
+}
+
+.oc-phase-name {
+  color: var(--color-text-secondary);
+}
+
+.oc-phase:is([data-state="current"], [data-state="late"]) .oc-phase-name {
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--color-text-primary);
+}
+
+.oc-phase-note {
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+
+.oc-phase[data-state="late"] .oc-phase-note {
+  color: var(--color-text-error);
+}
+
+/* ── Two columns of a member's own work (participant, public demo) ── */
+.oc-home-focus {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+}
+
+.oc-home-focus-main {
+  min-inline-size: 0;
+}
+
+.oc-home-focus-coverage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+  min-inline-size: 0;
+}
+
+@media (width >= 64rem) {
+  .oc-home-focus[data-has-main] {
+    display: grid;
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 40%, 400px);
+    column-gap: var(--spacing-10);
+  }
+
+  .oc-home-focus[data-has-main] .oc-home-focus-coverage {
+    padding-block-start: var(--spacing-12);
+  }
+}
+
+@media (width < 40rem) {
+  .oc-home-board {
+    /* On phones the shell scrolls underneath its sticky header. */
+    --oc-setup-scroll-offset: var(--oc-inset-header-size, 0px);
+    gap: var(--spacing-10);
+  }
+
+  .oc-home-headline {
+    font-size: 1.375rem;
+    line-height: 1.875rem;
+  }
+
+  .oc-home-stack-head .oc-home-card-actions {
+    margin-inline-start: auto;
+  }
+
+  .oc-home-group .oc-list-row-item:has(.oc-home-lead-end) {
+    padding: var(--spacing-5);
+  }
+
+  /* One row that scrolls sideways to the screen's edge, never a ragged second line. */
+  .oc-home-tab-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline-end: calc(-1 * var(--spacing-6));
+    padding-inline-end: var(--spacing-6);
+  }
+
+  .oc-home-tab {
+    flex: none;
+    min-block-size: var(--spacing-9);
   }
 }

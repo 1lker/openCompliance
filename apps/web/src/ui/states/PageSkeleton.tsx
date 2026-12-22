@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { TileGrid } from "../layout/Grids";
 import { ListRow, Rows } from "../layout/Rows";
-import { HomeFocus } from "../layout/HomeCards";
+import { HomeBoard } from "../layout/HomeCards";
 import { Page, type PageType } from "../layout/Page";
 import { useIsInsidePage, useShellPageContext } from "../layout/PageContext";
 import { usePageHostContext } from "../layout/PageHostContext";
@@ -384,21 +384,6 @@ function HomeMetersCardSkeleton() {
   );
 }
 
-/** A Home card that holds rows (a group of the work, the recent record). */
-function HomeRowsCardSkeleton({ rows, titleWidth, hasAction = false, hasStatus = true }: {
-  rows: number;
-  titleWidth: string;
-  hasAction?: boolean;
-  hasStatus?: boolean;
-}) {
-  return (
-    <section className="oc-home-card">
-      <HomeCardHead width={titleWidth} hasAction={hasAction} />
-      <SkeletonRows count={rows} hasStatus={hasStatus} />
-    </section>
-  );
-}
-
 /** Reserve the checklist meter, phase bands and steps in the same rail slot as the loaded card. */
 type SetupPhases = readonly string[];
 
@@ -429,43 +414,32 @@ export function HomeSetupSkeleton({ phases }: { phases: SetupPhases }) {
   );
 }
 
-/** Home's summary band: three tiles, each a label, a figure and a line. */
-function HomeSummarySkeleton() {
-  return (
-    <div className="oc-home-summary">
-      {["5rem", "4rem", "6rem"].map((width, index) => (
-        <div key={index} className="oc-home-summary-tile" data-featured={index === 0 || undefined}>
-          <span className="oc-home-summary-tile-body">
-            <Line size="meta" width={width} />
-            <Line size="display" width="4.5rem" />
-            <span className="oc-home-summary-detail"><Line size="meta" width="min(80%, 10rem)" /></span>
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /**
- * Companion skeleton for Home (`Page type="dashboard"`): the same two columns from 1024 px (`HomeFocus`), the work
- * as one titled card of rows, beside it the rail: the figures, then the program's cards. Below 1024 px one column in Home's order.
+ * Companion skeleton for Home (`Page type="dashboard"`), in its shape (`HomeBoard`): the opening sentence, the work as
+ * tabs over a lead and rows, the program's columns under it. The audit beside the work appears once it is known.
  */
 function DashboardSkeletonBody({ setupPhases }: { setupPhases?: SetupPhases }) {
   const { t } = useTranslation("shell-home");
   return (
-    <HomeFocus
-      coverageLabel={t("home.coverage")}
-      summary={<HomeSummarySkeleton />}
+    <HomeBoard
+      programLabel={t("home.coverage")}
+      headline={<Line size="display" width="min(80%, 28rem)" />}
       main={(
         <section className="oc-home-stack">
           <div className="oc-home-stack-head">
             <Line width="8rem" />
             <Control width="6.5rem" height="var(--size-element-md)" />
           </div>
-          <HomeRowsCardSkeleton rows={5} titleWidth="5.5rem" />
+          <Skeleton width="100%" height="7rem" radius={4} />
+          <SkeletonRows count={4} />
         </section>
       )}
-      coverage={<HomeMetersCardSkeleton />}
+      program={(
+        <>
+          <HomeMetersCardSkeleton />
+          <HomeMetersCardSkeleton />
+        </>
+      )}
       setup={setupPhases && <HomeSetupSkeleton phases={setupPhases} />}
     />
   );
@@ -844,7 +818,7 @@ export type OverviewSkeletonLayout = "tiles" | "catalogue";
  * - `record`: the header (wayfinding line, title bar, actions), the tab row, the summary line (`hasSummary`), the
  *   sections and the Properties panel beside them from the same container width as the record;
  * - `overview`: count tiles in `TileGrid` over a list, or the catalogue (`overview="catalogue"`);
- * - `dashboard`: Home's two columns (`HomeFocus`) with its cards.
+ * - `dashboard`: Home's two columns (`HomeBoard`) with its cards.
  * Rendered inside a `Page` (a screen's own frame), it draws only its body.
  */
 export function PageSkeleton({

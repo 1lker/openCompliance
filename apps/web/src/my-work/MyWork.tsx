@@ -314,6 +314,7 @@ function groupSelectionValue(rows: readonly QueueRow[], selectedKeys: ReadonlySe
 
 function WorkGroupSection({
   isStart,
+  isAlone,
   leadingPolicies,
   groupKey,
   scope,
@@ -335,6 +336,8 @@ function WorkGroupSection({
 }: {
   /** The outside roles' leading group: its first engagement or finding opens as the start card, not as a row. */
   isStart: boolean;
+  /** That one item is all the page has, so its card opens the page with a sentence. */
+  isAlone: boolean;
   leadingPolicies?: Assignment[];
   groupKey: WorkGroupKey;
   scope: WorkScope;
@@ -416,8 +419,8 @@ function WorkGroupSection({
     ? <ParticipantPolicy access={access} item={first} assignment={assignment} asOf={asOf} />
     : null;
   const startCard = !first || !isStart || showPagination || view.isRestoring ? null
-    : first.kind === "engagement" ? <ReviewerStart access={access} item={first} />
-    : first.kind === "finding" ? <TesterStart access={access} item={first} />
+    : first.kind === "engagement" ? <ReviewerStart access={access} item={first} isAlone={isAlone} />
+    : first.kind === "finding" ? <TesterStart access={access} item={first} isAlone={isAlone} />
     : null;
   const leadCard = policyCard ?? startCard;
   if (leadCard && rows.length === 1) return leadCard;
@@ -1120,6 +1123,7 @@ export default function MyWork({
       key={key}
       groupKey={key}
       isStart={opensWithStart && key === visibleGroupKeys[0]}
+      isAlone={total === 1}
       leadingPolicies={showsProgress && !hasFilters && key === visibleGroupKeys[0] ? progress.policy?.pending : undefined}
       scope={activeScope}
       view={view}

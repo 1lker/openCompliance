@@ -11,7 +11,7 @@ import { inlineCount, translate as auditText } from "../i18n/auditEngagements";
 import { withRequestTimeout } from "../shared/timeouts";
 import { formatCount } from "../ui/format";
 import {
-  HomeLeadAction, HomeNote, InlineFacts, ListRow, RowGoEnd, Rows, StackedBar, StartCard, StatLegend, type HomeSwatch,
+  HomeHeadline, HomeLeadAction, HomeNote, InlineFacts, ListRow, RowGoEnd, Rows, StackedBar, StartCard, StatLegend, type HomeSwatch,
 } from "../ui/layout";
 import { DateText } from "../ui/DateText";
 import { WorkGlyph } from "../ui/MyWorkLayout";
@@ -24,9 +24,9 @@ const ANSWERED_LIMIT = 3;
 /**
  * The engagement an auditor's My work opens with (DESIGN.md pattern 6): which audit it is and until when they have
  * access, how far their review is, and what waits for them, each line a link to where it is done. The queue's row is
- * enough to draw the card; the facts join once the engagement is read, and a failed read leaves them out.
+ * enough to draw the card; when it is all there is (`isAlone`), the page opens with what waits in one sentence; the facts join once the engagement is read, and a failed read leaves them out.
  */
-export function ReviewerStart({ access, item }: { access: WorkspaceAccess; item: QueueRow }) {
+export function ReviewerStart({ access, item, isAlone }: { access: WorkspaceAccess; item: QueueRow; isAlone: boolean }) {
   const { t } = useTranslation("workspace-admin");
   const detail = useQuery({
     queryKey: [...auditEngagementKeys.all(access), item.id, "start"],
@@ -46,7 +46,7 @@ export function ReviewerStart({ access, item }: { access: WorkspaceAccess; item:
   const parts: { key: string; label: string; count: number; swatch: HomeSwatch }[] = summary ? [
     { key: "accepted", label: auditText("accepted"), count: summary.accepted, swatch: "passed" },
     { key: "flagged", label: auditText("flagged"), count: summary.flagged, swatch: "failed" },
-    { key: "waiting", label: auditText("waitingForReview"), count: summary.waitingForReview, swatch: "neutral" },
+    { key: "waiting", label: auditText("waitingForReview"), count: summary.waitingForReview, swatch: "rest" },
     { key: "notProvided", label: auditText("notProvided"), count: summary.notProvided, swatch: "insufficient" },
   ] : [];
   const counted = parts.filter((part) => part.count > 0);
@@ -57,8 +57,13 @@ export function ReviewerStart({ access, item }: { access: WorkspaceAccess; item:
     : answered.length > 0 ? sectionHref("requests")
     : followUps > 0 ? sectionHref("feedback") : null;
   const isRead = detail.isSuccess && requests.isSuccess;
+  const waiting = toReview + answered.length + followUps;
+  const headline = waiting > 0
+    ? t("myWork.start.things", { count: waiting, value: formatCount(waiting) })
+    : t("myWork.start.nothingWaits");
   return (
     <StartCard
+      headline={isAlone && !detail.isError && !requests.isError && <HomeHeadline lead={isRead ? headline : undefined} />}
       title={item.title}
       href={recordHref}
       facts={engagement && (
@@ -83,7 +88,8 @@ export function ReviewerStart({ access, item }: { access: WorkspaceAccess; item:
       progress={counted.length > 0 && (
         <>
           <StackedBar parts={counted} />
-          <StatLegend label={auditText("reviewSummary")} items={counted} />
+          {/* What waits is the first row above; the bar leaves it as its empty rest. */}
+          <StatLegend label={auditText("reviewSummary")} items={counted.filter((part) => part.key !== "waiting")} />
         </>
       )}
     >
@@ -126,7 +132,7 @@ export function ReviewerStart({ access, item }: { access: WorkspaceAccess; item:
             />
           )}
         </Rows>
-      ) : isRead && <HomeNote>{t("myWork.start.nothingWaits")}</HomeNote>}
+      ) : isRead && !isAlone && <HomeNote>{t("myWork.start.nothingWaits")}</HomeNote>}
     </StartCard>
   );
 }

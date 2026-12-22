@@ -1877,7 +1877,14 @@
       "nothingWaits": "Nulla ti attende in questo incarico.",
       "lastTested": "Ultimo test <date/>",
       "fixOwner": "Responsabile della correzione: {{name}}",
-      "reports": "Rapporti"
+      "reports": "Rapporti",
+      "things_one": "{{value}} attività ti aspetta.",
+      "things_other": "{{value}} attività ti aspettano.",
+      "things_many": "{{value}} attività ti aspettano.",
+      "retest": "1 rilievo attende il tuo nuovo test.",
+      "report": "1 rilievo attende il tuo rapporto.",
+      "latestReport": "Ultimo rapporto",
+      "scope": "Ambito: {{text}}"
     }
   },
   "assistants": {

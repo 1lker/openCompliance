@@ -1839,7 +1839,13 @@
       "nothingWaits": "この監査で対応待ちの項目はありません。",
       "lastTested": "最終テスト <date/>",
       "fixOwner": "修正担当者：{{name}}",
-      "reports": "レポート"
+      "reports": "レポート",
+      "things_one": "対応待ちが{{value}}件あります。",
+      "things_other": "対応待ちが{{value}}件あります。",
+      "retest": "再テスト待ちの指摘が1件あります。",
+      "report": "報告待ちの指摘が1件あります。",
+      "latestReport": "最新の報告",
+      "scope": "範囲：{{text}}"
     }
   },
   "assistants": {

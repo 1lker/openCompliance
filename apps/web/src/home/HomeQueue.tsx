@@ -1,5 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
-import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,7 +12,7 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sessionScopeKey } from "../shared/access";
 import { useActionToast } from "../ui/feedback";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
-import { EmptyState, HomeGroup, HomePanel, HomeStack } from "../ui/layout";
+import { EmptyState, HomePanel, HomeStack, HomeTabs, TextLink } from "../ui/layout";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { workspaceHref } from "../routes/paths";
 import { meets, reachesSection } from "../workspace-session/capabilities";
@@ -139,19 +137,16 @@ const ISSUE_SECTIONS = [
 type IssueSection = (typeof ISSUE_SECTIONS)[number];
 const ISSUE_KINDS: readonly WorkKind[] = ISSUE_SECTIONS.map((section) => section.kind);
 
-/** How many rows each open group of Needs attention lists before its link to the rest. */
-const GROUP_LIMIT = 3;
+/** How many rows a section of Needs attention lists before its link to the rest. */
+const GROUP_LIMIT = HOME_PREVIEW_LIMIT;
+
+/** The most rows Needs attention can list: one section at a time. */
+const MOST_QUEUE_ROWS = GROUP_LIMIT;
 
 /**
- * The most rows Needs attention can list: each open section (overdue, due work and the issue sections) its group
- * limit.
- */
-const MOST_QUEUE_ROWS = GROUP_LIMIT * (2 + ISSUE_SECTIONS.length);
-
-/**
- * The queue as My work groups it (DESIGN.md pattern 4). Overdue and due work are open; a connection that needs a look,
- * a failed check, a check with insufficient evidence and an auditor follow-up each have their own open section, so a folded group never hides one; the
- * rest of the waiting work and later work are folded. Each count is the group's whole total less the issues listed
+ * The queue as My work groups it (DESIGN.md pattern 4), one tab each: overdue and due work, then a connection that needs
+ * a look, a failed check, a check with insufficient evidence and an auditor follow-up, then the rest of the waiting work
+ * and later work. Each count is the group's whole total less the issues listed
  * apart; Later has no count when the total of work with no date is not known, and an issue section has none when the
  * waiting group holds more than its first page, because the rows read cannot be told to be all of that kind.
  * Sections with no rows are left out.
@@ -244,12 +239,12 @@ function sectionRows(sections: readonly QueueSection[]): QueueRow[][] {
   });
 }
 
-/** A section that lists fewer records than it counts has a header link to the rest, by their number when known. */
+/** A section that lists fewer records than it counts ends with a link to the rest, by their number when known. */
 function MoreLink({ section, listed }: { section: QueueSection; listed: readonly QueueRow[] }) {
   const more = section.count === null ? null : section.count - records(listed);
   if (more !== null && more <= 0) return null;
   const label = more === null ? t("home.viewAll") : t("moreTabs", { value: formatCount(more) });
-  return <Link href={section.href} label={`${section.label} · ${label}`}>{label}</Link>;
+  return <TextLink href={section.href} label={`${section.label} · ${label}`}>{label}</TextLink>;
 }
 
 export default function HomeQueue({
@@ -297,14 +292,17 @@ export default function HomeQueue({
     hasResult: Boolean(data),
     retry: () => void retry(),
   });
-  const { groupOpen, toggle: toggleGroup } = usePageGroups(access, "home");
+  const [selected, setSelected] = useState<string>();
   const omitSetup = reachesSection(access, "setupChecklist");
   const firstRows = data ? firstPage(data, omitSetup) : [];
   const sections = data ? queueSections(data, firstRows, omitSetup, program) : [];
   const listed = sectionRows(sections);
-  const rows = listed.flat();
-  const openRows = sections.reduce((sum, section, index) => sum + (groupOpen(section.key, section.open) ? listed[index]!.length : 0), 0);
-  const previewSize = openRows;
+  // The tab the member chose, else the one that holds the peek in the address, else the most urgent.
+  const holdsPeek = peekKey === null ? -1 : listed.findIndex((entries) => entries.some((row) => workItemPeekKey(row) === peekKey));
+  const chosen = sections.findIndex((section) => section.key === selected);
+  const current = chosen >= 0 ? chosen : Math.max(0, holdsPeek);
+  const rows = listed[current] ?? [];
+  const previewSize = rows.length;
   // Cached rows stay visible during refresh.
   const loading = !data && !failed;
   useEffect(() => {
@@ -335,43 +333,7 @@ export default function HomeQueue({
   );
   // An action drawer that holds a refused save stays with what was entered when the queue withdraws.
   if (status === "unavailable") return actionItem ? peek : null;
-  // The row to start with: the first one the page shows, in its own place at the top of the first group left open.
-  const leadKey = listed.find((_, index) => sections[index]!.open && groupOpen(sections[index]!.key, true))?.[0]?.rowKey;
-  const section = (index: number) => {
-    const { key, label, count, open: isOpen } = sections[index]!;
-    const sectionListed = listed[index]!;
-    // A folded section opens on arrival when the peek in the address is one of its rows.
-    const holdsPeek = peekKey !== null && sectionListed.some((row) => workItemPeekKey(row) === peekKey);
-    return (
-      <HomeGroup
-        key={key}
-        label={label}
-        count={count ?? undefined}
-        tone={key === "overdue" ? "danger" : key === "failedChecks" ? "danger" : key === "due" || key === "connections" || key === "insufficientEvidence" ? "attention" : "neutral"}
-        isOpen={holdsPeek || groupOpen(key, isOpen)}
-        onOpenChange={(open) => toggleGroup(key, open)}
-        action={<MoreLink section={sections[index]!} listed={sectionListed} />}
-      >
-        <WorkRows
-          rows={sectionListed}
-          headingId={HEADING_ID}
-          asOf={data!.asOf}
-          access={access}
-          showOwner={program}
-          onOpen={open}
-          activePeekKey={actionItem ? null : peekKey}
-          isHome
-          leadKey={leadKey}
-        />
-      </HomeGroup>
-    );
-  };
-  const indexes = sections.map((_, index) => index);
-  const opened = indexes.filter((index) => sections[index]!.open);
-  // The dated groups (late, due) come before the audit's requests; the checks and connections to fix after them.
-  const dated = opened.filter((index) => sections[index]!.key === "overdue" || sections[index]!.key === "due");
-  const undated = opened.filter((index) => !dated.includes(index));
-  const folded = indexes.filter((index) => !sections[index]!.open);
+  const section = sections[current];
   const summary = data ? homeQueueSummary(data, omitSetup) : { total: 0, exact: false };
   return (
     <HomeStack
@@ -404,11 +366,32 @@ export default function HomeQueue({
       ) : empty ? (
         <HomePanel><EmptyState variant="first-use" placement="region">{t("home.nothingIsWaitingForYou")}</EmptyState></HomePanel>
       ) : (
-        <HomePanel isFlush>
-          {dated.map(section)}
-          {undated.map(section)}
-          {folded.map(section)}
-        </HomePanel>
+        section && (
+          <HomeTabs
+            label={t("home.needsAttention")}
+            tabs={sections.map(({ key, label, count, rows: read }) => ({
+              key, label,
+              // Work read in part counts what is read, and says there may be more.
+              count: count === null ? `${formatCount(records(read))}+` : formatCount(count),
+              tone: key === "overdue" ? "danger" : undefined,
+            }))}
+            current={section.key}
+            onSelect={setSelected}
+            footer={<MoreLink section={section} listed={rows} />}
+          >
+            <WorkRows
+              rows={rows}
+              headingId={HEADING_ID}
+              asOf={data.asOf}
+              access={access}
+              showOwner={program}
+              onOpen={open}
+              activePeekKey={actionItem ? null : peekKey}
+              isHome
+              leadKey={rows[0]?.rowKey}
+            />
+          </HomeTabs>
+        )
       )}
       {peek}
     </HomeStack>

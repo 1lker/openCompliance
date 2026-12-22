@@ -1839,7 +1839,13 @@
       "nothingWaits": "In deze opdracht wacht niets op u.",
       "lastTested": "Laatst getest <date/>",
       "fixOwner": "Eigenaar van de oplossing: {{name}}",
-      "reports": "Rapporten"
+      "reports": "Rapporten",
+      "things_one": "Er wacht {{value}} taak op u.",
+      "things_other": "Er wachten {{value}} taken op u.",
+      "retest": "1 bevinding wacht op uw hertest.",
+      "report": "1 bevinding wacht op uw rapport.",
+      "latestReport": "Laatste rapport",
+      "scope": "Reikwijdte: {{text}}"
     }
   },
   "assistants": {

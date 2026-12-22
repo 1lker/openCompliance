@@ -1877,7 +1877,14 @@
       "nothingWaits": "Rien ne vous attend dans cette mission.",
       "lastTested": "Dernier test <date/>",
       "fixOwner": "Responsable de la correction : {{name}}",
-      "reports": "Rapports"
+      "reports": "Rapports",
+      "things_one": "{{value}} élément vous attend.",
+      "things_other": "{{value}} éléments vous attendent.",
+      "things_many": "{{value}} éléments vous attendent.",
+      "retest": "1 constat attend votre nouveau test.",
+      "report": "1 constat attend votre rapport.",
+      "latestReport": "Dernier rapport",
+      "scope": "Périmètre : {{text}}"
     }
   },
   "assistants": {
