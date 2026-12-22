@@ -3,10 +3,13 @@
 //!
 //! The first text comes from what the workspace has recorded ([`draft`]); whatever is not recorded,
 //! and every conclusion that is management's to make, stays a marked gap. A save is a new revision,
-//! an approval names one revision and is refused while a gap or a required detail is missing, and
-//! the signed file is a stored evidence document version linked to the approved revision. The app
-//! never says that the organisation is compliant or that its controls work: the auditor's opinion
-//! stays with the auditor.
+//! an approval names one revision and is refused while a gap or a required detail is missing, while
+//! the time the document speaks about is not over and while the records have changed since the text
+//! was written, and the signed file is a stored evidence document version linked to the approved
+//! revision, which retention then keeps. The app never judges the organisation or its controls: the
+//! auditor's opinion stays with the auditor.
+
+use std::collections::HashMap;
 
 use axum::{
     Json,
@@ -27,6 +30,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    capabilities::Capability,
     errors::{conflict, database_unavailable, forbidden, invalid, not_found},
     limits::{PAGE_SIZE, TITLE_MAX},
     people::{PersonRef, person_sql},
@@ -169,6 +173,16 @@ impl Details {
         Ok(details)
     }
 
+    /// The first day the document can be approved, while that is still ahead: nobody can state how
+    /// a period went before it is over.
+    fn approvable_from(&self, report_type: ReportType, today: NaiveDate) -> Option<NaiveDate> {
+        let over = match report_type {
+            ReportType::Type1 => self.as_of,
+            ReportType::Type2 => self.period_through.and_then(|date| date.succ_opt()),
+        };
+        over.max(self.bridge_through).filter(|day| *day > today)
+    }
+
     fn missing(&self, kind: DocumentKind, report_type: ReportType) -> Vec<MissingDetail> {
         let letter = kind == DocumentKind::BridgeLetter;
         let signed = kind.is_signed_by_name();
@@ -247,7 +261,7 @@ pub enum DocumentState {
 pub struct Approval {
     approved_by: PersonRef,
     approved_at: DateTime<Utc>,
-    /// True when the approver also wrote the approved revision.
+    /// True when the approver had edited the draft themselves.
     single_operator: bool,
 }
 
@@ -292,8 +306,11 @@ pub struct Section {
     body: String,
     /// What the text still marks as missing.
     gaps: Vec<String>,
-    /// What the records give now, when that differs from what this section was last compared with.
-    /// Only on the current revision.
+    /// True when the records now give other text than this section was last compared with. The
+    /// document cannot be approved until someone compares them. Only on the current revision.
+    records_changed: bool,
+    /// What the records give now, when they changed. Only for members who manage the program: it
+    /// names scope and incidents, which an approver does not read.
     #[schema(required = true)]
     recorded: Option<String>,
 }
@@ -302,6 +319,7 @@ pub struct Section {
 #[serde(rename_all = "camelCase")]
 #[schema(as = Soc2DocumentSignedCopy)]
 pub struct SignedCopy {
+    id: String,
     revision: i32,
     document_id: String,
     document_version: i32,
@@ -334,7 +352,10 @@ pub struct Detail {
     current_revision: i32,
     sections: Vec<Section>,
     missing_details: Vec<MissingDetail>,
-    /// True when you wrote the revision shown, so your approval is not independent.
+    /// The first day the document can be approved, while its period or date is not over yet.
+    #[schema(required = true)]
+    approvable_from: Option<NaiveDate>,
+    /// True when you edited the draft since its last approval, so your approval is not independent.
     edited_by_you: bool,
     signed_copies: Vec<SignedCopy>,
     /// The newest 50 revisions, newest first.
@@ -419,7 +440,7 @@ pub struct ApproveSoc2Document {
     workspace_id: String,
     member_id: String,
     expected_revision: i32,
-    /// Required when you wrote the revision; rejected when the approver is independent.
+    /// Required when you edited the draft since its last approval; rejected when the approver is independent.
     #[serde(default)]
     single_operator: bool,
 }
@@ -451,6 +472,13 @@ pub struct AddSoc2SignedCopy {
     document_version: i32,
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WithdrawSoc2SignedCopy {
+    workspace_id: String,
+    member_id: String,
+}
+
 /// Why a document cannot be approved yet.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -472,7 +500,6 @@ struct Row {
     sections: DbJson<Vec<StoredSection>>,
     revision: i32,
     current_revision: i32,
-    revised_by_member_id: String,
     revised_by: DbJson<PersonRef>,
     revised_at: DateTime<Utc>,
     approval: Option<DbJson<Approval>>,
@@ -545,10 +572,11 @@ fn select(picked: &str, filter: &str) -> String {
         "SELECT document.id, document.kind, document.report_type, document.engagement_id,
                 engagement.title AS engagement_title, written.title, written.details,
                 written.sections, written.revision, latest.revision AS current_revision,
-                written.revised_by_member_id, {} AS revised_by, written.revised_at, {APPROVAL_SQL},
+                {} AS revised_by, written.revised_at, {APPROVAL_SQL},
                 EXISTS (SELECT 1 FROM soc2_document_signed_copies signed
                         WHERE (signed.workspace_id, signed.document_id, signed.revision)
-                            = (written.workspace_id, written.document_id, written.revision))
+                            = (written.workspace_id, written.document_id, written.revision)
+                          AND signed.withdrawn_at IS NULL)
                     AS has_signed_copy
          FROM soc2_documents document
          CROSS JOIN LATERAL (
@@ -599,6 +627,70 @@ async fn lock(connection: &mut PgConnection, workspace: &str, id: i64) -> Result
     .ok_or_else(not_found)
 }
 
+impl Row {
+    /// What the records give for each section now, where that differs from what the section was
+    /// last compared with. The caller reads the current revision.
+    async fn changes(
+        &self,
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<HashMap<String, String>, AppError> {
+        let details = &self.details.0;
+        let window = records::window(self.kind, self.report_type, details);
+        let records = records::read(
+            connection,
+            workspace,
+            self.engagement_id.as_deref(),
+            details,
+            window,
+        )
+        .await?;
+        Ok(self
+            .sections
+            .0
+            .iter()
+            .filter_map(|section| {
+                let now = draft::body(
+                    self.kind,
+                    self.report_type,
+                    &section.key,
+                    details,
+                    &records,
+                    window,
+                );
+                (now != section.drafted && now != section.body).then(|| (section.key.clone(), now))
+            })
+            .collect())
+    }
+}
+
+/// Whether `member` saved any revision of the draft that ended in `revision`: everything since the
+/// approval before it. Whoever wrote part of a text does not approve it independently.
+async fn edited_draft(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    revision: i32,
+) -> Result<bool, AppError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM soc2_document_revisions written
+             WHERE written.workspace_id = $1 AND written.document_id = $2
+               AND written.revised_by_member_id = $4 AND written.revision <= $3
+               AND written.revision > COALESCE((
+                   SELECT max(approval.revision) FROM soc2_document_approvals approval
+                   WHERE approval.workspace_id = $1 AND approval.document_id = $2
+                     AND approval.revision < $3), 0))",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(revision)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+    .map_err(database_unavailable)
+}
+
 async fn detail(
     connection: &mut PgConnection,
     member: &Member,
@@ -608,21 +700,12 @@ async fn detail(
     let workspace = &member.workspace_id;
     let row = row(connection, workspace, id, revision).await?;
     let is_current = row.revision == row.current_revision;
-    let recorded = if is_current {
-        let details = &row.details.0;
-        let window = records::window(row.kind, row.report_type, details);
-        let records = records::read(
-            connection,
-            workspace,
-            row.engagement_id.as_deref(),
-            details,
-            window,
-        )
-        .await?;
-        Some((records, window))
+    let mut changes = if is_current {
+        row.changes(connection, workspace).await?
     } else {
-        None
+        HashMap::new()
     };
+    let reads_records = member.reach(Capability::ProgramManagement).is_some();
     let headings = draft::sections(row.kind, row.report_type);
     let sections = row
         .sections
@@ -636,22 +719,13 @@ async fn detail(
                 .map_or_else(|| section.key.clone(), |(_, heading)| (*heading).to_owned()),
             body: section.body.clone(),
             gaps: draft::gaps(&section.body),
-            recorded: recorded.as_ref().and_then(|(records, window)| {
-                let now = draft::body(
-                    row.kind,
-                    row.report_type,
-                    &section.key,
-                    &row.details.0,
-                    records,
-                    *window,
-                );
-                (now != section.drafted && now != section.body).then_some(now)
-            }),
+            records_changed: changes.contains_key(&section.key),
+            recorded: changes.remove(&section.key).filter(|_| reads_records),
         })
         .collect();
     let signed_copies = sqlx::query_scalar::<_, DbJson<SignedCopy>>(concat!(
         "SELECT jsonb_build_object(
-                    'revision', signed.revision, 'documentId', signed.evidence_document_id::text,
+                    'id', signed.id::text, 'revision', signed.revision, 'documentId', signed.evidence_document_id::text,
                     'documentVersion', signed.evidence_document_version, 'title', evidence.title,
                     'fileName', version.file_name, 'addedAt', signed.added_at, 'addedBy', ",
         person_sql!("signed.workspace_id", "signed.added_by_member_id"),
@@ -661,7 +735,7 @@ async fn detail(
          JOIN evidence_document_versions version
            ON (version.workspace_id, version.document_id, version.version)
             = (signed.workspace_id, signed.evidence_document_id, signed.evidence_document_version)
-         WHERE signed.workspace_id = $1 AND signed.document_id = $2
+         WHERE signed.workspace_id = $1 AND signed.document_id = $2 AND signed.withdrawn_at IS NULL
          ORDER BY signed.revision DESC, signed.added_at DESC"
     ))
     .bind(workspace)
@@ -685,12 +759,18 @@ async fn detail(
     .fetch_all(&mut *connection)
     .await
     .map_err(database_unavailable)?;
+    let approvable_from = row
+        .details
+        .0
+        .approvable_from(row.report_type, today(connection).await?)
+        .filter(|_| row.approval.is_none());
     Ok(Detail {
         summary: row.summary(),
         current_revision: row.current_revision,
         sections,
         missing_details: row.missing(),
-        edited_by_you: row.revised_by_member_id == member.member_id,
+        approvable_from,
+        edited_by_you: edited_draft(connection, member, id, row.revision).await?,
         signed_copies,
         revisions,
     })
@@ -1123,9 +1203,9 @@ pub async fn revise(
         (status = 200, description = "The current revision is approved", body = DocumentResponse),
         (status = 400, description = "Invalid approval, or a singleOperator mark from an independent approver", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Access denied, or the writer of the revision without singleOperator (independent_approver_required)", body = ApiError),
+        (status = 403, description = "Access denied, or someone who edited the draft without singleOperator (independent_approver_required)", body = ApiError),
         (status = 404, description = "Document not found in this workspace", body = ApiError),
-        (status = 409, description = "Someone saved in between (revision_changed)", body = ApiError),
+        (status = 409, description = "Someone saved in between (revision_changed), the records changed since the text was written (soc2_document_records_changed), or the period or date is not over yet (soc2_document_period_open)", body = ApiError),
         (status = 422, description = "The document still has gaps or missing details; nothing was approved", body = Soc2DocumentIncomplete),
         (status = 500, description = "Approval could not be saved", body = ApiError)
     )
@@ -1159,7 +1239,22 @@ pub async fn approve(
                 },
             ));
         }
-        let own = current.revised_by_member_id == member.member_id;
+        if current
+            .details
+            .0
+            .approvable_from(current.report_type, today(&mut tx).await?)
+            .is_some()
+        {
+            return Err(conflict(ErrorCode::Soc2DocumentPeriodOpen));
+        }
+        if !current
+            .changes(&mut tx, &member.workspace_id)
+            .await?
+            .is_empty()
+        {
+            return Err(conflict(ErrorCode::Soc2DocumentRecordsChanged));
+        }
+        let own = edited_draft(&mut tx, &member, id, current.revision).await?;
         if own && !input.single_operator {
             return Err(forbidden(ErrorCode::IndependentApproverRequired));
         }
@@ -1259,31 +1354,93 @@ pub async fn add_signed_copy(
     }))
 }
 
+#[utoipa::path(
+    post, path = "/api/soc2-documents/{id}/signed-copies/{copy_id}/withdraw", operation_id = "withdrawSoc2DocumentSignedCopy",
+    params(
+        ("id" = String, Path, description = "Document ID"),
+        ("copy_id" = String, Path, description = "Signed copy ID")
+    ),
+    request_body = WithdrawSoc2SignedCopy,
+    responses(
+        (status = 200, description = "The file no longer counts as a signed copy; it stays in Evidence documents", body = DocumentResponse),
+        (status = 400, description = "Invalid ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Access denied", body = ApiError),
+        (status = 404, description = "Document or signed copy not found in this workspace", body = ApiError),
+        (status = 500, description = "Withdrawal could not be saved", body = ApiError)
+    )
+)]
+pub async fn withdraw_signed_copy(
+    State(state): State<AppState>,
+    Path((id, copy)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<WithdrawSoc2SignedCopy>, JsonRejection>,
+) -> Result<Json<DocumentResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let (id, copy) = (positive_id(&id)?, positive_id(&copy)?);
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind(&member, &input.workspace_id, &input.member_id)?;
+    lock(&mut tx, &member.workspace_id, id).await?;
+    let withdrawn: bool = sqlx::query_scalar(
+        "SELECT withdrawn_at IS NOT NULL FROM soc2_document_signed_copies
+         WHERE workspace_id = $1 AND document_id = $2 AND id = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(copy)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_unavailable)?
+    .ok_or_else(not_found)?;
+    // A withdrawal sent twice stays the first one.
+    if !withdrawn {
+        sqlx::query(
+            "UPDATE soc2_document_signed_copies
+             SET withdrawn_at = statement_timestamp(), withdrawn_by_member_id = $3
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&member.workspace_id)
+        .bind(copy)
+        .bind(&member.member_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(database_unavailable)?;
+        record_event(&mut tx, &member, "soc2_document_signed_copy_withdrawn", id).await?;
+    }
+    let document = detail(&mut tx, &member, id, None).await?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(DocumentResponse {
+        access: member,
+        document,
+    }))
+}
+
 /// The document as a file: its sections, a place to sign when a person signs it, and on a draft a
-/// line that says it is one.
+/// line that says it is one. An approved revision names its approval at the top and beside the
+/// signature, so a signed scan can be told from any other revision.
 fn printed(row: &Row) -> Document {
     let details = &row.details.0;
-    let mut blocks = Vec::new();
-    if row.approval.is_none() {
-        blocks.push(Block::Note(format!(
+    let approval = row.approval.as_ref().map(|approval| {
+        format!(
+            "Revision {}, approved by {} on {}",
+            row.revision,
+            approval.0.approved_by.display_name,
+            draft::day(approval.0.approved_at.date_naive())
+        )
+    });
+    let mut blocks = vec![Block::Note(match &approval {
+        Some(approval) => format!("{approval}."),
+        None => format!(
             "Draft, revision {}. Management has not approved this document.",
             row.revision
-        )));
-    }
+        ),
+    })];
     let headings = draft::sections(row.kind, row.report_type);
     for section in &row.sections.0 {
         if let Some((_, heading)) = headings.iter().find(|(key, _)| *key == section.key) {
             blocks.push(Block::Heading((*heading).to_owned()));
         }
-        blocks.extend(
-            section
-                .body
-                .replace("\r\n", "\n")
-                .split("\n\n")
-                .map(str::trim)
-                .filter(|paragraph| !paragraph.is_empty())
-                .map(|paragraph| Block::Paragraph(paragraph.to_owned())),
-        );
+        blocks.push(Block::Markdown(section.body.clone()));
     }
     if row.kind.is_signed_by_name() {
         // Empty lines are left to be filled by hand.
@@ -1301,6 +1458,12 @@ fn printed(row: &Row) -> Document {
                 value: value.unwrap_or(BLANK).to_owned(),
             });
         }
+        if let Some(approval) = approval {
+            blocks.push(Block::Field {
+                label: "Document signed".to_owned(),
+                value: approval,
+            });
+        }
     }
     Document {
         title: row.title.clone(),
@@ -1313,7 +1476,7 @@ fn printed(row: &Row) -> Document {
     params(("id" = String, Path, description = "Document ID")),
     request_body = ExportSoc2Document,
     responses(
-        (status = 200, description = "The revision as an editable Word document or a PDF; one that is not approved says so in its first line",
+        (status = 200, description = "The revision as an editable Word document or a PDF; its first line names the approval, or says that it is a draft",
          content(
              (Vec<u8> = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
              (Vec<u8> = "application/pdf")

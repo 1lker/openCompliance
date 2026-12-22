@@ -34,7 +34,7 @@ CREATE TABLE soc2_document_revisions (
     FOREIGN KEY (workspace_id, document_id) REFERENCES soc2_documents (workspace_id, id)
 );
 
--- `single_operator` marks an approval by the member who wrote the approved revision.
+-- `single_operator` marks an approval by a member who edited the draft themselves.
 CREATE TABLE soc2_document_approvals (
     workspace_id text NOT NULL,
     document_id bigint NOT NULL,
@@ -47,20 +47,34 @@ CREATE TABLE soc2_document_approvals (
         REFERENCES soc2_document_revisions (workspace_id, document_id, revision)
 );
 
+-- A copy added by mistake is withdrawn, never deleted, so the history keeps it.
 CREATE TABLE soc2_document_signed_copies (
     workspace_id text NOT NULL,
+    id bigint GENERATED ALWAYS AS IDENTITY,
     document_id bigint NOT NULL,
     revision integer NOT NULL,
     evidence_document_id bigint NOT NULL,
     evidence_document_version integer NOT NULL,
     added_by_member_id text NOT NULL,
     added_at timestamptz NOT NULL DEFAULT statement_timestamp(),
-    PRIMARY KEY (workspace_id, document_id, revision, evidence_document_id, evidence_document_version),
+    withdrawn_by_member_id text,
+    withdrawn_at timestamptz,
+    PRIMARY KEY (workspace_id, id),
+    CHECK ((withdrawn_at IS NULL) = (withdrawn_by_member_id IS NULL)),
     FOREIGN KEY (workspace_id, document_id, revision)
         REFERENCES soc2_document_approvals (workspace_id, document_id, revision),
     FOREIGN KEY (workspace_id, evidence_document_id, evidence_document_version)
         REFERENCES evidence_document_versions (workspace_id, document_id, version)
 );
+
+CREATE UNIQUE INDEX soc2_document_signed_copies_current
+    ON soc2_document_signed_copies
+       (workspace_id, document_id, revision, evidence_document_id, evidence_document_version)
+    WHERE withdrawn_at IS NULL;
+-- Retention asks whether a stored version is a signed copy.
+CREATE INDEX soc2_document_signed_copies_evidence
+    ON soc2_document_signed_copies (workspace_id, evidence_document_id, evidence_document_version)
+    WHERE withdrawn_at IS NULL;
 
 CREATE FUNCTION soc2_documents_append_only() RETURNS trigger
     LANGUAGE plpgsql AS $$
@@ -75,13 +89,23 @@ CREATE TRIGGER soc2_document_revisions_append_only BEFORE UPDATE OR DELETE ON so
     FOR EACH ROW EXECUTE FUNCTION soc2_documents_append_only();
 CREATE TRIGGER soc2_document_approvals_append_only BEFORE UPDATE OR DELETE ON soc2_document_approvals
     FOR EACH ROW EXECUTE FUNCTION soc2_documents_append_only();
-CREATE TRIGGER soc2_document_signed_copies_append_only BEFORE UPDATE OR DELETE ON soc2_document_signed_copies
+-- A signed copy changes once: when it is withdrawn.
+CREATE TRIGGER soc2_document_signed_copies_append_only BEFORE DELETE ON soc2_document_signed_copies
     FOR EACH ROW EXECUTE FUNCTION soc2_documents_append_only();
+CREATE TRIGGER soc2_document_signed_copies_withdrawn_once BEFORE UPDATE ON soc2_document_signed_copies
+    FOR EACH ROW WHEN (
+        OLD.withdrawn_at IS NOT NULL OR NEW.withdrawn_at IS NULL
+        OR (OLD.workspace_id, OLD.id, OLD.document_id, OLD.revision, OLD.evidence_document_id,
+            OLD.evidence_document_version, OLD.added_by_member_id, OLD.added_at)
+           IS DISTINCT FROM
+           (NEW.workspace_id, NEW.id, NEW.document_id, NEW.revision, NEW.evidence_document_id,
+            NEW.evidence_document_version, NEW.added_by_member_id, NEW.added_at)
+    ) EXECUTE FUNCTION soc2_documents_append_only();
 
 -- Each event names its document.
 ALTER TABLE access_events ADD CONSTRAINT soc2_document_target_check CHECK (
     kind NOT IN ('soc2_document_saved', 'soc2_document_approved', 'soc2_document_exported',
-                 'soc2_document_signed_copy_added') OR
+                 'soc2_document_signed_copy_added', 'soc2_document_signed_copy_withdrawn') OR
     (audit_engagement_id IS NULL AND audit_item_id IS NOT NULL AND audit_item_id ~ '^[1-9][0-9]*$')
 );
 
@@ -95,9 +119,9 @@ BEGIN
     WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
     ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
     EXECUTE format(
-        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind IN (%L, %L, %L, %L))',
+        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind IN (%L, %L, %L, %L, %L))',
         previous_check, 'soc2_document_saved', 'soc2_document_approved', 'soc2_document_exported',
-        'soc2_document_signed_copy_added'
+        'soc2_document_signed_copy_added', 'soc2_document_signed_copy_withdrawn'
     );
 END;
 $$;

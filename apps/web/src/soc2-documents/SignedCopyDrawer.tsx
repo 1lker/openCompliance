@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { DocumentVersionPickerFields, useDocumentVersionPicker } from "../controls/DocumentVersionPicker";
 import type { ApiError } from "../shared/apiError";
+import { formatCount } from "../ui/format";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { addSoc2SignedCopy, type Soc2Document } from "./transport";
@@ -12,9 +13,11 @@ import { useDocumentWrite } from "./useDocumentWrite";
  * DESIGN.md pattern 2 (create form): keeps the signed file as evidence. The file is uploaded to Evidence documents, or
  * chosen from there, and linked to the approved revision it is the signed copy of.
  */
-export default function SignedCopyDrawer({ access, document, onClose, onSaved, onAccessChange }: {
+export default function SignedCopyDrawer({ access, document, revision, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess;
   document: Soc2Document;
+  /** The approved revision the file is the signed copy of. A newer draft may stand beside it. */
+  revision: number;
   onClose: () => void;
   onSaved: (document: Soc2Document) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -27,7 +30,7 @@ export default function SignedCopyDrawer({ access, document, onClose, onSaved, o
   async function submit() {
     const choice = picker.mode === "upload" ? await picker.uploadAndSelect() : picker.selectedChoice;
     if (!choice) return;
-    const input = { revision: document.revision, documentId: choice.documentId, documentVersion: choice.version };
+    const input = { revision, documentId: choice.documentId, documentVersion: choice.version };
     write.run(input, (_, signal) => addSoc2SignedCopy(access, document.id, input, signal));
   }
 
@@ -35,7 +38,7 @@ export default function SignedCopyDrawer({ access, document, onClose, onSaved, o
   return (
     <FormDrawer
       title={t("signed.add")}
-      subtitle={document.title}
+      subtitle={`${document.title} · ${t("revision.number", { revision: formatCount(revision) })}`}
       size="wide"
       onClose={() => { if (!isBusy) onClose(); }}
       onSubmit={picker.uploadUnavailable ? undefined : () => void submit()}

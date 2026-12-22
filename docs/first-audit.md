@@ -21,8 +21,8 @@ Inspect the pinned records, team and dates before choosing **Release to audit te
 
 For a SOC 2 audit, open **Audits**, choose the **SOC 2 documents** tab, then **New document**. Pick a system description, a management assertion or a bridge letter, and the audit it belongs to. The draft uses only what the workspace has recorded, such as the scope, the vendors in use that process data, policies in force, responsibilities and controls. Everything else is marked `[Missing: …]`, and so is every conclusion that is management's to make.
 
-**Fill next gap** goes through the marks one at a time. The document cannot be approved while one is left. When records change later, the section says so and offers the new text. Each save is a new revision, and an edit after approval needs a new approval.
+**Fill next gap** goes through the marks one at a time. The document cannot be approved while one is left. When records change later, the section says so and offers the new text, and approval waits until someone who manages the program has compared the two. A document about a period can be approved once that period is over. Each save is a new revision, and an edit after approval needs a new approval.
 
-Download the approved document as Word or PDF, have it signed, and choose **Add signed copy** to keep the signed file with the evidence documents. The text is management's own. Open Compliance does not judge it, and the opinion stays with the auditor.
+Download the approved document as Word or PDF, have it signed, and choose **Add signed copy** to keep the signed file with the evidence documents. The downloaded file names its revision, who approved it and when. Retention keeps a signed copy for as long as it is linked; a wrongly chosen file can be removed from the document's **Signed copies** tab and stays in Evidence documents. The text is management's own. Open Compliance does not judge it, and the opinion stays with the auditor.
 
 To rehearse both roles locally, open the [approval example](approval-example.md) and switch from Operator to Reviewer. For a handoff outside the app, see [offline verification](offline-verification.md).

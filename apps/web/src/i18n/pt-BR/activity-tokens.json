@@ -420,6 +420,7 @@
     "soc2_document_approved": "Documento SOC 2 aprovado",
     "soc2_document_exported": "Documento SOC 2 baixado",
     "soc2_document_signed_copy_added": "Documento SOC 2 assinado adicionado",
+    "soc2_document_signed_copy_withdrawn": "Documento SOC 2 assinado removido",
     "isms_register_exported": "Registro do SGSI exportado",
     "isms_register_recorded": "Registro do SGSI salvo",
     "isms_register_suggestion_dismissed": "Sugestão de registro do SGSI descartada",

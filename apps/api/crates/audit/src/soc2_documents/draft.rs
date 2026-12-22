@@ -7,7 +7,7 @@ use open_compliance_core::validation::text;
 
 use super::{
     Details, DocumentKind, MissingDetail, ReportType,
-    records::{LIST_MAX, Records, Window},
+    records::{LIST_MAX, Records, ScopeEntry, Window},
 };
 use crate::control_register::program_profile::DataKind;
 
@@ -108,7 +108,7 @@ fn gap(what: impl AsRef<str>) -> String {
     )
 }
 
-fn day(date: NaiveDate) -> String {
+pub(super) fn day(date: NaiveDate) -> String {
     date.format("%-d %B %Y").to_string()
 }
 
@@ -134,13 +134,14 @@ fn named(name: &str, description: &str) -> String {
     }
 }
 
-/// `intro` over its items, or nothing when no item is recorded. A list cut at the read limit says
-/// so in a gap, because a document that silently drops records would be incomplete.
-fn list(intro: &str, items: Vec<String>) -> Option<String> {
+/// `intro` over its items, or nothing when no item is recorded. A list longer than a draft names
+/// is cut and says so in a gap, because a document that silently drops records would be incomplete.
+fn list(intro: &str, mut items: Vec<String>) -> Option<String> {
     if items.is_empty() {
         return None;
     }
-    let cut = items.len() as i64 >= LIST_MAX;
+    let cut = items.len() > LIST_MAX;
+    items.truncate(LIST_MAX);
     let mut text = format!("{intro}\n{}", items.join("\n"));
     if cut {
         text.push('\n');
@@ -173,6 +174,7 @@ fn subservice(records: &Records) -> String {
         records
             .vendors
             .iter()
+            .filter(|vendor| vendor.in_use)
             .map(|vendor| {
                 format!(
                     "{} ({})",
@@ -182,6 +184,12 @@ fn subservice(records: &Records) -> String {
             })
             .collect(),
     );
+    let unused: Vec<String> = records
+        .vendors
+        .iter()
+        .filter(|vendor| !vendor.in_use)
+        .map(|vendor| line(&vendor.name))
+        .collect();
     join([
         Some(providers.unwrap_or_else(|| {
             gap(
@@ -189,6 +197,13 @@ fn subservice(records: &Records) -> String {
                  that processes data is recorded",
             )
         })),
+        (!unused.is_empty()).then(|| {
+            gap(format!(
+                "whether the system relies on these providers. The audit names them, but they are \
+                 not recorded as in use: {}",
+                unused.join(", ")
+            ))
+        }),
         Some(gap(
             "for each provider the system relies on, whether its controls are included or left \
              out, and which controls the company expects it to run",
@@ -228,7 +243,7 @@ pub(super) fn body(
                 .website
                 .as_deref()
                 .map(|website| format!("Website: {website}")),
-            list("Legal entities in scope:", scope_of(records, &["entity"])),
+            list("Legal entities in scope:", scope_of(&records.entities)),
             Some(gap(
                 "the services the company provides, who uses them and how",
             )),
@@ -251,7 +266,7 @@ pub(super) fn body(
             Some(
                 list(
                     "Systems and environments in scope:",
-                    scope_of(records, &["system", "environment"]),
+                    scope_of(&records.systems),
                 )
                 .unwrap_or_else(|| gap("the systems and environments in scope")),
             ),
@@ -288,7 +303,10 @@ pub(super) fn body(
             ])
         }
         (DocumentKind::SystemDescription, "procedures") => list(
-            "These policies are published and in force:",
+            &records.policies_on.map_or_else(
+                || "These policies are published and in force:".to_owned(),
+                |date| format!("These policies were in force on {}:", day(date)),
+            ),
             records
                 .policies
                 .iter()
@@ -426,11 +444,9 @@ pub(super) fn body(
     }
 }
 
-fn scope_of(records: &Records, kinds: &[&str]) -> Vec<String> {
-    records
-        .scope
+fn scope_of(entries: &[ScopeEntry]) -> Vec<String> {
+    entries
         .iter()
-        .filter(|entry| kinds.contains(&entry.kind.as_str()))
         .map(|entry| named(&entry.name, &entry.description))
         .collect()
 }
@@ -513,6 +529,9 @@ fn bridge_changes(records: &Records, window: Option<Window>) -> String {
         return gap(STATEMENT);
     }
     let count = |number: usize, one: &str, many: &str| {
+        if number > LIST_MAX {
+            return format!("more than {LIST_MAX} {many}");
+        }
         format!("{number} {}", if number == 1 { one } else { many })
     };
     gap(format!(

@@ -81,24 +81,33 @@
     "recordsDiffer": "Bu metin yazıldıktan sonra kayıtlarınız değişti.",
     "changed_one": "{{value}} bölümün kayıtları değişti",
     "changed_other": "{{value}} bölümün kayıtları değişti",
-    "changedHint": "Metni şu anki kayıtlarla karşılaştırmak için işaretli bölümü düzenleyin."
+    "changedHint": "Metni şu anki kayıtlarla karşılaştırmak için işaretli bölümü düzenleyin.",
+    "changedApprover": "Belge onaylanmadan önce programı yöneten biri kayıtları metinle karşılaştırır.",
+    "compare": "Kayıtlarla karşılaştır"
   },
   "approve": {
     "open": "Onayla",
     "title": "Belgeyi onayla",
     "submit": "Belgeyi onayla",
     "body": "{{revision}}. revizyonu yönetimin kendi metni olarak onaylıyorsunuz. Adınız ve zaman kaydedilir. Sonraki her düzenleme yeni onay gerektirir.",
-    "ownRevision": "Bu revizyonu siz yazdınız. Başkasından onay isteyin veya tek başınıza onayladığınızı belirtin.",
+    "ownRevision": "Bu taslağı siz düzenlediniz. Başkasından onay isteyin veya tek başınıza onayladığınızı belirtin.",
     "alone": "Bağımsız onaylayan olmadan onayla",
     "aloneHint": "Geçmişte, yazanın onayladığı görünür.",
     "aloneMark": "Yazanı onayladı",
-    "done": "Belge onaylandı"
+    "done": "Belge onaylandı",
+    "periodOpen": "{{date}} tarihinden itibaren onaylanabilir",
+    "periodOpenHint": "Bu belgenin kapsadığı süre henüz bitmedi."
   },
   "signed": {
     "title": "İmzalı kopyalar",
     "add": "İmzalı kopya ekle",
     "submit": "İmzalı kopya ekle",
     "done": "İmzalı kopya eklendi",
+    "remove": "İmzalı kopyayı kaldır",
+    "removeTitle": "{{name}} imzalı kopya olmaktan çıkarılsın mı?",
+    "removeHint": "Dosya kanıt belgelerinde kalır. Kimin kaldırdığı etkinlik günlüğünde görünür.",
+    "removed": "İmzalı kopya kaldırıldı",
+    "more": "{{name}} için diğer işlemler",
     "empty": "İmzalı kopya yok",
     "emptyDraft": "Belge onaylandıktan sonra indirin, imzalatın ve dosyayı buraya ekleyin.",
     "emptyApproved": "Belgeyi indirin, imzalatın ve dosyayı buraya ekleyin. Kanıt belgelerinde saklanır."
@@ -145,6 +154,8 @@
     "changed": "Bu sırada biri belgeyi değiştirdi. Metninizi kopyalayın, formu kapatın ve sayfayı yenileyin.",
     "invalid": "Bilgiler kabul edilmedi. Tarihleri ve metni kontrol edip yeniden deneyin.",
     "incomplete": "Belgede hâlâ boşluklar var. Onaylamadan önce doldurun.",
+    "recordsChanged": "Bu metin yazıldıktan sonra kayıtlarınız değişti. Karşılaştırmak için bunu kapatıp sayfayı yenileyin.",
+    "periodOpen": "Bu belgenin kapsadığı süre henüz bitmediği için onaylanamaz.",
     "failed": "Kaydedilemedi. Yeniden deneyin."
   }
 }

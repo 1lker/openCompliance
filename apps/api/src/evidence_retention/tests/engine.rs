@@ -110,6 +110,42 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
     .await
     .unwrap();
 
+    let signed_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "doc-signed",
+        "SignedLetter",
+        "signed.pdf",
+        "application/pdf",
+        b"%PDF-1.7 unique bytes held as a signed SOC 2 document",
+    )
+    .await;
+    sqlx::query(
+        "WITH document AS (
+             INSERT INTO soc2_documents (workspace_id, kind, report_type, created_by_member_id, request_id)
+             VALUES ($1, 'bridge_letter', 'type2', 'operator', 'signed-letter') RETURNING id
+         ), revision AS (
+             INSERT INTO soc2_document_revisions (workspace_id, document_id, revision, title, details,
+                 sections, revised_by_member_id, request_id, request_digest)
+             SELECT $1, id, 1, 'Bridge letter', '{}', '[{}]', 'operator', 'signed-letter',
+                    decode(repeat('b', 64), 'hex') FROM document
+         ), approval AS (
+             INSERT INTO soc2_document_approvals (workspace_id, document_id, revision,
+                 approved_by_member_id, single_operator)
+             SELECT $1, id, 1, 'operator', true FROM document
+         )
+         INSERT INTO soc2_document_signed_copies (workspace_id, document_id, revision,
+             evidence_document_id, evidence_document_version, added_by_member_id)
+         SELECT $1, id, 1, $2, 1, 'operator' FROM document",
+    )
+    .bind(&workspace)
+    .bind(signed_doc.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
     let held_doc = upload_document(
         &app,
         &workspace,
@@ -502,7 +538,7 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
         "2 checks + 1 doc + 3 people + 1 event: {run_resp}"
     );
     assert_eq!(
-        run_resp["heldCount"], 6,
+        run_resp["heldCount"], 7,
         "2 checks + 4 docs held: {run_resp}"
     );
 
@@ -649,8 +685,8 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
     .unwrap();
     assert_eq!(old_event_still_there, 0);
 
-    // Verify all 4 held documents and both held checks are STILL intact & readable.
-    for doc_id in [&pinned_doc, &open_eng_doc, &tc_doc, &held_doc] {
+    // Verify all 5 held documents and both held checks are STILL intact & readable.
+    for doc_id in [&pinned_doc, &open_eng_doc, &tc_doc, &signed_doc, &held_doc] {
         let (status, _, _) = raw_request(
             &app,
             Method::GET,

@@ -8,12 +8,17 @@ use super::{Details, DocumentKind, ReportType};
 use crate::{
     AppError,
     connector_contract::{Provider, health::provider_display_name},
-    control_register::program_profile::{self, DataKind},
+    control_register::{
+        program_profile::{self, DataKind},
+        responsibilities::{self, ResponsibilityKey},
+    },
     errors,
 };
 
 /// Most rows of one record list a draft names; a longer list is cut and says how many are left.
-pub(super) const LIST_MAX: i64 = 200;
+pub(super) const LIST_MAX: usize = 200;
+/// One more than a draft names, so a list that was cut is told apart from one that just fits.
+const READ_MAX: i64 = LIST_MAX as i64 + 1;
 
 /// The first and the last day a document speaks about, both included.
 #[derive(Clone, Copy, Debug)]
@@ -24,7 +29,6 @@ pub(super) struct Window {
 
 #[derive(sqlx::FromRow)]
 pub(super) struct ScopeEntry {
-    pub(super) kind: String,
     pub(super) name: String,
     pub(super) description: String,
 }
@@ -37,9 +41,9 @@ pub(super) struct ScopeChange {
     pub(super) on_day: NaiveDate,
 }
 
-#[derive(sqlx::FromRow)]
 pub(super) struct Responsibility {
     pub(super) name: String,
+    /// Held by someone who still belongs to the workspace.
     pub(super) held: bool,
 }
 
@@ -48,6 +52,7 @@ pub(super) struct Vendor {
     pub(super) name: String,
     pub(super) service: String,
     pub(super) country: String,
+    pub(super) in_use: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -67,12 +72,17 @@ pub(super) struct Control {
 #[derive(Default)]
 pub(super) struct Records {
     pub(super) website: Option<String>,
-    pub(super) scope: Vec<ScopeEntry>,
+    pub(super) entities: Vec<ScopeEntry>,
+    /// Systems and environments in scope.
+    pub(super) systems: Vec<ScopeEntry>,
     pub(super) scope_changes: Vec<ScopeChange>,
     pub(super) commitments: Vec<(String, String)>,
     pub(super) connected: Vec<&'static str>,
     pub(super) responsibilities: Vec<Responsibility>,
     pub(super) policies: Vec<String>,
+    /// The window's last day once it is over: the policies are those in force on it. `None` while
+    /// it is still ahead: they are those in force today.
+    pub(super) policies_on: Option<NaiveDate>,
     pub(super) data_kinds: Vec<DataKind>,
     pub(super) incidents: Vec<Incident>,
     pub(super) categories: Vec<String>,
@@ -101,8 +111,69 @@ pub(super) fn window(
     Some(Window { from, through })
 }
 
+/// The scope entries of `kinds` in scope from `from` to `through`. An audit that names its own scope
+/// is the narrower record, so it wins.
+async fn scope(
+    connection: &mut PgConnection,
+    workspace: &str,
+    engagement: Option<&str>,
+    (from, through): (NaiveDate, NaiveDate),
+    kinds: &[&str],
+) -> Result<Vec<ScopeEntry>, AppError> {
+    sqlx::query_as::<_, ScopeEntry>(
+        "SELECT entry.name, entry.description
+         FROM program_scope_current_entries entry
+         WHERE entry.workspace_id = $1 AND entry.kind::text = ANY($6)
+           AND program_scope_entry_in_scope($1, entry.id, $3, $4)
+           AND (NOT EXISTS (SELECT 1 FROM audit_engagement_scope_entries chosen
+                            WHERE chosen.workspace_id = $1 AND chosen.engagement_id = $2)
+                OR EXISTS (SELECT 1 FROM audit_engagement_scope_entries chosen
+                           WHERE chosen.workspace_id = $1 AND chosen.engagement_id = $2
+                             AND chosen.scope_entry_id = entry.id))
+         ORDER BY entry.name, entry.id LIMIT $5",
+    )
+    .bind(workspace)
+    .bind(engagement)
+    .bind(from)
+    .bind(through)
+    .bind(READ_MAX)
+    .bind(kinds)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// Every responsibility of the program under its current name. One nobody was ever given, and one
+/// whose holder left the workspace, is not held.
+async fn responsibilities(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<Responsibility>, AppError> {
+    let holders = responsibilities::holders(&mut *connection, workspace).await?;
+    let names = sqlx::query_as::<_, (String, String)>(
+        "SELECT DISTINCT ON (responsibility) responsibility, name
+         FROM program_responsibility_changes WHERE workspace_id = $1
+         ORDER BY responsibility, revision DESC",
+    )
+    .bind(workspace)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(ResponsibilityKey::ALL
+        .into_iter()
+        .map(|key| Responsibility {
+            name: names
+                .iter()
+                .find(|(named, _)| named == key.as_str())
+                .map_or_else(|| key.default_name().to_owned(), |(_, name)| name.clone()),
+            held: holders.contains_key(&key),
+        })
+        .collect())
+}
+
 /// Reads every record a draft may name. Lists that depend on the window use today while the
 /// document has no dates yet; changes and incidents stay empty then, because no period is known.
+/// Nothing after today is read, however far the window reaches: it has not happened.
 pub(super) async fn read(
     connection: &mut PgConnection,
     workspace: &str,
@@ -116,6 +187,8 @@ pub(super) async fn read(
         .await
         .map_err(unavailable)?;
     let (from, through) = window.map_or((today, today), |window| (window.from, window.through));
+    let through = through.min(today);
+    let from = from.min(through);
 
     let website =
         sqlx::query_scalar::<_, Option<String>>("SELECT website FROM workspaces WHERE id = $1")
@@ -124,30 +197,31 @@ pub(super) async fn read(
             .await
             .map_err(unavailable)?
             .flatten();
-    // An audit that names its own scope and vendors is the narrower record, so it wins.
-    let scope = sqlx::query_as::<_, ScopeEntry>(
-        "SELECT entry.kind::text AS kind, entry.name, entry.description
-         FROM program_scope_current_entries entry
-         WHERE entry.workspace_id = $1
-           AND program_scope_entry_in_scope($1, entry.id, $3, $4)
-           AND (NOT EXISTS (SELECT 1 FROM audit_engagement_scope_entries chosen
-                            WHERE chosen.workspace_id = $1 AND chosen.engagement_id = $2)
-                OR EXISTS (SELECT 1 FROM audit_engagement_scope_entries chosen
-                           WHERE chosen.workspace_id = $1 AND chosen.engagement_id = $2
-                             AND chosen.scope_entry_id = entry.id))
-         ORDER BY entry.name, entry.id LIMIT $5",
+    let entities = scope(
+        &mut *connection,
+        workspace,
+        engagement,
+        (from, through),
+        &["entity"],
     )
-    .bind(workspace)
-    .bind(engagement)
-    .bind(from)
-    .bind(through)
-    .bind(LIST_MAX)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(unavailable)?;
+    .await?;
+    let systems = scope(
+        &mut *connection,
+        workspace,
+        engagement,
+        (from, through),
+        &["system", "environment"],
+    )
+    .await?;
+    // Only what the public page shows is published: not while the page or this section is hidden.
     let commitments = sqlx::query_as::<_, (String, String)>(
         "SELECT title, description FROM trust_center_commitments
-         WHERE workspace_id = $1 ORDER BY position",
+         WHERE workspace_id = $1
+           AND NOT EXISTS (SELECT 1 FROM trust_center_settings settings
+                           WHERE settings.workspace_id = $1
+                             AND (NOT settings.public_visible
+                                  OR 'commitments' = ANY(settings.hidden_sections)))
+         ORDER BY position",
     )
     .bind(workspace)
     .fetch_all(&mut *connection)
@@ -165,17 +239,7 @@ pub(super) async fn read(
     .filter_map(|provider| Provider::parse(provider))
     .map(provider_display_name)
     .collect();
-    let responsibilities = sqlx::query_as::<_, Responsibility>(
-        "SELECT name, holder_member_id IS NOT NULL AS held FROM (
-             SELECT DISTINCT ON (responsibility) responsibility, name, holder_member_id
-             FROM program_responsibility_changes WHERE workspace_id = $1
-             ORDER BY responsibility, revision DESC
-         ) latest ORDER BY name",
-    )
-    .bind(workspace)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(unavailable)?;
+    let responsibilities = responsibilities(&mut *connection, workspace).await?;
     // Each policy under the title of the revision in force on the window's last day.
     let policies = sqlx::query_scalar::<_, String>(
         "SELECT title FROM (
@@ -193,7 +257,7 @@ pub(super) async fn read(
     )
     .bind(workspace)
     .bind(through)
-    .bind(LIST_MAX)
+    .bind(READ_MAX)
     .fetch_all(&mut *connection)
     .await
     .map_err(unavailable)?;
@@ -220,6 +284,9 @@ pub(super) async fn read(
                           ORDER BY revision.revision DESC LIMIT 1), control.title) AS title
          FROM program_controls control
          WHERE control.workspace_id = $1 AND control.retired_at IS NULL
+           AND COALESCE((SELECT revision.definition->>'applicability' FROM program_control_revisions revision
+                         WHERE (revision.workspace_id, revision.control_id) = (control.workspace_id, control.id)
+                         ORDER BY revision.revision DESC LIMIT 1), control.applicability::text) = 'applicable'
            AND EXISTS (SELECT 1 FROM framework_requirement_mappings mapping
                        JOIN framework_pack_requirements requirement
                          ON (requirement.workspace_id, requirement.id) = (mapping.workspace_id, mapping.requirement_id)
@@ -233,13 +300,13 @@ pub(super) async fn read(
          ORDER BY control.external_code NULLS LAST, control.id LIMIT $2",
     )
     .bind(workspace)
-    .bind(LIST_MAX)
+    .bind(READ_MAX)
     .fetch_all(&mut *connection)
     .await
     .map_err(unavailable)?;
     // Without vendors chosen on the audit: those in use that process data for the company.
     let vendors = sqlx::query_as::<_, Vendor>(
-        "SELECT latest.name, latest.service, latest.country
+        "SELECT latest.name, latest.service, latest.country, latest.status = 'in_use' AS in_use
          FROM vendors vendor
          JOIN LATERAL (
              SELECT * FROM vendor_revisions revision
@@ -257,7 +324,7 @@ pub(super) async fn read(
     )
     .bind(workspace)
     .bind(engagement)
-    .bind(LIST_MAX)
+    .bind(READ_MAX)
     .fetch_all(&mut *connection)
     .await
     .map_err(unavailable)?;
@@ -278,11 +345,15 @@ pub(super) async fn read(
 
     let mut records = Records {
         website,
-        scope,
+        entities,
+        systems,
         commitments,
         connected,
         responsibilities,
         policies,
+        policies_on: window
+            .map(|window| window.through)
+            .filter(|last| *last < today),
         data_kinds,
         categories,
         controls,
@@ -311,8 +382,8 @@ pub(super) async fn read(
         Some(_) => window.from - Days::new(1),
         None => window.from,
     })
-    .bind(window.through)
-    .bind(LIST_MAX)
+    .bind(window.through.min(today))
+    .bind(READ_MAX)
     .fetch_all(&mut *connection)
     .await
     .map_err(unavailable)?;
@@ -327,7 +398,7 @@ pub(super) async fn read(
     .bind(workspace)
     .bind(window.from)
     .bind(window.through)
-    .bind(LIST_MAX)
+    .bind(READ_MAX)
     .fetch_all(&mut *connection)
     .await
     .map_err(unavailable)?;

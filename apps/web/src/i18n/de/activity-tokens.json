@@ -419,6 +419,7 @@
     "soc2_document_approved": "SOC-2-Dokument genehmigt",
     "soc2_document_exported": "SOC-2-Dokument heruntergeladen",
     "soc2_document_signed_copy_added": "Unterzeichnetes SOC-2-Dokument hinzugefügt",
+    "soc2_document_signed_copy_withdrawn": "Unterzeichnetes SOC-2-Dokument entfernt",
     "isms_register_exported": "ISMS-Register exportiert",
     "isms_register_recorded": "ISMS-Register erfasst",
     "isms_register_suggestion_dismissed": "Vorschlag für das ISMS-Register verworfen",

@@ -2715,6 +2715,7 @@
       "open_engagement": "Encargo de auditoría abierto",
       "open_remediation": "Tarea de corrección abierta",
       "trust_center_publication": "Publicación del Centro de confianza",
+      "soc2_signed_copy": "Documento SOC 2 firmado",
       "legal_hold": "Retención legal",
       "active_member": "Miembro activo del espacio de trabajo"
     },
@@ -2987,6 +2988,7 @@
       "linked": "Vinculado a la evidencia actual de un control",
       "selected": "Seleccionado en un encargo de auditoría abierto",
       "published": "Publicado en el Centro de confianza activo",
+      "signedCopy": "Copia firmada de un documento SOC 2",
       "remediation": "Referenciado por una tarea de corrección abierta",
       "member": "El miembro pertenece actualmente al espacio de trabajo",
       "reviewer": "Revisor asignado a un encargo de auditoría abierto",

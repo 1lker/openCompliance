@@ -83,24 +83,33 @@
     "changed_one": "Registros alterados em {{value}} seção",
     "changed_many": "Registros alterados em {{value}} seções",
     "changed_other": "Registros alterados em {{value}} seções",
-    "changedHint": "Edite uma seção marcada para comparar o texto com os registros atuais."
+    "changedHint": "Edite uma seção marcada para comparar o texto com os registros atuais.",
+    "changedApprover": "Alguém que gerencia o programa os compara com o texto antes que o documento possa ser aprovado.",
+    "compare": "Comparar com os registros"
   },
   "approve": {
     "open": "Aprovar",
     "title": "Aprovar documento",
     "submit": "Aprovar documento",
     "body": "Você aprova a revisão {{revision}} como texto da própria administração. Seu nome e o horário são registrados. Uma edição posterior exige nova aprovação.",
-    "ownRevision": "Você escreveu esta revisão. Peça a outra pessoa que a aprove ou confirme que a aprova sem mais ninguém.",
+    "ownRevision": "Você editou este rascunho. Peça a outra pessoa que o aprove ou confirme que o aprova sem mais ninguém.",
     "alone": "Aprovar sem um aprovador independente",
     "aloneHint": "O histórico mostra que o autor a aprovou.",
     "aloneMark": "Aprovada pelo autor",
-    "done": "Documento aprovado"
+    "done": "Documento aprovado",
+    "periodOpen": "Pode ser aprovado a partir de {{date}}",
+    "periodOpenHint": "O período coberto por este documento ainda não terminou."
   },
   "signed": {
     "title": "Cópias assinadas",
     "add": "Adicionar cópia assinada",
     "submit": "Adicionar cópia assinada",
     "done": "Cópia assinada adicionada",
+    "remove": "Remover cópia assinada",
+    "removeTitle": "Remover {{name}} como cópia assinada?",
+    "removeHint": "O arquivo permanece nos documentos de evidência. O registro de atividades mostra quem a removeu.",
+    "removed": "Cópia assinada removida",
+    "more": "Mais ações para {{name}}",
     "empty": "Nenhuma cópia assinada",
     "emptyDraft": "Depois que o documento for aprovado, baixe-o, obtenha a assinatura e adicione o arquivo aqui.",
     "emptyApproved": "Baixe o documento, obtenha a assinatura e adicione o arquivo aqui. Ele fica nos documentos de evidência."
@@ -147,6 +156,8 @@
     "changed": "Alguém alterou este documento nesse meio-tempo. Copie seu texto, feche o formulário e recarregue a página.",
     "invalid": "Os dados não foram aceitos. Verifique as datas e o texto e tente novamente.",
     "incomplete": "O documento ainda tem lacunas. Preencha-as antes de aprovar.",
+    "recordsChanged": "Seus registros mudaram depois desta redação. Feche esta janela e recarregue a página para compará-los.",
+    "periodOpen": "O período coberto por este documento ainda não terminou, portanto ele não pode ser aprovado.",
     "failed": "Não foi possível salvar. Tente novamente."
   }
 }

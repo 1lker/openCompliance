@@ -33,6 +33,14 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/soc2-documents/{id}/signed-copies/{copy_id}/withdraw",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                soc2_documents::withdraw_signed_copy,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/soc2-documents/{id}/exports",
             route_guard::post(Members(READ_POLICIES), soc2_documents::export)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),

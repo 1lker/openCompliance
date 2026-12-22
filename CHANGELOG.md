@@ -9,8 +9,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - SOC 2 documents under Audits: start a system description, a management assertion or a bridge letter from the
   recorded scope, vendors, policies, responsibilities and controls. The draft marks everything that is not recorded and
-  every conclusion that is management's to make, and cannot be approved while a mark is left. Download it as Word or
-  PDF, and keep the signed file as an evidence document. Upgrade applies migration `0588_soc2_documents`.
+  every conclusion that is management's to make, and cannot be approved while a mark is left, when records changed since
+  the text was written, or before its period is over. Download it as Word or PDF, and keep the signed file as an evidence
+  document that retention does not delete. Upgrade applies migration `0586_soc2_documents`.
 - The command menu does things as well as finding them: it lists what the open record or page offers, such as a
   status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
   page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.

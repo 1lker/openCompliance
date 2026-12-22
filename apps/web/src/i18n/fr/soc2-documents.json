@@ -83,24 +83,33 @@
     "changed_one": "Enregistrements modifiés pour {{value}} section",
     "changed_many": "Enregistrements modifiés pour {{value}} sections",
     "changed_other": "Enregistrements modifiés pour {{value}} sections",
-    "changedHint": "Modifiez une section signalée pour comparer son texte aux enregistrements actuels."
+    "changedHint": "Modifiez une section signalée pour comparer son texte aux enregistrements actuels.",
+    "changedApprover": "Une personne qui gère le programme les compare au texte avant que le document puisse être approuvé.",
+    "compare": "Comparer aux enregistrements"
   },
   "approve": {
     "open": "Approuver",
     "title": "Approuver le document",
     "submit": "Approuver le document",
     "body": "Vous approuvez la révision {{revision}} comme texte de la direction. Votre nom et l’heure sont enregistrés. Toute modification ultérieure exige une nouvelle approbation.",
-    "ownRevision": "Vous avez rédigé cette révision. Demandez l’approbation de quelqu’un d’autre ou confirmez que vous l’approuvez seul.",
+    "ownRevision": "Vous avez modifié ce brouillon. Demandez l’approbation de quelqu’un d’autre ou confirmez que vous l’approuvez seul.",
     "alone": "Approuver sans approbateur indépendant",
     "aloneHint": "L’historique indique que l’auteur l’a approuvée.",
     "aloneMark": "Approuvée par son auteur",
-    "done": "Document approuvé"
+    "done": "Document approuvé",
+    "periodOpen": "Approbation possible à partir du {{date}}",
+    "periodOpenHint": "La période couverte par ce document n’est pas encore terminée."
   },
   "signed": {
     "title": "Exemplaires signés",
     "add": "Ajouter l’exemplaire signé",
     "submit": "Ajouter l’exemplaire signé",
     "done": "Exemplaire signé ajouté",
+    "remove": "Retirer l’exemplaire signé",
+    "removeTitle": "Retirer {{name}} comme exemplaire signé ?",
+    "removeHint": "Le fichier reste dans les documents de preuve. Le journal d’activité indique qui l’a retiré.",
+    "removed": "Exemplaire signé retiré",
+    "more": "Autres actions pour {{name}}",
     "empty": "Aucun exemplaire signé",
     "emptyDraft": "Une fois le document approuvé, téléchargez-le, faites-le signer et ajoutez le fichier ici.",
     "emptyApproved": "Téléchargez le document, faites-le signer et ajoutez le fichier ici. Il est conservé dans les documents de preuve."
@@ -147,6 +156,8 @@
     "changed": "Quelqu’un a modifié ce document entre-temps. Copiez votre texte, fermez ce formulaire et rechargez la page.",
     "invalid": "Les informations n’ont pas été acceptées. Vérifiez les dates et le texte, puis réessayez.",
     "incomplete": "Le document comporte encore des lacunes. Comblez-les avant de l’approuver.",
+    "recordsChanged": "Vos enregistrements ont changé depuis la rédaction. Fermez cette fenêtre et rechargez la page pour les comparer.",
+    "periodOpen": "La période couverte par ce document n’est pas encore terminée : il ne peut pas être approuvé.",
     "failed": "L’enregistrement a échoué. Réessayez."
   }
 }

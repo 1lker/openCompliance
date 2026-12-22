@@ -4267,6 +4267,100 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
         "/api/soc2-documents/999999999",
     )
     .await;
+    // Priya wrote this draft, so Omar's change of its title does not make Priya independent.
+    let omar = sign_in_as(&pool, &app, &workspace, "omar", Role::Operator, &[]).await;
+    let mut retitled = revision("soc2-title", 3, "Changed after the approval.").unwrap();
+    retitled["memberId"] = json!("omar");
+    let (status, retitled) = call(&app, Method::PUT, &soc2_path, &omar, Some(retitled)).await;
+    assert_eq!(status, StatusCode::OK, "{retitled}");
+    let (status, own) = call(
+        &app,
+        Method::POST,
+        &approval_path,
+        &manager,
+        approval("priya", 4),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{own}");
+    assert_eq!(own["error"], "independent_approver_required");
+
+    // An incident recorded after a bridge letter was written stops its approval. Alex learns that
+    // the records changed, never what they say.
+    let letter_details = json!({
+        "companyName": "Northwind", "auditorFirm": "Larkspur Assurance LLP",
+        "periodFrom": "2025-11-01", "periodThrough": "2026-10-31", "reportDate": "2026-11-15",
+        "bridgeThrough": "2026-12-01",
+        "signatoryName": "Priya Shah", "signatoryTitle": "Chief executive"
+    });
+    let (status, letter) = call(
+        &app,
+        Method::POST,
+        "/api/soc2-documents",
+        &manager,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "priya", "requestId": "soc2-letter",
+            "kind": "bridge_letter", "reportType": "type2", "details": letter_details
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{letter}");
+    let letter_path = format!(
+        "/api/soc2-documents/{}",
+        letter["document"]["id"].as_str().unwrap()
+    );
+    let sections: Vec<Value> = ["changes", "next_report"]
+        .into_iter()
+        .map(|key| json!({"key": key, "body": "Written by management."}))
+        .collect();
+    let (status, filled) = call(
+        &app,
+        Method::PUT,
+        &letter_path,
+        &manager,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "priya", "requestId": "soc2-letter-fill",
+            "expectedRevision": 1, "title": "Bridge letter", "details": letter_details,
+            "sections": sections
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{filled}");
+    assert_eq!(filled["document"]["gapCount"], 0, "{filled}");
+    sqlx::query(
+        "INSERT INTO incidents (workspace_id, reference, kind, title, description, severity,
+             detected_at, reported_at, reporter_member_id, owner_member_id, created_by_member_id,
+             updated_by_member_id, request_id, request_digest)
+         VALUES ($1, 'INC-SOC2', 'personal_data_breach', 'Mailbox opened', 'Synthetic', 'high',
+             '2026-11-20', '2026-11-20', 'priya', 'priya', 'priya', 'priya', 'soc2-incident',
+             decode(repeat('b', 64), 'hex'))",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, refused) = call(
+        &app,
+        Method::POST,
+        &format!("{letter_path}/approval"),
+        &alex,
+        approval("alex", 2),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "soc2_document_records_changed");
+    for (cookie, reads_records) in [(&manager, true), (&alex, false)] {
+        let (status, read) = call(&app, Method::GET, &letter_path, cookie, None).await;
+        assert_eq!(status, StatusCode::OK, "{read}");
+        let changed: Vec<&Value> = read["document"]["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|section| section["recordsChanged"] == true)
+            .collect();
+        assert_eq!(changed.len(), 1, "{read}");
+        assert_eq!(changed[0]["key"], "changes");
+        assert_eq!(changed[0]["recorded"].is_string(), reads_records, "{read}");
+    }
 
     // Check exceptions: Alex sees only checks with exception proposals, decides the pending
     // exception, and receives byte-identical 404 on unrelated/foreign/missing checks.

@@ -1,5 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,6 +18,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
+import { formatInlineDate } from "../i18n/policiesRisksChecks";
 import { formatCount } from "../ui/format";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import {
@@ -26,6 +28,7 @@ import {
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { TabCount } from "../ui/layout/TabCount";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RecordNotFound } from "../ui/states";
@@ -42,16 +45,25 @@ import { rememberSoc2Document, soc2DocumentQuery } from "./queries";
 import { reportPeriod } from "./ReportPeriod";
 import { soc2DocumentsHref, soc2DocumentsSearch, type Soc2DocumentTab } from "./route";
 import SignedCopyDrawer from "./SignedCopyDrawer";
-import { exportSoc2Document, type Soc2Document, type Soc2Format } from "./transport";
+import { exportSoc2Document, type Soc2Document, type Soc2Format, withdrawSoc2SignedCopy } from "./transport";
+import { useDocumentWrite } from "./useDocumentWrite";
 
-type Editor = { kind: "section"; key: string; isStep?: true } | { kind: "details" } | { kind: "approve" } | { kind: "signed" };
+type Editor = { kind: "section"; key: string; isStep?: true } | { kind: "compare"; key: string } | { kind: "details" }
+  | { kind: "approve" } | { kind: "signed" };
 
-/** What the newest revision needs next: its first gap, an approval, or the signed file. */
+/**
+ * What the newest revision needs next: its first gap, a look at the first section whose records changed, an approval, or
+ * the signed file. A document about time that is not over yet has no next step.
+ */
 function nextStep(document: Soc2Document): Editor | undefined {
   if (document.state === "signed") return undefined;
   if (document.state === "approved") return { kind: "signed" };
   if (document.missingDetails.length > 0) return { kind: "details" };
-  return nextGap(document) ?? { kind: "approve" };
+  const gap = nextGap(document);
+  if (gap) return gap;
+  const changed = document.sections.find(({ recordsChanged }) => recordsChanged);
+  if (changed) return { kind: "compare", key: changed.key };
+  return document.approvableFrom === null ? { kind: "approve" } : undefined;
 }
 
 /** The first section with a gap after section `after`, starting over from the top when none follows it. */
@@ -62,9 +74,34 @@ function nextGap(document: Soc2Document, after?: string): Editor | undefined {
   return open && { kind: "section", key: open.key, isStep: true };
 }
 
+/** Asks before a wrongly chosen file stops counting as the signed copy. */
+function RemoveSignedCopy({ access, document, copy, onClose, onSaved, onAccessChange }: {
+  access: WorkspaceAccess;
+  document: Soc2Document;
+  copy: Soc2Document["signedCopies"][number];
+  onClose: () => void;
+  onSaved: (document: Soc2Document) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const { t } = useTranslation("soc2-documents");
+  const write = useDocumentWrite({ onSaved, onAccessChange });
+  return (
+    <ConfirmDialog
+      title={t("signed.removeTitle", { name: copy.title })}
+      description={t("signed.removeHint")}
+      actionLabel={t("signed.remove")}
+      actionVariant="destructive"
+      isBusy={write.busy}
+      error={write.error || undefined}
+      onClose={onClose}
+      onConfirm={() => write.run({ copy: copy.id }, (_, signal) => withdrawSoc2SignedCopy(access, document.id, copy.id, signal))}
+    />
+  );
+}
+
 /**
  * DESIGN.md pattern 1 (record detail): one SOC 2 document as it will read, its gaps marked in the text. The one primary
- * action is the next step: fill the next gap, approve, or add the signed copy. An earlier revision opens read-only.
+ * action is the next step: fill the next gap, compare with changed records, approve, or add the signed copy. An earlier revision opens read-only.
  */
 export default function DocumentRecord({ access, documentId, revision, tab, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -84,6 +121,7 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
   const exporting = useRef<AbortController | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const { tabId, panelId } = useTabPanelIds<Soc2DocumentTab>();
   const document = query.data;
   useRecordTitle(document?.title);
@@ -138,12 +176,15 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
   const step = nextStep(document);
   const canStep = step?.kind === "approve" ? canApprove : canManage;
   const stepLabels: Record<Editor["kind"], string> = {
-    details: t("details.fill"), section: t("section.next"), approve: t("approve.open"), signed: t("signed.add"),
+    details: t("details.fill"), section: t("section.next"), compare: t("section.compare"), approve: t("approve.open"), signed: t("signed.add"),
   };
-  const editing = editor?.kind === "section" ? document.sections.find(({ key }) => key === editor.key) : undefined;
+  const editing = editor?.kind === "section" || editor?.kind === "compare" ? document.sections.find(({ key }) => key === editor.key) : undefined;
   // Fill next gap goes on to the following section with a gap after each save; Edit saves one section.
   const isStepping = editor?.kind === "section" && editor.isStep === true;
-  const changedSections = document.sections.filter(({ recorded }) => recorded !== null).length;
+  const changedSections = document.sections.filter(({ recordsChanged }) => recordsChanged).length;
+  // The signed file belongs to an approved revision, also while a newer draft is being written.
+  const approvedRevision = document.revisions.find(({ approval }) => approval !== null)?.revision;
+  const removedCopy = document.signedCopies.find(({ id }) => id === removing);
 
   const goTo = (next: { tab?: Soc2DocumentTab; revision?: number | null }) => onNavigateSearch(
     soc2DocumentsSearch({ documentId: document.id, revision: next.revision ?? null, tab: next.tab }),
@@ -183,9 +224,12 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
   ) : !isCurrent ? (
     <Notice status="info" title={t("revision.earlier", { revision: formatCount(document.revision) })}
       action={<Button label={t("revision.openCurrent")} variant="secondary" onClick={() => goTo({ revision: null })} />} />
-  ) : changedSections > 0 && canManage ? (
+  ) : changedSections > 0 && (canManage || (canApprove && document.state === "draft")) ? (
     <Notice status="info" title={t("section.changed", { count: changedSections, value: formatCount(changedSections) })}
-      description={t("section.changedHint")} />
+      description={canManage ? t("section.changedHint") : t("section.changedApprover")} />
+  ) : document.state === "draft" && document.approvableFrom ? (
+    <Notice status="info" title={t("approve.periodOpen", { date: formatInlineDate(document.approvableFrom) })}
+      description={t("approve.periodOpenHint")} />
   ) : undefined;
 
   return (
@@ -201,6 +245,8 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
       secondaryActions={(
         <PageHeaderMenu label={t("record.more")} items={[
           ...(canManage ? [{ label: t("details.edit"), onClick: () => setEditor({ kind: "details" }) }] : []),
+          ...(canManage && approvedRevision && step?.kind !== "signed"
+            ? [{ label: t("signed.add"), onClick: () => setEditor({ kind: "signed" }) }] : []),
           { label: t("download.word"), isDisabled: isExporting, onClick: () => void download("docx") },
           { label: t("download.pdf"), isDisabled: isExporting, onClick: () => void download("pdf") },
         ]} />
@@ -279,9 +325,17 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
             <ApproveDialog access={access} document={document} onClose={() => setEditor(null)}
               onSaved={saved(t("approve.done"))} onAccessChange={onAccessChange} />
           </OverlayPresence>
-          <OverlayPresence value={editor?.kind === "signed"}>
-            <SignedCopyDrawer access={access} document={document} onClose={() => setEditor(null)}
-              onSaved={saved(t("signed.done"))} onAccessChange={onAccessChange} />
+          <OverlayPresence value={editor?.kind === "signed" ? approvedRevision : undefined}>
+            {(approved) => (
+              <SignedCopyDrawer access={access} document={document} revision={approved} onClose={() => setEditor(null)}
+                onSaved={saved(t("signed.done"))} onAccessChange={onAccessChange} />
+            )}
+          </OverlayPresence>
+          <OverlayPresence value={removedCopy}>
+            {(copy) => (
+              <RemoveSignedCopy access={access} document={document} copy={copy} onClose={() => setRemoving(null)}
+                onSaved={(next) => { setRemoving(null); saved(t("signed.removed"))(next); }} onAccessChange={onAccessChange} />
+            )}
           </OverlayPresence>
         </>
       )}
@@ -292,7 +346,7 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
             <Region
               key={section.key}
               title={section.heading}
-              notice={canManage && section.recorded !== null ? t("section.recordsDiffer") : undefined}
+              notice={canManage && section.recordsChanged ? t("section.recordsDiffer") : undefined}
               actions={canManage ? (
                 <Button label={t("section.edit", { section: section.heading })} variant="ghost"
                   onClick={() => setEditor({ kind: "section", key: section.key })}>
@@ -307,14 +361,14 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
       )}
       {tab === "signed" && (document.signedCopies.length === 0 ? (
         <EmptyState variant="first-use" headingLevel={2}
-          hint={document.state === "draft" ? t("signed.emptyDraft") : t("signed.emptyApproved")}>
+          hint={approvedRevision === undefined ? t("signed.emptyDraft") : t("signed.emptyApproved")}>
           {t("signed.empty")}
         </EmptyState>
       ) : (
         <Rows aria-label={t("signed.title")}>
           {document.signedCopies.map((copy) => (
             <ListRow
-              key={`${copy.documentId}-${copy.documentVersion}-${copy.revision}`}
+              key={copy.id}
               title={<bdi>{copy.title}</bdi>}
               href={hrefForViewSearch(documentSearch(copy.documentId))}
               meta={(
@@ -325,6 +379,10 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
                   <DateText key="date" value={copy.addedAt} />,
                 ]} />
               )}
+              menu={canManage ? (
+                <MoreMenu label={t("signed.more", { name: copy.title })} alignment="end"
+                  items={[{ label: t("signed.remove"), variant: "destructive", onClick: () => setRemoving(copy.id) }]} />
+              ) : undefined}
             />
           ))}
         </Rows>

@@ -83684,7 +83684,7 @@
             }
           },
           "403": {
-            "description": "Access denied, or the writer of the revision without singleOperator (independent_approver_required); or the route does not admit the member's role",
+            "description": "Access denied, or someone who edited the draft without singleOperator (independent_approver_required); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -83704,7 +83704,7 @@
             }
           },
           "409": {
-            "description": "Someone saved in between (revision_changed)",
+            "description": "Someone saved in between (revision_changed), the records changed since the text was written (soc2_document_records_changed), or the period or date is not over yet (soc2_document_period_open)",
             "content": {
               "application/json": {
                 "schema": {
@@ -83766,7 +83766,7 @@
         },
         "responses": {
           "200": {
-            "description": "The revision as an editable Word document or a PDF; one that is not approved says so in its first line",
+            "description": "The revision as an editable Word document or a PDF; its first line names the approval, or says that it is a draft",
             "headers": {
               "Content-Disposition": {
                 "schema": {
@@ -83942,6 +83942,107 @@
           },
           "500": {
             "description": "Link could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/soc2-documents/{id}/signed-copies/{copy_id}/withdraw": {
+      "post": {
+        "tags": [
+          "soc2_documents"
+        ],
+        "operationId": "withdrawSoc2DocumentSignedCopy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "copy_id",
+            "in": "path",
+            "description": "Signed copy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawSoc2SignedCopy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The file no longer counts as a signed copy; it stays in Evidence documents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Soc2DocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document or signed copy not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Withdrawal could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -105764,7 +105865,7 @@
           },
           "singleOperator": {
             "type": "boolean",
-            "description": "Required when you wrote the revision; rejected when the approver is independent."
+            "description": "Required when you edited the draft since its last approval; rejected when the approver is independent."
           },
           "workspaceId": {
             "type": "string"
@@ -112850,7 +112951,8 @@
           "trust_center_publication",
           "legal_hold",
           "active_member",
-          "open_remediation"
+          "open_remediation",
+          "soc2_signed_copy"
         ]
       },
       "BrandAccent": {
@@ -137257,6 +137359,8 @@
           "snyk_run_in_progress",
           "soc2_document_incomplete",
           "soc2_document_not_approved",
+          "soc2_document_period_open",
+          "soc2_document_records_changed",
           "sophos_central_run_in_progress",
           "source_authentication_failed",
           "source_coverage_incomplete",
@@ -147564,12 +147668,13 @@
       },
       "HolderKind": {
         "type": "string",
-        "description": "What keeps a document version: a control pin or evidence request submission, an open audit\nengagement selection, an active legal hold, or an active Trust Center publication.",
+        "description": "What keeps a document version: a control pin or evidence request submission, an open audit\nengagement selection, an active legal hold, an active Trust Center publication, or a SOC 2\ndocument whose signed copy it is.",
         "enum": [
           "control",
           "audit_engagement",
           "legal_hold",
-          "trust_center"
+          "trust_center",
+          "soc2_document"
         ]
       },
       "HrPerson": {
@@ -201296,7 +201401,7 @@
           },
           "singleOperator": {
             "type": "boolean",
-            "description": "True when the approver also wrote the approved revision."
+            "description": "True when the approver had edited the draft themselves."
           }
         }
       },
@@ -201326,11 +201431,20 @@
               "currentRevision",
               "sections",
               "missingDetails",
+              "approvableFrom",
               "editedByYou",
               "signedCopies",
               "revisions"
             ],
             "properties": {
+              "approvableFrom": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "The first day the document can be approved, while its period or date is not over yet."
+              },
               "currentRevision": {
                 "type": "integer",
                 "format": "int32",
@@ -201338,7 +201452,7 @@
               },
               "editedByYou": {
                 "type": "boolean",
-                "description": "True when you wrote the revision shown, so your approval is not independent."
+                "description": "True when you edited the draft since its last approval, so your approval is not independent."
               },
               "missingDetails": {
                 "type": "array",
@@ -201578,6 +201692,7 @@
           "heading",
           "body",
           "gaps",
+          "recordsChanged",
           "recorded"
         ],
         "properties": {
@@ -201603,13 +201718,18 @@
               "string",
               "null"
             ],
-            "description": "What the records give now, when that differs from what this section was last compared with.\nOnly on the current revision."
+            "description": "What the records give now, when they changed. Only for members who manage the program: it\nnames scope and incidents, which an approver does not read."
+          },
+          "recordsChanged": {
+            "type": "boolean",
+            "description": "True when the records now give other text than this section was last compared with. The\ndocument cannot be approved until someone compares them. Only on the current revision."
           }
         }
       },
       "Soc2DocumentSignedCopy": {
         "type": "object",
         "required": [
+          "id",
           "revision",
           "documentId",
           "documentVersion",
@@ -201634,6 +201754,9 @@
             "format": "int32"
           },
           "fileName": {
+            "type": "string"
+          },
+          "id": {
             "type": "string"
           },
           "revision": {
@@ -215689,6 +215812,22 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WithdrawSoc2SignedCopy": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"

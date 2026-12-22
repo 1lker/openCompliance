@@ -2650,6 +2650,7 @@
       "open_engagement": "Openstaande auditopdracht",
       "open_remediation": "Openstaande hersteltaak",
       "trust_center_publication": "Trust Center-publicatie",
+      "soc2_signed_copy": "Ondertekend SOC 2-document",
       "legal_hold": "Juridische bewaarplicht",
       "active_member": "Actief werkruimtelid"
     },
@@ -2914,6 +2915,7 @@
       "linked": "Gekoppeld aan het huidige bewijs van een maatregel",
       "selected": "Geselecteerd in een openstaande auditopdracht",
       "published": "Gepubliceerd in het actieve Trust Center",
+      "signedCopy": "Ondertekend exemplaar van een SOC 2-document",
       "remediation": "Vermeld in een openstaande hersteltaak",
       "member": "Lid hoort momenteel bij de werkruimte",
       "reviewer": "Toegewezen beoordelaar bij een openstaande auditopdracht",

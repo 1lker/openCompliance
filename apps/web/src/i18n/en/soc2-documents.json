@@ -81,24 +81,33 @@
     "recordsDiffer": "Your records changed after this was written.",
     "changed_one": "Records changed for {{value}} section",
     "changed_other": "Records changed for {{value}} sections",
-    "changedHint": "Edit a marked section to compare its text with what is recorded now."
+    "changedHint": "Edit a marked section to compare its text with what is recorded now.",
+    "changedApprover": "Someone who manages the program compares them with the text before the document can be approved.",
+    "compare": "Compare with records"
   },
   "approve": {
     "open": "Approve",
     "title": "Approve document",
     "submit": "Approve document",
     "body": "You approve revision {{revision}} as management's own text. Your name and the time are recorded. A later edit needs a new approval.",
-    "ownRevision": "You wrote this revision. Ask someone else to approve it, or confirm that you approve it alone.",
+    "ownRevision": "You edited this draft. Ask someone else to approve it, or confirm that you approve it alone.",
     "alone": "Approve without an independent approver",
     "aloneHint": "The history shows that the author approved it.",
     "aloneMark": "Approved by its author",
-    "done": "Document approved"
+    "done": "Document approved",
+    "periodOpen": "Can be approved from {{date}}",
+    "periodOpenHint": "The time this document covers is not over yet."
   },
   "signed": {
     "title": "Signed copies",
     "add": "Add signed copy",
     "submit": "Add signed copy",
     "done": "Signed copy added",
+    "remove": "Remove signed copy",
+    "removeTitle": "Remove {{name}} as a signed copy?",
+    "removeHint": "The file stays in Evidence documents. The activity log keeps who removed it.",
+    "removed": "Signed copy removed",
+    "more": "More actions for {{name}}",
     "empty": "No signed copy",
     "emptyDraft": "Once the document is approved, download it, have it signed and add the file here.",
     "emptyApproved": "Download the document, have it signed and add the file here. It is kept in Evidence documents."
@@ -145,6 +154,8 @@
     "changed": "Someone changed this document in the meantime. Copy your text, close this form and reload the page.",
     "invalid": "The details were not accepted. Check the dates and the text, then try again.",
     "incomplete": "The document still has gaps. Fill them before you approve it.",
+    "recordsChanged": "Your records changed after this was written. Close this and reload the page to compare them.",
+    "periodOpen": "The time this document covers is not over yet, so it cannot be approved.",
     "failed": "This could not be saved. Try again."
   }
 }

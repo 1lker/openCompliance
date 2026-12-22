@@ -506,6 +506,7 @@ const BLOCKER_KINDS: readonly DsrRetentionBlocker["kind"][] = [
   "open_engagement",
   "open_remediation",
   "trust_center_publication",
+  "soc2_signed_copy",
   "legal_hold",
   "active_member",
 ];

@@ -63,11 +63,11 @@ function isSummary(value: unknown): value is Soc2Summary {
 
 function isSection(value: unknown): value is Soc2Section {
   return isRecord(value) && isNonBlankString(value.key) && isNonBlankString(value.heading) && typeof value.body === "string"
-    && isStringArray(value.gaps) && (value.recorded === null || typeof value.recorded === "string");
+    && isStringArray(value.gaps) && typeof value.recordsChanged === "boolean" && (value.recorded === null || typeof value.recorded === "string");
 }
 
 function isSignedCopy(value: unknown) {
-  return isRecord(value) && isPositiveSafeInteger(value.revision) && isNonBlankString(value.documentId)
+  return isRecord(value) && isId(value.id) && isPositiveSafeInteger(value.revision) && isNonBlankString(value.documentId)
     && isPositiveSafeInteger(value.documentVersion) && isNonBlankString(value.title) && isNonBlankString(value.fileName)
     && isPerson(value.addedBy) && isTimestamp(value.addedAt);
 }
@@ -80,9 +80,10 @@ function isRevision(value: unknown) {
 function decodeDocument({ document }: Record<string, unknown>): Soc2Document {
   if (!isRecord(document) || !isSummary(document)) throw new Error("Invalid SOC 2 document");
   const detail: Record<string, unknown> = document;
-  const { currentRevision, sections, missingDetails, editedByYou, signedCopies, revisions } = detail;
+  const { currentRevision, sections, missingDetails, approvableFrom, editedByYou, signedCopies, revisions } = detail;
   if (!isPositiveSafeInteger(currentRevision) || !Array.isArray(sections) || !sections.every(isSection)
     || !Array.isArray(missingDetails) || !missingDetails.every((item) => isOneOf(MISSING_DETAILS, item))
+    || (approvableFrom !== null && !isControlDate(approvableFrom))
     || typeof editedByYou !== "boolean" || !Array.isArray(signedCopies) || !signedCopies.every(isSignedCopy)
     || !Array.isArray(revisions) || !revisions.every(isRevision)) {
     throw new Error("Invalid SOC 2 document");
@@ -129,7 +130,7 @@ export async function reviseSoc2Document(access: WorkspaceAccess, id: string, in
   return decodeDocument(await requestControlPayload(pathOf(id), access, send(access, "PUT", { ...input, requestId }, signal)));
 }
 
-/** The member wrote the revision and did not say so. Not an `ApiError`: its 403 is no refusal of the member's session. */
+/** The member edited the draft and did not say so. Not an `ApiError`: its 403 is no refusal of the member's session. */
 export class OwnRevisionError extends Error {}
 
 export async function approveSoc2Document(access: WorkspaceAccess, id: string,
@@ -145,6 +146,13 @@ export async function approveSoc2Document(access: WorkspaceAccess, id: string,
 export async function addSoc2SignedCopy(access: WorkspaceAccess, id: string,
   input: { revision: number; documentId: string; documentVersion: number }, signal: AbortSignal): Promise<Soc2Document> {
   return decodeDocument(await requestControlPayload(pathOf(id, "/signed-copies"), access, send(access, "POST", input, signal)));
+}
+
+/** Takes a wrongly chosen file off the document. The file itself stays in Evidence documents. */
+export async function withdrawSoc2SignedCopy(access: WorkspaceAccess, id: string, copyId: string,
+  signal: AbortSignal): Promise<Soc2Document> {
+  return decodeDocument(await requestControlPayload(pathOf(id, `/signed-copies/${encodeURIComponent(copyId)}/withdraw`), access,
+    send(access, "POST", {}, signal)));
 }
 
 export async function exportSoc2Document(access: WorkspaceAccess, id: string, revision: number, format: Soc2Format,

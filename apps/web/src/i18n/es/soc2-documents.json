@@ -83,24 +83,33 @@
     "changed_one": "Cambiaron los registros de {{value}} sección",
     "changed_many": "Cambiaron los registros de {{value}} secciones",
     "changed_other": "Cambiaron los registros de {{value}} secciones",
-    "changedHint": "Edite una sección marcada para comparar su texto con los registros actuales."
+    "changedHint": "Edite una sección marcada para comparar su texto con los registros actuales.",
+    "changedApprover": "Alguien que gestiona el programa los compara con el texto antes de que se pueda aprobar el documento.",
+    "compare": "Comparar con los registros"
   },
   "approve": {
     "open": "Aprobar",
     "title": "Aprobar documento",
     "submit": "Aprobar documento",
     "body": "Aprueba la revisión {{revision}} como texto propio de la dirección. Se registran su nombre y la hora. Un cambio posterior requiere una nueva aprobación.",
-    "ownRevision": "Usted escribió esta revisión. Pida a otra persona que la apruebe o confirme que la aprueba sin nadie más.",
+    "ownRevision": "Usted editó este borrador. Pida a otra persona que lo apruebe o confirme que lo aprueba sin nadie más.",
     "alone": "Aprobar sin un aprobador independiente",
     "aloneHint": "El historial muestra que la aprobó su autor.",
     "aloneMark": "Aprobada por su autor",
-    "done": "Documento aprobado"
+    "done": "Documento aprobado",
+    "periodOpen": "Se puede aprobar a partir del {{date}}",
+    "periodOpenHint": "El período que cubre este documento aún no ha terminado."
   },
   "signed": {
     "title": "Copias firmadas",
     "add": "Añadir copia firmada",
     "submit": "Añadir copia firmada",
     "done": "Copia firmada añadida",
+    "remove": "Quitar copia firmada",
+    "removeTitle": "¿Quitar {{name}} como copia firmada?",
+    "removeHint": "El archivo se conserva en los documentos de evidencia. El registro de actividad indica quién la quitó.",
+    "removed": "Copia firmada quitada",
+    "more": "Más acciones para {{name}}",
     "empty": "No hay copia firmada",
     "emptyDraft": "Cuando el documento esté aprobado, descárguelo, haga que lo firmen y añada el archivo aquí.",
     "emptyApproved": "Descargue el documento, haga que lo firmen y añada el archivo aquí. Se guarda en los documentos de evidencia."
@@ -147,6 +156,8 @@
     "changed": "Alguien cambió este documento mientras tanto. Copie su texto, cierre el formulario y recargue la página.",
     "invalid": "No se aceptaron los datos. Revise las fechas y el texto e inténtelo de nuevo.",
     "incomplete": "El documento aún tiene datos por completar. Complételos antes de aprobarlo.",
+    "recordsChanged": "Sus registros cambiaron después de escribir esto. Cierre esta ventana y recargue la página para compararlos.",
+    "periodOpen": "El período que cubre este documento aún no ha terminado, por lo que no se puede aprobar.",
     "failed": "No se pudo guardar. Inténtelo de nuevo."
   }
 }

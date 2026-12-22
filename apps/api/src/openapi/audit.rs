@@ -121,6 +121,7 @@ define_openapi! {
         soc2_documents::revise,
         soc2_documents::approve,
         soc2_documents::add_signed_copy,
+        soc2_documents::withdraw_signed_copy,
         soc2_documents::export,
         governance::cadence::read,
         governance::cadence::update,

@@ -698,6 +698,8 @@ define_error_codes! {
     SnykRunInProgress => "snyk_run_in_progress",
     Soc2DocumentIncomplete => "soc2_document_incomplete",
     Soc2DocumentNotApproved => "soc2_document_not_approved",
+    Soc2DocumentPeriodOpen => "soc2_document_period_open",
+    Soc2DocumentRecordsChanged => "soc2_document_records_changed",
     SophosCentralRunInProgress => "sophos_central_run_in_progress",
     SourceAuthenticationFailed => "source_authentication_failed",
     SourceCoverageIncomplete => "source_coverage_incomplete",

@@ -909,6 +909,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "soc2_document_signed_copy_added",
         "Signed copy of a SOC 2 document added",
     ),
+    (
+        "soc2_document_signed_copy_withdrawn",
+        "Signed copy of a SOC 2 document withdrawn",
+    ),
     ("isms_register_approved", "ISMS register approved"),
     ("isms_register_exported", "ISMS register exported"),
     (

@@ -7,12 +7,15 @@ import { withRequestTimeout } from "../shared/timeouts";
 import type { Soc2Document } from "./transport";
 
 /** A refused write of a SOC 2 document, by the message its form shows. */
-type Refusal = "refusal.changed" | "refusal.invalid" | "refusal.incomplete" | "refusal.failed";
+type Refusal = "refusal.changed" | "refusal.invalid" | "refusal.incomplete" | "refusal.recordsChanged" | "refusal.periodOpen"
+  | "refusal.failed";
 
 function refusalOf(failure: unknown): Refusal {
   const code = apiErrorCode(failure);
   if (code === "revision_changed") return "refusal.changed";
   if (code === "soc2_document_incomplete") return "refusal.incomplete";
+  if (code === "soc2_document_records_changed") return "refusal.recordsChanged";
+  if (code === "soc2_document_period_open") return "refusal.periodOpen";
   return failure instanceof ApiError && failure.status === 400 ? "refusal.invalid" : "refusal.failed";
 }
 

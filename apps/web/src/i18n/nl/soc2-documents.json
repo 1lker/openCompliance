@@ -81,24 +81,33 @@
     "recordsDiffer": "Uw gegevens zijn sindsdien gewijzigd.",
     "changed_one": "Gegevens gewijzigd voor {{value}} sectie",
     "changed_other": "Gegevens gewijzigd voor {{value}} secties",
-    "changedHint": "Bewerk een gemarkeerde sectie om de tekst met de huidige gegevens te vergelijken."
+    "changedHint": "Bewerk een gemarkeerde sectie om de tekst met de huidige gegevens te vergelijken.",
+    "changedApprover": "Iemand die het programma beheert, vergelijkt ze met de tekst voordat het document kan worden goedgekeurd.",
+    "compare": "Vergelijken met gegevens"
   },
   "approve": {
     "open": "Goedkeuren",
     "title": "Document goedkeuren",
     "submit": "Document goedkeuren",
     "body": "U keurt revisie {{revision}} goed als eigen tekst van het management. Uw naam en het tijdstip worden vastgelegd. Een latere wijziging vraagt een nieuwe goedkeuring.",
-    "ownRevision": "U hebt deze revisie geschreven. Laat iemand anders goedkeuren of bevestig dat u alleen goedkeurt.",
+    "ownRevision": "U hebt dit concept bewerkt. Laat iemand anders goedkeuren of bevestig dat u alleen goedkeurt.",
     "alone": "Goedkeuren zonder onafhankelijke goedkeurder",
     "aloneHint": "De geschiedenis toont dat de auteur heeft goedgekeurd.",
     "aloneMark": "Goedgekeurd door de auteur",
-    "done": "Document goedgekeurd"
+    "done": "Document goedgekeurd",
+    "periodOpen": "Goed te keuren vanaf {{date}}",
+    "periodOpenHint": "De periode van dit document is nog niet voorbij."
   },
   "signed": {
     "title": "Ondertekende exemplaren",
     "add": "Ondertekend exemplaar toevoegen",
     "submit": "Ondertekend exemplaar toevoegen",
     "done": "Ondertekend exemplaar toegevoegd",
+    "remove": "Ondertekend exemplaar verwijderen",
+    "removeTitle": "{{name}} verwijderen als ondertekend exemplaar?",
+    "removeHint": "Het bestand blijft bij de bewijsdocumenten. Het activiteitenlogboek toont wie het heeft verwijderd.",
+    "removed": "Ondertekend exemplaar verwijderd",
+    "more": "Meer acties voor {{name}}",
     "empty": "Geen ondertekend exemplaar",
     "emptyDraft": "Download het document na goedkeuring, laat het ondertekenen en voeg het bestand hier toe.",
     "emptyApproved": "Download het document, laat het ondertekenen en voeg het bestand hier toe. Het wordt bewaard bij de bewijsdocumenten."
@@ -145,6 +154,8 @@
     "changed": "Iemand heeft dit document intussen gewijzigd. Kopieer uw tekst, sluit het formulier en laad de pagina opnieuw.",
     "invalid": "De gegevens zijn niet geaccepteerd. Controleer de datums en de tekst en probeer het opnieuw.",
     "incomplete": "Het document heeft nog hiaten. Vul ze in voordat u goedkeurt.",
+    "recordsChanged": "Uw gegevens zijn sindsdien gewijzigd. Sluit dit en laad de pagina opnieuw om ze te vergelijken.",
+    "periodOpen": "De periode van dit document is nog niet voorbij, dus het kan niet worden goedgekeurd.",
     "failed": "Opslaan is mislukt. Probeer het opnieuw."
   }
 }

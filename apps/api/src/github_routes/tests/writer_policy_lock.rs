@@ -65,7 +65,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 267] {
+fn writers() -> [Writer; 268] {
     [
         Writer {
             name: "queue workspace recovery export",
@@ -2236,6 +2236,13 @@ fn writers() -> [Writer; 267] {
                 })
             },
             event: Some("soc2_document_signed_copy_added"),
+        },
+        Writer {
+            name: "withdraw a signed SOC 2 document",
+            method: Method::POST,
+            path: "/api/soc2-documents/1/signed-copies/1/withdraw",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("soc2_document_signed_copy_withdrawn"),
         },
         Writer {
             name: "export a SOC 2 document",

@@ -189,6 +189,7 @@ const labels = new Map<string, () => string>([
   ["soc2_document_approved", () => translate("events.soc2_document_approved")],
   ["soc2_document_exported", () => translate("events.soc2_document_exported")],
   ["soc2_document_signed_copy_added", () => translate("events.soc2_document_signed_copy_added")],
+  ["soc2_document_signed_copy_withdrawn", () => translate("events.soc2_document_signed_copy_withdrawn")],
   ["isms_register_approved", () => translate("events.isms_register_approved")],
   ["isms_register_exported", () => translate("events.isms_register_exported")],
   ["hipaa_sra_assessment_created", () => translate("events.hipaa_sra_assessment_created")],

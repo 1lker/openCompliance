@@ -419,6 +419,7 @@
     "soc2_document_approved": "SOC 2-document goedgekeurd",
     "soc2_document_exported": "SOC 2-document gedownload",
     "soc2_document_signed_copy_added": "Ondertekend SOC 2-document toegevoegd",
+    "soc2_document_signed_copy_withdrawn": "Ondertekend SOC 2-document verwijderd",
     "isms_register_exported": "ISMS-register geëxporteerd",
     "isms_register_recorded": "ISMS-register vastgelegd",
     "isms_register_suggestion_dismissed": "Voorstel voor ISMS-register genegeerd",

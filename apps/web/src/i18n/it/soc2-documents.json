@@ -83,24 +83,33 @@
     "changed_one": "Dati cambiati per {{value}} sezione",
     "changed_many": "Dati cambiati per {{value}} sezioni",
     "changed_other": "Dati cambiati per {{value}} sezioni",
-    "changedHint": "Modifica una sezione segnalata per confrontare il testo con i dati attuali."
+    "changedHint": "Modifica una sezione segnalata per confrontare il testo con i dati attuali.",
+    "changedApprover": "Chi gestisce il programma li confronta con il testo prima che il documento possa essere approvato.",
+    "compare": "Confronta con i dati"
   },
   "approve": {
     "open": "Approva",
     "title": "Approva documento",
     "submit": "Approva documento",
     "body": "Approvi la revisione {{revision}} come testo della direzione. Vengono registrati il tuo nome e l’ora. Una modifica successiva richiede una nuova approvazione.",
-    "ownRevision": "Hai scritto tu questa revisione. Chiedi a qualcun altro di approvarla o conferma che la approvi da solo.",
+    "ownRevision": "Hai modificato questa bozza. Chiedi a qualcun altro di approvarla o conferma che la approvi da solo.",
     "alone": "Approva senza un approvatore indipendente",
     "aloneHint": "La cronologia mostra che l’ha approvata l’autore.",
     "aloneMark": "Approvata dal suo autore",
-    "done": "Documento approvato"
+    "done": "Documento approvato",
+    "periodOpen": "Approvabile dal {{date}}",
+    "periodOpenHint": "Il periodo coperto da questo documento non è ancora terminato."
   },
   "signed": {
     "title": "Copie firmate",
     "add": "Aggiungi copia firmata",
     "submit": "Aggiungi copia firmata",
     "done": "Copia firmata aggiunta",
+    "remove": "Rimuovi copia firmata",
+    "removeTitle": "Rimuovere {{name}} come copia firmata?",
+    "removeHint": "Il file resta nei documenti di evidenza. Il registro attività indica chi l’ha rimossa.",
+    "removed": "Copia firmata rimossa",
+    "more": "Altre azioni per {{name}}",
     "empty": "Nessuna copia firmata",
     "emptyDraft": "Quando il documento è approvato, scaricalo, fallo firmare e aggiungi qui il file.",
     "emptyApproved": "Scarica il documento, fallo firmare e aggiungi qui il file. Viene conservato nei documenti di evidenza."
@@ -147,6 +156,8 @@
     "changed": "Nel frattempo qualcuno ha modificato il documento. Copia il testo, chiudi il modulo e ricarica la pagina.",
     "invalid": "I dati non sono stati accettati. Controlla le date e il testo, poi riprova.",
     "incomplete": "Il documento ha ancora lacune. Colmale prima di approvarlo.",
+    "recordsChanged": "I tuoi dati sono cambiati dopo la stesura. Chiudi e ricarica la pagina per confrontarli.",
+    "periodOpen": "Il periodo coperto da questo documento non è ancora terminato, quindi non può essere approvato.",
     "failed": "Impossibile salvare. Riprova."
   }
 }
