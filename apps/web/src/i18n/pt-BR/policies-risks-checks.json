@@ -1841,7 +1841,7 @@
     "noShared": "Sem regras personalizadas compartilhadas",
     "empty": "Sem regras personalizadas ainda",
     "reviewerHint": "As regras personalizadas aparecem aqui quando os resultados autodeclarados são compartilhados com seu trabalho de auditoria.",
-    "defineHint": "Defina uma regra e crie um token de API para informar os resultados.",
+    "defineHint": "Crie um teste com dados conectados ou defina uma regra e informe os resultados com um token de API.",
     "memberHint": "Um membro da gestão do programa define as regras.",
     "pages": "Páginas de regras personalizadas",
     "sharedChecks": "Verificações autodeclaradas compartilhadas com seu trabalho de auditoria.",

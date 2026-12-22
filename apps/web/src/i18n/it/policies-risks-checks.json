@@ -1841,7 +1841,7 @@
     "noShared": "Nessuna regola personalizzata condivisa",
     "empty": "Nessuna regola personalizzata",
     "reviewerHint": "Le regole personalizzate compaiono qui quando gli esiti autodichiarati vengono condivisi con l’incarico di audit.",
-    "defineHint": "Definire una regola e creare un token API per comunicarne gli esiti.",
+    "defineHint": "Creare un test sui dati collegati oppure definire una regola e comunicarne gli esiti con un token API.",
     "memberHint": "Le definisce un membro che gestisce il programma.",
     "pages": "Pagine delle regole personalizzate",
     "sharedChecks": "Verifiche autodichiarate condivise con l’incarico di audit.",

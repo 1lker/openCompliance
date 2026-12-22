@@ -1765,7 +1765,7 @@
     "noShared": "No shared custom rules",
     "empty": "No custom rules yet",
     "reviewerHint": "Custom rules appear here once self-reported results are shared with your audit engagement.",
-    "defineHint": "Define one, then create an API token that reports its results.",
+    "defineHint": "Build a test on connected data, or define a rule and report its results with an API token.",
     "memberHint": "A member who manages the program defines them.",
     "pages": "Custom rules pages",
     "sharedChecks": "Self-reported checks shared with your audit engagement.",

@@ -1765,7 +1765,7 @@
     "noShared": "Geen gedeelde eigen regels",
     "empty": "Nog geen eigen regels",
     "reviewerHint": "Hier zie je eigen regels zodra zelf gemelde resultaten met je auditopdracht worden gedeeld.",
-    "defineHint": "Definieer een regel en maak een API-token aan om de resultaten te melden.",
+    "defineHint": "Maak een test op gekoppelde gegevens, of definieer een regel en meld de resultaten met een API-token.",
     "memberHint": "Een lid dat het programma beheert, definieert ze.",
     "pages": "Pagina’s met eigen regels",
     "sharedChecks": "Zelf gemelde controles die met je auditopdracht zijn gedeeld.",

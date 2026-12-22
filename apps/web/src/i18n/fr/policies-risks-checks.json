@@ -1838,7 +1838,7 @@
     "noShared": "Aucune règle personnalisée partagée",
     "empty": "Aucune règle personnalisée pour le moment",
     "reviewerHint": "Des règles personnalisées apparaissent ici une fois que les résultats auto-déclarés sont partagés avec votre mission d’audit.",
-    "defineHint": "Définissez une règle, puis créez un jeton API pour transmettre ses résultats.",
+    "defineHint": "Créez un test sur des données connectées, ou définissez une règle et transmettez ses résultats avec un jeton API.",
     "memberHint": "Un membre qui gère le programme les définit.",
     "pages": "Pages des règles personnalisées",
     "sharedChecks": "Vérifications autodéclarées partagées avec votre mission d’audit.",

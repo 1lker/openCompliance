@@ -1765,7 +1765,7 @@
     "noShared": "Keine freigegebenen benutzerdefinierten Regeln",
     "empty": "Noch keine benutzerdefinierten Regeln",
     "reviewerHint": "Hier erscheinen benutzerdefinierte Regeln, sobald selbst gemeldete Ergebnisse für Ihren Auditauftrag freigegeben werden.",
-    "defineHint": "Definieren Sie eine Regel und erstellen Sie dann ein API-Token zur Meldung ihrer Ergebnisse.",
+    "defineHint": "Erstellen Sie einen Test für verbundene Daten oder definieren Sie eine Regel und melden Sie ihre Ergebnisse mit einem API-Token.",
     "memberHint": "Ein für die Programmverwaltung zuständiges Mitglied definiert diese Regeln.",
     "pages": "Seiten der benutzerdefinierten Regeln",
     "sharedChecks": "Selbst gemeldete Prüfungen, die für Ihren Auditauftrag freigegeben sind.",

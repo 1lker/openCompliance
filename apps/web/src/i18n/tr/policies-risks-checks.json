@@ -1765,7 +1765,7 @@
     "noShared": "Paylaşılan özel kural yok",
     "empty": "Henüz özel kural yok",
     "reviewerHint": "Beyana dayalı sonuçlar denetiminizle paylaşıldığında özel kurallar burada görünür.",
-    "defineHint": "Bir kural tanımlayın, ardından sonuçlarını bildirecek bir API anahtarı oluşturun.",
+    "defineHint": "Bağlı veriler üzerinde bir test oluşturun ya da bir kural tanımlayıp sonuçlarını bir API anahtarıyla bildirin.",
     "memberHint": "Özel kuralları programı yöneten bir üye tanımlar.",
     "pages": "Özel kural sayfaları",
     "sharedChecks": "Denetiminizle paylaşılan beyana dayalı doğrulamalar.",
