@@ -583,7 +583,7 @@ a.oc-inset-crumb-root > svg {
 
 /*
  * Navigation recedes (Linear, 18 Dec 2026: "don't compete for attention you haven't earned"): a page row rests in
- * secondary ink and takes primary ink on hover and focus; the current page takes the current marker's accent ink. The workspace and account
+ * secondary ink and takes primary ink on hover and focus; the current page is a neutral fill. The workspace and account
  * blocks (`.oc-sb-btn-lg`) keep primary ink.
  */
 .oc-sb-btn:not(.oc-sb-btn-lg) {
@@ -724,6 +724,18 @@ a.oc-inset-crumb-root > svg {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* The account's role is never cut: it wraps, and the row grows with it. */
+.oc-sb-avatar + .oc-sb-body .oc-sb-lg-note {
+  overflow: visible;
+  white-space: normal;
+}
+
+.oc-sb-btn-lg:has(> .oc-sb-avatar) {
+  block-size: auto;
+  min-block-size: 48px;
+  padding-block: var(--spacing-1);
 }
 
 .oc-sb-lg-name {
