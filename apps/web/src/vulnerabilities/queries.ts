@@ -2,7 +2,6 @@ import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import {
   buildVulnerabilityListQuery,
-  getVulnerability,
   getVulnerabilityPolicy,
   listVulnerabilities,
   listVulnerabilityHistory,
@@ -31,13 +30,6 @@ export function vulnerabilityListQuery(
   return {
     queryKey: vulnerabilityKeys.list(access, filters, before),
     queryFn: ({ signal }: { signal: AbortSignal }) => listVulnerabilities(access, filters, before, signal),
-  };
-}
-
-export function vulnerabilityDetailQuery(access: WorkspaceAccess, id: string) {
-  return {
-    queryKey: vulnerabilityKeys.detail(access, id),
-    queryFn: ({ signal }: { signal: AbortSignal }) => getVulnerability(access, id, signal),
   };
 }
 

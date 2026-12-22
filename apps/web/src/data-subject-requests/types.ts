@@ -119,11 +119,6 @@ export type DsrEventPage = Omit<Schemas["DsrEventPage"], "access" | "events"> & 
   events: DsrAuditEvent[];
 };
 
-export type DsrRequesterResponse = Omit<Schemas["RequesterDetailsResponse"], "access" | "requesterDetails"> & {
-  access: WorkspaceAccess;
-  requesterDetails: DsrRequesterDetails | null;
-};
-
 export type DsrRetentionRunResponse = Omit<Schemas["DsrRetentionRunResult"], "access"> & {
   access: WorkspaceAccess;
 };
@@ -152,7 +147,6 @@ export type ExtendDsrDeadlineInput = Omit<
   additionalMonths: 1 | 2;
 };
 export type UpdateDsrWorkflowInput = Omit<Schemas["UpdateDsrWorkflow"], "workspaceId" | "memberId">;
-export type DsrSystemAssignment = Schemas["DsrSystemAssignment"];
 export type AcceptDsrInput = Omit<Schemas["AcceptDataSubjectRequest"], "workspaceId" | "memberId" | "requestId">;
 export type ReassignDsrSystemTaskOwnerInput = Omit<Schemas["ReassignDsrSystemTaskOwner"], "workspaceId" | "memberId">;
 export type RecordDsrResponseInput = Omit<Schemas["RecordDsrResponse"], "workspaceId" | "memberId">;

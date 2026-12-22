@@ -7,7 +7,6 @@ import { ApiError, readApiError } from "../shared/apiError";
 import { isHandoverNote, isRecord } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 
-export { ApiError as RemediationApiError } from "../shared/apiError";
 export type { VendorSource };
 export type DataSubjectRequestSource = components["schemas"]["DataSubjectRequestSource"];
 export type ControlReviewSource = {

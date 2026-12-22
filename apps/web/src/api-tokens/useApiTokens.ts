@@ -14,7 +14,6 @@ import {
   type ApiTokenRegister, type ApiTokenRow, type CreatedApiToken, type NewApiToken,
 } from "./transport";
 
-export type ApiTokensStatus = "loading" | "ready" | "error" | "unavailable";
 /** Why an action did not apply; `field` names the form field the message belongs under. */
 export type ApiTokenFailure = { message: string; field?: "expiresOn"; changed?: true };
 

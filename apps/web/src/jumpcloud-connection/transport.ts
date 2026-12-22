@@ -22,7 +22,6 @@ export type JumpcloudAdministrator = components["schemas"]["JumpcloudAdministrat
 export type JumpcloudRuleSummary = components["schemas"]["JumpcloudRuleSummary"];
 export type JumpcloudDiskEncryptionAssessment = components["schemas"]["JumpcloudDiskEncryptionAssessment"];
 export type JumpcloudDiskEncryptionDevice = components["schemas"]["JumpcloudDiskEncryptionDeviceResult"];
-export type JumpcloudDiskEncryptionStanding = components["schemas"]["JumpcloudDiskEncryptionStanding"];
 export type JumpcloudRegion = components["schemas"]["JumpcloudRegion"];
 export type JumpcloudRunFailure = components["schemas"]["JumpcloudRunFailure"];
 export type JumpcloudTestResult = components["schemas"]["JumpcloudTestResult"];

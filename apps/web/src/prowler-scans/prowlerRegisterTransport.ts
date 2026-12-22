@@ -14,19 +14,15 @@ export { accountSourceLabel, decodeScopeAssessment };
 
 export type ProwlerAccountSource = components["schemas"]["ProwlerAccountSource"];
 export type ProwlerImportSettings = components["schemas"]["ProwlerImportSettings"];
-export type ProwlerImportSettingsResponse = components["schemas"]["ProwlerImportSettingsResponse"];
 export type ProwlerSupportedRelease = components["schemas"]["ProwlerSupportedRelease"];
 export type UpdateProwlerImportSettingsRequest = components["schemas"]["UpdateProwlerImportSettingsRequest"];
 export type ProwlerScanImportSummary = components["schemas"]["ProwlerScanImportSummary"];
-export type ProwlerScanImportPage = components["schemas"]["ProwlerScanImportPage"];
 export type ProwlerScanImportResponse = components["schemas"]["ProwlerScanImportResponse"];
 export type ProwlerCatalogCheckView = components["schemas"]["ProwlerCatalogCheckView"];
 export type ProwlerCatalogMatchedControl = components["schemas"]["ProwlerCatalogMatchedControl"];
-export type ProwlerCatalogResponse = components["schemas"]["ProwlerCatalogResponse"];
 export type ProwlerImportErrorBody = components["schemas"]["ProwlerImportErrorBody"];
 export type ProwlerCheckScope = components["schemas"]["ProwlerCheckScope"];
 export type ProwlerFrameworkSuggestionCounts = components["schemas"]["ProwlerFrameworkSuggestionCounts"];
-export type ProwlerScopeAssessmentView = components["schemas"]["ProwlerScopeAssessmentView"];
 
 type ListImportsPath = paths["/api/prowler-imports"]["get"];
 type SettingsPath = paths["/api/prowler-imports/settings"]["get"];

@@ -10,7 +10,6 @@ import {
   isHrSchedule,
   isHrScope,
   postHrAction,
-  type HrPerson,
 } from "../hr-roster/transport";
 import {
   isNullableString,
@@ -21,15 +20,10 @@ import {
 
 export type BamboohrConnection = components["schemas"]["BamboohrConnection"];
 export type BamboohrRun = components["schemas"]["BamboohrRun"];
-export type BamboohrSchedule = components["schemas"]["BamboohrSchedule"];
 export type BamboohrScope = components["schemas"]["BamboohrScope"];
-export type BamboohrAssessment = components["schemas"]["BamboohrAssessment"];
-export type BamboohrPersonResult = components["schemas"]["BamboohrPersonResult"];
-export type BamboohrMissingField = components["schemas"]["BamboohrMissingField"];
 export type BamboohrRunFailure = components["schemas"]["BamboohrRunFailure"];
 export type BamboohrCredentialSource = components["schemas"]["BamboohrCredentialSource"];
 export type BamboohrJoinersAndLeavers = components["schemas"]["BamboohrJoinersAndLeavers"];
-export type { HrPerson };
 
 export const BAMBOOHR_PATH = "/api/connectors/bamboohr";
 export const ROSTER_COMPLETE_RULE_ID = "bamboohr.roster-complete";

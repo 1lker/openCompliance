@@ -14,14 +14,7 @@ import {
   type AuditsView,
 } from "./sections";
 
-export {
-  auditsAreaTitle,
-  firstAllowedAuditsHref,
-  firstAllowedAuditsView,
-  isAuditsDetailSearch,
-  isAuditsView,
-  type AuditsView,
-} from "./sections";
+export { firstAllowedAuditsHref, type AuditsView } from "./sections";
 
 const EMPTY_BREADCRUMBS: readonly BreadcrumbSegment[] = [];
 

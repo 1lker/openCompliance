@@ -11,27 +11,22 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 
-export type PagerdutyIncidentTimingStatus = components["schemas"]["PagerdutyIncidentTimingStatus"];
 export type PagerdutyIncidentOverviewRow = components["schemas"]["PagerdutyIncidentOverviewRow"];
 export type PagerdutyRun = components["schemas"]["PagerdutyRun"];
 export type PagerdutyConnection = components["schemas"]["PagerdutyConnection"];
 export type PagerdutySchedule = components["schemas"]["PagerdutySchedule"];
 export type PagerdutyScope = components["schemas"]["PagerdutyScope"];
-export type PagerdutyScopeState = components["schemas"]["PagerdutyScopeState"];
 export type PagerdutyParameters = components["schemas"]["PagerdutyParameters"];
 export type PagerdutyAuthMode = components["schemas"]["PagerdutyAuthMode"];
-export type PagerdutyRegion = components["schemas"]["PagerdutyRegion"];
 export type PagerdutyOutcome = components["schemas"]["PagerdutyOutcome"];
 export type PagerdutyRunFailure = components["schemas"]["PagerdutyRunFailure"];
 export type PagerdutyTestSummary = components["schemas"]["PagerdutyTestSummary"];
 export type PagerdutyServiceCoverageAssessment = components["schemas"]["PagerdutyServiceCoverageAssessment"];
 export type PagerdutyServiceCoverageRow = components["schemas"]["PagerdutyServiceCoverageRow"];
-export type PagerdutyServiceCoverageStatus = components["schemas"]["PagerdutyServiceCoverageStatus"];
 export type PagerdutyIncidentTimingsAssessment = components["schemas"]["PagerdutyIncidentTimingsAssessment"];
 export type PagerdutyIncidentTimingRow = components["schemas"]["PagerdutyIncidentTimingRow"];
 export type PagerdutyPostIncidentReviewsAssessment = components["schemas"]["PagerdutyPostIncidentReviewsAssessment"];
 export type PagerdutyPostIncidentReviewRow = components["schemas"]["PagerdutyPostIncidentReviewRow"];
-export type PagerdutyReviewCheckStatus = components["schemas"]["PagerdutyReviewCheckStatus"];
 export type PagerdutyAuditTrailAssessment = components["schemas"]["PagerdutyAuditTrailAssessment"];
 
 export const PAGERDUTY_PATH = "/api/connectors/pagerduty";

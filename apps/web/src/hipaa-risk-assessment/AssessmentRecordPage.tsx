@@ -83,7 +83,7 @@ function completeDescription(version: VersionSummary): string {
  * version on screen with how far it got, its safeguards and threats as tabs whose rows open a drawer, and its versions.
  * Complete version is the one primary while the newest version is open, Start new version once it is completed.
  */
-export function AssessmentRecordPage({ access, assessmentId, search, onNavigateSearch, onAccessChange }: {
+function AssessmentRecordPage({ access, assessmentId, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
   assessmentId: string;
   search: string;

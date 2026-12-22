@@ -13,7 +13,6 @@ export type UnknownTestRule = components["schemas"]["UnknownTestRule"];
 /** A test's page as the API sends it, with its settings decoded. */
 export type TestRuleDetail = Omit<components["schemas"]["TestRuleDetail"], "settings"> & { settings: TestSetting[] };
 export type TestRun = components["schemas"]["TestRun"];
-export type TestIntendedControl = components["schemas"]["TestIntendedControl"];
 export type TestStarterControl = components["schemas"]["TestStarterControl"];
 export type TestDetachedControl = components["schemas"]["TestDetachedControl"];
 export type TestCadence = components["schemas"]["TestCadence"];

@@ -1,5 +1,5 @@
 import { isProgramRecordId } from "../program-scope/transport";
-import { hrefForViewSearch, workspaceHref } from "../routes/paths";
+import { hrefForViewSearch } from "../routes/paths";
 import type {
   DsrDetailTab,
   DsrListFilters,
@@ -123,11 +123,6 @@ export function dsrPeekHref(id: string, route: Partial<DsrRoute> = {}): string {
 /** Direct URL opening the full record page while retaining register filters for breadcrumb return. */
 export function dsrDetailHref(id: string, route: Partial<DsrRoute> = {}, tab: DsrDetailTab = "overview"): string {
   return dsrHref({ ...route, requestId: id, peekId: null, tab });
-}
-
-/** Plain `/data-subject-requests` base path with optional params. */
-export function dsrBaseHref(params?: Record<string, string>): string {
-  return workspaceHref("data-subject-requests", params);
 }
 
 /** Builds the query string sent to `GET /api/data-subject-requests`. */

@@ -11,8 +11,6 @@ import type {
   IntuneRun,
 } from "./transport";
 
-export const INTUNE_MARK = { kind: "connector", id: "intune" } as const;
-
 export const DISK_ENCRYPTION_RULE_ID = "microsoft-intune.disk-encryption";
 export const ANTIMALWARE_POLICY_RULE_ID = "microsoft-intune.antimalware-policy";
 export const DEFENDER_PROTECTION_RULE_ID = "microsoft-intune.defender-protection-state";

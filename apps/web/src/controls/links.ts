@@ -61,13 +61,6 @@ export function controlsBackHref(from?: string): string {
   return safe ? workspaceHref("controls", new URLSearchParams(safe)) : workspaceHref("controls");
 }
 
-/** The control's legacy query link as a view search, kept for links that use `?control=<id>`. */
-export function controlSearch(controlId: string, revision?: number): string {
-  const params = new URLSearchParams({ view: "controls", control: controlId });
-  if (revision !== undefined) params.set("revision", String(revision));
-  return `?${params}`;
-}
-
 /**
  * The one link to a control from another record. Without a revision it opens the control's current revision; with
  * one, it opens the current revision and says when it is newer than the revision the link was made from.
@@ -95,14 +88,4 @@ export function controlRecordSearch(controlId: string, options?: ControlRecordLi
 /** Canonical control record page URL: `/controls/$controlId` with optional `tab`, `revision`, and `from`. */
 export function controlRecordHref(controlId: string, options?: ControlRecordLinkOptions): string {
   return hrefForViewSearch(controlRecordSearch(controlId, options));
-}
-
-/** Legacy query-form control record search (`/controls?control=$id&...`) for staying in query form on tab switches. */
-export function controlLegacyRecordSearch(controlId: string, options?: ControlRecordLinkOptions): string {
-  const params = new URLSearchParams({ view: "controls", control: controlId });
-  if (options?.tab) params.set("tab", options.tab);
-  if (options?.revision !== undefined) params.set("revision", String(options.revision));
-  const safeFrom = sanitizeControlsFrom(options?.from);
-  if (safeFrom) params.set("from", safeFrom);
-  return `?${params}`;
 }

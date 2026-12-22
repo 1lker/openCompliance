@@ -17,8 +17,6 @@ import {
 } from "../shared/decoders";
 import { REGISTER_PAGE_SIZE, SCOPE_DESCRIPTION_MAX, SCOPE_NAME_MAX, TEXT_MAX } from "../shared/limits";
 
-export { trimProgramText } from "../shared/decoders";
-
 type Entries = paths["/api/program/scope"];
 type Assignments = paths["/api/controls/{id}/scope-links"];
 type Detail = paths["/api/program/scope/{id}"]["get"]["responses"][200]["content"]["application/json"];
