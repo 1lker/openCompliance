@@ -61,7 +61,7 @@ function GroupedChart({ access, route, onNavigate, onScopeError, switcher }: Cha
   return (
     <ContentStack>
       <FilterBar label={t("orgChart.filterOrganisationChart")} count={data ? t("orgChart.onPage", { count: data.count, value: inlineCount(data.count) }) : undefined}>
-        <TextInput label={t("orgChart.searchOrganisationChart")} isLabelHidden type="search" enterKeyHint="search"
+        <TextInput label={t("orgChart.searchOrganisationChart")} isLabelHidden type="search" startIcon="search" enterKeyHint="search"
           placeholder={t("orgChart.searchPeople")}
           value={search.draft} onChange={search.onChange} onKeyDown={search.onKeyDown} />
         {switcher}
