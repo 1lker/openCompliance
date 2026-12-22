@@ -13,6 +13,10 @@ pub(super) const SOURCE: Source = Source {
     no_owner_items: Some(no_owner),
 };
 
+fn owner_admitted() -> String {
+    member_admitted(MANAGE_PROGRAM).replace("owner_member_id", "policy.owner_member_id")
+}
+
 fn scheduled(filter: &str) -> String {
     format!(
         "SELECT policy.id::text AS id,NULL::text AS parent_id,schedule.in_force_revision AS revision,
@@ -28,14 +32,14 @@ fn scheduled(filter: &str) -> String {
               =(policy.workspace_id,policy.id,schedule.in_force_revision)
          WHERE policy.workspace_id=$1 AND policy.retired_at IS NULL
            AND schedule.next_review_on IS NOT NULL AND {filter}",
-        active = member_admitted(MANAGE_PROGRAM),
+        active = owner_admitted(),
     )
 }
 
 fn items() -> String {
     scheduled(&format!(
         "(policy.owner_member_id=$2 OR NOT {})",
-        member_admitted(MANAGE_PROGRAM)
+        owner_admitted()
     ))
 }
 
@@ -44,5 +48,5 @@ fn everyone() -> String {
 }
 
 fn no_owner() -> String {
-    scheduled(&format!("NOT {}", member_admitted(MANAGE_PROGRAM)))
+    scheduled(&format!("NOT {}", owner_admitted()))
 }

@@ -13,6 +13,10 @@ pub(super) const SOURCE: Source = Source {
     no_owner_items: Some(no_owner),
 };
 
+fn owner_admitted() -> String {
+    member_admitted(MANAGE_PROGRAM).replace("owner_member_id", "item.owner_member_id")
+}
+
 fn unfinished(filter: &str) -> String {
     format!(
         "SELECT item.id::text AS id,item.risk_id::text AS parent_id,NULL::int AS revision,
@@ -30,14 +34,14 @@ fn unfinished(filter: &str) -> String {
          ) risk ON TRUE
          WHERE item.workspace_id=$1 AND item.status<>'completed' AND item.cancelled_at IS NULL
            AND register.closed_at IS NULL AND {filter}",
-        active = member_admitted(MANAGE_PROGRAM),
+        active = owner_admitted(),
     )
 }
 
 fn items() -> String {
     unfinished(&format!(
         "(item.owner_member_id=$2 OR NOT {})",
-        member_admitted(MANAGE_PROGRAM)
+        owner_admitted()
     ))
 }
 
@@ -46,5 +50,5 @@ fn everyone() -> String {
 }
 
 fn no_owner() -> String {
-    unfinished(&format!("NOT {}", member_admitted(MANAGE_PROGRAM)))
+    unfinished(&format!("NOT {}", owner_admitted()))
 }
