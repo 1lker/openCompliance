@@ -18011,6 +18011,253 @@
       ]
     },
     {
+      "rule": "okta.users-mfa-required",
+      "source": {
+        "file": "docs/connectors/okta-setup.md#what-a-run-decides",
+        "test": "okta-users-mfa-required"
+      },
+      "review": "Evidences that Okta asks every user for a second factor, through the global session policy rules or, on Identity Engine, the app sign-in policy rules in use; which factor each user enrolled is not read. For the EU and UK packs, user MFA directly evidences NIS2 multi-factor authentication (ART-21(2)(j), CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials cloud MFA (CE-4.4).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "okta.password-policy",
+      "source": {
+        "file": "docs/connectors/okta-setup.md#what-a-run-decides",
+        "test": "okta-password-policy"
+      },
+      "review": "Evidences that every Okta password policy in use asks for a minimum length, refuses common passwords and locks an account after repeated failures. For the EU packs, password rules directly evidence NIS2 credential rules (CIR-11.6.2) and DORA authentication controls (RTS-1774-ART-21, RTS-1774-ART-33). Cyber Essentials password quality (CE-4.8) is not mapped: the operator can lower the length and lockout limits below what it asks for.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.6.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "okta.session-limits",
+      "source": {
+        "file": "docs/connectors/okta-setup.md#what-a-run-decides",
+        "test": "okta-session-limits"
+      },
+      "review": "Evidences that every Okta global session rule that lets a user in ends idle sessions and long sessions within the operator's limits. Sessions inside connected apps are not covered. DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) follows the other session limit tests.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.6"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "okta.inactive-accounts",
+      "source": {
+        "file": "docs/connectors/okta-setup.md#what-a-run-decides",
+        "test": "okta-inactive-accounts"
+      },
+      "review": "Evidences that no Okta account that can sign in has gone unused for longer than the operator's limit, so access that nobody needs is found and withdrawn. For the EU packs, this directly evidences NIS2 access-rights management (CIR-11.2.2) and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.10"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "okta.super-admin-count",
+      "source": {
+        "file": "docs/connectors/okta-setup.md#what-a-run-decides",
+        "test": "okta-super-admin-count"
+      },
+      "review": "Evidences that the number of people holding the Okta super administrator role, directly or through a group, stays within the operator's range. For the EU packs, privileged account limits directly evidence NIS2 privileged account management (CIR-11.3.2) and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "onepassword-enrolment-and-leavers",
       "source": {
         "file": "tests-onepassword.json",

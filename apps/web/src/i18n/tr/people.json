@@ -1,7 +1,7 @@
 {
   "deviceList": {
     "everyDevice": "Tüm cihazlar",
-    "needsAttention": "İlgilenilmesi gerekiyor",
+    "needsAttention": "Dikkat gerekiyor",
     "meetsChecks": "Doğrulamaları karşılıyor",
     "nothingReported": "Bildirim yok",
     "noPerson": "Kişi atanmamış",

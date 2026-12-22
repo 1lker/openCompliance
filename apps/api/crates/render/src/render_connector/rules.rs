@@ -1435,11 +1435,6 @@ impl Inputs {
         }
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn empty_for_test(observed_at: DateTime<Utc>, plan: Plan, parameters: Parameters) -> Self {
-        Self::empty(observed_at, plan, parameters)
-    }
-
     /// First non-plan-gated API error across primary and per-resource sub-endpoints, prioritizing
     /// `SourceError::Authentication` so revoked keys always surface as `Revoked`.
     pub(crate) fn collection_error(&self) -> Option<SourceError> {
@@ -1671,13 +1666,4 @@ pub(crate) fn evaluate_all(
     finished_at: DateTime<Utc>,
 ) -> Vec<CheckResult> {
     eval::evaluate_all(inputs, started_at, finished_at)
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn evaluate_all_for_test(
-    inputs: &Inputs,
-    started_at: DateTime<Utc>,
-    finished_at: DateTime<Utc>,
-) -> Vec<CheckResult> {
-    evaluate_all(inputs, started_at, finished_at)
 }

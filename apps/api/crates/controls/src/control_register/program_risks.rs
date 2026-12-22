@@ -30,6 +30,7 @@ use crate::{
 
 pub mod acceptances;
 pub mod closure;
+pub mod import;
 pub mod method;
 pub mod ratings;
 pub mod revisions;

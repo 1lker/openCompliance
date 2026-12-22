@@ -209,11 +209,12 @@ export function PageHeader({
       gap={narrow ? 2 : 4}
       justify="between"
       vAlign="start"
-      wrap={compact || arranged.titlePrimary ? "wrap" : "nowrap"}
+      wrap={compact || arranged.titlePrimary || !narrow ? "wrap" : "nowrap"}
       className="oc-page-header-row"
       data-compact-actions={compact || undefined}
       data-phone-actions={phoneActions || undefined}
       data-title-primary={arranged.titlePrimary ? "true" : undefined}
+      data-wide={narrow ? undefined : "true"}
     >
       <StackItem size="fill" className="oc-header-title-slot">
         {phoneActions && !mobileRegister && menu ? (

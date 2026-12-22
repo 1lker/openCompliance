@@ -566,7 +566,7 @@
     "noDefault": "Geen standaardwaarde: een gepubliceerde bron vermeldt geen waarde voor deze instelling",
     "byOperatorOrigin": "Ingesteld door operator",
     "defaultValue": "Standaard ({{source}}, {{version}})",
-    "ran": "Uitgevoerd op <date/>",
+    "ran": "Uitgevoerd <date/>",
     "filtered_one": "{{shown}} van {{total}} test",
     "filtered_other": "{{shown}} van {{total}} tests",
     "showing_one": "{{start}}–{{end}} van {{total}} test",

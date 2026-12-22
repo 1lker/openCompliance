@@ -2075,5 +2075,7 @@
     "ending": "La sessione verrà chiusa alle {{time}} se non si continua a lavorare.",
     "signInAgain": "La sessione verrà chiusa alle {{time}}. Salvare il lavoro, poi accedere di nuovo.",
     "stay": "Rimani connesso"
-  }
+  },
+  "showMoreRows": "Mostra altri {{value}}",
+  "stepLate": "In ritardo"
 }

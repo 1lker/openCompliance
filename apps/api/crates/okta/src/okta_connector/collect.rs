@@ -210,7 +210,7 @@ pub(crate) fn valid_okta_id(id: &str) -> bool {
         && id.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
-fn checked(id: &str) -> Result<&str, SourceError> {
+pub(crate) fn checked(id: &str) -> Result<&str, SourceError> {
     if valid_okta_id(id) {
         Ok(id)
     } else {
@@ -224,6 +224,7 @@ impl Okta {
     pub async fn collect(
         &self,
         token: &AccessToken,
+        engine: Option<Engine>,
         roster: &[String],
         excluded: &[String],
         deadline: Instant,
@@ -244,7 +245,6 @@ impl Okta {
             ids.extend(found.iter().map(|admin| admin.user_id.as_str()));
         }
         if granted(USERS_SCOPE) {
-            let engine = self.engine(deadline).await;
             collection.engine = engine;
             for id in ids {
                 match self.account(id, engine, token, deadline).await {
