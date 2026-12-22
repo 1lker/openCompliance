@@ -1276,6 +1276,7 @@
     "invalidMonths": "La prolongation peut être de 1 ou 2 mois civils.",
     "alreadyExtended": "Une prolongation a déjà été enregistrée pour cette demande.",
     "responseBeforeReceipt": "La date de réponse ne peut être antérieure à la date de réception.",
+    "dateAfterToday": "La date ne peut pas être postérieure à aujourd’hui (UTC).",
     "resumeFirst": "Relancez le délai suspendu pour vérification d’identité avant de continuer.",
     "alreadyClosed": "Cette demande est déjà close.",
     "onlyClosed": "Seules les demandes clôturées peuvent être anonymisées.",

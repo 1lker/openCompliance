@@ -957,6 +957,7 @@
   "enterAWrittenReasonForThisChange": "Entrez une raison écrite pour ce changement.",
   "awarenessRequired": "Entrez le moment de la prise de connaissance avant d’enregistrer le moment où l’autorité de contrôle a été avisée.",
   "notificationTimeCannotBeEarlierThanAwareness": "La notification ne peut pas précéder la prise de connaissance.",
+  "notificationTimeCannotBeInTheFuture": "L’heure de notification ne peut pas être dans le futur (UTC).",
   "whetherARecordIsAnExerciseCannot": "La qualification d’exercice ne peut plus être modifiée après la création.",
   "thisFollowUpItemIsAlreadyCompleted": "Ce point de suivi est déjà terminé.",
   "theRequestConflictedWithAnEarlierSave": "Conflit avec un enregistrement antérieur. Vérifiez vos modifications et réessayez.",
