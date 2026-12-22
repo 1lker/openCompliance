@@ -9,8 +9,9 @@
 }
 
 /*
- * The queue (design "Dense list", product owner, 16 Dec 2026): one 40 px line per item with no hairline between rows,
- * under a band per urgency group that stays in view while its rows scroll.
+ * The queue (design "Dense list", product owner, 16 Dec 2026): one 44 px line per item with no hairline between rows,
+ * under a heading per urgency group that stays in view while its rows scroll. Headings and rows start on the page's
+ * content edge, and a row's fill reaches past it.
  */
 .work-groups {
   display: grid;
@@ -30,13 +31,12 @@
   align-items: center;
   gap: var(--spacing-2);
   min-block-size: var(--spacing-9);
-  padding-inline: var(--spacing-3);
   background: var(--color-background-surface);
   font-size: var(--oc-text-row-size);
   font-weight: var(--font-weight-semibold);
 }
 
-.work-group-band > button:first-of-type {
+.work-group-band > button {
   margin-inline: calc(-1 * var(--spacing-1));
 }
 
@@ -44,8 +44,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  justify-content: center;
-  inline-size: var(--size-element-sm);
+  margin-inline-end: var(--spacing-1);
 }
 
 .work-group-dot {
@@ -101,20 +100,31 @@
   padding-block-start: var(--spacing-1);
 }
 
+.work-list {
+  --oc-row-inset: 0px;
+  --oc-row-reach: var(--spacing-3);
+  --work-owner: 7.5rem;
+}
+
 .work-list .oc-list-row-item {
-  padding-block: calc(var(--spacing-2) + var(--spacing-0-5));
+  padding-block: var(--spacing-2);
   --oc-row-rule: transparent;
 }
 
-/* Keep the full button hit area centered on the title without increasing row height. */
+/* Keep the full button hit area centered on the tile without increasing row height. */
 .work-list .oc-list-row-select {
-  block-size: var(--spacing-5);
+  inline-size: 1.25rem;
+  block-size: 1.75rem;
+}
+
+/* The checkbox place is only held while rows are being selected or one of them can be completed in place. */
+.work-list:not(:has(.oc-list-row-select > *)) .oc-list-row-select {
+  display: none;
 }
 
 .work-list .oc-list-row-head {
   display: grid;
-  /* The owner column holds the "No owner" mark of a record that needs one, so it is as wide as that mark. */
-  grid-template-columns: minmax(0, 1fr) 9rem 11rem 6rem var(--size-element-md);
+  grid-template-columns: minmax(0, 1fr) 10rem 11rem var(--work-owner) var(--size-element-md);
   gap: var(--spacing-3);
   align-items: center;
   color: var(--color-text-secondary);
@@ -142,17 +152,10 @@
   min-inline-size: 0;
 }
 
-.work-title .oc-mark {
-  flex-wrap: nowrap;
-  min-inline-size: 0;
-}
-
 /* A source's own mark takes the kind tile's box, so every title of the queue starts at one place. */
-.work-title .oc-mark {
-  gap: var(--spacing-3);
-}
-
-.work-title :is(.oc-mark-slot, .oc-mark-tile).oc-mark-md {
+.work-mark > .oc-mark-emblem {
+  display: inline-grid;
+  place-items: center;
   inline-size: 1.75rem;
   block-size: 1.75rem;
   border-radius: var(--oc-radius-control);
@@ -160,6 +163,26 @@
   box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
+.work-mark > .oc-mark-emblem > :is(.oc-mark-slot, .oc-mark-tile) {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.work-mark .oc-mark-image {
+  block-size: 100%;
+}
+
+/* The source stands beside the title where both fit and under it where they do not, always in full. */
+.work-text {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.work-mark,
 .work-glyph {
   display: inline-flex;
   flex: none;
@@ -170,27 +193,13 @@
 
 /* A title and its kind are shown whole: they wrap onto a second line where their column is too narrow, never cut. */
 .work-name,
-.work-title .oc-mark-name,
+.work-detail,
 .work-kind {
   min-inline-size: 0;
   overflow-wrap: break-word;
 }
 
 .work-detail {
-  min-inline-size: 0;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-}
-
-.work-name,
-.work-title .oc-mark {
-  flex: 0 1 auto;
-}
-
-.work-detail {
-  /* The detail gives up its width first, so a title wraps only when it cannot fit on its own. */
-  flex: 0 1000000 auto;
   color: var(--color-text-secondary);
   font-size: var(--oc-text-meta-size);
   font-weight: var(--font-weight-regular, 400);
@@ -226,12 +235,14 @@
 .work-owner {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: var(--spacing-1);
+  gap: var(--spacing-2);
+  min-inline-size: 0;
 }
 
 .work-owner > span:last-child {
-  display: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .work-list .oc-row-hover-actions {
@@ -247,10 +258,25 @@
   container: work-list / inline-size;
 }
 
+/* Without room for names an owner is the avatar alone, and only a "No owner" mark in the list keeps the column wide. */
+@container work-list (width < 58rem) {
+  .work-owner > span:last-child {
+    display: none;
+  }
+
+  .work-list .oc-list-row-head {
+    --work-owner: 1.5rem;
+  }
+
+  .work-list:has(.work-unassigned) .oc-list-row-head {
+    --work-owner: 6rem;
+  }
+}
+
 @media (width >= 40rem) {
   @container work-list (width < 50rem) {
     .work-list .oc-list-row-head {
-      grid-template-columns: minmax(0, 1fr) 11rem 6rem var(--size-element-md);
+      grid-template-columns: minmax(0, 1fr) 11rem var(--work-owner) var(--size-element-md);
       grid-template-areas: "title date owner menu" "kind date owner menu";
       row-gap: var(--spacing-0-5);
     }
@@ -283,6 +309,11 @@
 @media (width < 40rem) {
   .work-toolbar .oc-view-tabs-end {
     inline-size: 100%;
+  }
+
+  /* A touch row already pads its text, so the item adds only half a step. */
+  .work-list .oc-list-row-item {
+    padding-block: var(--spacing-1);
   }
 
   /* The kind keeps its own width, so it is shown whole; the date takes the rest. */
@@ -318,27 +349,15 @@
 
   /* The source keeps its own line under the title, so two accounts of one connector stay apart. */
   .work-title {
-    flex-wrap: wrap;
-    row-gap: 0;
+    align-items: flex-start;
   }
 
-  .work-name,
-  .work-title .oc-mark {
-    flex: 1 1 0;
+  .work-text {
+    padding-block: calc((1.75rem - var(--spacing-5)) / 2) 0;
   }
 
   .work-detail {
     flex: 1 0 100%;
-    padding-inline-start: calc(var(--spacing-7) + var(--spacing-3));
-  }
-
-  .work-group-select:empty {
-    display: none;
-  }
-
-  /* On a phone the empty checkbox slot is given back to the title until a row is being selected. */
-  .work-list:not(:has(.oc-list-row-select > *)) .oc-list-row-select {
-    display: none;
   }
 
   .work-kind,
@@ -368,5 +387,7 @@
 
   .work-list .oc-row-hover-actions {
     grid-area: menu;
+    align-self: start;
+    block-size: 1.75rem;
   }
 }

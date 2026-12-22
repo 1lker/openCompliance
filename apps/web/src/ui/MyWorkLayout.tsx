@@ -16,7 +16,7 @@ import { memberLabel } from "../members/memberText";
 import { DateText } from "./DateText";
 import { ListRow, RowHoverActions, Rows, UrgencyText } from "./layout";
 import { GroupMark } from "./layout/GroupMark";
-import { Mark } from "./marks/Mark";
+import { MarkEmblem } from "./marks/Mark";
 import { Person, type PersonRecord } from "./Person";
 import "../my-work/work.css";
 
@@ -53,6 +53,7 @@ const WORK_TINTS: Record<string, "violet" | "blue" | "teal" | "pink"> = {
   policy_acknowledgements_overdue: "teal", policy_acknowledgement_renewal: "teal",
   engagement: "blue", review_follow_up: "blue", management_review: "blue", internal_audit: "blue",
   processing_activity: "pink", data_subject_request: "pink", offboarding_overdue: "pink", training: "pink",
+  access_review: "pink",
   remediation_task: "teal", corrective_action: "teal",
   vulnerability: "violet", risk_owner: "violet", risk_acceptance_decision: "violet",
   risk_acceptance_review: "violet", risk_owner_acceptance: "violet",
@@ -72,9 +73,9 @@ export function WorkGroups({ children }: { children: ReactNode }) {
 export type WorkGroupTone = "danger" | "attention" | "neutral";
 
 /**
- * One urgency group of the queue: a quiet band that stays at the top of the list while its rows scroll, with a dot in
- * the group's tone, the title, its count, and the chevron that folds the rows away. The band holds the group's
- * select-all box in the same slot as the row checkboxes.
+ * One urgency group of the queue: a heading on the content edge that stays at the top of the list while its rows
+ * scroll, with the group's mark, its title and count, then the chevron that folds the rows away. A group whose rows can
+ * be selected starts with its select-all box, over the place the row checkboxes take while rows are being selected.
  */
 export function WorkGroup({ title, headingId, tone = "neutral", count, meta, selection, isOpen, onOpenChange, children }: {
   title: string;
@@ -93,7 +94,10 @@ export function WorkGroup({ title, headingId, tone = "neutral", count, meta, sel
   return (
     <section className="work-group" aria-labelledby={headingId}>
       <div className="work-group-band">
-        {selection !== undefined && <span className="work-group-select">{isOpen ? selection : null}</span>}
+        {isOpen && selection && <span className="work-group-select">{selection}</span>}
+        <GroupMark tone={tone} />
+        <h2 className="work-group-title" id={headingId} tabIndex={-1}>{title}</h2>
+        {count !== undefined && <span className="work-group-count">{count}</span>}
         <IconButton
           variant="ghost"
           size="sm"
@@ -103,9 +107,6 @@ export function WorkGroup({ title, headingId, tone = "neutral", count, meta, sel
           icon={<Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />}
           onClick={() => onOpenChange(!isOpen)}
         />
-        <GroupMark tone={tone} />
-        <h2 className="work-group-title" id={headingId} tabIndex={-1}>{title}</h2>
-        {count !== undefined && <span className="work-group-count">{count}</span>}
         {meta !== undefined && <span className="work-group-meta">{meta}</span>}
       </div>
       <div id={bodyId} className="work-group-body" hidden={!isOpen}>{children}</div>
@@ -157,13 +158,12 @@ export function WorkListRow({
       titleId={titleId}
       title={(
         <span className="work-title" title={label}>
-          {mark ? <Mark inline kind="connector" id={mark}>{title}</Mark> : (
-            <>
-              {glyph && <span className="work-glyph"><WorkGlyph kind={glyph} /></span>}
-              <span className="work-name">{title}</span>
-            </>
-          )}
-          {detail && <span className="work-detail">{detail}</span>}
+          {mark ? <span className="work-mark"><MarkEmblem kind="connector" id={mark} /></span>
+            : glyph && <span className="work-glyph"><WorkGlyph kind={glyph} /></span>}
+          <span className="work-text">
+            <span className="work-name">{title}</span>
+            {detail && <span className="work-detail">{detail}</span>}
+          </span>
         </span>
       )}
       href={href}
