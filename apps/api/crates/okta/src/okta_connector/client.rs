@@ -574,7 +574,7 @@ mod tests {
 
     #[test]
     fn signs_and_verifies_es256_client_assertion() {
-        let key_pair = rcgen::KeyPair::generate().unwrap();
+        let key_pair = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         let okta = Okta::new(Url::parse("https://northwind.okta.example").unwrap()).unwrap();
         let jwt = okta
             .assertion(
