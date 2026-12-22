@@ -230,12 +230,6 @@ impl Config {
         Self::fixture_with_options(workspace, token_file, fixture_seal(), false)
     }
 
-    /// Test fixture configuration with production `secure = true` HTTPS/SSRF policy.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture_secure(workspace: impl Into<String>, token_file: PathBuf) -> Arc<Self> {
-        Self::fixture_with_options(workspace, token_file, fixture_seal(), true)
-    }
-
     /// Test fixture configuration with explicit `seal` and `secure` deployment policy.
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn fixture_with_options(

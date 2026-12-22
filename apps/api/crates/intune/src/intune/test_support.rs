@@ -25,7 +25,6 @@ pub const CLIENT_ID: &str = "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340";
 pub const POLICY_WIN_AV: &str = "pol-win-antimalware-01";
 pub const DEV_WIN_OK: &str = "dev-win-01";
 pub const DEV_MAC_OK: &str = "dev-mac-02";
-pub const DEV_WIN_UNENCRYPTED: &str = "dev-win-03";
 pub const DEV_WIN_NULL_ENC: &str = "dev-win-04";
 pub const DEV_WIN_STALE: &str = "dev-win-05";
 pub const DEV_LAB_EXCLUDED: &str = "dev-lab-99";
