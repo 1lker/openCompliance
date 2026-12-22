@@ -3,6 +3,7 @@ import { formatInlineCount, translate } from "./labels";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { InlineFacts } from "../ui/layout";
+import { LateFact } from "../ui/layout/RowFacts";
 import { DueText } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
@@ -79,15 +80,15 @@ export function CertificateText({ vendor, showDocument = true }: { vendor: Vendo
 }
 
 /**
- * The next review as one fact of a register row's muted meta line, worded and ranked as Controls' rows: a late or near
- * review is ranked by ink, not by a badge, and a vendor with no review date says so.
+ * The next review as one fact of a register row's muted meta line, worded and ranked as Controls' rows: a late review
+ * takes the red of every late date, a near one primary ink, and neither takes a badge, and a vendor with no review date says so.
  */
 export function ReviewFact({ vendor, inColumn = false }: { vendor: Vendor; inColumn?: boolean }) {
   const { t: tVendor } = useTranslation("vendors");
   const date = vendor.reviewState === "not_scheduled" ? null : vendor.nextReviewOn;
   if (!date) return <>{tVendor("noReviewDate")}</>;
   if (vendor.reviewState === "overdue") {
-    return <Text type="supporting" color="primary">{tVendor("reviewOverdue")} <DateText value={date} /></Text>;
+    return <LateFact>{tVendor("reviewOverdue")} <DateText value={date} /></LateFact>;
   }
   if (vendor.reviewState === "due_soon") {
     return <Text type="supporting" color="primary">{tVendor("reviewDue")} <DateText value={date} /></Text>;

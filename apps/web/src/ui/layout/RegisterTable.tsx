@@ -575,7 +575,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
           container.style.setProperty("--oc-row-action-width", `${width}px`);
         }
       }
-      if (sortHeaders?.facts.length) alignSortHeader(container);
+      if (sortHeaders?.facts.length) alignSortHeader(container, showsRowColumns);
       // Anticipate a peek's final column width as soon as the filter row wraps.
       const limit = factHeaders && !sortable
         ? container.closest<HTMLElement>("[data-peek-column-limit]")?.dataset.peekColumnLimit
