@@ -500,11 +500,9 @@ export default function AwsConnection({ access }: {
   };
 
   const connectionFacts: FactItem[] = [
-    {
+    several ? { label: t("providers.aws.accounts.title"), value: connectorCount(accounts.length) } : {
       label: t("providers.common.account"),
-      value: several
-        ? t("providers.common.accountsCount", { count: accounts.length, amount: connectorCount(accounts.length) })
-        : connection.accountId
+      value: connection.accountId
         ? <MachineText>{connection.accountId}</MachineText>
         : t("providers.common.notAvailable"),
     },

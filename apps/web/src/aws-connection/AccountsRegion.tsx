@@ -20,6 +20,12 @@ function health(account: AwsAccount, disconnected: boolean): ConnectionHealthSta
   return account.latestRun.complete ? "verified" : "degraded";
 }
 
+/** An account no run could read, then one read in part, then the rest. */
+function urgency(account: AwsAccount): number {
+  if (account.latestRun?.failure) return 0;
+  return account.latestRun && !account.latestRun.complete ? 1 : 2;
+}
+
 function AccountState({ account, disconnected }: { account: AwsAccount; disconnected: boolean }) {
   const { t } = useTranslation("evidence-connectors");
   const state = health(account, disconnected);
@@ -45,6 +51,8 @@ export default function AccountsRegion({ accounts, disconnected, busy, onAdd, on
   onRemove: (account: AwsAccount) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  // What needs attention comes first; the sort keeps the server's order otherwise.
+  const rows = [...accounts].sort((a, b) => urgency(a) - urgency(b));
   const menu = (account: AwsAccount) => (
     <RowHoverActions isBusy={busy}>
       <MoreMenu
@@ -126,7 +134,7 @@ export default function AccountsRegion({ accounts, disconnected, busy, onAdd, on
       <RegisterTable
         kind="records"
         aria-label={t("providers.aws.accounts.table")}
-        data={accounts}
+        data={rows}
         idKey="accountId"
         verticalAlign="middle"
         columns={columns}
