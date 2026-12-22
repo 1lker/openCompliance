@@ -1,4 +1,4 @@
-//! Snapshot boundary at migration 0581. Every identifier is explicit.
+//! Snapshot boundary at migration 0584. Every identifier is explicit.
 //! A schema change requires review even when the whole table is excluded.
 use super::{Class::*, Field::*, Owner::*, Reason::*, Table};
 
@@ -1707,6 +1707,19 @@ pub(super) const TABLES: &[Table] = &[
         Never(Operational) => [source_sha256],
         Export(Project) => [records],
     ),
+    table!(people_source_accounts, Export(Workspace),
+        Export(Portable) => [workspace_id, provider, account_id, email, display_name, department,
+            title, state, source_status, guest, start_date, created_on, state_since],
+    ),
+    table!(people_source_decisions, Export(Workspace),
+        Export(Portable) => [workspace_id, id, provider, account_id, decision, left_on,
+            account_state, decided_by_member_id, decided_at],
+    ),
+    table!(people_sources, Export(Workspace),
+        Export(Portable) => [workspace_id, provider, chosen_by_member_id, chosen_at, read_at,
+            attempted_at, failure],
+        Never(Operational) => [connection_generation, kept_read_began_at, next_read_at],
+    ),
     table!(personio_check_schedules, Export(Workspace),
         Export(Portable) => [workspace_id, interval_hours, enabled, updated_by_member_id,
             updated_at],
@@ -1767,7 +1780,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(policy_directory_person_departures, Export(Workspace),
         Export(Portable) => [workspace_id, id, person_id, left_on, left_at, reason,
-            recorded_by_member_id, rejoined_on, rejoined_at],
+            recorded_by_member_id, rejoined_on, rejoined_at, roster_ref],
     ),
     table!(policy_distribution_events, Export(Workspace),
         Export(Portable) => [workspace_id, id, round_id, recipient_id, kind, detail,

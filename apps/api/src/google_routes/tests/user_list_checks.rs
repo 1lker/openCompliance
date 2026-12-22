@@ -808,6 +808,43 @@ async fn a_person_who_left_with_an_active_account_after_the_grace_days_fails_unt
         "insufficient_evidence"
     );
 
+    // Google itself as the source of people: its suspended account is a leaver nobody confirmed,
+    // and a listing Google refuses leaves no people list, without the HR system standing in.
+    const SOURCE: &str = "/api/program/people-source";
+    let member = json!({"workspaceId": setup.workspace, "memberId": "owner"});
+    let mut choice = member.clone();
+    choice["provider"] = json!("google_workspace");
+    let (status, chosen) = setup
+        .client
+        .send("PUT", SOURCE, &setup.operator, Some(choice))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{chosen}");
+    let suspended = setup
+        .directory
+        .lock()
+        .unwrap()
+        .users
+        .values()
+        .filter(|user| user.suspended || user.archived)
+        .count();
+    assert!(suspended > 0);
+    assert_eq!(chosen["source"]["current"], true, "{chosen}");
+    assert_eq!(chosen["source"]["toConfirm"], suspended, "{chosen}");
+    setup.directory.lock().unwrap().list_refusal = Some(StatusCode::FORBIDDEN);
+    let (status, refused) = setup
+        .client
+        .send(
+            "POST",
+            &format!("{SOURCE}/read"),
+            &setup.operator,
+            Some(member),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{refused}");
+    assert_eq!(refused["source"]["failure"], "refused", "{refused}");
+    assert_eq!(refused["source"]["current"], false, "{refused}");
+    assert_eq!(refused["source"]["people"], chosen["source"]["people"]);
+
     // The test supports only what its reviewed mapping lists.
     assert_eq!(
         mapped_codes(&setup, LEAVERS).await,

@@ -27,6 +27,7 @@ A super administrator does these steps once. Okta allows only a super administra
    | Scope | What it lets the check read |
    | --- | --- |
    | `okta.users.read` | Each administrator's status, enrolled factors, authenticator enrollments (Identity Engine only) and groups (`/api/v1/users/{id}`, `/factors`, `/authenticator-enrollments`, `/groups`). |
+   | `okta.users.read` (people) | Every account's name, email, department, title and status (`/api/v1/users`), only while Okta is chosen as the [source of people](people-joins-setup.md#people-from-an-identity-provider). |
    | `okta.roles.read` | Who holds an admin role, and the roles each user and group holds (`/api/v1/iam/assignees/users`, `/api/v1/users/{id}/roles`, `/api/v1/groups/{id}/roles`). |
    | `okta.groups.read` | Every group and its members, to find roles held through a group (`/api/v1/groups`, `/api/v1/groups/{id}/users`). |
    | `okta.policies.read` | The Okta Admin Console authentication policy and its rules (`/api/v1/policies?type=ACCESS_POLICY`, `/api/v1/policies/{id}/app`, `/api/v1/policies/{id}/rules`). |

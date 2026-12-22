@@ -12,6 +12,7 @@ import {
   type TrainingDetail,
 } from "./transport";
 import { listDevices, listMyDevices, type DevicesQuery } from "./devicesTransport";
+import { listSourceAccounts, readPeopleSource, type SourceAccountsQuery } from "./sourceTransport";
 import { listOffboarding, type OffboardingQuery, type OffboardingRecord } from "./offboardingTransport";
 import { STALE_TIME } from "../shared/queryTiming";
 
@@ -29,6 +30,8 @@ export const peopleKeys = {
   leaversPage: (access: WorkspaceAccess, query: OffboardingQuery) => [...peopleKeys.leavers(access), query] as const,
   devices: (access: WorkspaceAccess) => [...peopleKeys.all(access), "devices"] as const,
   devicesPage: (access: WorkspaceAccess, query: DevicesQuery) => [...peopleKeys.devices(access), query] as const,
+  source: (access: WorkspaceAccess) => [...peopleKeys.all(access), "source"] as const,
+  sourceAccounts: (access: WorkspaceAccess, query: SourceAccountsQuery) => [...peopleKeys.all(access), "source-accounts", query] as const,
   myDevices: (access: WorkspaceAccess) => ["my-devices", ...sessionScopeKey(access)] as const,
 };
 
@@ -36,6 +39,21 @@ export function devicesPageQuery(access: WorkspaceAccess, query: DevicesQuery) {
   return queryOptions({
     queryKey: peopleKeys.devicesPage(access, query),
     queryFn: ({ signal }) => listDevices(access, query, withRequestTimeout(signal)),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function peopleSourceQuery(access: WorkspaceAccess) {
+  return queryOptions({
+    queryKey: peopleKeys.source(access),
+    queryFn: ({ signal }) => readPeopleSource(access, withRequestTimeout(signal)),
+  });
+}
+
+export function sourceAccountsQuery(access: WorkspaceAccess, query: SourceAccountsQuery) {
+  return queryOptions({
+    queryKey: peopleKeys.sourceAccounts(access, query),
+    queryFn: ({ signal }) => listSourceAccounts(access, query, withRequestTimeout(signal)),
     placeholderData: keepPreviousData,
   });
 }

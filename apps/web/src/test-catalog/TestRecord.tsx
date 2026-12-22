@@ -54,7 +54,6 @@ import { Mark } from "../ui/marks/Mark";
 import { Pager, RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { views } from "../workspace-nav";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -72,6 +71,7 @@ import {
   versionLabel,
   whyItMatters,
 } from "./display";
+import { ConnectionFact } from "./ConnectionFact";
 import { GapGuidance } from "./PeekGuidance";
 import { LatestFinding } from "./LatestFinding";
 import { formatPermission } from "./permissions";
@@ -747,7 +747,7 @@ export default function TestRecord({
     <Facts placement="page">
       {showConnection && (
         <MetadataListItem label={t("tests.connection")}>
-          <ConnectorHealthText state={entry.connectorHealth} />
+          <ConnectionFact state={entry.connectorHealth} since={loaded.sourceDisconnectedAt} />
         </MetadataListItem>
       )}
       <MetadataListItem label={t("tests.lastCompleteRun")}>

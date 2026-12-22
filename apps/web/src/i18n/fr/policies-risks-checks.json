@@ -2157,6 +2157,7 @@
     "listed_other": "{{value}} éléments, collectés <date/>",
     "noSources": "Aucune source connectée à tester",
     "noSourcesHint": "Connectez une source qui répertorie des dépôts, des comptes, des ressources cloud ou des appareils.",
+    "connection": "Connexion",
     "sourceDisconnected": "La source de ce test n’est pas connectée",
     "sourceDisconnectedHint": "Connectez-la et attendez une première collecte pour modifier le test.",
     "openConnectors": "Ouvrir les connecteurs",
