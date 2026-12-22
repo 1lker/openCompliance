@@ -303,6 +303,7 @@
     "digitalocean_schedule_configured": "DigitalOcean zamanlaması güncellendi",
     "document_access_denied": "Belgeye erişim reddedildi",
     "document_downloaded": "Belge indirildi",
+    "document_viewed": "Belge görüntülendi",
     "document_uploaded": "Belge yüklendi",
     "dsr_anonymised": "İlgili kişi başvurusu anonimleştirildi",
     "dsr_clock_paused": "İlgili kişi başvurusunun süresi duraklatıldı",
