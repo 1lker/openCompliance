@@ -2055,6 +2055,6 @@
     "private": "Sie schreiben die Meldung auf GitHub. Es wird nichts ausgefüllt und erst gesendet, wenn Sie es dort absenden.",
     "blocked": "Falls sich GitHub nicht öffnet, kopieren Sie den Link und verwenden Sie ihn auf einem anderen Gerät oder in einem anderen Netzwerk.",
     "continue": "Weiter auf GitHub",
-    "copyFailed": "Der Link konnte nicht kopiert werden. Versuchen Sie es erneut."
+    "copyFailed": "Der Link konnte nicht kopiert werden. Markieren Sie ihn hier und kopieren Sie ihn selbst."
   }
 }

@@ -74,7 +74,7 @@ pub async fn read(
     let member = access::current_member(&state, &headers).await?;
     let destination = configured(config::environment(SETTING).as_deref()).unwrap_or(Feedback::Off);
     Ok(Json(match destination {
-        Feedback::Github if !member.is_operator() => Feedback::Off,
+        Feedback::Github if !member.is_internal() => Feedback::Off,
         destination => destination,
     }))
 }

@@ -2047,14 +2047,14 @@
     "questionHint": "Opent een openbare discussie",
     "security": "Een beveiligingsprobleem",
     "securityHint": "Opent een privémelding die alleen de beheerders van het project kunnen lezen",
-    "filled": "Voor u ingevuld",
+    "filled": "Voor je ingevuld",
     "page": "Pagina",
     "browser": "Browser",
     "language": "Taal",
-    "public": "Iedereen kan het op GitHub lezen, dus laat klantgegevens, namen en geheimen weg. Er wordt niets verstuurd totdat u het daar verstuurt.",
-    "private": "U schrijft de melding op GitHub. Er wordt niets ingevuld en niets verstuurd totdat u het daar verstuurt.",
+    "public": "Iedereen kan het op GitHub lezen, dus laat klantgegevens, namen en geheimen weg. Er wordt niets verstuurd totdat je het daar verstuurt.",
+    "private": "Je schrijft de melding op GitHub. Er wordt niets ingevuld en niets verstuurd totdat je het daar verstuurt.",
     "blocked": "Als GitHub niet opent, kopieer dan de link en gebruik die op een ander apparaat of netwerk.",
     "continue": "Doorgaan op GitHub",
-    "copyFailed": "De link kan niet worden gekopieerd. Probeer het opnieuw."
+    "copyFailed": "De link kan niet worden gekopieerd. Selecteer hem hier en kopieer hem zelf."
   }
 }

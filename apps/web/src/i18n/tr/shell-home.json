@@ -2055,6 +2055,6 @@
     "private": "Bildirimi GitHub’da yazarsınız. Hiçbir alan önceden doldurulmaz ve siz orada göndermeden hiçbir şey gönderilmez.",
     "blocked": "GitHub açılmazsa bağlantıyı kopyalayıp başka bir cihazda veya ağda kullanın.",
     "continue": "GitHub’da devam et",
-    "copyFailed": "Bağlantı kopyalanamadı. Tekrar deneyin."
+    "copyFailed": "Bağlantı kopyalanamadı. Buradan seçip kendiniz kopyalayın."
   }
 }

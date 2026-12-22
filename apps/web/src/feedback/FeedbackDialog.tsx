@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { releaseQuery } from "../about/release";
-import { Actions, ContentStack, Facts } from "../ui/layout";
+import { Actions, ContentStack, Facts, MachineText } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import type { WorkspaceView } from "../workspace-session/types";
 import { FEEDBACK_KINDS, reportDetails, reportHref, type FeedbackKind } from "./report";
@@ -31,7 +31,6 @@ export default function FeedbackDialog({ view, onClose }: { view?: WorkspaceView
     <FormDialog
       title={t("feedback.title")}
       isDirty={false}
-      error={copyFailed ? t("feedback.copyFailed") : undefined}
       submitLabel={t("feedback.continue")}
       onSubmit={() => window.open(href, "_blank", "noopener,noreferrer")}
       onClose={onClose}
@@ -64,7 +63,8 @@ export default function FeedbackDialog({ view, onClose }: { view?: WorkspaceView
         </ContentStack>
       )}
       <ContentStack>
-        <Text as="p" color="secondary">{t("feedback.blocked")}</Text>
+        <Text as="p" color="secondary" role="status">{t(copyFailed ? "feedback.copyFailed" : "feedback.blocked")}</Text>
+        {copyFailed && <MachineText as="p">{href}</MachineText>}
         <Actions>
           <Button
             variant="secondary"

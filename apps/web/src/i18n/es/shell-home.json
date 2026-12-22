@@ -2095,6 +2095,6 @@
     "private": "El informe se escribe en GitHub. No se rellena nada y no se envía nada hasta que lo envíe allí.",
     "blocked": "Si GitHub no se abre, copie el enlace y úselo en otro dispositivo o red.",
     "continue": "Continuar en GitHub",
-    "copyFailed": "No se pudo copiar el enlace. Inténtelo de nuevo."
+    "copyFailed": "No se pudo copiar el enlace. Selecciónelo aquí y cópielo manualmente."
   }
 }

@@ -46,7 +46,9 @@ function browserName(agent: string): string | undefined {
   for (const [pattern, name] of BROWSERS) {
     const major = pattern.exec(agent)?.[1];
     if (!major) continue;
-    const system = SYSTEMS.find(([mark]) => mark.test(agent))?.[1];
+    // An iPad asks for desktop pages by default and then names itself a Mac; no Mac has a touch screen.
+    const isIpad = /Macintosh/.test(agent) && navigator.maxTouchPoints > 1;
+    const system = isIpad ? "iOS" : SYSTEMS.find(([mark]) => mark.test(agent))?.[1];
     return system ? `${name} ${major} on ${system}` : `${name} ${major}`;
   }
   return undefined;
