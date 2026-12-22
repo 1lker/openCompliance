@@ -2024,6 +2024,7 @@
         "add": "Konto hinzufügen",
         "addFailed": "Das Konto konnte nicht hinzugefügt werden. Versuchen Sie es erneut.",
         "added": "Konto hinzugefügt. Der nächste Lauf liest es aus.",
+        "addedAndScheduled": "Konto hinzugefügt. Der Zeitplan ist aktiv: {{interval}}.",
         "alreadyConnected": "Dieses Konto ist bereits verbunden.",
         "externalIdHint": "Die externe ID aus der Vertrauensrichtlinie der Rolle. Sie wird nicht erneut angezeigt.",
         "externalIdInvalid": "Geben Sie die externe ID aus der Vertrauensrichtlinie der Rolle ein.",

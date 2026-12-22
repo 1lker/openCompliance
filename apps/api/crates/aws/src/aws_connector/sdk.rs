@@ -27,7 +27,9 @@ use aws_sdk_rds::operation::{
     },
     describe_db_snapshots::builders::DescribeDBSnapshotsFluentBuilder,
 };
-use aws_sdk_sts::{config::Credentials, error::ProvideErrorMetadata};
+use aws_sdk_sts::{
+    config::Credentials, error::ProvideErrorMetadata, operation::assume_role::AssumeRoleError,
+};
 use aws_smithy_http_client::{
     Builder,
     tls::{Provider as TlsProvider, rustls_provider::CryptoMode},
@@ -181,6 +183,18 @@ fn timeouts() -> TimeoutConfig {
         .build()
 }
 
+/// A Region every account of the role's partition has enabled, where STS can always issue it a
+/// session. STS answers RegionDisabledException where the role's account has not enabled a Region.
+/// https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html
+/// https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_enable-regions.html
+fn always_enabled_region(role_arn: &str) -> &'static str {
+    match role_arn.split(':').nth(1) {
+        Some("aws-us-gov") => "us-gov-west-1",
+        Some("aws-cn") => "cn-north-1",
+        _ => "us-east-1",
+    }
+}
+
 /// Why a run could not start reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionError {
@@ -290,15 +304,29 @@ impl Session {
         let config_for_reads = match &config.role {
             None => base,
             Some(role) => {
-                let sts = aws_sdk_sts::Client::new(&base);
-                let assumed = sts
-                    .assume_role()
-                    .role_arn(&role.arn)
-                    .external_id(&role.external_id)
-                    .role_session_name(config.session_name())
-                    .send()
-                    .await
-                    .map_err(|error| SessionError::AssumeRole(classify(&error)))?;
+                let assume = |base: &SdkConfig| {
+                    aws_sdk_sts::Client::new(base)
+                        .assume_role()
+                        .role_arn(&role.arn)
+                        .external_id(&role.external_id)
+                        .role_session_name(config.session_name())
+                        .send()
+                };
+                let mut assumed = assume(&base).await;
+                // The role's account may not have enabled the Region this server signs in to.
+                if assumed.as_ref().is_err_and(|error| {
+                    error
+                        .as_service_error()
+                        .is_some_and(AssumeRoleError::is_region_disabled_exception)
+                }) {
+                    base = base
+                        .to_builder()
+                        .region(Region::new(always_enabled_region(&role.arn)))
+                        .build();
+                    assumed = assume(&base).await;
+                }
+                let assumed =
+                    assumed.map_err(|error| SessionError::AssumeRole(classify(&error)))?;
                 let credentials = assumed
                     .credentials()
                     .ok_or(SessionError::AssumeRole(CallError::Unavailable))?;

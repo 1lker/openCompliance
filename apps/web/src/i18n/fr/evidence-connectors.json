@@ -2061,6 +2061,7 @@
         "add": "Ajouter un compte",
         "addFailed": "Impossible d’ajouter le compte. Réessayez.",
         "added": "Compte ajouté. La prochaine exécution le lira.",
+        "addedAndScheduled": "Compte ajouté. La planification est activée : {{interval}}.",
         "alreadyConnected": "Ce compte est déjà connecté.",
         "externalIdHint": "L’ID externe de la politique d’approbation du rôle. Il ne sera plus affiché.",
         "externalIdInvalid": "Saisissez l’ID externe de la politique d’approbation du rôle.",

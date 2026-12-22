@@ -2061,6 +2061,7 @@
         "add": "Adicionar conta",
         "addFailed": "Não foi possível adicionar a conta. Tente novamente.",
         "added": "Conta adicionada. A próxima execução fará a leitura.",
+        "addedAndScheduled": "Conta adicionada. O agendamento está ativado: {{interval}}.",
         "alreadyConnected": "Esta conta já está conectada.",
         "externalIdHint": "O ID externo da política de confiança da função. Ele não será exibido novamente.",
         "externalIdInvalid": "Informe o ID externo da política de confiança da função.",

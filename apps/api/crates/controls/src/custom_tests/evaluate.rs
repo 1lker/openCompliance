@@ -241,8 +241,8 @@ const COLLECTED_ASSETS: &str = "FROM assets asset
      WHERE asset.workspace_id = $1 AND asset.provider = $2 AND asset.kind = $3
        AND asset.source = ANY($4)";
 
-/// When a member last changed one of the collection's assets, or decided a GitHub repository's
-/// scope.
+/// When a member last changed one of the collection's assets, decided a GitHub repository's scope
+/// or removed an AWS account from it.
 async fn decided_at(
     connection: &mut PgConnection,
     workspace: &str,
@@ -256,7 +256,9 @@ async fn decided_at(
                 AND event.asset_id IN (SELECT asset.id {COLLECTED_ASSETS})),
              (SELECT max(repo.decided_at) FROM github_repositories repo
               WHERE repo.workspace_id = $1 AND $2 = 'github'
-                AND repo.installation_id::text = ANY($4)))"
+                AND repo.installation_id::text = ANY($4)),
+             (SELECT max(account.removed_at) FROM aws_accounts account
+              WHERE account.workspace_id = $1 AND $2 = 'aws'))"
     )))
     .bind(workspace)
     .bind(source.provider().as_str())

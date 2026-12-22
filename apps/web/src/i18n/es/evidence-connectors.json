@@ -2061,6 +2061,7 @@
         "add": "Añadir cuenta",
         "addFailed": "No se pudo añadir la cuenta. Inténtelo de nuevo.",
         "added": "Cuenta añadida. La próxima ejecución la leerá.",
+        "addedAndScheduled": "Cuenta añadida. La programación está activada: {{interval}}.",
         "alreadyConnected": "Esta cuenta ya está conectada.",
         "externalIdHint": "El ID externo de la política de confianza del rol. No se vuelve a mostrar.",
         "externalIdInvalid": "Introduzca el ID externo de la política de confianza del rol.",

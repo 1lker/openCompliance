@@ -589,7 +589,10 @@ export default function AwsConnection({ access }: {
           onAdded={(next) => {
             setConnection(next);
             setAddingAccount(false);
-            toast.done(t("providers.aws.accounts.added"));
+            // Adding the first account turns on a schedule nobody had set.
+            toast.done(!scheduleOn && next.schedule?.enabled
+              ? t("providers.aws.accounts.addedAndScheduled", { interval: intervalText(next.schedule.intervalHours) })
+              : t("providers.aws.accounts.added"));
           }}
         />
       </OverlayPresence>

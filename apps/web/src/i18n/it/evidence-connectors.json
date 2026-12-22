@@ -2061,6 +2061,7 @@
         "add": "Aggiungi account",
         "addFailed": "Impossibile aggiungere l’account. Riprovare.",
         "added": "Account aggiunto. Verrà letto alla prossima esecuzione.",
+        "addedAndScheduled": "Account aggiunto. La pianificazione è attiva: {{interval}}.",
         "alreadyConnected": "Questo account è già connesso.",
         "externalIdHint": "L’ID esterno nella policy di attendibilità del ruolo. Non verrà più mostrato.",
         "externalIdInvalid": "Inserire l’ID esterno indicato nella policy di attendibilità del ruolo.",

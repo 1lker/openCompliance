@@ -963,7 +963,17 @@ async fn record(
             runs.push(record_account(connection, account, started_at).await?);
         }
     }
-    // An account added while the run read the others is a gap in what this collection listed.
+    // An account added while the run read the others is a gap in the connection's health and in
+    // what this collection listed.
+    health.extend(
+        connected_ids
+            .iter()
+            .filter(|id| !read_ids.iter().any(|read| read == *id))
+            .map(|_| HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::SourceUnavailable),
+            }),
+    );
     sqlx::query(
         "INSERT INTO asset_syncs (workspace_id, provider, source, kind, attempted_at, complete)
          SELECT $1, 'aws', account, 'system', $2, false FROM unnest($3::text[]) AS account
@@ -1283,9 +1293,10 @@ async fn review_account(
             let row = credentials.remove(&user.name);
             accounts.push(open_compliance_connectors::ReviewIdentity {
                 account: match config.account_name {
-                    None => user.name,
+                    None => user.name.clone(),
                     Some(_) => format!("{}: {}", config.label(), user.name),
                 },
+                user_name: Some(user.name),
                 roles: user.groups,
                 mfa: row.as_ref().map(|r| r.mfa_active),
                 last_activity: row.and_then(|r| r.password_last_used.parse().ok()),

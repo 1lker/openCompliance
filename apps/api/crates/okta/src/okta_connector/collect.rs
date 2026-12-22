@@ -551,6 +551,7 @@ pub async fn review_accounts(
             Some(open_compliance_connectors::ReviewIdentity {
                 subject: Some(details.user_id.clone()),
                 account: details.login.unwrap_or(details.user_id),
+                user_name: None,
                 display_name,
                 email,
                 roles: details.group_ids,

@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     access::Member,
-    checks::{TASK_OPEN, follows_check},
+    checks::{TASK_OPEN, follows_check, left_by_aws_account},
     control_register::TODAY_UTC,
     github_inventory,
     people::person_json,
@@ -124,7 +124,7 @@ fn settled_without_proof(check_alias: &str, subject_sql: &str, current_org_sql: 
 
 /// The subject key of a source, the day it was discovered and whether it can take a task now: a
 /// failed connector check that no later run has proved fixed and no closed-without-proof task has
-/// already settled (discovered on the first failing run of its rule and target since the last
+/// already settled, on no AWS account the workspace stopped reading (discovered on the first failing run of its rule and target since the last
 /// complete pass or closed-without-proof closure, whichever run the task is opened from), a
 /// check whose newest disposition notes an exception (discovered when that disposition was
 /// recorded), a finding whose newest report does not say it is resolved (discovered on the
@@ -154,6 +154,7 @@ pub(super) async fn source(
                     (COALESCE(first.checked_at, c.checked_at) AT TIME ZONE 'UTC')::date, COALESCE(first.id, c.id),
                     c.status = 'failed' AND connector_check_fixed_by($1, c.id) IS NULL
                     AND NOT {check_settled}
+                    AND NOT COALESCE({left}, FALSE)
                     AND (record.check_id IS NULL OR {current_record})
              FROM checks c
              LEFT JOIN connector_check_records record
@@ -168,6 +169,7 @@ pub(super) async fn source(
                         earlier_record.target_id)
                      = (record.workspace_id, record.provider, record.rule_id, record.target_id)
                    AND {current_earlier}
+                   AND NOT {left_earlier}
                    AND earlier.tombstoned_at IS NULL
                    AND earlier.status = 'failed' AND earlier.checked_at <= c.checked_at
                    AND connector_check_fixed_by($1, earlier.id) IS NULL
@@ -184,6 +186,18 @@ pub(super) async fn source(
                           AND legacy.failure_run_id IS NOT NULL
                     ))
              FOR SHARE OF c",
+            left = left_by_aws_account(
+                "record.workspace_id",
+                "record.provider",
+                "record.target_id",
+                "c.checked_at"
+            ),
+            left_earlier = left_by_aws_account(
+                "earlier_record.workspace_id",
+                "earlier_record.provider",
+                "earlier_record.target_id",
+                "earlier.checked_at"
+            ),
             current_record = github_inventory::current_organization_record("record", "$3", "$4"),
             current_earlier =
                 github_inventory::current_organization_record("earlier_record", "$3", "$4"),

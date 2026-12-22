@@ -2024,6 +2024,7 @@
         "add": "Add account",
         "addFailed": "The account could not be added. Try again.",
         "added": "Account added. The next run reads it.",
+        "addedAndScheduled": "Account added. The schedule is on: {{interval}}.",
         "alreadyConnected": "This account is already connected.",
         "externalIdHint": "The external ID in the role's trust policy. It is not shown again.",
         "externalIdInvalid": "Enter the external ID from the role's trust policy.",

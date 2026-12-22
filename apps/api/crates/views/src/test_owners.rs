@@ -424,7 +424,7 @@ pub async fn open_for_workspace(
              FROM connector_check_records r
              JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
              WHERE r.workspace_id = $1 AND (r.provider <> 'github' OR {CUSTOM_TEST})
-               AND c.tombstoned_at IS NULL
+               AND c.tombstoned_at IS NULL AND NOT {left}
              ORDER BY r.provider, r.rule_id, r.target_id, c.checked_at DESC, c.id DESC
          ) latest
          WHERE latest.status = 'failed'
@@ -434,6 +434,12 @@ pub async fn open_for_workspace(
                WHERE task.workspace_id = $1 AND {follows} AND {TASK_OPEN}
            )
          ORDER BY latest.rule_id, latest.check_id",
+        left = crate::checks::left_by_aws_account(
+            "r.workspace_id",
+            "r.provider",
+            "r.target_id",
+            "c.checked_at",
+        ),
         follows = crate::checks::follows_check("latest.check_id"),
         TASK_OPEN = crate::checks::TASK_OPEN,
     )))

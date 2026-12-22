@@ -2024,6 +2024,7 @@
         "add": "Hesap ekle",
         "addFailed": "Hesap eklenemedi. Tekrar deneyin.",
         "added": "Hesap eklendi. Sonraki çalıştırmada okunacak.",
+        "addedAndScheduled": "Hesap eklendi. Zamanlama açıldı: {{interval}}.",
         "alreadyConnected": "Bu hesap zaten bağlı.",
         "externalIdHint": "Rolün güven politikasındaki harici kimlik. Bir daha gösterilmez.",
         "externalIdInvalid": "Rolün güven politikasındaki harici kimliği girin.",

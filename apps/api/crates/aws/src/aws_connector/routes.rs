@@ -1437,6 +1437,9 @@ pub async fn add_account(
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    let scheduled = schedule_on(&mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     // Locks the schedule row, as a run does while it stores, so a run sees the account whole.
     schedule::read_after_save(
         &mut tx,
@@ -1451,6 +1454,22 @@ pub async fn add_account(
     save_account(&mut tx, &member, &account)
         .await
         .map_err(errors::database_input)?;
+    // The first account added also turns on a schedule nobody had set.
+    if !scheduled
+        && schedule_on(&mut tx, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?
+    {
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            "aws_schedule_configured",
+            None,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     let connection = read_connection(&mut tx, Some(&config), member)
         .await
         .map_err(errors::database_unavailable)?;
@@ -1458,8 +1477,18 @@ pub async fn add_account(
     Ok(Json(connection))
 }
 
-/// Saves an account and marks its listing in the latest collection as not read, so a custom test does not pass on the other
-/// accounts alone. An account connected again keeps its earlier tasks open for a new run to close.
+/// Whether AWS tests run on a schedule.
+async fn schedule_on(connection: &mut PgConnection, workspace: &str) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM aws_check_schedules WHERE workspace_id = $1 AND enabled)",
+    )
+    .bind(workspace)
+    .fetch_one(connection)
+    .await
+}
+
+/// Saves an account and marks its listing in the latest collection as not read, so a custom test
+/// does not pass on the other accounts alone. An account connected again keeps its earlier tasks open for a new run to close.
 async fn save_account(
     connection: &mut PgConnection,
     member: &Member,
@@ -1558,6 +1587,30 @@ pub async fn remove_account(
     Ok(Json(connection))
 }
 
+/// Whether the latest run of every connected account read it whole.
+async fn every_account_read(
+    connection: &mut PgConnection,
+    config: &Config,
+) -> Result<bool, sqlx::Error> {
+    for account in accounts::connected(connection, config).await? {
+        let complete: Option<bool> = sqlx::query_scalar(
+            "SELECT complete FROM aws_runs
+             WHERE workspace_id = $1 AND account_id = $2
+               AND ($3::timestamptz IS NULL OR started_at >= $3)
+             ORDER BY id DESC LIMIT 1",
+        )
+        .bind(config.workspace())
+        .bind(&account.account_id)
+        .bind(account.added_at)
+        .fetch_optional(&mut *connection)
+        .await?;
+        if complete != Some(true) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Stops reading an added account. Its recorded evidence, runs and tasks stay; its last results
 /// stop counting, its resources read as not seen, and an open task on it can be closed without
 /// proof. False when no such account is connected.
@@ -1620,6 +1673,21 @@ async fn drop_account(
     .execute(&mut *connection)
     .await?;
     asset_inventory::stop_reading_account(connection, workspace, Provider::Aws, account_id).await?;
+    // Without a schedule no run follows, so a gap only the removed account caused ends here.
+    if health::current(connection, workspace, Provider::Aws).await? == HealthState::Degraded
+        && every_account_read(connection, config).await?
+    {
+        health::record_change(
+            connection,
+            workspace,
+            Provider::Aws,
+            HealthChange {
+                state: HealthState::Verified,
+                reason: None,
+            },
+        )
+        .await?;
+    }
     access::event(
         connection,
         workspace,

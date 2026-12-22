@@ -1174,6 +1174,7 @@ pub async fn review_accounts(
             .map(|u| open_compliance_connectors::ReviewIdentity {
                 subject: None,
                 account: u.user_id,
+                user_name: None,
                 display_name: u.name.and_then(|n| n.full_name),
                 email: u.primary_email,
                 roles: vec![if u.super_admin { "Super admin" } else { "User" }.to_owned()],

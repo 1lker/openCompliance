@@ -2024,6 +2024,7 @@
         "add": "Account toevoegen",
         "addFailed": "Kan het account niet toevoegen. Probeer het opnieuw.",
         "added": "Account toegevoegd. De volgende uitvoering leest het uit.",
+        "addedAndScheduled": "Account toegevoegd. De planning staat aan: {{interval}}.",
         "alreadyConnected": "Dit account is al verbonden.",
         "externalIdHint": "De externe ID uit het vertrouwensbeleid van de rol. Deze wordt niet opnieuw getoond.",
         "externalIdInvalid": "Voer de externe ID uit het vertrouwensbeleid van de rol in.",

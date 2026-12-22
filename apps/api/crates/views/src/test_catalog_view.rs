@@ -14,7 +14,7 @@ use crate::{
     access::Member,
     audit_engagement::team_open,
     aws_connector,
-    checks::CheckStatus,
+    checks::{self, CheckStatus},
     connector_contract::{
         CoverageReason, CoverageState, OVERLAPPING_SETTINGS_SQL, Provider, UNSET_SETTINGS_SQL,
         github, health::HealthState,
@@ -579,6 +579,13 @@ fn version_known(rules: &[CatalogRule], rule_id: &str, version: &str) -> bool {
     find(rules, rule_id).is_some_and(|entry| entry.knows_version(version))
 }
 
+impl ScopeState {
+    /// Whether the scope only says that no run has read it yet ([`add_unread_accounts`]).
+    pub(crate) fn never_read(&self) -> bool {
+        self.check_id.is_none() && self.coverage == CoverageState::Unknown
+    }
+}
+
 impl ResultRow {
     fn scope(self, rules: &[CatalogRule]) -> ScopeState {
         ScopeState {
@@ -759,12 +766,7 @@ async fn latest_results(
                                       = (record.workspace_id, record.check_id))
                AND ($3::text IS NULL OR record.rule_id = $3)
                -- A removed AWS account no longer counts, and one added again counts from then on.
-               AND NOT EXISTS (SELECT 1 FROM aws_accounts account
-                               WHERE record.provider = 'aws'
-                                 AND (account.workspace_id, account.account_id)
-                                     = (record.workspace_id, record.target_id)
-                                 AND (account.removed_at IS NOT NULL
-                                      OR checks.checked_at < account.added_at))
+               AND NOT {left}
                AND (record.provider <> 'github' OR NOT record.rule_id = ANY($4)
                     OR EXISTS (SELECT 1 FROM github_organization_reads link
                                WHERE (link.workspace_id, link.check_id)
@@ -775,7 +777,13 @@ async fn latest_results(
                 max(checked_at) FILTER (WHERE coverage = 'complete')
                     OVER (PARTITION BY rule_id, target_id) AS last_complete_run_at
          FROM visible
-         ORDER BY rule_id, target_id, checked_at DESC, check_id DESC"
+         ORDER BY rule_id, target_id, checked_at DESC, check_id DESC",
+        left = checks::left_by_aws_account(
+            "record.workspace_id",
+            "record.provider",
+            "record.target_id",
+            "checks.checked_at",
+        ),
     )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
