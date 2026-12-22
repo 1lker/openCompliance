@@ -13,6 +13,7 @@ mod expired_exceptions;
 mod findings;
 pub(crate) mod governance;
 mod missing_owners;
+mod new_hires;
 mod offboarding;
 mod policy_acknowledgement_follow_ups;
 mod policy_acknowledgements;
@@ -83,6 +84,7 @@ pub const SOURCES: &[&Source] = &[
     &ad_hoc_tasks::SOURCE,
     &ad_hoc_tasks::MISSING_OWNERS,
     &offboarding::SOURCE,
+    &new_hires::SOURCE,
     &access_reviews::SOURCE,
     &access_reviews::SIGN_OFFS,
 ];

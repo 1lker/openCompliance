@@ -1612,6 +1612,7 @@
   "administratorAccountsInLabel": "Administratorkonten in {{label}}",
   "requestNumber": "Anfrage R-{{number}}",
   "opensOffboardingRecord": "öffnet den Offboarding-Datensatz",
+  "opensOnboardingChecklist": "öffnet die Onboarding-Checkliste",
   "plan": {
     "title": "Plan",
     "planning": "Planung",

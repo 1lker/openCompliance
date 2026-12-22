@@ -187,7 +187,7 @@ fn standing(device: &PostureDevice) -> DeviceStanding {
 
 /// Every device of the connected device managers of the member's workspace, with its owner when
 /// `people` holds the digest of its assigned user, ordered by owner, then device name.
-async fn read_devices(
+pub(crate) async fn read_devices(
     connection: &mut PgConnection,
     workspace: &str,
     people: &BTreeMap<String, DeviceOwner>,
@@ -268,7 +268,7 @@ async fn read_devices(
 
 /// The active people of the directory who have an email, by the digest of that email. When two
 /// people share an email, the one added first owns its devices.
-async fn people_by_digest(
+pub(crate) async fn people_by_digest(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<BTreeMap<String, DeviceOwner>, AppError> {

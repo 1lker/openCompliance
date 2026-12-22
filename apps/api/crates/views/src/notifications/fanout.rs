@@ -326,6 +326,7 @@ fn message_for(
             K::ApprovalDecided => format!("A decision was recorded on {title}"),
             K::PolicyAcknowledgementReminder => format!("Please acknowledge {title}"),
             K::OffboardingOverdue => format!("Offboarding is overdue for {title}"),
+            K::NewHireOverdue => format!("A new hire step is overdue for {title}"),
             K::AccessReviewAssigned => format!("Access review assigned to you: {title}"),
             K::AccessReviewOverdue => format!("Access review overdue: {title}"),
             K::AccessReviewNotStarted => {

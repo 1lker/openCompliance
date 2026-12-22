@@ -31,6 +31,7 @@ use crate::{
     canonical_json::sha256_prefixed,
     connector_contract::CoverageReason,
     errors::{self, conflict, invalid, not_found},
+    new_hires::{self, NewHireRecord},
     offboarding::{self, OffboardingRecord},
     people::{self, NamesPeople, PersonRef, person_sql},
     validation::positive_id,
@@ -252,6 +253,9 @@ pub struct PopulationRow {
     /// Whether the sampled person has an offboarding record the audit team can open.
     #[sqlx(default)]
     offboarding_record: bool,
+    /// Whether the sampled person has a new hire checklist the audit team can open.
+    #[sqlx(default)]
+    new_hire_record: bool,
     /// The evidence request the draw opened for this sample, if its evidence was not held.
     #[schema(required = true)]
     request_id: Option<String>,
@@ -529,7 +533,8 @@ const HAS_OFFBOARDING_RECORD: &str = "EXISTS (
 
 /// Whether a row of this kind is its own evidence. Only a captured pull request is: every other
 /// sample is answered through the evidence request its draw opens. A leaver's offboarding record
-/// is shown with the sample but never settles it, because access may still be open in it.
+/// or a new hire's checklist is shown with the sample but never settles it, because something may
+/// still be open in it.
 const fn holds_evidence(kind: PopulationKind) -> bool {
     matches!(kind, PopulationKind::GithubMergedPullRequests)
 }
@@ -866,10 +871,12 @@ pub async fn read(
     }
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let population = population_in_scope(&mut tx, &member, &engagement, &population_id).await?;
+    let has_new_hire_record = new_hires::has_record_sql();
     let mut rows = sqlx::query_as::<_, PopulationRow>(
         sqlx::AssertSqlSafe(format!(
             "SELECT r.ordinal, r.item_key, r.label, r.occurred_at, r.facts, s.draw_id::text AS draw_id,
                 (s.draw_id IS NOT NULL AND {HAS_OFFBOARDING_RECORD}) AS offboarding_record,
+                (s.draw_id IS NOT NULL AND {has_new_hire_record}) AS new_hire_record,
                 request.id::text AS request_id, request.number AS request_number
          FROM audit_engagement_population_rows r
          LEFT JOIN audit_engagement_population_samples s
@@ -912,6 +919,7 @@ pub async fn read(
     .collect();
     for row in &mut rows {
         row.offboarding_record &= population.kind == PopulationKind::PeopleLeft;
+        row.new_hire_record &= population.kind == PopulationKind::PeopleJoined;
         if row.draw_id.is_some() {
             row.evidence = Some(
                 if holds_evidence(population.kind) || accepted.contains(&row.ordinal) {
@@ -938,6 +946,33 @@ pub async fn read(
         next_after,
         draws,
     }))
+}
+
+/// The person and the day a sampled row of a people population names. Only a sampled row shares its
+/// record: the rest of the population stays a list of names.
+async fn sampled_person(
+    connection: &mut PgConnection,
+    workspace: &str,
+    population: &str,
+    ordinal: i32,
+) -> Result<(i64, NaiveDate), AppError> {
+    let sampled = sqlx::query_as::<_, (Option<String>, Option<String>)>(
+        "SELECT r.facts->>'personId', r.facts->>'date'
+         FROM audit_engagement_population_rows r
+         JOIN audit_engagement_population_samples s
+           ON (s.workspace_id, s.population_id, s.ordinal) = (r.workspace_id, r.population_id, r.ordinal)
+         WHERE r.workspace_id = $1 AND r.population_id = $2::bigint AND r.ordinal = $3",
+    )
+    .bind(workspace)
+    .bind(population)
+    .bind(ordinal)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    let person = sampled.0.and_then(|raw| raw.parse::<i64>().ok());
+    let day = sampled.1.and_then(|raw| raw.parse::<NaiveDate>().ok());
+    person.zip(day).ok_or_else(not_found)
 }
 
 /// The offboarding record of a sampled leaver.
@@ -970,26 +1005,8 @@ pub async fn sampled_offboarding(
     if population.kind != PopulationKind::PeopleLeft {
         return Err(not_found());
     }
-    // Only a sampled row shares its record: the rest of the population stays a list of names.
-    let sampled = sqlx::query_as::<_, (Option<String>, Option<String>)>(
-        "SELECT r.facts->>'personId', r.facts->>'date'
-         FROM audit_engagement_population_rows r
-         JOIN audit_engagement_population_samples s
-           ON (s.workspace_id, s.population_id, s.ordinal) = (r.workspace_id, r.population_id, r.ordinal)
-         WHERE r.workspace_id = $1 AND r.population_id = $2::bigint AND r.ordinal = $3",
-    )
-    .bind(&member.workspace_id)
-    .bind(&population.id)
-    .bind(ordinal)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
-    let person = sampled.0.and_then(|raw| raw.parse::<i64>().ok());
-    let left_on = sampled.1.and_then(|raw| raw.parse::<NaiveDate>().ok());
-    let (Some(person), Some(left_on)) = (person, left_on) else {
-        return Err(not_found());
-    };
+    let (person, left_on) =
+        sampled_person(&mut tx, &member.workspace_id, &population.id, ordinal).await?;
     let shared_with = member.reviewer_scope().map(|_| engagement.id.as_str());
     let mut record =
         offboarding::sampled_record(&mut tx, &member.workspace_id, person, left_on, shared_with)
@@ -1005,6 +1022,63 @@ pub async fn sampled_offboarding(
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(SampledOffboarding {
+        access: member,
+        record,
+    }))
+}
+
+/// The checklist of a sampled new hire.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SampledNewHire {
+    access: Member,
+    record: NewHireRecord,
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements/{id}/populations/{population_id}/samples/{ordinal}/new-hire", operation_id = "getAuditEngagementSampledNewHire",
+    params(("id" = String, Path, description = "Audit engagement ID"), ("population_id" = String, Path, description = "Population ID"), ("ordinal" = String, Path, description = "The sampled row's position in the population")),
+    responses(
+        (status = 200, description = "The checklist of a sampled new hire: every step asked of or for them and what proves it. The audit team sees the proof documents the engagement shares with it", body = SampledNewHire),
+        (status = 400, description = "Invalid position", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Population unavailable in this scope, the row was not sampled, or the person has no new hire checklist", body = ApiError)
+    )
+)]
+pub async fn sampled_new_hire(
+    State(state): State<AppState>,
+    Path((id, population_id, ordinal)): Path<(String, String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<SampledNewHire>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let ordinal = i32::try_from(positive_id(&ordinal)?).map_err(|_| invalid())?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let population = population_in_scope(&mut tx, &member, &engagement, &population_id).await?;
+    if population.kind != PopulationKind::PeopleJoined {
+        return Err(not_found());
+    }
+    let (person, joined_on) =
+        sampled_person(&mut tx, &member.workspace_id, &population.id, ordinal).await?;
+    let shared_with = member.reviewer_scope().map(|_| engagement.id.as_str());
+    let mut record = new_hires::sampled_record(
+        &mut tx,
+        &member.workspace_id,
+        person,
+        joined_on,
+        shared_with,
+    )
+    .await?
+    .ok_or_else(not_found)?;
+    people::as_seen_by(member.role, [&mut record]);
+    event(
+        &mut tx,
+        &member,
+        "audit_population_read",
+        AuditTarget::Population(&id, &population.id),
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(SampledNewHire {
         access: member,
         record,
     }))

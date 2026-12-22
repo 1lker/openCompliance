@@ -96,6 +96,8 @@ pub enum NotificationEventKind {
     EngagementAccess,
     /// An offboarding item (an access removal or a checklist task) passed its deadline.
     OffboardingOverdue,
+    /// A step of a new hire's checklist passed its due date.
+    NewHireOverdue,
     /// An access review was started with the member as its reviewer.
     AccessReviewAssigned,
     /// An access review passed its due date without its sign-off.
@@ -105,7 +107,7 @@ pub enum NotificationEventKind {
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -120,6 +122,7 @@ impl NotificationEventKind {
         Self::AuditorResolved,
         Self::EngagementAccess,
         Self::OffboardingOverdue,
+        Self::NewHireOverdue,
         Self::AccessReviewAssigned,
         Self::AccessReviewOverdue,
         Self::AccessReviewNotStarted,
@@ -141,6 +144,7 @@ impl NotificationEventKind {
             Self::AuditorResolved => "auditor_resolved",
             Self::EngagementAccess => "engagement_access",
             Self::OffboardingOverdue => "offboarding_overdue",
+            Self::NewHireOverdue => "new_hire_overdue",
             Self::AccessReviewAssigned => "access_review_assigned",
             Self::AccessReviewOverdue => "access_review_overdue",
             Self::AccessReviewNotStarted => "access_review_not_started",
@@ -163,6 +167,7 @@ impl NotificationEventKind {
             "auditor_resolved" => Some(Self::AuditorResolved),
             "engagement_access" => Some(Self::EngagementAccess),
             "offboarding_overdue" => Some(Self::OffboardingOverdue),
+            "new_hire_overdue" => Some(Self::NewHireOverdue),
             "access_review_assigned" => Some(Self::AccessReviewAssigned),
             "access_review_overdue" => Some(Self::AccessReviewOverdue),
             "access_review_not_started" => Some(Self::AccessReviewNotStarted),
@@ -180,6 +185,7 @@ impl NotificationEventKind {
             Self::CheckFailed => NotificationCategory::FailedChecks,
             Self::PolicyAcknowledgementReminder
             | Self::OffboardingOverdue
+            | Self::NewHireOverdue
             | Self::AccessReviewOverdue
             | Self::AccessReviewNotStarted => NotificationCategory::DueReminders,
             Self::PolicyApprovalRequested | Self::ApprovalRequested | Self::ApprovalDecided => {

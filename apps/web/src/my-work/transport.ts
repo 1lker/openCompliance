@@ -100,6 +100,7 @@ const workActions: readonly WorkAction[] = [
   "complete_training",
   "complete_task",
   "open_offboarding",
+  "open_new_hire",
   "review_access",
   "sign_off_access_review",
 ];
@@ -160,6 +161,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "mention",
   "ad_hoc_task",
   "offboarding_overdue",
+  "new_hire_step",
   "access_review",
 ];
 const workKinds = allWorkKinds;
@@ -713,6 +715,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     // A leaver with overdue access removals opens their offboarding record on the Leavers tab.
     case "offboarding_overdue":
       return peopleHref({ tab: "leavers", peek: item.id });
+    // Open onboarding steps open the new hire's checklist on the New hires tab.
+    case "new_hire_step":
+      return peopleHref({ tab: "new-hires", peek: item.id });
     case "access_review":
       return accessReviewsHref({ reviewId: item.id });
   }

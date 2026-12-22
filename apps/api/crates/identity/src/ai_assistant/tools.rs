@@ -152,7 +152,7 @@ pub(crate) fn limit_fields(
                 if let Some(items) = group.get_mut("items").and_then(Value::as_array_mut) {
                     for item in items {
                         let field = match item["kind"].as_str() {
-                            Some("offboarding_overdue") => "title",
+                            Some("offboarding_overdue" | "new_hire_step") => "title",
                             // The excerpt starts with the comment author's display name.
                             Some("mention") => "detail",
                             _ => continue,
@@ -194,6 +194,7 @@ pub(crate) fn limit_fields(
                             | "access_review_not_started",
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
+                        Some("new_hire_overdue") => "A new hire step is overdue",
                         Some("mention") => "You were mentioned in a comment",
                         Some("break_glass_sign_in") => {
                             "An administrator signed in using break-glass access"
@@ -234,6 +235,7 @@ pub(crate) fn limit_fields(
                         "requestId",
                         "requestNumber",
                         "offboardingRecord",
+                        "newHireRecord",
                     ],
                 );
             }
@@ -1268,6 +1270,20 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: "Offboarding",
         description: "Offboarding details. Use the ID from list_offboardings.",
         path: "/program/offboarding/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_new_hires",
+        title: "New hires",
+        description: "New hires visible to you, each with the steps of their checklist.",
+        path: "/program/new-hires",
+        arguments: &[PAGE],
+    },
+    Tool {
+        name: "get_new_hire",
+        title: "New hire",
+        description: "One new hire's checklist. Use the ID from list_new_hires.",
+        path: "/program/new-hires/{id}",
         arguments: &[ID],
     },
     Tool {

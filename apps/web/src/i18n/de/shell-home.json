@@ -771,6 +771,7 @@
       "hintSes": "Verwenden Sie die SMTP-Anmeldedaten aus der SES-Konsole, nicht Ihre AWS-Zugriffsschlüssel."
     },
     "offboardingOverdue": "Offboarding überfällig",
+    "newHireOverdue": "Onboarding-Schritt überfällig",
     "accessReviewAssigned": "Zugriffsüberprüfung zugewiesen",
     "accessReviewOverdue": "Zugriffsüberprüfung überfällig",
     "accessReviewNotStarted": "Geplante Zugriffsüberprüfung nicht gestartet"
@@ -1907,6 +1908,7 @@
     "policy_acknowledgement_reminder": "Bitte bestätigen Sie {{title}}",
     "work_digest": "Ihre Aufgabenübersicht: {{title}}",
     "offboarding_overdue": "Das Offboarding für {{title}} ist überfällig",
+    "new_hire_overdue": "Das Onboarding für {{title}} ist überfällig",
     "access_review_assigned": "Zugriffsüberprüfung Ihnen zugewiesen: {{title}}",
     "access_review_overdue": "Zugriffsüberprüfung überfällig: {{title}}",
     "access_review_not_started": "Geplante Zugriffsüberprüfung nicht gestartet: {{title}}"

@@ -82,12 +82,14 @@ pub enum WorkKind {
     AdHocTask,
     /// A leaver whose access removal or offboarding task is past its deadline.
     OffboardingOverdue,
+    /// Open steps of a new hire's checklist the member owns, or overdue ones nobody owns.
+    NewHireStep,
     /// An access review with accounts to finish, or that waits for its sign-off.
     AccessReview,
 }
 
 impl WorkKind {
-    const ALL: [Self; 40] = [
+    const ALL: [Self; 41] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -127,6 +129,7 @@ impl WorkKind {
         Self::Mention,
         Self::AdHocTask,
         Self::OffboardingOverdue,
+        Self::NewHireStep,
         Self::AccessReview,
     ];
 
@@ -171,6 +174,7 @@ impl WorkKind {
             Self::Mention => "mention",
             Self::AdHocTask => "ad_hoc_task",
             Self::OffboardingOverdue => "offboarding_overdue",
+            Self::NewHireStep => "new_hire_step",
             Self::AccessReview => "access_review",
         }
     }
@@ -238,6 +242,8 @@ pub(crate) enum WorkAction {
     CompleteTask,
     /// Open the leaver's offboarding record and confirm what was removed.
     OpenOffboarding,
+    /// Open the new hire's checklist and confirm what is done.
+    OpenNewHire,
     /// Decide the accounts of an access review and record what was removed or changed.
     ReviewAccess,
     /// Sign a finished access review off.
@@ -283,6 +289,7 @@ impl WorkAction {
             Self::CompleteTraining => "complete_training",
             Self::CompleteTask => "complete_task",
             Self::OpenOffboarding => "open_offboarding",
+            Self::OpenNewHire => "open_new_hire",
             Self::ReviewAccess => "review_access",
             Self::SignOffAccessReview => "sign_off_access_review",
         }

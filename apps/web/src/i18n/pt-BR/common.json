@@ -451,6 +451,21 @@
       "open": "Em aberto",
       "overdue": "Em atraso"
     },
+    "new_hire": {
+      "in_progress": "Em andamento",
+      "overdue": "Em atraso",
+      "completed": "Concluído",
+      "completed_late": "Concluído com atraso",
+      "left": "Saiu antes de concluir"
+    },
+    "new_hire_step": {
+      "on_time": "Concluído",
+      "late": "Concluído com atraso",
+      "open": "Em aberto",
+      "overdue": "Em atraso",
+      "left_open": "Não concluído",
+      "not_required": "Não exigido"
+    },
     "offboarding": {
       "on_time": "Removido no prazo",
       "late": "Removido com atraso",

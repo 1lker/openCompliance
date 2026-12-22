@@ -1612,6 +1612,7 @@
     "rule": "Rule"
   },
   "opensOffboardingRecord": "opens the offboarding record",
+  "opensOnboardingChecklist": "opens the onboarding checklist",
   "plan": {
     "title": "Plan",
     "planning": "Planning",

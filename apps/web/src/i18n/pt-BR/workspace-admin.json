@@ -1712,6 +1712,7 @@
       "mention": "Menção",
       "ad_hoc_task": "Tarefa",
       "offboarding_overdue": "Desligamento atrasado",
+      "new_hire_step": "Etapa de integração",
       "access_review": "Análise de acesso"
     },
     "scope": {
@@ -1850,6 +1851,15 @@
     },
     "overdueOffboardingItems_one": "{{value}} em atraso",
     "overdueOffboardingItems_other": "{{value}} em atraso",
+    "newHireSteps_one": "{{value}} etapa",
+    "newHireSteps_other": "{{value}} etapas",
+    "newHireSteps_many": "{{value}} etapas",
+    "newHireStep": {
+      "policies": "Políticas confirmadas",
+      "trainings": "Treinamentos concluídos",
+      "screening": "Verificação de antecedentes",
+      "device": "Dispositivo configurado"
+    },
     "overdueOffboardingItems_many": "{{value}} em atraso",
     "accessReviewLeft_one": "{{value}} conta restante",
     "accessReviewLeft_other": "{{value}} contas restantes",

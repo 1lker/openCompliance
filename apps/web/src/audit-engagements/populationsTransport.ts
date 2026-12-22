@@ -66,7 +66,7 @@ function isRow(value: unknown): value is PopulationRow {
     && isNullableString(value.drawId)
     && (value.evidence === undefined || value.evidence === "held" || value.evidence === "outstanding")
     && (value.drawId === null) === (value.evidence === undefined)
-    && typeof value.offboardingRecord === "boolean"
+    && typeof value.offboardingRecord === "boolean" && typeof value.newHireRecord === "boolean"
     && isNullableString(value.requestId)
     && (value.requestNumber === null || isPositiveSafeInteger(value.requestNumber))
     && (value.requestId === null) === (value.requestNumber === null);

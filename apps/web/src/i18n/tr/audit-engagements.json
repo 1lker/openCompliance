@@ -1612,6 +1612,7 @@
     "rule": "Kural"
   },
   "opensOffboardingRecord": "işten ayrılma kaydını açar",
+  "opensOnboardingChecklist": "işe giriş kontrol listesini açar",
   "plan": {
     "title": "Plan",
     "planning": "Planlama",

@@ -14,6 +14,7 @@ import {
 import { listDevices, listMyDevices, type DevicesQuery } from "./devicesTransport";
 import { listSourceAccounts, readPeopleSource, type SourceAccountsQuery } from "./sourceTransport";
 import { listOffboarding, type OffboardingQuery, type OffboardingRecord } from "./offboardingTransport";
+import { listNewHires, readNewHire, type NewHirePage, type NewHireQuery, type NewHireRecord, type NewHireSteps } from "./newHiresTransport";
 import { STALE_TIME } from "../shared/queryTiming";
 
 /** Query keys of the People page and of a member's own trainings, all scoped to the signed-in session. */
@@ -28,6 +29,9 @@ export const peopleKeys = {
   mine: (access: WorkspaceAccess) => ["my-trainings", ...sessionScopeKey(access)] as const,
   leavers: (access: WorkspaceAccess) => [...peopleKeys.all(access), "leavers"] as const,
   leaversPage: (access: WorkspaceAccess, query: OffboardingQuery) => [...peopleKeys.leavers(access), query] as const,
+  newHires: (access: WorkspaceAccess) => [...peopleKeys.all(access), "new-hires"] as const,
+  newHiresPage: (access: WorkspaceAccess, query: NewHireQuery) => [...peopleKeys.newHires(access), query] as const,
+  newHire: (access: WorkspaceAccess, id: string) => [...peopleKeys.all(access), "new-hire", id] as const,
   devices: (access: WorkspaceAccess) => [...peopleKeys.all(access), "devices"] as const,
   devicesPage: (access: WorkspaceAccess, query: DevicesQuery) => [...peopleKeys.devices(access), query] as const,
   source: (access: WorkspaceAccess) => [...peopleKeys.all(access), "source"] as const,
@@ -82,6 +86,36 @@ export function rememberLeaver(queryClient: QueryClient, access: WorkspaceAccess
   queryClient.setQueriesData<{ records: OffboardingRecord[] }>({ queryKey: peopleKeys.leavers(access) }, (page) =>
     page ? { ...page, records: page.records.map((item) => item.id === record.id ? record : item) } : page);
   void queryClient.invalidateQueries({ queryKey: peopleKeys.leavers(access) });
+}
+
+export function newHiresPageQuery(access: WorkspaceAccess, query: NewHireQuery) {
+  return queryOptions({
+    queryKey: peopleKeys.newHiresPage(access, query),
+    queryFn: ({ signal }) => listNewHires(access, query, withRequestTimeout(signal)),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function newHirePeekQuery(access: WorkspaceAccess, id: string) {
+  return queryOptions({
+    queryKey: peopleKeys.newHire(access, id),
+    queryFn: ({ signal }) => readNewHire(access, id, withRequestTimeout(signal)),
+  });
+}
+
+/**
+ * Writes what the server returned after a change, one checklist or how the steps are tracked, into every loaded page
+ * of new hires, and refreshes the pages, whose states and counts the server derives from it.
+ */
+export function rememberNewHires(queryClient: QueryClient, access: WorkspaceAccess,
+  saved: { record: NewHireRecord } | { steps: NewHireSteps }) {
+  queryClient.setQueriesData<NewHirePage>({ queryKey: peopleKeys.newHires(access) }, (page) => {
+    if (!page) return page;
+    if ("steps" in saved) return { ...page, ...saved.steps };
+    return { ...page, records: page.records.map((item) => item.id === saved.record.id ? saved.record : item) };
+  });
+  if ("record" in saved) queryClient.setQueryData(peopleKeys.newHire(access, saved.record.id), saved.record);
+  void queryClient.invalidateQueries({ queryKey: peopleKeys.newHires(access) });
 }
 
 export function peoplePageQuery(access: WorkspaceAccess, query: PeopleQuery) {

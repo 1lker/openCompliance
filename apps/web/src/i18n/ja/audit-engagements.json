@@ -1612,6 +1612,7 @@
   "administratorAccountsInLabel": "{{label}}の管理者アカウント",
   "requestNumber": "依頼 R-{{number}}",
   "opensOffboardingRecord": "退職手続きの記録を開きます",
+  "opensOnboardingChecklist": "入社手続きのチェックリストを開きます",
   "plan": {
     "title": "計画",
     "planning": "計画立案",

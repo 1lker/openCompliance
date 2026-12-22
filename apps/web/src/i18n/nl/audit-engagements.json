@@ -1612,6 +1612,7 @@
   "administratorAccountsInLabel": "Beheerdersaccounts in {{label}}",
   "requestNumber": "Verzoek R-{{number}}",
   "opensOffboardingRecord": "opent het record van de uitdiensttreding",
+  "opensOnboardingChecklist": "opent de onboardingchecklist",
   "plan": {
     "title": "Planning",
     "planning": "Voorbereiding",

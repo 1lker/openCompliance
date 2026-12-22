@@ -1656,6 +1656,7 @@
   "administratorAccountsInLabel": "Contas de administrador em {{label}}",
   "requestNumber": "Solicitação R-{{number}}",
   "opensOffboardingRecord": "abre o registro de desligamento",
+  "opensOnboardingChecklist": "abre a lista de integração",
   "plan": {
     "title": "Plano",
     "planning": "Planejamento",

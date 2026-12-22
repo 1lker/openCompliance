@@ -560,6 +560,19 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    // The joiner's onboarding checklist is shared by the sample, and only by it.
+    sqlx::query(
+        "INSERT INTO new_hires (workspace_id, person_id, start_on, added_by_member_id)
+         SELECT workspace_id, id, joined_on, 'operator' FROM policy_directory_people
+         WHERE workspace_id = $1 AND display_name = 'Ada Joiner'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let checklist = format!("{people_path}/samples/1/new-hire");
+    let unsampled = call(&app, &checklist, &reviewer, None).await;
+    assert_eq!(unsampled.0, StatusCode::NOT_FOUND);
     let mut pick = json!({"workspaceId":workspace,"memberId":"reviewer"});
     pick["method"] = json!("manual");
     pick["ordinals"] = json!([1]);
@@ -568,6 +581,14 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
     assert_eq!(drawn["population"]["rowCount"], 1);
     assert_eq!(drawn["population"]["outstandingSamples"], 1);
     let (_, sampled) = call(&app, &people_path, &operator, None).await;
+    assert_eq!(sampled["rows"][0]["newHireRecord"], true);
+    let (status, shared) = call(&app, &checklist, &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{shared}");
+    assert_eq!(shared["record"]["person"]["displayName"], "Ada Joiner");
+    assert_eq!(shared["record"]["person"]["email"], Value::Null);
+    for outsider in [&unassigned, &foreign] {
+        assert_eq!(call(&app, &checklist, outsider, None).await, unsampled);
+    }
     assert_eq!(sampled["rows"].as_array().unwrap().len(), 1);
     assert_eq!(sampled["rows"][0]["evidence"], "outstanding");
     let (status, requests) = call(&app, &format!("{root}/requests"), &operator, None).await;

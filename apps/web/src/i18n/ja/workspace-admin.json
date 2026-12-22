@@ -1679,6 +1679,7 @@
       "mention": "メンション",
       "ad_hoc_task": "タスク",
       "offboarding_overdue": "期限を過ぎた退職手続き",
+      "new_hire_step": "入社手続きの項目",
       "access_review": "アクセス権レビュー"
     },
     "scope": {
@@ -1814,6 +1815,14 @@
     },
     "overdueOffboardingItems_one": "期限超過{{value}}件",
     "overdueOffboardingItems_other": "期限超過{{value}}件",
+    "newHireSteps_one": "{{value}}項目",
+    "newHireSteps_other": "{{value}}項目",
+    "newHireStep": {
+      "policies": "ポリシーの確認",
+      "trainings": "研修の修了",
+      "screening": "身元審査",
+      "device": "デバイスの設定"
+    },
     "accessReviewLeft_one": "残り{{value}}アカウント",
     "accessReviewLeft_other": "残り{{value}}アカウント",
     "accessReviewReady": "最終承認待ち",

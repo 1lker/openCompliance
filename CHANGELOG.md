@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- New hires: **People**, **New hires** lists everyone who starts, each with one onboarding checklist. Policies,
+  trainings, background screening and the device are read from the records you already keep, and your team can add
+  its own steps with an owner and a due date counted from the start date. A step's owner sees it in My work and is
+  told once when it is overdue. An auditor who samples a new hire sees that person's checklist. People who already
+  worked for you when a source of people was first read are not new hires. Upgrade applies migration
+  `0591_new_hires`.
 - People can come from Google Workspace, Okta or Microsoft Entra ID. Choose the source under **People**,
   **Source**; it then replaces the connected HR systems, so there is one source at any time. Accounts that are
   no person are left out and can be corrected, and a suspended or deleted account is a possible leaver until

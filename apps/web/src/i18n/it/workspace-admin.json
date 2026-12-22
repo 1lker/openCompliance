@@ -1712,6 +1712,7 @@
       "mention": "Menzione",
       "ad_hoc_task": "Attività",
       "offboarding_overdue": "Uscita in ritardo",
+      "new_hire_step": "Passaggio di inserimento",
       "access_review": "Riesame degli accessi"
     },
     "scope": {
@@ -1850,6 +1851,15 @@
     },
     "overdueOffboardingItems_one": "In ritardo: {{value}}",
     "overdueOffboardingItems_other": "In ritardo: {{value}}",
+    "newHireSteps_one": "{{value}} passaggio",
+    "newHireSteps_other": "{{value}} passaggi",
+    "newHireSteps_many": "{{value}} passaggi",
+    "newHireStep": {
+      "policies": "Policy confermate",
+      "trainings": "Corsi completati",
+      "screening": "Verifiche preliminari",
+      "device": "Dispositivo configurato"
+    },
     "overdueOffboardingItems_many": "In ritardo: {{value}}",
     "accessReviewLeft_one": "{{value}} account rimasto",
     "accessReviewLeft_other": "{{value}} account rimasti",

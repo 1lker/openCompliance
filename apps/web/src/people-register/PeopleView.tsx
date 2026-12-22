@@ -13,14 +13,18 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import AddNewHireDialog from "./AddNewHireDialog";
 import DeviceList from "./DeviceList";
 import LeaverList from "./LeaverList";
+import NewHireList from "./NewHireList";
+import NewHireStepsDrawer from "./NewHireStepsDrawer";
+import { exportNewHires } from "./newHiresTransport";
 import { exportOffboarding } from "./offboardingTransport";
 import OffboardingSetupDrawer from "./OffboardingSetupDrawer";
 import OrgChart from "./OrgChart";
 import PeopleList from "./PeopleList";
 import SourceTab, { failureText } from "./SourceTab";
-import { leaversPageQuery, peopleKeys, peopleSourceQuery, rememberTraining } from "./queries";
+import { leaversPageQuery, newHiresPageQuery, peopleKeys, peopleSourceQuery, rememberTraining } from "./queries";
 import { isPeopleTab, parsePeopleRoute, peopleHref, peopleSearch, type PeopleRoute, type PeopleTab } from "./route";
 import TrainingCatalogue from "./TrainingCatalogue";
 import TrainingDrawer from "./TrainingDrawer";
@@ -33,6 +37,7 @@ const TABS: readonly { id: PeopleTab; label: string }[] = [
   { id: "devices", get label() { return translate("peopleView.devices"); } },
   { id: "org-chart", get label() { return translate("peopleView.organisationChart"); } },
   { id: "trainings", get label() { return translate("peopleView.trainings"); } },
+  { id: "new-hires", get label() { return translate("newHires.title"); } },
   { id: "leavers", get label() { return translate("peopleView.leavers"); } },
   { id: "source", get label() { return translate("peopleView.source"); } },
 ];
@@ -41,7 +46,8 @@ const TABS: readonly { id: PeopleTab; label: string }[] = [
  * DESIGN.md pattern 5 (people tables) inside pattern 1 (register), under its own People rail item: everyone the program
  * covers, from the identity
  * provider, the HR roster and manual entries, with their policies, trainings and screening; and the trainings
- * assigned to them, each with who has completed it; and everyone who left, with the proof that their access was removed
+ * assigned to them, each with who has completed it; everyone who started, with their onboarding checklist; and everyone
+ * who left, with the proof that their access was removed
  * from each system on time; and every managed device by person, with the security settings its device manager
  * reports. The directory's groups and exclusions open in a side drawer, and so do the systems and the
  * deadline leavers are checked against.
@@ -64,11 +70,17 @@ export default function PeopleView({
   const [addingPerson, setAddingPerson] = useState(false);
   const [creating, setCreating] = useState<"blank" | "catalogue" | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [stepsOpen, setStepsOpen] = useState(false);
+  const [addingNewHire, setAddingNewHire] = useState(false);
   const [exporting, setExporting] = useState(false);
   const toast = useActionToast();
   const leavers = useQuery({
     ...leaversPageQuery(access, { period: route.period, state: route.leaverState, page: route.page }),
     enabled: route.tab === "leavers",
+  });
+  const newHires = useQuery({
+    ...newHiresPageQuery(access, { period: route.period, state: route.newHireState, page: route.page }),
+    enabled: route.tab === "new-hires",
   });
   // The list says when someone in the source may have left; without an answer it simply says nothing.
   const source = useQuery({ ...peopleSourceQuery(access), enabled: route.tab === "people" });
@@ -78,29 +90,41 @@ export default function PeopleView({
     onNavigateSearch(peopleSearch({ ...route, ...next }), options);
   const onScopeError = (failure: unknown) => onAccessChange(failure instanceof ApiError ? failure : undefined);
 
-  const exportLeavers = () => {
+  const exportList = () => {
     if (exporting) return;
+    const [read, done, failed] = route.tab === "new-hires"
+      ? [exportNewHires, t("newHires.exported"), t("newHires.couldNotExport")] as const
+      : [exportOffboarding, t("peopleView.leaversExportedAsCSV"), t("peopleView.couldNotExportLeavers")] as const;
     setExporting(true);
     const controller = new AbortController();
-    void exportOffboarding(access, route.period, withRequestTimeout(controller.signal)).then(
-      ({ blob, filename }) => { saveBlob(blob, filename); toast.done(t("peopleView.leaversExportedAsCSV")); },
+    void read(access, route.period, withRequestTimeout(controller.signal)).then(
+      ({ blob, filename }) => { saveBlob(blob, filename); toast.done(done); },
       (failure: unknown) => {
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onScopeError(failure);
-        else toast.failed(t("peopleView.couldNotExportLeavers"));
+        else toast.failed(failed);
       },
     ).finally(() => setExporting(false));
   };
 
   const primaryAction = route.tab === "trainings"
     ? <Button data-create-action="true" label={t("peopleView.newTraining")} variant="primary" onClick={() => setCreating("blank")} />
+    : route.tab === "new-hires"
+      ? <Button data-create-action="true" label={t("newHires.add")} variant="primary" onClick={() => setAddingNewHire(true)} />
     : route.tab === "leavers"
       ? <Button label={leavers.data?.systems.some((system) => system.kind === "checklist") ? t("peopleView.offboardingSettings") : t("peopleView.systemsDeadline")}
         variant="secondary" isDisabled={!leavers.data} onClick={() => setSetupOpen(true)} />
       : <Button data-create-action="true" label={t("peopleView.addPerson")} variant="primary" onClick={() => setAddingPerson(true)} />;
   const secondaryActions = route.tab === "people" || route.tab === "devices" || route.tab === "org-chart"
     ? <Button label={t("peopleView.groupsExclusions")} variant="secondary" onClick={() => setDirectoryOpen(true)} />
+    : route.tab === "new-hires"
+    ? (
+      <>
+        <Button label={t("newHires.steps")} variant="secondary" isDisabled={!newHires.data} onClick={() => setStepsOpen(true)} />
+        <Button label={t("peopleView.exportCSV")} variant="secondary" isLoading={exporting} onClick={exportList} />
+      </>
+    )
     : route.tab === "leavers"
-    ? <Button label={t("peopleView.exportCSV")} variant="secondary" isLoading={exporting} onClick={exportLeavers} />
+    ? <Button label={t("peopleView.exportCSV")} variant="secondary" isLoading={exporting} onClick={exportList} />
     : route.tab === "trainings"
       ? <Button label={t("catalogue.title")} variant="secondary" onClick={() => setCreating("catalogue")} />
       : undefined;
@@ -146,6 +170,19 @@ export default function PeopleView({
             onClose={() => setSetupOpen(false)}
             onScopeError={onScopeError}
           />
+          <NewHireStepsDrawer access={access} isOpen={stepsOpen} steps={newHires.data} onClose={() => setStepsOpen(false)}
+            onScopeError={onScopeError} />
+          {addingNewHire && (
+            <AddNewHireDialog
+              access={access}
+              onClose={() => setAddingNewHire(false)}
+              onAdded={(record) => {
+                setAddingNewHire(false);
+                navigate({ peek: record.id }, { settled: true });
+              }}
+              onScopeError={onScopeError}
+            />
+          )}
           <OverlayPresence value={creating}>
             {(source) => {
               const props = {
@@ -168,6 +205,9 @@ export default function PeopleView({
     >
       {route.tab === "source" ? (
         <SourceTab access={access} route={route} onNavigate={navigate} onScopeError={onScopeError} />
+      ) : route.tab === "new-hires" ? (
+        <NewHireList access={access} route={route} onNavigate={navigate} onAdd={() => setAddingNewHire(true)}
+          onScopeError={onScopeError} />
       ) : route.tab === "leavers" ? (
         <LeaverList access={access} route={route} onNavigate={navigate} onOpenSetup={() => setSetupOpen(true)}
           onScopeError={onScopeError} />

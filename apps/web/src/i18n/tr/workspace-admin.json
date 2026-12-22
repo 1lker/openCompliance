@@ -1679,6 +1679,7 @@
       "mention": "Bahsetme",
       "ad_hoc_task": "Görev",
       "offboarding_overdue": "Geciken işten ayrılma",
+      "new_hire_step": "İşe giriş adımı",
       "access_review": "Erişim incelemesi"
     },
     "scope": {
@@ -1814,6 +1815,14 @@
     },
     "overdueOffboardingItems_one": "{{value}} gecikmiş işlem",
     "overdueOffboardingItems_other": "{{value}} gecikmiş işlem",
+    "newHireSteps_one": "{{value}} adım",
+    "newHireSteps_other": "{{value}} adım",
+    "newHireStep": {
+      "policies": "Politikalar onaylandı",
+      "trainings": "Eğitimler tamamlandı",
+      "screening": "Özgeçmiş taraması",
+      "device": "Cihaz hazır"
+    },
     "accessReviewLeft_one": "{{value}} hesap kaldı",
     "accessReviewLeft_other": "{{value}} hesap kaldı",
     "accessReviewReady": "Onaya hazır",

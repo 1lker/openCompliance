@@ -1615,6 +1615,20 @@ pub(crate) async fn apply_roster_people_in_tx(
             HrStatus::NotStarted | HrStatus::Other => {}
         }
     }
+    if only.is_none() {
+        // Whoever started by the first full read already worked here and is not a new hire.
+        sqlx::query(
+            "INSERT INTO people_source_first_reads (workspace_id, provider, first_read_on)
+             SELECT $1, unnest($2::text[]), $3
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(workspace_id)
+        .bind(&roster_providers)
+        .bind(today)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     Ok(applied)
 }
 

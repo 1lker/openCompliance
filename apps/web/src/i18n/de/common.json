@@ -450,6 +450,21 @@
       "open": "Offen",
       "overdue": "Überfällig"
     },
+    "new_hire": {
+      "in_progress": "In Arbeit",
+      "overdue": "Überfällig",
+      "completed": "Abgeschlossen",
+      "completed_late": "Verspätet abgeschlossen",
+      "left": "Vor Abschluss ausgeschieden"
+    },
+    "new_hire_step": {
+      "on_time": "Erledigt",
+      "late": "Verspätet erledigt",
+      "open": "Offen",
+      "overdue": "Überfällig",
+      "left_open": "Nicht erledigt",
+      "not_required": "Nicht erforderlich"
+    },
     "offboarding": {
       "on_time": "Fristgerecht entfernt",
       "late": "Verspätet entfernt",

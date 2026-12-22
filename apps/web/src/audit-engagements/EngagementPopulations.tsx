@@ -11,6 +11,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { readSampledNewHire } from "../people-register/newHiresTransport";
 import { readSampledOffboarding } from "../people-register/offboardingTransport";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -335,6 +336,7 @@ function DrawDrawer({ access, engagementId, population, isOpen, onClose, onDrawn
 }
 
 const LeaverPeek = lazy(() => import("../people-register/LeaverPeek"));
+const NewHirePeek = lazy(() => import("../people-register/NewHirePeek"));
 
 /**
  * The offboarding record that answers a sampled leaver, read through the engagement: every system the leaver's access
@@ -369,6 +371,37 @@ function SampledOffboarding({ access, engagementId, populationId, ordinal, onClo
   );
 }
 
+/**
+ * The onboarding checklist that answers a sampled new hire, read through the engagement: each
+ * step with the day it was done and what proves it. Nothing can be confirmed or withdrawn from here.
+ */
+function SampledNewHire({ access, engagementId, populationId, ordinal, onClose, onAuthFailure }: {
+  access: WorkspaceAccess;
+  engagementId: string;
+  populationId: string;
+  ordinal: number;
+  onClose: () => void;
+  onAuthFailure: (error?: ApiError) => void;
+}) {
+  const record = useQuery({
+    queryKey: [...auditEngagementKeys.population(access, engagementId, populationId), "new-hire", ordinal],
+    queryFn: ({ signal }) => readSampledNewHire(access, engagementId, populationId, ordinal, withRequestTimeout(signal)),
+  });
+  return (
+    <Suspense fallback={null}>
+      <NewHirePeek
+        access={access}
+        record={record.data}
+        loading={record.isPending}
+        onClose={onClose}
+        hasNavigation={false}
+        onScopeError={(failure) => { if (isAuthError(failure)) onAuthFailure(failure); }}
+        readOnly
+      />
+    </Suspense>
+  );
+}
+
 /** One population: what it is, its gaps, its draws and its rows. */
 function PopulationPanel({ access, engagement, population, canRelease, onClose, onChanged, onAuthFailure }: {
   access: WorkspaceAccess;
@@ -387,6 +420,8 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
   const [after, setAfter] = useState<number | null>(null);
   // The sampled leaver whose offboarding record is open over this panel.
   const [offboarding, setOffboarding] = useState<number | null>(null);
+  // The sampled new hire whose checklist is open over this panel.
+  const [newHire, setNewHire] = useState<number | null>(null);
   const detailKey = [...auditEngagementKeys.population(access, engagement.id, population.id), after] as const;
   const detail = useQuery({
     queryKey: detailKey,
@@ -415,7 +450,7 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
       <InfoDrawer
         title={populationTitle(population)}
         subtitle={auditT("versionVersionValue", { version: inlineCount(population.version), value: population.latest ? "" : translate("newerVersionSuffix") })}
-        isOpen={offboarding === null}
+        isOpen={offboarding === null && newHire === null}
         onClose={onClose}
         isBusy={releasing}
         footer={(
@@ -509,7 +544,9 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
                       : <InlineFacts items={[auditT("requestNumber", { number: row.requestNumber }), <DateText value={row.occurredAt} withTime />]} />}
                     {...(row.offboardingRecord
                       ? { onActivate: () => setOffboarding(row.ordinal), activateHint: auditT("opensOffboardingRecord") }
-                      : {})}
+                      : row.newHireRecord
+                        ? { onActivate: () => setNewHire(row.ordinal), activateHint: auditT("opensOnboardingChecklist") }
+                        : {})}
                   />
                 ))}
               </Rows>
@@ -532,6 +569,16 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
           populationId={population.id}
           ordinal={offboarding}
           onClose={() => setOffboarding(null)}
+          onAuthFailure={onAuthFailure}
+        />
+      )}
+      {newHire !== null && (
+        <SampledNewHire
+          access={access}
+          engagementId={engagement.id}
+          populationId={population.id}
+          ordinal={newHire}
+          onClose={() => setNewHire(null)}
           onAuthFailure={onAuthFailure}
         />
       )}

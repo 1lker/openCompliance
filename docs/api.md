@@ -248,6 +248,7 @@ For a detail taken from a list, repeat the filters and page or cursor arguments 
 | Management reviews | `list_management_reviews`, `get_management_review` | `create_management_review`†, `update_management_review`†, `create_management_review_action`† |
 | Manual evidence | `list_manual_evidence`, `get_manual_evidence` | `record_manual_evidence`† |
 | Members | `list_members`, `get_member` | — |
+| New hires | `list_new_hires`, `get_new_hire` | — |
 | Obligations | `list_obligations`, `get_obligation` | `create_governance_record`†, `update_governance_record`† |
 | Offboarding cases | `list_offboardings`, `get_offboarding` | — |
 | Offboarding systems | `list_offboarding_systems`, `get_offboarding_system` | `create_offboarding_system`† |

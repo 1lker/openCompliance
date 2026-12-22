@@ -1656,6 +1656,7 @@
   "administratorAccountsInLabel": "Account amministratore in {{label}}",
   "requestNumber": "Richiesta R-{{number}}",
   "opensOffboardingRecord": "apre la scheda di uscita",
+  "opensOnboardingChecklist": "apre la lista di inserimento",
   "plan": {
     "title": "Piano",
     "planning": "Pianificazione",

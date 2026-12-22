@@ -771,6 +771,7 @@
       "hintSes": "AWSのアクセスキーではなく、SESコンソールのSMTP認証情報を使ってください。"
     },
     "offboardingOverdue": "退職手続きの期限超過",
+    "newHireOverdue": "入社手続きの期限超過",
     "accessReviewAssigned": "アクセス権レビューの割り当て",
     "accessReviewOverdue": "アクセス権レビューの期限超過",
     "accessReviewNotStarted": "予定されたアクセス権レビューが未開始"
@@ -1907,6 +1908,7 @@
     "policy_acknowledgement_reminder": "{{title}}を確認してください",
     "work_digest": "作業ダイジェスト：{{title}}",
     "offboarding_overdue": "{{title}}の退職手続きが期限を過ぎています",
+    "new_hire_overdue": "{{title}}の入社手続きが期限を過ぎています",
     "access_review_assigned": "アクセス権レビューの担当になりました：{{title}}",
     "access_review_overdue": "期限を過ぎたアクセス権レビュー：{{title}}",
     "access_review_not_started": "予定されたアクセス権レビューが未開始：{{title}}"
