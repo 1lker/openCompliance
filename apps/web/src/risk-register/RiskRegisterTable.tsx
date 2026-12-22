@@ -36,7 +36,7 @@ function riskFacts(risk: Risk, grouped: boolean) {
   const label = rating ? translate("risks.riskWithInputs", { rating, inputs }) : (inputs ?? translate("risks.notAssessed"));
   return {
     owner: risk.owner
-      ? personInSentence(risk.owner, risk.ownerActive)
+      ? <PersonCell person={risk.owner} label={personInSentence(risk.owner, risk.ownerActive)} />
       : ownerStatus ? translate("risks.ownerWithStatus", { name: unknownMemberLabel(), status: ownerStatus }) : unknownMemberLabel(),
     rating: grouped ? inputs : level && !showLifecycle(risk)
       ? <LevelMark level={level} label={label} />
@@ -46,11 +46,9 @@ function riskFacts(risk: Risk, grouped: boolean) {
 }
 
 /** Keep the rating under its sort header, or beside the title when the table stacks. */
-function RiskRow({ risk, owner, title, menu, columns, threads, hasLifecycle }: {
+function RiskRow({ risk, title, menu, columns, threads, hasLifecycle }: {
   hasLifecycle: boolean;
   risk: Risk;
-  /** The owner in words, for the line under the title. */
-  owner: ReactNode;
   title: ReactNode;
   menu: ReactNode;
   columns: RowColumn[];
@@ -59,16 +57,14 @@ function RiskRow({ risk, owner, title, menu, columns, threads, hasLifecycle }: {
   const wide = useRowColumns();
   const lifecycle = showLifecycle(risk);
   const rating = columns.find(({ key }) => key === "rating")?.content;
-  const meta = columns
-    .filter(({ key }) => key === "owner" || key === "treatment" || (lifecycle && key === "rating"))
-    .map(({ key, content }) => (key === "owner" ? owner : content));
+  const meta = columns.filter(({ key }) => key === "owner" || key === "treatment" || (lifecycle && key === "rating"));
   return (
     <RowSummary
       title={title}
       menu={menu}
       statusSize={hasLifecycle ? undefined : "none"}
       status={lifecycle ? <RiskStatusCell risk={risk} isOneLine /> : !wide && rating}
-      meta={<InlineFacts items={meta} />}
+      meta={<InlineFacts items={meta.map(({ content }) => content)} />}
       columns={columns}
       date={threads}
     />
@@ -154,7 +150,7 @@ export default function RiskRegisterTable({
     return [
       { key: "rating", size: "rating", content: facts.rating },
       { key: "treatment", size: "short", content: facts.treatment },
-      { key: "owner", size: "person", content: risk.owner ? <PersonCell person={risk.owner} label={personInSentence(risk.owner, risk.ownerActive)} /> : facts.owner },
+      { key: "owner", size: "person", content: facts.owner },
       // A place for comments only while a row of the list has one, so no register carries an empty column.
       ...(commentCounts && commentCounts.size > 0
         ? [commentColumn(commentCounts.get(risk.id))]
@@ -169,7 +165,6 @@ export default function RiskRegisterTable({
     renderCell: (risk) => (
       <RiskRow
         risk={risk}
-        owner={riskFacts(risk, false).owner}
         hasLifecycle={hasLifecycle}
         title={titleLink(risk)}
         menu={rowMenu(risk)}

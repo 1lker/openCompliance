@@ -8,6 +8,15 @@
 
 .oc-list-row-title .oc-person-cell { display: inline-flex; align-items: center; }
 
+/* In the line under a title the initials take no height of their own, so every word keeps one baseline. */
+.oc-list-row-meta .oc-person-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  margin-block: calc((1lh - 1.375rem) / 2);
+  vertical-align: top;
+}
+
 .oc-person-cell { gap: var(--spacing-2); }
 
 .oc-person-cell > :last-child {
