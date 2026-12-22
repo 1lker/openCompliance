@@ -17,6 +17,9 @@ use axum::{
 use chrono::Days;
 use open_compliance_core::{
     installation_identity,
+    notification_events::{
+        self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
+    },
     server_secret::{EncryptionSecret, Purpose},
 };
 use serde_json::{Value, json};
@@ -1092,12 +1095,48 @@ async fn workspace_defaults_apply_to_digests_and_paused_installation_halts_worke
                 "name": "#paused",
                 "kind": "slack",
                 "url": SLACK_URL,
-                "events": ["connector_health"],
+                "events": ["connector_health", "due_reminders"],
             })),
         )
         .await;
         let dest_id = created["destination"]["id"].as_str().unwrap().to_owned();
         let dest_id_num: i64 = dest_id.parse().unwrap();
+
+        // An overdue leaver is named in the email to the person responsible, never on a shared channel.
+        let mut tx = pool.begin().await.unwrap();
+        notification_events::emit(
+            &mut tx,
+            NewNotificationEvent::new(
+                &workspace,
+                NotificationEventKind::OffboardingOverdue,
+                "offboarding-overdue:1:access",
+                NotificationTarget::new("offboarding", "1", "Lee Leaver", "/people"),
+                RecipientScope::members(["priya"]),
+            ),
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        worker::run_once(&super::app_state(&pool, None), &cfg)
+            .await
+            .unwrap();
+        let sent: Vec<(String, String)> = sqlx::query_as(
+            "SELECT channel, message->>'headline' FROM notification_deliveries
+             WHERE workspace_id = $1 AND event = 'offboarding_overdue' ORDER BY channel",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            sent,
+            [
+                ("email", "Offboarding is overdue for Lee Leaver"),
+                ("slack", "Offboarding is overdue"),
+            ]
+            .map(|(channel, headline)| (channel.to_owned(), headline.to_owned()))
+        );
+
         let failed_paused_id: i64 = sqlx::query_scalar(
             "INSERT INTO notification_deliveries
                  (workspace_id, event, channel, destination_id, destination_name_snapshot,
