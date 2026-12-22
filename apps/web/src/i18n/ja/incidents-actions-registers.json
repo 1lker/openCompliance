@@ -144,6 +144,7 @@
   "moreActionsFor": "{{name}}のその他の操作",
   "review": "レビュー日 <date/>",
   "seen": "確認日 <date/>",
+  "lastSeen": "最終確認",
   "ofAssets": "資産全{{total}}件中{{matching}}件",
   "assetCount_one": "資産{{matching}}件",
   "assetCount_other": "資産{{matching}}件",

@@ -600,6 +600,8 @@
     "recovery_code_used": "Connexion avec un code de récupération",
     "passkey_added": "Clé d’accès ajoutée",
     "passkey_removed": "Clé d’accès supprimée",
+    "people_source_changed": "Source des personnes modifiée",
+    "people_source_decided": "Comptes de la source des personnes vérifiés",
     "email_settings_saved": "Envoi d’e-mails configuré",
     "email_settings_removed": "Envoi d’e-mails supprimé",
     "password_reset_requested": "Lien de réinitialisation du mot de passe demandé",

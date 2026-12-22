@@ -604,6 +604,8 @@ async fn every_collecting_route_documents_collection_paused_refusal_in_the_contr
         ("POST", "/connectors/slack/run"),
         ("POST", "/connectors/google-workspace/complete"),
         ("POST", "/connectors/slack/complete"),
+        ("PUT", "/program/people-source"),
+        ("POST", "/program/people-source/read"),
     ] {
         assert!(
             collecting.iter().any(|route| {

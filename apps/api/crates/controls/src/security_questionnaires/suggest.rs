@@ -49,6 +49,8 @@ struct Entry {
     id: i64,
     answer: String,
     about: About,
+    /// Topics its question leaves out and its answer names.
+    also: Topics,
     /// What the question and its answer tell.
     tells: Topics,
 }
@@ -65,6 +67,12 @@ struct Passage {
 /// A record an answer can come from.
 trait Source {
     fn about(&self) -> &About;
+
+    /// The topics to compare with a question's.
+    fn topics_for(&self, _question: &Topics) -> Topics {
+        self.about().topics.clone()
+    }
+
     fn tells(&self) -> &Topics;
 
     /// Whether it tells everything the question wants to know.
@@ -76,6 +84,16 @@ trait Source {
 impl Source for Entry {
     fn about(&self) -> &About {
         &self.about
+    }
+
+    /// An answer on one of the question's topics counts for the others it names, so "Do you keep
+    /// logs?" answered with "for 12 months" also answers how long.
+    fn topics_for(&self, question: &Topics) -> Topics {
+        let mut topics = self.about.topics.clone();
+        if !topics.is_disjoint(question) {
+            topics.extend(self.also.intersection(question));
+        }
+        topics
     }
 
     fn tells(&self) -> &Topics {
@@ -119,8 +137,10 @@ impl Suggestions {
         self.answer_ids.push(Some(entry.id));
         self.policy_ids.push(None);
         self.policy_revisions.push(None);
-        self.topics
-            .push(Self::shared(&question.about.topics, &entry.about.topics));
+        self.topics.push(Self::shared(
+            &question.about.topics,
+            &entry.topics_for(&question.about.topics),
+        ));
     }
 
     fn add_passage(&mut self, question: &Question, passage: &Passage) {
@@ -176,6 +196,7 @@ async fn library(db: &mut PgConnection, workspace: &str) -> Result<Vec<Entry>, A
         .map(|(id, question, answer)| Entry {
             id,
             about: About::of(&question),
+            also: topics::named_in_answer(&answer),
             tells: topics::told(&format!("{question}\n{answer}")),
             answer,
         })
@@ -300,19 +321,24 @@ fn best<'a, T: Source>(
     matches: impl Fn(&Topics, &Topics) -> bool,
 ) -> Option<&'a T> {
     let asked = &question.about;
-    let mut best: Option<(f64, usize, &T)> = None;
+    let mut best: Option<((f64, f64, usize), &T)> = None;
     for record in records {
         let about = record.about();
-        if !matches(&asked.topics, &about.topics) || !record.answers(question) {
+        let topics = record.topics_for(&asked.topics);
+        if !matches(&asked.topics, &topics) || !record.answers(question) {
             continue;
         }
-        let like = topics::likeness(&asked.topics, &about.topics);
-        let shared = asked.words.intersection(&about.words).count();
-        if best.is_none_or(|(most, words, _)| (like, shared) > (most, words)) {
-            best = Some((like, shared, record));
+        let rank = (
+            topics::likeness(&asked.topics, &topics),
+            // Between equals, the one whose own question is closer.
+            topics::likeness(&asked.topics, &about.topics),
+            asked.words.intersection(&about.words).count(),
+        );
+        if best.is_none_or(|(most, _)| rank > most) {
+            best = Some((rank, record));
         }
     }
-    best.map(|(_, _, record)| record)
+    best.map(|(_, record)| record)
 }
 
 async fn suggestions(

@@ -9,11 +9,13 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 
 use super::{
-    Config, Failure, deadline, log_streams, observe,
+    Config, Failure, deadline, directory_people, log_streams, observe,
     roster::Decisions,
     rules::{self, Engine, Enrollment, Outcome, Receipt, SourceError},
     test_support::{AIKO, ENGINE_PATH, FakeOkta, MARCUS, Page, ROSTER, lena_excluded, private_key},
 };
+use open_compliance_connectors::people_source::{AccountState, ReadFailure};
+
 use crate::connector_contract::{
     CoverageState, FailingResource, Outcome as ContractOutcome, health::HealthState, portable,
 };
@@ -61,6 +63,56 @@ async fn a_busy_token_endpoint_is_unavailable_not_a_refused_key() {
         let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
         assert_eq!(collected.failure, Some(Failure::Unavailable), "{status}");
         assert_eq!(collected.health.state, HealthState::Degraded, "{status}");
+        assert_eq!(
+            directory_people(&config(&fake, key.clone())).await,
+            Err(ReadFailure::Unavailable),
+            "{status}"
+        );
+    }
+
+    // The people list keeps the deactivated accounts, which Okta leaves out of its plain list, and
+    // a list that breaks off is no list.
+    let fake = FakeOkta::start().await;
+    let user = |id: &str, status: &str| {
+        json!({"id": id, "status": status, "statusChanged": "2026-12-10T08:00:00.000Z",
+               "profile": {"login": format!("{id}@northwind.example"), "firstName": "Ada", "lastName": id}})
+    };
+    fake.set(
+        "/api/v1/users",
+        Page::ok(json!([user("one", "ACTIVE")])).then("/api/v1/users?after=2"),
+    );
+    fake.set(
+        "/api/v1/users?after=2",
+        Page::ok(json!([user("two", "SUSPENDED")])),
+    );
+    fake.set(
+        "/api/v1/users?filter=status+eq+%22DEPROVISIONED%22",
+        Page::ok(json!([user("three", "DEPROVISIONED")])),
+    );
+    let people = directory_people(&config(&fake, key.clone())).await.unwrap();
+    let mut states: Vec<_> = people
+        .iter()
+        .map(|person| (person.id.as_str(), person.state))
+        .collect();
+    states.sort_by_key(|(id, _)| *id);
+    assert_eq!(
+        states,
+        [
+            ("one", AccountState::Active),
+            ("three", AccountState::Suspended),
+            ("two", AccountState::Suspended),
+        ]
+    );
+    for (page, failure) in [
+        ("/api/v1/users?after=2", ReadFailure::Unavailable),
+        ("/api/v1/users", ReadFailure::Refused),
+    ] {
+        fake.set(page, Page::status(StatusCode::FORBIDDEN));
+        assert_eq!(
+            directory_people(&config(&fake, key.clone())).await,
+            Err(failure),
+            "{page}"
+        );
     }
 }
 
