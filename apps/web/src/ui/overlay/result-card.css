@@ -395,6 +395,11 @@
   justify-self: start;
 }
 
+/* On a record's page a version's facts stand under its file. */
+.oc-list-row-item:has(.oc-peek-file) .oc-facts {
+  margin-block-start: var(--spacing-2);
+}
+
 .oc-peek-file-mark {
   display: grid;
   place-items: center;
@@ -428,19 +433,20 @@
 
 @media (width < 40rem) {
   /* Preview and Download share one row under the file on a phone, as a pair of equal buttons. */
-  .oc-panel .oc-peek-file > .oc-peek-file-actions {
+  .oc-peek-file > .oc-peek-file-actions {
     grid-column: 1 / -1;
     justify-self: stretch;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   }
 
-  .oc-panel .oc-peek-file > .oc-peek-file-actions > .astryx-button {
+  .oc-peek-file > .oc-peek-file-actions > .astryx-button {
     inline-size: 100%;
+    block-size: auto;
     min-block-size: var(--spacing-11);
   }
 
-  .oc-panel .oc-peek-file > a.astryx-button[download] {
+  .oc-peek-file > a.astryx-button[download] {
     grid-column: 1 / -1;
     justify-self: stretch;
     inline-size: 100%;

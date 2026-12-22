@@ -1,6 +1,7 @@
 import { formatNumber } from "../i18n";
 import { evidenceText } from "../evidence/messages";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { isControlDate } from "../controls/transport";
 import type { components } from "../generated/schema";
 import {
   decodeRedactionListResponse,
@@ -230,6 +231,30 @@ export async function loadDocument(id: string, before: string | null, signal: Ab
     }),
   );
   return decodeDocumentDetail(payload);
+}
+
+const DOCUMENT_USE_STATES = [
+  "current", "due_soon", "stale", "replaced", "earlier_revision", "not_applicable", "retired",
+] as const satisfies readonly components["schemas"]["DocumentUseState"][];
+const INTERVALS = ["monthly", "quarterly", "half_yearly", "yearly"] as const satisfies readonly components["schemas"]["EvidenceInterval"][];
+export type DocumentUse = components["schemas"]["DocumentUse"];
+
+function isDocumentUse(value: unknown): value is DocumentUse {
+  return isRecord(value) && isNonEmptyString(value.controlId) && typeof value.controlTitle === "string"
+    && isNullableString(value.itemName) && isPositiveSafeInteger(value.version) && isControlDate(value.evidenceOn)
+    && isOneOf(DOCUMENT_USE_STATES, value.state) && (value.dueOn === null || isControlDate(value.dueOn))
+    && (value.controlInterval === null || isOneOf(INTERVALS, value.controlInterval));
+}
+
+/** The controls and evidence items that use the document. */
+export async function loadDocumentUses(id: string, signal: AbortSignal): Promise<DocumentUse[]> {
+  const payload = await readJson(
+    await fetch(`/api/documents/${encodeURIComponent(id)}/uses`, { cache: "no-store", signal: withRequestTimeout(signal) }),
+  );
+  if (!isRecord(payload) || !Array.isArray(payload.uses) || !payload.uses.every(isDocumentUse)) {
+    throw new Error("Invalid document uses");
+  }
+  return payload.uses;
 }
 
 export function downloadHref(documentId: string, version: number): string {

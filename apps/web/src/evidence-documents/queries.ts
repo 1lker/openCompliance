@@ -8,6 +8,10 @@ export const evidenceDocumentKeys = {
   lists: (access: WorkspaceAccess) => [...evidenceDocumentKeys.all(access), "list"] as const,
   list: (access: WorkspaceAccess, filters: DocumentFilters) =>
     [...evidenceDocumentKeys.lists(access), filters.search, filters.classification ?? ""] as const,
+  /** One document's own page: its versions and what it is evidence for. */
+  record: (access: WorkspaceAccess, id: string) => [...evidenceDocumentKeys.all(access), "record", id] as const,
+  versions: (access: WorkspaceAccess, id: string) => [...evidenceDocumentKeys.record(access, id), "versions"] as const,
+  uses: (access: WorkspaceAccess, id: string) => [...evidenceDocumentKeys.record(access, id), "uses"] as const,
 };
 
 /**

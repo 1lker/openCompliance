@@ -7059,6 +7059,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{id}/uses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEvidenceDocumentUses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/versions": {
         parameters: {
             query?: never;
@@ -24584,6 +24600,39 @@ export interface components {
             document: components["schemas"]["Document"];
             version: components["schemas"]["DocumentVersion"];
         };
+        DocumentUse: {
+            controlId: string;
+            controlInterval: components["schemas"]["EvidenceInterval"] | null;
+            controlTitle: string;
+            /**
+             * Format: date
+             * @description The day new evidence falls due; null when the item sets no interval, and for a document
+             *     pinned to the control itself, whose schedule the control decides.
+             */
+            dueOn: string | null;
+            /**
+             * Format: date
+             * @description The date that version is evidence for.
+             */
+            evidenceOn: string;
+            /** @description The evidence item the document answers; null when it is pinned to the control itself. */
+            itemName: string | null;
+            state: components["schemas"]["DocumentUseState"];
+            /**
+             * Format: int32
+             * @description The newest version of the document used here.
+             */
+            version: number;
+        };
+        /**
+         * @description Whether the document still counts where it is used, on the server's clock.
+         * @enum {string}
+         */
+        DocumentUseState: "current" | "due_soon" | "stale" | "replaced" | "earlier_revision" | "not_applicable" | "retired";
+        DocumentUses: {
+            access: components["schemas"]["Member"];
+            uses: components["schemas"]["DocumentUse"][];
+        };
         DocumentVersion: {
             contentType: string;
             /** @description SHA-256 the server computed over the stored bytes, prefixed with sha256:. */
@@ -35384,8 +35433,8 @@ export interface components {
             superseded?: boolean;
         };
         /**
-         * @description How the public page is laid out. Every design shows the same sections; only where the links to
-         *     them stand and how the sections are framed differ.
+         * @description How the public page is laid out. Every design shows the same sections in the same
+         *     order; only the layout and the look differ.
          * @enum {string}
          */
         PageDesign: "classic" | "sidebar" | "grid";
@@ -83105,6 +83154,74 @@ export interface operations {
                 };
             };
             /** @description Document could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listEvidenceDocumentUses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each control or evidence item that uses the document, with its newest version there and until when it counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUses"];
+                };
+            };
+            /** @description Invalid document ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot open the document; the attempt is recorded; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Uses could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
