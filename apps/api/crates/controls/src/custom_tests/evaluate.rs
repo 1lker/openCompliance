@@ -540,12 +540,10 @@ async fn record(
     } else {
         ResultCoverage::Incomplete
     })
-    .bind((!read).then(|| {
-        if evaluation.complete {
-            "The latest collection is too old to count."
-        } else {
-            "The latest collection did not read the whole source."
-        }
+    .bind((!read).then_some(if evaluation.complete {
+        "The latest collection is too old to count."
+    } else {
+        "The latest collection did not read the whole source."
     }))
     .bind(Json(&evaluation))
     .execute(connection)
