@@ -304,6 +304,7 @@
     "digitalocean_schedule_configured": "Pianificazione DigitalOcean aggiornata",
     "document_access_denied": "Accesso al documento negato",
     "document_downloaded": "Documento scaricato",
+    "document_viewed": "Documento visualizzato",
     "document_uploaded": "Documento caricato",
     "dsr_anonymised": "Richiesta dell’interessato anonimizzata",
     "dsr_clock_paused": "Termini della richiesta dell’interessato sospesi",

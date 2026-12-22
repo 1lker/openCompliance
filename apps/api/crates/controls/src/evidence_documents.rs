@@ -33,7 +33,7 @@ pub use storage::{
 pub use types::{
     Classification, Document, DocumentDetail, DocumentPage, DocumentUpload, DocumentVersion,
     ImportFileError, ListQuery, NewDocument, NewDocumentFields, NewVersion, OwnerCheck, PageQuery,
-    Received, Staged, StoredBlobRow, Upload, VerifiedImportFile,
+    ReadPurpose, ReadQuery, Received, Staged, StoredBlobRow, Upload, VerifiedImportFile,
 };
 pub use upload::{
     __path_upload, __path_upload_version, create_document, stage_document, upload, upload_version,
@@ -213,7 +213,8 @@ pub async fn detail(
     get, path = "/api/documents/{id}/versions/{version}/download", operation_id = "downloadEvidenceDocumentVersion",
     params(
         ("id" = String, Path, description = "Document ID"),
-        ("version" = String, Path, description = "Version number")
+        ("version" = String, Path, description = "Version number"),
+        ("purpose" = Option<String>, Query, description = "`download` (default) to save a copy, recorded as document_downloaded; `preview` to show the file in the app, recorded as document_viewed")
     ),
     responses(
         (status = 200, description = "The stored bytes as an attachment, never rendered inline", content_type = "application/octet-stream", body = Vec<u8>),
@@ -230,10 +231,12 @@ pub async fn download(
     State(state): State<AppState>,
     Path((id, version)): Path<(String, String)>,
     headers: HeaderMap,
+    query: Result<Query<ReadQuery>, QueryRejection>,
 ) -> Result<Response, AppError> {
     let (mut tx, member) = documents_operator(&state, &headers, Some(&id)).await?;
     let id = positive_id(&id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
+    let Query(query) = query.map_err(|_| invalid())?;
     let stored = sqlx::query_as::<_, DocumentVersion>(sqlx::AssertSqlSafe(format!(
         "SELECT {VERSION_FIELDS} FROM evidence_document_versions v
          WHERE (v.workspace_id, v.document_id, v.version) = ($1, $2, $3)"
@@ -261,14 +264,11 @@ pub async fn download(
         ErrorCode::DocumentUnavailable,
     )
     .await?;
-    record(
-        &mut tx,
-        &member,
-        "document_downloaded",
-        Some(id),
-        Some(version),
-    )
-    .await?;
+    let kind = match query.purpose {
+        ReadPurpose::Download => "document_downloaded",
+        ReadPurpose::Preview => "document_viewed",
+    };
+    record(&mut tx, &member, kind, Some(id), Some(version)).await?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok(attachment(&stored.content_type, &stored.file_name, bytes))
 }
