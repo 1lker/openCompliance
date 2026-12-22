@@ -145,6 +145,7 @@
   "moreActionsFor": "Más acciones para {{name}}",
   "review": "Revisión el <date/>",
   "seen": "Visto el <date/>",
+  "lastSeen": "Última detección",
   "ofAssets": "{{matching}} de {{total}} activos",
   "assetCount_one": "{{matching}} activo",
   "assetCount_many": "{{matching}} activos",
