@@ -57,6 +57,9 @@ function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** How many create commands typing lists while records match too, so the records stay in sight. */
+const CREATE_BESIDE_RECORDS = 5;
+
 type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; current?: boolean; isDestructive?: boolean; keywords: readonly string[] }>;
 
 /** Lower case without accents, so `erisim` finds `Erişim` and `İ` matches `i` in every language. */
@@ -256,8 +259,11 @@ export function CommandMenu({
         }
         for (const record of records) foundRecords.current.set(record.id, record);
         answeredQuery.current = needle;
+        const createGroup = t("shell.create");
+        let created = 0;
         return [
-          ...local,
+          ...(records.length === 0 ? local : local.filter(({ auxiliaryData }) =>
+            auxiliaryData?.group !== createGroup || ++created <= CREATE_BESIDE_RECORDS)),
           ...records.map((record) => ({
             id: record.id,
             label: record.label,
@@ -266,7 +272,7 @@ export function CommandMenu({
         ];
       },
     };
-  }, [staticSource, searchRecords]);
+  }, [staticSource, searchRecords, t]);
 
   const handleValueChange = useCallback((value: string) => {
     const command = byId.get(value);

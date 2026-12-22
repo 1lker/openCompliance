@@ -1842,6 +1842,7 @@
   "loadingExternalFindings": "Chargement des constats externes",
   "loadingFindingDetails": "Chargement des détails du constat",
   "incidentStatus": "Statut de l’incident",
+  "setStatusTo": "Passer le statut à « {{status}} »",
   "correctiveActionStatus": "Statut de l’action corrective",
   "markActionCompleted": "Marquer l’action terminée",
   "returnToOpen": "Rouvrir",

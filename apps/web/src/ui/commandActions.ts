@@ -14,8 +14,8 @@ type MenuRow = Exclude<DropdownMenuOption, { type: "divider" | "section" }>;
 
 export type ScreenAction = {
   label: string;
-  /** What the action changes, where its label is only the new value (`Contained`, for an incident's status). */
-  hint?: string;
+  /** Words that find the action beside its label: the status a transition changes. */
+  keywords?: readonly string[];
   icon: ComponentProps<typeof Icon>["icon"];
   isDestructive?: boolean;
   run: () => void;
@@ -46,13 +46,16 @@ const PAGE_CONTROLS = ".oc-page-header :is(button, a[href])";
 const RECORD_CONTROLS = `${PAGE_CONTROLS}, main .oc-result-actions :is(button, a[href]), main .oc-owner-field`;
 
 /** The rows of a closed menu are not in the page, so a menu leaves them here, by the button that opens it. */
-const menuRows = new WeakMap<HTMLElement, { rows: readonly MenuRow[]; hint?: string }>();
+const menuRows = new WeakMap<HTMLElement, { rows: readonly MenuRow[]; status?: string }>();
 
-/** Lets the command menu offer what a menu holds. Call it from the ref of the menu's trigger, on every render. */
-export function shareMenu(trigger: HTMLElement | null, items: readonly DropdownMenuOption[], hint?: string) {
+/**
+ * Lets the command menu offer what a menu holds. Call it from the ref of the menu's trigger, on every render. A status
+ * menu names itself in `status`: its rows rank as status changes, and typing that name finds them.
+ */
+export function shareMenu(trigger: HTMLElement | null, items: readonly DropdownMenuOption[], status?: string) {
   if (!trigger) return;
   menuRows.set(trigger, {
-    hint,
+    status,
     rows: items.flatMap((item): readonly MenuRow[] => {
       if (!("type" in item)) return [item as MenuRow];
       return item.type === "section" ? item.items : [];
@@ -157,10 +160,10 @@ function readControl(control: HTMLElement, ownerLabel: string): Placed[] {
   if (menu) {
     return menu.rows.flatMap((row): Placed[] => typeof row.label !== "string" || row.isDisabled || row.items ? [] : [{
       label: row.label,
-      hint: menu.hint,
-      icon: typeof row.icon === "string" ? (row.icon as ScreenAction["icon"]) : menu.hint ? "oc:statusOn" : row.href ? "oc:goTo" : "chevronRight",
+      keywords: menu.status ? [menu.status] : undefined,
+      icon: typeof row.icon === "string" ? (row.icon as ScreenAction["icon"]) : menu.status ? "oc:statusOn" : row.href ? "oc:goTo" : "chevronRight",
       isDestructive: row.variant === "destructive",
-      rank: row.variant === "destructive" ? 5 : menu.hint ? 2 : 4,
+      rank: row.variant === "destructive" ? 5 : menu.status ? 2 : 4,
       run: () => runRow(row, control),
     }]);
   }
