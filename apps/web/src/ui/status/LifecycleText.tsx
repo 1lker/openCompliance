@@ -328,6 +328,12 @@ export const LIFECYCLES = {
     get in_sync() { return done(adminText("lifecycle.task_sync_link.in_sync")); },
     get conflict() { return attention(adminText("lifecycle.task_sync_link.conflict")); },
   },
+  test_ticket: {
+    get open() { return progress(adminText("lifecycle.test_ticket.open")); },
+    get closed() { return plain(adminText("lifecycle.test_ticket.closed")); },
+    get removed() { return plain(adminText("lifecycle.test_ticket.removed")); },
+    get unfollowed() { return plain(adminText("lifecycle.test_ticket.unfollowed")); },
+  },
   okta_enrollment: {
     get enrolled() { return done(commonText("lifecycle.okta_enrollment.enrolled")); },
     get not_enrolled() { return attention(commonText("lifecycle.okta_enrollment.not_enrolled")); },

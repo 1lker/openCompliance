@@ -16,6 +16,7 @@ import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ConnectionFact } from "../test-catalog/ConnectionFact";
 import { testHref } from "../test-catalog/display";
 import { TestOwnerFact } from "../test-catalog/TestOwnerFact";
+import { OpenTicketAction, TestTicketLine, useHasTicket } from "../test-tickets/TestTicket";
 import { DateText } from "../ui/DateText";
 import { DescriptionTip } from "../ui/DescriptionTip";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -119,6 +120,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   const loaded = detail.data;
   const runHref = useRunHref(access, onAccessChange, Boolean(loaded && loaded.results.length > 0));
   useRecordTitle(loaded?.entry.rule.title);
+  const hasTicket = useHasTicket(access, ruleId);
   const actions = useCustomRuleActions({
     access,
     rule: loaded?.entry.rule,
@@ -183,6 +185,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   const tokenHref = !test && !rule.retirement && !isRouteRestricted(access, "api-tokens", false)
     ? workspaceHref("api-tokens", { create: "push_results", rule: rule.id })
     : undefined;
+  const failing = !rule.retirement && entry.results.failed > 0;
   const retireLabel = test ? t("customTests.retire") : t("rules.retire");
   const overlays = (
     <>
@@ -259,8 +262,9 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       primaryAction={actions.canManage
         ? <Button label={test ? t("customTests.editTest") : t("rules.edit")} variant="primary" onClick={actions.openEdit} />
         : undefined}
-      secondaryActions={tokenHref || actions.canManage ? (
+      secondaryActions={tokenHref || actions.canManage || failing ? (
         <>
+          <OpenTicketAction access={access} ruleId={rule.id} failing={failing} custom />
           {tokenHref && <Button label={t("rules.createToken")} variant="secondary" href={tokenHref} />}
           {actions.canManage && (
             <PageHeaderMenu
@@ -295,6 +299,11 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
           <MetadataListItem label={t("rules.latest")}>
             {latest && results[0] ? <ResultCell result={results[0]} /> : <ResultCounts results={entry.results} />}
           </MetadataListItem>
+          {hasTicket && (
+            <MetadataListItem label={t("customTests.ticket")}>
+              <TestTicketLine access={access} ruleId={rule.id} failing={failing} />
+            </MetadataListItem>
+          )}
           {test ? (
             <>
               {latest && (

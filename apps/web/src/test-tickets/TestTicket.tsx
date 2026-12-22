@@ -1,0 +1,103 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Text } from "@astryxdesign/core/Text";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { WorkspaceAccess } from "../api";
+import { workspaceHref } from "../routes/paths";
+import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
+import { InlineFacts, TightStack } from "../ui/layout";
+import { TextLink } from "../ui/layout/TextLink";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Person } from "../ui/Person";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
+import { ticketFailure } from "./text";
+import { TicketDrawer } from "./TicketDrawer";
+import { readTicketDraft, testTicketQuery, type TicketDraft } from "./transport";
+
+function useTestTicket(access: WorkspaceAccess, ruleId: string) {
+  return useQuery({
+    ...testTicketQuery(access, ruleId),
+    enabled: access.role === "operator" && access.workspaceId !== "demo" && reachesSection(access, "testTicket"),
+  }).data;
+}
+
+/** Whether a ticket was ever opened from the test, for a caller that labels the line. */
+export function useHasTicket(access: WorkspaceAccess, ruleId: string): boolean {
+  return Boolean(useTestTicket(access, ruleId)?.ticket);
+}
+
+/** The latest ticket opened from a test: its link, its status in the tracker, and who opened it. */
+export function TestTicketLine({ access, ruleId, failing }: {
+  access: WorkspaceAccess;
+  ruleId: string;
+  failing: boolean;
+}) {
+  const { t } = useTranslation("evidence-connectors");
+  const ticket = useTestTicket(access, ruleId)?.ticket;
+  if (!ticket) return null;
+  const facts = (
+    <InlineFacts
+      separator="space"
+      items={[
+        <TextLink key="key" href={ticket.url} isExternalLink><bdi>{ticket.key}</bdi></TextLink>,
+        <LifecycleText key="state" kind="test_ticket" state={ticket.state} size="supporting" />,
+        // The tracker's own name for the status says more than open or closed, while it is still read.
+        ...(ticket.statusName && ticket.state !== "removed" ? [<Text key="status" type="supporting"><bdi>{ticket.statusName}</bdi></Text>] : []),
+        <Person key="person" person={ticket.openedBy} secondary={<DateText value={ticket.openedAt} />} inline />,
+      ]}
+    />
+  );
+  if (ticket.state !== "closed" || !failing) return facts;
+  return (
+    <TightStack>
+      {facts}
+      <Text type="supporting" color="secondary">{t("tickets.closedStillFailing")}</Text>
+    </TightStack>
+  );
+}
+
+/**
+ * Opens a ticket from a failed test (issue #2016). Nothing shows while the last ticket is open, while the test does not
+ * fail, or where the member may not open one; an administrator without a connected tracker gets the way to connect it.
+ */
+export function OpenTicketAction({ access, ruleId, failing, custom = false }: {
+  access: WorkspaceAccess;
+  ruleId: string;
+  failing: boolean;
+  /** The test is a custom rule, which has its own page. */
+  custom?: boolean;
+}) {
+  const { t } = useTranslation("evidence-connectors");
+  const toast = useActionToast();
+  const view = useTestTicket(access, ruleId);
+  const [draft, setDraft] = useState<TicketDraft>();
+  const prepare = useMutation({
+    mutationFn: () => readTicketDraft(access, ruleId),
+    onSuccess: setDraft,
+    onError: (failure) => toast.failed(ticketFailure(failure, view?.destination?.provider ?? "linear", "save")),
+  });
+
+  const drawer = (
+    <OverlayPresence value={draft}>
+      {(prepared) => (
+        <TicketDrawer access={access} ruleId={ruleId} custom={custom} draft={prepared} onClose={() => setDraft(undefined)} />
+      )}
+    </OverlayPresence>
+  );
+  if (!view?.canConnect || !failing || view.ticket?.state === "open") return drawer;
+  if (!view.destination) {
+    return lacksViewCapability(access, "task-sync") ? null : (
+      <Button variant="secondary" label={t("tickets.setUp")} href={workspaceHref("task-sync", { provider: "tickets" })} />
+    );
+  }
+  if (!reachesSection(access, "openTicket")) return null;
+  return (
+    <>
+      <Button variant="secondary" label={t("tickets.open")} isLoading={prepare.isPending} onClick={() => prepare.mutate()} />
+      {drawer}
+    </>
+  );
+}

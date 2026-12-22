@@ -173,6 +173,8 @@ pub(super) async fn start_and_layer(
         )
     });
     let failing_tests = background.then(|| tokio::spawn(test_owners::run(state.pool.clone())));
+    let ticket_statuses =
+        background.then(|| tokio::spawn(open_compliance_views::test_tickets::run(state.clone())));
     let overdue_offboarding =
         background.then(|| tokio::spawn(offboarding::run_overdue_sweep(state.pool.clone())));
     let overdue_access_reviews = background
@@ -872,6 +874,7 @@ pub(super) async fn start_and_layer(
         evidence_schedule,
         custom_tests,
         failing_tests,
+        ticket_statuses,
         overdue_offboarding,
         people_source_schedule,
         overdue_access_reviews,

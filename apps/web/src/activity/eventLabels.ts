@@ -108,6 +108,7 @@ const labels = new Map<string, () => string>([
   ["api_token_result_pushed", () => translate("events.api_token_result_pushed")],
   ["api_token_change_recorded", () => translate("events.api_token_change_recorded")],
   ["test_setting_changed", () => translate("events.test_setting_changed")],
+  ["test_ticket_requested", () => translate("events.test_ticket_requested")],
   ["custom_rule_created", () => translate("events.custom_rule_created")],
   ["custom_rule_revised", () => translate("events.custom_rule_revised")],
   ["custom_rule_retired", () => translate("events.custom_rule_retired")],
@@ -940,6 +941,10 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       value: event.customRuleTitle,
       link: recordLinkFor("custom_rule", event.customRuleId, event),
     });
+  }
+  // A setting change names its test beside the setting and its values.
+  if (event.testTitle !== null && event.testSettingBefore === null) {
+    named.push({ label: translate("test"), value: event.testTitle, link: recordLinkFor("test", event.testRuleId, event) });
   }
   if (event.iso27001SoaTitle !== null) named.push({ label: translate("iso27001SoA"), value: event.iso27001SoaTitle });
   if (event.riskSnapshotTitle !== null) named.push({ label: translate("riskSnapshot"), value: event.riskSnapshotTitle });

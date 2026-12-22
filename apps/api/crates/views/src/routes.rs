@@ -6,7 +6,7 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, Public, Token};
 use open_compliance_core::route_guard::{
     self, ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM,
-    READ_TESTS, SET_TEST_SETTINGS, automation, record_writes,
+    OWN_CONTROLS, READ_TESTS, SET_TEST_SETTINGS, automation, record_writes,
 };
 
 use crate::{
@@ -14,7 +14,8 @@ use crate::{
     connector_settings_routes, custom_rule_view, gdpr_readiness, invitation_email,
     isms_suggestions, iso27001_isms, member_handover, my_work, needs_attention, notifications,
     policy_reminders, record_comments, release_update, setup_checklist, test_catalog_routes,
-    test_owners, test_selection_routes, test_settings, test_settings_routes, workspace_activity,
+    test_owners, test_selection_routes, test_settings, test_settings_routes, test_tickets,
+    workspace_activity,
 };
 
 pub fn platform_routes() -> ApiRoutes {
@@ -295,6 +296,28 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/test-catalog/{ruleId}/owner",
             route_guard::put(Members(MANAGE_PROGRAM), test_owners::change),
+        )
+        .route(
+            "/test-catalog/{ruleId}/ticket",
+            route_guard::get(Members(OWN_CONTROLS), test_tickets::read)
+                .post_collecting(Members(MANAGE_PROGRAM), test_tickets::open)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/test-catalog/{ruleId}/ticket/draft",
+            route_guard::get(Members(MANAGE_PROGRAM), test_tickets::draft),
+        )
+        .route(
+            "/ticket-connection",
+            route_guard::get(Members(ADMINISTER), test_tickets::read_connection)
+                .put_collecting(DirectMembers(ADMINISTER), test_tickets::save_connection)
+                .delete(DirectMembers(ADMINISTER), test_tickets::remove_connection)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/ticket-connection/targets",
+            route_guard::post_collecting(DirectMembers(ADMINISTER), test_tickets::list_targets)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
             "/connector-coverage",

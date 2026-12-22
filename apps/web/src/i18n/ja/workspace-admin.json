@@ -1381,6 +1381,12 @@
       "waiting": "初回同期待ち",
       "in_sync": "同期済み",
       "conflict": "同期の競合"
+    },
+    "test_ticket": {
+      "open": "未完了",
+      "closed": "完了",
+      "removed": "課題管理ツールにありません",
+      "unfollowed": "ステータスの取得を終了"
     }
   },
   "grants": {

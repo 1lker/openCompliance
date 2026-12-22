@@ -1403,6 +1403,12 @@
       "waiting": "En attente de la première synchronisation",
       "in_sync": "Synchronisé",
       "conflict": "Conflit de synchronisation"
+    },
+    "test_ticket": {
+      "open": "Ouvert",
+      "closed": "Fermé",
+      "removed": "Absent de l'outil de suivi",
+      "unfollowed": "Statut non suivi"
     }
   },
   "grants": {
