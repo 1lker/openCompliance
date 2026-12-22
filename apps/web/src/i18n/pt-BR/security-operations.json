@@ -566,7 +566,7 @@
     "noDefault": "Sem padrão porque a fonte publicada não especifica um valor para esta configuração",
     "byOperatorOrigin": "Definido pelo operador",
     "defaultValue": "Padrão ({{source}}, {{version}})",
-    "ran": "Execução em <date/>",
+    "ran": "Executado <date/>",
     "filtered_one": "{{shown}} de {{total}} teste",
     "filtered_other": "{{shown}} de {{total}} testes",
     "filtered_many": "{{shown}} de {{total}} testes",

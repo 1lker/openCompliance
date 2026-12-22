@@ -444,25 +444,3 @@ pub(crate) async fn acquire_token_for_scope(
         }
     }
 }
-
-/// Acquires a fresh bearer token scoped to Microsoft Defender for Endpoint
-/// (`https://api.securitycenter.microsoft.com/.default`).
-pub async fn acquire_token(
-    client: &reqwest::Client,
-    login_origin: &Url,
-    tenant_id: &str,
-    credentials: &Credentials,
-    backoff_unit: Duration,
-    deadline: Instant,
-) -> Result<AccessToken, AuthError> {
-    acquire_token_for_scope(
-        client,
-        login_origin,
-        tenant_id,
-        credentials,
-        DEFENDER_SCOPE,
-        backoff_unit,
-        deadline,
-    )
-    .await
-}

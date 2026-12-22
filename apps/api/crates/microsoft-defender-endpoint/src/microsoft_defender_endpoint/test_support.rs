@@ -272,28 +272,6 @@ impl FakeDefender {
         self.inner.lock().unwrap().incidents = incidents;
     }
 
-    pub fn set_scan_definitions(
-        &self,
-        definitions: Vec<Value>,
-        history: HashMap<String, Vec<Value>>,
-    ) {
-        let mut inner = self.inner.lock().unwrap();
-        inner.scan_definitions = definitions;
-        inner.scan_history = history;
-    }
-
-    pub fn set_software_vulnerabilities(&self, rows: Vec<Value>) {
-        self.inner.lock().unwrap().software_vulnerabilities = rows;
-    }
-
-    pub fn set_vulnerabilities(&self, entries: Vec<Value>) {
-        self.inner.lock().unwrap().vulnerabilities = entries;
-    }
-
-    pub fn set_hunting_enabled(&self, enabled: bool) {
-        self.inner.lock().unwrap().hunting_enabled = enabled;
-    }
-
     /// Forces every `/api/*` and `/v1.0/*` request to return `page` regardless of bearer token validity.
     pub fn set_api_override(&self, page: Option<Page>) {
         self.inner.lock().unwrap().api_override = page;
@@ -319,17 +297,6 @@ impl FakeDefender {
 
     pub fn last_token_form(&self) -> Option<HashMap<String, String>> {
         self.inner.lock().unwrap().last_token_form.clone()
-    }
-
-    pub fn token_form_for_scope(&self, scope: &str) -> Option<HashMap<String, String>> {
-        self.inner
-            .lock()
-            .unwrap()
-            .token_forms
-            .iter()
-            .rev()
-            .find(|form| form.get("scope").map(String::as_str) == Some(scope))
-            .cloned()
     }
 
     pub fn prefer_headers(&self, path_and_query: &str) -> Vec<Option<String>> {
@@ -626,22 +593,6 @@ pub fn healthy_roster() -> Recorded {
     )
 }
 
-/// A Rippling-shaped serial-number-only roster (neither `hostname` nor `entra_device_id`), which
-/// Defender must evaluate as `NoMatchKey` -> `InsufficientEvidence`.
-pub fn rippling_serial_only_roster() -> Recorded {
-    recorded_roster(
-        vec![Device {
-            id: "rippling-dev-1".to_owned(),
-            serial_number: Some("C02SERIAL001".to_owned()),
-            hostname: None,
-            entra_device_id: None,
-            platform: Platform::Macos,
-            source_platform: Some("MACOS".to_owned()),
-        }],
-        true,
-    )
-}
-
 /// Default resolved settings (7-day sourced default, `excluded_device_names` unset).
 pub fn default_settings() -> Settings {
     Settings::defaults(PARAMETERS.parameters)
@@ -719,15 +670,6 @@ pub fn ec_certificate_pem() -> String {
         rcgen::CertificateParams::new(vec!["open-compliance-defender-test".to_owned()]).unwrap();
     let cert = params.self_signed(&key).unwrap();
     format!("{}{}", key.serialize_pem(), cert.pem())
-}
-
-/// Writes an EC private key + certificate PEM to a temporary file for testing `NotRsaKey`.
-pub fn ec_certificate_file() -> (tempfile::TempDir, PathBuf, String) {
-    let pem = ec_certificate_pem();
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("defender-ec-cert.pem");
-    std::fs::write(&path, &pem).unwrap();
-    (directory, path, pem)
 }
 
 fn build_response(page: Page) -> Response {

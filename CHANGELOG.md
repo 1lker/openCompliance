@@ -12,6 +12,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   every conclusion that is management's to make, and cannot be approved while a mark is left, when records changed since
   the text was written, or before its period is over. Download it as Word or PDF, and keep the signed file as an evidence
   document that retention does not delete. Upgrade applies migration `0586_soc2_documents`.
+- Import from CSV on Risks, Vendors and Assets: each register has a template and reads files of up to 1,000 rows.
+  Before anything is saved, a review names each problem by its line and shows which records are already there.
+  An import only adds records: one with the same name stays as it is, so the same file can be imported again.
 - The command menu does things as well as finding them: it lists what the open record or page offers, such as a
   status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
   page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.

@@ -694,7 +694,7 @@
     "managed": "Sunucu yöneticiniz tarafından ayarlanır.",
     "connected": "Bağlı",
     "disconnected": "Bağlı değil",
-    "attention": "İlgilenilmesi gerekiyor",
+    "attention": "Dikkat gerekiyor",
     "emailPurpose": "e-posta",
     "httpStatus": "HTTP {{code}}",
     "original": "Mesaj {{id}}",

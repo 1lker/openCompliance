@@ -108,182 +108,7 @@ pub fn workbook(sheets: &[(&str, Rows<'_>)]) -> Vec<u8> {
     zip(&files)
 }
 
-/// A synthetic workbook with the CIS Controls layout. None of its text is from CIS.
-pub fn cis_workbook() -> Vec<u8> {
-    let header = vec![
-        ("A", "CIS Control"),
-        ("B", "CIS Safeguard"),
-        ("C", "Asset Class"),
-        ("D", "Security Function"),
-        ("E", "Title"),
-        ("F", "Description"),
-        ("G", "IG1"),
-        ("H", "IG2"),
-        ("I", "IG3"),
-    ];
-    workbook(&[
-        (
-            "License for Use",
-            vec![(
-                1,
-                vec![(
-                    "A",
-                    "This example workbook stands in for the publisher's licence notice.",
-                )],
-            )],
-        ),
-        (
-            "Controls V8.1",
-            vec![
-                (1, header),
-                (
-                    2,
-                    vec![
-                        ("A", "1"),
-                        ("E", "Example control"),
-                        ("F", "Example overview."),
-                    ],
-                ),
-                (
-                    3,
-                    vec![
-                        ("A", "1"),
-                        ("B", "1.1"),
-                        ("C", "Devices"),
-                        ("D", "Identify"),
-                        ("E", "Keep an example list"),
-                        ("F", "The example list is kept."),
-                        ("G", "x"),
-                        ("H", "x"),
-                        ("I", "x"),
-                    ],
-                ),
-                (
-                    4,
-                    vec![
-                        ("A", "1"),
-                        ("B", "1.9"),
-                        ("E", "Ninth example"),
-                        ("F", "The ninth example."),
-                        ("G", "No"),
-                    ],
-                ),
-                (
-                    6,
-                    vec![
-                        ("A", "1"),
-                        ("B", "1.1"),
-                        ("E", "Tenth example read from a number cell"),
-                        ("F", "Read as 1.10."),
-                        ("I", "x"),
-                    ],
-                ),
-                (
-                    7,
-                    vec![
-                        ("A", "2"),
-                        ("B", "2,3"),
-                        ("E", "A safeguard without its control row"),
-                        ("F", "Kept under a plain heading."),
-                    ],
-                ),
-            ],
-        ),
-    ])
-}
-
-/// A synthetic workbook with the publisher's layout. None of its text is from the ISA.
-pub fn isa_workbook() -> Vec<u8> {
-    workbook(&[
-        (
-            "Cover",
-            vec![(3, vec![("B", "Version: 2027.1 | 2026-09-30")])],
-        ),
-        (
-            "Information Security",
-            vec![
-                (2, vec![("C", "Number"), ("H", "Question")]),
-                (3, vec![("C", "1"), ("H", "\u{200b}Example chapter")]),
-                (4, vec![("C", "1.1"), ("H", "Example sub-chapter")]),
-                (
-                    5,
-                    vec![
-                        ("C", "1.1.1"),
-                        ("D", "3"),
-                        ("H", "To what extent is the example handled?"),
-                        ("I", "The example is handled."),
-                        ("J", "+ First must\n+ Second must"),
-                        ("K", "+ A should"),
-                        ("L", "+ A high need"),
-                        ("M", "None"),
-                        ("O", "Reference not read"),
-                    ],
-                ),
-                (6, vec![("C", "1.1.2"), ("H", "Superseded")]),
-                (7, vec![("C", "2"), ("H", "Second chapter")]),
-                (
-                    8,
-                    vec![
-                        ("C", "2.1.1"),
-                        ("H", "Is a control without a sub-chapter kept?"),
-                        ("I", "It is kept."),
-                        ("J", "+ Keep it"),
-                        ("K", "None"),
-                    ],
-                ),
-            ],
-        ),
-        (
-            "Prototype Protection",
-            vec![(
-                3,
-                vec![
-                    ("C", "8.1.1"),
-                    ("H", "Is the prototype example covered?"),
-                    ("I", "Prototype objective."),
-                    ("J", "+ Prototype must"),
-                ],
-            )],
-        ),
-        (
-            "Data Protection",
-            vec![
-                (4, vec![("C", "9"), ("H", "Example data chapter")]),
-                (5, vec![("C", "9.1"), ("H", "Example data sub-chapter")]),
-                (
-                    6,
-                    vec![
-                        ("C", "9.1.1"),
-                        ("H", "Is the data example covered?"),
-                        ("I", "Data objective."),
-                        ("J", "+ Data must"),
-                        ("K", "Not read here"),
-                    ],
-                ),
-            ],
-        ),
-        (
-            "License",
-            vec![
-                (1, vec![("B", "© 2026 Example Association")]),
-                (2, vec![("B", "The data tab is owned by Example e.V.")]),
-                (
-                    5,
-                    vec![(
-                        "B",
-                        "This work has been licensed under Creative Commons Attribution - No Derivative Works 4.0 International.",
-                    )],
-                ),
-            ],
-        ),
-    ])
-}
-
-/// Synthetic English EPUB with the public clause numbering and invented body text.
-pub fn iso_42001_epub() -> Vec<u8> {
-    iso_book("ISO/IEC 42001:2023", &iso_chapters())
-}
-
+#[cfg(test)]
 pub(super) fn iso_chapters() -> String {
     let mut chapter = String::new();
     for id in super::iso_42001::CLAUSES {
@@ -302,10 +127,12 @@ pub(super) fn iso_chapters() -> String {
     chapter
 }
 
+#[cfg(test)]
 pub(super) fn iso_book(edition: &str, chapters: &str) -> Vec<u8> {
     iso_book_with_mimetype(edition, chapters, "application/epub+zip")
 }
 
+#[cfg(test)]
 pub(super) fn iso_book_with_mimetype(edition: &str, chapters: &str, mimetype: &str) -> Vec<u8> {
     let split = chapters
         .find("<h2><span>8</span>")

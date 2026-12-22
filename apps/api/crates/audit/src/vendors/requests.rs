@@ -198,7 +198,7 @@ impl RiskScores {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct VendorRiskInput {
+pub(super) struct VendorRiskInput {
     /// Before controls. Omit to preserve or send null to clear. A level sent without
     /// `inherentScores` records the scores 1, 3 or 5 for both likelihood and impact.
     #[serde(
@@ -332,10 +332,10 @@ pub(crate) struct VendorFields {
     /// Replace all contacts, at most one primary. Omit to preserve, send [] to clear.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(max_items = 50)]
-    contacts: Option<Vec<VendorContactInput>>,
+    pub(super) contacts: Option<Vec<VendorContactInput>>,
     /// Operator assessment, independent of the computed tier.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    risk: Option<VendorRiskInput>,
+    pub(super) risk: Option<VendorRiskInput>,
 }
 
 impl VendorFields {

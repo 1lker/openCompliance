@@ -47,20 +47,6 @@ pub const NO_SERIAL: &str = "dev-no-serial";
 pub const EXCLUDED: &str = "dev-excluded";
 pub const PHONE: &str = "dev-phone";
 
-pub fn endpoints_page_path(page_from_key: Option<&str>) -> String {
-    match page_from_key {
-        Some(key) => {
-            let mut url =
-                Url::parse("https://api-us03.central.sophos.com/endpoint/v1/endpoints").unwrap();
-            url.query_pairs_mut()
-                .append_pair("pageSize", "500")
-                .append_pair("pageFromKey", key);
-            format!("{}?{}", url.path(), url.query().unwrap())
-        }
-        None => ENDPOINTS_FIRST_PAGE.to_owned(),
-    }
-}
-
 /// One scripted HTTP response from [`FakeSophos`].
 #[derive(Clone)]
 pub struct Page {
@@ -332,10 +318,6 @@ impl FakeSophos {
 
     pub fn origin(&self) -> Url {
         self.origin.clone()
-    }
-
-    pub fn set_token_responses(&self, responses: Vec<Page>) {
-        *self.state.token_responses.lock().unwrap() = responses;
     }
 
     pub fn set_whoami_responses(&self, responses: Vec<Page>) {
