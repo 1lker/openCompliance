@@ -250,7 +250,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       const owner = asset.owner
         ? personInSentence(asset.owner)
         : asset.provider === "aws"
-          ? !narrow && t("awsUnowned")
+          ? !narrow && <PersonFact key="owner" person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} />
           : <PersonFact key="owner" person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} />;
       const scope = scopeText(asset);
       const title = <Link href={assetHref(asset.id, route)}>{asset.name}</Link>;
