@@ -1942,8 +1942,8 @@
     "policy_acknowledgement_reminder": "Veuillez confirmer la lecture de {{title}}",
     "work_digest": "Votre récapitulatif de travail : {{title}}",
     "offboarding_overdue": "La procédure de départ de {{title}} est en retard",
-    "access_review_assigned": "Vous devez passer en revue les accès de {{title}}",
-    "access_review_overdue": "La revue des accès de {{title}} est en retard"
+    "access_review_assigned": "Revue des accès qui vous est confiée : {{title}}",
+    "access_review_overdue": "Revue des accès en retard : {{title}}"
   },
   "mention": {
     "control": "{{author}} vous a mentionné dans un commentaire sur la mesure {{title}}.",

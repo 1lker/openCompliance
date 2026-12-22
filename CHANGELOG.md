@@ -9,7 +9,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
-  Upgrade applies migration `0578_access_review_notices`.
+  Upgrade applies migration `0579_access_review_notices`.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.

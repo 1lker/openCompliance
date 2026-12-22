@@ -1906,8 +1906,8 @@
     "policy_acknowledgement_reminder": "Bevestig {{title}}",
     "work_digest": "Je werkoverzicht: {{title}}",
     "offboarding_overdue": "De termijn voor de uitdiensttreding van {{title}} is verstreken",
-    "access_review_assigned": "Je bent gevraagd de toegang tot {{title}} te beoordelen",
-    "access_review_overdue": "De toegangsbeoordeling van {{title}} is te laat"
+    "access_review_assigned": "Toegangsbeoordeling aan je toegewezen: {{title}}",
+    "access_review_overdue": "Toegangsbeoordeling te laat: {{title}}"
   },
   "mention": {
     "control": "{{author}} noemde je in een opmerking bij de maatregel {{title}}.",

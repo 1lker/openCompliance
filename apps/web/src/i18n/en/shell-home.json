@@ -1905,8 +1905,8 @@
     "approval_decided": "A decision was recorded on {{title}}",
     "policy_acknowledgement_reminder": "Please acknowledge {{title}}",
     "offboarding_overdue": "Offboarding is overdue for {{title}}",
-    "access_review_assigned": "You were asked to review access to {{title}}",
-    "access_review_overdue": "The access review of {{title}} is overdue",
+    "access_review_assigned": "Access review assigned to you: {{title}}",
+    "access_review_overdue": "Access review overdue: {{title}}",
     "work_digest": "Your work digest: {{title}}"
   },
   "mention": {

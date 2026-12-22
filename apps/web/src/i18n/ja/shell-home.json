@@ -1906,8 +1906,8 @@
     "policy_acknowledgement_reminder": "{{title}}を確認してください",
     "work_digest": "作業ダイジェスト：{{title}}",
     "offboarding_overdue": "{{title}}の退職手続きが期限を過ぎています",
-    "access_review_assigned": "{{title}}のアクセス権レビューを依頼されました",
-    "access_review_overdue": "{{title}}のアクセス権レビューが期限を過ぎています"
+    "access_review_assigned": "アクセス権レビューの担当になりました：{{title}}",
+    "access_review_overdue": "期限を過ぎたアクセス権レビュー：{{title}}"
   },
   "mention": {
     "control": "{{author}}さんが管理策「{{title}}」のコメントであなたに言及しました。",

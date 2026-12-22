@@ -1906,8 +1906,8 @@
     "policy_acknowledgement_reminder": "Bitte bestätigen Sie {{title}}",
     "work_digest": "Ihre Aufgabenübersicht: {{title}}",
     "offboarding_overdue": "Das Offboarding für {{title}} ist überfällig",
-    "access_review_assigned": "Sie wurden gebeten, den Zugriff auf {{title}} zu überprüfen",
-    "access_review_overdue": "Die Zugriffsüberprüfung für {{title}} ist überfällig"
+    "access_review_assigned": "Zugriffsüberprüfung Ihnen zugewiesen: {{title}}",
+    "access_review_overdue": "Zugriffsüberprüfung überfällig: {{title}}"
   },
   "mention": {
     "control": "{{author}} hat Sie in einem Kommentar zur Maßnahme {{title}} erwähnt.",

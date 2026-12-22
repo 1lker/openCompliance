@@ -1942,8 +1942,8 @@
     "policy_acknowledgement_reminder": "Confirme la recepción de {{title}}",
     "work_digest": "Resumen de su trabajo: {{title}}",
     "offboarding_overdue": "Ha vencido el plazo para la baja de {{title}}",
-    "access_review_assigned": "Se le ha pedido que revise los accesos de {{title}}",
-    "access_review_overdue": "Ha vencido la revisión de accesos de {{title}}"
+    "access_review_assigned": "Revisión de accesos asignada a usted: {{title}}",
+    "access_review_overdue": "Revisión de accesos vencida: {{title}}"
   },
   "mention": {
     "control": "{{author}} le mencionó en un comentario sobre el control {{title}}.",

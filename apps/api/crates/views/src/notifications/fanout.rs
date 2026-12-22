@@ -326,8 +326,8 @@ fn message_for(
             K::ApprovalDecided => format!("A decision was recorded on {title}"),
             K::PolicyAcknowledgementReminder => format!("Please acknowledge {title}"),
             K::OffboardingOverdue => format!("Offboarding is overdue for {title}"),
-            K::AccessReviewAssigned => format!("You were asked to review access to {title}"),
-            K::AccessReviewOverdue => format!("The access review of {title} is overdue"),
+            K::AccessReviewAssigned => format!("Access review assigned to you: {title}"),
+            K::AccessReviewOverdue => format!("Access review overdue: {title}"),
             K::WorkDigest => format!("Your work digest: {title}"),
         };
         (headline, first.link_path.clone(), Vec::new(), 0)

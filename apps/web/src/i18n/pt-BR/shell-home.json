@@ -1942,8 +1942,8 @@
     "policy_acknowledgement_reminder": "Confirme ciência de {{title}}",
     "work_digest": "Resumo do seu trabalho: {{title}}",
     "offboarding_overdue": "O desligamento de {{title}} está atrasado",
-    "access_review_assigned": "Você foi designado para analisar o acesso a {{title}}",
-    "access_review_overdue": "A análise de acesso de {{title}} está atrasada"
+    "access_review_assigned": "Análise de acesso atribuída a você: {{title}}",
+    "access_review_overdue": "Análise de acesso atrasada: {{title}}"
   },
   "mention": {
     "control": "{{author}} mencionou você em um comentário sobre o controle {{title}}.",

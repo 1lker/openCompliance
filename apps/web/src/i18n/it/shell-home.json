@@ -1942,8 +1942,8 @@
     "policy_acknowledgement_reminder": "Confermare la presa visione di {{title}}",
     "work_digest": "Riepilogo del lavoro: {{title}}",
     "offboarding_overdue": "La procedura di uscita di {{title}} è in ritardo",
-    "access_review_assigned": "Le è stato chiesto di riesaminare gli accessi di {{title}}",
-    "access_review_overdue": "Il riesame degli accessi di {{title}} è in ritardo"
+    "access_review_assigned": "Riesame degli accessi assegnato a Lei: {{title}}",
+    "access_review_overdue": "Riesame degli accessi in ritardo: {{title}}"
   },
   "mention": {
     "control": "{{author}} L’ha menzionata in un commento sul controllo {{title}}.",
