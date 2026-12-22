@@ -464,7 +464,8 @@
       "open": "Aperto",
       "overdue": "In ritardo",
       "left_open": "Non fatto",
-      "not_required": "Non richiesto"
+      "not_required": "Non richiesto",
+      "done": "Fatto"
     },
     "offboarding": {
       "on_time": "Rimosso nei tempi",

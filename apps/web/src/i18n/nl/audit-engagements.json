@@ -1690,5 +1690,13 @@
     "stopTitle": "Verantwoordelijkheden niet meer delen met het auditteam?",
     "stopHint": "Het auditteam ziet dan niet meer wie welke verantwoordelijkheid draagt. Zolang de opdracht open is, kun je ze opnieuw delen."
   },
-  "dispositionScope": "Je oordeel over dit record als bewijs. Het auditoordeel wordt hier niet vastgelegd."
+  "dispositionScope": "Je oordeel over dit record als bewijs. Het auditoordeel wordt hier niet vastgelegd.",
+  "newHireGap": {
+    "not_from_source": "Geen onboardingchecklist: handmatig toegevoegd, niet uit een personenbron",
+    "before_source": "Geen onboardingchecklist: gestart voordat de personenbron was verbonden",
+    "start_unknown": "Geen onboardingchecklist: de personenbron geeft geen startdatum",
+    "left": "Geen onboardingchecklist: vertrokken voordat die was gemaakt",
+    "not_workforce": "Geen onboardingchecklist: telt niet mee als personeel",
+    "found_late": "Geen onboardingchecklist: pas meer dan 90 dagen na de start vermeld"
+  }
 }

@@ -236,7 +236,7 @@
     "dismissed": "Quitado de nuevas incorporaciones.",
     "couldNotDismiss": "No se pudo quitar de nuevas incorporaciones. Inténtelo de nuevo.",
     "dismissQuestion": "¿{{name}} no es una nueva incorporación?",
-    "dismissHint": "Su lista desaparece de aquí y se cierran los pasos abiertos. La persona sigue en Personas. Para volver a seguirla, añádala como nueva incorporación.",
+    "dismissHint": "Su lista desaparece de aquí y queda como está. Una auditoría que incluya a esta persona en su muestra la sigue mostrando, con su motivo. La persona sigue en Personas.",
     "withdrawHint": "La confirmación de {{name}} queda registrada pero deja de contar. El paso se reabre.",
     "referenceHint": "El ticket, informe o enlace que lo demuestra, para que un auditor pueda encontrarlo.",
     "proofHint": "Un informe, captura de pantalla o formulario firmado de hasta {{size}}. Se guarda como documento de evidencia confidencial.",
@@ -254,7 +254,11 @@
       "pending": "Verificación en curso",
       "unreadable": "La última lectura fue incompleta, así que no se ha determinado",
       "not_set_up": "No se lee de ningún registro",
-      "excluded": "Excluido de políticas y formaciones"
+      "excluded": "Excluido de políticas y formaciones",
+      "not_accepted": "El resultado de la verificación no está entre los aceptados",
+      "outcomes_not_set": "Verificado. Elija los resultados aceptados en la prueba de verificación de antecedentes",
+      "not_decided": "Los registros de verificación no permiten decidirlo",
+      "before_start": "Confirmada antes de su incorporación. Envíe la política de nuevo"
     },
     "step": {
       "policies": "Políticas confirmadas",
@@ -297,23 +301,37 @@
     "saveStep": "Guardar paso",
     "trackStep": "Seguir este paso",
     "trackHint": {
-      "policies": "Se completa al confirmar todas las políticas enviadas en los primeros 30 días.",
+      "policies": "Hecho cuando ha confirmado todas las políticas vigentes que se le enviaron. Una confirmación cuenta desde 30 días antes del inicio.",
       "trainings": "Se completa al terminar todas las formaciones asignadas en los primeros 30 días.",
-      "screening": "Se completa cuando la importación indica la verificación realizada o alguien la confirma.",
+      "screening": "Hecho cuando su importación muestra la verificación completada con un resultado aceptado, o cuando alguien lo confirma.",
       "device": "Se completa cuando un dispositivo asignado cumple los ajustes de seguridad o alguien lo confirma."
     },
     "daysAfterStart": "Días después de la fecha de inicio",
-    "daysAfterStartHint": "Indique 0 para el propio día de inicio. Los plazos usan UTC.",
+    "daysAfterStartHint": "Indique 0 para el propio día de inicio. Los pasos ya vencidos conservan su fecha límite. Los plazos usan UTC.",
     "stepAdded": "Paso añadido.",
     "couldNotAddStep": "No se pudo añadir el paso. Inténtelo de nuevo.",
     "enterFirstDay": "Indique la primera fecha de inicio a la que se aplica.",
     "stepExample": "Acuerdo de confidencialidad firmado",
     "appliesFrom": "Para quienes empiezan a partir del",
     "appliesFromHint": "Elija un día anterior para incluir a quienes ya están en la lista.",
-    "archiveHint": "Las nuevas incorporaciones ya no reciben este paso y se cierra donde siga abierto. Los pasos hechos quedan registrados.",
+    "archiveHint": "Las nuevas incorporaciones ya no reciben este paso y se cierra donde siga abierto. Esas listas muestran que usted lo quitó. Los pasos hechos quedan registrados.",
     "archiveStep": "Archivar paso",
     "stepArchived": "Paso archivado.",
-    "couldNotArchiveStep": "No se pudo archivar el paso. Inténtelo de nuevo."
+    "couldNotArchiveStep": "No se pudo archivar el paso. Inténtelo de nuevo.",
+    "firstSeen": "Visto configurado por primera vez este día",
+    "removedBy": "Paso quitado por {{person}}",
+    "markedDone": "Marcado como hecho",
+    "changes": "Cambios",
+    "startChanged": "Fecha de inicio cambiada",
+    "dueChanged": "Fecha límite cambiada: {{item}}",
+    "fromTo": "Del {{from}} al {{to}}",
+    "bySource": "Corregida por su origen de personas",
+    "takenOff": "Quitado de nuevas incorporaciones",
+    "couldNotLoadOne": "No se pudo cargar esta lista.",
+    "ownChecklist": "No puede quitar su propia lista. Pídaselo a otra persona.",
+    "dismissReason": "Motivo",
+    "dismissReasonExample": "Lleva años aquí, se añadió por error",
+    "trackOffHint": "El paso se cierra donde siga abierto. Esas listas muestran que usted lo quitó."
   },
   "managerDialog": {
     "managerUpdated": "Superior actualizado.",
@@ -1128,7 +1146,8 @@
       "open": "Abierto",
       "overdue": "Fuera de plazo",
       "left_open": "Sin hacer",
-      "not_required": "No requerido"
+      "not_required": "No requerido",
+      "done": "Hecho"
     },
     "people_joins_roster": {
       "partial_export": "Exportación parcial",

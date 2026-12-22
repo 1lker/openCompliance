@@ -463,7 +463,8 @@
       "open": "未完了",
       "overdue": "期限超過",
       "left_open": "未実施",
-      "not_required": "不要"
+      "not_required": "不要",
+      "done": "完了"
     },
     "offboarding": {
       "on_time": "期限内に解除",

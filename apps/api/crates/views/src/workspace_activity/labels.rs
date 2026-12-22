@@ -86,6 +86,12 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("recovery_code_used", "Signed in with a recovery code"),
     ("passkey_added", "Passkey added"),
     ("passkey_removed", "Passkey removed"),
+    ("new_hire_dismissed", "New hire removed from the list"),
+    ("new_hire_step_confirmed", "Onboarding step confirmed"),
+    (
+        "new_hire_step_withdrawn",
+        "Onboarding step confirmation withdrawn",
+    ),
     ("people_source_changed", "Source of people changed"),
     (
         "people_source_decided",

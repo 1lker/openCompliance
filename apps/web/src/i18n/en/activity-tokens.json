@@ -609,7 +609,10 @@
     "audit_responsibilities_selected": "Responsibilities shared with the audit team",
     "audit_responsibilities_removed": "Responsibilities no longer shared with the audit team",
     "audit_responsibilities_read": "Shared responsibilities viewed",
-    "sign_in_providers_changed": "Sign-in providers changed"
+    "sign_in_providers_changed": "Sign-in providers changed",
+    "new_hire_dismissed": "New hire removed from the list",
+    "new_hire_step_confirmed": "Onboarding step confirmed",
+    "new_hire_step_withdrawn": "Onboarding step confirmation withdrawn"
   },
   "evidenceClass": "Evidence class",
   "evidenceRequest": "Evidence request",
@@ -841,5 +844,7 @@
   "responsibilityTookOver": "{{responsibility}}: {{name}} took over from {{previous}}",
   "responsibilityNamed": "{{responsibility}}: {{name}} became the holder",
   "responsibilityLeft": "{{responsibility}}: {{name}} no longer holds it",
-  "responsibilityNoHolder": "{{responsibility}}: no holder"
+  "responsibilityNoHolder": "{{responsibility}}: no holder",
+  "newHire": "New hire",
+  "openNewHire": "Open new hire"
 }

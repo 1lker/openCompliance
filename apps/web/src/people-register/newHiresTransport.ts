@@ -23,9 +23,11 @@ export type NewHirePage = NewHireSteps
   & Pick<Schemas["NewHirePage"], "records" | "total" | "page" | "pageSize" | "summary">;
 
 const STATES = ["overdue", "in_progress", "completed_late", "completed", "left"] as const satisfies readonly Schemas["NewHireState"][];
-const STEP_STATES = ["overdue", "open", "late", "on_time", "left_open", "not_required"] as const satisfies readonly Schemas["NewHireStepState"][];
+const STEP_STATES = ["overdue", "open", "late", "on_time", "done", "left_open", "not_required"] as const satisfies readonly Schemas["NewHireStepState"][];
 const KINDS = ["policies", "trainings", "screening", "device", "team"] as const satisfies readonly Schemas["NewHireStepKind"][];
-const EVIDENCE = ["recorded", "confirmed", "partial", "not_recorded", "pending", "needs_attention", "nothing_assigned", "unreadable", "not_set_up", "excluded"] as const satisfies readonly Schemas["NewHireEvidence"][];
+const EVIDENCE = ["recorded", "confirmed", "partial", "not_recorded", "pending", "not_accepted",
+  "outcomes_not_set", "not_decided", "needs_attention", "before_start", "nothing_assigned", "unreadable", "not_set_up",
+  "excluded", "removed"] as const satisfies readonly Schemas["NewHireEvidence"][];
 const SUMMARY = ["newHires", "overdue", "inProgress", "completed", "left"] as const satisfies readonly (keyof Schemas["NewHireSummary"])[];
 
 const path = "/api/program/new-hires";
@@ -71,7 +73,7 @@ function isConfirmation(value: unknown): boolean {
 /** A step counts as done only with the day it was done and something that proves it. */
 function isStep(value: unknown): value is NewHireStep {
   if (!isRecord(value)) return false;
-  const done = value.state === "on_time" || value.state === "late";
+  const done = value.state === "on_time" || value.state === "late" || value.state === "done";
   return isNonBlankString(value.key) && isOneOf(KINDS, value.kind) && isNonBlankString(value.name)
     && (value.owner === null || isPerson(value.owner))
     && (value.ownerEligible === null || typeof value.ownerEligible === "boolean")
@@ -81,7 +83,22 @@ function isStep(value: unknown): value is NewHireStep {
     && isNonNegativeSafeInteger(value.done) && isNonNegativeSafeInteger(value.total)
     && isNullable(value.detail, isNonBlankString)
     && typeof value.confirmable === "boolean" && typeof value.evidenceRequired === "boolean"
-    && (value.confirmation === null || isConfirmation(value.confirmation));
+    && (value.confirmation === null || isConfirmation(value.confirmation))
+    && (value.evidence === "removed" ? isRemoval(value.removal) : value.removal === null);
+}
+
+/** A removed step says who removed it: without that the checklist would hide a change. */
+function isRemoval(value: unknown): boolean {
+  return isRecord(value) && isPerson(value.removedBy) && isTimestamp(value.removedAt);
+}
+
+function isDismissal(value: unknown): boolean {
+  return isRecord(value) && isPerson(value.dismissedBy) && isTimestamp(value.dismissedAt) && isNonBlankString(value.reason);
+}
+
+function isDateChange(value: unknown): boolean {
+  return isRecord(value) && isNullable(value.stepKey, isNonBlankString) && isControlDate(value.fromDay)
+    && isControlDate(value.toDay) && (value.changedBy === null || isPerson(value.changedBy)) && isTimestamp(value.changedAt);
 }
 
 function isNewHire(value: unknown): value is NewHireRecord {
@@ -95,7 +112,10 @@ function isNewHire(value: unknown): value is NewHireRecord {
     && (value.nextDueOn === null || isControlDate(value.nextDueOn))
     && Array.isArray(value.steps) && value.steps.every(isStep)
     && Array.isArray(value.samples) && value.samples.every((sample) => isRecord(sample)
-      && isNonBlankString(sample.engagementId) && isNonBlankString(sample.engagementTitle) && isTimestamp(sample.sampledAt));
+      && isNonBlankString(sample.engagementId) && isNonBlankString(sample.engagementTitle) && isTimestamp(sample.sampledAt))
+    && typeof value.dismissed === "boolean" && Array.isArray(value.dismissals) && value.dismissals.every(isDismissal)
+    && (!value.dismissed || value.dismissals.length > 0)
+    && Array.isArray(value.dateChanges) && value.dateChanges.every(isDateChange);
 }
 
 function isRecordedStep(value: unknown): value is NewHireRecordedStep {
@@ -170,8 +190,8 @@ export async function addNewHire(access: WorkspaceAccess, input: { personId: str
   return decodeRecord(await change(path, access, "POST", input, signal));
 }
 
-export async function dismissNewHire(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<void> {
-  await change(`${path}/${encodeURIComponent(id)}/dismiss`, access, "POST", {}, signal);
+export async function dismissNewHire(access: WorkspaceAccess, id: string, reason: string, signal: AbortSignal): Promise<void> {
+  await change(`${path}/${encodeURIComponent(id)}/dismiss`, access, "POST", { reason }, signal);
 }
 
 export async function confirmStep(access: WorkspaceAccess, id: string,

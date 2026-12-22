@@ -725,6 +725,7 @@ export const LIFECYCLES = {
   new_hire_step: {
     get on_time() { return done(commonText("lifecycle.new_hire_step.on_time")); },
     get late() { return plain(commonText("lifecycle.new_hire_step.late")); },
+    get done() { return done(commonText("lifecycle.new_hire_step.done")); },
     get open() { return progress(commonText("lifecycle.new_hire_step.open")); },
     get overdue() { return failure(commonText("lifecycle.new_hire_step.overdue")); },
     get left_open() { return plain(commonText("lifecycle.new_hire_step.left_open")); },

@@ -236,7 +236,7 @@
     "dismissed": "Rimosso dai nuovi assunti.",
     "couldNotDismiss": "Impossibile rimuovere dai nuovi assunti. Riprovare.",
     "dismissQuestion": "{{name}} non è un nuovo assunto?",
-    "dismissHint": "La lista scompare da qui e i passaggi aperti vengono chiusi. La persona resta in Persone. Per seguirla di nuovo, aggiungerla come nuovo assunto.",
+    "dismissHint": "La lista scompare da qui e resta com’è. Un audit che campiona questa persona la mostra ancora, con il motivo indicato. La persona resta in Persone.",
     "withdrawHint": "La conferma per {{name}} resta agli atti ma non ha più valore. Il passaggio viene riaperto.",
     "referenceHint": "Il ticket, il rapporto o il link che lo dimostra, così un auditor può trovarlo.",
     "proofHint": "Un rapporto, uno screenshot o un modulo firmato, fino a {{size}}. Il file viene salvato come documento di evidenza riservato.",
@@ -254,7 +254,11 @@
       "pending": "Verifica in corso",
       "unreadable": "L’ultima lettura era incompleta, quindi non è determinato",
       "not_set_up": "Non letto da alcun dato",
-      "excluded": "Escluso da policy e corsi"
+      "excluded": "Escluso da policy e corsi",
+      "not_accepted": "L’esito della verifica non è tra quelli accettati",
+      "outcomes_not_set": "Verifica eseguita. Scegliere gli esiti accettati nel test sulle verifiche preliminari",
+      "not_decided": "I dati della verifica non bastano per decidere",
+      "before_start": "Confermata prima dell’inizio. Inviare di nuovo la policy"
     },
     "step": {
       "policies": "Policy confermate",
@@ -297,23 +301,37 @@
     "saveStep": "Salva passaggio",
     "trackStep": "Monitora questo passaggio",
     "trackHint": {
-      "policies": "Completato quando tutte le policy inviate nei primi 30 giorni sono confermate.",
+      "policies": "Fatto quando ha confermato tutte le policy in vigore ricevute. Una conferma conta da 30 giorni prima dell’inizio.",
       "trainings": "Completato quando tutti i corsi assegnati nei primi 30 giorni sono terminati.",
-      "screening": "Completato quando l’importazione riporta la verifica eseguita o qualcuno la conferma.",
+      "screening": "Fatto quando l’importazione riporta la verifica completata con un esito accettato, o quando qualcuno lo conferma.",
       "device": "Completato quando un dispositivo assegnato soddisfa le impostazioni di sicurezza o qualcuno lo conferma."
     },
     "daysAfterStart": "Giorni dopo la data di inizio",
-    "daysAfterStartHint": "Inserire 0 per il giorno di inizio stesso. Le scadenze usano UTC.",
+    "daysAfterStartHint": "Inserire 0 per il giorno di inizio. I passaggi già scaduti mantengono la scadenza. Le scadenze sono in UTC.",
     "stepAdded": "Passaggio aggiunto.",
     "couldNotAddStep": "Impossibile aggiungere il passaggio. Riprovare.",
     "enterFirstDay": "Inserire la prima data di inizio a cui si applica.",
     "stepExample": "Accordo di riservatezza firmato",
     "appliesFrom": "Per chi inizia dal",
     "appliesFromHint": "Scegliere un giorno precedente per includere chi è già nell’elenco.",
-    "archiveHint": "I nuovi assunti non ricevono più questo passaggio, che viene chiuso dove è ancora aperto. I passaggi fatti restano agli atti.",
+    "archiveHint": "I nuovi assunti non ricevono più questo passaggio, che viene chiuso dove è ancora aperto. Quelle liste mostrano chi lo ha rimosso. I passaggi fatti restano agli atti.",
     "archiveStep": "Archivia passaggio",
     "stepArchived": "Passaggio archiviato.",
-    "couldNotArchiveStep": "Impossibile archiviare il passaggio. Riprovare."
+    "couldNotArchiveStep": "Impossibile archiviare il passaggio. Riprovare.",
+    "firstSeen": "Visto configurato per la prima volta in questo giorno",
+    "removedBy": "Passaggio rimosso da {{person}}",
+    "markedDone": "Segnato come fatto",
+    "changes": "Modifiche",
+    "startChanged": "Data di inizio modificata",
+    "dueChanged": "Scadenza modificata: {{item}}",
+    "fromTo": "Dal {{from}} al {{to}}",
+    "bySource": "Corretta dall’origine delle persone",
+    "takenOff": "Rimosso dai nuovi assunti",
+    "couldNotLoadOne": "Impossibile caricare questa lista.",
+    "ownChecklist": "Non è possibile rimuovere la propria lista. Chiedere a qualcun altro.",
+    "dismissReason": "Motivo",
+    "dismissReasonExample": "In azienda da anni, aggiunto per errore",
+    "trackOffHint": "Il passaggio viene chiuso dove è ancora aperto. Quelle liste mostrano chi lo ha rimosso."
   },
   "managerDialog": {
     "managerUpdated": "Superiore aggiornato.",
@@ -1128,7 +1146,8 @@
       "open": "Aperto",
       "overdue": "In ritardo",
       "left_open": "Non fatto",
-      "not_required": "Non richiesto"
+      "not_required": "Non richiesto",
+      "done": "Fatto"
     },
     "people_joins_roster": {
       "partial_export": "Esportazione parziale",

@@ -602,6 +602,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "resolved.risk_snapshot_title",
     "resolved.risk_treatment_item_title",
     "resolved.isms_objective_title",
+    "resolved.new_hire_name",
     "resolved.github_repository_name",
     "due_request.prompt",
     "a.sign_in_throttle_source",

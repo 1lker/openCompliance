@@ -11,13 +11,41 @@ CREATE TABLE people_source_first_reads (
     PRIMARY KEY (workspace_id, provider)
 );
 
--- For sources already in use: the day the first of their people was added.
+-- For sources already in use: the day an identity provider was chosen as the source, or the first
+-- complete run of an HR system. When a person was added here says nothing about it: someone typed in
+-- by hand months before the source was connected carries that older day. An HR system without a
+-- complete run gets its day from the first one.
 INSERT INTO people_source_first_reads (workspace_id, provider, first_read_on)
-SELECT workspace_id, split_part(external_ref, ':', 1),
-       min((created_at AT TIME ZONE 'UTC')::date)
-FROM policy_directory_people
+SELECT workspace_id, provider, (chosen_at AT TIME ZONE 'UTC')::date
+FROM people_sources
+WHERE read_at IS NOT NULL;
+
+INSERT INTO people_source_first_reads (workspace_id, provider, first_read_on)
+SELECT used.workspace_id, used.provider,
+       min((run.finished_at AT TIME ZONE 'UTC')::date)
+FROM (
+    SELECT DISTINCT workspace_id, split_part(external_ref, ':', 1) AS provider
+    FROM policy_directory_people
+    WHERE external_ref ~ '^(rippling|bamboohr|deel|personio):'
+) used
+JOIN (
+    SELECT workspace_id, 'rippling' AS provider, finished_at FROM rippling_runs WHERE roster_complete
+    UNION ALL
+    SELECT workspace_id, 'bamboohr', finished_at FROM bamboohr_runs WHERE roster_complete
+    UNION ALL
+    SELECT workspace_id, 'deel', finished_at FROM deel_runs WHERE roster_complete
+    UNION ALL
+    SELECT workspace_id, 'personio', finished_at FROM personio_runs WHERE complete
+) run ON (run.workspace_id, run.provider) = (used.workspace_id, used.provider)
+GROUP BY used.workspace_id, used.provider;
+
+-- Whether the day somebody joined is known. A source that names no day leaves the day it was read
+-- in `joined_on`, and nobody is taken for a new hire from that.
+ALTER TABLE policy_directory_people ADD COLUMN joined_on_known boolean NOT NULL DEFAULT true;
+UPDATE policy_directory_people
+SET joined_on_known = false
 WHERE external_ref ~ '^(rippling|bamboohr|deel|personio|google_workspace|okta|entra):'
-GROUP BY workspace_id, split_part(external_ref, ':', 1);
+  AND joined_on = (created_at AT TIME ZONE 'UTC')::date;
 
 -- A person whose first weeks are tracked. Found in a source of people, or added by a member. One
 -- that is not a new hire after all is dismissed, never deleted, so it is not found again.
@@ -31,9 +59,10 @@ CREATE TABLE new_hires (
     recorded_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     dismissed_at timestamptz,
     dismissed_by_member_id text,
+    dismissed_reason text CHECK (btrim(dismissed_reason) <> '' AND length(dismissed_reason) <= 500),
     PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id, person_id) REFERENCES policy_directory_people (workspace_id, id),
-    CHECK (num_nonnulls(dismissed_at, dismissed_by_member_id) IN (0, 2))
+    CHECK (num_nonnulls(dismissed_at, dismissed_by_member_id, dismissed_reason) IN (0, 3))
 );
 CREATE UNIQUE INDEX new_hires_standing ON new_hires (workspace_id, person_id, start_on)
     WHERE dismissed_at IS NULL;
@@ -57,7 +86,7 @@ CREATE TABLE new_hire_recorded_steps (
            OR (owner_member_id IS NULL AND due_offset_days IS NULL))
 );
 
--- The team's own steps. An archived step stays with the people who started before it was archived.
+-- The team's own steps. Archiving one closes it where it is still open.
 CREATE TABLE new_hire_steps (
     workspace_id text NOT NULL REFERENCES workspaces (id),
     id bigint GENERATED ALWAYS AS IDENTITY,
@@ -123,6 +152,46 @@ CREATE TABLE new_hire_confirmation_documents (
 CREATE INDEX new_hire_confirmation_documents_document
     ON new_hire_confirmation_documents (workspace_id, document_id);
 
+-- The steps each new hire was asked for, kept from the first time their checklist had them. A step
+-- that is turned off or archived stays here with who removed it and when, so an audit still sees it.
+CREATE TABLE new_hire_checklist_steps (
+    workspace_id text NOT NULL,
+    new_hire_id bigint NOT NULL,
+    -- `policies`, `trainings`, `screening`, `device` or `step:<id>`.
+    step_key text NOT NULL CHECK (length(step_key) BETWEEN 3 AND 40),
+    -- The due date they were given. Null for policies and trainings, which carry their own until
+    -- the step is removed.
+    deadline_on date,
+    asked_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    -- The latest day a device manager could be read and showed no device that meets its settings.
+    missing_seen_on date,
+    removed_at timestamptz,
+    removed_by_member_id text,
+    PRIMARY KEY (workspace_id, new_hire_id, step_key),
+    FOREIGN KEY (workspace_id, new_hire_id) REFERENCES new_hires (workspace_id, id),
+    CHECK (num_nonnulls(removed_at, removed_by_member_id) IN (0, 2)),
+    CHECK (deadline_on IS NOT NULL
+           OR (step_key IN ('policies', 'trainings') AND removed_at IS NULL))
+);
+
+-- A date that was changed after it was given: the start date, or the due date of one step.
+CREATE TABLE new_hire_date_changes (
+    workspace_id text NOT NULL,
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    new_hire_id bigint NOT NULL,
+    -- The step whose due date changed; null for the start date.
+    step_key text CHECK (length(step_key) BETWEEN 3 AND 40),
+    from_day date NOT NULL,
+    to_day date NOT NULL,
+    -- Null when the source of people corrected it.
+    changed_by_member_id text CHECK (btrim(changed_by_member_id) <> ''),
+    changed_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, new_hire_id) REFERENCES new_hires (workspace_id, id),
+    CHECK (from_day <> to_day)
+);
+CREATE INDEX new_hire_date_changes_hire ON new_hire_date_changes (workspace_id, new_hire_id, id);
+
 -- What the records said when a recorded step was last seen done. After the person's first weeks, or
 -- once they left, this stands: a policy sent a year later, or a laptop replaced since, does not
 -- reopen it. A training completion withdrawn later does.
@@ -132,7 +201,8 @@ CREATE TABLE new_hire_step_results (
     step text NOT NULL CHECK (step IN ('policies', 'trainings', 'screening', 'device')),
     completed_on date NOT NULL,
     deadline_on date NOT NULL,
-    on_time boolean NOT NULL,
+    -- Null when the records do not show whether it was in time.
+    on_time boolean,
     -- How many policies or trainings it covered.
     total integer NOT NULL CHECK (total > 0),
     -- The device and its manager.
@@ -176,4 +246,16 @@ BEGIN
             c.tbl, c.conname, c.conname, c.rule,
             CASE WHEN c.tbl = 'notification_deliveries'::regclass THEN 'event' ELSE 'event_kind' END);
     END LOOP;
+END $$;
+
+-- Activity records who removed a new hire from the list, and who confirmed a step or withdrew that.
+DO $$
+DECLARE
+    rule text;
+BEGIN
+    SELECT pg_get_expr(conbin, conrelid) INTO STRICT rule
+    FROM pg_constraint
+    WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
+    ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
+    EXECUTE format('ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind IN (''new_hire_dismissed'', ''new_hire_step_confirmed'', ''new_hire_step_withdrawn''))', rule);
 END $$;

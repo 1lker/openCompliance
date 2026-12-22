@@ -1740,5 +1740,13 @@
     "stopTitle": "Interrompere la condivisione delle responsabilità con il team di audit?",
     "stopHint": "Il team di audit non vedrà più chi ha ciascuna responsabilità. È possibile condividerle di nuovo finché l’incarico è aperto."
   },
-  "dispositionScope": "Valutazione di questo record come evidenza. Il giudizio di audit non viene registrato qui."
+  "dispositionScope": "Valutazione di questo record come evidenza. Il giudizio di audit non viene registrato qui.",
+  "newHireGap": {
+    "not_from_source": "Nessuna lista di inserimento: aggiunta a mano, non da un’origine delle persone",
+    "before_source": "Nessuna lista di inserimento: inizio prima del collegamento dell’origine delle persone",
+    "start_unknown": "Nessuna lista di inserimento: l’origine delle persone non indica la data di inizio",
+    "left": "Nessuna lista di inserimento: uscita prima della creazione",
+    "not_workforce": "Nessuna lista di inserimento: non fa parte del personale",
+    "found_late": "Nessuna lista di inserimento: comparsa oltre 90 giorni dopo l’inizio"
+  }
 }

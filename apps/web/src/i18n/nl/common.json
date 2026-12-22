@@ -463,7 +463,8 @@
       "open": "Open",
       "overdue": "Te laat",
       "left_open": "Niet gedaan",
-      "not_required": "Niet vereist"
+      "not_required": "Niet vereist",
+      "done": "Klaar"
     },
     "offboarding": {
       "on_time": "Op tijd verwijderd",

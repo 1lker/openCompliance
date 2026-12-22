@@ -230,7 +230,7 @@
     "dismissed": "Aus den Neueinstellungen entfernt.",
     "couldNotDismiss": "Entfernen aus den Neueinstellungen fehlgeschlagen. Versuchen Sie es erneut.",
     "dismissQuestion": "{{name}}: keine Neueinstellung?",
-    "dismissHint": "Die Checkliste verschwindet von dieser Liste und offene Schritte werden geschlossen. Die Person bleibt unter Personen. Um sie wieder zu verfolgen, fügen Sie sie als Neueinstellung hinzu.",
+    "dismissHint": "Die Checkliste verschwindet von dieser Liste und bleibt auf diesem Stand. Ein Audit, das die Person als Stichprobe zieht, zeigt sie weiterhin mit Ihrem Grund. Die Person bleibt unter Personen.",
     "withdrawHint": "Die Bestätigung für {{name}} bleibt dokumentiert, zählt aber nicht mehr. Der Schritt ist wieder offen.",
     "referenceHint": "Ticket, Bericht oder Link als Beleg, damit Prüfende ihn finden.",
     "proofHint": "Bericht, Screenshot oder unterschriebenes Formular, bis zu {{size}}. Die Datei wird als vertrauliches Nachweisdokument gespeichert.",
@@ -248,7 +248,11 @@
       "pending": "Hintergrundprüfung läuft",
       "unreadable": "Der letzte Abruf war unvollständig, daher noch keine Aussage",
       "not_set_up": "Wird aus keiner Quelle gelesen",
-      "excluded": "Von Richtlinien und Schulungen ausgenommen"
+      "excluded": "Von Richtlinien und Schulungen ausgenommen",
+      "not_accepted": "Das Ergebnis der Prüfung gehört nicht zu den akzeptierten",
+      "outcomes_not_set": "Geprüft. Legen Sie im Test zur Hintergrundprüfung die akzeptierten Ergebnisse fest",
+      "not_decided": "Die Prüfungsdaten lassen keine Aussage zu",
+      "before_start": "Vor dem Eintritt bestätigt. Senden Sie die Richtlinie erneut"
     },
     "step": {
       "policies": "Richtlinien bestätigt",
@@ -290,23 +294,37 @@
     "saveStep": "Schritt speichern",
     "trackStep": "Diesen Schritt verfolgen",
     "trackHint": {
-      "policies": "Erledigt, sobald alle in den ersten 30 Tagen gesendeten Richtlinien bestätigt sind.",
+      "policies": "Erledigt, wenn alle gesendeten gültigen Richtlinien bestätigt sind. Bestätigungen zählen ab 30 Tagen vor dem Eintritt.",
       "trainings": "Erledigt, sobald alle in den ersten 30 Tagen zugewiesenen Schulungen abgeschlossen sind.",
-      "screening": "Erledigt, sobald der Import die Prüfung als abgeschlossen ausweist oder jemand sie bestätigt.",
+      "screening": "Erledigt, wenn Ihr Import die Prüfung mit einem akzeptierten Ergebnis als abgeschlossen führt oder jemand sie bestätigt.",
       "device": "Erledigt, sobald ein zugewiesenes Gerät Ihre Sicherheitseinstellungen erfüllt oder jemand es bestätigt."
     },
     "daysAfterStart": "Tage nach dem Eintrittsdatum",
-    "daysAfterStartHint": "0 steht für den Eintrittstag selbst. Fristen gelten in UTC.",
+    "daysAfterStartHint": "Geben Sie 0 für den Eintrittstag ein. Bereits überfällige Schritte behalten ihre Frist. Fristen gelten in UTC.",
     "stepAdded": "Schritt hinzugefügt.",
     "couldNotAddStep": "Der Schritt konnte nicht hinzugefügt werden. Versuchen Sie es erneut.",
     "enterFirstDay": "Geben Sie das erste Eintrittsdatum ein, für das der Schritt gilt.",
     "stepExample": "Vertraulichkeitsvereinbarung unterschrieben",
     "appliesFrom": "Für Eintritte ab",
     "appliesFromHint": "Wählen Sie einen früheren Tag, um bereits gelistete Personen einzubeziehen.",
-    "archiveHint": "Neueinstellungen erhalten diesen Schritt nicht mehr, und offene werden geschlossen. Erledigte Schritte bleiben dokumentiert.",
+    "archiveHint": "Neueinstellungen erhalten diesen Schritt nicht mehr, und offene werden geschlossen. Diese Checklisten zeigen, dass Sie ihn entfernt haben. Erledigte Schritte bleiben dokumentiert.",
     "archiveStep": "Schritt archivieren",
     "stepArchived": "Schritt archiviert.",
-    "couldNotArchiveStep": "Der Schritt konnte nicht archiviert werden. Versuchen Sie es erneut."
+    "couldNotArchiveStep": "Der Schritt konnte nicht archiviert werden. Versuchen Sie es erneut.",
+    "firstSeen": "An diesem Tag erstmals eingerichtet gesehen",
+    "removedBy": "Schritt entfernt von {{person}}",
+    "markedDone": "Als erledigt markiert",
+    "changes": "Änderungen",
+    "startChanged": "Eintrittsdatum geändert",
+    "dueChanged": "Fälligkeit geändert: {{item}}",
+    "fromTo": "Von {{from}} auf {{to}}",
+    "bySource": "Von Ihrer Personenquelle korrigiert",
+    "takenOff": "Aus den Neueinstellungen entfernt",
+    "couldNotLoadOne": "Diese Checkliste konnte nicht geladen werden.",
+    "ownChecklist": "Sie können Ihre eigene Checkliste nicht entfernen. Bitten Sie eine andere Person darum.",
+    "dismissReason": "Grund",
+    "dismissReasonExample": "Seit Jahren dabei, irrtümlich hinzugefügt",
+    "trackOffHint": "Der Schritt wird geschlossen, wo er noch offen ist. Diese Checklisten zeigen, dass Sie ihn entfernt haben."
   },
   "managerDialog": {
     "managerUpdated": "Führungskraft aktualisiert.",
@@ -1102,7 +1120,8 @@
       "open": "Offen",
       "overdue": "Überfällig",
       "left_open": "Nicht erledigt",
-      "not_required": "Nicht erforderlich"
+      "not_required": "Nicht erforderlich",
+      "done": "Erledigt"
     },
     "people_joins_roster": {
       "partial_export": "Teilexport",

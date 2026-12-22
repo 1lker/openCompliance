@@ -610,7 +610,10 @@
     "audit_responsibilities_selected": "Responsabilités partagées avec l’équipe d’audit",
     "audit_responsibilities_removed": "Responsabilités retirées du partage avec l’équipe d’audit",
     "audit_responsibilities_read": "Responsabilités partagées consultées",
-    "sign_in_providers_changed": "Fournisseurs de connexion modifiés"
+    "sign_in_providers_changed": "Fournisseurs de connexion modifiés",
+    "new_hire_dismissed": "Nouvelle recrue retirée de la liste",
+    "new_hire_step_confirmed": "Étape d’intégration confirmée",
+    "new_hire_step_withdrawn": "Confirmation d’une étape d’intégration retirée"
   },
   "evidenceClass": "Catégorie de preuves",
   "evidenceRequest": "Demande de preuve",
@@ -849,5 +852,7 @@
   "responsibilityTookOver": "{{responsibility}} : {{name}} a pris la suite de {{previous}}",
   "responsibilityNamed": "{{responsibility}} : {{name}} en est désormais titulaire",
   "responsibilityLeft": "{{responsibility}} : {{name}} n’en est plus titulaire",
-  "responsibilityNoHolder": "{{responsibility}} : aucun titulaire"
+  "responsibilityNoHolder": "{{responsibility}} : aucun titulaire",
+  "newHire": "Nouvelle recrue",
+  "openNewHire": "Ouvrir la nouvelle recrue"
 }

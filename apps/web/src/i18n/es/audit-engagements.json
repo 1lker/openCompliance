@@ -1740,5 +1740,13 @@
     "stopTitle": "¿Dejar de compartir las responsabilidades con el equipo auditor?",
     "stopHint": "El equipo auditor dejará de ver quién tiene cada responsabilidad. Puede volver a compartirlas mientras el encargo esté abierto."
   },
-  "dispositionScope": "Su valoración de este registro como evidencia. La opinión de auditoría no se registra aquí."
+  "dispositionScope": "Su valoración de este registro como evidencia. La opinión de auditoría no se registra aquí.",
+  "newHireGap": {
+    "not_from_source": "Sin lista de incorporación: se añadió a mano, no desde un origen de personas",
+    "before_source": "Sin lista de incorporación: empezó antes de conectar el origen de personas",
+    "start_unknown": "Sin lista de incorporación: el origen de personas no indica la fecha de inicio",
+    "left": "Sin lista de incorporación: se fue antes de que se creara",
+    "not_workforce": "Sin lista de incorporación: no cuenta como parte de la plantilla",
+    "found_late": "Sin lista de incorporación: apareció más de 90 días después de empezar"
+  }
 }

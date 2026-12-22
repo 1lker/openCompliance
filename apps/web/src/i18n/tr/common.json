@@ -463,7 +463,8 @@
       "open": "Açık",
       "overdue": "Gecikmiş",
       "left_open": "Tamamlanmadı",
-      "not_required": "Gerekli değil"
+      "not_required": "Gerekli değil",
+      "done": "Tamamlandı"
     },
     "offboarding": {
       "on_time": "Zamanında kaldırıldı",

@@ -493,6 +493,7 @@ define_error_codes! {
     NewHireAlreadyConfirmed => "new_hire_already_confirmed",
     NewHireAlreadyTracked => "new_hire_already_tracked",
     NewHireDateInvalid => "new_hire_date_invalid",
+    NewHireOwnChecklist => "new_hire_own_checklist",
     NewHirePeriodInvalid => "new_hire_period_invalid",
     NewHireSelfConfirmation => "new_hire_self_confirmation",
     NewHireStepLimit => "new_hire_step_limit",

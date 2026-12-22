@@ -609,7 +609,10 @@
     "audit_responsibilities_selected": "Sorumluluklar denetim ekibiyle paylaşıldı",
     "audit_responsibilities_removed": "Sorumlulukların denetim ekibiyle paylaşımı durduruldu",
     "audit_responsibilities_read": "Paylaşılan sorumluluklar görüntülendi",
-    "sign_in_providers_changed": "Giriş sağlayıcıları değiştirildi"
+    "sign_in_providers_changed": "Giriş sağlayıcıları değiştirildi",
+    "new_hire_dismissed": "Yeni çalışan listeden çıkarıldı",
+    "new_hire_step_confirmed": "İşe giriş adımı onaylandı",
+    "new_hire_step_withdrawn": "İşe giriş adımı onayı geri çekildi"
   },
   "evidenceClass": "Kanıt sınıfı",
   "evidenceRequest": "Kanıt talebi",
@@ -841,5 +844,7 @@
   "responsibilityTookOver": "{{responsibility}}: {{name}}, {{previous}} yerine devraldı",
   "responsibilityNamed": "{{responsibility}}: {{name}} sorumluluğu üstlendi",
   "responsibilityLeft": "{{responsibility}}: {{name}} artık sorumlu değil",
-  "responsibilityNoHolder": "{{responsibility}}: sorumlu yok"
+  "responsibilityNoHolder": "{{responsibility}}: sorumlu yok",
+  "newHire": "Yeni çalışan",
+  "openNewHire": "Yeni çalışanı aç"
 }

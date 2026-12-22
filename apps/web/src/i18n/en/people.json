@@ -230,7 +230,7 @@
     "dismissed": "Removed from new hires.",
     "couldNotDismiss": "Could not remove them from new hires. Try again.",
     "dismissQuestion": "Is {{name}} not a new hire?",
-    "dismissHint": "Their checklist leaves this list and its open steps close. They stay in People. To track them again, add them as a new hire.",
+    "dismissHint": "Their checklist leaves this list and stops here. An audit that samples them still shows it, with your reason. They stay in People.",
     "withdrawHint": "The confirmation for {{name}} stays on record but no longer counts. The step is open again.",
     "referenceHint": "The ticket, report or link that shows it, so an auditor can find it.",
     "proofHint": "A report, screenshot or signed form, up to {{size}}. It is stored as a confidential evidence document.",
@@ -248,7 +248,11 @@
       "pending": "Screening in progress",
       "unreadable": "The last read was incomplete, so this is not decided",
       "not_set_up": "Not read from any record",
-      "excluded": "Excluded from policies and trainings"
+      "excluded": "Excluded from policies and trainings",
+      "not_accepted": "The screening outcome is not one you accept",
+      "outcomes_not_set": "Screened. Choose the outcomes you accept in the background check test",
+      "not_decided": "The screening records do not settle it",
+      "before_start": "Acknowledged before they started. Send the policy again"
     },
     "step": {
       "policies": "Policies acknowledged",
@@ -290,23 +294,37 @@
     "saveStep": "Save step",
     "trackStep": "Track this step",
     "trackHint": {
-      "policies": "Done when they have acknowledged every policy sent to them in their first 30 days.",
+      "policies": "Done when they have acknowledged every policy in force that was sent to them. An acknowledgement counts from 30 days before the start date.",
       "trainings": "Done when they have completed every training assigned to them in their first 30 days.",
-      "screening": "Done when your screening import lists them as screened, or when someone confirms it.",
+      "screening": "Done when your screening import has theirs completed with an outcome you accept, or when someone confirms it.",
       "device": "Done when a device assigned to them meets your security settings, or when someone confirms it."
     },
     "daysAfterStart": "Days after the start date",
-    "daysAfterStartHint": "Enter 0 for the start date itself. Deadlines use UTC.",
+    "daysAfterStartHint": "Enter 0 for the start date itself. Steps already overdue keep their due date. Deadlines use UTC.",
     "stepAdded": "Step added.",
     "couldNotAddStep": "Could not add the step. Try again.",
     "enterFirstDay": "Enter the first start date it applies to.",
     "stepExample": "Confidentiality agreement signed",
     "appliesFrom": "For people who start on or after",
     "appliesFromHint": "Choose an earlier day to include people already on the list.",
-    "archiveHint": "New hires no longer get this step, and it closes where it is still open. Steps already done stay on record.",
+    "archiveHint": "New hires no longer get this step, and it closes where it is still open. Those checklists show that you removed it. Steps already done stay on record.",
     "archiveStep": "Archive step",
     "stepArchived": "Step archived.",
-    "couldNotArchiveStep": "Could not archive the step. Try again."
+    "couldNotArchiveStep": "Could not archive the step. Try again.",
+    "firstSeen": "First seen set up on this day",
+    "removedBy": "Step removed by {{person}}",
+    "markedDone": "Marked done",
+    "changes": "Changes",
+    "startChanged": "Start date changed",
+    "dueChanged": "Due date changed: {{item}}",
+    "fromTo": "From {{from}} to {{to}}",
+    "bySource": "Corrected by your source of people",
+    "takenOff": "Removed from new hires",
+    "couldNotLoadOne": "Could not load this checklist.",
+    "ownChecklist": "You cannot remove your own checklist. Ask someone else.",
+    "dismissReason": "Reason",
+    "dismissReasonExample": "Joined years ago, added by mistake",
+    "trackOffHint": "The step closes where it is still open. Those checklists show that you removed it."
   },
   "managerDialog": {
     "managerUpdated": "Manager updated.",
@@ -1102,7 +1120,8 @@
       "open": "Open",
       "overdue": "Overdue",
       "left_open": "Not done",
-      "not_required": "Not required"
+      "not_required": "Not required",
+      "done": "Done"
     },
     "people_joins_roster": {
       "partial_export": "Partial export",

@@ -64213,7 +64213,7 @@
         },
         "responses": {
           "200": {
-            "description": "How the step is tracked from now on, for every new hire it was not already done for",
+            "description": "How the step is tracked from now on. Turned off, it closes where it is not done and stays on those checklists with who removed it. Turned on, it is asked of everyone in their first weeks. New due days reach the steps that are open and in time; the change is listed with each checklist",
             "content": {
               "application/json": {
                 "schema": {
@@ -64396,7 +64396,7 @@
         },
         "responses": {
           "200": {
-            "description": "The step does not apply to people who start after today. Whoever started before keeps it",
+            "description": "The step applies to nobody new. It closes where it is not done and stays on those checklists with who removed it",
             "content": {
               "application/json": {
                 "schema": {
@@ -64857,7 +64857,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OffboardingActor"
+                "$ref": "#/components/schemas/DismissNewHire"
               }
             }
           },
@@ -64865,7 +64865,7 @@
         },
         "responses": {
           "200": {
-            "description": "The person is not a new hire. The record is kept with who said so and when, and a source of people does not bring it back",
+            "description": "The person is not a new hire. The checklist is kept as it stands, with who said so, when and why; an audit that samples the person still opens it, and a source of people does not bring it back",
             "content": {
               "application/json": {
                 "schema": {
@@ -64875,7 +64875,7 @@
             }
           },
           "400": {
-            "description": "Invalid ID",
+            "description": "Invalid ID, or no reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -64895,7 +64895,7 @@
             }
           },
           "403": {
-            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "description": "Program management or matching session required, or the new hire removing their own checklist (new_hire_own_checklist); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -103946,6 +103946,13 @@
             "type": "string",
             "description": "Recorded member. For access issuance and revocation this is the affected member."
           },
+          "newHireName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the new hire whose onboarding checklist an event is about."
+          },
           "nonconformityTitle": {
             "type": [
               "string",
@@ -132700,6 +132707,27 @@
           }
         }
       },
+      "DismissNewHire": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why they are not a new hire, up to 500 characters. An audit that sampled them reads it."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DispositionRevision": {
         "type": "object",
         "required": [
@@ -138086,6 +138114,7 @@
           "new_hire_already_confirmed",
           "new_hire_already_tracked",
           "new_hire_date_invalid",
+          "new_hire_own_checklist",
           "new_hire_period_invalid",
           "new_hire_self_confirmation",
           "new_hire_step_limit",
@@ -166317,6 +166346,70 @@
           }
         }
       },
+      "NewHireDateChange": {
+        "type": "object",
+        "description": "A date that was changed after it was given.",
+        "required": [
+          "stepKey",
+          "fromDay",
+          "toDay",
+          "changedBy",
+          "changedAt"
+        ],
+        "properties": {
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Null when the source of people corrected it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fromDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "stepKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The step whose due date changed; null for the start date."
+          },
+          "toDay": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "NewHireDismissal": {
+        "type": "object",
+        "description": "Why a person was taken off the list of new hires.",
+        "required": [
+          "dismissedBy",
+          "dismissedAt",
+          "reason"
+        ],
+        "properties": {
+          "dismissedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dismissedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "NewHireDismissed": {
         "type": "object",
         "description": "A person who is not a new hire after all.",
@@ -166342,11 +166435,28 @@
           "partial",
           "not_recorded",
           "pending",
+          "not_accepted",
+          "outcomes_not_set",
+          "not_decided",
           "needs_attention",
+          "before_start",
           "nothing_assigned",
           "unreadable",
           "not_set_up",
-          "excluded"
+          "excluded",
+          "removed"
+        ]
+      },
+      "NewHireGap": {
+        "type": "string",
+        "description": "Why a person who joined has no new hire checklist.",
+        "enum": [
+          "not_from_source",
+          "before_source",
+          "start_unknown",
+          "left",
+          "not_workforce",
+          "found_late"
         ]
       },
       "NewHirePage": {
@@ -166449,7 +166559,10 @@
           "total",
           "nextDueOn",
           "steps",
-          "samples"
+          "samples",
+          "dismissed",
+          "dismissals",
+          "dateChanges"
         ],
         "properties": {
           "addedBy": {
@@ -166462,6 +166575,24 @@
                 "type": "null"
               }
             ]
+          },
+          "dateChanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewHireDateChange"
+            },
+            "description": "The dates changed after they were given, oldest first."
+          },
+          "dismissals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewHireDismissal"
+            },
+            "description": "Why this checklist, or an earlier one of the same start, was taken off the list, oldest\nfirst."
+          },
+          "dismissed": {
+            "type": "boolean",
+            "description": "Whether this checklist is off the list. Its steps are shown as they stood that day."
           },
           "done": {
             "type": "integer",
@@ -166621,7 +166752,8 @@
           "detail",
           "confirmable",
           "evidenceRequired",
-          "confirmation"
+          "confirmation",
+          "removal"
         ],
         "properties": {
           "completedOn": {
@@ -166697,6 +166829,16 @@
             ],
             "description": "Whether the named owner still has program management access."
           },
+          "removal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewHireStepRemoval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "state": {
             "$ref": "#/components/schemas/NewHireStepState"
           },
@@ -166717,6 +166859,23 @@
           "team"
         ]
       },
+      "NewHireStepRemoval": {
+        "type": "object",
+        "description": "Who took a step off a checklist before it was done: the step was turned off or archived.",
+        "required": [
+          "removedBy",
+          "removedAt"
+        ],
+        "properties": {
+          "removedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "removedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
       "NewHireStepState": {
         "type": "string",
         "description": "Where one step stands.",
@@ -166725,6 +166884,7 @@
           "open",
           "late",
           "on_time",
+          "done",
           "left_open",
           "not_required"
         ]
@@ -172226,7 +172386,7 @@
       },
       "PageDesign": {
         "type": "string",
-        "description": "How the public page is laid out. Every design shows the same sections; only where the links to\nthem stand and how the sections are framed differ.",
+        "description": "How the public page is laid out. Every design shows the same sections in the same\norder; only the layout and the look differ.",
         "enum": [
           "classic",
           "sidebar",
@@ -179759,6 +179919,10 @@
           },
           "label": {
             "type": "string"
+          },
+          "newHireGap": {
+            "$ref": "#/components/schemas/NewHireGap",
+            "description": "For a sampled person who joined and has no new hire checklist, why not."
           },
           "newHireRecord": {
             "type": "boolean",

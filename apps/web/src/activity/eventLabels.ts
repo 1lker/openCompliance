@@ -137,6 +137,9 @@ const labels = new Map<string, () => string>([
   ["recovery_code_used", () => translate("events.recovery_code_used")],
   ["passkey_added", () => translate("events.passkey_added")],
   ["passkey_removed", () => translate("events.passkey_removed")],
+  ["new_hire_dismissed", () => translate("events.new_hire_dismissed")],
+  ["new_hire_step_confirmed", () => translate("events.new_hire_step_confirmed")],
+  ["new_hire_step_withdrawn", () => translate("events.new_hire_step_withdrawn")],
   ["people_source_changed", () => translate("events.people_source_changed")],
   ["people_source_decided", () => translate("events.people_source_decided")],
   ["email_settings_saved", () => translate("events.email_settings_saved")],
@@ -947,6 +950,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
     named.push({ label: translate("treatmentPlanItem"), value: event.riskTreatmentItemTitle });
   }
   if (event.ismsObjectiveTitle !== null) named.push({ label: translate("ismsObjective"), value: event.ismsObjectiveTitle });
+  if (event.newHireName !== null) named.push({ label: translate("newHire"), value: event.newHireName });
   if (event.apiTokenName !== null) {
     named.push({
       label: translate("apiToken"),
@@ -1153,6 +1157,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
     || event.riskSnapshotTitle !== null
     || event.riskTreatmentItemTitle !== null
     || event.ismsObjectiveTitle !== null
+    || event.newHireName !== null
     || event.responsibility !== null;
   return targets.flatMap(([label, field, isPrimaryRecord]): IdTarget[] => {
     const value = event[field];

@@ -393,6 +393,7 @@ function SampledNewHire({ access, engagementId, populationId, ordinal, onClose, 
         access={access}
         record={record.data}
         loading={record.isPending}
+        onRetry={record.isError ? () => void record.refetch() : undefined}
         onClose={onClose}
         hasNavigation={false}
         onScopeError={(failure) => { if (isAuthError(failure)) onAuthFailure(failure); }}
@@ -539,9 +540,12 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
                     key={row.ordinal}
                     title={<><Text hasTabularNumbers color="secondary">{row.ordinal}.</Text> <bdi>{row.label}</bdi></>}
                     status={row.evidence ? <SampleEvidenceText evidence={row.evidence} /> : undefined}
-                    meta={row.requestNumber === null
-                      ? <DateText value={row.occurredAt} withTime />
-                      : <InlineFacts items={[auditT("requestNumber", { number: row.requestNumber }), <DateText value={row.occurredAt} withTime />]} />}
+                    wrapMeta={row.newHireGap !== undefined}
+                    meta={<InlineFacts items={[
+                      row.requestNumber !== null && auditT("requestNumber", { number: row.requestNumber }),
+                      <DateText key="occurred" value={row.occurredAt} withTime />,
+                      row.newHireGap && auditT(`newHireGap.${row.newHireGap}`),
+                    ]} />}
                     {...(row.offboardingRecord
                       ? { onActivate: () => setOffboarding(row.ordinal), activateHint: auditT("opensOffboardingRecord") }
                       : row.newHireRecord

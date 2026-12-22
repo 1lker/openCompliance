@@ -195,7 +195,7 @@ export default function NewHireStepsDrawer({ access, isOpen, steps, onClose, onS
             disabledReason={hasOwner(step) && !isDays(dueOffsetDays) ? t("offboardingSetupDrawer.enter0To365Days") : undefined}
             error={error}
           >
-            <CheckboxInput label={t("newHires.trackStep")} description={t(`newHires.trackHint.${step.kind as "policies"}`)}
+            <CheckboxInput label={t("newHires.trackStep")} description={step.tracked && !tracked ? t("newHires.trackOffHint") : t(`newHires.trackHint.${step.kind as "policies"}`)}
               value={tracked} onChange={change(setTracked)} isDisabled={save.isPending} />
             {hasOwner(step) && tracked && <>{ownerPicker(step, false)}{daysField}</>}
           </FormDrawer>

@@ -609,7 +609,10 @@
     "audit_responsibilities_selected": "Verantwortlichkeiten mit dem Auditteam geteilt",
     "audit_responsibilities_removed": "Verantwortlichkeiten nicht mehr mit dem Auditteam geteilt",
     "audit_responsibilities_read": "Geteilte Verantwortlichkeiten angesehen",
-    "sign_in_providers_changed": "Anmeldeanbieter geändert"
+    "sign_in_providers_changed": "Anmeldeanbieter geändert",
+    "new_hire_dismissed": "Neueinstellung von der Liste entfernt",
+    "new_hire_step_confirmed": "Onboarding-Schritt bestätigt",
+    "new_hire_step_withdrawn": "Bestätigung eines Onboarding-Schritts zurückgezogen"
   },
   "evidenceClass": "Nachweisklasse",
   "evidenceRequest": "Nachweisanfrage",
@@ -841,5 +844,7 @@
   "responsibilityTookOver": "{{responsibility}}: {{name}} hat von {{previous}} übernommen",
   "responsibilityNamed": "{{responsibility}}: {{name}} ist jetzt verantwortlich",
   "responsibilityLeft": "{{responsibility}}: {{name}} ist nicht mehr verantwortlich",
-  "responsibilityNoHolder": "{{responsibility}}: niemand verantwortlich"
+  "responsibilityNoHolder": "{{responsibility}}: niemand verantwortlich",
+  "newHire": "Neueinstellung",
+  "openNewHire": "Neueinstellung öffnen"
 }

@@ -2,3 +2,5 @@
 export const MAX_DUE_OFFSET_DAYS = 365;
 /** The longest reference a confirmation may carry, as the API enforces. */
 export const REFERENCE_MAX = 300;
+/** The longest reason for removing somebody from the new hires, as the API enforces. */
+export const DISMISS_REASON_MAX = 500;

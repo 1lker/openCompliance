@@ -8,6 +8,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import type { WorkspaceAccess } from "../api";
+import { isNotFoundError } from "../shared/apiError";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import {
@@ -218,6 +219,7 @@ export default function NewHireList({ access, route, onNavigate, onAdd, onScopeE
             access={access}
             record={listed ?? linked.data}
             loading={query.isPending || (!listed && linked.isPending)}
+            onRetry={!listed && linked.isError && !isNotFoundError(linked.error) ? () => void linked.refetch() : undefined}
             onClose={() => open(null)}
             onPrevious={peekIndex > 0 ? () => open(records[peekIndex - 1]?.id ?? null) : undefined}
             onNext={peekIndex >= 0 && peekIndex < records.length - 1 ? () => open(records[peekIndex + 1]?.id ?? null) : undefined}

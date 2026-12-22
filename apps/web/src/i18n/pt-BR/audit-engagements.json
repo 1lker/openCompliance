@@ -1740,5 +1740,13 @@
     "stopTitle": "Parar de compartilhar as responsabilidades com a equipe de auditoria?",
     "stopHint": "A equipe de auditoria deixará de ver quem tem cada responsabilidade. Você pode compartilhá-las novamente enquanto o trabalho estiver aberto."
   },
-  "dispositionScope": "Sua avaliação deste registro como evidência. A opinião de auditoria não é registrada aqui."
+  "dispositionScope": "Sua avaliação deste registro como evidência. A opinião de auditoria não é registrada aqui.",
+  "newHireGap": {
+    "not_from_source": "Sem lista de integração: adicionada à mão, não por uma fonte de pessoas",
+    "before_source": "Sem lista de integração: começou antes de a fonte de pessoas ser conectada",
+    "start_unknown": "Sem lista de integração: a fonte de pessoas não informa a data de início",
+    "left": "Sem lista de integração: saiu antes de ela ser criada",
+    "not_workforce": "Sem lista de integração: não conta como parte da equipe",
+    "found_late": "Sem lista de integração: listada mais de 90 dias após o início"
+  }
 }

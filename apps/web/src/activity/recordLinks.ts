@@ -488,6 +488,12 @@ export function primaryRecordOpenLink(event: ActivityEvent): ActivityRecordOpenL
       ? openLinkFor("nonconformity", event.auditItemId)
       : null;
   }
+  if (event.newHireName !== null) {
+    // A person taken off the list has no checklist to open there.
+    return event.auditItemId !== null && event.kind !== "new_hire_dismissed"
+      ? { href: workspaceHref("people", { tab: "new-hires", peek: event.auditItemId }), label: translate("openNewHire") }
+      : null;
+  }
   if (event.testRuleId !== null) {
     return event.testTitle !== null ? openLinkFor("test", event.testRuleId) : null;
   }

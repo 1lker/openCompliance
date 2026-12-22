@@ -31,7 +31,7 @@ use crate::{
     canonical_json::sha256_prefixed,
     connector_contract::CoverageReason,
     errors::{self, conflict, invalid, not_found},
-    new_hires::{self, NewHireRecord},
+    new_hires::{self, NewHireGap, NewHireRecord},
     offboarding::{self, OffboardingRecord},
     people::{self, NamesPeople, PersonRef, person_sql},
     validation::positive_id,
@@ -256,6 +256,11 @@ pub struct PopulationRow {
     /// Whether the sampled person has a new hire checklist the audit team can open.
     #[sqlx(default)]
     new_hire_record: bool,
+    /// For a sampled person who joined and has no new hire checklist, why not.
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    new_hire_gap: Option<NewHireGap>,
     /// The evidence request the draw opened for this sample, if its evidence was not held.
     #[schema(required = true)]
     request_id: Option<String>,
@@ -872,11 +877,15 @@ pub async fn read(
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let population = population_in_scope(&mut tx, &member, &engagement, &population_id).await?;
     let has_new_hire_record = new_hires::has_record_sql();
+    let new_hire_gap = new_hires::gap_sql();
     let mut rows = sqlx::query_as::<_, PopulationRow>(
         sqlx::AssertSqlSafe(format!(
             "SELECT r.ordinal, r.item_key, r.label, r.occurred_at, r.facts, s.draw_id::text AS draw_id,
                 (s.draw_id IS NOT NULL AND {HAS_OFFBOARDING_RECORD}) AS offboarding_record,
                 (s.draw_id IS NOT NULL AND {has_new_hire_record}) AS new_hire_record,
+                CASE WHEN s.draw_id IS NOT NULL AND r.item_key LIKE 'person:%'
+                          AND NOT {has_new_hire_record}
+                     THEN {new_hire_gap} END AS new_hire_gap,
                 request.id::text AS request_id, request.number AS request_number
          FROM audit_engagement_population_rows r
          LEFT JOIN audit_engagement_population_samples s
@@ -920,6 +929,9 @@ pub async fn read(
     for row in &mut rows {
         row.offboarding_record &= population.kind == PopulationKind::PeopleLeft;
         row.new_hire_record &= population.kind == PopulationKind::PeopleJoined;
+        row.new_hire_gap = row
+            .new_hire_gap
+            .filter(|_| population.kind == PopulationKind::PeopleJoined);
         if row.draw_id.is_some() {
             row.evidence = Some(
                 if holds_evidence(population.kind) || accepted.contains(&row.ordinal) {

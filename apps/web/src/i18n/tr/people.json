@@ -230,7 +230,7 @@
     "dismissed": "Yeni çalışanlardan çıkarıldı.",
     "couldNotDismiss": "Yeni çalışanlardan çıkarılamadı. Yeniden deneyin.",
     "dismissQuestion": "{{name}} yeni çalışan değil mi?",
-    "dismissHint": "Kontrol listesi bu listeden çıkar ve açık adımları kapanır. Kişi, Kişiler bölümünde kalır. Yeniden takip etmek için yeni çalışan olarak ekleyin.",
+    "dismissHint": "Kontrol listesi bu listeden çıkar ve olduğu gibi kalır. Kişiyi örnekleyen bir denetim listeyi gerekçenizle birlikte göstermeye devam eder. Kişi, Kişiler bölümünde kalır.",
     "withdrawHint": "{{name}} için verilen onay kayıtlarda kalır ancak artık sayılmaz. Adım yeniden açılır.",
     "referenceHint": "Bunu gösteren kayıt, rapor veya bağlantı; denetçi böylece bulabilir.",
     "proofHint": "Bir rapor, ekran görüntüsü veya imzalı form, en fazla {{size}}. Gizli sınıfında bir kanıt belgesi olarak saklanır.",
@@ -248,7 +248,11 @@
       "pending": "Tarama sürüyor",
       "unreadable": "Son okuma eksik kaldı, bu yüzden karar verilmedi",
       "not_set_up": "Hiçbir kayıttan okunmuyor",
-      "excluded": "Politika ve eğitimlerin dışında"
+      "excluded": "Politika ve eğitimlerin dışında",
+      "not_accepted": "Tarama sonucu kabul ettiğiniz sonuçlar arasında değil",
+      "outcomes_not_set": "Tarama yapılmış. Kabul ettiğiniz sonuçları özgeçmiş taraması testinde seçin",
+      "not_decided": "Tarama kayıtları kesin sonuç vermiyor",
+      "before_start": "İşe başlamadan önce onaylanmış. Politikayı yeniden gönderin"
     },
     "step": {
       "policies": "Politikalar onaylandı",
@@ -290,23 +294,37 @@
     "saveStep": "Adımı kaydet",
     "trackStep": "Bu adımı takip et",
     "trackHint": {
-      "policies": "İlk 30 günde gönderilen her politikayı onayladıklarında tamamlanır.",
+      "policies": "Kendilerine gönderilen yürürlükteki her politikayı onayladıklarında tamamlanır. Onaylar, işe başlamadan 30 gün öncesinden itibaren sayılır.",
       "trainings": "İlk 30 günde atanan her eğitimi tamamladıklarında tamamlanır.",
-      "screening": "Tarama içe aktarımı taramayı tamamlanmış gösterdiğinde veya biri onayladığında tamamlanır.",
+      "screening": "Tarama içe aktarımınızda kabul ettiğiniz bir sonuçla tamamlandığında veya biri onayladığında tamamlanır.",
       "device": "Atanan cihaz güvenlik ayarlarınızı karşıladığında veya biri onayladığında tamamlanır."
     },
     "daysAfterStart": "İşe başladıktan sonraki gün sayısı",
-    "daysAfterStartHint": "İşe başlama gününün kendisi için 0 girin. Son tarihler UTC kullanır.",
+    "daysAfterStartHint": "İşe başlama günü için 0 girin. Gecikmiş adımların son tarihi değişmez. Son tarihler UTC’ye göredir.",
     "stepAdded": "Adım eklendi.",
     "couldNotAddStep": "Adım eklenemedi. Yeniden deneyin.",
     "enterFirstDay": "Geçerli olacağı ilk işe başlama tarihini girin.",
     "stepExample": "Gizlilik sözleşmesi imzalandı",
     "appliesFrom": "Bu tarihte veya sonra başlayanlar için",
     "appliesFromHint": "Listede olanları da kapsamak için daha erken bir gün seçin.",
-    "archiveHint": "Yeni çalışanlara artık bu adım verilmez ve açık olduğu yerlerde kapanır. Tamamlanan adımlar kayıtlarda kalır.",
+    "archiveHint": "Yeni çalışanlara artık bu adım verilmez ve açık olduğu yerlerde kapanır. O listelerde adımı sizin kaldırdığınız görünür. Tamamlanan adımlar kayıtlarda kalır.",
     "archiveStep": "Adımı arşivle",
     "stepArchived": "Adım arşivlendi.",
-    "couldNotArchiveStep": "Adım arşivlenemedi. Yeniden deneyin."
+    "couldNotArchiveStep": "Adım arşivlenemedi. Yeniden deneyin.",
+    "firstSeen": "Hazır olduğu ilk kez bu gün görüldü",
+    "removedBy": "Adımı kaldıran: {{person}}",
+    "markedDone": "Tamamlandı olarak işaretlenme",
+    "changes": "Değişiklikler",
+    "startChanged": "İşe başlama tarihi değişti",
+    "dueChanged": "Son tarih değişti: {{item}}",
+    "fromTo": "{{from}} yerine {{to}}",
+    "bySource": "Kişi kaynağınız düzeltti",
+    "takenOff": "Yeni çalışanlardan çıkarıldı",
+    "couldNotLoadOne": "Bu kontrol listesi yüklenemedi.",
+    "ownChecklist": "Kendi kontrol listenizi çıkaramazsınız. Başka birinden isteyin.",
+    "dismissReason": "Gerekçe",
+    "dismissReasonExample": "Yıllar önce katılmış, yanlışlıkla eklenmiş",
+    "trackOffHint": "Adım, açık olduğu yerlerde kapanır. O listelerde adımı sizin kaldırdığınız görünür."
   },
   "managerDialog": {
     "managerUpdated": "Yönetici güncellendi.",
@@ -1102,7 +1120,8 @@
       "open": "Açık",
       "overdue": "Gecikmiş",
       "left_open": "Tamamlanmadı",
-      "not_required": "Gerekli değil"
+      "not_required": "Gerekli değil",
+      "done": "Tamamlandı"
     },
     "people_joins_roster": {
       "partial_export": "Kısmi dışa aktarım",

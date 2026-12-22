@@ -1690,5 +1690,13 @@
     "stopTitle": "Verantwortlichkeiten nicht mehr mit dem Auditteam teilen?",
     "stopHint": "Das Auditteam sieht dann nicht mehr, wer welche Verantwortlichkeit trägt. Solange der Auftrag offen ist, können Sie sie erneut teilen."
   },
-  "dispositionScope": "Ihre Einschätzung dieses Datensatzes als Nachweis. Das Prüfungsurteil wird hier nicht erfasst."
+  "dispositionScope": "Ihre Einschätzung dieses Datensatzes als Nachweis. Das Prüfungsurteil wird hier nicht erfasst.",
+  "newHireGap": {
+    "not_from_source": "Keine Onboarding-Checkliste: von Hand hinzugefügt, nicht aus einer Personenquelle",
+    "before_source": "Keine Onboarding-Checkliste: Eintritt vor Anbindung der Personenquelle",
+    "start_unknown": "Keine Onboarding-Checkliste: Die Personenquelle nennt kein Eintrittsdatum",
+    "left": "Keine Onboarding-Checkliste: vor dem Anlegen ausgeschieden",
+    "not_workforce": "Keine Onboarding-Checkliste: zählt nicht zur Belegschaft",
+    "found_late": "Keine Onboarding-Checkliste: erst mehr als 90 Tage nach dem Eintritt geführt"
+  }
 }

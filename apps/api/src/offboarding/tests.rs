@@ -620,9 +620,94 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     let (_, work) = f.get("/api/my-work?kind=new_hire_step", &f.priya).await;
     assert!(work.to_string().contains("Background screening"), "{work}");
 
-    // Someone who is not a new hire after all is not found again.
+    // A completed screening proves nothing while the workspace has not said which outcomes it
+    // accepts, and a start date the source corrects is listed with the checklist.
+    sqlx::query(
+        "INSERT INTO people_joins_screening_imports
+             (workspace_id, source_kind, source_name, source_sha256, complete, record_count,
+              records, imported_by_member_id)
+         VALUES ($1, 'screening_csv', 'Screening', repeat('0', 64), true, 1, $2, 'priya')",
+    )
+    .bind(&f.workspace)
+    .bind(json!([{
+        "workEmail": "noor@example.com", "status": "completed", "outcomeCategory": "refused",
+        "completedOn": today() - Days::new(12)
+    }]))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE policy_directory_people SET joined_on = joined_on - 1
+         WHERE workspace_id = $1 AND email = 'noor@example.com'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    f.get(NEW_HIRES, &f.priya).await;
+    let (_, body) = f.get(&record, &f.priya).await;
+    let step = |body: &Value, key: &str| {
+        let steps = body["record"]["steps"].as_array().unwrap();
+        steps
+            .iter()
+            .find(|step| step["key"] == key)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        step(&body, "screening")["evidence"],
+        "outcomes_not_set",
+        "{body}"
+    );
+    assert_eq!(body["record"]["state"], "overdue");
+    assert_eq!(
+        body["record"]["startOn"],
+        json!(today() - Days::new(11)),
+        "{body}"
+    );
+    assert_eq!(body["record"]["dateChanges"].as_array().unwrap().len(), 1);
+
+    // Turning an overdue step off does not hide that it was asked and overdue.
     let (status, body) = f
-        .post(&format!("{record}/dismiss"), &f.priya, "priya", json!({}))
+        .write(
+            Method::PUT,
+            &format!("{NEW_HIRES}/recorded-steps/screening"),
+            &f.priya,
+            "priya",
+            json!({"tracked": false}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body) = f.get(&record, &f.priya).await;
+    let removed = step(&body, "screening");
+    assert_eq!(removed["state"], "not_required", "{body}");
+    assert_eq!(removed["removal"]["removedBy"]["id"], "priya", "{body}");
+    assert_eq!(body["record"]["state"], "completed_late", "{body}");
+
+    // Someone who is not a new hire after all is not found again. It takes a reason, and nobody
+    // takes their own checklist off the list.
+    let reason = json!({ "reason": "Added by mistake" });
+    let (status, _) = f
+        .post(
+            &format!("{record}/dismiss"),
+            &f.priya,
+            "priya",
+            json!({ "reason": " " }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = f
+        .post(
+            &format!("{NEW_HIRES}/{own}/dismiss"),
+            &f.priya,
+            "priya",
+            reason.clone(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "new_hire_own_checklist");
+    let (status, body) = f
+        .post(&format!("{record}/dismiss"), &f.priya, "priya", reason)
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (_, page) = f.get(NEW_HIRES, &f.priya).await;

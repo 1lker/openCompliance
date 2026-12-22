@@ -609,6 +609,13 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
             title.clone(),
         );
     }
+    if let Some(name) = &event.new_hire_name {
+        return (
+            "new_hire",
+            event.audit_item_id.clone().unwrap_or_default(),
+            name.clone(),
+        );
+    }
     if let Some(rule) = &event.custom_rule_title {
         return ("custom_rule", String::new(), rule.clone());
     }
@@ -1017,6 +1024,7 @@ mod tests {
             risk_snapshot_title: None,
             risk_treatment_item_title: None,
             isms_objective_title: None,
+            new_hire_name: None,
             scope_entry_id: None,
             scope_entry_name: None,
             previous_in_scope_from: None,
