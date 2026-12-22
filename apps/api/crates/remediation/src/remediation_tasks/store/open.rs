@@ -14,6 +14,7 @@ use crate::{
     checks::TASK_OPEN,
     control_register::date_overdue,
     github_inventory,
+    notices::{self, Change},
 };
 
 /// The severity and due dates recorded with the opening assignment of a task.
@@ -192,6 +193,7 @@ pub(crate) async fn open(
     .bind(&input.source_id)
     .fetch_optional(&mut **tx)
     .await?;
+    let mut newly_assigned = true;
     let id = match existing {
         // The job that follows failing tests leaves an open task as it is: its owner was chosen.
         Some((id, ..)) if input.automatic => return task(tx, workspace, id).await,
@@ -323,6 +325,8 @@ pub(crate) async fn open(
                 .await
                 .map_err(Error::InputStorage)?;
                 assigned(tx, workspace, id, actor, &input.owner_member_id, None).await?;
+            } else {
+                newly_assigned = false;
             }
             id
         }
@@ -339,7 +343,35 @@ pub(crate) async fn open(
     .execute(&mut **tx)
     .await
     .map_err(Error::InputStorage)?;
+    if newly_assigned {
+        tell_owner(tx, workspace, id, actor, &input.owner_member_id).await?;
+    }
     task(tx, workspace, id).await
+}
+
+/// Tells the member who got the task, unless they took it themselves.
+pub async fn tell_owner(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    id: i64,
+    actor: &str,
+    owner: &str,
+) -> Result<(), Error> {
+    let task = task(tx, workspace, id).await?;
+    notices::assigned(
+        tx,
+        Change {
+            workspace,
+            actor,
+            kind: "remediation_task",
+            id: &task.id,
+            title: &task.title,
+            link: &format!("/my-work?peek=remediation_task%3A{id}"),
+        },
+        owner,
+    )
+    .await?;
+    Ok(())
 }
 
 async fn assigned(

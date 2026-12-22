@@ -810,6 +810,7 @@
     "providerFailed_one": "チェック{{value}}件が不合格（{{provider}}）",
     "providerFailed_other": "チェック{{value}}件が不合格（{{provider}}）",
     "digest": "ワークスペースに期限間近または期限超過の項目が{{value}}件あります。",
+    "assigned": "{{value}}件の項目が割り当てられました",
     "updates_one": "ワークスペースに期限間近または期限超過の項目が{{value}}件、更新が{{updates}}件あります。",
     "updates_other": "ワークスペースに期限間近または期限超過の項目が{{value}}件、更新が{{updates}}件あります。"
   },

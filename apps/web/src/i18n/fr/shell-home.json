@@ -831,6 +831,7 @@
     "providerFailed_one": "{{value}} vérification a échoué pour {{provider}}",
     "providerFailed_other": "{{value}} vérifications ont échoué pour {{provider}}",
     "digest": "Échéances proches ou dépassées dans votre espace de travail : {{value}}.",
+    "assigned": "{{value}} éléments vous ont été attribués",
     "updates_one": "Échéances proches ou dépassées dans votre espace de travail : {{value}}. Vous avez {{updates}} mise à jour.",
     "updates_other": "Échéances proches ou dépassées dans votre espace de travail : {{value}}. Vous avez {{updates}} mises à jour.",
     "failed_many": "{{value}} vérifications ont échoué",

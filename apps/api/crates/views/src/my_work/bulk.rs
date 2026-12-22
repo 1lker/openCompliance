@@ -22,7 +22,7 @@ use crate::{
     access::{self, Member},
     control_register::{
         CONTROL_OWNERS, PAGE_SIZE, TODAY_UTC, current_control_definitions,
-        evidence_requests::{REQUEST_AWAITING_SUBMISSION, roles::ASSIGNEES},
+        evidence_requests::{REQUEST_AWAITING_SUBMISSION, roles::ASSIGNEES, tell_assignee},
         reviews::{review_due_date_movable, review_due_on},
         revisions::{hand_over_owner_revision, move_next_review_revision, reassign_owner_revision},
     },
@@ -31,7 +31,7 @@ use crate::{
     limits::TEXT_MAX,
     remediation_tasks::{
         REMEDIATION_OWNERS,
-        store::{TASK_OPEN, update_nonconformity_task},
+        store::{TASK_OPEN, tell_owner, update_nonconformity_task},
     },
     route_guard::{Admits, Internal},
     valid_id,
@@ -659,11 +659,12 @@ pub(crate) async fn assign_evidence_request_owner(
         None,
     )
     .await?;
+    tell_assignee(connection, member, control_id, request_id).await?;
     Ok(None)
 }
 
 pub(crate) async fn assign_remediation_owner(
-    connection: &mut PgConnection,
+    tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     task_id: i64,
     owner_member_id: &str,
@@ -688,7 +689,7 @@ pub(crate) async fn assign_remediation_owner(
         .bind(task_id)
         .bind(&organization_rules)
         .bind(github_installation.map(|id| id.to_string()))
-        .fetch_optional(&mut *connection)
+        .fetch_optional(&mut **tx)
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?;
@@ -707,7 +708,7 @@ pub(crate) async fn assign_remediation_owner(
     .bind(task_id)
     .bind(owner_member_id)
     .bind(&member.member_id)
-    .execute(&mut *connection)
+    .execute(&mut **tx)
     .await
     .map_err(errors::database_input)?;
     sqlx::query(
@@ -719,9 +720,18 @@ pub(crate) async fn assign_remediation_owner(
     .bind(task_id)
     .bind(&member.member_id)
     .bind(owner_member_id)
-    .execute(connection)
+    .execute(&mut **tx)
     .await
     .map_err(errors::database_input)?;
+    tell_owner(
+        tx,
+        &member.workspace_id,
+        task_id,
+        &member.member_id,
+        owner_member_id,
+    )
+    .await
+    .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     Ok(None)
 }
 

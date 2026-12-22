@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 
 use super::{
     EvidenceRequest, EvidenceRequestResponse, NewEvidenceRequest, assignee_eligibility, bind_actor,
-    by_id, insert_request, roles,
+    by_id, insert_request, queries::tell_submitter, roles,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -276,6 +276,15 @@ pub async fn record(
         control_id,
         revision,
         ControlActivity::EvidenceSubmissionReviewed,
+    )
+    .await?;
+    tell_submitter(
+        &mut tx,
+        &member,
+        control_id,
+        request_id,
+        attempt,
+        &submission.submitted_by_member_id,
     )
     .await?;
     let request = by_id(&mut tx, &member, control_id, request_id).await?;

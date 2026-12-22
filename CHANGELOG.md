@@ -37,6 +37,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and what follows on it goes to the program managers. AI assistants see these requests without their titles,
   because a sampled request's title names a person.
   Upgrade applies migration `0585_audit_request_notices`.
+- Notices about assignments and approvals now arrive. A member is told when an evidence request or a task is given
+  to them, when a policy, a change, a risk acceptance, a check exception or a decision on a vulnerability waits for
+  them, and when what they submitted was decided. Items one person hands over in one step arrive as a single
+  notice. Settings already listed these notices, but nothing sent them.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.

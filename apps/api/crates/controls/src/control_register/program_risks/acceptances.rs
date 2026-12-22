@@ -26,7 +26,10 @@ use crate::{
     control_register::TODAY_UTC,
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found},
     limits,
+    notices::{self, Approvers, Change},
+    notification_events::NotificationEventKind,
     people::{NamesPeople, PersonRef},
+    route_guard::APPROVE,
     valid_id,
     validation::{positive_id, text},
 };
@@ -319,6 +322,21 @@ struct Proposal {
     proposed_by_member_id: String,
     decision: Option<String>,
     withdrawn_at: Option<DateTime<Utc>>,
+}
+
+fn acceptance_link(risk: &ProgramRisk) -> String {
+    format!("/risk-register?risk={}&tab=acceptance", risk.id)
+}
+
+fn acceptance_change<'a>(member: &'a Member, risk: &'a ProgramRisk, link: &'a str) -> Change<'a> {
+    Change {
+        workspace: &member.workspace_id,
+        actor: &member.member_id,
+        kind: "risk",
+        id: &risk.id,
+        title: &risk.title,
+        link,
+    }
 }
 
 fn binding(
@@ -643,6 +661,22 @@ pub async fn propose(
         StatusCode::CREATED
     };
     let risk = current_risk(&state, &mut tx, &member, id).await?;
+    if let Some(acceptance) = risk
+        .acceptance
+        .as_ref()
+        .filter(|_| status == StatusCode::CREATED)
+    {
+        notices::approval_asked(
+            &mut tx,
+            acceptance_change(&member, &risk, &acceptance_link(&risk)),
+            NotificationEventKind::ApprovalRequested,
+            &acceptance.id,
+            Approvers::All(APPROVE),
+            &[&member.member_id, &risk.owner_member_id],
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
@@ -773,6 +807,14 @@ pub async fn decide(
     };
     record_event(&mut tx, &member, kind, id, target.id).await?;
     let risk = current_risk(&state, &mut tx, &member, id).await?;
+    notices::decided(
+        &mut tx,
+        acceptance_change(&member, &risk, &acceptance_link(&risk)),
+        &target.id.to_string(),
+        &target.proposed_by_member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProgramRiskResponse {
         access: member,

@@ -14,6 +14,7 @@ use crate::{
         record_activity,
     },
     errors::{self, forbidden, invalid, invalid_code, not_found, unprocessable},
+    notices::{self, Change},
     valid_id,
 };
 
@@ -289,14 +290,102 @@ pub(super) async fn insert_request(
       .fetch_optional(&mut *connection).await.map_err(errors::database_input)?
       .ok_or_else(||invalid_code(ErrorCode::InvalidDueDate))?;
     record_activity(
-        connection,
+        &mut *connection,
         member,
         id,
         input.control_revision,
         ControlActivity::EvidenceRequested,
     )
     .await?;
+    tell_assignee(connection, member, id, id_created).await?;
     Ok(id_created)
+}
+
+/// The evidence request `request` of the control `control`, by the control's title as it was asked.
+async fn notice_title(
+    connection: &mut PgConnection,
+    member: &Member,
+    control: i64,
+    request: i64,
+) -> Result<String, AppError> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT pinned.control_title FROM (
+             SELECT {} FROM control_evidence_requests request {PINNED_REQUEST_JOINS}
+             WHERE (request.workspace_id,request.control_id,request.id)=($1,$2,$3)
+         ) pinned",
+        pinned_request_fields()
+    )))
+    .bind(&member.workspace_id)
+    .bind(control)
+    .bind(request)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+fn notice_link(control: i64, request: i64) -> String {
+    format!("/controls?control={control}&request={request}")
+}
+
+/// Tells the member the request is now assigned to, unless they assigned it themselves.
+pub async fn tell_assignee(
+    connection: &mut PgConnection,
+    member: &Member,
+    control: i64,
+    request: i64,
+) -> Result<(), AppError> {
+    let title = notice_title(connection, member, control, request).await?;
+    let assignee: String = sqlx::query_scalar(
+        "SELECT assignee_member_id FROM control_evidence_requests
+         WHERE (workspace_id,control_id,id)=($1,$2,$3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(control)
+    .bind(request)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    notices::assigned(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: &member.member_id,
+            kind: "evidence_request",
+            id: &request.to_string(),
+            title: &title,
+            link: &notice_link(control, request),
+        },
+        &assignee,
+    )
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// Tells the member who submitted attempt `attempt` that their evidence was reviewed.
+pub(super) async fn tell_submitter(
+    connection: &mut PgConnection,
+    member: &Member,
+    control: i64,
+    request: i64,
+    attempt: i32,
+    submitter: &str,
+) -> Result<(), AppError> {
+    let title = notice_title(connection, member, control, request).await?;
+    notices::decided(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: &member.member_id,
+            kind: "evidence_request",
+            id: &request.to_string(),
+            title: &title,
+            link: &notice_link(control, request),
+        },
+        &attempt.to_string(),
+        submitter,
+    )
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 pub(super) async fn issued_request(

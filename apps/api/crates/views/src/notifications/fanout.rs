@@ -308,6 +308,18 @@ fn message_for(
             names.into_iter().take(BATCH_ITEMS_LISTED).collect(),
             more,
         )
+    } else if kind == K::Assignment && count > 1 {
+        let names = events
+            .iter()
+            .take(BATCH_ITEMS_LISTED)
+            .map(|event| event.target_title.trim().to_owned())
+            .collect();
+        (
+            format!("You were assigned {count} items"),
+            "/my-work".to_owned(),
+            names,
+            count.saturating_sub(BATCH_ITEMS_LISTED) as i64,
+        )
     } else {
         let headline = match kind {
             K::CheckFailed => format!("A check failed: {title}"),

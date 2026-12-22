@@ -810,6 +810,7 @@
     "providerFailed_one": "{{provider}} için {{value}} doğrulama başarısız oldu",
     "providerFailed_other": "{{provider}} için {{value}} doğrulama başarısız oldu",
     "digest": "Çalışma alanınızda son tarihi yaklaşan veya geçen {{value}} iş var.",
+    "assigned": "Size {{value}} öğe atandı",
     "updates_one": "Çalışma alanınızda son tarihi yaklaşan veya geçen {{value}} iş ve {{updates}} güncelleme var.",
     "updates_other": "Çalışma alanınızda son tarihi yaklaşan veya geçen {{value}} iş ve {{updates}} güncelleme var."
   },
