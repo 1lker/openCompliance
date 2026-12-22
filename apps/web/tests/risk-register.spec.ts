@@ -207,7 +207,7 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   await mockSession(page);
   const writes: CreateRisk[] = [];
   const catalogCursors: Array<string | null> = [];
-  const riskCursors: Array<string | null> = [];
+  const riskPages: Array<string | null> = [];
   let receipt: Risk | undefined;
   await page.route("**/api/program/risks/32", (route) =>
     route.fulfill({ json: { access: operator, risk: receipt } }));
@@ -226,12 +226,16 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
       receipt = report(body, [internalEntry, publicEntry]);
       return route.fulfill({ status: 200, json: { access: operator, risk: receipt } });
     }
-    const before = new URL(route.request().url()).searchParams.get("before");
-    riskCursors.push(before);
+    // The register opens with the highest rating first, and an ordered list is paged by number.
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get("sort")).toBe("rating_desc");
+    const older = params.get("page");
+    riskPages.push(older);
     return route.fulfill({ json: {
       access: operator,
-      risks: before ? [{ ...original, id: "17", title: "Older recorded risk" }] : [...(receipt ? [receipt] : []), original],
-      nextBefore: before ? null : original.id,
+      risks: older ? [{ ...original, id: "17", title: "Older recorded risk" }] : [...(receipt ? [receipt] : []), original],
+      nextBefore: null,
+      hasMore: older === null,
     } });
   });
   await page.goto("/?view=risk-register");
@@ -293,7 +297,7 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   await pages.getByRole("button", { name: /next/i }).click();
   await expect(table).toContainText("Older recorded risk");
   await expect(saved).toHaveCount(0);
-  expect(riskCursors.filter((cursor) => cursor !== null)).toEqual([original.id]);
+  expect(riskPages.filter((number) => number !== null)).toEqual(["2"]);
   await pages.getByRole("button", { name: /previous/i }).click();
   await expect(saved).toBeVisible();
   await expect(table).not.toContainText("Older recorded risk");
