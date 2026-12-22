@@ -32,6 +32,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - In an audit, the time after a member disconnected GitHub reads as not connected, in the continuity of its checks and
   in the gaps of a change population.
 - A connector that a member disconnected no longer asks to be repaired.
+- A vendor's approval or end, an implemented change, a received data subject request, a completed internal audit or
+  management review and an effectiveness check can no longer be dated in the future.
+- Removing a connector's settings removes all of them, so it no longer stays under **Needs attention**.
+- Connector runs that a stopped server left unfinished start again after a restart instead of waiting for their next
+  scheduled time.
+- A failing test's task goes to its control's owner when the chosen owner has left or can no longer own it.
+- With `compose.https.yaml`, sign-in limits now count each visitor on their own instead of everyone together.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.

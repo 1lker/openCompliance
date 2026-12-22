@@ -21,7 +21,6 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { PersonRecord } from "../ui/Person";
 import { personName } from "../ui/personName";
-import { todayUtcDate } from "../iso27001-isms/labels";
 import {
   AUDIT_STATUS_LABELS,
   FINDING_GRADE_LABELS,

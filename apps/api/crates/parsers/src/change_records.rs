@@ -88,6 +88,15 @@ pub fn valid_timestamp(dt: DateTime<Utc>) -> Result<DateTime<Utc>, AppError> {
     }
 }
 
+/// How far ahead of this server's clock a recorded time may be: a browser or a pipeline whose clock
+/// runs a little fast still records what has just happened.
+const CLOCK_DIFFERENCE: chrono::TimeDelta = chrono::TimeDelta::minutes(5);
+
+/// Whether something recorded as done at `at` can have happened by `now`.
+pub fn has_happened(at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
+    at <= now + CLOCK_DIFFERENCE
+}
+
 pub fn valid_day(day: NaiveDate) -> Result<NaiveDate, AppError> {
     if (1..=9999).contains(&day.year()) {
         Ok(day)

@@ -21,7 +21,6 @@ import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, type PersonRecord } from "../ui/Person";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { todayUtcDate } from "../iso27001-isms/labels";
 import {
   defaultDueDateForSeverity,
   GOVERNANCE_TEXT_MAX,

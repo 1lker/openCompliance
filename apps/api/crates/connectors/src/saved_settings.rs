@@ -959,6 +959,27 @@ pub async fn save(
             .await?;
         }
     }
+    // With nothing left of the connection, the workspace it served goes too. Otherwise a removed
+    // connection would keep reading as one that still needs its settings.
+    if scope == Scope::Installation
+        && !connection
+            .fields
+            .iter()
+            .any(|field| config::set_in_environment(field.key))
+    {
+        sqlx::query(
+            "DELETE FROM connector_settings
+              WHERE provider = $1 AND setting = $2 AND workspace_id IS NULL
+                AND NOT EXISTS (
+                    SELECT 1 FROM connector_settings other
+                     WHERE other.provider = $1 AND other.setting <> $2
+                       AND other.workspace_id IS NULL)",
+        )
+        .bind(connection.provider.as_str())
+        .bind(connection.workspace)
+        .execute(&mut *tx)
+        .await?;
+    }
     // Account identities still follow the installation's settings alone.
     if scope == Scope::Installation && crate::account_identity::tracked(connection.provider) {
         sqlx::query("SELECT request_connector_identity($1,$2,true)")

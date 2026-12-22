@@ -277,9 +277,12 @@ pub async fn approve(
             require_active_owner: false,
             catalog_vendor_id: None,
         },
-        |mut draft, _, member| {
+        |mut draft, today, member| {
             if draft.status != VendorStatus::Proposed {
                 return Err(conflict(ErrorCode::VendorNotProposed));
+            }
+            if input.approved_on > today {
+                return Err(invalid());
             }
             draft.status = VendorStatus::Approved;
             draft.approved_by_member_id = Some(member.member_id.clone());
@@ -381,8 +384,11 @@ pub async fn offboard(
             require_active_owner: false,
             catalog_vendor_id: None,
         },
-        |mut draft, _, _| {
+        |mut draft, today, _| {
             draft.require_open()?;
+            if input.ended_on > today {
+                return Err(invalid());
+            }
             draft.status = VendorStatus::Ended;
             draft.ended_on = Some(input.ended_on);
             draft.data_disposition = Some(input.data_disposition);
