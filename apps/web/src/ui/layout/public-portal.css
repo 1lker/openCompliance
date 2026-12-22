@@ -2,10 +2,11 @@
  * The public Trust Center and the pages beside it (StandalonePage.tsx `PublicTrustCenterFrame`, PublicPortal.tsx
  * `PublicPortalFrame`). Every space, size and colour is a token. The Trust Center has three designs, chosen by its
  * organisation and set as `data-design` on `.oc-portal`:
- *   classic  one reading column under a top bar that links to the sections;
- *   sidebar  a tinted introduction, then the sections beside a list of them that stays in view;
- *   grid     every section a card on a twelve-column grid, the introduction beside the frameworks.
- * The shared rules come first, then what each design changes. No frame carries a shadow.
+ *   classic  a letter: a centred introduction, the frameworks as seals, then each section beside its title;
+ *   sidebar  a handbook: the organisation and the list of sections on a panel that stays in view beside the text;
+ *   grid     a dashboard: every section a card, the introduction on one filled with the organisation's accent.
+ * The shared rules come first, then what each design changes. The page is the ground (DESIGN.md, "The look"): no band,
+ * line or frame divides it, and what stands apart does so on the one soft surface.
  */
 
 .oc-portal {
@@ -16,7 +17,7 @@
   display: flex;
   flex-direction: column;
   min-block-size: 100dvh;
-  background: var(--color-background-body);
+  background: var(--color-background-surface);
   color: var(--color-text-primary);
 }
 
@@ -24,17 +25,15 @@
 .oc-portal[data-design] {
   --text-body-size: var(--oc-text-reading-size);
   --text-body-leading: var(--oc-text-reading-leading);
-  --oc-portal-section-gap: calc(var(--spacing-12) + var(--spacing-2));
-  --oc-portal-frame-pad: var(--spacing-5);
+  --oc-portal-section-gap: calc(var(--spacing-12) + var(--spacing-4));
 }
 
-/* The classic bar is wider than its reading column: it holds the organisation's name and a link to every section. */
 .oc-portal[data-design="classic"] {
-  --oc-portal-bar-column: 72rem;
+  --oc-portal-column: 72rem;
 }
 
 .oc-portal[data-design="sidebar"] {
-  --oc-portal-column: 75rem;
+  --oc-portal-column: 64rem;
 }
 
 .oc-portal[data-design="grid"] {
@@ -54,8 +53,13 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
-  border-block-end: var(--border-width) solid var(--color-border);
+  border-block-end: var(--border-width) solid transparent;
   background: var(--color-background-surface);
+}
+
+/* The line shows only while the page runs on behind the bar, as it does under a dialog's header. */
+.oc-portal-bar[data-scrolled] {
+  border-block-end-color: var(--color-border);
 }
 
 .oc-portal-bar-inner {
@@ -125,7 +129,7 @@
   flex: none;
   min-block-size: var(--spacing-8);
   padding-inline: var(--spacing-3);
-  border-radius: var(--radius-element);
+  border-radius: var(--radius-full);
   color: var(--color-text-secondary);
   font-size: var(--text-label-size);
   line-height: var(--text-label-leading);
@@ -181,6 +185,12 @@
     --oc-portal-gutter: var(--spacing-4);
   }
 
+  /* The organisation's line and the links under it each keep their own air. */
+  .oc-portal-bar-inner:has(> .oc-portal-nav) {
+    row-gap: var(--spacing-2);
+    padding-block-start: var(--spacing-3);
+  }
+
   .oc-portal-bar .oc-portal-nav {
     order: 3;
     flex: 1 0 100%;
@@ -207,17 +217,13 @@
   flex: 1;
 }
 
-/* The pages beside the Trust Center keep the plain band: the title with its actions, then what stands under it. */
+/* The pages beside the Trust Center: the title with its actions, then what stands under it. */
 .oc-portal-intro {
-  padding-block: var(--spacing-8) var(--spacing-6);
-  border-block-end: var(--border-width) solid var(--color-border);
-  background: var(--color-background-surface);
+  padding-block-start: var(--spacing-10);
 }
 
 .oc-portal-hero {
-  padding-block: var(--spacing-12) var(--spacing-10);
-  border-block-end: var(--border-width) solid var(--color-border);
-  background: var(--color-background-surface);
+  padding-block-start: calc(var(--spacing-12) + var(--spacing-4));
 }
 
 .oc-portal-lede {
@@ -227,16 +233,7 @@
   min-inline-size: 0;
 }
 
-.oc-portal-lede-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--spacing-4) var(--spacing-6);
-}
-
 .oc-portal-title {
-  flex: 1 1 20rem;
   min-inline-size: 0;
   margin: 0;
   font-size: var(--text-display-2-size);
@@ -252,13 +249,15 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-2);
-  /* The buttons sit on the title's first line, whose box is taller than they are. */
-  padding-block-start: var(--spacing-1-5);
+  padding-block: var(--spacing-1);
 }
 
-.oc-portal-actions button,
 .oc-portal-section-actions button {
   min-block-size: var(--spacing-9);
+}
+
+.oc-portal-actions button {
+  min-block-size: var(--spacing-10);
 }
 
 .oc-portal-summary {
@@ -338,7 +337,7 @@
 
 .oc-portal-section-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--spacing-3) var(--spacing-4);
@@ -382,16 +381,9 @@
   gap: var(--spacing-2);
 }
 
-.oc-portal-panel {
-  overflow: hidden;
-  padding-inline: var(--oc-portal-frame-pad, var(--spacing-5));
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
-  background: var(--color-background-surface);
-}
-
-.oc-portal-panel:has(> :is(.oc-portal-rows, .oc-portal-vendors)) {
-  padding-inline: 0;
+/* A list of questions or updates starts right under its title, without the first row's own space. */
+.oc-portal-section > .oc-divider-rows {
+  margin-block: calc(-1 * var(--spacing-3));
 }
 
 /* ── Frameworks ── */
@@ -409,10 +401,9 @@
   align-items: center;
   gap: var(--spacing-4);
   min-inline-size: 0;
-  padding: var(--spacing-4) var(--spacing-5) var(--spacing-4) var(--spacing-4);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
-  background: var(--color-background-surface);
+  padding: var(--spacing-5);
+  border-radius: var(--oc-radius-surface);
+  background: var(--oc-surface-soft);
 }
 
 .oc-portal-tile-emblem {
@@ -449,6 +440,12 @@
   background: none;
 }
 
+/* The emblem is what a visitor recognises first, so its mark fills more of the ring than a row's mark does. */
+.oc-portal-tile-emblem .oc-mark-slot .oc-mark-image {
+  inline-size: var(--spacing-8);
+  block-size: var(--spacing-8);
+}
+
 .oc-portal-tile-body {
   display: flex;
   flex: 1;
@@ -478,11 +475,17 @@
   line-height: inherit;
 }
 
+/* Inside a sentence it wraps with the words beside it; the document's own row has the full-size target. */
+.oc-portal-tile-proof .oc-text-link {
+  display: inline;
+  min-block-size: 0;
+}
+
 /* ── Security commitments ── */
 .oc-portal-card-groups {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-8);
+  gap: var(--spacing-10);
 }
 
 .oc-portal-card-group {
@@ -503,7 +506,7 @@
 .oc-portal-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
-  gap: var(--spacing-4);
+  gap: var(--spacing-8);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -512,15 +515,12 @@
 .oc-portal-card {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   align-content: start;
-  gap: var(--spacing-3);
+  gap: var(--spacing-1) var(--spacing-3);
   min-inline-size: 0;
-  padding: var(--spacing-5);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
-  background: var(--color-background-surface);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 /* The organisation's accent, where it chose one: the tint and ink of every "on" state, never a status colour. */
@@ -538,6 +538,7 @@
 
 .oc-portal-card-icon {
   display: inline-flex;
+  grid-row: span 2;
 }
 
 .oc-portal-card-title {
@@ -547,14 +548,17 @@
 }
 
 .oc-portal-card-text {
-  grid-column: 1 / -1;
+  grid-column: 2;
   min-inline-size: 0;
 }
 
 /* ── Document rows ── */
 .oc-portal-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-6);
   margin: 0;
-  padding: var(--spacing-2) 0;
+  padding: 0;
   list-style: none;
 }
 
@@ -562,11 +566,11 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--spacing-2) var(--spacing-4);
-  padding: var(--spacing-3) var(--oc-portal-frame-pad, var(--spacing-5));
+  gap: var(--spacing-1-5) var(--spacing-4);
 }
 
 .oc-portal-row-icon {
+  grid-row: 1 / span 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -574,7 +578,7 @@
   inline-size: var(--spacing-9);
   block-size: var(--spacing-9);
   border-radius: var(--radius-element);
-  background: var(--color-background-muted);
+  background: var(--oc-surface-soft);
   color: var(--color-icon-secondary);
 }
 
@@ -582,13 +586,37 @@
   min-inline-size: 0;
 }
 
+.oc-portal-row-facts {
+  grid-column: 2;
+  min-inline-size: 0;
+}
+
+.oc-portal-row-action {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+
+/* ── Terms to accept ── */
+.oc-portal-terms {
+  padding: var(--spacing-6);
+  border-radius: var(--oc-radius-surface);
+  background: var(--oc-surface-soft);
+  overflow-wrap: anywhere;
+}
+
+.oc-portal-sign {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+  max-inline-size: 26rem;
+}
+
 /* ── Subprocessors ── */
 .oc-portal-vendors {
   columns: 2;
-  column-gap: 0;
-  column-rule: var(--border-width) solid var(--color-border);
+  column-gap: calc(2 * var(--spacing-8));
   margin: 0;
-  padding: var(--spacing-2) 0;
+  padding: 0;
   list-style: none;
 }
 
@@ -598,7 +626,7 @@
   justify-content: space-between;
   gap: var(--spacing-3);
   min-inline-size: 0;
-  padding: var(--spacing-2-5, var(--spacing-3)) var(--oc-portal-frame-pad, var(--spacing-5));
+  padding-block: var(--spacing-2-5, var(--spacing-3));
   break-inside: avoid;
 }
 
@@ -650,9 +678,8 @@
   box-sizing: border-box;
   min-block-size: var(--spacing-12);
   padding: var(--spacing-3) var(--spacing-4);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
-  background-color: var(--color-background-surface);
+  border-radius: var(--oc-radius-surface);
+  background-color: var(--oc-surface-soft);
   color: var(--color-text-primary);
   font-size: var(--text-label-size);
   line-height: var(--text-label-leading);
@@ -686,8 +713,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--spacing-2);
-  padding: var(--spacing-6) var(--oc-portal-gutter) var(--spacing-8);
-  border-block-start: var(--border-width) solid var(--color-border);
+  padding: var(--spacing-6) var(--oc-portal-gutter) var(--spacing-10);
   color: var(--color-text-secondary);
 }
 
@@ -697,133 +723,349 @@
   color: var(--color-text-primary);
 }
 
-/* ── Sidebar design ── */
-/* The introduction stands on a wash of the organisation's accent that fades into the surface. */
-.oc-portal[data-design="sidebar"] .oc-portal-hero {
-  background-image: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--oc-current-bg) 55%, transparent),
-    transparent
-  );
+/* ── Classic design ── */
+/* A letter opens on its own: the introduction centred on the page, with the actions in the middle of it. */
+.oc-portal[data-design="classic"] .oc-portal-lede {
+  align-items: center;
+  max-inline-size: 46rem;
+  margin-inline: auto;
+  text-align: center;
 }
 
-.oc-portal[data-design="sidebar"] .oc-portal-layout {
-  display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
-  align-items: start;
-  gap: var(--spacing-12);
+.oc-portal[data-design="classic"] .oc-portal-title {
+  font-size: var(--text-display-1-size);
+  line-height: var(--text-display-1-leading);
 }
 
-/* A single section has no navigation to occupy the first track. */
-.oc-portal[data-design="sidebar"] .oc-portal-content:only-child {
-  grid-column: 1 / -1;
+.oc-portal[data-design="classic"] :is(.oc-portal-actions, .oc-portal-meta) {
+  justify-content: center;
 }
 
-.oc-portal-side {
-  position: sticky;
-  inset-block-start: calc(var(--oc-portal-bar-size) + var(--spacing-8));
-  min-inline-size: 0;
+/* The seals: the frameworks on one wide surface, each emblem large over its name. */
+.oc-portal[data-design="classic"] [data-section="frameworks"] {
+  gap: var(--spacing-8);
+  padding: var(--spacing-6) var(--spacing-8) var(--spacing-8);
+  border-radius: calc(var(--oc-radius-surface) + var(--spacing-2));
+  background: var(--oc-surface-soft);
+  text-align: center;
 }
 
-/* The links' text stands on the column's edge; their fill reaches out past it. */
-.oc-portal-side .oc-portal-nav {
+.oc-portal[data-design="classic"] [data-section="frameworks"] .oc-portal-section-head {
+  justify-content: center;
+}
+
+.oc-portal[data-design="classic"] [data-section="frameworks"] .oc-portal-section-heading {
+  align-items: center;
+}
+
+.oc-portal[data-design="classic"] .oc-portal-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-8) var(--spacing-6);
+}
+
+.oc-portal[data-design="classic"] .oc-portal-tile {
+  flex: 1 1 11rem;
+  max-inline-size: 20rem;
   flex-direction: column;
-  align-items: stretch;
-  gap: var(--spacing-0-5);
-  margin-inline-start: calc(-1 * var(--spacing-3));
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: 0;
+  background: none;
 }
 
-.oc-portal-side .oc-portal-nav-link {
-  min-block-size: var(--spacing-9);
+/* Five or six seals stand three to a row and more stand four, so the last row is never a single one of six. */
+@media (width >= 40rem) {
+  .oc-portal[data-design="classic"] .oc-portal-tiles:has(> :nth-child(5)) .oc-portal-tile {
+    flex-basis: 30%;
+  }
+
+  .oc-portal[data-design="classic"] .oc-portal-tiles:has(> :nth-child(7)) .oc-portal-tile {
+    flex-basis: 22%;
+  }
 }
 
-/* A group of commitments is one frame: its name on a filled bar, then a row for each, title beside text. */
-.oc-portal[data-design="sidebar"] .oc-portal-card-groups {
-  gap: var(--spacing-5);
+.oc-portal[data-design="classic"] .oc-portal-tile-body {
+  align-items: center;
+  gap: var(--spacing-2);
 }
 
-.oc-portal[data-design="sidebar"] .oc-portal-card-group {
+/* The statuses keep one line, also under a framework that names no document. */
+.oc-portal[data-design="classic"] .oc-portal-tile-status {
+  margin-block-start: auto;
+}
+
+.oc-portal[data-design="classic"] .oc-portal-tile .oc-mark-emblem {
+  inline-size: calc(2 * var(--spacing-12));
+  block-size: calc(2 * var(--spacing-12));
+}
+
+.oc-portal[data-design="classic"] .oc-portal-tile-emblem :is(.oc-mark-slot, .oc-mark-image) {
+  inline-size: calc(var(--spacing-12) + var(--spacing-3));
+  block-size: calc(var(--spacing-12) + var(--spacing-3));
+}
+
+/* Every other section stands beside its title, so the page reads down one line of titles and one of text. */
+@media (width >= 64rem) {
+  .oc-portal[data-design="classic"] .oc-portal-section:not([data-section="frameworks"]) {
+    display: grid;
+    grid-template-columns: 16rem minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--spacing-12);
+  }
+
+  /* Two groups of commitments stand side by side, each a list of its own. */
+  .oc-portal[data-design="classic"] .oc-portal-card-groups:has(> :nth-child(2)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--spacing-8);
+  }
+
+  .oc-portal[data-design="classic"] .oc-portal-card-groups:has(> :nth-child(2)) .oc-portal-cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-5);
+  }
+
+  .oc-portal[data-design="classic"] .oc-portal-section:not([data-section="frameworks"]) .oc-portal-section-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* ── Sidebar design ── */
+/* The panel: the organisation, the list of sections, the visitor's own settings at its foot. */
+.oc-portal-side .oc-portal-bar {
+  background: inherit;
+}
+
+@media (width >= 64rem) {
+  .oc-portal[data-design="sidebar"] {
+    display: grid;
+    grid-template-columns: 18rem minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+  }
+
+  .oc-portal-side {
+    position: sticky;
+    inset-block-start: 0;
+    grid-row: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    block-size: 100dvh;
+    padding: var(--spacing-6) var(--spacing-4);
+    background: var(--oc-surface-soft);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .oc-portal-side[data-accented] {
+    background: color-mix(in srgb, var(--color-accent-muted) 45%, var(--color-background-surface));
+  }
+
+  .oc-portal-side .oc-portal-bar,
+  .oc-portal-side .oc-portal-bar-inner {
+    display: contents;
+  }
+
+  .oc-portal-side .oc-portal-brand {
+    order: 1;
+    flex: none;
+    max-inline-size: none;
+    padding: 0 var(--spacing-3) var(--spacing-8);
+  }
+
+  /* A logo can be as wide as the panel, so the page's name stands under it. */
+  .oc-portal-side .oc-portal-brand:has(> .oc-public-logo) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-2);
+  }
+
+  .oc-portal-side .oc-public-logo {
+    max-inline-size: 100%;
+  }
+
+  .oc-portal-side .oc-portal-brand-tagline {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    white-space: normal;
+  }
+
+  .oc-portal-side .oc-portal-nav {
+    order: 2;
+    flex: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spacing-0-5);
+    overflow-x: visible;
+  }
+
+  .oc-portal-side .oc-portal-nav-link {
+    min-block-size: var(--spacing-10);
+    border-radius: var(--radius-element);
+  }
+
+  .oc-portal-side .oc-portal-controls {
+    order: 3;
+    margin-block-start: auto;
+    margin-inline-start: 0;
+    padding-block-start: var(--spacing-6);
+  }
+
+  .oc-portal[data-design="sidebar"] .oc-portal-hero {
+    padding-block-start: var(--spacing-12);
+  }
+
+  .oc-portal[data-design="sidebar"] .oc-portal-sections :is(h2, h3)[id] {
+    scroll-margin-block-start: var(--spacing-10);
+  }
+
+  .oc-portal[data-design="sidebar"] {
+    --oc-portal-gutter: var(--spacing-12);
+  }
+}
+
+/* A handbook lists its frameworks as rows, the status at the end of each. */
+.oc-portal[data-design="sidebar"] .oc-portal-tiles {
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
-  overflow: hidden;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
-  background: var(--color-background-surface);
+  padding-block: var(--spacing-2);
+  border-radius: var(--oc-radius-surface);
+  background: var(--oc-surface-soft);
 }
 
-.oc-portal[data-design="sidebar"] .oc-portal-card-group-title {
-  padding: var(--spacing-2) var(--spacing-5);
-  background: var(--color-background-muted);
-  color: var(--color-text-primary);
+.oc-portal[data-design="sidebar"] .oc-portal-tile {
+  padding: var(--spacing-3) var(--spacing-5);
+  background: none;
 }
 
+.oc-portal[data-design="sidebar"] .oc-portal-title {
+  font-size: var(--text-display-3-size);
+  line-height: var(--text-display-3-leading);
+}
+
+.oc-portal[data-design="sidebar"] .oc-portal-summary .oc-written-text {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+}
+
+.oc-portal[data-design="sidebar"] {
+  --oc-portal-section-gap: var(--spacing-12);
+}
+
+/* A reference is scanned: the facts of each file stand in one column down the list. */
+@media (width >= 64rem) {
+  .oc-portal[data-design="sidebar"] .oc-portal-rows {
+    display: grid;
+    grid-template-columns: auto minmax(0, 3fr) minmax(0, 2fr) auto;
+    column-gap: var(--spacing-5);
+  }
+
+  /* The rows share the list's columns, so the last one is as wide as the longest action in the visitor's language. */
+  .oc-portal[data-design="sidebar"] .oc-portal-row {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: start;
+  }
+
+  .oc-portal[data-design="sidebar"] .oc-portal-row-facts {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .oc-portal[data-design="sidebar"] .oc-portal-row-action {
+    grid-column: 4;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .oc-portal[data-design="sidebar"] .oc-portal-row-icon {
+    grid-row: 1;
+  }
+}
+
+.oc-portal[data-design="sidebar"] .oc-portal-tile-body {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+}
+
+.oc-portal[data-design="sidebar"] .oc-portal-tile .oc-mark-emblem {
+  inline-size: var(--spacing-10);
+  block-size: var(--spacing-10);
+}
+
+.oc-portal[data-design="sidebar"] .oc-portal-tile-emblem .oc-mark-slot .oc-mark-image {
+  inline-size: var(--spacing-6);
+  block-size: var(--spacing-6);
+}
+
+/* A commitment is a row: its title beside its text. */
 .oc-portal[data-design="sidebar"] .oc-portal-cards {
-  display: block;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-6);
 }
 
 .oc-portal[data-design="sidebar"] .oc-portal-card {
   grid-template-columns: auto minmax(0, 16rem) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--spacing-2) var(--spacing-4);
-  padding: var(--spacing-4) var(--spacing-5);
-  border: 0;
-  border-radius: 0;
-  background: none;
+  align-items: center;
+  gap: var(--spacing-1) var(--spacing-4);
+}
+
+@media (width >= 64rem) {
+  .oc-portal[data-design="sidebar"] .oc-portal-card-icon {
+    grid-row: auto;
+  }
 }
 
 .oc-portal[data-design="sidebar"] .oc-portal-card-text {
   grid-column: auto;
-  /* The text starts on the title's line, under the small label where a card has one. */
-  padding-block-start: var(--spacing-0-5);
 }
 
+/* Narrower, the panel folds back into the top bar with the strip of links under it, both kept in view. */
 @media (width < 64rem) {
-  .oc-portal[data-design="sidebar"] .oc-portal-layout {
-    display: block;
-  }
-
-  .oc-portal[data-design="sidebar"] .oc-portal-body {
-    padding-block-start: 0;
-  }
-
   .oc-portal-side {
-    inset-block-start: var(--oc-portal-bar-size);
-    z-index: 1;
-    margin-inline: calc(-1 * var(--oc-portal-gutter));
-    margin-block-end: var(--spacing-8);
-    border-block-end: var(--border-width) solid var(--color-border);
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
     background: var(--color-background-surface);
   }
 
+  .oc-portal-side .oc-portal-bar {
+    position: static;
+    border-block-end: 0;
+  }
+
+  .oc-portal-side:has(> [data-scrolled]) {
+    border-block-end: var(--border-width) solid var(--color-border);
+  }
+
   .oc-portal-side .oc-portal-nav {
-    flex-direction: row;
-    align-items: center;
-    gap: var(--spacing-1);
-    margin-inline-start: 0;
-    padding: var(--spacing-2) calc(var(--oc-portal-gutter) - var(--spacing-3));
+    padding: 0 calc(var(--oc-portal-gutter) - var(--spacing-3)) var(--spacing-2);
     overflow-x: auto;
     scrollbar-width: none;
   }
 
   .oc-portal-side .oc-portal-nav-link {
-    min-block-size: var(--spacing-8);
     gap: var(--spacing-2);
   }
 
   .oc-portal[data-design="sidebar"] .oc-portal-card {
     grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
+    align-items: start;
   }
 
   .oc-portal[data-design="sidebar"] .oc-portal-card-text {
-    grid-column: 1 / -1;
-    padding-block-start: 0;
+    grid-column: 2;
   }
 }
 
 /* ── Grid design ── */
 .oc-portal[data-design="grid"] {
-  --oc-portal-section-gap: var(--spacing-5);
-  --oc-portal-frame-pad: 0px;
+  --oc-portal-section-gap: var(--spacing-4);
 }
 
 .oc-portal[data-design="grid"] .oc-portal-body {
@@ -842,13 +1084,12 @@
 
 .oc-portal[data-design="grid"] :is(.oc-portal-hero, .oc-portal-section) {
   box-sizing: border-box;
-  padding: var(--spacing-6);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--oc-radius-dialog);
-  background: var(--color-background-surface);
+  padding: var(--spacing-8);
+  border-radius: calc(var(--oc-radius-surface) + var(--spacing-2));
+  background: var(--oc-surface-soft);
 }
 
-/* The introduction stands beside the frameworks, and documents beside updates, where the window has the room. */
+/* The introduction stands beside the frameworks, and commitments beside updates, where the window has the room. */
 @media (width >= 64rem) {
   .oc-portal[data-design="grid"] .oc-portal-sections:has(> [data-section="frameworks"]) > .oc-portal-hero {
     grid-column: span 7;
@@ -858,34 +1099,83 @@
     grid-column: span 5;
   }
 
-  .oc-portal[data-design="grid"] .oc-portal-sections:has(> [data-section="updates"]) > [data-section="documents"] {
+  .oc-portal[data-design="grid"] .oc-portal-sections:has(> [data-section="updates"]) > [data-section="security"] {
     grid-column: span 7;
   }
 
-  .oc-portal[data-design="grid"] .oc-portal-sections:has(> [data-section="documents"]) > [data-section="updates"] {
+  .oc-portal[data-design="grid"] .oc-portal-sections:has(> [data-section="security"]) > [data-section="updates"] {
+    grid-column: span 5;
+  }
+
+  /* A short list of questions leaves room for the links beside it; a long one takes the row, two to a line. */
+  .oc-portal[data-design="grid"] .oc-portal-sections:has(> [data-section="links"]):not(:has(> [data-section="questions"] .oc-divider-row:nth-child(5))) > [data-section="questions"] {
+    grid-column: span 7;
+
+    & .oc-divider-rows {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .oc-portal[data-design="grid"] .oc-portal-sections:has(> [data-section="questions"]):not(:has(> [data-section="questions"] .oc-divider-row:nth-child(5))) > [data-section="links"] {
     grid-column: span 5;
   }
 }
 
-.oc-portal[data-design="grid"] .oc-portal-title {
-  flex: none;
-  font-size: var(--text-display-3-size);
-  line-height: var(--text-display-3-leading);
+/*
+ * The introduction is filled with the organisation's accent, the one strong surface of the page: the accent and its ink
+ * trade places inside it. In the dark a full accent would glare, so the fill keeps a third of it.
+ */
+.oc-portal[data-design="grid"] .oc-portal-sections {
+  --oc-portal-fill: light-dark(var(--color-accent), color-mix(in srgb, var(--color-accent) 22%, var(--color-background-surface)));
+  --oc-portal-fill-ink: light-dark(var(--color-on-accent), var(--color-text-primary));
 }
 
-.oc-portal[data-design="grid"] .oc-portal-lede-head {
-  display: contents;
+.oc-portal[data-design="grid"] .oc-portal-hero {
+  background: var(--oc-portal-fill);
 }
 
-/* The card's actions close it, under the summary and the facts. */
 .oc-portal[data-design="grid"] .oc-portal-lede {
+  --color-text-primary: var(--oc-portal-fill-ink);
+  --color-text-secondary: color-mix(in srgb, var(--oc-portal-fill-ink) 84%, var(--oc-portal-fill));
+  --color-icon-secondary: var(--color-text-secondary);
+  --color-text-accent: var(--oc-portal-fill-ink);
+  --focus-outline-color: var(--oc-portal-fill-ink);
   block-size: 100%;
+  color: var(--color-text-primary);
 }
 
+/* Only the buttons trade the accent and the surface: a date's tooltip is drawn inside the introduction and keeps its own. */
 .oc-portal[data-design="grid"] .oc-portal-actions {
-  order: 1;
+  --color-accent: var(--oc-portal-fill-ink);
+  --color-on-accent: var(--oc-portal-fill);
+  --color-background-surface: color-mix(in srgb, var(--oc-portal-fill-ink) 10%, var(--oc-portal-fill));
+  --oc-gray-a7: color-mix(in srgb, var(--oc-portal-fill-ink) 32%, transparent);
   margin-block-start: auto;
-  padding-block-start: var(--spacing-2);
+}
+
+/* Documents are the cards a visitor came for: a tile each, its action at the foot. */
+.oc-portal[data-design="grid"] .oc-portal-section[data-section="documents"] .oc-portal-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--spacing-3);
+}
+
+.oc-portal[data-design="grid"] .oc-portal-section[data-section="documents"] .oc-portal-row {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr auto;
+  align-items: start;
+  gap: var(--spacing-4);
+  padding: var(--spacing-5);
+  border-radius: var(--oc-radius-surface);
+  background: var(--color-background-surface);
+}
+
+.oc-portal[data-design="grid"] .oc-portal-section[data-section="documents"] :is(.oc-portal-row-icon, .oc-portal-row-facts, .oc-portal-row-action) {
+  grid-area: auto;
+}
+
+.oc-portal[data-design="grid"] .oc-portal-section[data-section="documents"] .oc-portal-row-icon {
+  background: var(--oc-surface-soft);
 }
 
 .oc-portal[data-design="grid"] .oc-portal-summary .oc-written-text {
@@ -899,8 +1189,9 @@
   block-size: var(--spacing-8);
 }
 
-.oc-portal[data-design="grid"] .oc-portal-section-head {
-  align-items: center;
+/* What a section lists reads from its title's edge, not from under the icon. */
+.oc-portal[data-design="grid"] .oc-portal-section-description {
+  padding-inline-start: calc(var(--spacing-8) + var(--spacing-3));
 }
 
 .oc-portal[data-design="grid"] .oc-portal-section-title {
@@ -909,79 +1200,37 @@
   letter-spacing: -0.006em;
 }
 
-/* A card already frames its section, so nothing inside it is framed again. */
-.oc-portal[data-design="grid"] .oc-portal-panel {
-  overflow: visible;
-  padding-inline: 0;
-  border: 0;
+/* A card already sets its section apart, so what it holds is rows and nothing inside it is filled again. */
+.oc-portal[data-design="grid"] .oc-portal-tiles {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-5);
+}
+
+.oc-portal[data-design="grid"] .oc-portal-tile {
+  padding: 0;
   border-radius: 0;
   background: none;
 }
 
-/*
- * Up to four frameworks fill their card, each emblem over its name, so the card stands level with the introduction.
- * From five on they are short rows, one under the other, so the card does not outgrow it.
- */
-.oc-portal[data-design="grid"] .oc-portal-tiles {
-  flex: 1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: minmax(min-content, 1fr);
-  gap: var(--spacing-3);
-}
-
-.oc-portal[data-design="grid"] .oc-portal-tiles:has(> :only-child) {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.oc-portal[data-design="grid"] .oc-portal-tile {
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--spacing-3);
-  padding: var(--spacing-5) var(--spacing-3);
-  border: 0;
-  background: var(--color-background-muted);
-  text-align: center;
-}
-
 .oc-portal[data-design="grid"] .oc-portal-tile-body {
-  flex: none;
-  align-items: center;
-}
-
-.oc-portal[data-design="grid"] .oc-portal-tile-name {
-  align-items: center;
-}
-
-.oc-portal[data-design="grid"] .oc-portal-tiles:has(> :nth-child(5)) {
-  flex: none;
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: auto;
-  gap: var(--spacing-2);
-}
-
-.oc-portal[data-design="grid"] .oc-portal-tiles:has(> :nth-child(5)) .oc-portal-tile {
-  flex-direction: row;
-  justify-content: flex-start;
-  padding: var(--spacing-3) var(--spacing-4) var(--spacing-3) var(--spacing-3);
-  text-align: start;
-}
-
-.oc-portal[data-design="grid"] .oc-portal-tiles:has(> :nth-child(5)) .oc-portal-tile-body {
-  flex: 1;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: var(--spacing-3);
 }
 
-.oc-portal[data-design="grid"] .oc-portal-tiles:has(> :nth-child(5)) .oc-portal-tile-name {
-  flex: 1;
-  align-items: flex-start;
-}
-
-.oc-portal[data-design="grid"] .oc-portal-tiles:has(> :nth-child(5)) .oc-mark-emblem {
+.oc-portal[data-design="grid"] .oc-portal-tile .oc-mark-emblem {
   inline-size: var(--spacing-10);
   block-size: var(--spacing-10);
+}
+
+.oc-portal[data-design="grid"] .oc-portal-tile-emblem .oc-mark-slot .oc-mark-image {
+  inline-size: var(--spacing-6);
+  block-size: var(--spacing-6);
+}
+
+.oc-portal[data-design="grid"] .oc-portal-row-icon {
+  background: var(--color-background-surface);
 }
 
 .oc-portal[data-design="grid"] .oc-portal-card-groups {
@@ -1010,35 +1259,15 @@
 
 .oc-portal[data-design="grid"] .oc-portal-card {
   align-items: start;
-  gap: var(--spacing-1) var(--spacing-3);
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
 }
 
 .oc-portal[data-design="grid"] .oc-portal-card-icon {
-  grid-row: span 2;
   inline-size: var(--spacing-8);
   block-size: var(--spacing-8);
 }
 
-.oc-portal[data-design="grid"] .oc-portal-card-text {
-  grid-column: 2;
-}
-
-.oc-portal[data-design="grid"] .oc-portal-row:first-child {
-  padding-block-start: 0;
-}
-
-.oc-portal[data-design="grid"] .oc-portal-row:last-child {
-  padding-block-end: 0;
-}
-
 .oc-portal[data-design="grid"] .oc-portal-vendors {
   columns: 3;
-  column-gap: calc(2 * var(--spacing-8));
-  padding-block: 0;
 }
 
 /* The questions stand two to a row; one that is open takes the height it needs and leaves its neighbour as it was. */
@@ -1053,13 +1282,8 @@
   border-block-start: 0;
 }
 
-.oc-portal[data-design="grid"] .oc-portal-vendor {
-  padding-block: var(--spacing-2-5, var(--spacing-3));
-}
-
 .oc-portal[data-design="grid"] .oc-portal-link {
-  background-color: var(--color-background-muted);
-  border-color: transparent;
+  background-color: var(--color-background-surface);
 }
 
 @media (width < 64rem) {
@@ -1071,17 +1295,15 @@
 /* ── Phones ── */
 @media (width < 40rem) {
   .oc-portal[data-design] {
-    --oc-portal-section-gap: var(--spacing-10);
-    --oc-portal-frame-pad: var(--spacing-4);
+    --oc-portal-section-gap: var(--spacing-12);
   }
 
   .oc-portal[data-design="grid"] {
-    --oc-portal-section-gap: var(--spacing-4);
-    --oc-portal-frame-pad: 0px;
+    --oc-portal-section-gap: var(--spacing-3);
   }
 
   .oc-portal-hero {
-    padding-block: var(--spacing-8);
+    padding-block-start: var(--spacing-8);
   }
 
   .oc-portal[data-design] .oc-portal-body {
@@ -1096,6 +1318,7 @@
     padding: var(--spacing-5) var(--spacing-4);
   }
 
+  .oc-portal[data-design] .oc-portal-title,
   .oc-portal-title {
     font-size: var(--text-display-3-size);
     line-height: var(--text-display-3-leading);
@@ -1110,27 +1333,20 @@
     font-size: var(--text-body-size);
   }
 
-  /*
-   * The title, what the organisation says and how to reach it come first; the actions close the introduction. Each
-   * takes the row, so a long label in any language fits and every target is a full-width tap.
-   */
-  .oc-portal-lede-head {
-    display: contents;
+  /* The main action takes the row; the quieter ones share the next, or take one each where a label is long. */
+  .oc-portal-actions {
+    inline-size: 100%;
   }
 
-  .oc-portal-title {
-    flex: none;
+  .oc-portal-actions button {
+    flex: 1 1 auto;
+    padding-inline: var(--spacing-3);
   }
 
-  .oc-portal-actions,
-  .oc-portal[data-design="grid"] .oc-portal-actions {
-    order: 1;
-    flex-direction: column;
-    align-items: stretch;
-    padding-block-start: var(--spacing-1);
+  .oc-portal-actions button:first-child {
+    flex-basis: 100%;
   }
 
-  .oc-portal-actions button,
   .oc-portal-section-actions button {
     min-block-size: var(--spacing-10);
   }
@@ -1142,6 +1358,59 @@
 
   .oc-portal-meta {
     flex-direction: column;
+    gap: var(--spacing-1);
+  }
+
+  .oc-portal-lede {
+    gap: var(--spacing-4);
+  }
+
+  .oc-portal[data-design="classic"] .oc-portal-meta {
+    align-items: center;
+    text-align: start;
+  }
+
+  /* A seal lies down beside its name, so three of them do not take a whole screen. */
+  .oc-portal[data-design="classic"] [data-section="frameworks"] {
+    padding: var(--spacing-6) var(--spacing-5);
+  }
+
+  .oc-portal[data-design="classic"] .oc-portal-tiles {
+    flex-direction: column;
+    gap: var(--spacing-5);
+  }
+
+  .oc-portal[data-design="classic"] .oc-portal-tile {
+    flex: none;
+    flex-direction: row;
+    gap: var(--spacing-4);
+    text-align: start;
+  }
+
+  .oc-portal[data-design="classic"] .oc-portal-tile-body {
+    align-items: flex-start;
+    gap: var(--spacing-1-5);
+  }
+
+  .oc-portal[data-design="classic"] .oc-portal-tile .oc-mark-emblem {
+    inline-size: calc(var(--spacing-12) + var(--spacing-2));
+    block-size: calc(var(--spacing-12) + var(--spacing-2));
+  }
+
+  .oc-portal[data-design="classic"] .oc-portal-tile-emblem :is(.oc-mark-slot, .oc-mark-image) {
+    inline-size: var(--spacing-8);
+    block-size: var(--spacing-8);
+  }
+
+  .oc-portal[data-design="grid"] .oc-portal-section[data-section="documents"] .oc-portal-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto;
+    gap: var(--spacing-3);
+    padding: var(--spacing-4);
+  }
+
+  .oc-portal[data-design="grid"] .oc-portal-section[data-section="documents"] :is(.oc-portal-row-facts, .oc-portal-row-action) {
+    grid-column: 2;
   }
 
   .oc-portal-vendors,
@@ -1150,7 +1419,7 @@
   }
 
   /* A framework's status stands under its name, so a long name keeps the row's width. */
-  .oc-portal[data-design="grid"] .oc-portal-tiles:has(> :nth-child(5)) .oc-portal-tile-body {
+  .oc-portal:is([data-design="grid"], [data-design="sidebar"]) .oc-portal-tile-body {
     flex-direction: column;
     align-items: flex-start;
     gap: var(--spacing-1-5);
@@ -1160,12 +1429,22 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .oc-portal-row {
-    padding: var(--spacing-4) var(--oc-portal-frame-pad);
+  .oc-portal-row-icon {
+    grid-row: auto;
   }
 
   .oc-portal-row-action {
     grid-column: 2 / -1;
+    grid-row: auto;
+  }
+
+  /* A question is already as tall as a tap needs; the rows add nothing to it. */
+  .oc-portal-section[data-section="questions"] .oc-divider-row {
+    padding-block: 0;
+  }
+
+  .oc-portal-section[data-section="questions"] > .oc-divider-rows {
+    margin-block: calc(-1 * var(--spacing-2));
   }
 
   .oc-portal-links {
@@ -1188,8 +1467,8 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
   padding: var(--spacing-6);
-  border-radius: var(--radius-card, var(--radius-container));
-  background: var(--color-background-surface);
+  border-radius: var(--oc-radius-surface);
+  background: var(--oc-surface-soft);
 }
 
 .oc-document-reading .oc-markdown-text {

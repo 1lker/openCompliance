@@ -234,7 +234,7 @@
     "hint": "Présentation de votre organisation et apparence du Trust Center public.",
     "heading": "En-tête public",
     "design": "Mise en page",
-    "designHint": "Chaque mise en page affiche les mêmes sections. Seuls l’emplacement des liens et le cadre des sections changent.",
+    "designHint": "Chaque mise en page affiche les mêmes sections dans le même ordre. Seules la disposition et l’apparence changent.",
     "accent": "Couleur d’accentuation",
     "colour": "Cette couleur s’applique aux boutons, aux liens et aux contours de focus de la page publique.",
     "icon": "Favicon",
@@ -415,6 +415,8 @@
   "retry": "Réessayer",
   "visibility": {
     "title": "Visibilité",
+    "sectionsTitle": "Sections de la page",
+    "intakeTitle": "Ce que les visiteurs peuvent envoyer",
     "public": "Trust Center public",
     "hidden": "Même si la page est masquée, les liens privés restent valables jusqu’à leur expiration ou révocation.",
     "index": "Indexation par les moteurs de recherche",

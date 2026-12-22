@@ -15,6 +15,7 @@ import { PublicCommitmentsSection } from "./PublicCommitmentsSection";
 import { PublicFaqSection } from "./PublicFaqSection";
 import { PublicFrameworksSection } from "./PublicFrameworksSection";
 import { PublicSubprocessorsSection } from "./PublicSubprocessorsSection";
+import { namesThePage } from "./pageName";
 import { PUBLIC_SECTIONS } from "./sections";
 import { PublicPortalShell, PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { PublicTrustCenterSkeleton } from "./PublicTrustCenterSkeleton";
@@ -25,7 +26,6 @@ import type { PublicTrustCenterState } from "./types";
 import { usePublicBranding } from "./usePublicBranding";
 import { useVisitorLanguage, VisitorLanguageMenu } from "./VisitorLanguageMenu";
 import { VisitorRequestForm, type VisitorRequest } from "./VisitorRequestForm";
-
 
 /** Anonymous public Trust Center page presenting published documents and optional subprocessor list. */
 export function PublicTrustCenterPage({
@@ -88,10 +88,11 @@ export function PublicTrustCenterPage({
   const summary = data.summary?.trim() || null;
   const showsUpdates = data.updates.length > 0 || data.emailEnabled;
   const showsSubprocessors = data.subprocessorsEnabled && data.subprocessors.length > 0;
+  const onRequest = data.documents.filter((doc) => doc.access === "on_request");
   const nav: PublicNavItem[] = [
     data.frameworks.length > 0 && { href: `#${PUBLIC_SECTIONS.frameworks}`, label: tc("framework.title"), count: data.frameworks.length },
-    data.commitments.length > 0 && { href: `#${PUBLIC_SECTIONS.security}`, label: t("nav.security"), count: data.commitments.length },
     { href: `#${PUBLIC_SECTIONS.documents}`, label: tc("tabs.documents"), count: data.documents.length },
+    data.commitments.length > 0 && { href: `#${PUBLIC_SECTIONS.security}`, label: t("nav.security"), count: data.commitments.length },
     showsUpdates && { href: `#${PUBLIC_SECTIONS.updates}`, label: t("updates.title"), count: data.updates.length },
     data.faqs.length > 0 && { href: `#${PUBLIC_SECTIONS.questions}`, label: t("nav.questions"), count: data.faqs.length },
     showsSubprocessors && { href: `#${PUBLIC_SECTIONS.subprocessors}`, label: tc("vendors.title"), count: data.subprocessors.length },
@@ -100,21 +101,29 @@ export function PublicTrustCenterPage({
   return (
     <PublicPortalShell
       design={data.design}
+      isAccented={data.brandAccent !== null}
       logo={data.logoUrl ? { src: data.logoUrl, name: data.title } : undefined}
       name={data.title}
-      tagline={t("trustCenter")}
+      tagline={namesThePage(data.title, t("trustCenter")) ? undefined : t("trustCenter")}
       nav={nav.length > 1 ? nav : undefined}
       navLabel={t("nav.label")}
       languageMenu={languageMenu}
       appearanceMenu={appearanceMenu}
       title={<bdi>{data.title}</bdi>}
-      actions={(data.questionnaireUploadsEnabled || data.privacyRequestsEnabled) && (
+      actions={(onRequest.length > 0 || data.questionnaireUploadsEnabled || data.privacyRequestsEnabled) && (
         <>
-          {data.privacyRequestsEnabled && (
-            <Button label={t("privacy.title")} variant="secondary" onClick={() => setForm("privacy")} />
+          {onRequest.length > 0 && (
+            <Button label={tc("visitor.request")} variant="primary" onClick={() => setRequesting(onRequest.map((doc) => doc.id))} />
           )}
           {data.questionnaireUploadsEnabled && (
-            <Button label={t("upload.title")} variant="primary" onClick={() => setUploading(true)} />
+            <Button
+              label={t("upload.title")}
+              variant={onRequest.length > 0 ? "secondary" : "primary"}
+              onClick={() => setUploading(true)}
+            />
+          )}
+          {data.privacyRequestsEnabled && (
+            <Button label={t("privacy.title")} variant="secondary" onClick={() => setForm("privacy")} />
           )}
         </>
       )}
@@ -151,10 +160,9 @@ export function PublicTrustCenterPage({
         />
       ) : undefined}
     >
-      {data.frameworks.length > 0 && <PublicFrameworksSection frameworks={data.frameworks} />}
-      {data.commitments.length > 0 && <PublicCommitmentsSection commitments={data.commitments} />}
-
+      {data.frameworks.length > 0 && <PublicFrameworksSection frameworks={data.frameworks} onRequestAccess={setRequesting} />}
       <PublicDocumentsSection documents={data.documents} onRequestAccess={setRequesting} />
+      {data.commitments.length > 0 && <PublicCommitmentsSection commitments={data.commitments} />}
 
       <PublicUpdatesSection
         updates={data.updates}
@@ -163,14 +171,14 @@ export function PublicTrustCenterPage({
 
       {data.faqs.length > 0 && <PublicFaqSection faqs={data.faqs} />}
 
+      <PublicContactSection data={data} />
+
       {showsSubprocessors && (
         <PublicSubprocessorsSection
           enabled={data.subprocessorsEnabled}
           subprocessors={data.subprocessors}
         />
       )}
-
-      <PublicContactSection data={data} />
 
       <OverlayPresence value={uploading && data.questionnaireUploadsEnabled ? data.slug : null}>
         {(slug) => <QuestionnaireForm key={slug} slug={slug} onClose={() => setUploading(false)} />}
@@ -185,7 +193,7 @@ export function PublicTrustCenterPage({
           <RequestAccessDialog
             slug={data.slug}
             organizationTitle={data.title}
-            documents={data.documents.filter((doc) => doc.access === "on_request")}
+            documents={onRequest}
             initialSelection={selection}
             ndaRequired={data.ndaRequired}
             onClose={() => setRequesting(null)}
