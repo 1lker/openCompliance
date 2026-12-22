@@ -7,6 +7,361 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
+  longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
+  in the backup.
 - Import from CSV on Risks, Vendors and Assets: each register has a template and reads files of up to 1,000 rows.
   Before anything is saved, a review names each problem by its line and shows which records are already there.
   An import only adds records: one with the same name stays as it is, so the same file can be imported again.
+- The command menu does things as well as finding them: it lists what the open record or page offers, such as a
+  status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
+  page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.
+- People can come from Google Workspace, Okta or Microsoft Entra ID. Choose the source under **People**,
+  **Source**; it then replaces the connected HR systems, so there is one source at any time. Accounts that are
+  no person are left out and can be corrected, and a suspended or deleted account is a possible leaver until
+  someone confirms it. The connectors need no new permission
+  ([People from an identity provider](docs/connectors/people-joins-setup.md#people-from-an-identity-provider)). Upgrade applies migration
+  `0584_people_sources`.
+- Security questionnaires: **Suggest answers** now matches a question to an earlier answer or a policy in force
+  that covers the same topics in other words or another language, shows which topics they share, and says when the
+  answer is in another language than the question. It leaves out an answer that does not say how often, how long,
+  how many or who when the question asks it. It runs on the server and needs no AI. With
+  [AI drafting](docs/ai-drafting.md) on, **Draft with AI** writes the remaining open answers one after another.
+  Every answer still waits for a person's approval.
+- Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
+  assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
+  Upgrade applies migration `0579_access_review_notices`.
+- Access reviews repeat: a review of connected systems or workspace members can start again every month, quarter,
+  half year or year with the same systems and reviewers, and each connected system can have a reviewer of its own.
+  When the accounts of a system cannot be read, no review starts, program managers are told once and the server
+  tries again every hour. A finished review that nobody in the workspace may sign off now says so.
+  Upgrade applies migration `0581_access_review_schedules`.
+- Audit requests reach the people they wait on: a request is in its owner's My work until it is answered,
+  requests nobody owns and prepared answers are in the program managers', and an answer that was sent is in the
+  auditor's. Each side is told about new requests, answers, returned answers and messages. Only a member who
+  manages the program can own a request; one that already has another owner is listed as needing an owner,
+  and what follows on it goes to the program managers. AI assistants see these requests without their titles,
+  because a sampled request's title names a person.
+  Upgrade applies migration `0585_audit_request_notices`.
+- Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
+  worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
+  its token expires or an administrator hands it to another member.
+- Updates keep a copy of the database. Before an update applies new migrations, the app copies its database
+  on the same PostgreSQL server as `<database>_before_<migration>`, without sign-in state, and keeps one copy,
+  so an update can be undone by swapping two databases ([Undo an update](docs/workspace-recovery.md#undo-an-update)).
+  A failed update keeps the copy taken before it. If the copy cannot be made, the app stops before migrating and
+  says why. A database role that may not create databases gets no copy and a warning.
+  `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` turns it off; use it when more than one server shares the database.
+- New release notice: administrators see "0.1.6 is available" above Settings in the sidebar, and the newest
+  release with its notes under About. The server asks GitHub's public releases API at most twice a day and
+  sends nothing about the installation. `OPEN_COMPLIANCE_UPDATE_CHECK=off` turns it off.
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Render
+  account from Connectors, with its own organization audit log key if it has one, its own MongoDB Atlas
+  organization and its own Cloudflare account.
+
+## 0.1.5 (2026-12-20)
+
+- Heroku connector removed. Heroku has been in maintenance mode since February 2026 and the connector could
+  not be tested. Its checks stop showing at once; evidence under a legal hold or an open audit engagement is
+  kept until it is released, then expires by its retention rule. Remove `deploy/compose/heroku.yaml` and any
+  `OPEN_COMPLIANCE_HEROKU_*` setting from your deployment. Upgrade applies migration
+  `0573_remove_heroku_connector`.
+- Doppler connector: checks that every member signs in with MFA (or through single sign-on) and reviews
+  service account tokens. Upgrade applies migration `0574_doppler_connector`.
+- Email and sign-in set up in the app: an administrator sets up email sending under Settings, Notifications,
+  Channels, Email (presets for Resend, Amazon SES, Postmark, SendGrid, Mailgun, Brevo, Google Workspace,
+  Microsoft 365 or any SMTP server, with a test email that also reads the sender domain's SPF, DKIM and
+  DMARC), and connects Google or an OpenID Connect provider as a sign-in button beside links, passwords and
+  passkeys. A server that sets `OPEN_COMPLIANCE_SMTP_*` keeps using it. Upgrade applies migrations
+  `0566_email_settings_events` and `0568_sign_in_providers`.
+- Access reviews: a workspace members review lists the workspace's working service accounts next to the
+  members, with who created each one, the member who answers for it and whether that member still belongs to
+  the workspace, its scopes and grants, when it was issued and last rotated, and when it was last used. The
+  reviewer keeps, revokes or reassigns it like a member, and an administrator can hand an account to another
+  member from Settings. Upgrade applies migration `0567_service_account_reviews`.
+- Policies: people without an account can acknowledge a policy through a single-use personal link, and
+  Pending acknowledgements shows who still owes one, by policy or by person, with reminders. An invitation
+  stays due while a workspace is suspended. Upgrade applies migration `0575_policy_acknowledgement_links`.
+- Results may change after the upgrade: an automated evidence item counts today's results of its control's
+  own connector tests, and a control whose connector test fails reads Check failed instead of No evidence.
+  When no HR system has shared a people roster, leaver tests say so instead of "The source was unavailable"
+  and the connector's health is not lowered. Upgrade applies migration
+  `0572_no_people_roster_coverage_reason`.
+- Checks and tests: a failed test names the affected items and counts them, and AWS and GitHub tests explain
+  the risk they guard against. Linear change approvals read issue history in batches (a large team no longer
+  runs out of time) and compare the approver with the assignee. Cloudflare reports a malformed or unknown
+  token as refused instead of a missing permission.
+- Evidence: Documents lists the documents the workspace's controls require (missing, due soon or stale) and
+  pins an upload to a control's evidence item. Frameworks shows evidence progress beside requirements met
+  and previews a framework's requirements from the list.
+- Security questionnaires: an uploaded workbook is read on every sheet that has a question column, not only
+  the first, and the column headers are recognised in every language the app or the Trust Center is shown in
+  ("Question", "Soru", "Frage", "質問"...). After choosing the file, the upload panel shows each sheet with its
+  question count and lets you skip a sheet or pick its question and section columns. With more than one sheet,
+  a question with no section takes its sheet's name. A cover sheet of instructions is no longer read as
+  questions when another sheet has a question column.
+- Also new: comment totals (with replies and resolved threads) in the Controls, Policies, Risks, Vendors and
+  Evidence requests registers; Trainings filters by group and lists KnowBe4 accounts that match nobody;
+  five AI and agent risks in the risk catalogue; Clerk in the vendor catalogue; every interface string
+  translated in all nine languages.
+- Interface: Home groups setup into four phases and shows open steps first; test and evidence side panels
+  put the result and its actions first; registers keep their content and actions within reach on phones;
+  connector pages share one layout.
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`):
+  - each workspace can connect its own DigitalOcean and JumpCloud account from Connectors. Saving,
+    replacing, turning off or removing one affects no other workspace, and scheduled runs read each workspace
+    with its own credential, JumpCloud also in its own region. The server needs its encryption secret. Other
+    connectors that need a credential are still unavailable there
+    ([Connector settings by workspace](docs/multi-workspace-connectors.md));
+  - each workspace can publish its Trust Center on an address of its own. Set
+    `OPEN_COMPLIANCE_TRUST_CENTER_BIND`; the listener serves the workspace that proved the host name a request
+    names and answers 404 for any other. The proxy in front of it holds the certificates
+    ([Each workspace's own address](docs/self-hosting.md#each-workspaces-own-address-on-a-shared-installation));
+  - tokens of one workspace share a request budget (`OPEN_COMPLIANCE_WORKSPACE_REQUESTS_PER_MINUTE`, 1,200 by
+    default), and daily usage is reported to the platform;
+  - workspace recovery exports can be queued and checked, and `check-deployment` names the setting that
+    blocks multi mode.
+
+  Nothing changes on a single-workspace server. Upgrade applies migrations `0569_workspace_budget`,
+  `0570_workspace_export_jobs` and `0576_connector_settings_by_workspace`.
+
+**Upgrade notes:** ten migrations, 0566 to 0576 (0571 is not used); every file is listed by
+`git diff --name-only v0.1.4 v0.1.5 -- apps/api/migrations`. Back up before the update: 0.1.4 refuses a
+database 0.1.5 has migrated. Stop the 0.1.4 server before you start 0.1.5: after migration
+`0576_connector_settings_by_workspace` it cannot save connector settings and refuses to start, so a rolling
+restart does not work for this release. Only a server that used the Heroku connector has to change a
+setting (see the first line above). Email and sign-in providers set in the server's environment keep working.
+
+## 0.1.4 (2026-12-19)
+
+- Sign-in without an identity provider: a member can sign in with a password and an authenticator code,
+  with a passkey, and reset a forgotten password by email (the second step still applies). A session now
+  ends after a time without use (24 hours by default) and at the latest a fixed time after sign-in (7 days
+  by default); a workspace administrator chooses both. Upgrade applies migrations `0538_session_lifetime`,
+  `0556_password_sign_in`, `0557_passkeys` and `0558_password_reset`.
+- Server encryption secret: `open-compliance-api rotate-encryption-secret` re-encrypts everything the secret
+  protects in one step with the app stopped; unsubscribe links issued before it may stop working
+  ([Rotate the server encryption secret](docs/encryption-rotation.md)). The secret can also be unwrapped with
+  a cloud key service ([Server encryption](docs/server-encryption.md)).
+- Connectors: SentinelOne, Tailscale, Auth0, Personio, Sentry, Notion, Confluence, Zendesk, OpenAI,
+  Anthropic, Oracle Cloud Infrastructure, Clerk, Kubernetes and PostHog, each read-only and connected from
+  Connectors, with one setup guide per connector under [Connector setup](docs/connector-setup.md) and the
+  steps to connect on each connector's page. Personio's roster counts for the leaver and account-linking
+  tests, Zendesk can sign in with read-only OAuth, Supabase checks password, email and refresh token
+  protections, and Clerk checks MFA for organisation administrators. Upgrade applies migrations
+  `0520_sentinelone_connector`, `0521_tailscale_connector`, `0522_auth0_connector`,
+  `0523_personio_connector`, `0524_sentry_notion_confluence_zendesk_connectors`,
+  `0528_personio_people_roster`, `0544_openai_connector`, `0545_anthropic_connector`,
+  `0548_oci_connector`, `0549_connector_constraints`, `0551_clerk_connector`, `0552_kubernetes_connector`
+  and `0553_posthog_connector`.
+- Connector credentials: an operator can replace a saved credential without disconnecting, and for most
+  connectors the replacement is accepted only when it reaches the same account. A connection can be removed
+  from its own page. Datadog, Tenable, Qualys, Rippling, Deel, KnowBe4, Notion, PagerDuty and Snyk record the
+  verified account after setup and each collection. Upgrade applies migration
+  `0554_verified_connector_identities`.
+- Results change after the upgrade:
+  - a workspace, or one connector, counts only the tests its active frameworks need, which is the default
+    also for an upgraded workspace; a test left out still records its runs, and every test can be chosen
+    instead;
+  - a control's own passing tests count as its evidence without anyone attaching them, and a result older
+    than 8 days stops counting, so framework and control progress may move.
+  Upgrade applies migrations `0515_live_connector_heads`, `0530_test_selection` and
+  `0534_live_connector_heads_rule`.
+- Check exceptions: every connector names the resources a check failed on, and an exception can accept only
+  some of them (a bucket, a repository, a user). A failed test shows why it failed and can propose an
+  exception. Slack can record that nobody signs in through SSO, so two-factor off fails on every plan.
+  Upgrade applies migrations `0531_slack_sso_not_used` and `0532_exception_accepted_resources`.
+- Google Workspace: an operator's Run again runs under the stored grant on the next scheduler tick, whether or
+  not the schedule is on. Upgrade applies migration `0537_google_workspace_run_request`.
+- Task sync with Linear, Asana and Slack commands is set up in the app under Connectors; a server that sets
+  `OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE` keeps that file and the page reads it only. A workspace can hide
+  optional areas from the navigation (their pages and records stay). Upgrade applies migrations
+  `0516_task_sync_settings` and `0517_workspace_hidden_areas`.
+- Trust Center: on a server installed from `deploy/cloud`, an administrator chooses the public address in
+  the app and the server gets its certificate, and Settings shows how that request went; with Docker
+  Compose nothing changes. Publishing, updating and withdrawing Trust Center documents now needs a member
+  signed in directly: API tokens, the AI assistant and embedded sessions are refused. Upgrade applies
+  migration `0529_trust_center_domain_certificate`.
+- Frameworks: ISO 22301 (business continuity) ships as a pack, with summaries written for this project and
+  starter controls mapped to it. The CIS Controls (version 8 and 8.1) can be imported from your own copy of
+  the CIS Excel workbook under Import custom pack; their licence does not let this project ship them.
+- Also new: AI drafting picks its provider in Settings (OpenAI, Anthropic, Gemini, Mistral or OpenRouter);
+  `oc` lists and shows tasks, evidence, evidence requests and documents; People shows reporting lines in an
+  organisation chart; the vendor catalog starts with 21 AI providers; Evidence groups checks by result.
+- Interface: keyboard shortcuts for lists and rows, register columns sorted from their headers, applied
+  filters always shown, one display menu for grouping and ordering, bulk actions at the bottom of a
+  selection, Indigo as the default accent, and pages that say each fact once. Every connector's page uses
+  the same screen, and the setup steps of most connectors were checked against the vendor's current
+  documentation.
+- Configuration: a blank setting counts as not set, and `check-deployment` reports connectors as configured
+  under built-in sign-in without requiring OIDC.
+
+## 0.1.3 (2026-12-18)
+
+- Installed servers: `sudo opencompliance restore DIR --encryption-secret FILE` puts a backup on a new
+  server and starts the app only when the evidence files match and the encryption secret opens what
+  the backup holds sealed. `sudo opencompliance sign-in-code` gives an administrator a way back in
+  after a restore, and `sudo opencompliance confirm production|drill` ends the pause on collection.
+  `opencompliance status` shows a copy that is still paused and reads health on the port you set.
+- Outbound TLS now offers X25519MLKEM768 first for TLS 1.3 and keeps classical groups and TLS 1.2 available.
+  `check-deployment --live` reports the group negotiated with the app origin and warns if it is not hybrid.
+- Documents: macro-free DOCX, PPTX and XLSX files are accepted by default. To turn them off, set
+  `OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES=application/pdf,image/png,image/jpeg,text/plain,text/csv`
+  and restart the server. Office packages with macros, ActiveX or linked outside content (a remote
+  template, another workbook, an online or linked video) are refused. Hyperlink addresses, embedded
+  OLE objects, embedded HTML or RTF, DDE links and Excel data connections are not inspected. The same
+  check now applies to training materials and to questionnaires that visitors upload on the Trust
+  Center.
+- Sign-in: a SAML sign-in and an access-code sign-in that arrive at the same moment for a member who has
+  never signed in no longer end one of them with a server error.
+- Responsibilities: a policy published from a template is owned by the holder of its main control's
+  responsibility, the evidence request form suggests that holder as assignee, an audit engagement can share the
+  holders and their changes for its period with the audit team, and every holder change is on Activity.
+  Upgrade applies migration `0442_responsibility_defaults`.
+- Audits: four more frozen populations (policy acknowledgements, check exceptions, remediation tasks and
+  Google Workspace administrators), and each sample the audit team draws opens an evidence request unless the
+  row is its own evidence. Upgrade applies migration `0433_audit_population_kinds`.
+- Offboarding: a leaver's overdue access removals and tasks are on Home and My work and are announced
+  once; a removal confirmation can carry a proof document; the audit team opens the offboarding record of a
+  leaver it sampled in an engagement. Upgrade applies migration `0434_offboarding_follow_ups`.
+- People: a person's panel lists what a connected training tool (KnowBe4) recorded for them, the list
+  filters by group, a recorded training completion can carry a proof file, and a training shows who changed
+  what. Upgrade applies migration `0435_training_follow_ups`.
+- People: training tool records load when a person's panel opens, the panel says when the tool holds
+  nothing or its last collection did not finish, and a proof file added to a completion already recorded for
+  that day is kept and listed in the training's activity. Upgrade applies migration `0436_training_proof_added`.
+- Policies: collect signatures on a policy and seal the completed PDF with a completion certificate, a
+  full-page editor at its own address that shows the document as an A4 sheet, starter drafts filled from
+  the company profile, and a policy can be retired from its record.
+- AI drafting: draft policy text and questionnaire answers with an AI provider you configure. It is off
+  until you set it up.
+- Trainings: six built-in security awareness lessons in English and Turkish.
+- Trust Center: a redesigned public page with visitor languages, security commitments grouped under
+  headings, security questionnaires that visitors upload, sections that can be left off the public page
+  without deleting them, and published entries that can be embedded in another site.
+- Audits: an engagement is planned in dated phases, the plan is on Home, and phase date changes are on
+  Activity. Handoff packages are signed with ML-DSA-65 alongside Ed25519.
+- Privacy and governance: DPIAs and transfer assessments are completed with explicit reviewer access;
+  obligation and AI system reviews are tracked and share pinned revisions.
+- Vendors: public breach notices show as a vendor fact, and a risk record lists its linked vendor findings.
+- Access reviews include current accounts from 16 more connected systems. Assets track AWS resources by
+  ARN and show how each was discovered.
+- Connectors: Prowler is a file-import connector, and connector pages show an example connection.
+- API and automation: a published v1 OpenAPI document with TypeScript and Python clients, scoped token
+  writes for controls, risks, policies, vendors and tasks, frameworks listed and enabled with a token,
+  workspace service accounts with atomic token rotation, and command line commands that list, show and
+  create records. Webhooks deliver record changes, check results and audit phase changes in order to
+  signed destinations. The AI assistant server reads across the workspace registers and writes to more of
+  them with separate member consent.
+- Embedding: a workspace administrator can name the HTTPS sites that may frame the workspace and grant a
+  backend embedded sign-in for an existing member; embedded screens show without the app frame. No site
+  may frame the workspace until one is named.
+- Shared installations: a deployment mode for one installation that serves several companies, with
+  workspaces provisioned, suspended and deleted with a deployment key, and company sign-up with email
+  confirmation and optional operator approval. A single-company install is unchanged.
+- Look: the Open Compliance logo, green as the default accent, workspace branding across the app, the
+  workspace logo as the browser tab icon, the issuing body's logo on every framework tile, and People in
+  its own place in the sidebar. Lists are easier to read: aligned columns, no lines between rows, one
+  date-range filter chip, filters that name their field, and applied filters that are never hidden.
+- Times show in local time with a UTC tooltip on hover, keyboard focus and tap. Members set their own name.
+- Languages: complete interface translations in Spanish, French, German, Dutch, Italian, Japanese and
+  Brazilian Portuguese, and the Activity log and API tokens in Turkish.
+- The example workspace has an example document pack: policies and procedures, audit material, vendor and
+  privacy records, synthetic evidence documents and Prowler scans.
+- Faster Home, latest Evidence and My work on large workspaces. Home counts each check once, by its
+  latest run.
+- Fixes: an accessibility pass on the main pages, tablet-width and phone layouts, webhook evidence events
+  that are resubmitted, AWS-LC for connector JWT signing, and settings the documents name now pass through
+  Compose.
+
+**Upgrade notes:** 32 migrations, 0433 to 0514; the numbers have gaps, and every file is listed by
+`git diff --name-only v0.1.2 v0.1.3 -- apps/api/migrations`. They add tables, columns and new kinds of
+event; none changes or removes data that 0.1.2 wrote. Back up before the update: 0.1.2 refuses a
+database 0.1.3 has migrated. No setting has to change. AI drafting, embedding, shared-installation mode,
+company sign-up and webhooks are off until you set them up; `docs/` describes each. Macro-free
+Office files are now accepted as documents; the Documents line above names the setting that turns them
+off. The default accent is now green: a member's saved Indigo or Teal becomes Green, any other saved
+colour is kept, and Indigo is still in Appearance.
+
+## 0.1.2 (2026-12-17)
+
+- A new look across the app: Indigo colour and Inter type, one size of control, a rebuilt sidebar, side
+  panels as floating cards, record pages with a Properties panel and tabs, one scroller per view, and
+  loading states in the shape of the page.
+- Home is a summary band with one work card; My work is a dense list in groups; registers list what
+  needs work first.
+- Languages: Turkish across the app, and interface text in Spanish, French, German, Dutch, Italian,
+  Japanese and Brazilian Portuguese. Each member saves a language and a workspace sets its default.
+- Sign-in and people: workspace SAML single sign-on with audited break-glass access, SCIM 2.0
+  provisioning with group mapping, custom roles, members added in bulk, an organisation chart,
+  offboarding checklists and device posture per person.
+- A first sign-in setup beside a live preview of the workspace, a company profile that suggests
+  frameworks and connectors, and a workspace website and logo. The logo shows in the sidebar, on the
+  public Trust Center, in emails, PDFs and the Word export.
+- Access reviews start campaigns from connected accounts and export their decisions.
+- Policies: a visual editor with earlier revisions, named approvals and signatures before publication,
+  PDF download, Markdown and Word import, bulk decisions, and KVKK templates.
+- Risks are scored on a 5x5 scale and record threat scenarios; obligations and AI systems have registers.
+- Frameworks: custom frameworks made in the app, publishers' crosswalks, and packs for ISO 42001,
+  ISO 27701, 21 CFR Part 11, FERPA, HDS, PIPEDA, PCI DSS 4.0.1, the SOC 2 categories, BSI C5 and VDA ISA.
+  SOC 2 is one framework on every screen.
+- ISO 27001 Clauses 4 to 10 registers with approval and export, a versioned HIPAA Security Rule risk
+  assessment, and a GDPR overview.
+- Privacy: DPIA residual risk and transfer assessments, cookie banners with recorded choices, and saved
+  records-of-processing exports.
+- Incidents: follow-up items across all incidents, and response and recovery exercises.
+- Audits: frozen populations that the audit team samples from, the audit team's request list with a
+  SOC 2 starter list, multi-year audit programmes, and editable auditor message templates.
+- Vendors: services, subprocessors, agreements and stakeholders, public security signals, suggested
+  review answers, and inbound security questionnaires answered from an answer library.
+- Trust Center: updates with confirmed email subscriptions, privacy requests, branding, FAQ, a custom
+  domain, an NDA record, and watermarked PDF downloads.
+- Connectors: every connector connects from the app and can be turned off, a searchable provider
+  catalogue, AWS with an access key and asset discovery, more Google Cloud checks, a Fleet check, and
+  an asset inventory with owners and scope.
+- Evidence: a rebuilt check page, a list of every check exception, typed evidence forms, and evidence
+  requirements enforced across 13 GitHub checks.
+- Tasks sync status and assignees with Linear and Asana, with Slack commands; a failing test opens a
+  task for its owner. Notifications have an inbox and per-channel choices.
+- A command line client automates records, evidence, connector checks and audit exports with scoped
+  tokens. The AI assistant server reads evidence and, with explicit consent, changes records.
+- Install on Kubernetes with the Helm chart (`docs/helm.md`).
+- The public demo serves the full example app, read-only.
+- The proxy compresses the web app's files; a cloud install refuses wrong connector settings before it
+  stops the server.
+- `opencompliance update --verify` checks the image's build provenance before it changes anything;
+  `OC_VERIFY_IMAGE='true'` does so for every update.
+- A file edited by hand in the server's copy of the repository no longer stops an update. It is saved
+  as a patch under `/var/lib/opencompliance/local-changes/` and put back as released.
+- A version started on a database that a newer version has migrated stops with a message that names
+  the migration, both releases and what to do.
+- The server names its release (`0.1.2`, `main-<commit>`, or `dev` for a build of your own) on
+  `/api/health`, in `check-deployment`, in `opencompliance status` and in About.
+
+**Upgrade notes:** 61 migrations, 0257 to 0432; the numbers have gaps, and every file is listed by
+`git diff --name-only v0.1.1 v0.1.2 -- apps/api/migrations`. They add tables, columns and new kinds
+of access event. One replaces a column: 0262 turns the notification email switch, which nothing
+wrote before, into a three-way choice. Back up before the update: 0.1.1 refuses a database
+0.1.2 has migrated. No setting has to change. SAML, SCIM, task sync, the Fleet connector and the AWS
+access key are off until you set them up; `docs/` describes each. A server that ran a build of `main`
+applies the migrations it has not run yet on start, also those numbered below its newest one.
+
+## 0.1.1 (2026-12-14)
+
+- The public demo can answer on an HTTPS address.
+- Trust Center access requests with an NDA, and the frameworks a Trust Center lists.
+- Comments on tests and evidence requests, with threads that resolve and reopen.
+- A file can be uploaded as a training's material.
+- Offboarding access records, and ChatGPT and claude.ai can connect to the read-only AI assistant server.
+- A server installed with the cloud installer can turn connectors on with `OC_CONNECTORS` in `settings.env`.
+- The example workspace is Open Compliance's own compliance program.
+- Many fixes to forms, lists, first-run wording and connector pages.
+
+**Upgrade notes:** five migrations, 0252 to 0256 (offboarding access, AI assistant sign-in, comment
+threads, Trust Center access requests, training material files). They add tables only. No settings to
+change. 0.1.0 refuses a database 0.1.1 has migrated.
+
+## 0.1.0 (2026-12-14)
+
+The first release: the image `ghcr.io/1lker/opencompliance:0.1.0`, one-step installs for Google Cloud,
+AWS and Oracle Cloud, and migrations up to 0251.
