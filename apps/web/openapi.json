@@ -33129,7 +33129,7 @@
             }
           },
           "400": {
-            "description": "A value is empty, too long or not one line, or the request is malformed",
+            "description": "A value is empty, too long or not one line, the server address changed without its secret, or the request is malformed",
             "content": {
               "application/json": {
                 "schema": {

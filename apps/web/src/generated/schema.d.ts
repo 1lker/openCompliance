@@ -76205,7 +76205,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectorSettings"];
                 };
             };
-            /** @description A value is empty, too long or not one line, or the request is malformed */
+            /** @description A value is empty, too long or not one line, the server address changed without its secret, or the request is malformed */
             400: {
                 headers: {
                     [name: string]: unknown;
