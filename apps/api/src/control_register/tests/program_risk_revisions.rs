@@ -291,7 +291,7 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
             Lost laptop;\"A laptop;\nwith data is lost.\";recorder;Medium;4;Mitigate;Encrypt disks.\n\
             delayed settlement;Other words.;;;;;\n\
             {renamed};Other words.;;;;;\n\
-            Key person;One person knows payroll.;reviewer;9;;accept;\n\
+            Key person;One person knows payroll.;reviewer;-1;;accept;\n\
             Late filing;A filing is late.;reviewer;;;;\n")});
     let preview = import_csv(&app, &format!("{RISKS}/import"), &recorder, &file, 2).await;
     assert_eq!(

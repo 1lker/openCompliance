@@ -39508,7 +39508,7 @@ export interface components {
             fileProblem?: components["schemas"]["ImportFileProblem"] | null;
             /** @description Every record of the file, in its order. */
             rows: components["schemas"]["RegisterImportRow"][];
-            /** @description Headers of the file that no column of the register reads. */
+            /** @description Headers of the file that no column of the register reads, at most 50. */
             unusedColumns: string[];
         };
         RegisterImportResult: {
@@ -39528,7 +39528,7 @@ export interface components {
             notes: components["schemas"]["ImportIssue"][];
             outcome: components["schemas"]["ImportOutcome"];
             owner?: components["schemas"]["PersonRef"] | null;
-            /** @description What to correct; empty unless the outcome is `problem`. */
+            /** @description What to correct, at most 20; empty unless the outcome is `problem`. */
             problems: components["schemas"]["ImportIssue"][];
         };
         /** @description One person of the register. */

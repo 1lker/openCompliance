@@ -219,7 +219,7 @@ pub async fn apply(
     headers: HeaderMap,
     payload: Result<Json<ApplyRegisterImport>, JsonRejection>,
 ) -> Result<Json<RegisterImportResult>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let created = match shared::begin(&mut tx, &member, Register::Risks, &input).await? {
         Begin::Done(created) => created,

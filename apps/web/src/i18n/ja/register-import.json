@@ -35,7 +35,8 @@
     "repeated_column": "2 つの列が同じ列として読み取られます。「{{columns}}」を削除するか名前を変更してください。",
     "too_many_rows": "ファイルの行数が {{limit}} 行を超えています。小さいファイルに分割してください。",
     "missing_columns_one": "ファイルに {{columns}} の列がありません。1 行目に列名を入れてください。",
-    "missing_columns_other": "ファイルに {{columns}} の列がありません。1 行目に列名を入れてください。"
+    "missing_columns_other": "ファイルに {{columns}} の列がありません。1 行目に列名を入れてください。",
+    "refusedSize": "このファイルは大きすぎてインポートできません。小さいファイルに分割してください。"
   },
   "issue": {
     "required": "{{column}} が空です。",
@@ -106,5 +107,9 @@
   "more": {
     "vendors": "ベンダー台帳のその他の操作",
     "assets": "資産台帳のその他の操作"
+  },
+  "step": {
+    "file": "手順 1/2 · ファイル",
+    "review": "手順 2/2 · {{name}} を確認"
   }
 }

@@ -88,12 +88,14 @@ fn read(
     }
     let mut tags: Vec<String> = Vec::new();
     for tag in row.list(TAGS, MAX_TAGS) {
-        if tag.chars().count() > MAX_TAG_LENGTH {
+        // Lowercase can be longer, so it is measured as it will be stored.
+        let stored = tag.to_lowercase();
+        if stored.chars().count() > MAX_TAG_LENGTH {
             row.refuse_over(ImportIssueCode::TooLong, TAGS, MAX_TAG_LENGTH);
         } else if tag.chars().any(char::is_control) {
             row.refuse_value(ImportIssueCode::InvalidCharacters, TAGS, tag);
         } else {
-            tags.push(tag.to_lowercase());
+            tags.push(stored);
         }
     }
     tags.sort_unstable();
@@ -198,7 +200,7 @@ pub async fn apply(
     headers: HeaderMap,
     payload: Result<Json<ApplyRegisterImport>, JsonRejection>,
 ) -> Result<Json<RegisterImportResult>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let created = match shared::begin(&mut tx, &member, Register::Assets, &input).await? {
         Begin::Done(created) => created,

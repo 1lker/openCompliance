@@ -35,7 +35,8 @@
     "repeated_column": "Zwei Spalten werden als dieselbe gelesen. Entfernen Sie „{{columns}}“ oder benennen Sie die Spalte um.",
     "too_many_rows": "Die Datei hat mehr als {{limit}} Zeilen. Teilen Sie sie in kleinere Dateien auf.",
     "missing_columns_one": "In der Datei fehlt die Spalte {{columns}}. Die erste Zeile muss die Spalten benennen.",
-    "missing_columns_other": "In der Datei fehlen die Spalten {{columns}}. Die erste Zeile muss die Spalten benennen."
+    "missing_columns_other": "In der Datei fehlen die Spalten {{columns}}. Die erste Zeile muss die Spalten benennen.",
+    "refusedSize": "Diese Datei ist zu groß für den Import. Teilen Sie sie in kleinere Dateien auf."
   },
   "issue": {
     "required": "{{column}} ist leer.",
@@ -106,5 +107,9 @@
   "more": {
     "vendors": "Weitere Aktionen im Anbieterregister",
     "assets": "Weitere Aktionen im Asset-Inventar"
+  },
+  "step": {
+    "file": "Schritt 1 von 2 · Datei",
+    "review": "Schritt 2 von 2 · {{name}} prüfen"
   }
 }

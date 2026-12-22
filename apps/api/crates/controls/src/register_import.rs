@@ -29,6 +29,10 @@ use crate::{
 pub const OWNER: &str = "owner";
 /// How much of a refused cell an answer repeats, in characters: enough to find it in the file.
 const SHOWN_VALUE_MAX: usize = 80;
+/// The most problems one row's answer names. A row with more is corrected in more than one go.
+const ROW_PROBLEMS_MAX: usize = 20;
+/// The most unread headers an answer names.
+const UNUSED_COLUMNS_MAX: usize = 50;
 /// The dates that read one way everywhere: year first, and the dotted form with the day first, into
 /// which spreadsheets turn the first in many countries. A date with slashes could be either order.
 const DATE_FORMATS: [&str; 2] = ["%Y-%m-%d", "%d.%m.%Y"];
@@ -178,7 +182,7 @@ pub struct RegisterImportRow {
     /// The record that is already there, for an `existing` row.
     #[serde(skip_serializing_if = "Option::is_none")]
     existing: Option<ImportMatch>,
-    /// What to correct; empty unless the outcome is `problem`.
+    /// What to correct, at most 20; empty unless the outcome is `problem`.
     problems: Vec<ImportIssue>,
     /// What the import settles itself and the member should know.
     notes: Vec<ImportIssue>,
@@ -261,7 +265,7 @@ pub struct RegisterImportPreview {
     /// Set when the file could not be read; there are no rows then.
     #[serde(skip_serializing_if = "Option::is_none")]
     file_problem: Option<ImportFileProblem>,
-    /// Headers of the file that no column of the register reads.
+    /// Headers of the file that no column of the register reads, at most 50.
     unused_columns: Vec<String>,
     /// Every record of the file, in its order.
     rows: Vec<RegisterImportRow>,
@@ -400,7 +404,12 @@ pub async fn plan<D>(
                     notes,
                 });
             }
-            plan.unused_columns = table.unused_headers.iter().map(|h| shown(h)).collect();
+            plan.unused_columns = table
+                .unused_headers
+                .iter()
+                .take(UNUSED_COLUMNS_MAX)
+                .map(|header| shown(header))
+                .collect();
         }
     }
     let content = serde_json::to_vec(&(file, &plan.rows)).map_err(|_| invalid())?;
@@ -451,6 +460,17 @@ pub fn name_key(name: &str) -> String {
     name.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+        .to_lowercase()
+}
+
+/// A choice as [`RowReader::optional_choice`] compares it. Any other mark stays, so `-1` and `3?`
+/// are refused and never read as a score.
+fn choice_key(value: &str) -> String {
+    value
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join("_")
+        .replace('-', "_")
         .to_lowercase()
 }
 
@@ -570,7 +590,9 @@ impl<'a> RowReader<'a> {
     }
 
     fn problem(&mut self, issue: ImportIssue) {
-        self.problems.push(issue);
+        if self.problems.len() < ROW_PROBLEMS_MAX {
+            self.problems.push(issue);
+        }
     }
 
     /// Reports `column` as wrong in the way `code` says.
@@ -657,7 +679,7 @@ impl<'a> RowReader<'a> {
         column: &str,
         choices: &[(&'static str, T)],
     ) -> Option<T> {
-        let value = register_csv::normalize(self.cell(column)?);
+        let value = choice_key(self.cell(column)?);
         let found = choices.iter().find(|(name, _)| *name == value);
         if found.is_none() {
             let issue = ImportIssue {

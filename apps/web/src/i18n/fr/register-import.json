@@ -42,7 +42,8 @@
     "too_many_rows": "Le fichier compte plus de {{limit}} lignes. Divisez-le en fichiers plus petits.",
     "missing_columns_one": "Il manque la colonne {{columns}} dans le fichier. La première ligne doit nommer les colonnes.",
     "missing_columns_other": "Il manque les colonnes {{columns}} dans le fichier. La première ligne doit nommer les colonnes.",
-    "missing_columns_many": "Il manque les colonnes {{columns}} dans le fichier. La première ligne doit nommer les colonnes."
+    "missing_columns_many": "Il manque les colonnes {{columns}} dans le fichier. La première ligne doit nommer les colonnes.",
+    "refusedSize": "Ce fichier est trop volumineux pour être importé. Divisez-le en fichiers plus petits."
   },
   "issue": {
     "required": "{{column}} est vide.",
@@ -114,5 +115,9 @@
   "more": {
     "vendors": "Autres actions sur le registre des fournisseurs",
     "assets": "Autres actions sur l’inventaire des actifs"
+  },
+  "step": {
+    "file": "Étape 1 sur 2 · Fichier",
+    "review": "Étape 2 sur 2 · Examiner {{name}}"
   }
 }

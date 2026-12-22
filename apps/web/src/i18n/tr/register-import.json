@@ -35,7 +35,8 @@
     "repeated_column": "İki sütun aynı sütun olarak okunuyor. “{{columns}}” sütununu kaldırın veya yeniden adlandırın.",
     "too_many_rows": "Dosyada {{limit}} satırdan fazlası var. Daha küçük dosyalara bölün.",
     "missing_columns_one": "Dosyada {{columns}} sütunu yok. İlk satırda sütun adları olmalı.",
-    "missing_columns_other": "Dosyada şu sütunlar yok: {{columns}}. İlk satırda sütun adları olmalı."
+    "missing_columns_other": "Dosyada şu sütunlar yok: {{columns}}. İlk satırda sütun adları olmalı.",
+    "refusedSize": "Bu dosya içe aktarılamayacak kadar büyük. Daha küçük dosyalara bölün."
   },
   "issue": {
     "required": "{{column}} boş.",
@@ -106,5 +107,9 @@
   "more": {
     "vendors": "Diğer tedarikçi kaydı işlemleri",
     "assets": "Diğer varlık envanteri işlemleri"
+  },
+  "step": {
+    "file": "1. adım / 2 · Dosya",
+    "review": "2. adım / 2 · {{name}} dosyasını inceleyin"
   }
 }

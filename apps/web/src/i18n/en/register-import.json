@@ -35,7 +35,8 @@
     "repeated_column": "Two columns are read as the same one. Remove or rename “{{columns}}”.",
     "too_many_rows": "The file has more than {{limit}} rows. Split it into smaller files.",
     "missing_columns_one": "The file has no {{columns}} column. The first line must name the columns.",
-    "missing_columns_other": "The file has no columns for {{columns}}. The first line must name the columns."
+    "missing_columns_other": "The file has no columns for {{columns}}. The first line must name the columns.",
+    "refusedSize": "This file is too large to import. Split it into smaller files."
   },
   "issue": {
     "required": "{{column}} is empty.",
@@ -106,5 +107,9 @@
   "more": {
     "vendors": "More vendor register actions",
     "assets": "More asset inventory actions"
+  },
+  "step": {
+    "file": "Step 1 of 2 · File",
+    "review": "Step 2 of 2 · Review {{name}}"
   }
 }

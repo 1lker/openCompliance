@@ -42,7 +42,8 @@
     "too_many_rows": "Il file ha più di {{limit}} righe. Dividilo in file più piccoli.",
     "missing_columns_one": "Nel file manca la colonna {{columns}}. La prima riga deve indicare le colonne.",
     "missing_columns_other": "Nel file mancano le colonne {{columns}}. La prima riga deve indicare le colonne.",
-    "missing_columns_many": "Nel file mancano le colonne {{columns}}. La prima riga deve indicare le colonne."
+    "missing_columns_many": "Nel file mancano le colonne {{columns}}. La prima riga deve indicare le colonne.",
+    "refusedSize": "Questo file è troppo grande per essere importato. Dividilo in file più piccoli."
   },
   "issue": {
     "required": "{{column}} è vuoto.",
@@ -114,5 +115,9 @@
   "more": {
     "vendors": "Altre azioni sul registro dei fornitori",
     "assets": "Altre azioni sull’inventario delle risorse"
+  },
+  "step": {
+    "file": "Passaggio 1 di 2 · File",
+    "review": "Passaggio 2 di 2 · Riesamina {{name}}"
   }
 }

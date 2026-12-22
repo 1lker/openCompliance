@@ -184318,7 +184318,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Headers of the file that no column of the register reads."
+            "description": "Headers of the file that no column of the register reads, at most 50."
           }
         }
       },
@@ -184398,7 +184398,7 @@
             "items": {
               "$ref": "#/components/schemas/ImportIssue"
             },
-            "description": "What to correct; empty unless the outcome is `problem`."
+            "description": "What to correct, at most 20; empty unless the outcome is `problem`."
           }
         }
       },

@@ -35,7 +35,8 @@
     "repeated_column": "Twee kolommen worden als dezelfde gelezen. Verwijder ‘{{columns}}’ of geef de kolom een andere naam.",
     "too_many_rows": "Het bestand heeft meer dan {{limit}} rijen. Splits het in kleinere bestanden.",
     "missing_columns_one": "De kolom {{columns}} ontbreekt in het bestand. De eerste regel moet de kolommen benoemen.",
-    "missing_columns_other": "De kolommen {{columns}} ontbreken in het bestand. De eerste regel moet de kolommen benoemen."
+    "missing_columns_other": "De kolommen {{columns}} ontbreken in het bestand. De eerste regel moet de kolommen benoemen.",
+    "refusedSize": "Dit bestand is te groot om te importeren. Splits het in kleinere bestanden."
   },
   "issue": {
     "required": "{{column}} is leeg.",
@@ -106,5 +107,9 @@
   "more": {
     "vendors": "Meer acties voor leveranciersregister",
     "assets": "Meer acties voor de inventaris van bedrijfsmiddelen"
+  },
+  "step": {
+    "file": "Stap 1 van 2 · Bestand",
+    "review": "Stap 2 van 2 · {{name}} controleren"
   }
 }

@@ -134,7 +134,7 @@ function ReviewRows({ register, title, description, rows }: { register: ImportRe
                 <InlineFacts>
                   <InlineFact>{t("line", { line: formatCount(row.line) })}</InlineFact>
                   {owner && <InlineFact>{owner}</InlineFact>}
-                  {row.existing && row.existing.name !== row.name && (
+                  {row.existing && row.existing.name.toLowerCase() !== row.name?.toLowerCase() && (
                     <InlineFact>{t("nowCalled", { name: row.existing.name })}</InlineFact>
                   )}
                 </InlineFacts>
@@ -199,7 +199,8 @@ function ImportDrawer({ access, register, onClose, onImported, onAccessChange }:
     else if (failure instanceof ControlScopeError) onAccessChange();
     else if (apiErrorCode(failure) === "import_too_large") {
       setReview(null);
-      setProblem({ field: "file", message: t("file.tooLarge", { limit: formatCount(MAX_FILE_MIB) }) });
+      // The server measures the request, in which quotes and line breaks take more room than in the file.
+      setProblem({ field: "file", message: t("file.refusedSize") });
     } else setError(message);
   }
 
@@ -230,7 +231,11 @@ function ImportDrawer({ access, register, onClose, onImported, onAccessChange }:
     onError: (failure, { input }) => {
       // The register or the team changed since the check: show what the import would do now.
       if (apiErrorCode(failure) === "import_preview_changed") check.mutate({ input, hasChanged: true });
-      else failed(failure, t(`addFailed.${register}`));
+      else {
+        failed(failure, t(`addFailed.${register}`));
+        // The answer may be all that was lost, so the list behind the drawer is read again too.
+        if (!isAuthError(failure)) onImported();
+      }
     },
   });
   const busy = check.isPending || add.isPending;
@@ -277,7 +282,7 @@ function ImportDrawer({ access, register, onClose, onImported, onAccessChange }:
   return (
     <FormDrawer
       title={t(`title.${register}`)}
-      subtitle={review && file ? file.name : undefined}
+      subtitle={review ? t("step.review", { name: file?.name }) : t("step.file")}
       size="wide"
       stepKey={review ? "review" : "file"}
       onClose={onClose}
