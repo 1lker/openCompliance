@@ -66,6 +66,23 @@ impl Source {
         }
     }
 
+    /// SQL: the provider of the source that `conditions` (a JSONB expression) name; NULL without
+    /// conditions.
+    pub fn provider_sql(conditions: &str) -> String {
+        let cases: String = SOURCES
+            .iter()
+            .map(|source| {
+                let name = serde_json::to_value(source).expect("a source has a name");
+                format!(
+                    "WHEN '{}' THEN '{}' ",
+                    name.as_str().unwrap_or_default(),
+                    source.provider().as_str()
+                )
+            })
+            .collect();
+        format!("CASE {conditions}->>'source' {cases}END")
+    }
+
     /// The inventory's kind of asset.
     pub(super) fn kind(self) -> &'static str {
         match self {
