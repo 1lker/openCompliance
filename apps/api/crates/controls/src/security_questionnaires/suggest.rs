@@ -1,0 +1,380 @@
+//! Suggested answers from reviewed records: the answer library first, because a person already
+//! approved those answers for a questionnaire, then the in-force policies.
+//!
+//! A record matches when it asks or covers the same topics (`topics`), in any wording or language,
+//! or, as before topics existed, when it holds the question's own words. Each suggestion keeps the
+//! topics it matched on, so the reviewer sees why it was made.
+
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::HeaderMap,
+};
+use sqlx::PgConnection;
+
+use super::{
+    AnswerSourceKind, SecurityQuestionnaireSuggestions, SuggestSecurityAnswers, bound_to_session,
+    lock_open, read_detail,
+    topics::{self, Topics},
+};
+use crate::{ApiError, AppError, AppState, access, errors, validation};
+
+struct Question {
+    position: i32,
+    text: String,
+    topics: Topics,
+}
+
+struct Entry {
+    id: i64,
+    question: String,
+    answer: String,
+    topics: Topics,
+}
+
+/// A paragraph of an in-force policy.
+struct Passage {
+    policy_id: i64,
+    revision: i32,
+    text: String,
+    topics: Topics,
+}
+
+/// The suggestions of one call, as the columns the update reads.
+#[derive(Default)]
+struct Suggestions {
+    positions: Vec<i32>,
+    answers: Vec<String>,
+    sources: Vec<AnswerSourceKind>,
+    answer_ids: Vec<Option<i64>>,
+    policy_ids: Vec<Option<i64>>,
+    policy_revisions: Vec<Option<i32>>,
+    /// Topic IDs hold no comma; PostgreSQL has no arrays of arrays of different lengths.
+    topics: Vec<String>,
+}
+
+impl Suggestions {
+    fn shared(question: &Topics, record: &Topics) -> String {
+        let shared: Vec<&str> = question.intersection(record).copied().collect();
+        shared.join(",")
+    }
+
+    fn add_entry(&mut self, question: &Question, entry: &Entry) {
+        self.positions.push(question.position);
+        self.answers.push(entry.answer.clone());
+        self.sources.push(AnswerSourceKind::Library);
+        self.answer_ids.push(Some(entry.id));
+        self.policy_ids.push(None);
+        self.policy_revisions.push(None);
+        self.topics
+            .push(Self::shared(&question.topics, &entry.topics));
+    }
+
+    fn add_passage(&mut self, question: &Question, passage: &Passage) {
+        self.positions.push(question.position);
+        self.answers.push(passage.text.clone());
+        self.sources.push(AnswerSourceKind::Policy);
+        self.answer_ids.push(None);
+        self.policy_ids.push(Some(passage.policy_id));
+        self.policy_revisions.push(Some(passage.revision));
+        self.topics
+            .push(Self::shared(&question.topics, &passage.topics));
+    }
+}
+
+async fn open_questions(
+    db: &mut PgConnection,
+    workspace: &str,
+    id: i64,
+) -> Result<Vec<Question>, AppError> {
+    let rows: Vec<(i32, String)> = sqlx::query_as(
+        "SELECT position, question FROM security_questionnaire_questions
+         WHERE workspace_id = $1 AND questionnaire_id = $2 AND state = 'open'",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_all(db)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(rows
+        .into_iter()
+        .map(|(position, text)| Question {
+            position,
+            topics: topics::of(&text),
+            text,
+        })
+        .collect())
+}
+
+/// Library entries, the latest change first.
+async fn library(db: &mut PgConnection, workspace: &str) -> Result<Vec<Entry>, AppError> {
+    let rows: Vec<(i64, String, String)> = sqlx::query_as(
+        "SELECT id, question, answer FROM questionnaire_answers
+         WHERE workspace_id = $1 AND archived_at IS NULL
+         ORDER BY updated_at DESC, id DESC",
+    )
+    .bind(workspace)
+    .fetch_all(db)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, question, answer)| Entry {
+            id,
+            topics: topics::of(&question),
+            question,
+            answer,
+        })
+        .collect())
+}
+
+/// A paragraph that says something: more than a heading, which is one line with no full stop.
+fn says_something(text: &str) -> bool {
+    text.contains('\n') || text.ends_with(['.', '!', '?', ':', ';', '。'])
+}
+
+async fn passages(db: &mut PgConnection, workspace: &str) -> Result<Vec<Passage>, AppError> {
+    let rows: Vec<(i64, i32, String)> = sqlx::query_as(
+        "SELECT revision.policy_id, revision.revision, btrim(part, E' \\n\\r\\t')
+         FROM program_policy_revision_lifecycle lifecycle
+         JOIN program_policies policy
+           ON (policy.workspace_id, policy.id) = (lifecycle.workspace_id, lifecycle.policy_id)
+          AND policy.retired_at IS NULL
+         JOIN program_policy_revisions revision
+           ON (revision.workspace_id, revision.policy_id, revision.revision)
+              = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+         CROSS JOIN LATERAL regexp_split_to_table(revision.content, '\\n[[:space:]]*\\n')
+                            WITH ORDINALITY AS paragraph(part, place)
+         WHERE lifecycle.workspace_id = $1 AND lifecycle.state = 'in_force'
+         ORDER BY revision.policy_id, revision.revision DESC, place",
+    )
+    .bind(workspace)
+    .fetch_all(db)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(rows
+        .into_iter()
+        .filter(|(_, _, text)| says_something(text))
+        .map(|(policy_id, revision, text)| Passage {
+            policy_id,
+            revision,
+            topics: topics::of(&text),
+            text,
+        })
+        .collect())
+}
+
+/// The library entry that shares the question's own words, for the questions topics did not match:
+/// every term of one question is in the other, so a short library question matches a longer
+/// wording of it and the other way round.
+async fn library_by_words(
+    db: &mut PgConnection,
+    workspace: &str,
+    questions: &[&Question],
+) -> Result<Vec<(i32, i64)>, AppError> {
+    let (positions, texts) = columns(questions);
+    sqlx::query_as(
+        "SELECT DISTINCT ON (asked.position) asked.position, entry.id
+         FROM (SELECT position, plainto_tsquery('english', text) AS terms,
+                      to_tsvector('english', text) AS words
+               FROM unnest($2::integer[], $3::text[]) AS open(position, text)) asked
+         JOIN questionnaire_answers entry
+           ON entry.workspace_id = $1 AND entry.archived_at IS NULL
+          AND (to_tsvector('english', entry.question) @@ asked.terms
+               OR asked.words @@ plainto_tsquery('english', entry.question))
+         ORDER BY asked.position, ts_rank_cd(entry.search, asked.terms) DESC,
+                  entry.updated_at DESC, entry.id DESC",
+    )
+    .bind(workspace)
+    .bind(positions)
+    .bind(texts)
+    .fetch_all(db)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// The passage that holds every term of the question, as its place in `passages`.
+async fn passage_by_words(
+    db: &mut PgConnection,
+    passages: &[Passage],
+    questions: &[&Question],
+) -> Result<Vec<(i32, i64)>, AppError> {
+    let (positions, texts) = columns(questions);
+    let passages: Vec<&str> = passages
+        .iter()
+        .map(|passage| passage.text.as_str())
+        .collect();
+    sqlx::query_as(
+        "SELECT DISTINCT ON (asked.position) asked.position, passage.place
+         FROM (SELECT position, plainto_tsquery('english', text) AS terms
+               FROM unnest($1::integer[], $2::text[]) AS open(position, text)) asked
+         JOIN (SELECT place, to_tsvector('english', text) AS words
+               FROM unnest($3::text[]) WITH ORDINALITY AS held(text, place)) passage
+           ON passage.words @@ asked.terms
+         ORDER BY asked.position, ts_rank_cd(passage.words, asked.terms) DESC, passage.place",
+    )
+    .bind(positions)
+    .bind(texts)
+    .bind(passages)
+    .fetch_all(db)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+fn columns<'a>(questions: &[&'a Question]) -> (Vec<i32>, Vec<&'a str>) {
+    questions
+        .iter()
+        .map(|question| (question.position, question.text.as_str()))
+        .unzip()
+}
+
+/// The record most like the question; the first of equals.
+fn best<'a, T>(
+    question: &Question,
+    records: &'a [T],
+    text: impl Fn(&T) -> (&str, &Topics),
+    matches: impl Fn(&Topics, &Topics) -> bool,
+) -> Option<&'a T> {
+    let mut best: Option<(f64, usize, &T)> = None;
+    for record in records {
+        let (words, about) = text(record);
+        if !matches(&question.topics, about) {
+            continue;
+        }
+        let like = topics::likeness(&question.topics, about);
+        let shared = topics::shared_words(&question.text, words);
+        if best.is_none_or(|(most, words, _)| (like, shared) > (most, words)) {
+            best = Some((like, shared, record));
+        }
+    }
+    best.map(|(_, _, record)| record)
+}
+
+async fn suggestions(
+    db: &mut PgConnection,
+    workspace: &str,
+    questions: &[Question],
+) -> Result<Suggestions, AppError> {
+    let mut found = Suggestions::default();
+    let library = library(db, workspace).await?;
+    let mut left = Vec::new();
+    for question in questions {
+        match best(
+            question,
+            &library,
+            |entry| (&entry.question, &entry.topics),
+            topics::same_question,
+        ) {
+            Some(entry) => found.add_entry(question, entry),
+            None => left.push(question),
+        }
+    }
+    let by_words = library_by_words(db, workspace, &left).await?;
+    left.retain(|question| {
+        let entry = by_words
+            .iter()
+            .find(|(position, _)| *position == question.position)
+            .and_then(|(_, id)| library.iter().find(|entry| entry.id == *id));
+        if let Some(entry) = entry {
+            found.add_entry(question, entry);
+        }
+        entry.is_none()
+    });
+    if left.is_empty() {
+        return Ok(found);
+    }
+    let passages = passages(db, workspace).await?;
+    left.retain(|question| {
+        let passage = best(
+            question,
+            &passages,
+            |passage| (&passage.text, &passage.topics),
+            topics::answers,
+        );
+        if let Some(passage) = passage {
+            found.add_passage(question, passage);
+        }
+        passage.is_none()
+    });
+    for (position, place) in passage_by_words(db, &passages, &left).await? {
+        let question = left.iter().find(|question| question.position == position);
+        let passage = usize::try_from(place - 1)
+            .ok()
+            .and_then(|place| passages.get(place));
+        if let (Some(question), Some(passage)) = (question, passage) {
+            found.add_passage(question, passage);
+        }
+    }
+    Ok(found)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/security-questionnaires/{id}/suggestions",
+    operation_id = "suggestSecurityAnswers",
+    params(("id" = String, Path, description = "Security questionnaire ID")),
+    request_body = SuggestSecurityAnswers,
+    responses(
+        (status = 200, description = "Every question with no answer that the answer library or an in-force policy matches now holds a suggestion; the questionnaire as it stands now", body = SecurityQuestionnaireSuggestions),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or matching session required", body = ApiError),
+        (status = 404, description = "Security questionnaire unavailable in this scope", body = ApiError),
+        (status = 409, description = "The questionnaire is completed (questionnaire_completed)", body = ApiError),
+        (status = 500, description = "Suggestions could not be stored", body = ApiError)
+    )
+)]
+pub async fn suggest(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<SuggestSecurityAnswers>, JsonRejection>,
+) -> Result<Json<SecurityQuestionnaireSuggestions>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let id = validation::positive_id(&id)?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    lock_open(&mut tx, &member, id).await?;
+
+    let questions = open_questions(&mut tx, &member.workspace_id, id).await?;
+    let found = suggestions(&mut tx, &member.workspace_id, &questions).await?;
+    let filled = sqlx::query(
+        "UPDATE security_questionnaire_questions question
+         SET answer = suggestion.answer,
+             state = 'suggested',
+             source = suggestion.source,
+             source_answer_id = suggestion.answer_id,
+             source_policy_id = suggestion.policy_id,
+             source_policy_revision = suggestion.policy_revision,
+             matched_topics = string_to_array(suggestion.topics, ','),
+             revision = question.revision + 1
+         FROM unnest($3::integer[], $4::text[], $5::text[], $6::bigint[], $7::bigint[],
+                     $8::integer[], $9::text[])
+              AS suggestion(position, answer, source, answer_id, policy_id, policy_revision, topics)
+         WHERE question.workspace_id = $1 AND question.questionnaire_id = $2
+           AND question.position = suggestion.position
+           AND question.state = 'open'",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(found.positions)
+    .bind(found.answers)
+    .bind(found.sources)
+    .bind(found.answer_ids)
+    .bind(found.policy_ids)
+    .bind(found.policy_revisions)
+    .bind(found.topics)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?
+    .rows_affected();
+
+    let detail = read_detail(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(SecurityQuestionnaireSuggestions {
+        access: detail.access,
+        questionnaire: detail.questionnaire,
+        questions: detail.questions,
+        filled: i64::try_from(filled).unwrap_or(i64::MAX),
+    }))
+}

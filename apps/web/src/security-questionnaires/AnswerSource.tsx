@@ -1,0 +1,60 @@
+import { ListItem } from "@astryxdesign/core/List";
+import { Text } from "@astryxdesign/core/Text";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { formatNumber, i18n } from "../i18n";
+import { translate } from "../i18n/privacy";
+import { InlineFacts, RowGroup, RowGroups, Rows } from "../ui/layout";
+import type { SecurityQuestion } from "./transport";
+
+/** Why the source was suggested: the topics it shares with the question, or its words. */
+function reasonText(question: SecurityQuestion): string {
+  // A topic this version of the app has no name for is left out rather than shown as an ID.
+  const topics = question.matchedTopics
+    .map((topic) => translate(`questionnaires.topic.${topic}`, { defaultValue: "" }))
+    .filter((name) => name !== "");
+  return topics.length > 0
+    ? translate("questionnaires.sameTopics", { topics: new Intl.ListFormat(i18n.language, { type: "unit" }).format(topics) })
+    : translate("questionnaires.sameWords");
+}
+
+/** Under a stored answer: the record it came from and why that record was suggested, or what an AI draft was written from. */
+export function AnswerSource({ question }: { question: SecurityQuestion }) {
+  const { t } = useTranslation("privacy");
+  if (!question.source) return null;
+  if (question.source === "draft") {
+    return (
+      <Sources heading={t("questionnaires.fromDraft")}>
+        {(question.draftSources ?? []).map(({ kind, id, title, revision }) => (
+          <ListItem key={`${kind}:${id}`} label={<Text dir="auto">{title}</Text>}
+            description={revision != null
+              ? t("aiDraft.revision", { source: t(`aiDraft.${kind}`), revision: formatNumber(revision) })
+              : t(`aiDraft.${kind}`)} />
+        ))}
+      </Sources>
+    );
+  }
+  const reason = question.state === "suggested" ? reasonText(question) : undefined;
+  const revision = question.source === "policy" && question.sourcePolicyRevision
+    ? t("aiDraft.revision", { source: t("aiDraft.policy"), revision: formatNumber(question.sourcePolicyRevision) })
+    : undefined;
+  return (
+    <Sources heading={t(question.source === "library" ? "questionnaires.fromLibrary" : "questionnaires.fromPolicy")}>
+      {question.sourceTitle && (
+        <ListItem label={<Text dir="auto">{question.sourceTitle}</Text>}
+          description={<InlineFacts items={[revision, reason]} />} />
+      )}
+    </Sources>
+  );
+}
+
+/** The records an answer came from, as rows under a line that says how it was made. */
+function Sources({ heading, children }: { heading: string; children: ReactNode }) {
+  return (
+    <RowGroups>
+      <RowGroup label={heading}>
+        {children && <Rows aria-label={heading}>{children}</Rows>}
+      </RowGroup>
+    </RowGroups>
+  );
+}

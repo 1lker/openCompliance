@@ -3957,6 +3957,7 @@ dependencies = [
  "tokio",
  "tracing",
  "ttf-parser",
+ "unicode-normalization",
  "url",
  "utoipa",
  "yaml-rust2",

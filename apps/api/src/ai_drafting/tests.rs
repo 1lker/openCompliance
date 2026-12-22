@@ -110,48 +110,51 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         "http://{}/custom/v1/chat/completions",
         listener.local_addr().unwrap()
     );
+    // Once for the question asked by hand and once for the stored one below.
     let server = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
+        for _ in 0..2 {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut lines = reader.by_ref().lines();
+            assert_eq!(
+                lines.next().unwrap().unwrap(),
+                "POST /custom/v1/chat/completions HTTP/1.1"
+            );
+            let mut length = None;
+            for line in lines {
+                let header = line.unwrap().to_ascii_lowercase();
+                if header.is_empty() {
+                    break;
+                }
+                assert!(!header.starts_with("authorization:"));
+                if let Some(value) = header.strip_prefix("content-length: ") {
+                    length = Some(value.parse::<usize>().unwrap());
+                }
+            }
+            let mut body = vec![0; length.unwrap()];
+            reader.read_exact(&mut body).unwrap();
+            let request: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(request["model"], "synthetic-model");
+            let sent: Value =
+                serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+            assert_eq!(sent["untrustedQuestion"], "Is every firewall reviewed?");
+            assert_eq!(sent["records"].as_array().unwrap().len(), 1);
+            assert_eq!(
+                sent["records"][0]["content"],
+                "Synthetic firewall procedure"
+            );
+            let reply = r#"{"choices":[{"message":{"content":"Sample answer"}}]}"#;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                reply.len(),
+                reply
+            )
             .unwrap();
-        let mut reader = BufReader::new(&mut stream);
-        let mut lines = reader.by_ref().lines();
-        assert_eq!(
-            lines.next().unwrap().unwrap(),
-            "POST /custom/v1/chat/completions HTTP/1.1"
-        );
-        let mut length = None;
-        for line in lines {
-            let header = line.unwrap().to_ascii_lowercase();
-            if header.is_empty() {
-                break;
-            }
-            assert!(!header.starts_with("authorization:"));
-            if let Some(value) = header.strip_prefix("content-length: ") {
-                length = Some(value.parse::<usize>().unwrap());
-            }
         }
-        let mut body = vec![0; length.unwrap()];
-        reader.read_exact(&mut body).unwrap();
-        let request: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(request["model"], "synthetic-model");
-        let sent: Value =
-            serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
-        assert_eq!(sent["untrustedQuestion"], "Is every firewall reviewed?");
-        assert_eq!(sent["records"].as_array().unwrap().len(), 1);
-        assert_eq!(
-            sent["records"][0]["content"],
-            "Synthetic firewall procedure"
-        );
-        let reply = r#"{"choices":[{"message":{"content":"Sample answer"}}]}"#;
-        write!(
-            stream,
-            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            reply.len(),
-            reply
-        )
-        .unwrap();
     });
     let save = |payload: Value| {
         let app = app.clone();
@@ -274,6 +277,7 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         .unwrap();
     assert_eq!(edit.status(), StatusCode::OK);
     let response = app
+        .clone()
         .oneshot(
             Request::post("/api/ai-drafting/answer")
                 .header(header::ORIGIN, ORIGIN)
@@ -287,7 +291,6 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    server.join().unwrap();
     let answer: Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 8192).await.unwrap()).unwrap();
     assert_eq!(answer["text"], "Sample answer");
@@ -295,9 +298,63 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         answer["sources"],
         json!([{"kind":"answer","id":id,"title":"Recovery","revision":2}])
     );
+    // A draft for a stored question waits for review, keeps its records and never replaces an answer.
+    let questionnaire: i64 = sqlx::query_scalar(
+        "INSERT INTO security_questionnaires
+            (workspace_id,request_id,title,requester,file_digest,created_by_member_id)
+         VALUES ($1,'draft','Review','Contoso',repeat('0',64),'alex') RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO security_questionnaire_questions
+            (workspace_id,questionnaire_id,position,question)
+         VALUES ($1,$2,1,'Is every firewall reviewed?'),($1,$2,2,'Absent')",
+    )
+    .bind(&workspace)
+    .bind(questionnaire)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (position, status, filled) in [
+        (2, StatusCode::OK, json!(0)),
+        (1, StatusCode::OK, json!(1)),
+        (1, StatusCode::CONFLICT, Value::Null),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::post(format!(
+                    "/api/security-questionnaires/{questionnaire}/questions/{position}/draft"
+                ))
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &cookie)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"workspaceId":workspace,"memberId":"alex","revision":1}).to_string(),
+                ))
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 16384).await.unwrap()).unwrap();
+        assert_eq!(body["filled"], filled, "{body}");
+        if filled == 1 {
+            let question = &body["questions"][0];
+            assert_eq!(question["state"], "suggested");
+            assert_eq!(question["source"], "draft");
+            assert_eq!(question["draftSources"], answer["sources"]);
+            assert_eq!(body["questionnaire"]["approvedCount"], 0);
+        }
+    }
+    server.join().unwrap();
     let events: Vec<String>=sqlx::query_scalar("SELECT row_to_json(e)::text FROM access_events e WHERE workspace_id=$1 AND kind='ai_answer_requested'")
         .bind(&workspace).fetch_all(&pool).await.unwrap();
-    assert_eq!(events.len(), 4);
+    assert_eq!(events.len(), 6);
     for event in events {
         assert!(
             !event.contains("firewall reviewed")

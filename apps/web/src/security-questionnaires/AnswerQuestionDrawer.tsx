@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
-import { formatInlineCount, translate } from "../i18n/privacy";
+import { formatInlineCount } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
@@ -20,29 +20,11 @@ import { useActionToast, useServerError } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { AnswerSource } from "./AnswerSource";
 import { questionnaireKeys } from "./queries";
 import {
   answerQuestion, createAnswer, listAnswers, type QuestionnaireAnswer, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
-
-/** Where a suggested answer came from, in words. */
-export function sourceText(question: SecurityQuestion): string | undefined {
-  if (question.source === "library") {
-    return question.sourceTitle
-      ? translate("questionnaires.librarySource", { title: question.sourceTitle })
-      : translate("questionnaires.fromLibrary");
-  }
-  if (question.source === "policy") {
-    if (!question.sourceTitle) return translate("questionnaires.fromPolicy");
-    return question.sourcePolicyRevision
-      ? translate("questionnaires.policyRevision", {
-        title: question.sourceTitle,
-        revision: formatInlineCount(question.sourcePolicyRevision),
-      })
-      : translate("questionnaires.policySource", { title: question.sourceTitle });
-  }
-  return undefined;
-}
 
 /**
  * DESIGN.md pattern 2 (edit form): answers one question. The answer is written, edited from a suggestion, or taken
@@ -152,7 +134,6 @@ export default function AnswerQuestionDrawer({
     });
   }
 
-  const source = fromLibrary && picked ? t("questionnaires.librarySource", { title: picked.question }) : usedDraft ? undefined : sourceText(question);
   const results = library.data?.items ?? [];
   return (
     <FormDrawer
@@ -215,12 +196,14 @@ export default function AnswerQuestionDrawer({
         )}>
         <TextArea
           label={t("questionnaires.answer")}
-          labelTooltip={source}
           value={answer}
           onChange={setAnswer}
           status={problem ? { type: "error", message: problem } : undefined}
           isDisabled={busy}
         />
+        {fromLibrary && picked ? (
+          <Text type="supporting" color="secondary"><bdi>{t("questionnaires.librarySource", { title: picked.question })}</bdi></Text>
+        ) : typed !== "" && !usedDraft && <AnswerSource question={question} />}
         <CheckboxInput
           label={t("questionnaires.approval")}
           description={t("questionnaires.approvedHint")}

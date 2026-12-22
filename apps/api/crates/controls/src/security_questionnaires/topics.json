@@ -1,0 +1,1325 @@
+{
+  "$comment": "The topics a security questionnaire asks about, with the words that name each one in every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Two questions match when they have more topics in common than not (topics.rs). Case, accents and word order are ignored. A term names its topic when every word of it is in the same sentence. `*` stands for any letters at that end of a word: `encrypt*` also reads encrypted and encryption. A word in a script without capitals (Chinese, Japanese, Korean) may sit anywhere in the sentence. `insteadOf` lists the broader topics this one replaces. A term is read in every language, so avoid a short word that means something else in another one. Each topic is named for the reader in questionnaires.topic of apps/web/src/i18n/*/privacy.json, and `pnpm --dir apps/web i18n:missing` fails when a topic has no words or no name in a language. The ID is stored with each suggestion: never reuse one for another topic.",
+  "topics": {
+    "backup": {
+      "terms": {
+        "de": ["*datensicherung*", "sicherungskop*", "backup*"],
+        "en": ["backup*", "back up", "backs up", "backed up", "backing up", "copies loss"],
+        "es": ["copia* seguridad", "respaldo*", "copia* respaldo"],
+        "fr": ["sauvegarde*"],
+        "id": ["cadangan", "pencadangan"],
+        "it": ["backup*", "copie sicurezza", "copia sicurezza"],
+        "ja": ["バックアップ"],
+        "ko": ["백업"],
+        "nl": ["back-up*", "reservekopie*"],
+        "pl": ["kopi* zapasow*", "backup*"],
+        "pt-BR": ["backup*", "copia* seguranca"],
+        "tr": ["yedek*"],
+        "uk": ["резервн* копі*"],
+        "zh-CN": ["备份"]
+      }
+    },
+    "restore": {
+      "terms": {
+        "de": ["wiederherstell* test*", "wiederherstell* backup*", "wiederherstell* *sicherung*", "rucksicher*"],
+        "en": ["restor*", "recover* backup*", "recovery drill*", "recovery test*"],
+        "es": ["restaur*", "recupera* copia*"],
+        "fr": ["restaur*"],
+        "id": ["pemulihan cadangan", "memulihkan cadangan"],
+        "it": ["ripristin*"],
+        "ja": ["復元", "リストア"],
+        "ko": ["복원", "복구 백업"],
+        "nl": ["herstel* back-up*", "terugzet* back-up*", "hersteltest*"],
+        "pl": ["odtwarz* kopi*", "przywrac* kopi*"],
+        "pt-BR": ["restaur*"],
+        "tr": ["geri yukle*", "geri don*", "kurtarma test*"],
+        "uk": ["відновлен* копі*"],
+        "zh-CN": ["恢复 备份", "还原"]
+      }
+    },
+    "retention": {
+      "terms": {
+        "de": ["*aufbewahrung*", "aufbewahrt", "aufbewahren", "wie lange gespeichert", "speicherdauer"],
+        "en": ["retention", "retain*", "how long keep", "how long kept", "how long stor*", "period keep", "period kept"],
+        "es": ["retencion", "conserva* tiempo", "periodo conserva*", "plazo conserva*"],
+        "fr": ["conserv* combien", "duree conserv*", "conserv* donnees", "retention"],
+        "id": ["retensi", "lama disimpan", "lama menyimpan"],
+        "it": ["conserva* tempo", "conservazione", "conservate dati"],
+        "ja": ["保存期間", "保持期間", "保管期間", "どのくらい 保存", "どのくらい 保管"],
+        "ko": ["보존 기간", "보관 기간", "얼마나 보관"],
+        "nl": ["bewaartermijn*", "lang bewaar*", "bewaren gegevens"],
+        "pl": ["retencj*", "dlugo przechow*", "okres przechow*"],
+        "pt-BR": ["retencao", "reten* dados", "tempo armazenad*", "tempo guarda*"],
+        "tr": ["kadar sakl*", "saklama sure*", "kadar tutul*", "sakl* sure*"],
+        "uk": ["термін* зберіган*", "довго зберіга*"],
+        "zh-CN": ["保留", "保存 多久", "保存期限"]
+      }
+    },
+    "deletion": {
+      "terms": {
+        "de": ["losch*", "gelosch*", "vernicht*"],
+        "en": ["delet*", "eras*", "destroy*", "destruct*", "wipe*", "purg*", "happen* data terminat*"],
+        "es": ["elimin*", "borra*", "suprim*", "supresion"],
+        "fr": ["supprim*", "suppression*", "effac*", "destruction"],
+        "id": ["dihapus", "menghapus", "penghapusan", "dimusnahkan"],
+        "it": ["cancella*", "elimina*", "distru*"],
+        "ja": ["削除", "消去", "廃棄"],
+        "ko": ["삭제", "파기"],
+        "nl": ["verwijder*", "gewist", "wissen", "vernietig*"],
+        "pl": ["usuwa*", "usuni*", "niszcz*"],
+        "pt-BR": ["exclui*", "exclus*", "elimina*", "apaga*", "descart*"],
+        "tr": ["silin*", "siliy*", "silme*", "siler*", "imha"],
+        "uk": ["видал*", "знищ*"],
+        "zh-CN": ["删除", "销毁", "清除"]
+      }
+    },
+    "contract_end": {
+      "terms": {
+        "de": ["vertragsende", "ende vertrag*", "*beendigung* vertrag*", "kundigung vertrag*", "vertragsbeendigung"],
+        "en": ["contract end*", "contract terminat*", "agreement terminat*", "agreement end*", "stop customer", "leave customer", "contract expir*", "end subscription", "cancel* subscription", "exit plan"],
+        "es": ["fin* contrato", "termin* contrato", "rescision"],
+        "fr": ["fin contrat", "resiliation", "expiration contrat"],
+        "id": ["kontrak berakhir", "pemutusan kontrak", "akhir kontrak"],
+        "it": ["fine contratto", "termine contratto", "cessazione contratto", "risoluzione contratto"],
+        "ja": ["契約終了", "契約 終了", "解約"],
+        "ko": ["계약 종료", "계약 해지"],
+        "nl": ["einde contract", "beeindig* contract", "beeindig* overeenkomst", "opzegg* contract"],
+        "pl": ["zakoncz* umow*", "rozwiaz* umow*"],
+        "pt-BR": ["fim contrato", "termino contrato", "encerra* contrato", "rescis*"],
+        "tr": ["sozlesme* sona", "sozlesme* bitim*", "sozlesme* bittig*", "sozlesme* fesh*"],
+        "uk": ["закінчен* договор*", "розірван* договор*", "завершен* договор*"],
+        "zh-CN": ["合同终止", "合同结束", "合同 终止", "合同 到期"]
+      }
+    },
+    "penetration_testing": {
+      "terms": {
+        "de": ["penetrationstest*", "pentest*"],
+        "en": ["penetration test*", "pentest*", "pen test*", "break into application*", "hack* platform", "hack* application*", "hack* system*", "ethical hack*", "red team*"],
+        "es": ["prueba* penetracion", "test* penetracion", "prueba* intrusion", "pentest*"],
+        "fr": ["test* intrusion", "pentest*", "tests penetration"],
+        "id": ["uji penetrasi", "pengujian penetrasi", "penetration test*", "pentest*"],
+        "it": ["penetration test*", "test* penetrazione", "pentest*"],
+        "ja": ["ペネトレーションテスト", "侵入テスト", "ペンテスト"],
+        "ko": ["침투 테스트", "모의 해킹", "모의해킹", "침투테스트"],
+        "nl": ["penetratietest*", "pentest*"],
+        "pl": ["test* penetracyj*", "pentest*"],
+        "pt-BR": ["teste* penetracao", "teste* invasao", "teste* intrusao", "pentest*"],
+        "tr": ["sizma test*", "penetrasyon test*", "pentest*"],
+        "uk": ["тест* проникнен*", "пентест*"],
+        "zh-CN": ["渗透测试"]
+      }
+    },
+    "vulnerability_scanning": {
+      "terms": {
+        "de": ["schwachstelle*", "sicherheitslucke*"],
+        "en": ["vulnerabilit*", "find weakness*", "scan* weakness*"],
+        "es": ["vulnerabilidad*"],
+        "fr": ["vulnerabilite*", "failles"],
+        "id": ["kerentanan"],
+        "it": ["vulnerabilita"],
+        "ja": ["脆弱性"],
+        "ko": ["취약점"],
+        "nl": ["kwetsbaarhe*"],
+        "pl": ["podatnosc*", "podatnosci"],
+        "pt-BR": ["vulnerabilidade*"],
+        "tr": ["zafiyet*", "guvenlik acik*", "guvenlik acig*"],
+        "uk": ["вразлив*", "уразлив*"],
+        "zh-CN": ["漏洞"]
+      }
+    },
+    "patching": {
+      "insteadOf": ["vulnerability_scanning"],
+      "terms": {
+        "de": ["patch*", "sicherheitsupdate*", "sicherheitsaktualisierung*", "behoben schwachstelle*", "beheben schwachstelle*"],
+        "en": ["patch*", "security update*", "security fix*", "remediat* vulnerabilit*", "fix* vulnerabilit*", "resolv* vulnerabilit*"],
+        "es": ["parche*", "actualizacion* seguridad", "correg* vulnerabilidad*"],
+        "fr": ["correctif*", "mise* jour securite", "corrige* vulnerabilite*"],
+        "id": ["patch*", "tambalan", "pembaruan keamanan"],
+        "it": ["patch*", "aggiornament* sicurezza", "corre* vulnerabilita"],
+        "ja": ["パッチ", "脆弱性 修正", "セキュリティ更新"],
+        "ko": ["패치", "취약점 조치", "보안 업데이트"],
+        "nl": ["patch*", "beveiligingsupdate*", "verhelp* kwetsbaarhe*", "verholpen kwetsbaarhe*"],
+        "pl": ["latk*", "poprawk*", "latani*", "aktualizacj* bezpieczenstw*"],
+        "pt-BR": ["patch*", "atualizac* seguranca", "corre* vulnerabilidade*", "corrig* vulnerabilidade*"],
+        "tr": ["yama", "yamala*", "yamalar*", "guvenlik guncelleme*", "zafiyet* gider*", "zafiyet* kapat*"],
+        "uk": ["патч*", "оновлен* безпек*", "виправл* вразлив*"],
+        "zh-CN": ["补丁", "修复 漏洞"]
+      }
+    },
+    "encryption": {
+      "terms": {
+        "de": ["*verschlussel*", "kryptograf*"],
+        "en": ["encrypt*", "cryptograph*", "aes", "unencrypted"],
+        "es": ["cifra*", "encripta*", "criptograf*"],
+        "fr": ["chiffre*", "chiffrement", "cryptograph*"],
+        "id": ["enkripsi", "dienkripsi", "mengenkripsi", "kriptografi"],
+        "it": ["cifra*", "crittograf*", "critto*"],
+        "ja": ["暗号"],
+        "ko": ["암호화"],
+        "nl": ["versleutel*", "encryptie", "cryptograf*"],
+        "pl": ["szyfr*", "zaszyfr*", "kryptograf*"],
+        "pt-BR": ["criptograf*", "cifra*"],
+        "tr": ["sifrelen*", "sifreleme*", "sifreli", "sifreliyor*", "kriptograf*"],
+        "uk": ["шифр*", "зашифр*", "криптограф*"],
+        "zh-CN": ["加密"]
+      }
+    },
+    "data_at_rest": {
+      "terms": {
+        "de": ["ruhezustand", "*verschlussel* gespeicherte*", "*verschlussel* ruhende*", "*verschlussel* datenbank*", "festplattenverschlussel*"],
+        "en": ["at rest", "encrypt* disk*", "encrypt* database*", "encrypt* storage", "encrypt* stored", "encrypt* volume*"],
+        "es": ["reposo", "cifra* almacenad*", "cifra* disco*", "cifra* base*"],
+        "fr": ["repos", "chiffre* stocke*", "chiffre* disque*", "chiffre* base*"],
+        "id": ["istirahat", "diam enkripsi", "enkripsi disk", "dienkripsi disimpan", "enkripsi penyimpanan"],
+        "it": ["riposo", "cifra* archiviat*", "crittograf* disco", "cifra* disco", "cifra* database"],
+        "ja": ["保存時 暗号", "保管時 暗号", "保存データ 暗号", "ディスク 暗号", "保存されたデータ 暗号", "データベース 暗号"],
+        "ko": ["저장 암호화", "디스크 암호화"],
+        "nl": ["rust", "versleutel* opgeslagen", "versleutel* schijf", "versleutel* database*", "versleutel* opslag"],
+        "pl": ["spoczynku", "szyfr* dysk*", "szyfr* baz*", "zaszyfr* przechowyw*"],
+        "pt-BR": ["repouso", "criptograf* armazenad*", "criptograf* disco*", "criptograf* banco*"],
+        "tr": ["sifre* bekleyen", "sifre* duragan", "sifre* saklanan", "sifre* depolanan", "sifre* veritaban*", "sifre* disk*"],
+        "uk": ["спокої", "шифр* диск*", "зашифр* зберіган*", "шифр* баз*"],
+        "zh-CN": ["静态 加密", "存储 加密", "磁盘 加密", "数据库 加密"]
+      }
+    },
+    "data_in_transit": {
+      "insteadOf": ["encryption"],
+      "terms": {
+        "de": ["*ubertragung* *verschlussel*", "ubertragene* *verschlussel*", "transportverschlussel*", "tls", "https"],
+        "en": ["in transit", "tls", "https", "ssl", "encrypt* transmi*", "encrypt* transport", "encrypt* transfer*", "encrypt* network*"],
+        "es": ["transito", "cifra* transmision", "cifra* transmit*", "tls", "https"],
+        "fr": ["transit", "chiffre* transmission*", "tls", "https"],
+        "id": ["transit", "enkripsi pengiriman", "dienkripsi dikirim", "enkripsi transmisi"],
+        "it": ["transito", "cifra* trasmission*", "tls", "https"],
+        "ja": ["転送時", "通信 暗号", "転送中", "送信 暗号"],
+        "ko": ["전송 암호화"],
+        "nl": ["doorvoer", "versleutel* transport", "versleutel* verzend*", "versleutel* overdracht", "tls", "https"],
+        "pl": ["szyfr* przesyl*", "zaszyfr* przesyl*", "szyfr* transmisj*", "tls", "https"],
+        "pt-BR": ["transito", "criptograf* transmiss*", "tls", "https"],
+        "tr": ["aktarim* sifre*", "iletim* sifre*", "aktaril* sifre*", "tls", "https"],
+        "uk": ["передач* шифр*", "передач* зашифр*", "tls", "https"],
+        "zh-CN": ["传输 加密"]
+      }
+    },
+    "key_management": {
+      "insteadOf": ["encryption"],
+      "terms": {
+        "de": ["schlusselverwaltung", "*schlussel verwalt*", "schlusselmanagement", "schlusselrotation", "kryptografische* schlussel"],
+        "en": ["encryption key*", "cryptographic key*", "key management", "key rotation", "kms", "hsm"],
+        "es": ["gestion* claves cifrado", "claves cifrado", "claves criptografic*"],
+        "fr": ["gestion cles", "cles chiffrement"],
+        "id": ["kunci enkripsi", "manajemen kunci"],
+        "it": ["gestione chiavi", "chiavi crittograf*", "chiavi cifratura"],
+        "ja": ["暗号鍵", "鍵管理", "暗号キー", "鍵の管理"],
+        "ko": ["암호화 키", "키 관리", "암호 키"],
+        "nl": ["sleutelbeheer", "encryptiesleutel*", "versleutelingssleutel*", "cryptografische sleutel*"],
+        "pl": ["klucz* szyfr*", "zarzadz* klucz*", "klucz* kryptograf*"],
+        "pt-BR": ["gerencia* chaves", "chaves criptograf*", "gestao chaves"],
+        "tr": ["anahtar yonet*", "sifreleme anahtar*", "anahtarlar* yonet*", "kriptografik anahtar*"],
+        "uk": ["ключ* шифр*", "керуван* ключ*", "управлін* ключ*"],
+        "zh-CN": ["密钥"]
+      }
+    },
+    "customer_managed_keys": {
+      "insteadOf": ["key_management", "encryption"],
+      "terms": {
+        "de": ["eigene schlussel", "byok", "kundenverwaltete* schlussel"],
+        "en": ["customer managed key*", "byok", "bring own key*", "own encryption key*"],
+        "es": ["propias claves", "byok"],
+        "fr": ["propres cles", "byok"],
+        "id": ["kunci sendiri", "byok"],
+        "it": ["proprie chiavi", "byok"],
+        "ja": ["顧客管理 キー", "顧客管理 鍵", "byok"],
+        "ko": ["고객 관리 키", "byok"],
+        "nl": ["eigen sleutel*", "byok"],
+        "pl": ["wlasn* klucz*", "byok"],
+        "pt-BR": ["proprias chaves", "byok"],
+        "tr": ["kendi anahtar*", "byok"],
+        "uk": ["власн* ключ*", "byok"],
+        "zh-CN": ["客户管理 密钥", "自带密钥", "byok"]
+      }
+    },
+    "multi_factor_authentication": {
+      "insteadOf": ["password"],
+      "terms": {
+        "de": ["mfa", "2fa", "multifaktor*", "multi faktor*", "mehrfaktor*", "zwei faktor*", "zweifaktor*", "zweite* faktor"],
+        "en": ["mfa", "2fa", "multi factor", "multifactor", "two factor", "second factor", "two step verification"],
+        "es": ["mfa", "2fa", "multifactor*", "dos factores", "multiples factores", "doble factor", "segundo factor"],
+        "fr": ["mfa", "2fa", "multifacteur*", "multi facteur*", "deux facteurs", "double authentification", "second facteur", "double facteur"],
+        "id": ["mfa", "2fa", "multifaktor", "multi faktor", "dua faktor", "dua langkah"],
+        "it": ["mfa", "2fa", "piu fattori", "due fattori", "multifattore", "multi fattore", "secondo fattore"],
+        "ja": ["多要素認証", "二要素認証", "2要素認証", "二段階認証", "2段階認証", "多要素"],
+        "ko": ["다중 인증", "다단계 인증", "이중 인증", "2단계 인증", "다중요소"],
+        "nl": ["mfa", "2fa", "multifactor*", "multi factor*", "meerstaps*", "tweefactor*", "twee factor*", "tweestaps*", "tweede factor"],
+        "pl": ["mfa", "2fa", "wieloskladnikow*", "dwuskladnikow*", "wieloetapow*", "dwuetapow*"],
+        "pt-BR": ["mfa", "2fa", "multifator*", "multiplos fatores", "dois fatores", "duas etapas", "segundo fator"],
+        "tr": ["mfa", "2fa", "cok faktor*", "iki faktor*", "iki asama*", "cift faktor*", "ikinci faktor*"],
+        "uk": ["mfa", "2fa", "багатофактор*", "двофактор*", "двоетапн*"],
+        "zh-CN": ["多因素", "双因素", "多重身份验证", "两步验证", "双重认证"]
+      }
+    },
+    "single_sign_on": {
+      "insteadOf": ["multi_factor_authentication", "password"],
+      "terms": {
+        "de": ["einmalanmeldung", "identitatsanbieter", "single sign on", "sso", "saml"],
+        "en": ["sso", "single sign on", "saml", "oidc", "identity provider", "okta", "entra id"],
+        "es": ["inicio sesion unico", "inicio unico sesion", "proveedor identidad", "sso", "saml"],
+        "fr": ["authentification unique", "fournisseur identite", "sso", "saml"],
+        "id": ["masuk tunggal", "penyedia identitas", "sso", "saml"],
+        "it": ["accesso unico", "accesso singolo", "provider identita", "sso", "saml"],
+        "ja": ["シングルサインオン", "シングル・サインオン", "sso", "saml"],
+        "ko": ["싱글 사인온", "통합 로그인", "단일 로그인"],
+        "nl": ["eenmalige aanmelding", "eenmalig inloggen", "identiteitsprovider", "sso", "saml"],
+        "pl": ["jednokrotn* logowan*", "logowan* jednokrotn*", "dostawc* tozsamosc*"],
+        "pt-BR": ["logon unico", "login unico", "provedor identidade", "sso", "saml"],
+        "tr": ["tek oturum", "kimlik saglayici*", "sso", "saml"],
+        "uk": ["єдин* вхід", "єдин* вход*", "постачальник* ідентич*", "sso", "saml"],
+        "zh-CN": ["单点登录", "身份提供商"]
+      }
+    },
+    "password": {
+      "terms": {
+        "de": ["passwort*", "passworter*", "kennwort*", "kennworter*"],
+        "en": ["password*", "passphrase*"],
+        "es": ["contrasena*"],
+        "fr": ["mot passe", "mots passe"],
+        "id": ["kata sandi", "password*"],
+        "it": ["password*"],
+        "ja": ["パスワード"],
+        "ko": ["비밀번호", "패스워드"],
+        "nl": ["wachtwoord*"],
+        "pl": ["hasl*"],
+        "pt-BR": ["senha*"],
+        "tr": ["parola*", "sifre polit*", "sifre uzunlug*", "sifre karmasik*", "sifre gereksinim*", "sifreler* sakl*"],
+        "uk": ["парол*"],
+        "zh-CN": ["密码策略", "密码 长度", "密码 要求", "密码 复杂", "口令"]
+      }
+    },
+    "hashing": {
+      "terms": {
+        "de": ["gehasht*", "hash*"],
+        "en": ["hash*", "salted"],
+        "es": ["hash*"],
+        "fr": ["hache*", "hachage", "hash*"],
+        "id": ["hash*"],
+        "it": ["hash*"],
+        "ja": ["ハッシュ"],
+        "ko": ["해시"],
+        "nl": ["gehasht*", "hash*"],
+        "pl": ["haszow*", "skrot* hasel"],
+        "pt-BR": ["hash*"],
+        "tr": ["hash*", "ozetlen*"],
+        "uk": ["хеш*"],
+        "zh-CN": ["哈希"]
+      }
+    },
+    "access_review": {
+      "insteadOf": ["access_control"],
+      "terms": {
+        "de": ["zugriffsrecht* uberpruf*", "berechtigung* uberpruf*", "zugange uberpruf*", "rezertifizier*", "zugriffsuberprufung*", "berechtigungsprufung*"],
+        "en": ["access review*", "review* access", "review* user*", "review* permission*", "permission* recertif*", "access recertif*", "audit* access right*", "review* privilege*", "review* account*"],
+        "es": ["revis* acceso*", "revis* permiso*", "revis* derechos"],
+        "fr": ["droits acces revu*", "revue* acces", "revue* droits", "droits acces reexamin*", "droits acces verifi*"],
+        "id": ["tinjauan akses", "meninjau akses", "peninjauan akses", "tinjau hak akses"],
+        "it": ["revis* access*", "revis* permess*", "riesam* access*", "verific* diritti accesso"],
+        "ja": ["アクセス権 見直", "アクセス権 レビュー", "権限 棚卸", "権限 見直", "アクセスレビュー"],
+        "ko": ["접근 권한 검토", "접근권한 검토", "액세스 검토"],
+        "nl": ["toegangsrecht* beoordeel*", "toegangsrecht* controle*", "toegangsrecht* herzien", "toegangsbeoordeling*"],
+        "pl": ["przeglad* dostep*", "przeglad* uprawnien*"],
+        "pt-BR": ["revis* acesso*", "revis* permiss*"],
+        "tr": ["erisim* gozden", "yetki* gozden", "hesap* gozden", "erisim* denetle*"],
+        "uk": ["перегля* доступ*", "перегля* прав*"],
+        "zh-CN": ["访问 审查", "权限 审查", "权限 复核", "权限 审核"]
+      }
+    },
+    "offboarding": {
+      "terms": {
+        "de": ["ausscheiden* mitarbeit*", "mitarbeiter* verlass*", "ausgeschieden* mitarbeit*", "austritt* mitarbeit*", "offboarding"],
+        "en": ["access employee leave*", "access employee* leaving", "revok* employee*", "revok* depart*", "revok* personnel", "disabled terminat*", "access terminated employee*", "offboard* employee*", "access former staff", "access former employee*", "remov* access leave*", "employee terminat* access", "leavers", "deprovision*"],
+        "es": ["empleado* deja*", "baja* empleado*", "empleado* marcha*", "salida empleado*"],
+        "fr": ["depart employe*", "depart collaborateur*", "employe* quitte*", "depart salarie*", "salarie* quitte*"],
+        "id": ["karyawan keluar", "karyawan berhenti", "karyawan meninggalkan"],
+        "it": ["dipendent* lascia*", "cessazione dipendent*", "uscita dipendent*"],
+        "ja": ["退職"],
+        "ko": ["퇴사", "퇴직"],
+        "nl": ["vertrekkende medewerker*", "medewerker* vertrek*", "uitdienst*", "medewerker* uit dienst"],
+        "pl": ["odejsci* pracownik*", "pracownik* odchodz*", "odchodz* pracownik*", "bylych pracownik*"],
+        "pt-BR": ["funcionario* sai*", "desligamento", "funcionario* deixa*", "colaborador* sai*", "colaborador* desligad*"],
+        "tr": ["ayrilan calisan*", "isten ayril*", "ayrilan personel*", "calisan* ayrildig*"],
+        "uk": ["звільнен* працівник*", "звільнен* співробітник*"],
+        "zh-CN": ["离职"]
+      }
+    },
+    "least_privilege": {
+      "insteadOf": ["access_control"],
+      "terms": {
+        "de": ["geringste* rechte*", "minimale* rechte*", "least privilege", "need to know", "geringste* berechtigung*", "minimalprinzip"],
+        "en": ["least privilege", "need to know", "permission* need*", "minimum access", "minimal access", "minimum privilege*", "minimum permission*", "access need* role"],
+        "es": ["minimo privilegio", "minimos privilegios", "necesidad conocer"],
+        "fr": ["moindre privilege", "besoin connaitre", "moindres privileges"],
+        "id": ["hak akses minimum", "hak istimewa terendah", "hak istimewa minimum"],
+        "it": ["privilegio minimo", "minimo privilegio", "minimi privilegi"],
+        "ja": ["最小権限", "最小特権"],
+        "ko": ["최소 권한", "최소권한"],
+        "nl": ["minimale rechten", "least privilege", "minste privilege*", "minimale privilege*"],
+        "pl": ["najmniejszych uprawnien", "minimalnych uprawnien", "najmniejszych przywilejow"],
+        "pt-BR": ["menor privilegio", "privilegio minimo", "minimo privilegio"],
+        "tr": ["en az yetki", "asgari yetki", "en az ayricalik", "bilmesi gereken", "yalnizca ihtiyac* yetki*"],
+        "uk": ["найменших привілеїв", "мінімальн* привіле*", "мінімальн* прав*"],
+        "zh-CN": ["最小权限", "最小特权"]
+      }
+    },
+    "access_control": {
+      "terms": {
+        "de": ["zugriffskontroll*", "zugriffssteuerung", "rollenbasiert*", "berechtigungskonzept*"],
+        "en": ["access control*", "role based", "rbac", "authoriz* access", "authoris* access", "access rights"],
+        "es": ["control* acceso*", "basado* roles", "gestion acceso*"],
+        "fr": ["controle* acces", "bases roles", "gestion acces"],
+        "id": ["kontrol akses", "pengendalian akses", "berbasis peran"],
+        "it": ["controllo access*", "controlli accesso", "basat* ruoli"],
+        "ja": ["アクセス制御", "アクセス管理", "ロールベース"],
+        "ko": ["접근 제어", "접근 통제", "접근통제", "역할 기반"],
+        "nl": ["toegangscontrole*", "toegangsbeheer", "rolgebaseerd*", "op rollen gebaseerd*"],
+        "pl": ["kontrol* dostepu", "zarzadz* dostep*", "oparta rolach"],
+        "pt-BR": ["controle* acesso*", "basead* funcoes", "basead* papeis", "gestao acesso*"],
+        "tr": ["erisim kontrol*", "erisim denetim*", "rol tabanli", "erisim yonet*"],
+        "uk": ["контрол* доступу", "керуван* доступом", "рольов*"],
+        "zh-CN": ["访问控制", "访问管理", "基于角色"]
+      }
+    },
+    "privileged_access": {
+      "insteadOf": ["access_control"],
+      "terms": {
+        "de": ["privilegierte*", "administratorkonten", "administratorzug*", "adminzug*"],
+        "en": ["privileged", "admin* access", "admin* account*", "superuser*", "root access"],
+        "es": ["privilegiad* acceso*", "privilegiad* cuenta*", "acceso* administrador*", "cuentas administrador*"],
+        "fr": ["privilegies", "acces administrateur*", "comptes administrateur*"],
+        "id": ["akses istimewa", "akun istimewa", "akses administrator"],
+        "it": ["privilegiat* access*", "privilegiat* account*", "accessi amministra*", "account amministra*"],
+        "ja": ["特権", "管理者権限"],
+        "ko": ["특권", "관리자 권한"],
+        "nl": ["geprivilegieerde", "beheerdersaccount*", "beheerderstoegang"],
+        "pl": ["uprzywilejowan*", "kont* administrator*"],
+        "pt-BR": ["privilegiad* acesso*", "privilegiad* conta*", "acesso* administra*", "contas administra*"],
+        "tr": ["ayricalikli", "yonetici hesap*", "yonetici erisim*", "imtiyazli"],
+        "uk": ["привілейован*", "адміністратор* доступ*"],
+        "zh-CN": ["特权访问", "特权账户", "特权 账号", "管理员权限"]
+      }
+    },
+    "security_training": {
+      "terms": {
+        "de": ["schulung*", "geschult", "sensibilisier*"],
+        "en": ["train* security", "train* awareness", "train* personnel", "train* staff", "train* employee*", "security awareness", "educat* security", "educat* phishing", "phishing simulation*"],
+        "es": ["formacion seguridad", "capacita* seguridad", "concienci*", "concientiza*"],
+        "fr": ["formation* securite", "sensibilis*", "formes securite"],
+        "id": ["pelatihan keamanan", "kesadaran keamanan", "pelatihan karyawan"],
+        "it": ["formazione sicurezza", "formazione dipendent*", "consapevolezza"],
+        "ja": ["セキュリティ教育", "教育 従業員", "セキュリティ研修", "意識向上", "トレーニング セキュリティ", "研修"],
+        "ko": ["보안 교육", "보안 인식", "교육 직원"],
+        "nl": ["training* beveilig*", "beveiligingsbewust*", "opleiding* beveilig*", "bewustwording*", "getraind beveilig*"],
+        "pl": ["szkolen* bezpieczenstw*", "szkol* pracownik*", "swiadomosc* bezpieczenstw*"],
+        "pt-BR": ["treinamento* seguranca", "treina* funcionario*", "conscientiza*", "treina* seguranca"],
+        "tr": ["guvenlik egitim*", "farkindalik*", "calisan* egitim*", "guvenlig* egitim*"],
+        "uk": ["навчан* безпек*", "обізнан* безпек*", "навчан* працівник*", "навчан* співробітник*"],
+        "zh-CN": ["安全培训", "安全意识", "员工 培训"]
+      }
+    },
+    "contractors": {
+      "terms": {
+        "de": ["auftragnehmer*", "freiberufl*", "externe mitarbeit*", "leiharbeit*"],
+        "en": ["contractor*", "freelancer*", "temporary staff", "temporary worker*"],
+        "es": ["contratista*", "autonomos"],
+        "fr": ["sous traitants personnel", "prestataire* externe*", "contractuel* personnel", "freelance*", "interimaire*"],
+        "id": ["kontraktor", "pekerja lepas"],
+        "it": ["collaboratori esterni", "appaltator*", "freelance*"],
+        "ja": ["業務委託", "契約社員", "請負業者"],
+        "ko": ["계약직", "도급"],
+        "nl": ["zzp*", "inhuurkracht*", "ingehuurde", "freelancer*"],
+        "pl": ["podwykonawc* personel", "wspolpracownik*", "kontraktor*"],
+        "pt-BR": ["prestadores servico pessoal", "contratados", "terceirizados"],
+        "tr": ["yuklenici*", "taseron*", "serbest calisan*"],
+        "uk": ["підрядник*", "фрилансер*"],
+        "zh-CN": ["承包商", "外包人员"]
+      }
+    },
+    "background_checks": {
+      "terms": {
+        "de": ["hintergrundprufung*", "hintergrunduberprufung*", "zuverlassigkeitsuberprufung*", "fuhrungszeugnis*", "hintergrundcheck*"],
+        "en": ["background check*", "background screen*", "background verif*", "candidate* screen*", "pre employment screen*", "criminal record*", "employment screen*", "vetting employee*", "reference check*"],
+        "es": ["antecedentes"],
+        "fr": ["verification* antecedents", "antecedents", "casier judiciaire"],
+        "id": ["pemeriksaan latar belakang", "latar belakang karyawan"],
+        "it": ["controlli precedenti", "verific* precedenti", "casellario", "background check*"],
+        "ja": ["身元調査", "身元確認", "経歴調査", "バックグラウンドチェック"],
+        "ko": ["신원 조회", "신원조회", "배경 조사", "신원 확인 채용"],
+        "nl": ["achtergrondcontrole*", "achtergrondonderzoek*", "antecedentenonderzoek", "screening medewerker*", "vog"],
+        "pl": ["sprawdz* przeszlosc*", "weryfikacj* kandydat*", "niekaraln*", "weryfikacj* pracownik* przed"],
+        "pt-BR": ["antecedentes", "verificac* historico funcionario*"],
+        "tr": ["sabika", "adli sicil", "gecmis kontrol*", "ozgecmis kontrol*", "ozgecmis dogrula*", "referans kontrol*"],
+        "uk": ["перевірк* біограф*", "перевірк* кандидат*", "перевірк* минул*", "судим*"],
+        "zh-CN": ["背景调查", "背景审查"]
+      }
+    },
+    "confidentiality": {
+      "terms": {
+        "de": ["vertraulichkeitsvereinbarung*", "vertraulichkeitserklarung*", "verschwiegenheit*", "geheimhaltung*"],
+        "en": ["nda*", "confidentiality", "non disclosure", "nondisclosure"],
+        "es": ["confidencialidad"],
+        "fr": ["confidentialite accord*", "confidentialite engagement*", "confidentialite clause*", "non divulgation"],
+        "id": ["kerahasiaan"],
+        "it": ["riservatezza", "segretezza", "non divulgazione"],
+        "ja": ["秘密保持", "守秘義務", "機密保持"],
+        "ko": ["비밀유지", "기밀유지", "비밀 유지"],
+        "nl": ["geheimhouding*", "vertrouwelijkheidsverklaring*", "vertrouwelijkheidsovereenkomst*"],
+        "pl": ["poufnosc*"],
+        "pt-BR": ["confidencialidade", "sigilo"],
+        "tr": ["gizlilik sozlesme*", "gizlilik taahhut*", "gizlilik anlasma*"],
+        "uk": ["нерозголошен*", "конфіденційн* угод*"],
+        "zh-CN": ["保密协议", "保密"]
+      }
+    },
+    "incident_response": {
+      "terms": {
+        "de": ["*sicherheitsvorfall*", "*sicherheitsvorfalle*", "vorfall*", "vorfalle*", "incident*", "datenpanne*", "datenschutzverletzung*", "*sicherheitsverletzung*"],
+        "en": ["incident*", "breach*", "hacked", "compromised"],
+        "es": ["incidente*", "brecha*", "violacion* datos", "violacion* seguridad"],
+        "fr": ["incident*", "violation*", "atteinte* donnees"],
+        "id": ["insiden", "pelanggaran data", "kebocoran"],
+        "it": ["incident*", "violazion*"],
+        "ja": ["インシデント", "漏えい", "漏洩", "侵害"],
+        "ko": ["침해 사고", "침해사고", "사고 대응", "보안 사고", "유출"],
+        "nl": ["incident*", "datalek*", "beveiligingsinbreuk*", "inbreuk*"],
+        "pl": ["incydent*", "naruszen*", "wyciek*"],
+        "pt-BR": ["incidente*", "violac* dados", "violac* seguranca", "vazamento*"],
+        "tr": ["olay* mudahale*", "guvenlik olay*", "ihlal*", "olaylar* yonet*"],
+        "uk": ["інцидент*", "порушен* безпек*", "порушен* даних", "витік*", "витоку"],
+        "zh-CN": ["事件响应", "安全事件", "泄露", "事件 应急"]
+      }
+    },
+    "customer_notification": {
+      "terms": {
+        "de": ["benachrichtig*", "informieren kunden", "informieren uns", "informiert kunden", "meldefrist*", "melden vorfall*"],
+        "en": ["notif* customer*", "notif* us", "inform customer*", "inform us", "tell* customer*", "notif* client*", "alert us", "notif* breach*", "notif* incident*", "breach* notif*", "report breach* to us"],
+        "es": ["notific*", "informa* clientes", "avisa*", "nos informan"],
+        "fr": ["informez nous", "informez clients", "informe* client*", "notifi*", "prevenez", "avertissez"],
+        "id": ["memberi tahu", "pemberitahuan", "memberitahu"],
+        "it": ["notific*", "informa* clienti", "comunica* violazion*", "avvis*", "informate"],
+        "ja": ["通知"],
+        "ko": ["통지", "통보", "알림 고객"],
+        "nl": ["informeren", "meld* klanten", "meld* datalek*", "kennisgeving", "op hoogte"],
+        "pl": ["powiadam*", "powiadom*", "informuj* klient*", "zawiadam*"],
+        "pt-BR": ["notific*", "informa* clientes", "avisa*", "nos informam"],
+        "tr": ["bilgilendir*", "bildirim*", "bildiri*", "haber ver*"],
+        "uk": ["повідомл*", "сповіщ*"],
+        "zh-CN": ["通知", "告知"]
+      }
+    },
+    "incident_history": {
+      "terms": {
+        "de": ["vorfall* letzten", "vorfalle letzten", "*sicherheitsvorfalle letzten", "*sicherheitsvorfall* erlebt", "vorfall* vergangen*", "*sicherheitsvorfalle vergangen*", "datenpanne* letzten"],
+        "en": ["breach* past", "incident* past", "hacked", "compromised past", "had breach*", "had incident*", "experienc* incident*", "experienc* breach*", "suffer* breach*", "suffer* incident*", "incident* last years", "breach* last years", "incident* previous", "breach* last months", "incident* last months"],
+        "es": ["incidente* ultimos", "brecha* ultimos", "sufrido incidente*", "sufrido brecha*", "sufrido violacion*"],
+        "fr": ["incident* derniers", "violation* derniers", "subi incident*", "subi violation*", "incident* passe", "violation* passe"],
+        "id": ["insiden pernah", "pelanggaran data pernah", "insiden terakhir", "kebocoran pernah"],
+        "it": ["incident* ultimi", "violazion* ultimi", "subito incident*", "subito violazion*"],
+        "ja": ["インシデント 過去", "漏えい 過去", "漏洩 過去", "侵害 過去"],
+        "ko": ["과거 사고", "과거 침해", "과거 유출", "지난 사고"],
+        "nl": ["incident* afgelopen", "datalek* afgelopen", "datalek* gehad", "incident* gehad", "incident* verleden"],
+        "pl": ["incydent* ostatni*", "naruszen* ostatni*", "wyciek* ostatni*"],
+        "pt-BR": ["incidente* ultimos", "sofre* incidente*", "sofre* violac*", "violac* ultimos", "sofre* vazamento*"],
+        "tr": ["ihlal* yasa*", "olay* yasa*", "ihlal* gecmis*", "ihlal* son yil*", "olay* son yil*"],
+        "uk": ["інцидент* останн*", "витік* останн*", "порушен* останн*"],
+        "zh-CN": ["过去 安全事件", "过去 泄露", "曾 泄露", "发生过 安全事件", "发生过 泄露"]
+      }
+    },
+    "exercise": {
+      "terms": {
+        "de": ["planspiel*", "notfallubung*", "ubung*"],
+        "en": ["tabletop*", "simulation* incident*", "exercise* incident*", "exercise* continuity", "exercise* disaster", "test* incident response", "test* continuity plan", "test* disaster"],
+        "es": ["simulacro*", "ejercicio* incidente*", "ejercicio* continuidad"],
+        "fr": ["exercice*"],
+        "id": ["simulasi", "latihan insiden"],
+        "it": ["esercitazion*", "simulazion* incident*"],
+        "ja": ["演習", "机上訓練"],
+        "ko": ["모의 훈련", "모의훈련"],
+        "nl": ["oefening*", "tabletop*"],
+        "pl": ["cwiczen*"],
+        "pt-BR": ["simulado*", "exercicio* incidente*", "exercicio* continuidade"],
+        "tr": ["tatbikat*", "masa basi"],
+        "uk": ["навчальн* тривог*", "симуляц*", "тренуванн* інцидент*"],
+        "zh-CN": ["演练", "桌面推演"]
+      }
+    },
+    "business_continuity": {
+      "insteadOf": ["incident_response"],
+      "terms": {
+        "de": ["geschaftskontinuitat", "betriebskontinuitat", "notfallplan*", "notfallwiederherstellung*", "business continuity", "disaster recovery", "*notfallkonzept*"],
+        "en": ["business continuity", "continuity plan*", "disaster*", "bcp", "contingency plan*"],
+        "es": ["continuidad negocio", "recuperacion desastres", "desastre*", "contingencia"],
+        "fr": ["continuite activite", "reprise activite", "continuite activites", "catastrophe*", "sinistre*"],
+        "id": ["kelangsungan bisnis", "keberlanjutan bisnis", "kelangsungan usaha", "pemulihan bencana", "kesinambungan bisnis"],
+        "it": ["continuita operativa", "disaster recovery", "disastr*", "continuita aziendale"],
+        "ja": ["事業継続", "災害復旧", "災害対策", "bcp"],
+        "ko": ["업무 연속성", "비즈니스 연속성", "재해 복구", "재해복구"],
+        "nl": ["bedrijfscontinuiteit*", "continuiteitsplan*", "noodherstel*", "calamiteit*", "rampherstel*"],
+        "pl": ["ciaglosc* dzialan*", "ciaglosc* biznes*", "awaryjn* plan*", "odtwarzan* po awarii"],
+        "pt-BR": ["continuidade negocios", "continuidade negocio", "recuperacao desastres", "desastre*", "contingencia"],
+        "tr": ["is sureklilig*", "felaket kurtarma", "afet*", "felaket*"],
+        "uk": ["безперервн* бізнес*", "безперервн* діяльн*", "аварійн* відновлен*"],
+        "zh-CN": ["业务连续性", "灾难恢复", "灾备", "业务连续"]
+      }
+    },
+    "recovery_objectives": {
+      "insteadOf": ["business_continuity", "restore", "backup"],
+      "terms": {
+        "de": ["rto", "rpo", "wiederherstellungszeit*", "wiederanlaufzeit*", "wiederherstellungspunkt*"],
+        "en": ["rto", "rpo", "recovery time", "recovery point"],
+        "es": ["rto", "rpo", "tiempo recuperacion", "punto recuperacion"],
+        "fr": ["rto", "rpo", "dmia", "pdma", "temps reprise", "delai reprise"],
+        "id": ["rto", "rpo", "waktu pemulihan", "titik pemulihan"],
+        "it": ["rto", "rpo", "tempo ripristino", "tempi ripristino"],
+        "ja": ["目標復旧", "rto", "rpo"],
+        "ko": ["목표 복구", "복구 시간 목표", "rto", "rpo"],
+        "nl": ["rto", "rpo", "hersteltijd*", "herstelpunt*"],
+        "pl": ["rto", "rpo", "czas odtworzen*", "czas odzyskiwan*"],
+        "pt-BR": ["rto", "rpo", "tempo recuperacao", "ponto recuperacao"],
+        "tr": ["rto", "rpo", "kurtarma sure* hedef*", "kurtarma nokta*"],
+        "uk": ["rto", "rpo", "час відновлен*"],
+        "zh-CN": ["恢复时间", "恢复点", "rto", "rpo"]
+      }
+    },
+    "availability": {
+      "terms": {
+        "de": ["verfugbarkeit", "hochverfugbar*", "ausfallsicher*", "sla", "redundan*"],
+        "en": ["uptime", "availability", "sla", "redundan*", "failover", "high availability", "status page"],
+        "es": ["disponibilidad servicio", "alta disponibilidad", "tiempo actividad", "sla", "redundan*"],
+        "fr": ["disponibilite", "haute disponibilite", "sla", "redondan*"],
+        "id": ["ketersediaan", "uptime", "waktu aktif", "sla", "redundan*"],
+        "it": ["disponibilita servizio", "alta disponibilita", "uptime", "sla", "ridondan*"],
+        "ja": ["可用性", "稼働率", "冗長", "sla"],
+        "ko": ["가용성", "가동률", "이중화", "sla"],
+        "nl": ["beschikbaarheid", "uptime", "sla", "redundan*"],
+        "pl": ["dostepnosc* uslug*", "wysok* dostepnosc*", "sla", "redundan*"],
+        "pt-BR": ["disponibilidade servico", "alta disponibilidade", "uptime", "sla", "redundan*"],
+        "tr": ["erisilebilirlik oran*", "calisma suresi", "hizmet seviyesi", "kesintisiz", "yuksek erisilebilirlik", "sla", "yedekli sistem*", "yedekli altyapi*"],
+        "uk": ["доступн* сервіс*", "доступн* послуг*", "sla", "резервуван*"],
+        "zh-CN": ["可用性", "高可用", "冗余", "sla"]
+      }
+    },
+    "data_location": {
+      "terms": {
+        "de": ["wo daten gespeichert", "wo daten *speicher*", "wo kundendaten", "welche* land* daten", "welche* landern", "datenstandort*", "serverstandort*", "speicherort*"],
+        "en": ["where data stor*", "where data host*", "where data locat*", "country data", "countries data", "region* data", "region* information", "data residency", "geographic* location*", "server* locat*", "stor* another region", "data center* locat*", "data centre* locat*", "leave european union", "outside european union", "outside eu", "outside eea", "cloud region*"],
+        "es": ["donde datos", "donde almacena*", "pais* datos", "ubicacion datos", "residencia datos"],
+        "fr": ["ou donnees stocke*", "ou donnees heberge*", "pays donnees", "localisation donnees", "residence donnees"],
+        "id": ["dimana data", "di mana data", "negara data", "lokasi data", "residensi data"],
+        "it": ["dove dati", "paes* dati", "ubicazione dati", "residenza dati"],
+        "ja": ["どこに データ", "保存場所", "どの国", "データ所在地", "データ 保管場所"],
+        "ko": ["데이터 어디", "저장 위치", "어느 국가", "데이터 위치"],
+        "nl": ["waar gegevens", "waar data", "waar klantgegevens", "welk* land* gegevens", "datalocatie*"],
+        "pl": ["gdzie dane", "gdzie przechow*", "jaki* kraj* dane", "lokalizacj* danych"],
+        "pt-BR": ["onde dados", "onde armazena*", "pais* dados", "localizacao dados", "residencia dados"],
+        "tr": ["veri* nerede", "hangi ulke*", "veri* konum*", "veri yerles*", "yurt disi* veri*"],
+        "uk": ["де дані", "де зберіга*", "як* країн* дан*", "розташуван* даних"],
+        "zh-CN": ["数据 哪里", "数据 何处", "数据存储在", "哪些国家", "哪个国家", "数据驻留", "存储位置"]
+      }
+    },
+    "data_transfer": {
+      "insteadOf": ["data_location"],
+      "terms": {
+        "de": ["drittland*", "drittstaat*", "standardvertragsklausel*", "internationale ubermittlung*"],
+        "en": ["cross border", "international transfer*", "transfer* third countr*", "transfer* outside", "standard contractual clauses", "transfer impact"],
+        "es": ["transferencia* internacional*", "clausulas contractuales tipo", "transfronteriz*"],
+        "fr": ["transfert* hors", "transfert* internationa*", "clauses contractuelles types", "transfrontalier*"],
+        "id": ["lintas batas", "transfer internasional", "klausul kontrak standar"],
+        "it": ["trasferiment* internazional*", "clausole contrattuali tipo", "trasferiment* fuori", "transfrontalier*"],
+        "ja": ["越境移転", "国外移転", "標準契約条項", "海外 移転"],
+        "ko": ["국외 이전", "국외이전", "해외 이전", "표준 계약 조항"],
+        "nl": ["doorgifte*", "modelcontractbepaling*", "internationale overdracht*"],
+        "pl": ["panstw* trzeci* przekaz*", "transgraniczn*", "standardow* klauzul*"],
+        "pt-BR": ["transferencia* internacional*", "clausulas contratuais padrao", "transfronteiric*"],
+        "tr": ["yurt disi* aktar*", "sinir otesi", "standart sozlesme*", "uluslararasi aktarim*"],
+        "uk": ["транскордонн*", "міжнародн* передач*", "стандартн* договірн*"],
+        "zh-CN": ["跨境传输", "跨境", "标准合同条款", "出境"]
+      }
+    },
+    "subprocessors": {
+      "insteadOf": ["vendor_risk", "data_location", "contractors"],
+      "terms": {
+        "de": ["unterauftragsverarbeiter*", "unterauftragnehmer*", "subunternehmer*", "subprozessor*"],
+        "en": ["subprocessor*", "sub processor*", "third part* process*", "third part* access data", "third part* share* data"],
+        "es": ["subencargado*", "subprocesador*", "terceros tratan datos", "terceros procesan datos"],
+        "fr": ["sous traitants ulterieurs", "sous traitant ulterieur", "sous traitants donnees"],
+        "id": ["subprosesor", "sub prosesor", "subpemroses", "pihak ketiga memproses data"],
+        "it": ["subresponsabil*", "sub responsabil*", "terzi trattano dati", "terze parti trattano"],
+        "ja": ["再委託", "サブプロセッサ", "復処理者"],
+        "ko": ["재위탁", "하위 처리자", "재수탁"],
+        "nl": ["subverwerker*", "derden verwerken gegevens"],
+        "pl": ["podprocesor*", "podmiot* podprzetwarzaj*", "dalsz* podmiot* przetwarzaj*", "podpowierz*"],
+        "pt-BR": ["suboperador*", "subprocessador*", "terceiros processam dados", "terceiros tratam dados"],
+        "tr": ["alt isleyen*", "alt veri isleyen*", "alt yuklenici* veri*", "ucuncu taraf* veri* isle*"],
+        "uk": ["субпроцесор*", "субобробник*", "субоператор*"],
+        "zh-CN": ["子处理者", "次级处理", "分包处理", "子处理商"]
+      }
+    },
+    "vendor_risk": {
+      "insteadOf": ["risk_assessment"],
+      "terms": {
+        "de": ["lieferant*", "lieferkette*", "dienstleister* bewert*", "dienstleister* prufung", "dienstleister* pruf*", "drittanbieter* risik*"],
+        "en": ["supplier*", "vendor*", "third part* risk*", "supply chain"],
+        "es": ["proveedores evalua*", "proveedores seguridad", "proveedores riesgo*", "riesgo* terceros", "cadena suministro"],
+        "fr": ["fournisseur* evalu*", "fournisseur* securite", "fournisseur* risque*", "chaine approvisionnement", "risques tiers"],
+        "id": ["pemasok", "vendor*", "rantai pasok", "risiko pihak ketiga"],
+        "it": ["fornitori", "catena fornitura", "rischi* terz*"],
+        "ja": ["サプライヤー", "委託先", "仕入先", "ベンダー", "サプライチェーン"],
+        "ko": ["공급업체", "협력업체", "공급망", "벤더"],
+        "nl": ["leverancier*", "toeleveringsketen", "risico* derden"],
+        "pl": ["dostawcow", "dostawcami", "lancuch* dostaw", "ryzyk* stron trzecich"],
+        "pt-BR": ["fornecedor*", "cadeia suprimentos", "riscos terceiros"],
+        "tr": ["tedarikci*", "ucuncu taraf* risk*", "tedarik zincir*"],
+        "uk": ["постачальник* оцін*", "постачальник* безпек*", "постачальник* ризик*", "ланцюг* постачан*"],
+        "zh-CN": ["供应商", "供应链", "第三方风险"]
+      }
+    },
+    "secure_development": {
+      "terms": {
+        "de": ["softwareentwicklung*", "sichere* entwicklung*", "code review*", "codeprufung*", "entwicklungsprozess*", "sdlc"],
+        "en": ["secure development", "software development", "development lifecycle", "development life cycle", "sdlc", "secure coding", "code review*", "code reviewed", "review* code", "owasp"],
+        "es": ["desarrollo seguro", "desarrollo software", "revision* codigo", "codificacion segura", "sdlc"],
+        "fr": ["developpement logiciel*", "developpement securise*", "revue* code", "sdlc"],
+        "id": ["pengembangan perangkat lunak", "pengembangan aman", "tinjauan kode", "sdlc"],
+        "it": ["sviluppo software", "sviluppo sicuro", "revision* codice", "programmazione sicura", "sdlc"],
+        "ja": ["セキュア開発", "開発ライフサイクル", "コードレビュー", "セキュアコーディング", "ソフトウェア開発"],
+        "ko": ["보안 개발", "개발 수명주기", "개발 생명주기", "코드 리뷰", "시큐어 코딩", "소프트웨어 개발"],
+        "nl": ["softwareontwikkeling*", "veilige ontwikkeling", "veilig ontwikkel*", "codereview*", "code review*", "sdlc"],
+        "pl": ["tworzen* oprogramowan*", "bezpieczn* wytwarzan*", "rozwoj* oprogramowan*", "przeglad* kodu", "sdlc"],
+        "pt-BR": ["desenvolvimento seguro", "desenvolvimento software", "revis* codigo", "codificacao segura", "sdlc"],
+        "tr": ["guvenli yazilim", "yazilim gelistirme", "guvenli gelistirme", "kod inceleme*", "guvenli kodlama", "kod gozden", "sdlc"],
+        "uk": ["розробк* програмн*", "безпечн* розробк*", "перевірк* коду", "огляд коду"],
+        "zh-CN": ["安全开发", "软件开发", "代码审查", "开发生命周期", "安全编码"]
+      }
+    },
+    "code_scanning": {
+      "insteadOf": ["vulnerability_scanning", "secure_development"],
+      "terms": {
+        "de": ["statische codeanalyse", "statische analyse", "abhangigkeiten scan*", "sast", "sbom"],
+        "en": ["static analysis", "sast", "dast", "dependency scan*", "software composition", "sbom", "open source dependenc*"],
+        "es": ["analisis estatico", "sast", "dependencias codigo abierto", "sbom"],
+        "fr": ["analyse statique", "sast", "analyse dependances", "sbom"],
+        "id": ["analisis statis", "sbom"],
+        "it": ["analisi statica", "sast", "dipendenze open source", "sbom"],
+        "ja": ["静的解析", "静的コード解析", "sbom", "依存関係 スキャン"],
+        "ko": ["정적 분석", "정적분석", "sbom", "의존성 스캔"],
+        "nl": ["statische code analyse", "statische analyse", "sast", "sbom"],
+        "pl": ["statyczn* analiz*", "analiz* statyczn*", "sbom"],
+        "pt-BR": ["analise estatica", "sast", "dependencias codigo aberto", "sbom"],
+        "tr": ["statik kod analiz*", "statik analiz", "bagimlilik tarama*", "sbom"],
+        "uk": ["статичн* аналіз*", "sbom"],
+        "zh-CN": ["静态分析", "静态代码", "依赖扫描", "sbom"]
+      }
+    },
+    "change_management": {
+      "terms": {
+        "de": ["*anderungsmanagement", "change management", "anderungen produktion*", "anderungen genehmig*", "anderungsverfahren"],
+        "en": ["change management", "change control", "change* approv*", "change* production", "manage changes"],
+        "es": ["gestion cambios", "control cambios", "cambios produccion", "cambios aprueba*"],
+        "fr": ["gestion changements", "gestion changement", "changements approuv*", "changements production"],
+        "id": ["manajemen perubahan", "perubahan disetujui", "pengelolaan perubahan"],
+        "it": ["gestione cambiament*", "gestione modifiche", "change management", "modifiche approva*"],
+        "ja": ["変更管理", "変更 承認"],
+        "ko": ["변경 관리", "변경관리", "변경 승인"],
+        "nl": ["wijzigingsbeheer", "change management", "wijzigingen goedgekeurd", "wijzigingen productie"],
+        "pl": ["zarzadz* zmian*", "zmian* zatwierdz*", "kontrol* zmian"],
+        "pt-BR": ["gestao mudancas", "gerenciamento mudancas", "controle mudancas", "mudancas aprova*", "mudancas producao"],
+        "tr": ["degisiklik yonet*", "degisiklik* onay*", "degisiklik kontrol*"],
+        "uk": ["керуван* змінами", "управлін* змінами", "змін* затвердж*"],
+        "zh-CN": ["变更管理", "变更 审批", "变更控制"]
+      }
+    },
+    "environment_separation": {
+      "insteadOf": ["change_management", "secure_development"],
+      "terms": {
+        "de": ["testumgebung*", "getrennte* test*", "entwicklungsumgebung*", "*umgebungen getrennt"],
+        "en": ["separat* environment*", "development production", "test* production separat*", "staging production", "testing outside live", "test environment*", "non production"],
+        "es": ["entorno* separa*", "entornos prueba*", "desarrollo produccion"],
+        "fr": ["environnement* separ*", "environnement* test", "developpement production"],
+        "id": ["lingkungan terpisah", "lingkungan pengujian", "lingkungan dipisahkan"],
+        "it": ["ambienti separa*", "ambienti test", "sviluppo produzione"],
+        "ja": ["環境 分離", "テスト環境", "開発環境"],
+        "ko": ["환경 분리", "테스트 환경", "개발 환경"],
+        "nl": ["omgevingen gescheiden", "testomgeving*", "ontwikkelomgeving*"],
+        "pl": ["srodowisk* oddziel*", "srodowisk* testow*", "srodowisk* rozdziel*"],
+        "pt-BR": ["ambiente* separa*", "ambientes teste*", "desenvolvimento producao"],
+        "tr": ["test ortam*", "gelistirme uretim", "ortamlar* ayri*", "canli ortam* test*", "uretim ortam* ayri*"],
+        "uk": ["середовищ* відокремл*", "тестов* середовищ*", "середовищ* розділ*"],
+        "zh-CN": ["环境 隔离", "测试环境", "环境 分离", "开发环境"]
+      }
+    },
+    "logging": {
+      "insteadOf": ["incident_response"],
+      "terms": {
+        "de": ["protokollier*", "protokolle", "protokolldaten", "*auditprotokoll*", "logs", "logging", "siem", "sicherheitsuberwachung", "sicherheitsereignis*"],
+        "en": ["log file*", "log retention", "logs", "logged", "logging", "audit trail*", "siem", "security monitoring", "monitor* suspicious", "monitor* security event*", "security event*"],
+        "es": ["registros auditoria", "registro* eventos", "registros seguridad", "logs", "siem", "monitorizacion", "eventos seguridad", "bitacora*"],
+        "fr": ["journaux", "journalis*", "logs", "siem", "surveillance securite", "evenements securite"],
+        "id": ["log audit", "log aktivitas", "log keamanan", "pencatatan", "siem", "pemantauan keamanan", "jejak audit"],
+        "it": ["log audit", "log accesso", "logs", "registri audit", "registrazione eventi", "siem", "monitoraggio sicurezza", "eventi sicurezza"],
+        "ja": ["ログ", "siem", "監視 セキュリティ"],
+        "ko": ["로그 기록", "로그 보관", "로그를", "감사 로그", "로그 모니터링", "siem", "보안 모니터링"],
+        "nl": ["logboek*", "logs", "logging", "gelogd", "siem", "beveiligingsmonitoring", "beveiligingsgebeurtenis*"],
+        "pl": ["logi", "logow", "logach", "dziennik* zdarzen*", "dziennik* audyt*", "rejestrowan* zdarz*", "siem", "zdarzen* bezpieczenstw*"],
+        "pt-BR": ["logs", "registros auditoria", "registro* eventos", "siem", "monitoramento seguranca", "eventos seguranca", "trilha* auditoria"],
+        "tr": ["denetim kayit*", "denetim kayd*", "loglar*", "loglan*", "loglama*", "guvenlik kayit*", "siem", "guvenlik izleme*", "olay kayit*", "kayit altina"],
+        "uk": ["журнал* аудит*", "журнал* поді*", "логи", "логів", "логуван*", "siem", "моніторинг* безпек*", "поді* безпек*"],
+        "zh-CN": ["日志", "siem", "安全监控"]
+      }
+    },
+    "malware_protection": {
+      "terms": {
+        "de": ["malware", "schadsoftware", "antivirus*", "virenschutz*", "virenscanner*", "edr", "ransomware"],
+        "en": ["malware", "antivirus", "anti virus", "endpoint protection", "edr", "ransomware"],
+        "es": ["malware", "antivirus", "software malicioso", "edr", "ransomware"],
+        "fr": ["malware*", "antivirus", "logiciel* malveillant*", "edr", "rancongiciel*"],
+        "id": ["malware", "antivirus", "perangkat lunak berbahaya", "edr", "ransomware"],
+        "it": ["malware", "antivirus", "edr", "ransomware"],
+        "ja": ["マルウェア", "ウイルス", "エンドポイント保護", "edr", "ランサムウェア"],
+        "ko": ["악성코드", "악성 코드", "백신", "랜섬웨어", "안티바이러스", "edr"],
+        "nl": ["malware", "antivirus*", "virusscanner*", "edr", "ransomware"],
+        "pl": ["malware", "zlosliw* oprogramowan*", "antywirus*", "edr", "ransomware"],
+        "pt-BR": ["malware", "antivirus", "edr", "ransomware"],
+        "tr": ["zararli yazilim*", "antivirus*", "virus*", "uc nokta koruma*", "edr", "fidye*"],
+        "uk": ["шкідлив* програм*", "антивірус*", "edr", "вимагач*"],
+        "zh-CN": ["恶意软件", "防病毒", "杀毒", "终端防护", "勒索软件", "edr"]
+      }
+    },
+    "device_management": {
+      "terms": {
+        "de": ["mdm", "gerateverwaltung", "*gerate verwaltet", "*gerate zentral", "mobilgerat*", "laptops *verschlussel*", "byod", "private gerate"],
+        "en": ["mdm", "laptop* manag*", "device* manag*", "mobile device*", "manag* phones", "workstation* manag*", "encrypt* laptop*", "laptop* encrypt*", "encrypt* workstation*", "byod", "bring own device*"],
+        "es": ["mdm", "dispositivos moviles", "gestion* dispositivos", "cifra* portatiles", "byod", "dispositivos personales"],
+        "fr": ["mdm", "appareils mobiles", "appareils geres", "gestion appareils", "chiffre* ordinateurs", "byod", "appareils personnels"],
+        "id": ["mdm", "perangkat seluler", "manajemen perangkat", "perangkat dikelola", "enkripsi laptop", "byod", "perangkat pribadi"],
+        "it": ["mdm", "dispositivi mobili", "gestione dispositivi", "dispositivi gestiti", "cifra* portatili", "byod", "dispositivi personali"],
+        "ja": ["mdm", "モバイルデバイス", "端末管理", "デバイス管理", "端末 暗号", "ノートpc 暗号", "byod"],
+        "ko": ["mdm", "모바일 기기", "기기 관리", "단말 관리", "노트북 암호화", "byod"],
+        "nl": ["mdm", "mobiele apparaten", "apparaten beheer*", "apparaatbeheer", "versleutel* laptops", "byod", "eigen apparaten"],
+        "pl": ["mdm", "urzadzen* mobiln*", "zarzadz* urzadzen*", "szyfr* laptop*", "byod", "wlasn* urzadzen*"],
+        "pt-BR": ["mdm", "dispositivos moveis", "gerencia* dispositivos", "criptograf* notebooks", "criptograf* laptops", "byod", "dispositivos pessoais"],
+        "tr": ["mdm", "cihaz* yonet*", "dizustu* sifre*", "laptop* sifre*", "mobil cihaz*", "byod", "kendi cihaz*"],
+        "uk": ["mdm", "мобільн* пристро*", "керуван* пристро*", "шифр* ноутбук*", "byod", "власн* пристро*"],
+        "zh-CN": ["mdm", "移动设备", "设备管理", "笔记本 加密", "byod", "自带设备"]
+      }
+    },
+    "network_security": {
+      "terms": {
+        "de": ["firewall*", "netzwerksicherheit", "angriffserkennung", "netzwerksegment*", "netzsegment*", "ddos"],
+        "en": ["firewall*", "waf", "intrusion detect*", "intrusion prevent*", "network segment*", "network protect*", "network security", "ddos"],
+        "es": ["cortafuegos", "firewall*", "seguridad red", "deteccion intrus*", "segmentacion red", "ddos"],
+        "fr": ["pare feu*", "securite reseau", "detection intrusion*", "segmentation reseau", "ddos"],
+        "id": ["firewall*", "keamanan jaringan", "deteksi intrusi", "segmentasi jaringan", "ddos"],
+        "it": ["firewall*", "sicurezza rete", "rilevamento intrusion*", "segmentazione rete", "ddos"],
+        "ja": ["ファイアウォール", "ネットワークセキュリティ", "侵入検知", "ネットワーク 分離", "ddos"],
+        "ko": ["방화벽", "네트워크 보안", "침입 탐지", "망분리", "네트워크 분리", "ddos"],
+        "nl": ["firewall*", "netwerkbeveiliging", "inbraakdetectie", "netwerksegment*", "ddos"],
+        "pl": ["firewall*", "zapor* sieciow*", "zapor* ogniow*", "bezpieczenstw* sieci", "wykrywan* wlaman*", "segmentacj* sieci", "ddos"],
+        "pt-BR": ["firewall*", "seguranca rede", "deteccao intrus*", "segmentacao rede", "ddos"],
+        "tr": ["guvenlik duvar*", "ag guvenlig*", "saldiri tespit*", "ag segment*", "ddos"],
+        "uk": ["брандмауер*", "міжмережев*", "фаєрвол*", "безпек* мереж*", "виявлен* вторгнен*", "сегментац* мереж*", "ddos"],
+        "zh-CN": ["防火墙", "网络安全 防护", "入侵检测", "网络分段", "ddos"]
+      }
+    },
+    "remote_access": {
+      "terms": {
+        "de": ["vpn", "fernzugriff*", "fernzugang*", "homeoffice", "remote zugriff*"],
+        "en": ["vpn", "remote access", "remote work*", "work* remotely", "work from home"],
+        "es": ["vpn", "acceso remoto", "teletrabajo", "trabajo remoto"],
+        "fr": ["vpn", "acces distance", "acces distant*", "teletravail"],
+        "id": ["vpn", "akses jarak jauh", "kerja jarak jauh"],
+        "it": ["vpn", "accesso remoto", "accessi remoti", "lavoro remoto", "smart working", "telelavoro"],
+        "ja": ["vpn", "リモートアクセス", "リモートワーク", "テレワーク", "在宅勤務"],
+        "ko": ["vpn", "원격 접속", "원격 근무", "원격 접근", "재택"],
+        "nl": ["vpn", "externe toegang", "toegang afstand", "thuiswerk*"],
+        "pl": ["vpn", "dostep* zdaln*", "zdaln* dostep*", "prac* zdaln*"],
+        "pt-BR": ["vpn", "acesso remoto", "trabalho remoto", "teletrabalho"],
+        "tr": ["vpn", "uzaktan erisim*", "uzaktan calis*"],
+        "uk": ["vpn", "віддален* доступ*", "віддален* робот*"],
+        "zh-CN": ["vpn", "远程访问", "远程办公"]
+      }
+    },
+    "physical_security": {
+      "insteadOf": ["access_control"],
+      "terms": {
+        "de": ["physische*", "zutrittskontroll*", "gebaudesicherheit", "besucher* begleit*", "besucher* buro*"],
+        "en": ["physical access", "physical security", "office* badge*", "badge*", "visitor* facilit*", "visitor* office*", "visitor* escort*", "server room*", "cctv"],
+        "es": ["acceso fisico", "seguridad fisica", "visitantes instalaciones"],
+        "fr": ["acces physique*", "securite physique", "visiteur* locaux", "badge*"],
+        "id": ["akses fisik", "keamanan fisik", "pengunjung"],
+        "it": ["accesso fisico", "sicurezza fisica", "accessi fisici", "visitatori"],
+        "ja": ["物理的", "入退室", "来訪者"],
+        "ko": ["물리적", "출입 통제", "출입통제", "방문자"],
+        "nl": ["fysieke", "bezoekers"],
+        "pl": ["fizyczn*", "gosci biur*"],
+        "pt-BR": ["acesso fisico", "seguranca fisica", "visitantes"],
+        "tr": ["fiziksel", "ziyaretci*", "kartli gecis", "kamera*"],
+        "uk": ["фізичн*", "відвідувач*"],
+        "zh-CN": ["物理访问", "物理安全", "门禁", "访客"]
+      }
+    },
+    "certifications": {
+      "insteadOf": ["access_control"],
+      "terms": {
+        "de": ["zertifizier*", "zertifikat*", "iso 27001", "soc 2", "soc2", "tisax"],
+        "en": ["certificat* security", "certificat* hold", "certified iso", "certified soc", "iso 27001", "soc 2", "soc2", "soc 3", "pci dss", "hitrust", "security certification*", "audit report*"],
+        "es": ["certificacion*", "certificad*", "iso 27001", "soc 2", "soc2"],
+        "fr": ["certification*", "certifie*", "iso 27001", "soc 2", "soc2"],
+        "id": ["sertifikasi", "sertifikat", "iso 27001", "soc 2", "soc2"],
+        "it": ["certificazion*", "certificat*", "iso 27001", "soc 2", "soc2"],
+        "ja": ["認証 取得", "iso 27001", "iso27001", "soc 2", "soc2", "認証を保有", "セキュリティ認証"],
+        "ko": ["보안 인증", "인증서 보유", "iso 27001", "iso27001", "soc 2", "soc2", "인증 보유", "isms"],
+        "nl": ["certificering*", "gecertificeerd", "certificaten", "iso 27001", "soc 2", "soc2"],
+        "pl": ["certyfikat*", "certyfikac*", "iso 27001", "soc 2", "soc2"],
+        "pt-BR": ["certificac*", "certificad*", "iso 27001", "soc 2", "soc2"],
+        "tr": ["sertifika*", "iso 27001", "soc 2", "soc2"],
+        "uk": ["сертифік*", "iso 27001", "soc 2", "soc2"],
+        "zh-CN": ["安全认证", "认证 iso", "iso 27001", "iso27001", "soc 2", "soc2", "哪些认证"]
+      }
+    },
+    "security_policy": {
+      "terms": {
+        "de": ["sicherheitsrichtlinie*", "sicherheitsleitlinie*", "*sicherheitspolitik", "isms"],
+        "en": ["security polic*", "security program*", "isms"],
+        "es": ["politica* seguridad", "sgsi"],
+        "fr": ["politique* securite", "smsi"],
+        "id": ["kebijakan keamanan"],
+        "it": ["politic* sicurezza", "sgsi"],
+        "ja": ["セキュリティポリシー", "セキュリティ方針", "セキュリティ基本方針"],
+        "ko": ["보안 정책", "보안정책"],
+        "nl": ["beveiligingsbeleid", "beleid beveiliging", "informatiebeveiligingsbeleid", "isms"],
+        "pl": ["polityk* bezpieczenstw*"],
+        "pt-BR": ["politica* seguranca", "sgsi"],
+        "tr": ["guvenlik politika*", "guvenlig* politika*", "bgys"],
+        "uk": ["політик* безпек*"],
+        "zh-CN": ["安全策略", "安全政策", "安全方针"]
+      }
+    },
+    "risk_assessment": {
+      "terms": {
+        "de": ["risikobewertung*", "risikoanalyse*", "risikomanagement", "risikobeurteilung*"],
+        "en": ["risk assess*", "risk analys*", "risk management", "risk register", "assess* risk*"],
+        "es": ["evaluacion* riesgo*", "analisis riesgo*", "gestion riesgo*"],
+        "fr": ["evaluation* risque*", "analyse* risque*", "gestion risque*", "appreciation risque*"],
+        "id": ["penilaian risiko", "analisis risiko", "manajemen risiko"],
+        "it": ["valutazion* rischi*", "analisi rischi*", "gestione rischi*"],
+        "ja": ["リスク評価", "リスクアセスメント", "リスク分析", "リスク管理"],
+        "ko": ["위험 평가", "위험평가", "리스크 평가", "위험 분석", "위험 관리"],
+        "nl": ["risicobeoordeling*", "risicoanalyse*", "risicobeheer", "risicomanagement"],
+        "pl": ["ocen* ryzyk*", "analiz* ryzyk*", "zarzadz* ryzyk*"],
+        "pt-BR": ["avaliac* risco*", "analise* risco*", "gestao risco*"],
+        "tr": ["risk degerlendir*", "risk analiz*", "risk yonet*"],
+        "uk": ["оцін* ризик*", "аналіз* ризик*", "керуван* ризик*"],
+        "zh-CN": ["风险评估", "风险分析", "风险管理"]
+      }
+    },
+    "security_team": {
+      "terms": {
+        "de": ["sicherheitsteam*", "ciso", "sicherheitsbeauftragte*", "verantwortlich* informationssicherheit"],
+        "en": ["security team", "ciso", "security officer*", "responsible security", "security lead*"],
+        "es": ["equipo seguridad", "ciso", "responsable seguridad"],
+        "fr": ["equipe securite", "rssi", "responsable securite"],
+        "id": ["tim keamanan", "ciso", "penanggung jawab keamanan"],
+        "it": ["team sicurezza", "ciso", "responsabile sicurezza"],
+        "ja": ["セキュリティチーム", "セキュリティ責任者", "セキュリティ担当", "ciso"],
+        "ko": ["보안팀", "보안 팀", "보안 책임자", "보안 담당", "ciso"],
+        "nl": ["beveiligingsteam", "ciso", "security officer", "verantwoordelijk* beveiliging"],
+        "pl": ["zespol* bezpieczenstw*", "ciso", "odpowiedzialn* bezpieczenstw*"],
+        "pt-BR": ["equipe seguranca", "ciso", "responsavel seguranca"],
+        "tr": ["guvenlik ekib*", "ciso", "guvenlik sorumlu*", "guvenlikten sorumlu"],
+        "uk": ["команд* безпек*", "ciso", "відповідальн* безпек*"],
+        "zh-CN": ["安全团队", "安全负责人", "首席信息安全官", "ciso"]
+      }
+    },
+    "data_protection_officer": {
+      "terms": {
+        "de": ["datenschutzbeauftragte*"],
+        "en": ["data protection officer*", "dpo", "privacy officer*"],
+        "es": ["delegado proteccion datos", "dpo", "dpd"],
+        "fr": ["delegue protection donnees", "dpo"],
+        "id": ["petugas perlindungan data", "pejabat perlindungan data", "dpo"],
+        "it": ["responsabile protezione dati", "dpo", "rpd"],
+        "ja": ["データ保護責任者", "データ保護オフィサー", "dpo", "個人情報保護管理者"],
+        "ko": ["개인정보 보호책임자", "개인정보보호책임자", "데이터 보호 책임자", "dpo"],
+        "nl": ["functionaris gegevensbescherming", "dpo"],
+        "pl": ["inspektor* ochrony danych", "iod", "dpo"],
+        "pt-BR": ["encarregado dados", "encarregado protecao", "dpo"],
+        "tr": ["veri koruma gorevli*", "veri koruma sorumlu*", "dpo"],
+        "uk": ["відповідальн* захист* даних", "dpo", "інспектор* захист* даних"],
+        "zh-CN": ["数据保护官", "数据保护负责人", "dpo"]
+      }
+    },
+    "data_subject_requests": {
+      "insteadOf": ["deletion"],
+      "terms": {
+        "de": ["betroffenenrecht*", "betroffenenanfrage*", "betroffene* person* anfrage*", "auskunftsersuchen"],
+        "en": ["data subject*", "dsar", "subject access request*", "rights request*", "erasure request*", "requests individual*"],
+        "es": ["interesados", "derechos arco", "solicitudes derechos", "titulares datos"],
+        "fr": ["personnes concernees", "droits personnes", "demandes acces donnees personnelles"],
+        "id": ["subjek data"],
+        "it": ["interessati", "diritti interessat*"],
+        "ja": ["データ主体", "本人 開示", "開示請求"],
+        "ko": ["정보주체", "정보 주체", "열람 요청"],
+        "nl": ["betrokkenen", "inzageverzoek*", "rechten betrokken*"],
+        "pl": ["osob* ktor* dane dotycz*", "zadan* osob*", "praw* osob* danych"],
+        "pt-BR": ["titulares", "titular dados", "direitos titular*"],
+        "tr": ["ilgili kisi*", "veri sahibi*", "veri sahipler*", "basvuru* kvkk"],
+        "uk": ["суб єкт* даних", "запит* суб*"],
+        "zh-CN": ["数据主体", "个人权利请求"]
+      }
+    },
+    "data_processing_agreement": {
+      "terms": {
+        "de": ["auftragsverarbeitungsvertrag*", "avv", "auftragsverarbeitung vertrag"],
+        "en": ["data processing agreement*", "data processing addendum", "dpa"],
+        "es": ["acuerdo tratamiento datos", "contrato encargo", "dpa"],
+        "fr": ["accord traitement donnees", "contrat sous traitance donnees", "dpa"],
+        "id": ["perjanjian pemrosesan data", "dpa"],
+        "it": ["accordo trattamento dati", "dpa", "nomina responsabile trattamento"],
+        "ja": ["データ処理契約", "データ処理補遺", "dpa"],
+        "ko": ["데이터 처리 계약", "개인정보 처리 위탁 계약", "dpa"],
+        "nl": ["verwerkersovereenkomst*"],
+        "pl": ["umow* powierzen*", "dpa"],
+        "pt-BR": ["acordo tratamento dados", "acordo processamento dados", "dpa"],
+        "tr": ["veri isleme sozlesme*", "dpa"],
+        "uk": ["угод* обробк* даних", "договір обробк* даних", "dpa"],
+        "zh-CN": ["数据处理协议", "dpa"]
+      }
+    },
+    "privacy_policy": {
+      "terms": {
+        "de": ["datenschutzerklarung*", "datenschutzhinweis*", "datenschutzrichtlinie*"],
+        "en": ["privacy policy", "privacy notice", "privacy statement"],
+        "es": ["politica privacidad", "aviso privacidad"],
+        "fr": ["politique confidentialite", "politique vie privee"],
+        "id": ["kebijakan privasi", "pemberitahuan privasi"],
+        "it": ["informativa privacy", "politica privacy"],
+        "ja": ["プライバシーポリシー", "プライバシー通知"],
+        "ko": ["개인정보 처리방침", "개인정보처리방침"],
+        "nl": ["privacybeleid", "privacyverklaring*"],
+        "pl": ["polityk* prywatnosc*"],
+        "pt-BR": ["politica privacidade", "aviso privacidade"],
+        "tr": ["gizlilik politika*", "aydinlatma metn*", "gizlilik bildirim*"],
+        "uk": ["політик* конфіденційн*", "політик* приватн*"],
+        "zh-CN": ["隐私政策", "隐私声明"]
+      }
+    },
+    "gdpr_compliance": {
+      "terms": {
+        "de": ["dsgvo konform*", "dsgvo einhalt*", "datenschutzgesetz*"],
+        "en": ["gdpr comply", "gdpr compliant", "gdpr compliance", "data protection law*", "privacy law*", "ccpa"],
+        "es": ["cumple* rgpd", "cumplimiento rgpd"],
+        "fr": ["conforme* rgpd", "conformite rgpd"],
+        "id": ["patuh gdpr", "kepatuhan gdpr", "uu pdp"],
+        "it": ["conform* gdpr", "rispett* gdpr"],
+        "ja": ["gdpr 準拠", "gdpr 対応", "個人情報保護法"],
+        "ko": ["gdpr 준수", "개인정보 보호법", "개인정보보호법"],
+        "nl": ["voldoe* avg", "avg conform", "naleving avg"],
+        "pl": ["zgodn* rodo"],
+        "pt-BR": ["conform* lgpd", "cumpr* lgpd", "conform* gdpr"],
+        "tr": ["kvkk uyum*", "gdpr uyum*", "kvkk uygun*", "gdpr uygun*"],
+        "uk": ["відповід* gdpr"],
+        "zh-CN": ["符合 gdpr", "遵守 gdpr", "个人信息保护法"]
+      }
+    },
+    "ai_use": {
+      "terms": {
+        "de": ["kunstlich* intelligenz", "ki modell*", "ki system*", "ki funktion*", "maschinelle* lernen*"],
+        "en": ["artificial intelligence", "machine learning", "generative ai", "ai model*", "ai feature*", "ai tool*", "ai system*", "llm*", "use ai"],
+        "es": ["inteligencia artificial", "aprendizaje automatico", "modelos ia"],
+        "fr": ["intelligence artificielle", "apprentissage automatique", "modeles ia"],
+        "id": ["kecerdasan buatan", "pembelajaran mesin", "model ai"],
+        "it": ["intelligenza artificiale", "apprendimento automatico", "modelli ia", "modelli ai"],
+        "ja": ["人工知能", "機械学習", "生成ai", "aiモデル", "aiを"],
+        "ko": ["인공지능", "머신러닝", "기계 학습", "ai 모델"],
+        "nl": ["kunstmatige intelligentie", "ai modellen", "machinelearning"],
+        "pl": ["sztuczn* inteligencj*", "uczen* maszynow*", "modele* ai"],
+        "pt-BR": ["inteligencia artificial", "aprendizado maquina", "modelos ia"],
+        "tr": ["yapay zeka*", "makine ogren*"],
+        "uk": ["штучн* інтелект*", "машинн* навчан*", "модел* ші"],
+        "zh-CN": ["人工智能", "机器学习", "ai模型", "生成式"]
+      }
+    },
+    "ai_training": {
+      "insteadOf": ["ai_use", "security_training"],
+      "terms": {
+        "de": ["trainier* modell*", "trainier* ki", "training modell*"],
+        "en": ["train* ai", "train* model*", "train* machine learning", "used machine learning", "used train*", "data machine learning"],
+        "es": ["entrena* modelo*", "entrena* ia"],
+        "fr": ["entrain* modele*", "entrain* ia"],
+        "id": ["melatih model", "melatih ai"],
+        "it": ["addestra* modell*", "addestra* ia"],
+        "ja": ["学習 モデル", "学習に使用", "aiの学習", "学習に利用"],
+        "ko": ["학습 모델", "ai 학습", "학습에 사용"],
+        "nl": ["trainen modellen", "train* ai"],
+        "pl": ["trenowan* model*", "szkolen* model*", "trenow* model*"],
+        "pt-BR": ["treina* modelo*", "treina* ia"],
+        "tr": ["egitmek yapay", "egitmek model*", "egitim* yapay zeka*", "model* egitil*", "model* egit*"],
+        "uk": ["навчан* модел*", "тренуван* модел*"],
+        "zh-CN": ["训练 模型", "训练 人工智能", "用于训练"]
+      }
+    },
+    "insurance": {
+      "insteadOf": ["incident_response"],
+      "terms": {
+        "de": ["*versicherung*"],
+        "en": ["insurance", "insured"],
+        "es": ["seguro cibernetico", "ciberseguro*", "poliza*", "seguro ciber*"],
+        "fr": ["assurance*"],
+        "id": ["asuransi"],
+        "it": ["assicurazion*", "polizza"],
+        "ja": ["保険"],
+        "ko": ["보험"],
+        "nl": ["verzekering*"],
+        "pl": ["ubezpieczen*"],
+        "pt-BR": ["seguro cibernetico", "apolice*", "seguro ciber*"],
+        "tr": ["sigorta*"],
+        "uk": ["страхуван*", "застрахован*"],
+        "zh-CN": ["保险"]
+      }
+    },
+    "tenant_isolation": {
+      "terms": {
+        "de": ["mandantenfahig*", "mandantentrennung", "mandanten*", "kundendaten getrennt", "trennung kundendaten"],
+        "en": ["multi tenant*", "multitenant*", "tenant*", "customer* data isolated", "separat* customers", "isolat* customer*", "segregat* customer*", "customer* data separat*", "customers separat* logical*", "customer* data segregat*"],
+        "es": ["multi tenant*", "multiinquilino*", "multi inquilino*", "aisla* clientes", "separa* clientes"],
+        "fr": ["multi tenant*", "multilocataire*", "isol* clients", "separ* clients", "cloisonn*"],
+        "id": ["multi tenant*", "penyewa", "pelanggan dipisahkan", "pelanggan terisolasi"],
+        "it": ["multi tenant*", "multitenant*", "isola* clienti", "separa* clienti"],
+        "ja": ["マルチテナント", "テナント", "顧客 分離"],
+        "ko": ["멀티테넌트", "테넌트", "고객 분리", "고객 격리"],
+        "nl": ["multi tenant*", "multitenant*", "klantgegevens gescheiden", "scheid* klanten"],
+        "pl": ["multi tenant*", "wielodostepn*", "klient* odseparowan*", "klient* oddziel*"],
+        "pt-BR": ["multi tenant*", "multilocatario*", "isola* clientes", "separa* clientes", "segrega* clientes"],
+        "tr": ["cok kiraci*", "kiraci*", "musteri* ayristir*", "musteri* izole*", "musteri* birbirinden"],
+        "uk": ["мультитенант*", "багатокористувацьк*", "клієнт* ізол*", "клієнт* відокремл*"],
+        "zh-CN": ["多租户", "租户", "客户 隔离"]
+      }
+    },
+    "bug_bounty": {
+      "insteadOf": ["vulnerability_scanning"],
+      "terms": {
+        "de": ["bug bounty", "offenlegung schwachstelle*", "schwachstellen melden"],
+        "en": ["bug bounty", "vulnerability disclosure", "responsible disclosure", "report vulnerabilit*", "security txt"],
+        "es": ["bug bounty", "divulgacion responsable", "recompensas errores", "divulgacion vulnerabilidad*"],
+        "fr": ["bug bounty", "divulgation responsable", "divulgation vulnerabilite*"],
+        "id": ["bug bounty", "pengungkapan kerentanan"],
+        "it": ["bug bounty", "divulgazione responsabile"],
+        "ja": ["バグバウンティ", "バグ報奨金", "脆弱性 報告窓口", "脆弱性開示"],
+        "ko": ["버그 바운티", "버그바운티", "취약점 신고", "취약점 공개"],
+        "nl": ["bug bounty", "responsible disclosure", "kwetsbaarheid* melden"],
+        "pl": ["bug bounty", "ujawnian* podatnosc*", "zglaszan* podatnosc*"],
+        "pt-BR": ["bug bounty", "divulgacao responsavel", "recompensa* bugs", "divulgacao vulnerabilidade*"],
+        "tr": ["hata avci*", "odul program*", "sorumlu bildirim"],
+        "uk": ["bug bounty", "баг баунті", "розкрит* вразлив*"],
+        "zh-CN": ["漏洞赏金", "漏洞披露", "漏洞奖励"]
+      }
+    },
+    "data_export": {
+      "terms": {
+        "de": ["datenexport", "daten exportier*", "datenubertragbarkeit"],
+        "en": ["export data", "data export", "data portab*", "extract data", "machine readable"],
+        "es": ["exporta* datos", "portabilidad"],
+        "fr": ["export* donnees", "portabilite"],
+        "id": ["ekspor data", "mengekspor", "portabilitas"],
+        "it": ["esporta* dati", "portabilita"],
+        "ja": ["エクスポート", "データポータビリティ"],
+        "ko": ["내보내기", "내보낼", "데이터 이동성"],
+        "nl": ["gegevens exporter*", "data export*", "overdraagbaarheid"],
+        "pl": ["eksport* dan*", "przenoszen* dan*"],
+        "pt-BR": ["exporta* dados", "portabilidade"],
+        "tr": ["veri* disa aktar*", "veri tasinabilir*", "veri* dis* aktar*"],
+        "uk": ["експорт* дан*", "перенесен* дан*"],
+        "zh-CN": ["导出", "可携带"]
+      }
+    },
+    "data_classification": {
+      "terms": {
+        "de": ["datenklassifizierung", "klassifizier* daten", "klassifizier* information*", "informationsklassifizierung"],
+        "en": ["data classif*", "classif* data", "classif* information", "information classif*"],
+        "es": ["clasific* datos", "clasific* informacion"],
+        "fr": ["classif* donnees", "classif* information*"],
+        "id": ["klasifikasi data", "klasifikasi informasi"],
+        "it": ["classific* dati", "classific* informazion*"],
+        "ja": ["データ分類", "情報分類", "情報の分類", "データの分類"],
+        "ko": ["데이터 분류", "정보 분류"],
+        "nl": ["classific* gegevens", "dataclassificatie", "classific* informatie"],
+        "pl": ["klasyfik* dan*", "klasyfik* informacj*"],
+        "pt-BR": ["classific* dados", "classific* informac*"],
+        "tr": ["veri* siniflandir*", "bilgi* siniflandir*"],
+        "uk": ["класифік* дан*", "класифік* інформац*"],
+        "zh-CN": ["数据分类", "信息分类", "数据分级"]
+      }
+    },
+    "data_loss_prevention": {
+      "terms": {
+        "de": ["dlp", "datenverlust*", "datenabfluss*"],
+        "en": ["dlp", "data loss prevention", "data leak* prevent*", "data leakage"],
+        "es": ["dlp", "prevencion perdida datos", "prevencion fuga*"],
+        "fr": ["dlp", "fuite* donnees prevention", "prevention perte donnees"],
+        "id": ["dlp", "pencegahan kehilangan data", "pencegahan kebocoran"],
+        "it": ["dlp", "prevenzione perdita dati"],
+        "ja": ["dlp", "情報漏えい対策", "情報漏洩対策", "データ損失防止"],
+        "ko": ["dlp", "데이터 유출 방지", "정보 유출 방지"],
+        "nl": ["dlp", "dataverlies", "gegevensverlies"],
+        "pl": ["dlp", "zapobiegan* utrac*", "zapobiegan* wyciek*"],
+        "pt-BR": ["dlp", "prevencao perda dados"],
+        "tr": ["dlp", "veri sizinti* onle*", "veri kayb* onle*"],
+        "uk": ["dlp", "запобіган* втрат*", "запобіган* виток*"],
+        "zh-CN": ["dlp", "数据防泄漏", "数据丢失防护"]
+      }
+    },
+    "media_disposal": {
+      "insteadOf": ["deletion"],
+      "terms": {
+        "de": ["datentrager* entsorg*", "festplatten entsorg*", "datentragervernichtung", "hardware entsorg*", "vernicht* datentrager*"],
+        "en": ["hard drive* dispos*", "dispos* media", "dispos* hardware", "dispos* equipment", "destroy* drives", "destroy* media", "destruct* media", "saniti* media"],
+        "es": ["discos duros elimin*", "eliminacion equipos", "destruccion soportes", "eliminacion soportes"],
+        "fr": ["disques durs elimin*", "mise rebut", "destruction supports", "supports destruction"],
+        "id": ["pemusnahan media", "pembuangan perangkat", "pemusnahan perangkat"],
+        "it": ["dischi smalt*", "smaltimento", "distruzione supporti"],
+        "ja": ["媒体 廃棄", "ハードディスク 廃棄", "機器 廃棄"],
+        "ko": ["저장매체 폐기", "하드디스크 폐기", "매체 파기"],
+        "nl": ["harde schijven vernietig*", "vernietiging gegevensdragers", "gegevensdragers afvoer*"],
+        "pl": ["nosnik* niszcz*", "utylizacj* sprzet*", "utylizacj* nosnik*", "dysk* utyliz*"],
+        "pt-BR": ["descarte midia*", "descarte equipamento*", "descart* discos", "destruicao midia*"],
+        "tr": ["disk* imha", "donanim* imha", "medya* imha", "ortam* imha"],
+        "uk": ["знищен* носі*", "утилізац* носі*", "утилізац* обладнан*"],
+        "zh-CN": ["介质销毁", "硬盘 销毁", "设备 处置", "介质 处置"]
+      }
+    },
+    "email_security": {
+      "terms": {
+        "de": ["e-mail* *verschlussel*", "e-mail sicherheit", "dmarc", "spf", "dkim", "spamfilter*"],
+        "en": ["email* encrypt*", "encrypt* email*", "email security", "dmarc", "spf", "dkim", "spam filter*", "anti phishing"],
+        "es": ["correo* cifra*", "seguridad correo", "dmarc", "spf", "dkim"],
+        "fr": ["e-mail* chiffre*", "courriel* chiffre*", "securite messagerie", "dmarc", "spf", "dkim"],
+        "id": ["enkripsi email", "keamanan email", "dmarc", "spf", "dkim"],
+        "it": ["e-mail cifra*", "email cifra*", "sicurezza e-mail", "dmarc", "spf", "dkim"],
+        "ja": ["メール 暗号", "メールセキュリティ", "dmarc", "spf", "dkim"],
+        "ko": ["이메일 암호화", "이메일 보안", "메일 보안", "dmarc", "spf", "dkim"],
+        "nl": ["e-mail* versleutel*", "e-mailbeveiliging", "dmarc", "spf", "dkim"],
+        "pl": ["e-mail* szyfr*", "poczt* szyfr*", "bezpieczenstw* poczt*", "dmarc", "spf", "dkim"],
+        "pt-BR": ["e-mail* criptograf*", "seguranca e-mail", "dmarc", "spf", "dkim"],
+        "tr": ["e-posta* sifre*", "e-posta guvenlig*", "dmarc", "spf", "dkim"],
+        "uk": ["шифр* пошт*", "безпек* пошт*", "dmarc", "spf", "dkim"],
+        "zh-CN": ["邮件 加密", "邮件安全", "dmarc", "spf", "dkim"]
+      }
+    },
+    "asset_inventory": {
+      "terms": {
+        "de": ["asset inventar*", "bestandsverzeichnis*", "assetmanagement", "inventar*", "werteverzeichnis"],
+        "en": ["asset inventory", "asset management", "inventory hardware", "inventory software", "inventory assets", "asset register"],
+        "es": ["inventario*", "gestion activos"],
+        "fr": ["inventaire*", "gestion actifs"],
+        "id": ["inventaris aset", "manajemen aset"],
+        "it": ["inventario*", "gestione asset", "gestione beni"],
+        "ja": ["資産管理", "資産台帳", "資産目録"],
+        "ko": ["자산 관리", "자산관리", "자산 목록", "자산 대장"],
+        "nl": ["activabeheer", "inventaris*", "assetbeheer", "bedrijfsmiddelen"],
+        "pl": ["inwentaryzacj*", "zarzadz* aktyw*", "rejestr* aktyw*"],
+        "pt-BR": ["inventario*", "gestao ativos"],
+        "tr": ["varlik envanter*", "varlik yonet*", "varlik* liste*"],
+        "uk": ["інвентариз*", "реєстр* актив*", "керуван* активами"],
+        "zh-CN": ["资产清单", "资产管理", "资产 登记"]
+      }
+    },
+    "system_hardening": {
+      "terms": {
+        "de": ["hartung*", "gehartet*", "sichere konfiguration*", "basiskonfiguration*"],
+        "en": ["harden*", "secure baseline*", "baseline configuration*", "cis benchmark*"],
+        "es": ["bastionado", "endurecimiento", "hardening", "configuracion* segura*"],
+        "fr": ["durcissement", "durcis", "configuration* securisee*"],
+        "id": ["hardening", "konfigurasi aman", "pengerasan"],
+        "it": ["hardening", "configurazion* sicur*"],
+        "ja": ["ハードニング", "堅牢化", "要塞化", "セキュアな構成"],
+        "ko": ["하드닝", "보안 설정 기준", "서버 강화"],
+        "nl": ["hardening", "gehard", "veilige configuratie*"],
+        "pl": ["hardening*", "utwardzan*", "bezpieczn* konfiguracj*"],
+        "pt-BR": ["hardening", "configurac* segura*", "endurecimento"],
+        "tr": ["sikilastirma*", "guvenli yapilandir*", "temel yapilandir*"],
+        "uk": ["посилен* захист* систем", "базов* конфігурац*", "безпечн* конфігурац*"],
+        "zh-CN": ["加固", "安全基线", "基线配置"]
+      }
+    },
+    "independent_audit": {
+      "terms": {
+        "de": ["externe audits", "interne audits", "internes audit", "unabhangige* prufung*", "auditrecht*", "externes audit"],
+        "en": ["independent audit*", "external audit*", "internal audit*", "audit* security program*", "right to audit"],
+        "es": ["auditoria* externa*", "auditoria* interna*", "auditoria* independiente*", "derecho auditoria"],
+        "fr": ["audit* externe*", "audit* interne*", "audit* independant*", "droit audit"],
+        "id": ["audit internal", "audit eksternal", "audit independen", "hak audit"],
+        "it": ["audit intern*", "audit estern*", "audit indipendent*", "diritto audit"],
+        "ja": ["内部監査", "外部監査", "独立監査", "第三者監査", "監査権"],
+        "ko": ["내부 감사", "내부감사", "외부 감사", "독립 감사", "감사권"],
+        "nl": ["externe audit*", "interne audit*", "onafhankelijke audit*", "auditrecht*"],
+        "pl": ["audyt* wewnetrzn*", "audyt* zewnetrzn*", "niezalezn* audyt*", "praw* audytu"],
+        "pt-BR": ["auditoria* extern*", "auditoria* intern*", "auditoria* independente*", "direito auditoria"],
+        "tr": ["bagimsiz denetim*", "dis denetim*", "ic denetim*", "denetim hakki"],
+        "uk": ["внутрішн* аудит*", "зовнішн* аудит*", "незалежн* аудит*"],
+        "zh-CN": ["内部审计", "外部审计", "独立审计", "审计权"]
+      }
+    },
+    "results_shared": {
+      "terms": {
+        "de": ["ergebnisse teil*", "ergebnisse bereitstell*", "bericht* bereitstell*", "bericht* teil*", "zusammenfassung bereitstell*"],
+        "en": ["result* shared", "share* result*", "share report*", "summary shared", "share summary", "provide summary", "provide report*", "copy report"],
+        "es": ["compart* resultados", "compart* informe*", "proporciona* informe*"],
+        "fr": ["partag* resultats", "partag* rapport*", "fourni* rapport*", "fourni* synthese"],
+        "id": ["hasil dibagikan", "berbagi laporan", "membagikan laporan"],
+        "it": ["condivi* risultati", "condivi* rapport*", "fornire rapport*", "condivi* report"],
+        "ja": ["結果 共有", "報告書 共有", "レポート 共有", "報告書 提供"],
+        "ko": ["결과 공유", "보고서 공유", "보고서 제공"],
+        "nl": ["resultaten del*", "resultaten gedeeld", "rapport* del*", "rapport* gedeeld"],
+        "pl": ["udostepn* wynik*", "udostepn* raport*"],
+        "pt-BR": ["compartilh* resultados", "compartilh* relatorio*", "fornec* relatorio*"],
+        "tr": ["sonuc* paylas*", "rapor* paylas*", "ozet* paylas*"],
+        "uk": ["надат* звіт*", "ділит* результат*", "поділит* звіт*"],
+        "zh-CN": ["结果 共享", "报告 共享", "提供 报告", "分享 报告"]
+      }
+    },
+    "customer_support": {
+      "terms": {
+        "de": ["kundensupport", "kundendienst", "supportzeiten", "24 7"],
+        "en": ["customer support", "support hours", "24 7", "help desk", "technical support"],
+        "es": ["soporte tecnico", "atencion cliente", "24 7"],
+        "fr": ["support client", "assistance technique", "24 7"],
+        "id": ["dukungan pelanggan", "dukungan teknis", "24 7"],
+        "it": ["assistenza clienti", "supporto tecnico", "24 7"],
+        "ja": ["カスタマーサポート", "サポート体制", "サポート時間", "24時間"],
+        "ko": ["고객 지원", "기술 지원", "24시간"],
+        "nl": ["klantenservice", "klantondersteuning", "technische ondersteuning", "24 7"],
+        "pl": ["wsparci* technicz*", "wsparci* klient*", "24 7"],
+        "pt-BR": ["suporte tecnico", "suporte cliente", "atendimento cliente", "24 7"],
+        "tr": ["musteri destek", "musteri desteg*", "teknik destek", "7 24"],
+        "uk": ["підтримк* клієнт*", "технічн* підтримк*", "24 7"],
+        "zh-CN": ["客户支持", "技术支持", "客服"]
+      }
+    },
+    "accessibility": {
+      "terms": {
+        "de": ["wcag", "barrierefrei*"],
+        "en": ["wcag", "accessibility statement", "accessible disabilit*", "web accessibility", "accessibility standard*"],
+        "es": ["wcag", "accesibilidad"],
+        "fr": ["wcag", "rgaa", "accessibilite"],
+        "id": ["wcag", "aksesibilitas"],
+        "it": ["wcag", "accessibilita"],
+        "ja": ["wcag", "アクセシビリティ"],
+        "ko": ["wcag", "웹 접근성"],
+        "nl": ["wcag", "toegankelijkheidsverklaring*", "digitale toegankelijkheid"],
+        "pl": ["wcag", "dostepnosc* cyfrow*"],
+        "pt-BR": ["wcag", "acessibilidade"],
+        "tr": ["wcag", "erisilebilirlik beyan*", "engelli erisim*"],
+        "uk": ["wcag", "цифров* доступн*"],
+        "zh-CN": ["wcag", "无障碍"]
+      }
+    }
+  }
+}

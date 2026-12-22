@@ -3,9 +3,9 @@
 //! exported once every answer is approved.
 //!
 //! Program management uploads a questionnaire, asks for suggestions, edits and approves each
-//! answer, and completes it. A suggestion fills only a question with no answer, and only from a
-//! reviewed source: a library entry whose question matches, or a paragraph of an in-force policy
-//! that holds every term of the question. A suggestion is never exported: the export carries
+//! answer, and completes it. A suggestion fills only a question with no answer: from a reviewed
+//! source (`suggest`), or, where the workspace turned AI drafting on, from a model that was given
+//! the matching records (`draft`). A suggestion is never exported: the export carries
 //! approved answers only, and a questionnaire is completed only when every answer is approved.
 //! From then on the API refuses every change and the database refuses every write to it.
 
@@ -28,6 +28,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    ai_drafting::DraftingSource,
     control_register::{PAGE_SIZE, policies::CONTENT_MAX, policies::roster::csv_safe_cell},
     errors,
     limits::TITLE_MAX,
@@ -35,8 +36,11 @@ use crate::{
     valid_id, validation,
 };
 
+pub mod draft;
 pub mod library;
 pub mod parse;
+pub mod suggest;
+pub(crate) mod topics;
 
 /// Whether a questionnaire is still being answered or was completed and sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
@@ -54,7 +58,7 @@ pub enum SecurityQuestionnaireStatus {
 pub enum SecurityQuestionState {
     /// No answer yet.
     Open,
-    /// Filled from the answer library or a policy, not reviewed by a person.
+    /// Filled from the answer library, a policy or an AI draft, not reviewed by a person.
     Suggested,
     /// Written or edited by a person, not approved.
     Drafted,
@@ -69,6 +73,8 @@ pub enum SecurityQuestionState {
 pub enum AnswerSourceKind {
     Library,
     Policy,
+    /// Written by the workspace's own AI model from the records in draftSources.
+    Draft,
 }
 
 /// One questionnaire with its progress.
@@ -133,6 +139,13 @@ pub struct SecurityQuestion {
     /// The library entry's question, or the policy revision's title.
     #[schema(required = true)]
     pub source_title: Option<String>,
+    /// Why the source was suggested: the topics (IDs of the server's topic list) the question and
+    /// its source share. Empty when they matched on their words, or a person chose the answer.
+    pub matched_topics: Vec<String>,
+    /// The records an AI draft was written from.
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    pub draft_sources: Option<Vec<DraftingSource>>,
     /// Raised by every change; an answer is saved against the revision it was read at.
     pub revision: i32,
     #[sqlx(json(nullable))]
@@ -398,6 +411,8 @@ const QUESTION_SELECT: &str = concat!(
                 WHEN 'library' THEN library.question
                 WHEN 'policy' THEN policy_revision.title
             END AS source_title,
+            question.matched_topics,
+            question.draft_sources,
             question.revision, ",
     person_sql!("question.workspace_id", "question.updated_by_member_id"),
     " AS updated_by,
@@ -1028,6 +1043,8 @@ pub async fn answer(
                  ELSE source_answer_id END,
              source_policy_id = CASE WHEN $6::text IS DISTINCT FROM 'policy' THEN NULL ELSE source_policy_id END,
              source_policy_revision = CASE WHEN $6::text IS DISTINCT FROM 'policy' THEN NULL ELSE source_policy_revision END,
+             matched_topics = CASE WHEN $6::text IS NULL OR $7::bigint IS NOT NULL THEN '{}' ELSE matched_topics END,
+             draft_sources = CASE WHEN $6::text IS DISTINCT FROM 'draft' THEN NULL ELSE draft_sources END,
              revision = revision + 1,
              updated_by_member_id = $8,
              updated_at = statement_timestamp()
@@ -1047,124 +1064,6 @@ pub async fn answer(
     let detail = read_detail(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
-}
-
-#[utoipa::path(
-    post,
-    path = "/api/security-questionnaires/{id}/suggestions",
-    operation_id = "suggestSecurityAnswers",
-    params(("id" = String, Path, description = "Security questionnaire ID")),
-    request_body = SuggestSecurityAnswers,
-    responses(
-        (status = 200, description = "Every question with no answer that the answer library or an in-force policy matches now holds a suggestion; the questionnaire as it stands now", body = SecurityQuestionnaireSuggestions),
-        (status = 400, description = "Invalid request", body = ApiError),
-        (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Program management or matching session required", body = ApiError),
-        (status = 404, description = "Security questionnaire unavailable in this scope", body = ApiError),
-        (status = 409, description = "The questionnaire is completed (questionnaire_completed)", body = ApiError),
-        (status = 500, description = "Suggestions could not be stored", body = ApiError)
-    )
-)]
-pub async fn suggest(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
-    payload: Result<Json<SuggestSecurityAnswers>, JsonRejection>,
-) -> Result<Json<SecurityQuestionnaireSuggestions>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| errors::invalid())?;
-    let id = validation::positive_id(&id)?;
-    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
-    lock_open(&mut tx, &member, id).await?;
-
-    // A library entry matches when every term of one question is in the other, so a short
-    // library question matches a longer wording of it and the other way round. A policy
-    // paragraph matches when it holds every term of the question. The best-ranked match wins,
-    // the library first: it holds answers a person already reviewed for questionnaires.
-    let filled = sqlx::query(
-        "WITH open_question AS (
-             SELECT question.position, plainto_tsquery('english', question.question) AS terms,
-                    to_tsvector('english', question.question) AS words
-             FROM security_questionnaire_questions question
-             WHERE question.workspace_id = $1 AND question.questionnaire_id = $2
-               AND question.state = 'open'
-         ),
-         from_library AS (
-             SELECT DISTINCT ON (open_question.position)
-                    open_question.position, entry.id, entry.answer
-             FROM open_question
-             JOIN questionnaire_answers entry
-               ON entry.workspace_id = $1 AND entry.archived_at IS NULL
-              AND (to_tsvector('english', entry.question) @@ open_question.terms
-                   OR open_question.words @@ plainto_tsquery('english', entry.question))
-             ORDER BY open_question.position,
-                      ts_rank_cd(entry.search, open_question.terms) DESC,
-                      entry.updated_at DESC, entry.id DESC
-         ),
-         in_force AS (
-             SELECT revision.policy_id, revision.revision, paragraph.text
-             FROM program_policy_revision_lifecycle lifecycle
-             JOIN program_policies policy
-               ON (policy.workspace_id, policy.id) = (lifecycle.workspace_id, lifecycle.policy_id)
-              AND policy.retired_at IS NULL
-             JOIN program_policy_revisions revision
-               ON (revision.workspace_id, revision.policy_id, revision.revision)
-                  = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
-             CROSS JOIN LATERAL (
-                 SELECT btrim(part) AS text
-                 FROM regexp_split_to_table(revision.content, '\\n[[:space:]]*\\n') AS part
-                 WHERE btrim(part) <> ''
-             ) paragraph
-             WHERE lifecycle.workspace_id = $1 AND lifecycle.state = 'in_force'
-         ),
-         from_policy AS (
-             SELECT DISTINCT ON (open_question.position)
-                    open_question.position, in_force.policy_id, in_force.revision, in_force.text
-             FROM open_question
-             JOIN in_force ON to_tsvector('english', in_force.text) @@ open_question.terms
-             WHERE NOT EXISTS (
-                 SELECT 1 FROM from_library WHERE from_library.position = open_question.position
-             )
-             ORDER BY open_question.position,
-                      ts_rank_cd(to_tsvector('english', in_force.text), open_question.terms) DESC,
-                      in_force.policy_id, in_force.revision DESC
-         ),
-         suggestion AS (
-             SELECT position, 'library' AS source, id AS answer_id, NULL::bigint AS policy_id,
-                    NULL::integer AS policy_revision, answer
-             FROM from_library
-             UNION ALL
-             SELECT position, 'policy', NULL, policy_id, revision, text
-             FROM from_policy
-         )
-         UPDATE security_questionnaire_questions question
-         SET answer = suggestion.answer,
-             state = 'suggested',
-             source = suggestion.source,
-             source_answer_id = suggestion.answer_id,
-             source_policy_id = suggestion.policy_id,
-             source_policy_revision = suggestion.policy_revision,
-             revision = question.revision + 1
-         FROM suggestion
-         WHERE question.workspace_id = $1 AND question.questionnaire_id = $2
-           AND question.position = suggestion.position
-           AND question.state = 'open'",
-    )
-    .bind(&member.workspace_id)
-    .bind(id)
-    .execute(&mut *tx)
-    .await
-    .map_err(errors::database_input)?
-    .rows_affected();
-
-    let detail = read_detail(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(SecurityQuestionnaireSuggestions {
-        access: detail.access,
-        questionnaire: detail.questionnaire,
-        questions: detail.questions,
-        filled: i64::try_from(filled).unwrap_or(i64::MAX),
-    }))
 }
 
 #[utoipa::path(
@@ -1295,6 +1194,8 @@ mod tests {
             source_policy_id: None,
             source_policy_revision: None,
             source_title: None,
+            matched_topics: Vec::new(),
+            draft_sources: None,
             revision: 1,
             updated_by: None,
             updated_at: None,
