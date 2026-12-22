@@ -133,6 +133,7 @@
     "roster": "Örnek üye listesi (önizleme)",
     "codes": "Erişim kodları",
     "identity": "Çalışma alanı kimliği",
+    "signInAndAccess": "Giriş ve erişim",
     "signIn": "Giriş yöntemi",
     "invalidSite": "https://example.com gibi https:// ile başlayan bir adres girin.",
     "siteFailed": "Web sitesi kaydedilemedi. Tekrar deneyin.",

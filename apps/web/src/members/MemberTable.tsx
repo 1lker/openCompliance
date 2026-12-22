@@ -63,13 +63,15 @@ function signInDetail(member: MemberRow, method: SignInMethod): ReactNode {
  * The member's entry, every line under the name: the name, one supporting line (the address and, only where two
  * members share a name, the ID), the role, and, stacked, status with the sign-in state and last sign-in on one line.
  */
-function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarrow, isActivePeek, peekHref, onOpenPeek }: {
+function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarrow, showsRole = true, isActivePeek, peekHref, onOpenPeek }: {
   member: MemberRow;
   method: SignInMethod;
   isSelf: boolean;
   showId: boolean;
   showExampleTag: boolean;
   isNarrow: boolean;
+  /** Off where the role has its own column. */
+  showsRole?: boolean;
   isActivePeek: boolean;
   peekHref?: string;
   onOpenPeek?: (member: MemberRow) => void;
@@ -106,7 +108,7 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
       showId={showId}
       lines={(
         <ItemLines>
-          <Text type="supporting">{memberRoleLabel(member)}</Text>
+          {showsRole && <Text type="supporting">{memberRoleLabel(member)}</Text>}
           {isNarrow && (
             <MemberStatus
               member={member}
@@ -125,7 +127,7 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
 
 /** Invited until the first sign-in, then active; an ended membership is a plain word. */
 function MemberStatus({ member, detail }: { member: MemberRow; detail?: ReactNode }) {
-  return <LifecycleText kind="member" state={memberState(member)} detail={detail} />;
+  return <LifecycleText kind="member" state={memberState(member)} detail={detail} size="supporting" />;
 }
 
 /** Scheduled retention date or tombstone marker shown on deactivated member rows. */
@@ -261,6 +263,8 @@ export default function MemberTable({
       </RowHoverActions>
     ),
   };
+  // The second factor takes the room the role needs, so there the role stays under the name.
+  const hasRoleColumn = method !== "oidc";
   const memberColumn: TableColumn<MemberRow> = {
     key: "member",
     header: t("members.member"),
@@ -273,6 +277,7 @@ export default function MemberTable({
         showId={sharedNames.has(memberLabel(member))}
         showExampleTag={hasMixedRoster}
         isNarrow={false}
+        showsRole={!hasRoleColumn}
         isActivePeek={activePeekId === member.memberId}
         peekHref={peekHref?.(member.memberId)}
         onOpenPeek={onOpenPeek}
@@ -291,10 +296,16 @@ export default function MemberTable({
     width: proportional(1, { minWidth: 0 }),
     renderCell: (member) => twoFactorText(member) && <Text>{twoFactorText(member)}</Text>,
   };
-  // One column set at every width: Role sits under the name and Last sign-in under Status, so Member, Status,
-  // Sign-in and the row menu each keep room in the Settings pane without wrapping a value.
+  const roleColumn: TableColumn<MemberRow> = {
+    key: "role",
+    header: t("members.role"),
+    width: proportional(2, { minWidth: 0 }),
+    renderCell: (member) => <Text>{memberRoleLabel(member)}</Text>,
+  };
+  // Last sign-in sits under Status, so every column keeps room in the Settings pane.
   const columns: TableColumn<MemberRow>[] = [
     memberColumn,
+    ...(hasRoleColumn ? [roleColumn] : []),
     {
       key: "status",
       header: t("members.status"),

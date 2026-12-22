@@ -133,6 +133,7 @@
     "roster": "名簿の例（プレビュー）",
     "codes": "アクセスコード",
     "identity": "ワークスペースの基本情報",
+    "signInAndAccess": "サインインとアクセス",
     "signIn": "サインイン方法",
     "invalidSite": "https://example.com のように https:// で始まるアドレスを入力してください。",
     "siteFailed": "Webサイトを保存できませんでした。再試行してください。",

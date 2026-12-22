@@ -133,6 +133,7 @@
     "roster": "Lista de ejemplo (vista previa)",
     "codes": "Códigos de acceso",
     "identity": "Identidad del espacio de trabajo",
+    "signInAndAccess": "Inicio de sesión y acceso",
     "signIn": "Método de inicio de sesión",
     "invalidSite": "Introduzca una dirección que empiece por https://, como https://example.com.",
     "siteFailed": "No se pudo guardar el sitio web. Inténtelo de nuevo.",
