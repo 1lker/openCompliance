@@ -90,7 +90,7 @@
     "title": "Document goedkeuren",
     "submit": "Document goedkeuren",
     "body": "U keurt revisie {{revision}} goed als eigen tekst van het management. Uw naam en het tijdstip worden vastgelegd. Een latere wijziging vraagt een nieuwe goedkeuring.",
-    "ownRevision": "U hebt dit concept bewerkt. Laat iemand anders goedkeuren of bevestig dat u alleen goedkeurt.",
+    "ownRevision": "U hebt een deel van deze tekst geschreven. Laat iemand anders goedkeuren of bevestig dat u alleen goedkeurt.",
     "alone": "Goedkeuren zonder onafhankelijke goedkeurder",
     "aloneHint": "De geschiedenis toont dat de auteur heeft goedgekeurd.",
     "aloneMark": "Goedgekeurd door de auteur",

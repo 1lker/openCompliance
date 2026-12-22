@@ -76,9 +76,14 @@ CREATE INDEX soc2_document_signed_copies_evidence
     ON soc2_document_signed_copies (workspace_id, evidence_document_id, evidence_document_version)
     WHERE withdrawn_at IS NULL;
 
+-- A delete passes only inside the transaction that retires this exact company (0469).
 CREATE FUNCTION soc2_documents_append_only() RETURNS trigger
     LANGUAGE plpgsql AS $$
 BEGIN
+    IF TG_OP = 'DELETE' AND EXISTS (
+        SELECT 1 FROM platform_deleted_workspaces d
+        WHERE d.id = OLD.workspace_id AND d.deleting_transaction = pg_current_xact_id()
+    ) THEN RETURN OLD; END IF;
     RAISE EXCEPTION '% is append-only', TG_TABLE_NAME USING ERRCODE = '55000';
 END
 $$;

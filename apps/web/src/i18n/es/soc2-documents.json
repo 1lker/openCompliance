@@ -92,7 +92,7 @@
     "title": "Aprobar documento",
     "submit": "Aprobar documento",
     "body": "Aprueba la revisión {{revision}} como texto propio de la dirección. Se registran su nombre y la hora. Un cambio posterior requiere una nueva aprobación.",
-    "ownRevision": "Usted editó este borrador. Pida a otra persona que lo apruebe o confirme que lo aprueba sin nadie más.",
+    "ownRevision": "Usted escribió parte de este texto. Pida a otra persona que lo apruebe o confirme que lo aprueba sin nadie más.",
     "alone": "Aprobar sin un aprobador independiente",
     "aloneHint": "El historial muestra que la aprobó su autor.",
     "aloneMark": "Aprobada por su autor",

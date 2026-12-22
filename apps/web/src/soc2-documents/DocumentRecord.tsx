@@ -182,8 +182,11 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
   // Fill next gap goes on to the following section with a gap after each save; Edit saves one section.
   const isStepping = editor?.kind === "section" && editor.isStep === true;
   const changedSections = document.sections.filter(({ recordsChanged }) => recordsChanged).length;
-  // The signed file belongs to an approved revision, also while a newer draft is being written.
-  const approvedRevision = document.revisions.find(({ approval }) => approval !== null)?.revision;
+  // A signed file belongs to an approved revision: the one open, or the newest one while a draft is open.
+  const approvedRevision = document.approval ? document.revision
+    : document.revisions.find(({ approval }) => approval !== null)?.revision;
+  const canAddSigned = reachesSection(access, "manageSoc2Documents") && approvedRevision !== undefined
+    && (isCurrent || document.approval !== null);
   const removedCopy = document.signedCopies.find(({ id }) => id === removing);
 
   const goTo = (next: { tab?: Soc2DocumentTab; revision?: number | null }) => onNavigateSearch(
@@ -245,7 +248,7 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
       secondaryActions={(
         <PageHeaderMenu label={t("record.more")} items={[
           ...(canManage ? [{ label: t("details.edit"), onClick: () => setEditor({ kind: "details" }) }] : []),
-          ...(canManage && approvedRevision && step?.kind !== "signed"
+          ...(canAddSigned && !(canManage && step?.kind === "signed")
             ? [{ label: t("signed.add"), onClick: () => setEditor({ kind: "signed" }) }] : []),
           { label: t("download.word"), isDisabled: isExporting, onClick: () => void download("docx") },
           { label: t("download.pdf"), isDisabled: isExporting, onClick: () => void download("pdf") },

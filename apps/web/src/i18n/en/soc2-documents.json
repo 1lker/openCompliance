@@ -90,7 +90,7 @@
     "title": "Approve document",
     "submit": "Approve document",
     "body": "You approve revision {{revision}} as management's own text. Your name and the time are recorded. A later edit needs a new approval.",
-    "ownRevision": "You edited this draft. Ask someone else to approve it, or confirm that you approve it alone.",
+    "ownRevision": "You wrote part of this text. Ask someone else to approve it, or confirm that you approve it alone.",
     "alone": "Approve without an independent approver",
     "aloneHint": "The history shows that the author approved it.",
     "aloneMark": "Approved by its author",

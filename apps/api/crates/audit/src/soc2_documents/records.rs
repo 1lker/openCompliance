@@ -56,14 +56,6 @@ pub(super) struct Vendor {
 }
 
 #[derive(sqlx::FromRow)]
-pub(super) struct Incident {
-    pub(super) reference: String,
-    pub(super) title: String,
-    pub(super) detected_on: NaiveDate,
-    pub(super) resolved_on: Option<NaiveDate>,
-}
-
-#[derive(sqlx::FromRow)]
 pub(super) struct Control {
     pub(super) code: Option<String>,
     pub(super) title: String,
@@ -80,11 +72,13 @@ pub(super) struct Records {
     pub(super) connected: Vec<&'static str>,
     pub(super) responsibilities: Vec<Responsibility>,
     pub(super) policies: Vec<String>,
-    /// The window's last day once it is over: the policies are those in force on it. `None` while
+    /// The window's last day once it has come: the policies are those in force on it. `None` while
     /// it is still ahead: they are those in force today.
     pub(super) policies_on: Option<NaiveDate>,
     pub(super) data_kinds: Vec<DataKind>,
-    pub(super) incidents: Vec<Incident>,
+    /// How many incidents, exercises left out. Their titles stay in the incident register, which an
+    /// approver of the document does not read.
+    pub(super) incidents: i64,
     pub(super) categories: Vec<String>,
     pub(super) controls: Vec<Control>,
     pub(super) vendors: Vec<Vendor>,
@@ -320,7 +314,7 @@ pub(super) async fn read(
                             WHERE chosen.workspace_id = $1 AND chosen.engagement_id = $2
                               AND chosen.vendor_id = vendor.id)
                ELSE latest.status = 'in_use' AND latest.processing_role <> 'none' END
-         ORDER BY latest.name, vendor.id LIMIT $3",
+         ORDER BY latest.status <> 'in_use', latest.name, vendor.id LIMIT $3",
     )
     .bind(workspace)
     .bind(engagement)
@@ -353,7 +347,7 @@ pub(super) async fn read(
         policies,
         policies_on: window
             .map(|window| window.through)
-            .filter(|last| *last < today),
+            .filter(|last| *last <= today),
         data_kinds,
         categories,
         controls,
@@ -387,19 +381,15 @@ pub(super) async fn read(
     .fetch_all(&mut *connection)
     .await
     .map_err(unavailable)?;
-    records.incidents = sqlx::query_as::<_, Incident>(
-        "SELECT reference, title, (detected_at AT TIME ZONE 'UTC')::date AS detected_on,
-                (resolved_at AT TIME ZONE 'UTC')::date AS resolved_on
-         FROM incidents
+    records.incidents = sqlx::query_scalar(
+        "SELECT count(*) FROM incidents
          WHERE workspace_id = $1 AND NOT is_exercise
-           AND (detected_at AT TIME ZONE 'UTC')::date BETWEEN $2 AND $3
-         ORDER BY detected_at, id LIMIT $4",
+           AND (detected_at AT TIME ZONE 'UTC')::date BETWEEN $2 AND $3",
     )
     .bind(workspace)
     .bind(window.from)
     .bind(window.through)
-    .bind(READ_MAX)
-    .fetch_all(&mut *connection)
+    .fetch_one(&mut *connection)
     .await
     .map_err(unavailable)?;
     records.vendor_changes = sqlx::query_scalar(

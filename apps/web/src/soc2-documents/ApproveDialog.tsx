@@ -9,7 +9,7 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { approveSoc2Document, OwnRevisionError, type Soc2Document } from "./transport";
 import { useDocumentWrite } from "./useDocumentWrite";
 
-/** Approves the revision shown. Someone who edited the draft says that no one else approved it. */
+/** Approves the revision shown. Someone who wrote part of the text says that no one else approved it. */
 export default function ApproveDialog({ access, document, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess;
   document: Soc2Document;

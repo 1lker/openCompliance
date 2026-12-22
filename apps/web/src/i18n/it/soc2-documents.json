@@ -92,7 +92,7 @@
     "title": "Approva documento",
     "submit": "Approva documento",
     "body": "Approvi la revisione {{revision}} come testo della direzione. Vengono registrati il tuo nome e l’ora. Una modifica successiva richiede una nuova approvazione.",
-    "ownRevision": "Hai modificato questa bozza. Chiedi a qualcun altro di approvarla o conferma che la approvi da solo.",
+    "ownRevision": "Hai scritto parte di questo testo. Chiedi a qualcun altro di approvarlo o conferma che lo approvi da solo.",
     "alone": "Approva senza un approvatore indipendente",
     "aloneHint": "La cronologia mostra che l’ha approvata l’autore.",
     "aloneMark": "Approvata dal suo autore",

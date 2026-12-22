@@ -130,7 +130,7 @@ export async function reviseSoc2Document(access: WorkspaceAccess, id: string, in
   return decodeDocument(await requestControlPayload(pathOf(id), access, send(access, "PUT", { ...input, requestId }, signal)));
 }
 
-/** The member edited the draft and did not say so. Not an `ApiError`: its 403 is no refusal of the member's session. */
+/** The member wrote part of the text and did not say so. Not an `ApiError`: its 403 is no refusal of the member's session. */
 export class OwnRevisionError extends Error {}
 
 export async function approveSoc2Document(access: WorkspaceAccess, id: string,

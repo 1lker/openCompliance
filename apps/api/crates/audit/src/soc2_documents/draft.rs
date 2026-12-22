@@ -13,6 +13,9 @@ use crate::control_register::program_profile::DataKind;
 
 /// How a gap opens. It ends at the next `]`, or at the end of the text when that was deleted.
 const GAP_OPEN: &str = "[Missing: ";
+/// Most characters one list of a section takes, so a drafted section stays shorter than what a save
+/// accepts (`SECTION_MAX`): no section has more than two lists.
+const LIST_CHARS_MAX: usize = 15_000;
 
 // The gaps a missing detail leaves in the text.
 const COMPANY_NAME: &str = "the company's name";
@@ -134,19 +137,33 @@ fn named(name: &str, description: &str) -> String {
     }
 }
 
+/// As many of `items` as one list names: at most `LIST_MAX`, and `LIST_CHARS_MAX` characters.
+fn fitting(items: &[String]) -> &[String] {
+    let mut characters = 0;
+    let fits = items
+        .iter()
+        .take(LIST_MAX)
+        .take_while(|item| {
+            characters += item.chars().count() + 2;
+            characters <= LIST_CHARS_MAX
+        })
+        .count();
+    &items[..fits]
+}
+
 /// `intro` over its items, or nothing when no item is recorded. A list longer than a draft names
 /// is cut and says so in a gap, because a document that silently drops records would be incomplete.
-fn list(intro: &str, mut items: Vec<String>) -> Option<String> {
+fn list(intro: &str, items: Vec<String>) -> Option<String> {
     if items.is_empty() {
         return None;
     }
-    let cut = items.len() > LIST_MAX;
-    items.truncate(LIST_MAX);
-    let mut text = format!("{intro}\n{}", items.join("\n"));
-    if cut {
+    let named = fitting(&items);
+    let mut text = format!("{intro}\n{}", named.join("\n"));
+    if named.len() < items.len() {
         text.push('\n');
         text.push_str(&gap(format!(
-            "this list stops at {LIST_MAX} records, add the rest"
+            "this list stops at {} records, add the rest",
+            named.len()
         )));
     }
     Some(text)
@@ -169,10 +186,12 @@ fn covered(report_type: ReportType, details: &Details) -> String {
 }
 
 fn subservice(records: &Records) -> String {
+    // The read stops after `LIST_MAX`, those in use first.
+    let is_cut = records.vendors.len() > LIST_MAX;
+    let vendors = &records.vendors[..records.vendors.len().min(LIST_MAX)];
     let providers = list(
         "The company uses these providers:",
-        records
-            .vendors
+        vendors
             .iter()
             .filter(|vendor| vendor.in_use)
             .map(|vendor| {
@@ -184,8 +203,7 @@ fn subservice(records: &Records) -> String {
             })
             .collect(),
     );
-    let unused: Vec<String> = records
-        .vendors
+    let unused: Vec<String> = vendors
         .iter()
         .filter(|vendor| !vendor.in_use)
         .map(|vendor| line(&vendor.name))
@@ -200,8 +218,18 @@ fn subservice(records: &Records) -> String {
         (!unused.is_empty()).then(|| {
             gap(format!(
                 "whether the system relies on these providers. The audit names them, but they are \
-                 not recorded as in use: {}",
-                unused.join(", ")
+                 not recorded as in use: {}{}",
+                fitting(&unused).join(", "),
+                if fitting(&unused).len() < unused.len() {
+                    " and others"
+                } else {
+                    ""
+                }
+            ))
+        }),
+        is_cut.then(|| {
+            gap(format!(
+                "the providers after the first {LIST_MAX}, this draft stops there"
             ))
         }),
         Some(gap(
@@ -455,40 +483,19 @@ fn incidents(records: &Records, window: Option<Window>) -> String {
     let Some(window) = window else {
         return gap("the incidents to disclose, or that there were none");
     };
-    let recorded = list(
-        "Incidents recorded for this time:",
-        records
-            .incidents
-            .iter()
-            .map(|incident| {
-                format!(
-                    "- {} {}: detected on {}, {}",
-                    line(&incident.reference),
-                    line(&incident.title),
-                    day(incident.detected_on),
-                    incident.resolved_on.map_or_else(
-                        || "not recorded as resolved".to_owned(),
-                        |date| format!("resolved on {}", day(date))
-                    )
-                )
-            })
-            .collect(),
-    );
-    match recorded {
-        Some(recorded) => join([
-            Some(recorded),
-            Some(gap(
-                "which of these incidents the description must disclose, with their effect. Remove \
-                 the others",
-            )),
-        ]),
-        None => gap(format!(
-            "the incidents to disclose, or that there were none. No incident is recorded from {} \
-             to {}",
-            day(window.from),
-            day(window.through)
-        )),
-    }
+    let recorded = match records.incidents {
+        0 => "No incident is recorded".to_owned(),
+        1 => "1 incident is recorded".to_owned(),
+        many => format!("{many} incidents are recorded"),
+    };
+    // Which one matters to a reader is management's to say, and who approves this text may not
+    // read the incident register: the draft gives the number only.
+    gap(format!(
+        "the incidents to disclose with their effect, or that there were none. {recorded} from {} \
+         to {}",
+        day(window.from),
+        day(window.through)
+    ))
 }
 
 fn scope_changes(records: &Records) -> Vec<String> {
@@ -542,7 +549,11 @@ fn bridge_changes(records: &Records, window: Option<Window>) -> String {
             "vendor started or ended",
             "vendors started or ended"
         ),
-        count(records.incidents.len(), "incident", "incidents"),
+        count(
+            usize::try_from(records.incidents).unwrap_or_default(),
+            "incident",
+            "incidents"
+        ),
     ))
 }
 

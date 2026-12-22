@@ -19,7 +19,7 @@ import { useDocumentWrite } from "./useDocumentWrite";
 /**
  * DESIGN.md pattern 2 (edit form): the text of one section, with a step to its next gap. When the records now give
  * other text than the section was last compared with, that text shows under the field and can replace it; saving
- * settles the difference either way.
+ * settles the difference shown, not one recorded in the meantime.
  */
 export default function EditSectionDrawer({ access, document, section, hasNext, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess;
@@ -46,7 +46,7 @@ export default function EditSectionDrawer({ access, document, section, hasNext, 
     serverError.submitted();
     const input = {
       expectedRevision: document.currentRevision, title: document.title, details: document.details,
-      sections: [{ key: section.key, body: text, compared: recorded !== null }],
+      sections: [{ key: section.key, body: text, ...(recorded !== null && { compared: recorded }) }],
     };
     write.run(input, (requestId, signal) => reviseSoc2Document(access, document.id, input, requestId, signal));
   }

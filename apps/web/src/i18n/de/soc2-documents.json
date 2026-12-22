@@ -90,7 +90,7 @@
     "title": "Dokument genehmigen",
     "submit": "Dokument genehmigen",
     "body": "Sie genehmigen Revision {{revision}} als eigenen Text der Geschäftsleitung. Ihr Name und der Zeitpunkt werden festgehalten. Eine spätere Änderung braucht eine neue Genehmigung.",
-    "ownRevision": "Sie haben diesen Entwurf bearbeitet. Lassen Sie ihn von jemand anderem genehmigen oder bestätigen Sie, dass Sie allein genehmigen.",
+    "ownRevision": "Sie haben einen Teil dieses Textes geschrieben. Lassen Sie ihn von jemand anderem genehmigen oder bestätigen Sie, dass Sie allein genehmigen.",
     "alone": "Ohne unabhängige Genehmigung freigeben",
     "aloneHint": "Der Verlauf zeigt, dass der Verfasser genehmigt hat.",
     "aloneMark": "Vom Verfasser genehmigt",

@@ -90,7 +90,7 @@
     "title": "Belgeyi onayla",
     "submit": "Belgeyi onayla",
     "body": "{{revision}}. revizyonu yönetimin kendi metni olarak onaylıyorsunuz. Adınız ve zaman kaydedilir. Sonraki her düzenleme yeni onay gerektirir.",
-    "ownRevision": "Bu taslağı siz düzenlediniz. Başkasından onay isteyin veya tek başınıza onayladığınızı belirtin.",
+    "ownRevision": "Bu metnin bir bölümünü siz yazdınız. Başkasından onay isteyin veya tek başınıza onayladığınızı belirtin.",
     "alone": "Bağımsız onaylayan olmadan onayla",
     "aloneHint": "Geçmişte, yazanın onayladığı görünür.",
     "aloneMark": "Yazanı onayladı",

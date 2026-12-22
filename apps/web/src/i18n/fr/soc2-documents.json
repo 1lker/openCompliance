@@ -92,7 +92,7 @@
     "title": "Approuver le document",
     "submit": "Approuver le document",
     "body": "Vous approuvez la révision {{revision}} comme texte de la direction. Votre nom et l’heure sont enregistrés. Toute modification ultérieure exige une nouvelle approbation.",
-    "ownRevision": "Vous avez modifié ce brouillon. Demandez l’approbation de quelqu’un d’autre ou confirmez que vous l’approuvez seul.",
+    "ownRevision": "Vous avez rédigé une partie de ce texte. Demandez l’approbation de quelqu’un d’autre ou confirmez que vous l’approuvez seul.",
     "alone": "Approuver sans approbateur indépendant",
     "aloneHint": "L’historique indique que l’auteur l’a approuvée.",
     "aloneMark": "Approuvée par son auteur",

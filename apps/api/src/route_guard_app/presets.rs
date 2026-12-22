@@ -4283,6 +4283,24 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{own}");
     assert_eq!(own["error"], "independent_approver_required");
+    // Approving it alone does not make Priya independent of the same text later.
+    let mut alone = approval("priya", 4).unwrap();
+    alone["singleOperator"] = json!(true);
+    let (status, alone) = call(&app, Method::POST, &approval_path, &manager, Some(alone)).await;
+    assert_eq!(status, StatusCode::OK, "{alone}");
+    let mut retitled = revision("soc2-title-2", 4, "Changed after the approval.").unwrap();
+    retitled["memberId"] = json!("omar");
+    let (status, retitled) = call(&app, Method::PUT, &soc2_path, &omar, Some(retitled)).await;
+    assert_eq!(status, StatusCode::OK, "{retitled}");
+    let (status, own) = call(
+        &app,
+        Method::POST,
+        &approval_path,
+        &manager,
+        approval("priya", 5),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{own}");
 
     // An incident recorded after a bridge letter was written stops its approval. Alex learns that
     // the records changed, never what they say.
@@ -4326,18 +4344,20 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
     .await;
     assert_eq!(status, StatusCode::OK, "{filled}");
     assert_eq!(filled["document"]["gapCount"], 0, "{filled}");
-    sqlx::query(
-        "INSERT INTO incidents (workspace_id, reference, kind, title, description, severity,
-             detected_at, reported_at, reporter_member_id, owner_member_id, created_by_member_id,
-             updated_by_member_id, request_id, request_digest)
-         VALUES ($1, 'INC-SOC2', 'personal_data_breach', 'Mailbox opened', 'Synthetic', 'high',
-             '2026-11-20', '2026-11-20', 'priya', 'priya', 'priya', 'priya', 'soc2-incident',
-             decode(repeat('b', 64), 'hex'))",
-    )
-    .bind(&workspace)
-    .execute(&pool)
-    .await
-    .unwrap();
+    let record_incident = |reference: &'static str| {
+        sqlx::query(
+            "INSERT INTO incidents (workspace_id, reference, kind, title, description, severity,
+                 detected_at, reported_at, reporter_member_id, owner_member_id,
+                 created_by_member_id, updated_by_member_id, request_id, request_digest)
+             VALUES ($1, $2, 'personal_data_breach', 'Mailbox opened', 'Synthetic', 'high',
+                 '2026-11-20', '2026-11-20', 'priya', 'priya', 'priya', 'priya', $2,
+                 decode(repeat('b', 64), 'hex'))",
+        )
+        .bind(&workspace)
+        .bind(reference)
+        .execute(&pool)
+    };
+    record_incident("INC-SOC2").await.unwrap();
     let (status, refused) = call(
         &app,
         Method::POST,
@@ -4348,6 +4368,7 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "soc2_document_records_changed");
+    let mut shown = String::new();
     for (cookie, reads_records) in [(&manager, true), (&alex, false)] {
         let (status, read) = call(&app, Method::GET, &letter_path, cookie, None).await;
         assert_eq!(status, StatusCode::OK, "{read}");
@@ -4360,7 +4381,64 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
         assert_eq!(changed.len(), 1, "{read}");
         assert_eq!(changed[0]["key"], "changes");
         assert_eq!(changed[0]["recorded"].is_string(), reads_records, "{read}");
+        if let Some(recorded) = changed[0]["recorded"].as_str() {
+            shown = recorded.to_owned();
+        }
     }
+    // A save settles only the change its writer saw, not an incident recorded in the meantime.
+    record_incident("INC-SOC2-2").await.unwrap();
+    for (expected, still_changed) in [(2, true), (3, false)] {
+        let (status, compared) = call(
+            &app,
+            Method::PUT,
+            &letter_path,
+            &manager,
+            Some(json!({
+                "workspaceId": workspace, "memberId": "priya", "expectedRevision": expected,
+                "requestId": format!("soc2-letter-compare-{expected}"), "title": "Bridge letter",
+                "details": letter_details,
+                "sections": [{"key": "changes", "body": "Written by management.", "compared": shown}]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{compared}");
+        let changes = compared["document"]["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|section| section["key"] == "changes")
+            .unwrap();
+        assert_eq!(changes["recordsChanged"], still_changed, "{compared}");
+        if let Some(recorded) = changes["recorded"].as_str() {
+            shown = recorded.to_owned();
+        }
+    }
+    // The system description counts incidents: Alex reads it, but not the incident register.
+    let (status, description) = call(
+        &app,
+        Method::POST,
+        "/api/soc2-documents",
+        &manager,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "priya", "requestId": "soc2-description",
+            "kind": "system_description", "reportType": "type2",
+            "details": {"periodFrom": "2025-12-01", "periodThrough": "2026-11-30"}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{description}");
+    let path = format!(
+        "/api/soc2-documents/{}",
+        description["document"]["id"].as_str().unwrap()
+    );
+    let (status, read) = call(&app, Method::GET, &path, &alex, None).await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    let read = read.to_string();
+    assert!(read.contains("2 incidents are recorded"), "{read}");
+    assert!(
+        !read.contains("Mailbox opened") && !read.contains("INC-SOC2"),
+        "{read}"
+    );
 
     // Check exceptions: Alex sees only checks with exception proposals, decides the pending
     // exception, and receives byte-identical 404 on unrelated/foreign/missing checks.

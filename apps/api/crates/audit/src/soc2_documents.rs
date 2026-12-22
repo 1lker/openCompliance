@@ -310,7 +310,7 @@ pub struct Section {
     /// document cannot be approved until someone compares them. Only on the current revision.
     records_changed: bool,
     /// What the records give now, when they changed. Only for members who manage the program: it
-    /// names scope and incidents, which an approver does not read.
+    /// names scope, which an approver does not read.
     #[schema(required = true)]
     recorded: Option<String>,
 }
@@ -355,7 +355,7 @@ pub struct Detail {
     /// The first day the document can be approved, while its period or date is not over yet.
     #[schema(required = true)]
     approvable_from: Option<NaiveDate>,
-    /// True when you edited the draft since its last approval, so your approval is not independent.
+    /// True when you edited the text since its last independent approval, so your approval is not independent.
     edited_by_you: bool,
     signed_copies: Vec<SignedCopy>,
     /// The newest 50 revisions, newest first.
@@ -412,9 +412,11 @@ pub struct Soc2SectionInput {
     key: String,
     #[schema(min_length = 1, max_length = 40000)]
     body: String,
-    /// True when the writer saw what the records give now, so the difference is settled.
-    #[serde(default)]
-    compared: bool,
+    /// The `recorded` text the writer compared this section with. It settles that difference only:
+    /// when the records changed again since, the section still says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    compared: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -440,7 +442,7 @@ pub struct ApproveSoc2Document {
     workspace_id: String,
     member_id: String,
     expected_revision: i32,
-    /// Required when you edited the draft since its last approval; rejected when the approver is independent.
+    /// Required when you edited the text since its last independent approval; rejected when the approver is independent.
     #[serde(default)]
     single_operator: bool,
 }
@@ -664,8 +666,9 @@ impl Row {
     }
 }
 
-/// Whether `member` saved any revision of the draft that ended in `revision`: everything since the
-/// approval before it. Whoever wrote part of a text does not approve it independently.
+/// Whether `member` saved any revision of the text that ended in `revision`: everything since the
+/// independent approval before it. Whoever wrote part of a text does not approve it independently,
+/// and an approval by its own author does not change that.
 async fn edited_draft(
     connection: &mut PgConnection,
     member: &Member,
@@ -680,7 +683,7 @@ async fn edited_draft(
                AND written.revision > COALESCE((
                    SELECT max(approval.revision) FROM soc2_document_approvals approval
                    WHERE approval.workspace_id = $1 AND approval.document_id = $2
-                     AND approval.revision < $3), 0))",
+                     AND approval.revision < $3 AND NOT approval.single_operator), 0))",
     )
     .bind(&member.workspace_id)
     .bind(id)
@@ -1167,9 +1170,11 @@ pub async fn revise(
                 .find(|section| section.key == change.key)
                 .ok_or_else(invalid)?;
             section.body = text(&change.body, SECTION_MAX)?;
-            if change.compared {
-                section.drafted =
-                    draft::body(kind, report_type, &section.key, &details, &records, window);
+            if let Some(compared) = &change.compared {
+                let now = draft::body(kind, report_type, &section.key, &details, &records, window);
+                if *compared == now {
+                    section.drafted = now;
+                }
             }
         }
         insert_revision(
@@ -1422,10 +1427,18 @@ fn printed(row: &Row) -> Document {
     let details = &row.details.0;
     let approval = row.approval.as_ref().map(|approval| {
         format!(
-            "Revision {}, approved by {} on {}",
+            "Revision {}, approved by {} on {}{}",
             row.revision,
-            approval.0.approved_by.display_name,
-            draft::day(approval.0.approved_at.date_naive())
+            match approval.0.approved_by.display_name.trim() {
+                "" => "Name not set",
+                name => name,
+            },
+            draft::day(approval.0.approved_at.date_naive()),
+            if approval.0.single_operator {
+                ". No independent approver: the approver wrote part of this text"
+            } else {
+                ""
+            }
         )
     });
     let mut blocks = vec![Block::Note(match &approval {
