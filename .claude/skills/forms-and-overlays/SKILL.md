@@ -26,14 +26,16 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
 ## Chrome
 
 - A side panel (`FormDrawer`, `PeekPanel`, `InfoDrawer`) is a floating card from 640 px: 8 px clear of the top, end
-  and bottom edges, dialog radius, header bar and footer bar with a permanent hairline, tinted body between them
+  and bottom edges, dialog radius, header bar and footer bar with a permanent hairline, one plain body between them
   (`ui/overlay/panel.css`). Full screen below 640 px. Never restyle it from a screen.
-- Body content sits in section cards. Forms: `FormSection title` per field group (`ui/forms/FormSection.tsx`),
-  identifying fields first; `FieldPair` for two short fields on one row; a section's one action goes in `actions` (end of the heading row); a form with no sections is one card. A
+- Body sections stand on the panel itself under a 16 px semibold title, 40 px apart (32 px on a phone): no card, band or
+  line (product owner, 22 Dec 2026). Forms: `FormSection title` per field group (`ui/forms/FormSection.tsx`),
+  identifying fields first; `FieldPair` for two short fields on one row; a section's one action goes in `actions` (end of the heading row); a form with no sections is one run of fields. A
   stepped drawer puts its `Stepper` in the header with `FormDrawerHeaderContent`.
 - Dialogs keep no header or footer rule; `useScrollEdges` shows a hairline only while content scrolls. No
   `hasDivider` in `src/ui/overlay` (lint).
 - Inset 24 px from 640 px, 16 px below.
+- A field is white with a thin outline (`--oc-field-edge`), its label 13 px medium in secondary ink. Never fill a field grey.
 
 ## Footer
 
@@ -66,7 +68,7 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
 - Facts first (`Facts placement="peek"`): they draw the `Properties` card, label over value in two columns. Then
   titled `PeekBlock`s: each draws its own card with a heading row. No `Card` or `Section` inside a card. Pass the
   record's status to `PeekPanel status`. One `Open full record` in the footer.
-- A record that holds an uploaded file shows it (DESIGN.md "File preview"): a `Preview` band after Properties with
+- A record that holds an uploaded file shows it (DESIGN.md "File preview"): a `Preview` section after Properties with
   `FileIdentity` over `FilePreview extent="summary" open` (a 22rem stage, click opens full screen, `Full screen` in its corner on hover and
   focus, always on touch), `Preview` before `Download` on each version, and the whole file in
   `InfoDialog size="fullscreen"`. Never an `iframe`, `object` or a new tab for an uploaded file.
