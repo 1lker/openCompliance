@@ -1761,6 +1761,18 @@ textarea::placeholder {
   pointer-events: none;
 }
 
+/* A person beside other facts: the initials are higher than a line of text, so the line's facts share one middle line. */
+.oc-facts-line:has(> .oc-fact .oc-person):not(.oc-list-row-meta *),
+.oc-facts-line:not(.oc-list-row-meta *) > .oc-fact .oc-person {
+  align-items: center;
+}
+
+.oc-facts-line:not(.oc-list-row-meta *) > .oc-fact:has(.oc-person)::before {
+  inset-block: 0;
+  display: grid;
+  align-content: center;
+}
+
 .oc-fact-mark {
   position: absolute;
   inset-inline-start: 0;

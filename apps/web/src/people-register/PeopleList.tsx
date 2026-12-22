@@ -205,6 +205,7 @@ export default function PeopleList({
       <FilterSelector
         label={t("peopleList.show")}
         isLabelHidden
+        showsRestingOption
         options={SHOW_OPTIONS}
         value={route.overdue ? "overdue" : "everyone"}
         defaultValue="everyone"

@@ -862,6 +862,7 @@ export default function SoaSection({
               <FilterSelector
                 label={t("applicabilityFilter")}
                 isLabelHidden
+                showsRestingOption
                 options={ENTRY_FILTER_OPTIONS}
                 value={entryFilter}
                 defaultValue="all"
