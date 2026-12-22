@@ -28,7 +28,7 @@ Rules: DESIGN.md §2.1 (forms and the three weights), §2.2 (families), §2.4 (o
 
 - Good (On, Done, Passed, Connected): green soft fill (step 3), green ink (step 11) for text and
   check, so a good result reads at a glance (product owner, 18 Dec 2026).
-- Quiet (In progress, Plain): neutral soft fill (gray a4), primary text (secondary for neutral), only the icon in the
+- Quiet (In progress, Plain): neutral soft fill (gray a3), primary text (secondary for neutral), only the icon in the
   hue.
 - Loud (Attention, Failure, a failed or insufficient check): soft fill, the hue's strong ink.
 - No chip has a ring (product owner, 22 Dec 2026).

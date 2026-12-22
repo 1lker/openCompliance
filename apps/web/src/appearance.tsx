@@ -376,7 +376,7 @@ const progressBarComponents = {
  * - Good (`success`: Passed, Connected, On, Done): the green scale's soft fill (step 3)
  *   and its low-contrast text (step 11) for text and icon, so a good result reads at a glance beside a failed
  *   one (product owner, 18 Dec 2026: "Passed ve Connected ... uygun bir yeşil").
- * - Quiet (`info`, `neutral`: In progress, Plain): a gray alpha 4 fill, primary text (secondary for `neutral`); only the icon carries the hue in step 11 (`StatusMark`
+ * - Quiet (`info`, `neutral`: In progress, Plain): a gray alpha 3 fill, primary text (secondary for `neutral`); only the icon carries the hue in step 11 (`StatusMark`
  *   colours it).
  * - Loud (`warning`, `error`: Attention, Failure, a failed check; Insufficient evidence takes the same treatment in the
  *   blue scale, set in `ui/ui.css` on `.oc-status-badge-gap`): the hue's component background (step 3)
@@ -384,8 +384,8 @@ const progressBarComponents = {
  * Fills never take the Appearance accent. Text keeps 4.5:1 and icons 3:1 on the surface, the muted fill and a current
  * row, light and dark. A chip has one shape, its fill, and no ring around it (product owner, 22 Dec 2026).
  */
-/** The quiet chip's fill: a gray alpha step, so it stays a chip on the page, on a soft surface and on a filled row. */
-const quietChipFill = step("gray", "a4");
+/** The quiet chip's fill: a gray alpha step, so it stays a chip on the page, on a soft surface and on a filled row. Step 3 keeps its secondary text at 4.5:1 on a hovered or current row, where step 4 fell to 4.3:1. */
+const quietChipFill = step("gray", "a3");
 const badgeComponents = {
   badge: {
     base: {
