@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
+  longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
+  in the backup.
 - The command menu does things as well as finding them: it lists what the open record or page offers, such as a
   status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
   page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.
