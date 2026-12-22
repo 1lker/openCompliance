@@ -126111,10 +126111,11 @@
       },
       "CustomRuleState": {
         "type": "string",
-        "description": "Whether a custom rule has a result within its cadence.",
+        "description": "Whether a custom rule has a result that still counts.",
         "enum": [
           "reported",
           "not_reported",
+          "source_disconnected",
           "retired"
         ]
       },

@@ -22993,10 +22993,10 @@ export interface components {
             retiredBy: components["schemas"]["PersonRef"];
         };
         /**
-         * @description Whether a custom rule has a result within its cadence.
+         * @description Whether a custom rule has a result that still counts.
          * @enum {string}
          */
-        CustomRuleState: "reported" | "not_reported" | "retired";
+        CustomRuleState: "reported" | "not_reported" | "source_disconnected" | "retired";
         CustomTestCondition: {
             field: components["schemas"]["CustomTestField"];
             /** @description The tag's key, for `tag` only. */

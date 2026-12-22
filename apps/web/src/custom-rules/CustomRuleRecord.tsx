@@ -45,7 +45,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { isRouteRestricted } from "../workspace-session/selectors";
 import { conditionsText, joinConditions, sourceLabel } from "./conditions";
-import { ReportStateText, ResultCounts } from "./CustomRules";
+import { hidesOldPass, ReportStateText, ResultCounts } from "./CustomRules";
 import CustomTestDrawer from "./CustomTestDrawer";
 import DefineCustomRuleDrawer from "./DefineCustomRuleDrawer";
 import { EvaluatedResources, EvaluationCaution, EvaluationTally } from "./EvaluationSummary";
@@ -289,11 +289,12 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
                   : <TextLink href={workspaceHref("connectors")}>{t("customTests.openConnectors")}</TextLink>} />
             </MetadataListItem>
           )}
-          {(!test || entry.state !== "reported") && (
+          {(!test || (entry.state !== "reported" && entry.state !== "source_disconnected")) && (
             <MetadataListItem label={t("rules.state")}><ReportStateText entry={entry} /></MetadataListItem>
           )}
           <MetadataListItem label={t("rules.latest")}>
-            {latest && results[0] ? <ResultCell result={results[0]} /> : <ResultCounts results={entry.results} />}
+            {hidesOldPass(entry) ? <ReportStateText entry={entry} />
+              : latest && results[0] ? <ResultCell result={results[0]} /> : <ResultCounts results={entry.results} />}
           </MetadataListItem>
           {test ? (
             <>

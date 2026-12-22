@@ -8,7 +8,7 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText, DaysAgo } from "../ui/DateText";
 import { InlineFacts, ListRow, Rows, UrgencyText } from "../ui/layout";
 import { formatLateness } from "../ui/format";
-import { HomeFailedCheckRow } from "../ui/layout/HomeCards";
+import { HomeFailedCheckRow, HomeLeadAction } from "../ui/layout/HomeCards";
 import { Mark } from "../ui/marks/Mark";
 import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -28,6 +28,7 @@ import {
   type WorkKind,
 } from "./transport";
 import { providerDisplay } from "../connectors/providerDisplay";
+import { useConnectionReasons } from "../connectors/useConnectionReasons";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { FailedChecksPeek } from "./FailedChecksPeek";
@@ -47,6 +48,19 @@ const participantSteps = new Set<WorkAction>([
 
 /** A finding needs the next action, since the kind alone does not say whether to report or retest. */
 const findingSteps = new Set<WorkAction>(["record_report", "record_retest", "assign_remediation"]);
+
+/** The actions with words of their own on the button of Home's first row; any other reads `Open`. */
+const leadSteps = new Set<WorkAction>([
+  "acknowledge_policy", "complete_training", "complete_task", "upload_evidence", "record_report", "record_retest",
+  "assign_remediation", "review_control", "open_check", "review_audit", "record_vendor_review", "review_policy",
+  "assign_owner", "open_connection", "verify_fix", "open_corrective_action", "respond", "send_reminders", "review_access",
+]);
+
+/** The verb of a row's own next step ("Upload evidence"). A row of many records opens their list. */
+function leadLabel(item: WorkItem): string {
+  return translate(!isGroupedRow(item) && leadSteps.has(item.primaryAction)
+    ? `myWork.step.${item.primaryAction}` : "myWork.row.open");
+}
 
 /** One row of a queue, with the group the server placed it in. */
 export type QueueRow = WorkItem & { rowKey: string; group: WorkGroupKey };
@@ -326,6 +340,7 @@ export function WorkRows({
   selection,
   isBusy,
   isHome = false,
+  leadKey,
 }: {
   rows: QueueRow[];
   headingId: string;
@@ -339,6 +354,8 @@ export function WorkRows({
   isBusy?: boolean;
   /** Home's rows: the group heading says why, so the end shows only how late or near (`homeRowEnd`). */
   isHome?: boolean;
+  /** Home's row to start with: it shows its action as a button and says how late it is beside its kind. */
+  leadKey?: string;
 }) {
   const { t } = useTranslation("workspace-admin");
   const { view, search, onNavigateSearch } = useWorkspaceRoute();
@@ -347,6 +364,7 @@ export function WorkRows({
   const [openKey, setOpenKey] = useState<string | null>(null);
   const opened = openKey && !activePeekKey ? accounts.get(openKey) : undefined;
   if (openKey && !accounts.has(openKey)) setOpenKey(null);
+  const reasons = useConnectionReasons(access, isHome && rows.some((row) => row.kind === "connector_attention"));
   const narrow = useIsNarrow();
   const List = isHome ? Rows : WorkList;
   const list = (
@@ -452,7 +470,13 @@ export function WorkRows({
           metaFacts.push(step);
           metaText.push(step);
         }
-        if (item.kind === "failed_check") {
+        const isLead = item.rowKey === leadKey;
+        const reason = item.kind === "connector_attention" ? reasons.get(item.id) : undefined;
+        if (reason?.detail && (reason.state === "failing" || reason.state === "degraded")) {
+          metaFacts.push(reason.detail);
+          metaText.push(reason.detail);
+        }
+        if (item.kind === "failed_check" && !isLead) {
           return (
             <HomeFailedCheckRow
               key={item.rowKey}
@@ -468,8 +492,9 @@ export function WorkRows({
           );
         }
         // On a phone a plain deadline can share the owner line. Never replace a separate date or a reason.
-        const inlineDue = narrow && !isIssue && !date && !hasReason(item, showOwner) && Boolean(status);
+        const inlineDue = isLead ? Boolean(status) : narrow && !isIssue && !date && !hasReason(item, showOwner) && Boolean(status);
         if (inlineDue) metaFacts.push(status);
+        const leadAction = isLead && <HomeLeadAction label={leadLabel(item)} title={title} href={href} onClick={onActivate} />;
         return (
           <ListRow
             key={item.rowKey}
@@ -478,7 +503,8 @@ export function WorkRows({
             wrapMeta
             title={source ? <Mark inline kind="connector" id={source.provider}>{title}</Mark>
               : item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
-            status={inlineDue ? undefined : status}
+            status={leadAction ? !narrow && leadAction : inlineDue ? undefined : status}
+            body={leadAction && narrow ? leadAction : undefined}
             date={date}
             meta={metaFacts.length > 0 ? <InlineFacts items={metaFacts} /> : undefined}
             metaTitle={metaFacts.length > 0 ? metaText.join(" · ") : undefined}

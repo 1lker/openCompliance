@@ -1741,7 +1741,19 @@
       "upload_evidence": "Carica evidenze",
       "record_report": "Registra rapporto originale",
       "record_retest": "Registra nuovo test",
-      "assign_remediation": "Assegna intervento correttivo"
+      "assign_remediation": "Assegna intervento correttivo",
+      "review_control": "Riesamina controllo",
+      "open_check": "Apri verifica",
+      "review_audit": "Continua revisione",
+      "record_vendor_review": "Riesamina fornitore",
+      "review_policy": "Riesamina politica",
+      "assign_owner": "Assegna responsabile",
+      "open_connection": "Controlla connessione",
+      "verify_fix": "Verifica correzione",
+      "open_corrective_action": "Apri azione correttiva",
+      "respond": "Rispondi",
+      "send_reminders": "Invia promemoria",
+      "review_access": "Riesamina accessi"
     },
     "scheduled": {
       "management_review": "Riesame di direzione pianificato",
@@ -1863,7 +1875,24 @@
     "auditRequestsUnassigned_many": "{{value}} richieste da assegnare",
     "auditRequestReturned": "Restituita · {{engagement}}",
     "auditRequestReadyToSend": "Pronta per l’invio · {{engagement}}",
-    "auditRequestToReview": "Risposta da esaminare · {{engagement}}"
+    "auditRequestToReview": "Risposta da esaminare · {{engagement}}",
+    "start": {
+      "openAudit": "Apri incarico",
+      "waiting": "In attesa di te",
+      "answered": "Risposta ricevuta, da accettare o restituire",
+      "moreAnswers": "Altre {{value}} richieste con risposta",
+      "nothingWaits": "Nulla ti attende in questo incarico.",
+      "lastTested": "Ultimo test <date/>",
+      "fixOwner": "Responsabile della correzione: {{name}}",
+      "reports": "Rapporti",
+      "things_one": "{{value}} attività ti aspetta.",
+      "things_other": "{{value}} attività ti aspettano.",
+      "things_many": "{{value}} attività ti aspettano.",
+      "retest": "1 rilievo attende il tuo nuovo test.",
+      "report": "1 rilievo attende il tuo rapporto.",
+      "latestReport": "Ultimo rapporto",
+      "scope": "Ambito: {{text}}"
+    }
   },
   "assistants": {
     "permission": {
