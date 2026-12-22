@@ -46350,7 +46350,10 @@ export interface components {
              *     parts, whose figures are added up.
              */
             parts: string[];
-            /** @description One entry per step; null while the framework was not active. */
+            /**
+             * @description One entry per step; null while the framework was not active, and where results that counted
+             *     then have been deleted.
+             */
             requirements: (components["schemas"]["TrendRequirementCount"] | null)[];
             /**
              * @description The tests that support the framework, one entry per step. Empty when no test that ran in
