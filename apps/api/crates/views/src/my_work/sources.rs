@@ -1,4 +1,5 @@
 use super::Source;
+use crate::route_guard::MANAGE_PROGRAM;
 
 mod access_reviews;
 mod ad_hoc_tasks;
@@ -106,3 +107,25 @@ pub const SOURCES: &[&Source] = &[
     &document_signatures::POLICIES,
     &document_signatures::REQUESTS,
 ];
+
+/// SQL predicate: the member named by `column` may open and act on a record that needs program
+/// management. An owner who left, or whose role never included it, does not count.
+fn program_member(column: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM workspace_members program_member
+                 WHERE program_member.workspace_id = $1
+                   AND program_member.member_id = {column}
+                   AND {})",
+        MANAGE_PROGRAM.member_sql("program_member"),
+    )
+}
+
+/// SQL filter of a queue for members who manage the program: records the reader owns, and records
+/// whose named owner cannot open them, which would otherwise reach nobody. A record without any
+/// owner stays under No owner.
+fn owned_or_stuck(column: &str) -> String {
+    format!(
+        " AND ({column} = $2 OR ({column} IS NOT NULL AND NOT ({})))",
+        program_member(column)
+    )
+}

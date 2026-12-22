@@ -1,6 +1,9 @@
 use open_compliance_controls::vulnerabilities::store::EFFECTIVE_STATUS_SQL;
 
-use super::super::{Source, WorkAction, WorkKind};
+use super::{
+    super::{Source, WorkAction, WorkKind},
+    owned_or_stuck, program_member,
+};
 use crate::route_guard::{APPROVE, MANAGE_PROGRAM};
 
 /// Open and in-progress vulnerabilities owned by the member, governed by their immutable
@@ -17,19 +20,15 @@ pub(super) const SOURCE: Source = Source {
     no_owner_items: Some(no_owner),
 };
 
-const ACTIVE_OWNER: &str = "EXISTS (SELECT 1 FROM workspace_members owner
-    WHERE owner.workspace_id = $1
-      AND owner.member_id = v.owner_member_id
-      AND owner.role = 'operator')";
-
 fn query(extra: &str) -> String {
+    let active = program_member("v.owner_member_id");
     format!(
         "SELECT v.id::text AS id, NULL::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 v.title AS title, NULLIF(btrim(v.external_key), '') AS detail,
                 v.due_date AS due_on, NULL::date AS waiting_since,
                 v.owner_member_id AS owner_member_id,
-                ({ACTIVE_OWNER}) AS owner_active,
+                ({active}) AS owner_active,
                 FALSE AS can_move_due_date
          FROM vulnerabilities v
          WHERE v.workspace_id = $1{extra}
@@ -39,7 +38,7 @@ fn query(extra: &str) -> String {
 }
 
 fn items() -> String {
-    query("\n           AND v.owner_member_id = $2")
+    query(&owned_or_stuck("v.owner_member_id"))
 }
 
 fn everyone() -> String {
@@ -47,7 +46,10 @@ fn everyone() -> String {
 }
 
 fn no_owner() -> String {
-    query(&format!("\n           AND NOT ({ACTIVE_OWNER})"))
+    query(&format!(
+        "\n            AND NOT ({})",
+        program_member("v.owner_member_id")
+    ))
 }
 
 /// Proposals to accept a vulnerability's risk that an approver other than the proposer decides. One

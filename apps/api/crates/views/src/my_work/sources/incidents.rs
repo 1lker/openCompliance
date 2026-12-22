@@ -1,8 +1,9 @@
-use open_compliance_audit::incidents::{
-    constants::GDPR_AUTHORITY_DEADLINE_HOURS, store::INCIDENT_OWNERS,
-};
+use open_compliance_audit::incidents::constants::GDPR_AUTHORITY_DEADLINE_HOURS;
 
-use super::super::{Source, WorkAction, WorkKind};
+use super::{
+    super::{Source, WorkAction, WorkKind},
+    owned_or_stuck, program_member,
+};
 use crate::route_guard::MANAGE_PROGRAM;
 
 /// Real personal data breaches (`is_exercise = false`, kind `personal_data_breach` or `both`)
@@ -40,20 +41,10 @@ pub(super) const FOLLOW_UPS: Source = Source {
     no_owner_items: Some(no_owner_follow_ups),
 };
 
-fn active_owner(column: &str) -> String {
-    format!(
-        "EXISTS (SELECT 1 FROM workspace_members owner
-                 WHERE owner.workspace_id = $1
-                   AND owner.member_id = {column}
-                   AND {})",
-        INCIDENT_OWNERS.member_sql("owner"),
-    )
-}
-
 fn breaches_where(extra: &str) -> String {
     let deadline_hours = GDPR_AUTHORITY_DEADLINE_HOURS;
     let max_due_soon_hours = deadline_hours - 1;
-    let active = active_owner("i.owner_member_id");
+    let active = program_member("i.owner_member_id");
     format!(
         "SELECT i.id::text AS id, NULL::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
@@ -90,7 +81,7 @@ fn breaches_where(extra: &str) -> String {
 fn breaches() -> String {
     breaches_where(&format!(
         "\n           AND (i.owner_member_id = $2 OR NOT ({}))",
-        active_owner("i.owner_member_id")
+        program_member("i.owner_member_id")
     ))
 }
 
@@ -101,12 +92,12 @@ fn everyone_breaches() -> String {
 fn no_owner_breaches() -> String {
     breaches_where(&format!(
         "\n           AND NOT ({})",
-        active_owner("i.owner_member_id")
+        program_member("i.owner_member_id")
     ))
 }
 
 fn follow_ups_where(extra: &str) -> String {
-    let active = active_owner("f.owner_member_id");
+    let active = program_member("f.owner_member_id");
     format!(
         "SELECT f.id::text AS id, f.incident_id::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
@@ -124,7 +115,7 @@ fn follow_ups_where(extra: &str) -> String {
 }
 
 fn follow_ups() -> String {
-    follow_ups_where("\n           AND f.owner_member_id = $2")
+    follow_ups_where(&owned_or_stuck("f.owner_member_id"))
 }
 
 fn everyone_follow_ups() -> String {
@@ -134,6 +125,6 @@ fn everyone_follow_ups() -> String {
 fn no_owner_follow_ups() -> String {
     follow_ups_where(&format!(
         "\n           AND NOT ({})",
-        active_owner("f.owner_member_id")
+        program_member("f.owner_member_id")
     ))
 }
