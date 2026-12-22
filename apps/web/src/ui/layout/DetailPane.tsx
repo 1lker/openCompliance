@@ -71,3 +71,15 @@ export function PaneColumns({ facts, children }: { facts: ReactNode; children: R
     </div>
   );
 }
+
+/**
+ * The facts of a pane that has no sections to stand beside them (an Inbox notification): label and value pairs in
+ * one column. Facts that are all blank draw nothing.
+ */
+export function PaneProperties({ children }: { children: ReactNode }) {
+  return (
+    <section className="oc-record-properties" aria-label={commonText("record.properties")}>
+      <RecordPropertiesContext.Provider value="peek">{children}</RecordPropertiesContext.Provider>
+    </section>
+  );
+}

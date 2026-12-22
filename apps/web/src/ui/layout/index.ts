@@ -4,7 +4,7 @@ export { TextLink, type TextLinkProps } from "./TextLink";
 export { AreaNav, type AreaNavItem, type AreaNavProps } from "./AreaNav";
 export { ViewTabs, type ViewTab, type ViewTabsProps } from "./ViewTabs";
 export { CountLinks, type CountLinkItem } from "./CountLinks";
-export { DetailPane, PaneColumns, PaneHeader, type DetailPaneProps, type PaneHeaderProps } from "./DetailPane";
+export { DetailPane, PaneColumns, PaneHeader, PaneProperties, type DetailPaneProps, type PaneHeaderProps } from "./DetailPane";
 export { Facts, splitFacts, type FactItem, type FactsProps } from "./Facts";
 export { DateRangeFilter, type DateRangeFilterProps, type DateRangeValue } from "./DateRangeFilter";
 export { FilterBar, FilterFooter, FilterSelector, NarrowFilters, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
