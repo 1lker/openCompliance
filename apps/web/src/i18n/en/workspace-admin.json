@@ -133,6 +133,7 @@
     "roster": "Example roster (preview)",
     "codes": "Access codes",
     "identity": "Workspace identity",
+    "signInAndAccess": "Sign-in and access",
     "signIn": "Sign-in method",
     "invalidSite": "Enter an address that starts with https://, such as https://example.com.",
     "siteFailed": "Could not save the website. Try again.",

@@ -8,7 +8,7 @@ import { useCallback, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { authenticationQueryOptions } from "../data/authenticationQuery";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
-import { ContentStack, InlineRow, SettingRow, SettingRows } from "../ui/layout";
+import { ContentStack, InlineRow, SettingRow, SettingRows, SettingsGroup } from "../ui/layout";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspaceLanguageRow } from "./LanguagePicker";
 import { MessageTemplateRegister } from "./MessageTemplateRegister";
@@ -176,14 +176,18 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           {showsBrand && (canRename || brand?.logo) && logoRow}
           {showsBrand && canRename && brand && <WorkspaceBrandRow access={access} brand={brand} />}
           {access.workspaceId !== "demo" && reachesSection(access, "workspaceLanguage") && <WorkspaceLanguageRow access={access} />}
+        </SettingRows>
+        {guideRow}
+      </ContentStack>
+      <SettingsGroup title={t("settings.signInAndAccess")}>
+        <SettingRows aria-label={t("settings.signInAndAccess")}>
           <SettingRow label={t("settings.signIn")} labelTooltip={t("settings.serverNote")} value={signInValue} />
           {showsBrand && meets(access, "workspace_administration:workspace") && <SessionSettingsRows access={access} />}
           {showsBrand && meets(access, "workspace_administration:workspace") && <SignInProviderRows access={access} />}
           {showsBrand && meets(access, "workspace_administration:workspace") && <SamlRow access={access} />}
           {showsBrand && meets(access, "workspace_administration:workspace") && <FrameOrigins access={access} />}
         </SettingRows>
-        {guideRow}
-      </ContentStack>
+      </SettingsGroup>
       {showsBrand && meets(access, "workspace_administration:workspace") && brand && (
         <WorkspaceAreas access={access} brand={brand} />
       )}
