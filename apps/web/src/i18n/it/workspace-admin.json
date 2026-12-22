@@ -133,6 +133,7 @@
     "roster": "Elenco di esempio (anteprima)",
     "codes": "Codici di accesso",
     "identity": "Identità dell’area di lavoro",
+    "signInAndAccess": "Accesso e autorizzazioni",
     "signIn": "Metodo di accesso",
     "invalidSite": "Inserire un indirizzo che inizi con https://, ad esempio https://example.com.",
     "siteFailed": "Impossibile salvare il sito web. Riprovare.",

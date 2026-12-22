@@ -133,6 +133,7 @@
     "roster": "Beispielmitglieder (Vorschau)",
     "codes": "Zugangscodes",
     "identity": "Identität des Arbeitsbereichs",
+    "signInAndAccess": "Anmeldung und Zugriff",
     "signIn": "Anmeldemethode",
     "invalidSite": "Geben Sie eine Adresse ein, die mit https:// beginnt, etwa https://example.com.",
     "siteFailed": "Website konnte nicht gespeichert werden. Versuchen Sie es erneut.",
