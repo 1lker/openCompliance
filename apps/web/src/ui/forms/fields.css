@@ -73,10 +73,16 @@
       .astryx-number-input,
       .astryx-selector[data-variant="input"],
       .astryx-multi-selector[data-variant="input"],
-      .astryx-file-input
+      .astryx-file-input:not([data-mode="dropzone"])
     ):not(.oc-filter-bar *) {
     min-height: var(--oc-field-height);
     padding-block: 0;
+    border-radius: var(--oc-field-radius);
+  }
+
+  /* The drop area is a field too: the same fill and solid edge, with the room a dropped file needs. */
+  .astryx-file-input[data-mode="dropzone"] {
+    border-style: solid;
     border-radius: var(--oc-field-radius);
   }
 

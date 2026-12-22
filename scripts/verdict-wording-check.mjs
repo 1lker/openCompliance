@@ -60,10 +60,13 @@ export const RULES = [
 
 /**
  * Lines a rule may match on purpose, as `path` plus a substring of the line. Keep each entry with
- * its reason; the disclaimer itself names no verdict, so it needs none today.
+ * its reason; the disclaimer itself names no verdict, so it needs none.
  */
 export const ALLOWED = [
   // { path: "apps/web/src/example.tsx", text: "\"audit-ready\" is a phrase this product never uses" },
+  // The rule itself: these two lines name the words the product never uses.
+  { path: "docs/design/reference/figures-and-words.md", text: "Never present a verdict of compliance or certification, and never the words" },
+  { path: "docs/design/reference/figures-and-words.md", text: "run by `pnpm --dir apps/web lint`, refuses verdict wording" },
 ];
 
 export function findings(path, text) {

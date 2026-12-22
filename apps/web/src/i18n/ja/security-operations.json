@@ -566,7 +566,7 @@
     "noDefault": "公開資料に値の記載がないため既定値なし",
     "byOperatorOrigin": "運用担当者が設定",
     "defaultValue": "既定値（{{source}}、{{version}}）",
-    "ran": "実行日 <date/>",
+    "ran": "実行 <date/>",
     "filtered_one": "テスト全{{total}}件中{{shown}}件",
     "filtered_other": "テスト全{{total}}件中{{shown}}件",
     "showing_one": "テスト全{{total}}件中{{start}}～{{end}}件を表示",

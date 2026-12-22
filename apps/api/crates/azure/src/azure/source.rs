@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use open_compliance_connectors::microsoft_graph::{
     self, Fetch as _, Graph as GraphClient, RefusalPolicy,
 };
@@ -242,7 +242,6 @@ pub struct Arm {
     deadline: Mutex<Instant>,
     arm_origin: Option<String>,
     backoff_unit: Duration,
-    fixed_now: Option<DateTime<Utc>>,
 }
 
 impl Arm {
@@ -273,7 +272,6 @@ impl Arm {
             deadline: Mutex::new(deadline),
             arm_origin: None,
             backoff_unit: BACKOFF_UNIT,
-            fixed_now: None,
         }
     }
 
@@ -311,20 +309,6 @@ impl Arm {
             graph.set_backoff_unit(unit);
         }
         self
-    }
-
-    /// Fixes the wall-clock timestamp used to evaluate HTTP-date `Retry-After` headers in tests.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_now(mut self, now: DateTime<Utc>) -> Self {
-        self.fixed_now = Some(now);
-        if let Ok(graph) = &mut self.graph {
-            graph.set_now(now);
-        }
-        self
-    }
-
-    fn now(&self) -> DateTime<Utc> {
-        self.fixed_now.unwrap_or_else(Utc::now)
     }
 
     fn arm_base(&self) -> &str {
@@ -373,7 +357,7 @@ impl Arm {
                     return Err(SourceError::RateLimited);
                 }
                 let wait =
-                    microsoft_graph::retry_after_header_saturating(response.headers(), self.now())
+                    microsoft_graph::retry_after_header_saturating(response.headers(), Utc::now())
                         .filter(|wait| !wait.is_zero())
                         .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
                 drop(response);

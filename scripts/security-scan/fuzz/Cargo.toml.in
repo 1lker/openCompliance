@@ -43,6 +43,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "register_csv"
+path = "fuzz_targets/register_csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "migration_archives"
 path = "fuzz_targets/migration_archives.rs"
 test = false

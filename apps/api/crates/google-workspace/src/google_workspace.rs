@@ -390,19 +390,6 @@ impl Directory {
         Reading { users, policies }
     }
 
-    /// Reads the Chrome browser policy, ChromeOS/mobile device inventory, and Chrome browser
-    /// version/extension report inputs for Essential Eight checks. Any source whose read-only
-    /// scope was not granted returns [`SourceError::ScopeDenied`] without calling Google.
-    pub async fn read_essential_eight(
-        &self,
-        customer_id: &str,
-        granted: &[String],
-        access_token: &str,
-    ) -> EssentialEightReading {
-        self.read_essential_eight_with_policy_schemas(customer_id, granted, access_token, &[])
-            .await
-    }
-
     /// Reads the Essential Eight sources while also resolving any distinct Chrome Policy API
     /// sub-namespaces present in operator-configured `extra_policy_schemas` (since Google's
     /// `policySchemaFilter` `*` wildcard is leaf-only).

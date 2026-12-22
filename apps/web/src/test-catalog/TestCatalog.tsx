@@ -588,7 +588,7 @@ function CatalogList({
               ...(shown("supports") ? [{ key: "supports", size: "reference" as const, content: <CodeTags codes={supportsCodes(entry, activeFrameworks, filters.allFrameworks, filters.framework)} /> }] : []),
               // Why a test waits gets a place only in a table where some test waits, so no table keeps an empty column.
               ...(hasReasons ? [{ key: "cadence", size: "reason" as const, content: reason }] : []),
-              ...(shown("run") ? [{ key: "run", size: "person" as const, content: run }] : []),
+              ...(shown("run") ? [{ key: "run", size: "detail" as const, content: run }] : []),
             ]}
             factsUnderTitle
             stackedDetail={reason}

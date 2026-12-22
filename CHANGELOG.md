@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Import from CSV on Risks, Vendors and Assets: each register has a template and reads files of up to 1,000 rows.
+  Before anything is saved, a review names each problem by its line and shows which records are already there.
+  An import only adds records: one with the same name stays as it is, so the same file can be imported again.
 - The command menu does things as well as finding them: it lists what the open record or page offers, such as a
   status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
   page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.
@@ -32,7 +35,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Upgrade applies migration `0581_access_review_schedules`.
 - Access reviews are evidence: a signed-off review can be added to a control as a restricted document, with the likely
   control already chosen. A repeating review that cannot start for any reason now says so and program managers are
-  told once. Upgrade applies migration `0586_access_review_evidence`.
+  told once. Upgrade applies migration `0594_access_review_evidence`.
 - Audit requests reach the people they wait on: a request is in its owner's My work until it is answered,
   requests nobody owns and prepared answers are in the program managers', and an answer that was sent is in the
   auditor's. Each side is told about new requests, answers, returned answers and messages. Only a member who

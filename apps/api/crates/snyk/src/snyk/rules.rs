@@ -1677,17 +1677,6 @@ fn assess_monitored_with(
     (assessment, summary)
 }
 
-/// Pure assessment of Rule 1 (`snyk.repositories-monitored@1`).
-pub fn assess_monitored(inputs: &Inputs) -> MonitoredAssessment {
-    let indexed = IndexedInputs::new(inputs);
-    assess_monitored_with(
-        &indexed,
-        inputs.parameters.monitored.scan_window_days,
-        &inputs.parameters.monitored.in_scope_repositories,
-    )
-    .0
-}
-
 fn severity_rank(severity: &str) -> u8 {
     match severity {
         "critical" => 0,
