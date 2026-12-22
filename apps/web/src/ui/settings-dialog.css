@@ -95,14 +95,14 @@
   padding: var(--spacing-2);
 }
 
-/* The current item is the selected fill alone, as on the rail: no weight change. */
+/* The current section takes the sidebar's own current look: a neutral fill and primary ink, no weight change. */
 .oc-settings-nav-item:hover {
   background-color: var(--color-overlay-hover);
 }
 
 .oc-settings-nav-item[aria-current="page"] {
-  background-color: var(--oc-current-bg);
-  color: var(--oc-current-ink);
+  background-color: var(--oc-gray-a5);
+  color: var(--color-text-primary);
   font-weight: var(--font-weight-normal);
 }
 
