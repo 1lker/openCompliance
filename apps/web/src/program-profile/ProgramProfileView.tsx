@@ -65,7 +65,9 @@ function ListAnswer<K extends string>({ label, description, labels, value, onCha
   return (
     <CheckboxList label={label} description={description} isOptional isDisabled={isDisabled} value={[...value]}
       onChange={(values) => onChange((Object.keys(labels) as K[]).filter((key) => values.includes(key)))}>
-      {(Object.keys(labels) as K[]).map((key) => <CheckboxListItem key={key} value={key} label={labels[key]} />)}
+      {(Object.keys(labels) as K[]).map((key) => (
+        <CheckboxListItem key={key} value={key} align="first-line" label={<Text as="span">{labels[key]}</Text>} />
+      ))}
     </CheckboxList>
   );
 }

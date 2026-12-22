@@ -13,7 +13,7 @@ import { FilterBar, FilterSelector, Page, PageFailure, TabPanel } from "../ui/la
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
-import { PageSkeleton } from "../ui/states/PageSkeleton";
+import { CountToolbarSkeleton, PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { canRunRetentionScope, EVIDENCE_RETENTION_CLASSES } from "./classScope";
 import { ConfigureRetentionDrawer } from "./ConfigureRetentionDrawer";
@@ -311,7 +311,7 @@ export default function EvidenceRetentionPage({
     value, label: t(`retention.classes.${value}`),
   }));
   const toolbar = route.tab === "rules" ? (
-    rulesFilterCount ? <FilterBar count={rulesFilterCount} /> : undefined
+    rulesFilterCount ? <FilterBar count={rulesFilterCount} /> : overviewQuery.isPending ? <CountToolbarSkeleton /> : undefined
   ) : route.tab === "preview" ? (
     <FilterBar label={t("retention.page.filterPreview")} count={previewFilterCount}>
       <FilterSelector

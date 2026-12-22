@@ -1,20 +1,17 @@
 import { useTranslation } from "react-i18next";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
-import { useMemo } from "react";
-import { ItemLines, PublicPanel, RegisterTable } from "../../ui/layout";
+import { Building2 } from "lucide-react";
+import { PublicPanel, PublicSection, PublicVendor, PublicVendorList } from "../../ui/layout";
+import { MarkEmblem } from "../../ui/marks/Mark";
+import { vendorMark } from "../../ui/marks/vendorMark";
 import { PUBLIC_SECTIONS } from "./sections";
-import { Region } from "../../ui/Region";
 import { TrustStatus } from "../TrustStatus";
-import { WrittenText } from "../../ui/WrittenText";
 import { publicProcessingRoleLabels, type PublicSubprocessor } from "./types";
-
-type SubprocessorRow = PublicSubprocessor & { rowKey: string };
 
 /**
  * Read-only public list of subprocessors from the vendor register (IAN-311). Rendered only when
  * the operator has enabled the subprocessor list and at least one active subprocessor exists,
- * showing strictly vendor name, processing role, and status.
+ * showing strictly vendor name, processing role, and status, with the logo of the catalog vendor that
+ * has exactly the published name; a name the catalog or the manifest does not carry keeps the neutral tile.
  */
 export function PublicSubprocessorsSection({
   enabled,
@@ -24,72 +21,31 @@ export function PublicSubprocessorsSection({
   subprocessors: readonly PublicSubprocessor[];
 }) {
   const { t } = useTranslation("trust-center");
-  const rows = useMemo<SubprocessorRow[]>(
-    () => subprocessors.map((item, index) => ({ ...item, rowKey: `${index}:${item.name}` })),
-    [subprocessors],
-  );
-  const columns = useMemo<TableColumn<SubprocessorRow>[]>(
-    () => [
-      {
-        key: "name",
-        header: t("vendors.vendor"),
-        width: proportional(2),
-        renderCell: (row) => <WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>,
-      },
-      {
-        key: "processingRole",
-        header: t("vendors.role"),
-        width: proportional(1),
-        renderCell: (row) => <Text>{t(publicProcessingRoleLabels[row.processingRole])}</Text>,
-      },
-      {
-        key: "status",
-        header: t("vendors.status"),
-        width: proportional(1),
-        renderCell: (row) => <TrustStatus kind="vendor" state={row.status} />,
-      },
-    ],
-    [t],
-  );
-  const narrowColumns = useMemo<TableColumn<SubprocessorRow>[]>(
-    () => [
-      {
-        key: "subprocessor",
-        header: t("role.subprocessor"),
-        width: proportional(1),
-        renderCell: (row) => (
-          <ItemLines
-            lead={<WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>}
-            supporting={<Text type="supporting" color="secondary">{t(publicProcessingRoleLabels[row.processingRole])}</Text>}
-            body={<TrustStatus kind="vendor" state={row.status} />}
-          />
-        ),
-      },
-    ],
-    [t],
-  );
-
-  if (!enabled || rows.length === 0) return null;
+  if (!enabled || subprocessors.length === 0) return null;
 
   return (
-    <Region
+    <PublicSection
+      id={PUBLIC_SECTIONS.subprocessors}
       title={t("vendors.title")}
-      headingId={PUBLIC_SECTIONS.subprocessors}
-      level={2}
+      icon={<Building2 size={18} />}
       description={t("visitor.vendors")}
-      isDescriptionShown
     >
       <PublicPanel>
-      <RegisterTable
-        kind="records"
-        aria-label={t("vendors.title")}
-        data={rows}
-        idKey="rowKey"
-        columns={columns}
-        narrowColumns={narrowColumns}
-        verticalAlign="middle"
-      />
+        <PublicVendorList aria-label={t("vendors.title")}>
+          {subprocessors.map((item, index) => {
+            const mark = vendorMark(item.catalogVendorId);
+            return (
+            <PublicVendor
+              key={`${index}:${item.name}`}
+              mark={<MarkEmblem kind={mark?.kind ?? "vendor"} id={mark?.id ?? null} />}
+              name={<bdi>{item.name}</bdi>}
+              role={t(publicProcessingRoleLabels[item.processingRole])}
+              status={<TrustStatus kind="vendor" state={item.status} />}
+            />
+            );
+          })}
+        </PublicVendorList>
       </PublicPanel>
-    </Region>
+    </PublicSection>
   );
 }

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { PublicCard, PublicCardGrid, PublicCardGroup } from "../../ui/layout";
-import { Region } from "../../ui/Region";
+import { ShieldCheck } from "lucide-react";
+import { PublicCard, PublicCardGrid, PublicCardGroup, PublicCardGroups, PublicSection } from "../../ui/layout";
 import { WrittenText } from "../../ui/WrittenText";
 import { COMMITMENT_ICONS } from "./commitmentIcons";
 import { PUBLIC_SECTIONS } from "./sections";
@@ -31,7 +31,8 @@ function grouped(commitments: readonly TrustCenterCommitment[]): Group[] {
 export function PublicCommitmentsSection({ commitments }: { commitments: readonly TrustCenterCommitment[] }) {
   const { t } = useTranslation("trust-visitor");
   return (
-    <Region title={t("commitments.title")} headingId={PUBLIC_SECTIONS.security} level={2}>
+    <PublicSection id={PUBLIC_SECTIONS.security} title={t("commitments.title")} icon={<ShieldCheck size={18} />}>
+      <PublicCardGroups>
       {grouped(commitments).map((group, at) => (
         <PublicCardGroup
           key={`${at}:${group.title ?? ""}`}
@@ -54,6 +55,7 @@ export function PublicCommitmentsSection({ commitments }: { commitments: readonl
           </PublicCardGrid>
         </PublicCardGroup>
       ))}
-    </Region>
+      </PublicCardGroups>
+    </PublicSection>
   );
 }

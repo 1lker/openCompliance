@@ -225,9 +225,8 @@ export type OverlayFooterActionsProps =
  *
  * - From 640 px up: end-aligned horizontal row (`[Cancel, secondary, Primary]`); `Cancel`, `Back` and any other
  *   text button are the outlined secondary button (`outlinedFooterButtons`).
- * - Below 640 px: full-width stacked actions in DOM and Tab order matching `ConfirmDialog`
- *   (`AlertDialog`): primary or destructive action on top, secondary actions below it, Cancel last.
- *   A shared text pair uses the available row in reading order. A destructive action paired with
+ * - Below 640 px: Cancel and Submit share the available row in reading order. Larger stacks
+ *   put the primary first, secondary actions below it, Cancel last. A destructive action paired with
  *   Cancel stays in desktop order at its natural width.
  *   With `foldBelowNarrow` (peek footers), two actions keep the row from 640 px up instead, and three or
  *   more keep the primary and fold the other buttons into a More menu.
@@ -243,17 +242,20 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
 
   const isChildrenMode = "children" in props && props.children !== undefined;
   const peekFooterBelowNarrow = isChildrenMode && narrow && "foldBelowNarrow" in props && props.foldBelowNarrow === true;
+  const primary = !isChildrenMode ? inspectActionElement(props.primaryAction) : undefined;
   const destructivePair = !isChildrenMode && Boolean(props.cancelAction) && !props.secondaryActions
-    && inspectActionElement(props.primaryAction).variant === "destructive";
+    && primary?.variant === "destructive";
+  // Standard forms share the row by default. Preserve explicit overrides and confirmation layouts.
+  const inlinePair = !isChildrenMode && !props.secondaryActions && (
+    ("inlinePair" in props ? props.inlinePair : undefined) ?? (props.cancelAction && primary?.type === "submit" && !destructivePair ? "share" : false)
+  );
   const rowBelowNarrow = (peekFooterBelowNarrow && collectKeyedActionNodes(props.children).length === 2)
-    || (narrow && destructivePair)
-    || (narrow && "inlinePair" in props && props.inlinePair && !props.secondaryActions);
+    || (narrow && (destructivePair || inlinePair));
   // Peek children are flattened below, so carry the requested layout onto the actual row.
   const sharePair = isChildrenMode
     ? peekFooterBelowNarrow && rowBelowNarrow && isValidElement<ActionsProps>(props.children)
       && props.children.type === Actions && props.children.props.sharePair
-    : "inlinePair" in props && !props.secondaryActions && Boolean(props.cancelAction && props.primaryAction)
-      && (props.inlinePair === "always" ? "always" : props.inlinePair === "share");
+    : Boolean(props.cancelAction && props.primaryAction) && (inlinePair === "always" ? "always" : inlinePair === "share");
   const orderedChildren = isChildrenMode ? orderFooterNodes(props.children, narrow && !rowBelowNarrow) : null;
   const fold = orderedChildren && peekFooterBelowNarrow ? foldFooterNodes(orderedChildren) : null;
   const keyedChildren = fold ? fold.kept : orderedChildren;

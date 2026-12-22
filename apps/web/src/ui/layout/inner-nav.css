@@ -182,6 +182,29 @@
     color var(--duration-fast) var(--ease-standard);
 }
 
+/* Keep the regular label as the width reference so selection cannot change which links fit.
+ * Centre the heavier text in the same cell, borrowing space from the pill padding. */
+.oc-area-nav-label {
+  display: grid;
+  justify-items: center;
+  min-inline-size: 0;
+}
+
+.oc-area-nav-label > span,
+.oc-area-nav-label::before {
+  grid-area: 1 / 1;
+}
+
+.oc-area-nav-label::before {
+  content: attr(data-label);
+  visibility: hidden;
+  font-weight: var(--font-weight-normal);
+}
+
+.oc-area-nav-link[aria-current="page"] .oc-area-nav-label > span {
+  margin-inline: calc(-1 * var(--spacing-1));
+}
+
 .oc-area-nav-link:hover {
   background-color: var(--color-overlay-hover);
   color: var(--color-text-primary);
@@ -204,7 +227,7 @@
 }
 
 /* The count after a current tab's label: the tab's own ink, quieter at 85 % (5.2:1; secondary ink on the fill read at 2.6:1, and 70 % at 3.7:1). */
-.oc-area-nav-link[aria-current="page"] > * {
+.oc-area-nav-link[aria-current="page"] > :not(.oc-area-nav-label) {
   color: inherit;
   opacity: 0.85;
 }
@@ -257,14 +280,16 @@
   min-inline-size: 0;
 }
 
-/* Only side-by-side tabs align with the first line. A stacked bar must stretch to the column. */
+/* Align every primary strip to the first control line, even with only a count, no controls,
+ * or an applied filter line below it. Keep secondary segmented controls at their own height. */
 @media (width >= 40rem) {
-  .oc-view-tabs:has(.oc-filter-bar[data-applied-line="true"]) {
-    align-items: flex-start;
-  }
-
-  .oc-view-tabs:has(.oc-filter-bar[data-applied-line="true"]) > .oc-area-nav {
-    margin-block-start: calc(var(--spacing-1) / 2);
+  .oc-layout-header .oc-area-nav:not(.oc-view-tabs[data-level="secondary"] *) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    align-self: flex-start;
+    /* Include both edges of a bordered selector, the tallest single-line facet. */
+    min-block-size: calc(var(--size-element-md) + 2 * var(--border-width));
   }
 }
 
@@ -417,6 +442,19 @@
   border-radius: var(--radius-full);
   color: var(--color-text-secondary);
   font-weight: var(--font-weight-medium);
+}
+
+/* Secondary labels already have the same weight in both states. */
+.oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-label {
+  display: contents;
+}
+
+.oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-label::before {
+  content: none;
+}
+
+.oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-label > span {
+  margin-inline: 0;
 }
 
 .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link:hover {

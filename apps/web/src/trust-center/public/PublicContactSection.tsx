@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { Link } from "@astryxdesign/core/Link";
-import { DividerRows, PublicPanel } from "../../ui/layout";
-import { Region } from "../../ui/Region";
+import { ArrowUpRight, Link2 } from "lucide-react";
+import { PublicLinkGrid, PublicLinkTile, PublicSection } from "../../ui/layout";
 import { PUBLIC_SECTIONS } from "./sections";
 import type { PublicTrustCenter } from "./types";
 
@@ -13,16 +12,14 @@ export function PublicContactSection({ data }: { data: PublicTrustCenter }) {
   const { t } = useTranslation("trust-visitor");
   if (data.links.length === 0) return null;
   return (
-    <Region title={t("links.title")} headingId={PUBLIC_SECTIONS.links} level={2}>
-      <PublicPanel>
-        <DividerRows as="ul" aria-label={t("links.title")}>
-          {data.links.map((link, index) => (
-            <Link key={`${index}:${link.url}`} href={link.url} target="_blank" rel="noopener noreferrer">
-              <bdi>{link.label}</bdi>
-            </Link>
-          ))}
-        </DividerRows>
-      </PublicPanel>
-    </Region>
+    <PublicSection id={PUBLIC_SECTIONS.links} title={t("links.title")} icon={<Link2 size={18} />}>
+      <PublicLinkGrid aria-label={t("links.title")}>
+        {data.links.map((link, index) => (
+          <PublicLinkTile key={`${index}:${link.url}`} href={link.url} icon={<ArrowUpRight size={16} />}>
+            <bdi>{link.label}</bdi>
+          </PublicLinkTile>
+        ))}
+      </PublicLinkGrid>
+    </PublicSection>
   );
 }

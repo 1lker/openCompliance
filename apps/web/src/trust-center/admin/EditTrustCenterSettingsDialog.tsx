@@ -9,12 +9,16 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useServerError, type FieldProblem } from "../../ui/feedback";
-import { FaviconPreview, InlineRow } from "../../ui/layout";
+import { publicAccentSwatch } from "../../appearance";
+import { ChoiceCards } from "../../ui/forms/ChoiceCards";
+import { FaviconPreview, InlineRow, PublicDesignThumb } from "../../ui/layout";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import { readFavicon } from "./faviconFile";
 import {
   brandAccentLabels,
   type BrandAccent,
+  pageDesignLabels,
+  type PageDesign,
   TRUST_CENTER_SUMMARY_MAX_CHARS,
   TRUST_CENTER_TITLE_MAX_CHARS,
   type TrustCenterSettings,
@@ -33,6 +37,7 @@ export interface EditTrustCenterSettingsInput {
   title: string;
   summary: string | null;
   brandAccent: BrandAccent | null;
+  design: PageDesign;
   /** Omitted keeps the favicon; null removes it; a string is a new file, base64-encoded. */
   favicon?: string | null;
 }
@@ -42,6 +47,8 @@ const ACCENT_OPTIONS = [
   { value: NEUTRAL, label: "accent.neutral" },
   ...(Object.entries(brandAccentLabels) as [BrandAccent, string][]).map(([value, label]) => ({ value, label })),
 ];
+
+const DESIGN_OPTIONS = (Object.entries(pageDesignLabels) as [PageDesign, string][]).map(([value, label]) => ({ value, label }));
 
 function isBrandAccent(value: string): value is BrandAccent {
   return Object.hasOwn(brandAccentLabels, value);
@@ -79,7 +86,8 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 
 /**
  * DESIGN.md §1.6 / §4.9: FormDialog invoked from the Public page section on Trust Center to edit the
- * public heading, the optional summary, the accent and the favicon, saved through
+ * public heading, the optional summary, the design (choice cards with a picture of each), the accent and the favicon,
+ * saved through
  * `PUT /api/trust-center/settings`.
  */
 export default function EditTrustCenterSettingsDialog({
@@ -101,6 +109,7 @@ export default function EditTrustCenterSettingsDialog({
   const [title, setTitle] = useState(settings.title);
   const [summary, setSummary] = useState(settings.summary ?? "");
   const [accent, setAccent] = useState<string>(settings.brandAccent ?? NEUTRAL);
+  const [design, setDesign] = useState<PageDesign>(settings.design);
   const [file, setFile] = useState<File | null>(null);
   const [removeFavicon, setRemoveFavicon] = useState(false);
   const [fileProblem, setFileProblem] = useState<string>();
@@ -178,6 +187,7 @@ export default function EditTrustCenterSettingsDialog({
       title: trimmedTitle,
       summary: trimmedSummary || null,
       brandAccent,
+      design,
       ...(favicon !== undefined ? { favicon } : {}),
     });
   }
@@ -233,6 +243,16 @@ export default function EditTrustCenterSettingsDialog({
           }
         }}
         status={errors.summary ? { type: "error", message: errors.summary } : undefined}
+      />
+      <ChoiceCards
+        isField
+        label={t("page.design")}
+        labelTooltip={t("page.designHint")}
+        choices={DESIGN_OPTIONS.map(({ value, label }) => ({ value, label: t(label) }))}
+        value={design}
+        onChange={setDesign}
+        isDisabled={busy}
+        render={(choice) => <PublicDesignThumb design={choice.value} accent={publicAccentSwatch(accent)} />}
       />
       <Selector
         label={t("page.accent")}

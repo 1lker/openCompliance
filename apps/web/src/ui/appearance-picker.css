@@ -145,3 +145,141 @@
 .oc-thumb-row:nth-of-type(odd) {
   inline-size: 80%;
 }
+
+/* The public Trust Center's designs, each as a small picture for its choice card (`PublicDesignThumb`). */
+.oc-design-thumb {
+  flex-direction: column;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-background-body, var(--color-background-surface));
+}
+
+.oc-design-thumb-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--spacing-1) var(--spacing-1-5);
+  border-block-end: var(--border-width) solid var(--color-border);
+  background: var(--color-background-surface);
+}
+
+.oc-design-thumb-bar i {
+  display: block;
+  inline-size: var(--spacing-1-5);
+  block-size: var(--spacing-1-5);
+  border-radius: var(--radius-full);
+  background: var(--oc-thumb-accent);
+}
+
+.oc-design-thumb-links {
+  display: flex;
+  gap: var(--spacing-0-5);
+}
+
+.oc-design-thumb b {
+  display: block;
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-0-5);
+  border-radius: var(--radius-full);
+  background: var(--color-border-emphasized);
+}
+
+.oc-design-thumb-title,
+.oc-design-thumb-line {
+  display: block;
+  flex: none;
+  border-radius: var(--radius-full);
+}
+
+.oc-design-thumb-title {
+  inline-size: 46%;
+  block-size: var(--spacing-1);
+  background: var(--color-text-primary);
+}
+
+.oc-design-thumb-line {
+  inline-size: 72%;
+  block-size: var(--spacing-0-5);
+  background: var(--color-border-emphasized);
+}
+
+.oc-design-thumb-panel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--spacing-0-5);
+  min-block-size: 0;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-inner);
+  background: var(--color-background-surface);
+}
+
+.oc-design-thumb-body {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--spacing-1);
+  min-block-size: 0;
+  padding: var(--spacing-1-5);
+}
+
+/* Classic: one narrow reading column, the sections one under the other. */
+.oc-design-thumb[data-design="classic"] .oc-design-thumb-body {
+  flex-direction: column;
+  padding-inline: 18%;
+}
+
+.oc-design-thumb[data-design="classic"] .oc-design-thumb-line {
+  margin-block-end: var(--spacing-0-5);
+}
+
+/* Sidebar: a tinted introduction, then the list of sections beside them. */
+.oc-design-thumb-band {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--spacing-0-5);
+  padding: var(--spacing-1-5);
+  background: color-mix(in srgb, var(--oc-thumb-accent) 12%, transparent);
+}
+
+.oc-design-thumb-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  inline-size: 22%;
+  padding-block-start: var(--spacing-0-5);
+}
+
+.oc-design-thumb-side b {
+  inline-size: 100%;
+}
+
+.oc-design-thumb-side b:first-child {
+  background: var(--oc-thumb-accent);
+}
+
+.oc-design-thumb-stack {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  min-inline-size: 0;
+}
+
+/* Grid: every section a card, the introduction beside the first of them. */
+.oc-design-thumb[data-design="grid"] .oc-design-thumb-body {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: 1.3fr 0.8fr 1fr;
+}
+
+.oc-design-thumb[data-design="grid"] .oc-design-thumb-panel {
+  grid-column: span 6;
+  justify-content: center;
+  padding-inline: var(--spacing-1);
+}
+
+.oc-design-thumb[data-design="grid"] .oc-design-thumb-panel:nth-child(1) { grid-column: span 7; }
+.oc-design-thumb[data-design="grid"] .oc-design-thumb-panel:nth-child(2) { grid-column: span 5; }
+.oc-design-thumb[data-design="grid"] .oc-design-thumb-panel:nth-child(3) { grid-column: span 12; }

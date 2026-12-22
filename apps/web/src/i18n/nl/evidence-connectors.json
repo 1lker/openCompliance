@@ -1967,6 +1967,7 @@
       "shorterPeriod": "Het aantal pull requests voor deze periode overschreed de limiet. Kies een kortere periode.",
       "timeLimit": "De tijd is om. Probeer een kortere periode.",
       "pageLimit": "GitHub heeft de paginalimiet voor vergelijkingen bereikt. Probeer een kortere periode.",
+      "checkpoint": "Hervatpunt",
       "continueFromCheckpoint": "De tijd is om. Begin bij het hervatpunt om de rest te verzamelen.",
       "scopeChanged": "De verbinding met GitHub is sinds deze uitvoering gewijzigd. Je kunt deze uitvoering niet aanvullen met de huidige verbinding.",
       "githubUnavailable": "GitHub is niet beschikbaar. Probeer het later opnieuw.",

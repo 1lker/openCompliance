@@ -462,6 +462,7 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
             "workspaceId": workspace_b,
             "memberId": "noor",
             "requestId": "ws-b-sub-create",
+            "catalogVendorId": "amazon-web-services",
             "name": "Workspace B Private Subprocessor",
             "service": "Isolated workspace B hosting",
             "ownerMemberId": "noor",
@@ -685,6 +686,9 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
         .map(|s| s["name"].as_str().unwrap())
         .collect();
     assert_eq!(b_sub_names, ["Workspace B Private Subprocessor"]);
+    // The record was started from a catalog vendor and is published under another name, so the
+    // public page must not name that vendor through its logo.
+    assert_eq!(public_b["subprocessors"][0]["catalogVendorId"], Value::Null);
 
     let (status, _, bytes) = send_raw(
         &fx_a.app,

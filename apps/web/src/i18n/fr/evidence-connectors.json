@@ -2003,6 +2003,7 @@
       "shorterPeriod": "Cette période dépasse la limite de pull requests. Choisissez une période plus courte.",
       "timeLimit": "Le délai est écoulé. Essayez une période plus courte.",
       "pageLimit": "GitHub a atteint la limite de pages de comparaison. Essayez une période plus courte.",
+      "checkpoint": "Point de reprise",
       "continueFromCheckpoint": "Le délai est écoulé. Repartez du point de reprise pour collecter le reste.",
       "scopeChanged": "La connexion GitHub a changé depuis cette exécution. Impossible de rattraper cette collecte avec la connexion actuelle.",
       "githubUnavailable": "GitHub est indisponible. Réessayez plus tard.",

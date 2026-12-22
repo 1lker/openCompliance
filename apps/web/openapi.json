@@ -115954,7 +115954,7 @@
           },
           "itemKey": {
             "type": "string",
-            "description": "The item's key: `system:<id>` or `connector:<provider/rule/target>`."
+            "description": "The item's key: `system:<id>` or `connector:<provider/rule/target>`. A service account\nends when it is revoked, expires or is handed over, and is never confirmed by hand."
           },
           "memberId": {
             "type": "string"
@@ -116924,6 +116924,7 @@
           "health",
           "healthReason",
           "resources",
+          "resourceName",
           "secretReference",
           "previousSecretReference",
           "rotatedAt",
@@ -117019,6 +117020,13 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "resourceName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name the source last reported for the first resource (an organization's name), so a\nscreen names the account rather than show its identifier. Null when the recorded results\ncarry only the identifier."
           },
           "resources": {
             "type": "array",
@@ -164231,6 +164239,7 @@
           "observed",
           "confirmed",
           "still_active",
+          "recorded",
           "not_verified"
         ]
       },
@@ -164244,6 +164253,8 @@
           "targetName",
           "provider",
           "systemId",
+          "serviceAccountId",
+          "serviceAccountEnd",
           "owner",
           "ownerEligible",
           "dueOffsetDays",
@@ -164287,7 +164298,7 @@
           },
           "key": {
             "type": "string",
-            "description": "`connector:<provider/rule/target>` or `system:<id>`."
+            "description": "`connector:<provider/rule/target>`, `system:<id>` or `service-account:<id>`."
           },
           "kind": {
             "$ref": "#/components/schemas/OffboardingSystemKind"
@@ -164321,7 +164332,8 @@
           "owner": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/PersonRef"
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member who owns a checklist task, or who answers for a service account. For one the\nleaver handed over: the member who took it over."
               },
               {
                 "type": "null"
@@ -164352,6 +164364,24 @@
             ],
             "format": "date",
             "description": "The day the removal or checklist completion counts on."
+          },
+          "serviceAccountEnd": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OffboardingServiceAccountEnd",
+                "description": "For a service account that is no longer the leaver's: how it ended."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "serviceAccountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a service account: its ID."
           },
           "state": {
             "$ref": "#/components/schemas/OffboardingState"
@@ -164562,6 +164592,15 @@
           }
         }
       },
+      "OffboardingServiceAccountEnd": {
+        "type": "string",
+        "description": "How a service account stopped being the leaver's.",
+        "enum": [
+          "revoked",
+          "expired",
+          "handed_over"
+        ]
+      },
       "OffboardingSettings": {
         "type": "object",
         "description": "The workspace's offboarding setting.",
@@ -164710,7 +164749,8 @@
           "connector",
           "system",
           "shared_account",
-          "checklist"
+          "checklist",
+          "service_account"
         ]
       },
       "OffboardingSystemResponse": {
@@ -167800,6 +167840,15 @@
             "type": "boolean"
           }
         }
+      },
+      "PageDesign": {
+        "type": "string",
+        "description": "How the public page is laid out. Every design shows the same sections; only where the links to\nthem stand and how the sections are framed differ.",
+        "enum": [
+          "classic",
+          "sidebar",
+          "grid"
+        ]
       },
       "PagerdutyAuditTrailAssessment": {
         "type": "object",
@@ -178644,13 +178693,20 @@
       },
       "PublicSubprocessor": {
         "type": "object",
-        "description": "Read-only public subprocessor entry taken live from the vendor register (IAN-311).\nOnly the fields IAN-311 names appear here; internal vendor fields are never selected or sent.",
+        "description": "Read-only public subprocessor entry taken live from the vendor register (IAN-311).\nOnly the fields IAN-311 names appear here, with the catalog vendor the published name itself\nnames, so the page can show that vendor's logo; internal vendor fields are never selected or sent.",
         "required": [
           "name",
           "processingRole",
           "status"
         ],
         "properties": {
+          "catalogVendorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of the public vendor catalog's entry with exactly the published name, or `null` when\nthe catalog has none. It is worked out from the name alone and never from the catalog vendor\nthe record was started from or linked to: a record published under another name must not\nname its vendor through a logo."
+          },
           "name": {
             "type": "string"
           },
@@ -178683,6 +178739,7 @@
           "privacyUrl",
           "links",
           "brandAccent",
+          "design",
           "faviconUrl",
           "logoUrl",
           "faqs",
@@ -178713,6 +178770,10 @@
               "null"
             ],
             "description": "Address visitors write to with security questions."
+          },
+          "design": {
+            "$ref": "#/components/schemas/PageDesign",
+            "description": "How the page is laid out."
           },
           "documents": {
             "type": "array",
@@ -206117,6 +206178,7 @@
           "ndaExempt",
           "hiddenSections",
           "brandAccent",
+          "design",
           "faviconUrl",
           "faqs",
           "commitments",
@@ -206172,6 +206234,10 @@
                 "type": "null"
               }
             ]
+          },
+          "design": {
+            "$ref": "#/components/schemas/PageDesign",
+            "description": "How the public page is laid out."
           },
           "faqs": {
             "type": "array",
@@ -207865,6 +207931,17 @@
               "null"
             ],
             "description": "The organisation's own domain for the page; null removes it, omitted preserves it. A new\ndomain gets a new proof to publish and starts unverified."
+          },
+          "design": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageDesign",
+                "description": "How the public page is laid out; omitted preserves it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "faqs": {
             "type": [

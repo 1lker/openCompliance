@@ -493,10 +493,11 @@ pub(super) fn checks(
             }
             let collection = Collection {
                 rule,
-                target: Target {
-                    id: config.target.clone(),
-                    name: format!("OpenAI {}", config.target),
-                },
+                target: Target::named(
+                    config.target.clone(),
+                    data.organization_name.as_deref(),
+                    format!("OpenAI {}", config.target),
+                ),
                 run: CollectionRun {
                     requested_scope: vec![
                         [

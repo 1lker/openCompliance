@@ -740,6 +740,7 @@ mod tests {
     use super::*;
     use crate::trust_center::{
         PublicFramework, PublicSubprocessor, PublicTrustCenterDocument, TrustCenterDocumentAccess,
+        branding::PageDesign,
     };
     use crate::vendors::{ProcessingRole, VendorStatus};
 
@@ -777,6 +778,7 @@ mod tests {
                 name: "Northwind Mail".to_owned(),
                 processing_role: ProcessingRole::Subprocessor,
                 status: VendorStatus::InUse,
+                catalog_vendor_id: None,
             }],
             frameworks: vec![PublicFramework {
                 name: "SOC 2".to_owned(),
@@ -789,6 +791,7 @@ mod tests {
             privacy_url: None,
             links: Vec::new(),
             brand_accent: None,
+            design: PageDesign::default(),
             favicon_url: None,
             logo_url: None,
             faqs: Vec::new(),

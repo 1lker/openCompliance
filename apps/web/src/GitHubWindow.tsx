@@ -160,6 +160,8 @@ export default function GitHubWindow({
   const [cutoff, setCutoff] = useState("");
   const [startCheckpoint, setStartCheckpoint] = useState<string>();
   const [result, setResult] = useState<WindowResult>();
+  /** Start of the window the result answers, to tell whether its checkpoint moved past it. */
+  const [resultStart, setResultStart] = useState<string>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
@@ -232,6 +234,7 @@ export default function GitHubWindow({
       const result = await collectWindow(workspaceId, memberId, start, end, requestSignal, backfill?.runId, repositoryId);
       if (!requestSignal.aborted) {
         setResult(result);
+        setResultStart(start);
         if (result.reason !== "non_contiguous_window") onHealthChanged?.();
       }
     } catch (failure) {
@@ -325,7 +328,7 @@ export default function GitHubWindow({
               <WindowResultSummary result={result} onUseCheckpoint={(checkpoint) => {
                 focusNext.current = "until";
                 setStartCheckpoint(checkpoint);
-              }} startCheckpoint={startCheckpoint} />
+              }} start={start} requestedStart={resultStart} />
             )}
           </ContentStack>
         )}
@@ -343,16 +346,24 @@ export default function GitHubWindow({
   );
 }
 
-function WindowResultSummary({ result, startCheckpoint, onUseCheckpoint }: {
+function WindowResultSummary({ result, start, requestedStart, onUseCheckpoint }: {
   result: WindowResult;
-  startCheckpoint?: string;
+  /** The start the form would send now. */
+  start?: string;
+  /** The start this result was collected from. */
+  requestedStart?: string;
   onUseCheckpoint: (checkpoint: string) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const { checkpoint, captured, reason, status } = result;
   const explanation = reason && sourceMessages.get(reason);
+  const checkpointInstant = checkpoint ? exactInstant(checkpoint) : undefined;
+  const requestedInstant = requestedStart ? exactInstant(requestedStart) : undefined;
+  // A run can reach its time limit before recording anything; its old checkpoint is then no progress.
+  const advanced = checkpointInstant !== undefined && requestedInstant !== undefined && checkpointInstant > requestedInstant;
+  const isCurrentStart = checkpointInstant !== undefined && start !== undefined && checkpointInstant === exactInstant(start);
   const message = reason === "run_budget_reached"
-    ? t(checkpoint ? "connectors.githubSchedule.continueFromCheckpoint" : "connectors.githubSchedule.timeLimit")
+    ? t(advanced ? "connectors.githubSchedule.continueFromCheckpoint" : "connectors.githubSchedule.timeLimit")
     : explanation ? t(explanation) : undefined;
   return (
     <CollectionResult
@@ -366,11 +377,11 @@ function WindowResultSummary({ result, startCheckpoint, onUseCheckpoint }: {
           value: t("connectors.githubSchedule.pullCount", { count: captured, amount: connectorCount(captured) }),
         },
         {
-          label: t("providers.github.checkpoint"),
+          label: t("connectors.githubSchedule.checkpoint"),
           value: checkpoint ? <DateText value={checkpoint} withTime /> : t("providers.common.notSet"),
         },
       ]}
-      action={checkpoint && checkpoint !== startCheckpoint && (
+      action={checkpoint && !isCurrentStart && (
         <Actions stretchBelow="narrow">
           <Button label={t("connectors.githubSchedule.useCheckpoint")} variant="secondary"
             onClick={() => onUseCheckpoint(checkpoint)} />

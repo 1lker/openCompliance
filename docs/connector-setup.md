@@ -15,7 +15,7 @@ Every connector can be connected from its own page. An administrator opens the c
 - writes each key to a file only the app's own user can read, under `OPEN_COMPLIANCE_CONNECTOR_RUNTIME_DIRECTORY` (by default a directory under the system temporary directory; `compose.yaml` does not pass this setting, because another directory needs its own mount), and points the connector's `_FILE` setting at it;
 - loads its connectors again, without a restart. If it refuses the settings, the connector's page says why.
 
-A setting the server's environment sets (for example in `.env` or `settings.env`) keeps that value and cannot be changed in the app. Saving keys needs the server encryption secret; the cloud installer always sets one. Connectors no longer need shared sign-in to start, on a server set up either way, and an administrator can run them by hand; [shared sign-in with OIDC and MFA](sign-in-and-access.md#shared-sign-in-with-oidc) is still recommended for the administrators who connect them. Scheduled GitHub and Google Workspace collection runs only with shared sign-in (`OPEN_COMPLIANCE_AUTH_MODE=oidc` and its settings), and `check-deployment` without `--live` reports a connector set in the server's environment as failed until then. The public demo refuses connectors. 
+A setting the server's environment sets (for example in `.env` or `settings.env`) keeps that value and cannot be changed in the app. Saving keys needs the server encryption secret; the cloud installer always sets one. Connectors no longer need shared sign-in to start, on a server set up either way, and an administrator can run them by hand; [shared sign-in with OIDC and MFA](sign-in-and-access.md#shared-sign-in-with-oidc) is still recommended for the administrators who connect them. Scheduled GitHub and Google Workspace collection works with either sign-in method. The public demo refuses connectors.
 
 An administrator can also **Turn off** any connector. Its settings then read as unset, whether they were saved in the app or set in the environment, and its tests stop running until it is turned on again. Saving settings, turning a connector off and turning it on are recorded in **Activity**.
 
@@ -29,7 +29,7 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
 
 ### Before either connector
 
-1. Set up [shared sign-in with OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) and, for an address other people use, [HTTPS](self-hosting.md#run-shared-deployments-over-https). Put those settings in `.env`. Connectors also start with invitation-link sign-in, and an administrator can run them by hand. Scheduled GitHub and Google Workspace collection runs only with shared sign-in (`OPEN_COMPLIANCE_AUTH_MODE=oidc` and its settings), and `check-deployment` without `--live` reports a connector set in the server's environment as failed until then.
+1. Set up [shared sign-in with OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) and, for an address other people use, [HTTPS](self-hosting.md#run-shared-deployments-over-https). Put those settings in `.env`. Connectors also start with invitation-link sign-in, and an administrator can run them by hand. Scheduled GitHub and Google Workspace collection works with either sign-in method.
 2. Start Open Compliance (`docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml up --build -d`), link your identity as an operator of the `default` workspace with `link-oidc-identity`, and sign in.
 3. Add at least one system to **Program scope**: every repository you collect is mapped to a scope entry.
 4. Open **Connectors**. GitHub and Google Workspace both read **Not connected**.
@@ -59,7 +59,7 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
    ```
 
 6. **GitHub** now reads **Connected · Not checked yet**. Choose **Verify repositories**, then select each repository in scope with its scope entry ([Select repositories](connectors/github-app-setup.md#select-repositories)). Every selected repository is listed as reachable, and GitHub reads **Connected · Verified**.
-7. On **GitHub**, choose **Run tests**. Each repository row shows its results; **View tests** on the row opens them, and **Open check** there opens the recorded check. The same checks are listed under **Tests**.
+7. Selecting the first repository starts a 24-hour schedule for all selected repositories. To see results immediately, choose **Run tests** on **GitHub**. Each repository row shows its results; **View tests** on the row opens them, and **Open check** there opens the recorded check. The same checks are listed under **Tests**.
 
 ### First Google Workspace run
 
@@ -87,7 +87,7 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
    ```
 
 6. **Google Workspace** now reads **Connected · Not checked yet**. Choose **Connect Google Workspace**, then **Continue to Google**, and approve the read-only scopes in Google as a super admin. Google returns you to an Open Compliance page, **Finish connecting Google Workspace**, with one button, **Collect administrator evidence**: choose it, and the browser comes back to **Google Workspace** with the run.
-7. The first run lists every administrator it found under **Administrator roster**. None is confirmed yet, so the run is incomplete: the screen reads **Connected · Last run incomplete**, and **Last complete run** reads **None yet**. Confirm or exclude each administrator ([Administrator roster](connectors/google-workspace-setup.md#administrator-roster)), then choose **Run again**. Waiting for a scheduled run needs **Enable schedule** first: the schedule starts disabled, and **Google Workspace** offers **Enable schedule** when the encryption secret from steps 3 to 5 is set.
+7. The first run lists every administrator it found under **Administrator roster**. None is confirmed yet, so the run is incomplete: the screen reads **Connected · Last run incomplete**, and **Last complete run** reads **None yet**. Confirm or exclude each administrator ([Administrator roster](connectors/google-workspace-setup.md#administrator-roster)), then choose **Run again**. With the encryption secret from steps 3 to 5, storing the Google grant starts a 24-hour schedule. You can change the interval or turn it off on **Google Workspace**.
 8. That run is complete: the screen reads **Connected · Verified** with its time and shows the run with its coverage and outcome. **Open check** opens the run's check, which is also listed under **Tests**.
 
 If the first run reads **Needs attention · A permission is missing** although every scope under **Access** reads **Granted**, Google refused the reads for another reason: the Admin SDK API, the Cloud Identity API, the Chrome Policy API or the Chrome Management API is not enabled in the Google Cloud project that holds the OAuth client, or the account that gave the consent is not a super admin. The server log names each refused read with Google's reason, such as `SERVICE_DISABLED` or `accessNotConfigured` (`sudo opencompliance logs app` on an installed server). Enable the APIs or consent again as a super admin, then choose **Run again**.
@@ -103,7 +103,7 @@ GitHub, Google Workspace and **Connectors** name a connection's state with the s
 | Verified | **Connected · Verified**, with the time of the last complete run | The latest verification or run reached the provider |
 | Revoked or failing | **Needs attention**, with the reason category | The latest attempt was refused or could not read the provider: **Access refused or revoked**, **Credentials refused**, **Source unreachable**, **Rate limited**, **Incomplete listing**, or the secret problem |
 
-Only these attempts set the state: for GitHub, each scheduled run, and **Verify connection**, **Verify repositories**, **Run tests**, **Record pull request** and **Collect date window** on **GitHub**; for Google Workspace, each collection, from **Run now**, **Run again** or the schedule.
+Only these attempts set the state: for GitHub, each scheduled run, and **Verify connection**, **Verify repositories**, **Run tests**, **Record pull request** and **Collect evidence** on **GitHub**; for Google Workspace, each collection, from **Run now**, **Run again** or the schedule.
 
 After you remove the GitHub App installation, the next verification or scheduled run reads **Needs attention · Access refused or revoked**: GitHub refuses a token for a removed installation as it refuses a missing permission. After you remove Open Compliance's access in the Google account, the next scheduled collection reads the same, because Google refuses the stored grant; **Reconnect** asks Google for access again, so it does not try the stored grant. Earlier runs, checks and their exports stay readable.
 

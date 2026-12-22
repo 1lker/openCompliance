@@ -496,6 +496,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
       <Region title={t("assistants.server")}>
         <SettingRows aria-label={t("assistants.server")}>
           <SettingRow
+            keepValueWhole
             label={t("assistants.access")}
             description={settings.changedBy && settings.changedAt
               ? <Trans ns="workspace-admin"

@@ -61,10 +61,13 @@ export { SettingControlPair, SettingRow, SettingRows, type SettingRowProps } fro
 export { SettingsGroup, type SettingsGroupProps } from "./SettingsGroup";
 export { SplitView, type SplitViewProps } from "./SplitView";
 export { useTabPanelIds, type TabPanelIds } from "./tabPanelIds";
+export { EntryPendingFrame, PublicTrustCenterFrame, SignInFrame } from "./StandalonePage";
 export {
-  EntryPendingFrame, PublicCard, PublicCardGrid, PublicCardGroup, PublicDocumentRow, PublicFrameworkTile, PublicMeta, PublicMetaItem, PublicPanel, PublicRows,
-  PublicTileGrid, PublicTrustCenterFrame, SignInFrame, type PublicNavItem,
-} from "./StandalonePage";
+  PUBLIC_DESIGNS, PublicCard, PublicCardGrid, PublicCardGroup, PublicCardGroups, PublicDocumentRow, PublicFrameworkTile, PublicLinkGrid,
+  PublicLinkTile, PublicMeta, PublicMetaItem, PublicPanel, PublicPortalFrame, PublicRows, PublicSection, PublicTileGrid, PublicVendor,
+  PublicVendorList, type PublicDesign, type PublicNavItem,
+} from "./PublicPortal";
+export { PublicDesignThumb } from "./PublicDesignThumb";
 export {
   AccentSwatch,
   FaviconPreview,

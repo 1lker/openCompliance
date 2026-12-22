@@ -14,6 +14,43 @@ use super::rules::SourceError;
 /// The longest part of Anthropic's own refusal message the server log keeps.
 const REFUSAL_MESSAGE_MAX: usize = 300;
 
+/// Organization endpoint for API key metadata.
+const API_KEYS: &str = "api_keys";
+/// Repeated query parameter required to include admin keys.
+const KEY_TYPES: &str = "key_types[]";
+/// Anthropic's specific refusal for credentials with restricted key visibility.
+const KEY_TYPE_REFUSAL: &str = "This credential can list only some types of API key";
+/// Types available without permission to list legacy admin keys.
+const NON_ADMIN_TYPES: [&str; 3] = ["user", "service_account", "legacy_workspace"];
+/// Admin keys are omitted unless explicitly requested.
+const ADMIN_TYPE: &str = "legacy_admin";
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum KeyScope {
+    #[default]
+    All,
+    NonAdmin,
+}
+
+impl KeyScope {
+    fn types(self) -> impl Iterator<Item = &'static str> {
+        NON_ADMIN_TYPES
+            .into_iter()
+            .chain(matches!(self, Self::All).then_some(ADMIN_TYPE))
+    }
+
+    pub(super) fn summary(self) -> String {
+        let listed = self.types().collect::<Vec<_>>().join(", ");
+        match self {
+            Self::All => format!("Listed key types: {listed}."),
+            Self::NonAdmin => format!(
+                "Listed key types: {listed}. This credential cannot list {ADMIN_TYPE} keys, so they were not assessed."
+            ),
+        }
+    }
+}
+
 /// Which read Anthropic refused and what it said, kept in the receipt so the page can show it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Refusal {
@@ -166,6 +203,14 @@ impl Anthropic {
                         Err(BodyReadError::Transport) => Err(SourceError::Unavailable),
                     };
                 }
+                StatusCode::BAD_REQUEST if read == API_KEYS => {
+                    let reason = refusal(read, response, deadline).await;
+                    if reason.message.starts_with(KEY_TYPE_REFUSAL) {
+                        *refused = Some(reason);
+                        return Err(SourceError::PermissionDenied);
+                    }
+                    return Err(SourceError::Unavailable);
+                }
                 StatusCode::UNAUTHORIZED => {
                     *refused = Some(refusal(read, response, deadline).await);
                     return Err(SourceError::Authentication);
@@ -216,6 +261,7 @@ impl Anthropic {
     async fn list<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
+        key_scope: Option<KeyScope>,
         token: &AuthToken,
         deadline: Instant,
         refused: &mut Option<Refusal>,
@@ -227,15 +273,9 @@ impl Anthropic {
             let mut url = self.origin.clone();
             url.set_path(&format!("/v1/organizations/{path}"));
             url.query_pairs_mut().append_pair("limit", "100");
-            if path == "api_keys" {
-                // Admin keys are omitted unless explicitly requested.
-                for kind in [
-                    "user",
-                    "service_account",
-                    "legacy_workspace",
-                    "legacy_admin",
-                ] {
-                    url.query_pairs_mut().append_pair("key_types[]", kind);
+            if let Some(scope) = key_scope {
+                for kind in scope.types() {
+                    url.query_pairs_mut().append_pair(KEY_TYPES, kind);
                 }
             }
             if let Some(id) = cursor.as_deref() {
@@ -286,8 +326,9 @@ impl Anthropic {
         if org["id"] != target || org["type"] != "organization" {
             return Err(SourceError::NotFound);
         }
-        let users: Vec<Account> = self.list("users", token, deadline, refused).await?;
-        let invites: Vec<Account> = self.list("invites", token, deadline, refused).await?;
+        data.organization_name = org["name"].as_str().map(str::to_owned);
+        let users: Vec<Account> = self.list("users", None, token, deadline, refused).await?;
+        let invites: Vec<Account> = self.list("invites", None, token, deadline, refused).await?;
         if users.is_empty()
             || users.iter().chain(&invites).any(|a| !a.valid())
             || invites.iter().any(|a| {
@@ -300,12 +341,31 @@ impl Anthropic {
         {
             return Err(SourceError::InvalidResponse);
         }
-        let keys = match self.list::<Key>("api_keys", token, deadline, refused).await {
+        let mut scope = KeyScope::All;
+        let mut keys = self
+            .list::<Key>(API_KEYS, Some(scope), token, deadline, refused)
+            .await;
+        if matches!(keys, Err(SourceError::PermissionDenied))
+            && refused
+                .as_ref()
+                .is_some_and(|r| r.message.starts_with(KEY_TYPE_REFUSAL))
+        {
+            // Restart pagination under the original deadline. Never mix scopes or cursors.
+            *refused = None;
+            scope = KeyScope::NonAdmin;
+            keys = self
+                .list(API_KEYS, Some(scope), token, deadline, refused)
+                .await;
+        }
+        let keys = match keys {
             Ok(keys) if keys.iter().any(|key| !key.valid()) => Err(SourceError::InvalidResponse),
             read => read,
         };
         let (keys, keys_error) = match keys {
-            Ok(keys) => (keys, None),
+            Ok(keys) => {
+                data.key_scope = scope;
+                (keys, None)
+            }
             Err(error) => (Vec::new(), Some(error)),
         };
         data.users = users;
@@ -338,9 +398,15 @@ struct Page {
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Data {
+    /// The organization's name as Anthropic reported it, to name the account on screens.
+    #[serde(default)]
+    pub organization_name: Option<String>,
     pub users: Vec<Account>,
     pub invites: Vec<Account>,
     pub keys: Vec<Key>,
+    /// Older receipts always requested all four types.
+    #[serde(default)]
+    pub(super) key_scope: KeyScope,
     /// The read Anthropic refused, if one was.
     #[serde(default)]
     pub refusal: Option<Refusal>,

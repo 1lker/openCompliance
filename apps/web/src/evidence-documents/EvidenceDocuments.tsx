@@ -12,6 +12,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { usePeekColumnReserved } from "../ui/overlay/peekReserve";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -276,7 +277,8 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     </SegmentedControl>
   ) : null;
 
-  const separateSwitch = narrow || peekOpen;
+  const reserved = usePeekColumnReserved();
+  const separateSwitch = narrow || peekOpen || reserved;
   const filterBar = !documentUnavailable && list.kind === "ready" ? (
     <FilterBar foldOnNarrow label={t("evidence.filterDocuments")}
       count={!showRequired && (list.value.total > 0 || filtered) ? evidenceCount("documents", list.value.total) : undefined}

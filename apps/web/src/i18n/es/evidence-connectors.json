@@ -2003,6 +2003,7 @@
       "shorterPeriod": "Este intervalo superó el límite de pull requests. Seleccione un período más corto.",
       "timeLimit": "Se agotó el tiempo. Pruebe con un período más corto.",
       "pageLimit": "Se alcanzó el límite de páginas de comparación de GitHub. Pruebe con un período más corto.",
+      "checkpoint": "Punto de control",
       "continueFromCheckpoint": "Se agotó el tiempo. Empiece en el punto de control para recopilar el resto.",
       "scopeChanged": "La conexión de GitHub cambió desde esta ejecución. No se pueden recuperar los datos de la ejecución con la conexión actual.",
       "githubUnavailable": "GitHub no está disponible. Inténtelo de nuevo más tarde.",

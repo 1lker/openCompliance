@@ -190,7 +190,7 @@ impl Posthog {
         // PostHog stores enforce_2fa as a nullable flag and enforces only `true`; null is off.
         let two_factor = match &org_data {
             Ok(v) if v.get("enforce_2fa") == Some(&Value::Null) => {
-                Source::single(org, &format!("Organization {org}"), Some(false))
+                Source::single(org, &named("Organization", org, v), Some(false))
             }
             _ => two_factor,
         };
@@ -234,9 +234,9 @@ impl Posthog {
         );
         // Never query a project-scoped endpoint until its organization has been verified.
         let (retention, access) = match project_data {
-            Ok(_) => {
+            Ok(v) => {
                 let id = project.to_string();
-                let label = format!("Project {project}");
+                let label = named("Project", &id, &v);
                 let retention = match api
                     .get(&format!("/api/projects/{project}/events_retention/"))
                     .await
@@ -348,10 +348,42 @@ fn settings(
     keys: [&str; 2],
 ) -> [Source; 2] {
     keys.map(|key| match data {
-        Ok(v) => Source::single(id, &format!("{kind} {id}"), v[key].as_bool()),
+        Ok(v) => Source::single(id, &named(kind, id, v), v[key].as_bool()),
         Err(e) => Source::gap(*e),
     })
 }
+/// The longest name PostHog reports that a label keeps: an email, a domain, an organization or
+/// project name. A label adds at most "Organization " or " (Administrator)" to it and must stay
+/// within the 256 characters a failing resource's name may have.
+const NAME_MAX: usize = 200;
+
+/// Characters that change how text around them reads without showing themselves: zero-width
+/// characters, bidirectional embeddings, overrides and isolates, and the byte-order mark.
+fn hides_or_reorders(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
+/// A name PostHog reported, when it is one people can read.
+fn readable(value: &Value) -> Option<&str> {
+    value
+        .as_str()
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && name.chars().count() <= NAME_MAX)
+        .filter(|name| !name.chars().any(|c| c.is_control() || hides_or_reorders(c)))
+}
+
+/// "Project Web app": the resource under the name PostHog reports for it, else under its ID.
+fn named(kind: &str, id: &str, data: &Value) -> String {
+    format!("{kind} {}", readable(&data["name"]).unwrap_or(id))
+}
+
 struct Api<'a> {
     session: Session,
     key: &'a AuthToken,
@@ -411,10 +443,12 @@ impl Api<'_> {
                         }
                         _ => return Err(invalid),
                     };
-                    (
-                        format!("{role} {id}"),
-                        row["is_2fa_enabled"].as_bool().ok_or(invalid)?,
-                    )
+                    // The member's email names whom to fix; the membership ID stands in without it.
+                    let label = match readable(&row["user"]["email"]) {
+                        Some(email) => format!("{email} ({role})"),
+                        None => format!("{role} {id}"),
+                    };
+                    (label, row["is_2fa_enabled"].as_bool().ok_or(invalid)?)
                 } else {
                     if !row["is_verified"].as_bool().ok_or(invalid)? {
                         continue;
@@ -424,7 +458,8 @@ impl Api<'_> {
                         Some("google" | "github" | "gitlab" | "saml" | "oidc") => true,
                         _ => return Err(invalid),
                     };
-                    (format!("Domain {id}"), enforced)
+                    let domain = readable(&row["domain"]).unwrap_or(&id);
+                    (format!("Domain {domain}"), enforced)
                 };
                 facts.push(Fact { id, label, enabled });
             }

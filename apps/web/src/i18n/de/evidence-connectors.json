@@ -1967,6 +1967,7 @@
       "shorterPeriod": "In diesem Zeitraum wurde das Limit für Pull Requests überschritten. Wählen Sie einen kürzeren Zeitraum.",
       "timeLimit": "Das Zeitlimit ist erreicht. Wählen Sie einen kürzeren Zeitraum.",
       "pageLimit": "GitHub hat das Seitenlimit für Vergleiche erreicht. Wählen Sie einen kürzeren Zeitraum.",
+      "checkpoint": "Erfassungsstand",
       "continueFromCheckpoint": "Das Zeitlimit ist erreicht. Erfassen Sie den Rest ab dem letzten Erfassungsstand.",
       "scopeChanged": "Die Verbindung zu GitHub hat sich seit diesem Lauf geändert. Mit der aktuellen Verbindung ist keine Nacherfassung für diesen Lauf möglich.",
       "githubUnavailable": "GitHub ist nicht verfügbar. Versuchen Sie es später erneut.",
