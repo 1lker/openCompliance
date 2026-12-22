@@ -2135,6 +2135,8 @@
     "approvedProgress": "{{approved}} / {{total}}件承認済み",
     "completedAt": "完了日 <date/>",
     "dueOn": "期限 <date/>",
+    "receivedDate": "受領日",
+    "completedDate": "完了日",
     "receivedAt": "受領日 <date/>",
     "noCompleted": "完了した質問票はまだありません",
     "noOpen": "未完了の質問票なし",

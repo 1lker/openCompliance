@@ -14,6 +14,7 @@ import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useIsNarrow } from "../ui/breakpoints";
+import { PersonCell } from "../ui/layout/RowFacts";
 import { ContentStack, FilterBar, InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
 import { personFact } from "../ui/Person";
 import { Pager } from "../ui/states";
@@ -135,6 +136,11 @@ export function FindingsList({
     return t("personRole", { role: label, person: personFact(person, notes) });
   };
 
+  /** The person in a named column: initials and name, without the role the column heading already gives. */
+  const inColumn = (person: Finding["tester"], memberId: string) => person
+    ? <PersonCell person={person} label={personFact(person, memberId === viewer.memberId ? [t("youNote")] : [])} />
+    : people(memberId);
+
   const peekHref = (findingId: string) =>
     hrefForViewSearch(buildFindingsRouteSearch({ ...route, findingId: null, peekId: findingId }));
   const recordHref = (findingId: string) =>
@@ -181,9 +187,9 @@ export function FindingsList({
           metaTitle={people.length > 0 ? people.join(", ") : undefined}
           statusSize="long"
           columns={[
-            { key: "tester", size: "date", content: tester },
-            { key: "owner", size: "text", content: owner },
-            { key: "created", size: "date", content: <Trans ns="audit-review" i18nKey="createdOn" components={{ date: <DateText value={finding.createdAt} /> }} /> },
+            { key: "tester", size: "date", content: inColumn(finding.tester, finding.testerMemberId) },
+            { key: "owner", size: "date", content: inColumn(finding.remediationOwner, finding.remediationOwnerMemberId) },
+            { key: "created", size: "date", content: <DateText value={finding.createdAt} /> },
           ]}
         />
       );
@@ -236,6 +242,12 @@ export function FindingsList({
       idKey="id"
       emptyState={false}
       columns={columns}
+      factHeaders={[
+        { key: "tester", label: t("tester") },
+        { key: "owner", label: t("owner") },
+        { key: "created", label: t("created") },
+        { key: "status", label: t("status") },
+      ]}
       isOneColumnList
       pagination={pagination}
     />
