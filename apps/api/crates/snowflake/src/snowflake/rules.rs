@@ -92,7 +92,7 @@ pub const CATALOG: [CatalogRule; 2] = [
             checks: "Verifies Snowflake database role coverage, reads SNOWFLAKE.ACCOUNT_USAGE.USERS, and matches every leaver on the latest HR people roster by email (case-insensitive) against active and disabled/deleted Snowflake accounts.",
             passes_when: "All required Snowflake database roles and USERS were read in full, a fresh complete HR people roster is present with Maximum people roster age configured, at least one leaver was evaluated, and every leaver past grace days has no Snowflake account or a disabled/deleted one.",
             fails_when: "All required Snowflake views and a fresh complete HR roster were read, and a leaver still holds an active Snowflake account after their end date plus Leaver grace days.",
-            insufficient_when: "Any Snowflake database role or USERS read is incomplete or denied, the HR people roster is missing, incomplete, conflicting, or older than Maximum people roster age, Leaver grace days or Maximum people roster age is unset when required, or a leaver lacks work email, end date, or unique email match.",
+            insufficient_when: "Any Snowflake database role or USERS read is incomplete or denied, the HR people roster is missing, incomplete, conflicting, or older than Maximum people roster age, Leaver grace days or Maximum people roster age is unset when required, or a leaver lacks work email, end date, or unique email match. Also when a leaver has no matched account while an active Snowflake user who is a person (TYPE is PERSON or not set) has no email address.",
             ..RuleVersion::BASE
         }],
     },
@@ -1078,12 +1078,37 @@ impl shared_leavers::Account for SnowflakeAccount<'_> {
     }
 
     fn emails(&self) -> impl Iterator<Item = &str> {
-        self.0.email.as_deref().into_iter()
+        self.0.matchable_email().into_iter()
     }
 
     fn inactive(&self) -> Option<&'static str> {
         self.0.inactive_reason()
     }
+}
+
+/// The active people's accounts with no email address. Any of them could belong to a leaver no
+/// account was matched to, so that leaver's access is not proven removed.
+fn active_people_without_email(accounts: &[SnowflakeAccount<'_>]) -> usize {
+    accounts
+        .iter()
+        .filter(|account| {
+            account.0.is_active()
+                && account.0.user_type.is_person()
+                && account.0.matchable_email().is_none()
+        })
+        .count()
+}
+
+/// The leavers with no matched account who may still hold one of the accounts
+/// [`active_people_without_email`] counts.
+fn unproven_leavers<A, I: Copy>(
+    evaluation: &shared_leavers::Evaluation<'_, '_, A, I>,
+    accounts: &[SnowflakeAccount<'_>],
+) -> usize {
+    if active_people_without_email(accounts) == 0 {
+        return 0;
+    }
+    evaluation.count(|standing| matches!(standing, SharedStanding::NoAccount))
 }
 
 fn leaver_snowflake_coverage(c: &CollectionOutput) -> Coverage {
@@ -1208,12 +1233,13 @@ pub(crate) fn assess_leavers(
         grace,
         today,
     );
+    let unproven = unproven_leavers(&evaluation, &accounts);
     let leavers_total = evaluation.leavers.len();
     let leavers_active_past_grace =
         evaluation.count(|s| matches!(s, SharedStanding::ActiveAfterGrace));
-    let leavers_inactive_or_absent = evaluation.count(SharedStanding::passes);
+    let leavers_inactive_or_absent = evaluation.count(SharedStanding::passes) - unproven;
     let leavers_within_grace = evaluation.count(|s| matches!(s, SharedStanding::NotDue));
-    let leavers_undecided = evaluation.count(SharedStanding::undecided);
+    let leavers_undecided = evaluation.count(SharedStanding::undecided) + unproven;
     let waiting_grace = evaluation.count(|s| matches!(s, SharedStanding::GraceNotSet));
 
     let mut blocking_settings = Vec::new();
@@ -1225,7 +1251,7 @@ pub(crate) fn assess_leavers(
     }
     let conflicts = snap.roster.conflicts.len();
     let outcome = if max_age_days.is_none()
-        || (evaluation.outcome != ContractOutcome::Failed && conflicts > 0)
+        || (evaluation.outcome != ContractOutcome::Failed && (conflicts > 0 || unproven > 0))
     {
         Outcome::InsufficientEvidence
     } else {
@@ -1233,11 +1259,16 @@ pub(crate) fn assess_leavers(
     };
     let cov = if !blocking_settings.is_empty() && outcome == Outcome::InsufficientEvidence {
         Coverage::complete().and(true, CoverageReason::SettingNotSet)
+    } else if unproven > 0 && outcome == Outcome::InsufficientEvidence {
+        Coverage::complete().and(true, CoverageReason::SourceUnavailable)
     } else {
         Coverage::complete()
     };
-    let judged_inputs =
-        shared_leavers::LeaverInputs::evaluated_v2(&evaluation, snap.roster.as_of, conflicts);
+    let judged_inputs = shared_leavers::LeaverInputs::evaluated_v2(
+        &evaluation,
+        snap.roster.as_of,
+        conflicts + unproven,
+    );
 
     (
         LeaversAssessment {
@@ -1334,7 +1365,10 @@ pub fn leavers_result(
         ));
     }
 
-    if assessment.coverage == CoverageState::Complete || !assessment.blocking_settings.is_empty() {
+    if assessment.leavers_total > 0
+        || assessment.coverage == CoverageState::Complete
+        || !assessment.blocking_settings.is_empty()
+    {
         base_facts.push(Observation {
             key: "summary".to_owned(),
             label: "People who left".to_owned(),
@@ -1388,6 +1422,19 @@ pub fn leavers_result(
             grace,
             today,
         );
+        let without_email = active_people_without_email(&accounts);
+        if unproven_leavers(&evaluation, &accounts) > 0 {
+            base_facts.push(Observation {
+                key: "evidence-gap-user-emails".to_owned(),
+                label: "Evidence gap".to_owned(),
+                detail: format!(
+                    "{without_email} active Snowflake {} no email address, so a leaver with no matched account is not proven removed. Set EMAIL on each person's user, or TYPE = SERVICE on a service user.",
+                    if without_email == 1 { "user has" } else { "users have" },
+                ),
+                source: "SNOWFLAKE.ACCOUNT_USAGE.USERS".to_owned(),
+                observed_at,
+            });
+        }
         let source_label = snap.roster.source_label(snap.provider);
         let conflict_facts = hr_roster::conflict_observations(&snap.roster.conflicts, observed_at);
         let failing_count = evaluation
@@ -1436,6 +1483,9 @@ pub fn leavers_result(
                         grace.unwrap_or(0)
                     ),
                     SharedStanding::Inactive(reason) => format!("{email} has {acct} ({reason})."),
+                    SharedStanding::NoAccount if without_email > 0 => format!(
+                        "No Snowflake user has the email {email}, but an active user without an email address could be theirs."
+                    ),
                     SharedStanding::NoAccount => format!("{email} has no Snowflake account."),
                     SharedStanding::NotDue => format!("{email} is within the grace period."),
                     SharedStanding::GraceNotSet => {
@@ -1451,7 +1501,9 @@ pub fn leavers_result(
                     key: shared_leavers::leaver_key(leaver.standing.order(), &leaver.person.id),
                     label: if leaver.standing == SharedStanding::ActiveAfterGrace {
                         "Enabled leaver".to_owned()
-                    } else if leaver.standing.passes() {
+                    } else if leaver.standing.passes()
+                        && !(without_email > 0 && leaver.standing == SharedStanding::NoAccount)
+                    {
                         "Leaver cleared".to_owned()
                     } else {
                         "Undecided leaver".to_owned()
