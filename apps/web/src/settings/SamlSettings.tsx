@@ -19,7 +19,7 @@ import { Identifier } from "../ui/Identifier";
 import { Facts, InlineRow, Notice, SettingRow, SettingsGroup } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
-import { deleteSaml, readSaml, samlKey, saveSaml, testSaml, type SamlSettings } from "./saml";
+import { deleteSaml, readSaml, samlKey, saveSaml, SAML_TEST_NOT_FINISHED, testSaml, type SamlSettings } from "./saml";
 
 export function SamlRow({ access }: { access: WorkspaceAccess }) {
   const { t } = useTranslation();
@@ -30,6 +30,8 @@ export function SamlRow({ access }: { access: WorkspaceAccess }) {
   const queryKey = samlKey(access);
   const query = useQuery({ queryKey, queryFn: ({ signal }) => readSaml(access, signal) });
   const test = useMutation({ mutationFn: () => testSaml(access) });
+  // The server sends a test that was cancelled at the provider or refused back here with this fragment.
+  const [testNotFinished] = useState(() => window.location.hash === SAML_TEST_NOT_FINISHED);
   function saved(settings: SamlSettings) {
     void client.cancelQueries({ queryKey, exact: true });
     client.setQueryData(queryKey, settings);
@@ -62,6 +64,8 @@ export function SamlRow({ access }: { access: WorkspaceAccess }) {
             </InlineRow>
       } />
       {test.isError && <SettingRow label={t("saml.testFailed")} description={t("saml.testRetry")} />}
+      {testNotFinished && test.isIdle
+        && <SettingRow label={t("saml.testNotFinished")} description={t("saml.testNotFinishedHint")} />}
       {edit && <SamlDrawer settings={edit} access={access} close={() => setEdit(null)} saved={saved} />}
       {deleting && <ConfirmDialog cancelLabel={t("saml.cancel")} title={t("saml.deleteTitle")}
         description={t("saml.deleteWarning")}

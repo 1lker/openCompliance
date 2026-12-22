@@ -96978,21 +96978,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description App session created (lands on the validated return path, or My work for a reviewer and Home for other roles). A first sign-in of an identity no member has links it to the invited member it claims, by the invitation code the sign-in started from or, without one, by a verified email that is the contact email of exactly one invited member. No session when the reviewer's audit access has ended (`signIn=access_ended`), when the invitation the sign-in started from is no longer valid (`signIn=invitation_invalid`), or when the identity belongs to no member and claims no invitation (`signIn=not_a_member`), each a redirect to the sign-in screen */
+            /** @description App session created (lands on the validated return path, or My work for a reviewer and Home for other roles). A first sign-in of an identity no member has links it to the invited member it claims, by the invitation code the sign-in started from or, without one, by a verified email that is the contact email of exactly one invited member. No session when the reviewer's audit access has ended (`signIn=access_ended`), when the invitation the sign-in started from is no longer valid (`signIn=invitation_invalid`), when the identity belongs to no member and claims no invitation (`signIn=not_a_member`), or when the sign-in was cancelled at the provider or refused (`signIn=not_finished`), each a redirect to the sign-in screen */
             303: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Identity sign-in was invalid or unavailable */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
             };
             /** @description OIDC is unavailable */
             404: {
@@ -114094,15 +114085,8 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Verified assertion */
+            /** @description Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`), or to the workspace settings for an administrator's connection test */
             303: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Invalid sign-in */
-            401: {
                 headers: {
                     [name: string]: unknown;
                 };

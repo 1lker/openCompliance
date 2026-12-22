@@ -3,7 +3,7 @@ use crate::{oidc_provider, oidc_routes, oidc_store, valid_id};
 use axum::{
     Extension, Form,
     extract::{Path, Request},
-    http::{HeaderValue, header},
+    http::{HeaderValue, StatusCode, header},
     middleware::Next,
     response::{Html, IntoResponse, Redirect, Response},
 };
@@ -12,6 +12,9 @@ use sha2::{Digest, Sha256};
 
 use open_compliance_core::signin_throttle::{PeerAddr, SamlEndpoint, SignInThrottle};
 const SKEW_SECONDS: i64 = 120;
+/// Where an administrator's connection test lands when it was cancelled at the provider or
+/// refused. The SAML row of the workspace settings says so.
+const TEST_NOT_FINISHED_REDIRECT: &str = "/settings/workspace#saml-test=not_finished";
 
 #[derive(Serialize, ToSchema)]
 pub struct SamlRedirect {
@@ -275,12 +278,51 @@ pub(crate) async fn throttle_acs(
 
 #[utoipa::path(post,path="/api/saml/{workspace}/acs",params(("workspace"=String,Path)),operation_id="consumeSaml",
     request_body(content=SamlPost,content_type="application/x-www-form-urlencoded"),
-    responses((status=303,description="Verified assertion"),(status=200,description="Confirm an IdP launch"),(status=401,description="Invalid sign-in")))]
+    responses((status=303,description="Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`), or to the workspace settings for an administrator's connection test"),(status=200,description="Confirm an IdP launch")))]
 pub async fn consume(
     State(state): State<AppState>,
     Path(w): Path<String>,
     headers: HeaderMap,
     Form(post): Form<SamlPost>,
+) -> Result<Response, AppError> {
+    // The browser shows this answer as a page, so a refusal leads back to the screen the sign-in
+    // started from.
+    match finish(state.clone(), w.clone(), headers.clone(), post).await {
+        Err(refusal) if refusal.status() == StatusCode::UNAUTHORIZED => {
+            let target = if started_as_test(&state, &w, &headers).await? {
+                TEST_NOT_FINISHED_REDIRECT
+            } else {
+                oidc_routes::NOT_FINISHED_REDIRECT
+            };
+            Ok(Redirect::to(target).into_response())
+        }
+        answer => answer,
+    }
+}
+
+/// Whether this browser's waiting sign-in is an administrator's connection test.
+async fn started_as_test(state: &AppState, w: &str, headers: &HeaderMap) -> Result<bool, AppError> {
+    let Some(secret) =
+        access::unique_cookie(headers, flow_name(state)).and_then(access::digest_token)
+    else {
+        return Ok(false);
+    };
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM saml_requests
+         WHERE workspace_id=$1 AND browser_digest=$2 AND test_member IS NOT NULL)",
+    )
+    .bind(w)
+    .bind(secret.as_slice())
+    .fetch_one(&state.pool)
+    .await
+    .map_err(db_error)
+}
+
+async fn finish(
+    state: AppState,
+    w: String,
+    headers: HeaderMap,
+    post: SamlPost,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     if state.access.oidc.is_some() || state.oidc.is_some() || !valid_id(&w) {

@@ -381,6 +381,10 @@
       "title": "Questo link di invito non è più valido",
       "description": "Il link è scaduto, è già stato usato o è stato sostituito. Richiederne uno nuovo all’amministratore."
     },
+    "not_finished": {
+      "title": "Questo accesso non è stato completato",
+      "description": "Riprovare. Se continua a succedere, rivolgersi a un amministratore."
+    },
     "provider_failed": {
       "title": "Questo accesso non è stato completato",
       "description": "Non è stato modificato nulla. Riprovare o accedere in un altro modo."
@@ -751,6 +755,8 @@
     "test": "Verifica connessione",
     "testFailed": "Impossibile avviare il test",
     "testRetry": "Controllare le impostazioni del provider di identità e riprovare.",
+    "testNotFinished": "Il test non è stato completato",
+    "testNotFinishedHint": "La connessione è invariata. Controllare le impostazioni del provider di identità e riprovare.",
     "delete": "Elimina connessione",
     "deleteTitle": "Eliminare la connessione SAML?",
     "deleteWarning": "Tutte le sessioni SAML verranno chiuse, gli accessi in sospeso annullati e l’obbligo di usare SAML per i domini rimosso. I membri potranno usare il metodo di accesso già configurato sul server.",

@@ -89,6 +89,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a form for everyone else, and a repeated access request counts like a new one. The cookie banner's consent
   records have a daily limit for each visitor, and the banner sends a choice again when the server could not take
   it. Upgrade applies migration `0587_trust_access_intake`.
+- A single sign-on that is cancelled at the identity provider, or refused, leads back to the sign-in screen with a
+  message instead of ending on an error answer. An administrator's SAML connection test leads back to the
+  workspace settings.
 
 ## 0.1.5 (2026-12-20)
 

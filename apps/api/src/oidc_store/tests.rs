@@ -1712,8 +1712,8 @@ async fn deployment_oidc_policy_supersedes_workspace_saml(env: &OidcTestEnv) {
     };
     for router in [&env.router, &preview] {
         assert_eq!(
-            post(router).await.unwrap().status(),
-            StatusCode::UNAUTHORIZED
+            location(&post(router).await.unwrap()),
+            "/?signIn=not_finished"
         );
     }
     // The same assertion works only after the deployment explicitly returns to preview.
@@ -1722,8 +1722,8 @@ async fn deployment_oidc_policy_supersedes_workspace_saml(env: &OidcTestEnv) {
         .unwrap()
         .unwrap();
     assert_eq!(
-        post(&env.router).await.unwrap().status(),
-        StatusCode::UNAUTHORIZED
+        location(&post(&env.router).await.unwrap()),
+        "/?signIn=not_finished"
     );
     let response = post(&preview).await.unwrap();
     assert_eq!(response.status(), StatusCode::SEE_OTHER);

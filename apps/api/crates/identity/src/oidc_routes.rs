@@ -6,7 +6,7 @@ use axum::{
         Query, Request, State,
         rejection::{FormRejection, QueryRejection},
     },
-    http::{HeaderMap, HeaderValue, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Redirect, Response},
 };
@@ -36,6 +36,10 @@ const NOT_A_MEMBER_REDIRECT: &str = "/?signIn=not_a_member";
 /// Where a sign-in started from an invitation link lands when the invitation has expired, was
 /// used, or was replaced by a newer one. The sign-in screen says to ask for a new link.
 const INVITATION_INVALID_REDIRECT: &str = "/?signIn=invitation_invalid";
+
+/// Where a sign-in lands that the identity provider did not finish, such as one cancelled there,
+/// or that was refused. The sign-in screen says to try again; no session starts.
+pub(crate) const NOT_FINISHED_REDIRECT: &str = "/?signIn=not_finished";
 
 /// Where a reviewer lands after signing in: My work, their start screen. Every other member opens the home
 /// path, where an operator starts and a role without the overview is sent on to its start screen.
@@ -444,13 +448,26 @@ pub(crate) async fn no_referrer(request: Request, next: Next) -> Response {
     get,
     path = "/api/oidc/callback",
     responses(
-        (status = 303, description = "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles). A first sign-in of an identity no member has links it to the invited member it claims, by the invitation code the sign-in started from or, without one, by a verified email that is the contact email of exactly one invited member. No session when the reviewer's audit access has ended (`signIn=access_ended`), when the invitation the sign-in started from is no longer valid (`signIn=invitation_invalid`), or when the identity belongs to no member and claims no invitation (`signIn=not_a_member`), each a redirect to the sign-in screen"),
-        (status = 401, description = "Identity sign-in was invalid or unavailable", body = ApiError),
+        (status = 303, description = "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles). A first sign-in of an identity no member has links it to the invited member it claims, by the invitation code the sign-in started from or, without one, by a verified email that is the contact email of exactly one invited member. No session when the reviewer's audit access has ended (`signIn=access_ended`), when the invitation the sign-in started from is no longer valid (`signIn=invitation_invalid`), when the identity belongs to no member and claims no invitation (`signIn=not_a_member`), or when the sign-in was cancelled at the provider or refused (`signIn=not_finished`), each a redirect to the sign-in screen"),
         (status = 404, description = "OIDC is unavailable", body = ApiError)
     )
 )]
 pub async fn callback(
     State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Query<Callback>, QueryRejection>,
+) -> Result<Response, AppError> {
+    // The browser shows this answer as a page, so a refusal leads back to the sign-in screen.
+    match finish(state, headers, payload).await {
+        Err(refusal) if refusal.status() == StatusCode::UNAUTHORIZED => {
+            Ok(Redirect::to(NOT_FINISHED_REDIRECT).into_response())
+        }
+        answer => answer,
+    }
+}
+
+async fn finish(
+    state: AppState,
     headers: HeaderMap,
     payload: Result<Query<Callback>, QueryRejection>,
 ) -> Result<Response, AppError> {
