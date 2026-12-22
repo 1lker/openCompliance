@@ -3,7 +3,7 @@ use open_compliance_controls::independence;
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     access::Role,
-    route_guard::{APPROVE, Admits, MANAGE_PROGRAM},
+    route_guard::{APPROVE_IN_PROGRAM, Admits, MANAGE_PROGRAM},
 };
 
 const CHANGE_REQUESTERS: Admits = MANAGE_PROGRAM.or(&[Role::Participant]);
@@ -76,7 +76,7 @@ fn no_owner() -> String {
 pub(super) const APPROVALS: Source = Source {
     kind: WorkKind::ChangeApproval,
     action: WorkAction::ApproveChange,
-    asks: APPROVE,
+    asks: APPROVE_IN_PROGRAM,
     grouped: false,
     items: approvals,
     everyone_items: Some(everyone_approvals),

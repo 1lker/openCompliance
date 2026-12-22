@@ -4,7 +4,7 @@ use super::{
     super::{Source, WorkAction, WorkKind},
     owned_or_stuck, program_member,
 };
-use crate::route_guard::{APPROVE, MANAGE_PROGRAM};
+use crate::route_guard::{APPROVE_IN_PROGRAM, MANAGE_PROGRAM};
 
 /// Open and in-progress vulnerabilities owned by the member, governed by their immutable
 /// policy-computed fix-by date (`due_date`). Uses `vulnerabilities::store::EFFECTIVE_STATUS_SQL`,
@@ -57,7 +57,7 @@ fn no_owner() -> String {
 pub(super) const ACCEPTANCE_DECISIONS: Source = Source {
     kind: WorkKind::VulnerabilityDecision,
     action: WorkAction::DecideVulnerabilityAcceptance,
-    asks: APPROVE,
+    asks: APPROVE_IN_PROGRAM,
     grouped: false,
     items: acceptances,
     everyone_items: Some(everyone_acceptances),
