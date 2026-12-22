@@ -178,7 +178,7 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   vendors: { kind: "register", recordOutcome: true },
   changes: { kind: "register", toolbar: "filters" },
   "applicability-statements": { kind: "register" },
-  policies: { kind: "register", headerActions: { manager: ["secondary", "icon", "primary"], everyone: ["icon"] } },
+  policies: { kind: "register", recordOutcome: true, headerActions: { manager: ["secondary", "icon", "primary"], everyone: ["icon"] } },
   "assigned-policies": { kind: "register" },
   members: { kind: "register", toolbar: "body-search" },
   scim: { kind: "register", rows: 3, toolbar: "none" },

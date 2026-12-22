@@ -748,7 +748,32 @@
     "editorApplyLink": "Link toepassen",
     "editorRemoveLink": "Link verwijderen",
     "editorCancelLink": "Link annuleren",
-    "draftText": "Concepttekst"
+    "draftText": "Concepttekst",
+    "opening": {
+      "draft": "Versie {{value}} is een concept.",
+      "inReview": "Versie {{value}} wacht op goedkeuring.",
+      "changesRequested": "Er zijn wijzigingen gevraagd voor versie {{value}}.",
+      "approved": "Versie {{value}} is goedgekeurd en nog niet gepubliceerd.",
+      "scheduled": "Versie {{value}} gaat in op {{date}}.",
+      "retired": "Dit beleidsdocument is uitgefaseerd op {{date}}.",
+      "retiredUndated": "Dit beleidsdocument is uitgefaseerd.",
+      "noLongerApplies": "Het is niet meer van toepassing.",
+      "notInForce": "Dit beleidsdocument is nog niet van kracht.",
+      "inForceSince": "Dit beleidsdocument is van kracht sinds {{date}}.",
+      "inForce": "Dit beleidsdocument is van kracht.",
+      "reviewLate": "De beoordeling had uiterlijk {{date}} moeten plaatsvinden.",
+      "acknowledgementsFailed": "De bevestigingen konden niet worden geladen.",
+      "nobodyAsked": "Niemand hoeft het te bevestigen.",
+      "allAcknowledged_one": "De enige gevraagde persoon heeft dit beleidsdocument bevestigd.",
+      "allAcknowledged_other": "Alle {{value}} gevraagde personen hebben dit beleidsdocument bevestigd.",
+      "someAcknowledged_one": "De enige gevraagde persoon heeft dit beleidsdocument nog niet bevestigd.",
+      "someAcknowledged_other": "{{acknowledged}} van {{value}} personen hebben dit beleidsdocument bevestigd.",
+      "steps": "Stappen van dit beleidsdocument",
+      "acknowledged": "Bevestigd",
+      "pending": "Nog niet",
+      "overdue": "Over de datum",
+      "late": "Over de datum"
+    }
   },
   "ack": {
     "groupBy": "Groeperen op",

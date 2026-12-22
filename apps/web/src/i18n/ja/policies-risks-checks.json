@@ -748,7 +748,32 @@
     "editorApplyLink": "リンクを適用",
     "editorRemoveLink": "リンクを解除",
     "editorCancelLink": "リンクをキャンセル",
-    "draftText": "下書きの本文"
+    "draftText": "下書きの本文",
+    "opening": {
+      "draft": "第{{value}}版は下書きです。",
+      "inReview": "第{{value}}版は承認待ちです。",
+      "changesRequested": "第{{value}}版は変更を求められています。",
+      "approved": "第{{value}}版は承認済みで、まだ公開されていません。",
+      "scheduled": "第{{value}}版は{{date}}に発効します。",
+      "retired": "この方針は{{date}}に廃止されました。",
+      "retiredUndated": "この方針は廃止済みです。",
+      "noLongerApplies": "現在は適用されません。",
+      "notInForce": "この方針はまだ発効していません。",
+      "inForceSince": "この方針は{{date}}から発効しています。",
+      "inForce": "この方針は発効中です。",
+      "reviewLate": "レビューの期限（{{date}}）を過ぎています。",
+      "acknowledgementsFailed": "確認状況を読み込めませんでした。",
+      "nobodyAsked": "確認を求められている人はいません。",
+      "allAcknowledged_one": "対象者{{value}}名全員がこの方針を確認しました。",
+      "allAcknowledged_other": "対象者{{value}}名全員がこの方針を確認しました。",
+      "someAcknowledged_one": "対象者{{value}}名のうち{{acknowledged}}名がこの方針を確認しました。",
+      "someAcknowledged_other": "対象者{{value}}名のうち{{acknowledged}}名がこの方針を確認しました。",
+      "steps": "この方針の経過",
+      "acknowledged": "確認済み",
+      "pending": "未確認",
+      "overdue": "期限超過",
+      "late": "期限超過"
+    }
   },
   "ack": {
     "groupBy": "グループ化",

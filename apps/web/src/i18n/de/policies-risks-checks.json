@@ -748,7 +748,32 @@
     "editorApplyLink": "Link übernehmen",
     "editorRemoveLink": "Verknüpfung entfernen",
     "editorCancelLink": "Link abbrechen",
-    "draftText": "Entwurfstext"
+    "draftText": "Entwurfstext",
+    "opening": {
+      "draft": "Version {{value}} ist ein Entwurf.",
+      "inReview": "Version {{value}} wartet auf Genehmigung.",
+      "changesRequested": "Für Version {{value}} wurden Änderungen angefordert.",
+      "approved": "Version {{value}} ist genehmigt und noch nicht veröffentlicht.",
+      "scheduled": "Version {{value}} tritt am {{date}} in Kraft.",
+      "retired": "Diese Richtlinie wurde am {{date}} stillgelegt.",
+      "retiredUndated": "Diese Richtlinie ist stillgelegt.",
+      "noLongerApplies": "Sie gilt nicht mehr.",
+      "notInForce": "Diese Richtlinie ist noch nicht in Kraft.",
+      "inForceSince": "Diese Richtlinie ist seit dem {{date}} in Kraft.",
+      "inForce": "Diese Richtlinie ist in Kraft.",
+      "reviewLate": "Die Überprüfung war am {{date}} fällig.",
+      "acknowledgementsFailed": "Die Bestätigungen konnten nicht geladen werden.",
+      "nobodyAsked": "Niemand muss sie bestätigen.",
+      "allAcknowledged_one": "Die eine angefragte Person hat diese Richtlinie bestätigt.",
+      "allAcknowledged_other": "Alle {{value}} angefragten Personen haben diese Richtlinie bestätigt.",
+      "someAcknowledged_one": "Die eine angefragte Person hat diese Richtlinie noch nicht bestätigt.",
+      "someAcknowledged_other": "{{acknowledged}} von {{value}} Personen haben diese Richtlinie bestätigt.",
+      "steps": "Schritte dieser Richtlinie",
+      "acknowledged": "Bestätigt",
+      "pending": "Noch nicht",
+      "overdue": "Überfällig",
+      "late": "War fällig"
+    }
   },
   "ack": {
     "groupBy": "Gruppieren nach",

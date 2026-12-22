@@ -748,7 +748,32 @@
     "editorApplyLink": "Apply link",
     "editorRemoveLink": "Remove link",
     "editorCancelLink": "Cancel link",
-    "draftText": "Draft text"
+    "draftText": "Draft text",
+    "opening": {
+      "draft": "Revision {{value}} is a draft.",
+      "inReview": "Revision {{value}} waits for approval.",
+      "changesRequested": "Changes were requested on revision {{value}}.",
+      "approved": "Revision {{value}} is approved and not published yet.",
+      "scheduled": "Revision {{value}} takes effect on {{date}}.",
+      "retired": "This policy was retired on {{date}}.",
+      "retiredUndated": "This policy is retired.",
+      "noLongerApplies": "It no longer applies.",
+      "notInForce": "This policy is not in force yet.",
+      "inForceSince": "This policy has been in force since {{date}}.",
+      "inForce": "This policy is in force.",
+      "reviewLate": "Its review was due on {{date}}.",
+      "acknowledgementsFailed": "Who acknowledged it could not be loaded.",
+      "nobodyAsked": "Nobody is asked to acknowledge it.",
+      "allAcknowledged_one": "The one person asked has acknowledged this policy.",
+      "allAcknowledged_other": "All {{value}} people asked have acknowledged this policy.",
+      "someAcknowledged_one": "The one person asked has not acknowledged this policy yet.",
+      "someAcknowledged_other": "{{acknowledged}} of {{value}} people have acknowledged this policy.",
+      "steps": "Steps of this policy",
+      "acknowledged": "Acknowledged",
+      "pending": "Not yet",
+      "overdue": "Late",
+      "late": "Was due"
+    }
   },
   "ack": {
     "groupBy": "Group by",
