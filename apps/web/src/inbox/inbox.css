@@ -1,0 +1,218 @@
+/* The Inbox (ui/InboxLayout.tsx): a tile, two lines and a time per notification, beside the one being read. */
+/*
+ * The text stays on the page's content edge and a row's fill reaches past it, a step further than in other lists: the
+ * unread dot stands in that space, clear of the tile and of the fill's edge.
+ */
+.inbox-list,
+.inbox-reading-list {
+  --oc-row-inset: 0px;
+  --oc-row-reach: var(--spacing-3);
+}
+
+.inbox-list {
+  --oc-row-reach: calc(var(--spacing-4) + var(--spacing-0-5));
+}
+
+.inbox-lead {
+  position: relative;
+  display: inline-flex;
+}
+
+.inbox-lead > .oc-unread-dot {
+  position: absolute;
+  inset-inline-start: calc(-1 * (var(--spacing-3) + 1px));
+  inset-block-start: calc(50% - var(--spacing-1));
+}
+
+.inbox-tile {
+  --inbox-tile: 2rem;
+  display: inline-flex;
+  flex: none;
+}
+
+.inbox-tile[data-size="pane"] {
+  --inbox-tile: 2.75rem;
+}
+
+.inbox-lead[data-nested] .inbox-tile {
+  --inbox-tile: 1.375rem;
+}
+
+.inbox-tile > .oc-kind-tile {
+  inline-size: var(--inbox-tile);
+  block-size: var(--inbox-tile);
+  border-radius: calc(var(--inbox-tile) * 0.3);
+}
+
+.inbox-tile svg {
+  inline-size: 55%;
+  block-size: 55%;
+}
+
+/* A connector's own logo takes the tile's box, on white in both themes' lists as in My work. */
+.inbox-tile > .oc-mark-emblem {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--inbox-tile);
+  block-size: var(--inbox-tile);
+  border-radius: calc(var(--inbox-tile) * 0.3);
+  background: light-dark(var(--color-background-surface), var(--oc-gray-3));
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.inbox-tile > .oc-mark-emblem > :is(.oc-mark-slot, .oc-mark-tile) {
+  inline-size: 60%;
+  block-size: 60%;
+}
+
+.inbox-tile > .oc-mark-emblem .oc-mark-image {
+  block-size: 100%;
+}
+
+.inbox-list .oc-list-row-item,
+.inbox-reading-list .oc-list-row-item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding-block: calc(var(--spacing-2) + var(--spacing-0-5));
+}
+
+.inbox-list .oc-list-row-leading,
+.inbox-reading-list .oc-list-row-leading {
+  flex: none;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+}
+
+/* An event listed under the notification that counts it: one line, its small tile centred under the title's start. */
+.inbox-list .oc-list-row-item:has(.inbox-lead[data-nested]) {
+  padding-block: var(--spacing-1-5);
+  padding-inline-start: calc(2rem + var(--spacing-3));
+}
+
+.inbox-reading-list .oc-list-row-item {
+  padding-block: var(--spacing-2);
+}
+
+:is(.inbox-list, .inbox-reading-list) .oc-list-row-item:has(.inbox-lead[data-nested]) .oc-list-row-title {
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-regular, 400);
+}
+
+/* A notification that was read steps back; its words stay at the contrast of secondary text. */
+.inbox-list .oc-list-row-item:not(:has(.oc-unread-dot)) .oc-list-row-title {
+  color: var(--color-text-secondary);
+}
+
+.inbox-list .oc-unread-title strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Under an unread notification the dots say which of its events are new; a long bold list would say nothing. */
+.inbox-list .oc-list-row-item:has(.inbox-lead[data-nested]) .oc-unread-title strong {
+  font-weight: inherit;
+}
+
+/* The time keeps the end of the title line at every width, level with a title's first line. */
+.inbox-list .oc-list-row-head {
+  flex-flow: row nowrap;
+  align-items: baseline;
+}
+
+.inbox-list .oc-list-row-head > .oc-list-row-title {
+  flex: 1 1 auto;
+}
+
+.inbox-list .oc-list-row-head > .oc-list-row-status {
+  flex: none;
+  inline-size: auto;
+}
+
+.inbox-time {
+  color: var(--color-text-secondary);
+  font-size: var(--oc-text-meta-size);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.inbox-list .oc-list-row-meta-line {
+  flex-flow: row wrap;
+  align-items: center;
+  row-gap: var(--spacing-1-5);
+}
+
+.inbox-list .oc-list-row-meta-line > .oc-list-row-meta {
+  flex: 1 1 max-content;
+}
+
+.inbox-list .oc-list-row-meta-line > .oc-list-row-date {
+  flex: 0 0 auto;
+}
+
+/* The button sits on the meta line without making its row taller than the others; its label ends under the time. */
+.inbox-more {
+  display: inline-flex;
+  align-items: center;
+  block-size: var(--spacing-4);
+  margin-inline: calc(-1 * var(--spacing-2));
+}
+
+.inbox-reading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+  max-inline-size: 44rem;
+}
+
+.inbox-reading-header {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-4);
+}
+
+.inbox-reading-title {
+  display: grid;
+  gap: var(--spacing-1);
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
+.inbox-reading-facts {
+  color: var(--color-text-secondary);
+}
+
+/* What people wrote stands on the one soft surface, each message under its writer. */
+.inbox-messages {
+  display: grid;
+  gap: var(--spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inbox-message {
+  display: grid;
+  gap: var(--spacing-2);
+  padding: var(--spacing-4);
+  border-radius: var(--oc-radius-surface);
+  background: var(--oc-surface-soft);
+}
+
+.inbox-message-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-1) var(--spacing-2);
+}
+
+.inbox-message-name {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* On a phone the listed checks give most of their indent to their titles. */
+@media (width < 40rem) {
+  .inbox-list .oc-list-row-item:has(.inbox-lead[data-nested]) {
+    padding-inline-start: var(--spacing-3);
+  }
+}
