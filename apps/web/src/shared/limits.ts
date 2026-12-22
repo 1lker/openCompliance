@@ -109,3 +109,5 @@ export const SEARCH_DEBOUNCE_MS = 150;
 
 /** Longest asset description, in characters (`apps/api/crates/views/src/asset_routes.rs`). */
 export const ASSET_DESCRIPTION_MAX = 1000;
+/** Most inbox items one request marks as read; the server refuses more with a 400 (`apps/api/crates/views/src/notifications/inbox.rs` `MARK_LIMIT = 100`). */
+export const INBOX_MARK_LIMIT = 100;
