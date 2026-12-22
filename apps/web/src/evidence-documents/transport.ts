@@ -238,14 +238,15 @@ export function downloadHref(documentId: string, version: number): string {
 
 /**
  * Reads a version's stored bytes for its in-app preview. It is the same read as the download, so the server checks the
- * same access and records it in Activity the same way; the bytes stay in memory and are never saved to a file.
+ * same access, but `purpose=preview` records it in Activity as viewed, not as a copy taken; the bytes stay in memory
+ * and are never saved to a file.
  */
 export async function readDocumentVersionBytes(
   documentId: string,
   version: number,
   signal: AbortSignal,
 ): Promise<ArrayBuffer> {
-  const response = await fetch(downloadHref(documentId, version), {
+  const response = await fetch(`${downloadHref(documentId, version)}?purpose=preview`, {
     cache: "no-store",
     signal: withRequestTimeout(signal, FILE_PREVIEW_TIMEOUT_MS),
   });

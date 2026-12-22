@@ -304,6 +304,7 @@
     "digitalocean_schedule_configured": "Programación de DigitalOcean actualizada",
     "document_access_denied": "Acceso al documento denegado",
     "document_downloaded": "Documento descargado",
+    "document_viewed": "Documento consultado",
     "document_uploaded": "Documento subido",
     "dsr_anonymised": "Solicitud de ejercicio de derechos anonimizada",
     "dsr_clock_paused": "Se suspendió el plazo de la solicitud de ejercicio de derechos",

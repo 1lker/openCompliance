@@ -304,6 +304,7 @@
     "digitalocean_schedule_configured": "Agendamento de DigitalOcean atualizado",
     "document_access_denied": "Acesso ao documento recusado",
     "document_downloaded": "Documento baixado",
+    "document_viewed": "Documento visualizado",
     "document_uploaded": "Documento enviado",
     "dsr_anonymised": "Solicitação do titular anonimizada",
     "dsr_clock_paused": "Contagem do prazo da solicitação do titular suspensa",
