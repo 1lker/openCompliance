@@ -192,7 +192,7 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     // Only a member who may open and answer the request may own it.
     sign_in(&app, &pool, &workspace, "engineer", Role::Operator, None).await;
     sqlx::query(
-        "UPDATE workspace_members SET presets = ARRAY['control_owner']
+        "UPDATE workspace_members SET presets = ARRAY['control_owner']::member_preset[]
          WHERE workspace_id = $1 AND member_id = 'engineer'",
     )
     .bind(&workspace)
