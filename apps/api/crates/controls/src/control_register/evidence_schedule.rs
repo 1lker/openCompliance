@@ -383,6 +383,11 @@ fn control_test_rules(workspace: &str, control: &str) -> String {
              ) item_latest
              WHERE (item.workspace_id,item.control_id)=({workspace},{control})
                AND item_latest.status='active'
+             UNION ALL
+             -- A custom test on connected data names the controls it checks.
+             SELECT custom.id FROM custom_rules custom
+             WHERE custom.workspace_id={workspace} AND custom.conditions IS NOT NULL
+               AND custom.retired_at IS NULL AND {control}=ANY(custom.control_ids)
          ) named
          WHERE named.rule IS NOT NULL AND named.rule<>''"
     )
@@ -393,7 +398,7 @@ fn control_test_rules(workspace: &str, control: &str) -> String {
 /// stopped running (disconnected, paused or removed) or the target is never read again (a merged
 /// pull request): it no longer evidences the control. A failing or insufficient run keeps holding
 /// the control back until a later run on its target replaces it, as the Tests page shows it.
-const OWN_TEST_RESULT_DAYS: i32 = 8;
+pub(crate) const OWN_TEST_RESULT_DAYS: i32 = 8;
 
 /// SQL: the current result of each of the control's own tests ([`control_test_rules`]), read as
 /// the Tests page reads a test: its worst result across the latest run on each of its targets

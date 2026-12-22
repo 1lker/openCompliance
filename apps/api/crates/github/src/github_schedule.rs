@@ -409,6 +409,12 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     };
     let results =
         github_tests::run::collect_latest(connection, &repositories, &settings, &roster).await;
+    // The inventory follows the schedule too, so a custom test judges what GitHub lists now. A
+    // listing that fails is noted there, and never stops the schedule.
+    let listed = tokio::time::timeout(PREPARE_TIMEOUT, connection.list_installation())
+        .await
+        .ok()
+        .and_then(Result::ok);
     let mut tx = state.pool.begin().await?;
     if !policy_current(&mut tx, generation).await? || !schedules::lock_claim(&mut tx, &job).await? {
         return Ok(false);
@@ -425,6 +431,14 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     .is_err()
     {
         tracing::warn!("Could not record the GitHub settings tests");
+    } else {
+        github_repositories::reconcile_assets(
+            &mut tx,
+            &job.workspace,
+            connection.installation_id(),
+            listed.as_deref(),
+        )
+        .await?;
     }
     tx.commit().await?;
 

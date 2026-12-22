@@ -7,7 +7,10 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, types::Json};
 
-use super::{Coverage, Observation, Outcome, Provider, Target, settle, store::StoreError};
+use super::{
+    CheckFinding, Coverage, FAILING_RESOURCES_MAX, FailingResource, FindingUnit, Observation,
+    Outcome, Provider, Target, settle, store::StoreError,
+};
 use crate::access::DEMO_WORKSPACE;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -52,6 +55,12 @@ pub struct ImportedCheckResult {
     collection: ImportedCollection,
     outcome: Outcome,
     observations: Vec<Observation>,
+    /// Every resource a failed result names, for an exception that accepts one of them. Empty when
+    /// it did not fail or more than [`FAILING_RESOURCES_MAX`] did.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    failing_resources: Vec<FailingResource>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    finding: Option<CheckFinding>,
     #[serde(skip)]
     description: String,
 }
@@ -72,8 +81,29 @@ impl ImportedCheckResult {
             outcome: settle(&collection.coverage, evaluated),
             collection,
             observations,
+            failing_resources: Vec::new(),
+            finding: None,
             description,
         }
+    }
+
+    /// The same result naming every one of the resources it failed on, out of `total` judged.
+    pub fn with_failures(mut self, mut resources: Vec<FailingResource>, total: usize) -> Self {
+        if self.outcome != Outcome::Failed {
+            return self;
+        }
+        let labels: Vec<String> = resources.iter().map(|item| item.name.clone()).collect();
+        self.finding = Some(CheckFinding::new(FindingUnit::Resource, total, &labels))
+            .filter(|finding| finding.valid_for(Outcome::Failed));
+        resources.sort();
+        resources.dedup_by(|a, b| a.id == b.id);
+        if resources.len() <= FAILING_RESOURCES_MAX
+            && resources.len() == labels.len()
+            && resources.iter().all(FailingResource::valid)
+        {
+            self.failing_resources = resources;
+        }
+        self
     }
 
     pub fn collection(&self) -> &ImportedCollection {

@@ -6514,6 +6514,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/custom-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createCustomTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/custom-tests/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewCustomTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/custom-tests/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCustomTestSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/custom-tests/{ruleId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviseCustomTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/data-subject-requests": {
         parameters: {
             query?: never;
@@ -21613,6 +21677,17 @@ export interface components {
             requestId: string;
             title: string;
         };
+        CreateCustomTest: {
+            conditions: components["schemas"]["CustomTestConditions"];
+            /** @description The controls the test checks. */
+            controlIds: string[];
+            /** @description What the test checks and why; the conditions as a sentence when absent. */
+            description?: string | null;
+            /** @description The member who answers for its failures; the first control's owner when absent. */
+            ownerMemberId?: string | null;
+            requestId: string;
+            title: string;
+        };
         CreateDataSubjectRequest: {
             affectedSystemIds?: string[];
             identityVerificationMethod?: string | null;
@@ -22410,7 +22485,7 @@ export interface components {
         CurrentPassword: {
             currentPassword: string;
         };
-        /** @description A custom rule in the catalog. Its results are self-reported. */
+        /** @description A custom rule in the catalog. Its results are self-reported unless it has conditions. */
         CustomCatalogEntry: {
             /**
              * Format: date-time
@@ -22543,6 +22618,9 @@ export interface components {
              *     reported.
              */
             cadenceHours: number;
+            conditions: components["schemas"]["CustomTestConditions"] | null;
+            /** @description The controls a rule with conditions checks; empty for a rule a script reports. */
+            controlIds: string[];
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
@@ -22563,11 +22641,14 @@ export interface components {
         };
         CustomRuleDetail: {
             access: components["schemas"]["Member"];
+            /** @description The controls a test on connected data checks; operators only. */
+            checkedControls: components["schemas"]["CustomTestControl"][];
             /** @description Controls that pin one of the rule's results as evidence; operators only. */
             controls: components["schemas"]["TestPinnedControl"][];
             entry: components["schemas"]["CustomCatalogEntry"];
             /** @description Pass as `after` to read older results. */
             nextAfter: string | null;
+            owner: components["schemas"]["TestOwner"] | null;
             /** @description Newest first. */
             results: components["schemas"]["CustomRuleResult"][];
         };
@@ -22575,13 +22656,10 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description Pass as `after` to read the next page. */
             nextAfter: string | null;
-            /**
-             * @description The workspace's custom rules in use by identifier, a page at a time; retired rules are left
-             *     out.
-             */
+            /** @description The custom rules in use a script reports, by identifier, a page at a time. */
             rules: components["schemas"]["CustomRuleDefinition"][];
         };
-        /** @description One self-reported result of a custom rule. */
+        /** @description One result of a custom rule. */
         CustomRuleResult: {
             checkId: string;
             /**
@@ -22589,15 +22667,22 @@ export interface components {
              * @description The observation time, or the time the result arrived when the reported time is later.
              */
             checkedAt: string;
+            conditions: components["schemas"]["CustomTestConditions"] | null;
             coverage: components["schemas"]["CustomResultCoverage"];
             coverageReason: string | null;
+            evaluation: components["schemas"]["CustomTestEvaluation"] | null;
             /** @description The outcome the script reported. */
             reportedOutcome: components["schemas"]["CheckStatus"];
             /** @description The stored outcome, after the coverage rule. */
             result: components["schemas"]["CheckStatus"];
+            /**
+             * Format: int32
+             * @description The version of the rule it was reported under.
+             */
+            ruleVersion: number;
             subject: string;
-            /** @description The API token that pushed it. */
-            tokenName: string;
+            /** @description The API token that pushed it; null for a result worked out from connected data. */
+            tokenName: string | null;
         };
         /** @description Who retired a custom rule and when. */
         CustomRuleRetirement: {
@@ -22610,6 +22695,133 @@ export interface components {
          * @enum {string}
          */
         CustomRuleState: "reported" | "not_reported" | "retired";
+        CustomTestCondition: {
+            field: components["schemas"]["CustomTestField"];
+            /** @description The tag's key, for `tag` only. */
+            key?: string | null;
+            operator: components["schemas"]["CustomTestOperator"];
+            /** @description The value to compare with, as text; absent for `is_set` and `is_not_set`. */
+            value?: string | null;
+        };
+        /** @description What a custom test judges and what a resource needs to pass. */
+        CustomTestConditions: {
+            /** @description The test applies to the resources that meet all of these; to every resource when empty. */
+            appliesTo: components["schemas"]["CustomTestCondition"][];
+            match: components["schemas"]["CustomTestMatch"];
+            /** @description What a resource the test applies to needs to pass: at least one condition. */
+            passesWhen: components["schemas"]["CustomTestCondition"][];
+            source: components["schemas"]["CustomTestSource"];
+        };
+        /** @description A control a test on connected data checks. */
+        CustomTestControl: {
+            controlId: string;
+            title: string;
+        };
+        /** @description What a test found in the data collected last. */
+        CustomTestEvaluation: {
+            /** @description Those the test applies to: passed, failed and undecided together. */
+            applies: number;
+            /**
+             * Format: date-time
+             * @description When the source was last collected.
+             */
+            collectedAt: string;
+            /** @description Whether that collection read the whole source. If not, the result is insufficient evidence. */
+            complete: boolean;
+            /**
+             * Format: date-time
+             * @description When a member last changed one of the resources in the asset inventory.
+             */
+            decidedAt: string | null;
+            failed: number;
+            /** @description Resources the source lists. */
+            listed: number;
+            /**
+             * @description Whether that collection was too long ago to count. If so, the result is insufficient
+             *     evidence.
+             */
+            outdated: boolean;
+            passed: number;
+            /** @description The first resources, failed ones first, then undecided ones. A preview adds passed ones. */
+            resources: components["schemas"]["CustomTestResource"][];
+            undecided: number;
+        };
+        /**
+         * @description A fact about a resource. `owner`, `scope_entry` and `classification` are what a member
+         *     recorded in the asset inventory; the others come from the source.
+         * @enum {string}
+         */
+        CustomTestField: "name" | "owner" | "scope_entry" | "classification" | "visibility" | "archived" | "account_type" | "suspended" | "two_step_enrolled" | "two_step_enforced" | "org_unit" | "tag" | "region" | "platform" | "disk_encrypted" | "os_version" | "last_seen_days";
+        /** @description A fact a condition may read, and how it may be compared. */
+        CustomTestFieldChoice: {
+            field: components["schemas"]["CustomTestField"];
+            operators: components["schemas"]["CustomTestOperator"][];
+            /** @description The values a choice accepts; empty for any other type. */
+            options: string[];
+            valueType: components["schemas"]["CustomTestValueType"];
+        };
+        /**
+         * @description Whether a resource meets every condition or at least one.
+         * @enum {string}
+         */
+        CustomTestMatch: "all" | "any";
+        /**
+         * @description How a condition compares a fact.
+         * @enum {string}
+         */
+        CustomTestOperator: "is" | "is_not" | "contains" | "does_not_contain" | "starts_with" | "is_set" | "is_not_set" | "at_least" | "at_most";
+        CustomTestPreview: {
+            access: components["schemas"]["Member"];
+            evaluation: components["schemas"]["CustomTestEvaluation"];
+            /** @description The result the test would record now. */
+            result: components["schemas"]["CheckStatus"];
+        };
+        /** @description One resource and how the test judges it. */
+        CustomTestResource: {
+            /** @description The resource's record in the asset inventory. */
+            assetId: string;
+            /** @description The conditions it does not meet, or that its facts leave open. */
+            conditions: components["schemas"]["CustomTestCondition"][];
+            name: string;
+            verdict: components["schemas"]["CustomTestVerdict"];
+        };
+        /**
+         * @description A kind of resource one connector lists.
+         * @enum {string}
+         */
+        CustomTestSource: "github_repositories" | "google_workspace_accounts" | "aws_ec2_instances" | "aws_rds_instances" | "aws_rds_clusters" | "aws_s3_buckets" | "aws_lambda_functions" | "aws_eks_clusters" | "intune_devices" | "jamf_pro_devices" | "jumpcloud_devices" | "kandji_devices" | "fleet_devices" | "rippling_devices";
+        /** @description A connected source and what a test can read from it. */
+        CustomTestSourceChoice: {
+            /** Format: date-time */
+            collectedAt: string;
+            /**
+             * @description Whether the latest collection read the whole source. If not, a test on it finds
+             *     insufficient evidence.
+             */
+            complete: boolean;
+            fields: components["schemas"]["CustomTestFieldChoice"][];
+            /**
+             * Format: int64
+             * @description Resources the latest collection holds.
+             */
+            resources: number;
+            source: components["schemas"]["CustomTestSource"];
+        };
+        CustomTestSources: {
+            access: components["schemas"]["Member"];
+            /** @description Only sources whose connector is connected and has collected resources at least once. */
+            sources: components["schemas"]["CustomTestSourceChoice"][];
+        };
+        /**
+         * @description What a condition's value has to look like.
+         * @enum {string}
+         */
+        CustomTestValueType: "yes_no" | "choice" | "text" | "days" | "version" | "none";
+        /**
+         * @description How a test judges one resource.
+         * @enum {string}
+         */
+        CustomTestVerdict: "passed" | "failed" | "undecided" | "left_out";
         DailyWorkspaceUsage: {
             /** Format: int64 */
             activeMembers?: number | null;
@@ -37127,6 +37339,9 @@ export interface components {
             csvText: string;
             sourceName: string;
         };
+        PreviewCustomTest: {
+            conditions: components["schemas"]["CustomTestConditions"];
+        };
         PreviewRequirement: {
             identifier: string;
             parent: string | null;
@@ -40760,6 +40975,21 @@ export interface components {
             /**
              * Format: int32
              * @description The version the edit was made from, which must still be the rule's current version.
+             */
+            version: number;
+        };
+        ReviseCustomTest: {
+            /** @description The source cannot change: a test on another source is another test. */
+            conditions: components["schemas"]["CustomTestConditions"];
+            /** @description The controls the test checks. */
+            controlIds: string[];
+            /** @description What the test checks and why; the conditions as a sentence when absent. */
+            description?: string | null;
+            requestId: string;
+            title: string;
+            /**
+             * Format: int32
+             * @description The version the edit was made from, which must still be the test's current version.
              */
             version: number;
         };
@@ -79292,7 +79522,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The workspace's custom rules in use by identifier, a page at a time; retired rules are left out */
+            /** @description The workspace's custom rules in use that a script reports, by identifier, a page at a time; retired rules and tests on connected data are left out */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -79441,7 +79671,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The rule, whether it is reported, its self-reported results newest first and the controls that pin one */
+            /** @description The rule, whether it is reported, its results newest first, the controls that pin one and, for a test on connected data, the controls it checks and its owner */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -79513,7 +79743,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Rule retired and recorded in Activity: it accepts no result, is no longer expected and leaves the default lists; its results stay. Repeating the request ID returns the rule */
+            /** @description Rule retired and recorded in Activity: it accepts no result, is no longer expected and leaves the default lists; its results stay and the open remediation task of a test on connected data closes. Repeating the request ID returns the rule */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -79649,6 +79879,290 @@ export interface operations {
                 };
             };
             /** @description The rule could not be changed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createCustomTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCustomTest"];
+            };
+        };
+        responses: {
+            /** @description Test turned on, judged against the data collected last and recorded in Activity. Repeating the request ID with the same request returns the test */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedCustomRule"];
+                };
+            };
+            /** @description Invalid text or request ID, or conditions the source cannot answer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The source is not connected or was never collected, an unknown control or owner, or unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The request ID was used for a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The test could not be created */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewCustomTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewCustomTest"];
+            };
+        };
+        responses: {
+            /** @description What the conditions find in the data collected last. Nothing is recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomTestPreview"];
+                };
+            };
+            /** @description Conditions the source cannot answer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The source is not connected or was never collected, or unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The preview could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listCustomTestSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connected sources a custom test can judge, each with its latest collection and the facts a condition may read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomTestSources"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The sources could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reviseCustomTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The custom test's identifier */
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseCustomTest"];
+            };
+        };
+        responses: {
+            /** @description A new version of the test, judged against the data collected last and recorded in Activity. Earlier results keep the version that produced them. Repeating the request ID with the same request returns the test */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedCustomRule"];
+                };
+            };
+            /** @description Invalid text, version or request ID, another source, or conditions the source cannot answer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown test or control, the source is not connected or was never collected, or unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description custom_rule_retired: the test is retired; revision_changed: the test has a newer version than the one edited; custom_rule_unchanged: the definition is the current one; request_id_reused: the request ID was used for a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The test could not be changed */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -114667,7 +115181,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The workspace's custom rules in use, or with archived=true its retired ones, by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them */
+            /** @description The workspace's custom rules in use, or with archived=true its retired ones, by identifier, a page at a time, each with whether it is reported and its subjects' latest results counted by outcome. A reviewer gets only the rules with a result selected for them */
             200: {
                 headers: {
                     [name: string]: unknown;

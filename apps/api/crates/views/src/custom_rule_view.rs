@@ -1,7 +1,7 @@
 //! Custom rules as the catalog and a rule's record show them: the definition, whether a result
 //! arrived within the rule's cadence, how many subjects' latest results have each outcome, and the
-//! results newest first. Every result is self-reported: a token pushed it. A reviewer reads only the
-//! results selected for their engagements, and only the rules with such a result.
+//! results newest first. A token pushed a result, which makes it self-reported, or Open Compliance
+//! worked it out from connected data (`custom_tests`). A reviewer reads only the results selected for their engagements, and only the rules with such a result.
 
 use axum::{
     Json,
@@ -26,10 +26,12 @@ use crate::{
     limits::TITLE_MAX,
     page_cursor::{AfterQuery, after_cursor},
     test_catalog_view::{PinnedControl, VISIBLE, Viewer},
+    test_owners::{TestOwner, custom_test_owners},
 };
 use open_compliance_controls::custom_rules::{
     CustomRuleDefinition, definition_columns, reported_at, valid_rule_id,
 };
+use open_compliance_controls::custom_tests::{conditions::Conditions, evaluate::Evaluation};
 
 /// The contract's tag of every custom rule route.
 const OPENAPI_TAG: &str = "custom_rules";
@@ -72,7 +74,7 @@ struct EntryRow {
     results: ResultCounts,
 }
 
-/// A custom rule in the catalog. Its results are self-reported.
+/// A custom rule in the catalog. Its results are self-reported unless it has conditions.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = CustomCatalogEntry)]
@@ -90,7 +92,7 @@ pub struct CustomEntry {
 const RESULTS: &str = "FROM custom_rule_results record
      JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
        AND checks.tombstoned_at IS NULL
-     JOIN api_tokens token ON (token.workspace_id, token.id) = (record.workspace_id, record.api_token_id)";
+     LEFT JOIN api_tokens token ON (token.workspace_id, token.id) = (record.workspace_id, record.api_token_id)";
 
 /// The custom rules the viewer may see, `latest` holding the time of each one's latest visible
 /// result: `$1` is the workspace, `$2` the reviewer, `$3` one rule's identifier, `$4` text the
@@ -234,7 +236,7 @@ pub struct CustomCatalogPage {
         ("archived" = Option<bool>, Query, description = "true reads only retired rules; omitted or false only the rules in use")
     ),
     responses(
-        (status = 200, description = "The workspace's custom rules in use, or with archived=true its retired ones, by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them", body = CustomCatalogPage),
+        (status = 200, description = "The workspace's custom rules in use, or with archived=true its retired ones, by identifier, a page at a time, each with whether it is reported and its subjects' latest results counted by outcome. A reviewer gets only the rules with a result selected for them", body = CustomCatalogPage),
         (status = 400, description = "Invalid page cursor or search", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator or reviewer access is required", body = ApiError),
@@ -282,6 +284,11 @@ pub async fn catalog(
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    if viewer.reviewer.is_some() {
+        for entry in &mut rules {
+            entry.rule.control_ids.clear();
+        }
+    }
     let next_after = (rules.len() > PAGE_SIZE)
         .then(|| {
             rules.truncate(PAGE_SIZE);
@@ -296,7 +303,7 @@ pub async fn catalog(
     }))
 }
 
-/// One self-reported result of a custom rule.
+/// One result of a custom rule.
 #[derive(Debug, Serialize, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = CustomRuleResult)]
@@ -312,8 +319,29 @@ pub struct ResultRow {
     coverage_reason: Option<String>,
     /// The observation time, or the time the result arrived when the reported time is later.
     checked_at: DateTime<Utc>,
-    /// The API token that pushed it.
-    token_name: String,
+    /// The API token that pushed it; null for a result worked out from connected data.
+    #[schema(required = true)]
+    token_name: Option<String>,
+    /// The version of the rule it was reported under.
+    rule_version: i32,
+    /// The conditions of that version; null for a pushed result.
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    conditions: Option<Conditions>,
+    /// What a test on connected data found; null for a pushed result. Only the newest result lists
+    /// its resources.
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    evaluation: Option<Evaluation>,
+}
+
+/// A control a test on connected data checks.
+#[derive(Debug, Serialize, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = CustomTestControl)]
+pub struct CheckedControl {
+    control_id: String,
+    title: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -327,6 +355,11 @@ pub struct CustomRuleDetail {
     next_after: Option<String>,
     /// Controls that pin one of the rule's results as evidence; operators only.
     controls: Vec<PinnedControl>,
+    /// The controls a test on connected data checks; operators only.
+    checked_controls: Vec<CheckedControl>,
+    /// The member who answers for a test on connected data; operators only.
+    #[schema(required = true)]
+    owner: Option<TestOwner>,
     access: Member,
 }
 
@@ -338,7 +371,7 @@ pub struct CustomRuleDetail {
         ("after" = Option<String>, Query, description = "The nextAfter value of the previous page of results")
     ),
     responses(
-        (status = 200, description = "The rule, whether it is reported, its self-reported results newest first and the controls that pin one", body = CustomRuleDetail),
+        (status = 200, description = "The rule, whether it is reported, its results newest first, the controls that pin one and, for a test on connected data, the controls it checks and its owner", body = CustomRuleDetail),
         (status = 400, description = "Invalid page cursor", body = ApiError),
         (status = 404, description = "Unknown rule, no result of it selected for this reviewer, or unavailable in the public demo", body = ApiError),
         (status = 500, description = "The rule could not be read", body = ApiError)
@@ -364,11 +397,14 @@ pub async fn read(
         rule_id: Some(&rule_id),
         ..Selection::default()
     };
-    let entry = entries(&mut tx, viewer, selection, 1)
+    let mut entry = entries(&mut tx, viewer, selection, 1)
         .await
         .map_err(errors::database_unavailable)?
         .pop()
         .ok_or_else(errors::not_found)?;
+    if viewer.reviewer.is_some() {
+        entry.rule.control_ids.clear();
+    }
     let cursor = match after {
         None => None,
         Some(after) => Some(
@@ -388,8 +424,12 @@ pub async fn read(
     };
     let mut results = sqlx::query_as::<_, ResultRow>(sqlx::AssertSqlSafe(format!(
         "SELECT record.check_id, record.subject, checks.status AS result, record.reported_outcome,
-                record.coverage, record.coverage_reason, checks.checked_at, token.name AS token_name
+                record.coverage, record.coverage_reason, checks.checked_at, token.name AS token_name,
+                record.rule_version, version.conditions, record.evaluation
          {RESULTS}
+         JOIN custom_rule_versions version
+           ON (version.workspace_id, version.rule_id, version.version)
+            = (record.workspace_id, record.rule_id, record.rule_version)
          WHERE {VISIBLE} AND record.rule_id = $3
            AND ($4::timestamptz IS NULL OR (checks.checked_at, checks.id) < ($4, $5))
          ORDER BY checks.checked_at DESC, checks.id DESC
@@ -434,12 +474,41 @@ pub async fn read(
         .await
         .map_err(errors::database_unavailable)?
     };
+    let (checked_controls, owner) = if viewer.reviewer.is_some() {
+        (Vec::new(), None)
+    } else {
+        let checked = sqlx::query_as::<_, CheckedControl>(sqlx::AssertSqlSafe(format!(
+            "SELECT c.id::text AS control_id,
+                    COALESCE(latest.definition, {ORIGINAL_DEFINITION})->>'title' AS title
+             FROM program_controls c
+             {LATEST_CONTROL_REVISION}
+             WHERE c.workspace_id = $1 AND c.id::text = ANY($2)
+             ORDER BY c.id"
+        )))
+        .bind(viewer.workspace)
+        .bind(&entry.rule.control_ids)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        let owner = custom_test_owners(&mut tx, viewer.workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+            .remove(&rule_id);
+        (checked, owner)
+    };
     tx.commit().await.map_err(errors::database_unavailable)?;
+    if let Some(newer) = results.get_mut(usize::from(cursor.is_none())..) {
+        for evaluation in newer.iter_mut().filter_map(|row| row.evaluation.as_mut()) {
+            evaluation.resources.clear();
+        }
+    }
     Ok(Json(CustomRuleDetail {
         entry,
         results,
         next_after,
         controls,
+        checked_controls,
+        owner,
         access: member,
     }))
 }

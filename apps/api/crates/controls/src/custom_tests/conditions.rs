@@ -1,0 +1,304 @@
+//! The conditions of a custom test and how they judge one resource. A resource whose facts leave a
+//! condition open is undecided: it never passes and never fails.
+
+use std::cmp::Ordering;
+
+use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use super::source::{Field, Operator, Source, ValueType};
+use crate::limits::{TEXT_MAX, TITLE_MAX};
+
+/// Whether a resource meets every condition or at least one.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = CustomTestMatch)]
+pub enum Match {
+    All,
+    Any,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = CustomTestCondition)]
+pub struct Condition {
+    pub field: Field,
+    /// The tag's key, for `tag` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    pub operator: Operator,
+    /// The value to compare with, as text; absent for `is_set` and `is_not_set`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+/// What a custom test judges and what a resource needs to pass.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = CustomTestConditions)]
+pub struct Conditions {
+    pub source: Source,
+    /// The test applies to the resources that meet all of these; to every resource when empty.
+    pub applies_to: Vec<Condition>,
+    #[serde(rename = "match")]
+    pub matching: Match,
+    /// What a resource the test applies to needs to pass: at least one condition.
+    pub passes_when: Vec<Condition>,
+}
+
+/// One fact as the inventory holds it.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Fact {
+    /// The source did not report it.
+    Unknown,
+    /// Known to be missing: no owner, no such tag.
+    Unset,
+    /// Known to be there, with nothing to compare.
+    Set,
+    YesNo(bool),
+    Text(String),
+    List(Vec<String>),
+    Seen(DateTime<Utc>),
+}
+
+/// The numbers of a version, or `None` when `text` does not name exactly one. A number without a
+/// dot is a version only when it is the whole text: in "Windows Server 2012 R2" it is a name.
+fn version(text: &str) -> Option<Vec<u64>> {
+    let numbers = |word: &str| {
+        word.split('.')
+            .map(|part| part.parse::<u64>().ok())
+            .collect::<Option<Vec<_>>>()
+    };
+    let text = text.trim();
+    let mut found = text.split_whitespace().filter_map(numbers);
+    let version = found.next()?;
+    let clear = found.next().is_none() && (version.len() > 1 || numbers(text).is_some());
+    clear.then_some(version)
+}
+
+fn compare_versions(left: &[u64], right: &[u64]) -> Ordering {
+    (0..left.len().max(right.len()))
+        .map(|at| {
+            let part = |version: &[u64]| version.get(at).copied().unwrap_or(0);
+            part(left).cmp(&part(right))
+        })
+        .find(|order| order.is_ne())
+        .unwrap_or(Ordering::Equal)
+}
+
+impl Condition {
+    /// The condition with its text trimmed, or `None` when `source` cannot answer it.
+    fn normalized(self, source: Source) -> Option<Self> {
+        if !source.fields().contains(&self.field)
+            || !self.field.operators().contains(&self.operator)
+        {
+            return None;
+        }
+        let text = |value: Option<String>| {
+            value.map(|value| value.trim().to_owned()).filter(|value| {
+                !value.is_empty()
+                    && value.chars().count() <= TITLE_MAX
+                    && !value.chars().any(char::is_control)
+            })
+        };
+        let key = match self.field {
+            Field::Tag => Some(text(self.key)?),
+            _ if self.key.is_some() => return None,
+            _ => None,
+        };
+        let value = if self.operator.takes_value() {
+            let value = text(self.value)?;
+            let valid = match self.field.value_type() {
+                ValueType::YesNo => matches!(value.as_str(), "true" | "false"),
+                ValueType::Choice => self.field.options().contains(&value.as_str()),
+                ValueType::Text => true,
+                ValueType::Days => {
+                    value.bytes().all(|byte| byte.is_ascii_digit()) && value.parse::<u32>().is_ok()
+                }
+                ValueType::Version => {
+                    version(&value).is_some() && !value.contains(char::is_whitespace)
+                }
+                ValueType::None => false,
+            };
+            valid.then_some(Some(value))?
+        } else if self.value.is_some() {
+            return None;
+        } else {
+            None
+        };
+        Some(Self { key, value, ..self })
+    }
+
+    /// The condition as a sentence of a receipt.
+    pub(super) fn sentence(&self) -> String {
+        let field = match &self.key {
+            Some(key) => format!("{} \"{key}\"", self.field.text()),
+            None => self.field.text().to_owned(),
+        };
+        let value = match (self.field.value_type(), self.value.as_deref()) {
+            (_, None) => return format!("{field} {}", self.operator.text()),
+            (ValueType::YesNo, Some(value)) => {
+                if value == "true" { "yes" } else { "no" }.to_owned()
+            }
+            (ValueType::Text, Some(value)) => format!("\"{value}\""),
+            (_, Some(value)) => value.to_owned(),
+        };
+        format!("{field} {} {value}", self.operator.text())
+    }
+
+    /// Whether `fact` meets the condition at `at`; `None` when the fact leaves it open.
+    pub(super) fn judge(&self, fact: &Fact, at: DateTime<Utc>) -> Option<bool> {
+        let expected = self.value.as_deref().unwrap_or_default().to_lowercase();
+        let same = |text: &str| text.to_lowercase() == expected;
+        match (self.operator, fact) {
+            (_, Fact::Unknown) => None,
+            (Operator::IsSet, fact) => Some(*fact != Fact::Unset),
+            (Operator::IsNotSet, fact) => Some(*fact == Fact::Unset),
+            // What is known to be missing is and holds nothing.
+            (Operator::IsNot | Operator::DoesNotContain, Fact::Unset) => Some(true),
+            (_, Fact::Unset) => Some(false),
+            (Operator::Is, Fact::YesNo(value)) => Some(expected == value.to_string()),
+            (Operator::Is, Fact::Text(text)) => Some(same(text)),
+            (Operator::IsNot, Fact::Text(text)) => Some(!same(text)),
+            (Operator::Contains, Fact::Text(text)) => Some(text.to_lowercase().contains(&expected)),
+            (Operator::DoesNotContain, Fact::Text(text)) => {
+                Some(!text.to_lowercase().contains(&expected))
+            }
+            (Operator::StartsWith, Fact::Text(text)) => {
+                Some(text.to_lowercase().starts_with(&expected))
+            }
+            (Operator::Contains, Fact::List(items)) => Some(items.iter().any(|item| same(item))),
+            (Operator::DoesNotContain, Fact::List(items)) => {
+                Some(!items.iter().any(|item| same(item)))
+            }
+            (Operator::AtLeast, Fact::Text(text)) => {
+                Some(compare_versions(&version(text)?, &version(&expected)?).is_ge())
+            }
+            (Operator::AtLeast | Operator::AtMost, Fact::Seen(seen)) => {
+                let limit = Duration::days(i64::from(expected.parse::<u32>().ok()?));
+                Some(if self.operator == Operator::AtLeast {
+                    at - *seen >= limit
+                } else {
+                    at - *seen <= limit
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
+/// How a test judges one resource.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = CustomTestVerdict)]
+pub enum Verdict {
+    Passed,
+    Failed,
+    /// The source did not report a fact the conditions need.
+    Undecided,
+    /// The test does not apply to the resource.
+    LeftOut,
+}
+
+impl Conditions {
+    /// The conditions with their text trimmed, or `None` when the source cannot answer them or
+    /// their sentence does not fit a definition.
+    pub(super) fn normalized(self) -> Option<Self> {
+        let source = self.source;
+        let each = |conditions: Vec<Condition>| {
+            conditions
+                .into_iter()
+                .map(|condition| condition.normalized(source))
+                .collect::<Option<Vec<_>>>()
+        };
+        let conditions = Self {
+            source,
+            applies_to: each(self.applies_to)?,
+            matching: self.matching,
+            passes_when: each(self.passes_when)?,
+        };
+        (!conditions.passes_when.is_empty()
+            && conditions.passes_when_text().chars().count() <= TEXT_MAX
+            && conditions.fails_when_text().chars().count() <= TEXT_MAX)
+            .then_some(conditions)
+    }
+
+    fn population_text(&self) -> String {
+        let (one, _) = self.source.names();
+        if self.applies_to.is_empty() {
+            return one.to_owned();
+        }
+        let filter: Vec<String> = self.applies_to.iter().map(Condition::sentence).collect();
+        format!("{one} where {}", filter.join(" and "))
+    }
+
+    /// What passing takes, as the definition and every receipt state it.
+    pub(super) fn passes_when_text(&self) -> String {
+        let needed: Vec<String> = self.passes_when.iter().map(Condition::sentence).collect();
+        let joined = needed.join(match self.matching {
+            Match::All => " and ",
+            Match::Any => " or ",
+        });
+        format!("For every {}: {joined}.", self.population_text())
+    }
+
+    pub(super) fn fails_when_text(&self) -> String {
+        format!(
+            "At least one {} does not meet the conditions.",
+            self.population_text()
+        )
+    }
+
+    /// Judges a resource by its facts at `at`, and names the conditions it does not meet.
+    pub(super) fn judge(
+        &self,
+        fact: impl Fn(&Condition) -> Fact,
+        at: DateTime<Utc>,
+    ) -> (Verdict, Vec<Condition>) {
+        let judge = |condition: &Condition| condition.judge(&fact(condition), at);
+        let applies = every(self.applies_to.iter().map(judge));
+        if applies == Some(false) {
+            return (Verdict::LeftOut, Vec::new());
+        }
+        let results: Vec<Option<bool>> = self.passes_when.iter().map(judge).collect();
+        let met = match self.matching {
+            Match::All => every(results.iter().copied()),
+            // At least one is met unless none is.
+            Match::Any => every(results.iter().map(|met| met.map(|met| !met))).map(|none| !none),
+        };
+        let verdict = match (applies, met) {
+            (Some(true), Some(true)) => Verdict::Passed,
+            (Some(true), Some(false)) => Verdict::Failed,
+            _ => Verdict::Undecided,
+        };
+        if verdict == Verdict::Passed {
+            return (verdict, Vec::new());
+        }
+        let wanted = (verdict == Verdict::Failed).then_some(false);
+        let open = self
+            .applies_to
+            .iter()
+            .filter(|condition| wanted.is_none() && judge(condition).is_none());
+        let unmet = self
+            .passes_when
+            .iter()
+            .zip(&results)
+            .filter(|(_, met)| **met == wanted)
+            .map(|(condition, _)| condition);
+        (verdict, open.chain(unmet).cloned().collect())
+    }
+}
+
+/// Whether every answer is yes: one no settles it, and otherwise one open answer leaves it open.
+fn every(answers: impl Iterator<Item = Option<bool>>) -> Option<bool> {
+    let mut open = false;
+    for answer in answers {
+        match answer {
+            Some(false) => return Some(false),
+            None => open = true,
+            Some(true) => {}
+        }
+    }
+    (!open).then_some(true)
+}

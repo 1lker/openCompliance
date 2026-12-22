@@ -1,0 +1,30 @@
+/* One condition of a rule: its fields share a line while each keeps a readable width, else they wrap. */
+.oc-condition-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+}
+
+.oc-condition-fields {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-condition-fields > * {
+  flex: 1 1 9rem;
+  min-inline-size: 0;
+}
+
+/* What the condition reads has the longest names. */
+.oc-condition-fields > :first-child {
+  flex: 2 1 12rem;
+}
+
+/* The remove button is 32 px beside a 40 px field: it sits on the field's middle line. */
+.oc-condition-row > .astryx-button {
+  flex: none;
+  margin-block-start: var(--spacing-1);
+}
