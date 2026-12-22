@@ -13,6 +13,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   someone confirms it. The connectors need no new permission
   ([People from an identity provider](docs/connectors/people-joins-setup.md#people-from-an-identity-provider)). Upgrade applies migration
   `0584_people_sources`.
+- Security questionnaires: **Suggest answers** now matches a question to an earlier answer or a policy in force
+  that covers the same topics in other words or another language, shows which topics they share, and says when the
+  answer is in another language than the question. It leaves out an answer that does not say how often, how long,
+  how many or who when the question asks it. It runs on the server and needs no AI. With
+  [AI drafting](docs/ai-drafting.md) on, **Draft with AI** writes the remaining open answers one after another.
+  Every answer still waits for a person's approval.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
   Upgrade applies migration `0579_access_review_notices`.

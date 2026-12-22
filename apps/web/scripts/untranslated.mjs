@@ -75,7 +75,31 @@ for (const column of ["question", "section"]) {
     }
   }
 }
+// Questions are matched by topic in the same languages, and the reader sees the name of each shared topic.
+const { topics, asks } = JSON.parse(
+  readFileSync("../api/crates/controls/src/security_questionnaires/topics.json", "utf8"),
+);
+for (const [topic, { terms }] of Object.entries(topics)) {
+  for (const locale of shownLanguages) {
+    if (!Array.isArray(terms[locale]) || !terms[locale].some(hasMessage)) {
+      console.error(`Missing ${locale}: words for the questionnaire topic ${topic} in topics.json`);
+      process.exitCode = 1;
+    }
+  }
+  if (![...en.keys()].some((path) => path.endsWith(`questionnaires.topic.${topic}`))) {
+    console.error(`Missing en: questionnaires.topic.${topic}, the name of a topic in topics.json`);
+    process.exitCode = 1;
+  }
+}
 
+for (const [ask, { question }] of Object.entries(asks)) {
+  for (const locale of shownLanguages) {
+    if (!Array.isArray(question[locale]) || !question[locale].some(hasMessage)) {
+      console.error(`Missing ${locale}: words that ask for ${ask} in topics.json`);
+      process.exitCode = 1;
+    }
+  }
+}
 
 for (const locale of appLanguages.filter((code) => code !== "en")) {
   const translations = catalogue(locale);

@@ -81277,10 +81277,131 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/security-questionnaires/{id}/questions/{position}/draft": {
+      "post": {
+        "tags": [
+          "security_questionnaires::draft"
+        ],
+        "operationId": "draftSecurityQuestionAnswer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "position",
+            "in": "path",
+            "description": "The question's place in the file, from 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftSecurityAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The questionnaire as it stands now; filled is 1 when the question holds a draft to review and 0 when no library answer or in-force policy matches it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnaireSuggestions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Questionnaire or question unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "AI drafting is off or its settings changed (drafting_not_configured, draft_unavailable), the questionnaire is completed (questionnaire_completed), or the question changed or already has an answer (stale_revision)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Draft could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model unavailable (draft_unavailable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/security-questionnaires/{id}/suggestions": {
       "post": {
         "tags": [
-          "security_questionnaires"
+          "security_questionnaires::suggest"
         ],
         "operationId": "suggestSecurityAnswers",
         "parameters": [
@@ -103614,7 +103735,8 @@
         "description": "Where an answer came from, when it did not start with a person.",
         "enum": [
           "library",
-          "policy"
+          "policy",
+          "draft"
         ]
       },
       "AnswerSuggestionRequest": {
@@ -132221,6 +132343,29 @@
           }
         }
       },
+      "DraftSecurityAnswer": {
+        "type": "object",
+        "description": "Drafts an answer to one question with no answer.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "revision"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The question's revision the draft was asked for."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DraftSource": {
         "type": "object",
         "required": [
@@ -132331,6 +132476,7 @@
       },
       "DraftingSource": {
         "type": "object",
+        "description": "A record a draft was written from.",
         "required": [
           "kind",
           "id",
@@ -194544,6 +194690,9 @@
           "sourcePolicyId",
           "sourcePolicyRevision",
           "sourceTitle",
+          "matchedTopics",
+          "draftSources",
+          "answerLanguage",
           "revision",
           "updatedBy",
           "updatedAt"
@@ -194554,6 +194703,30 @@
               "string",
               "null"
             ]
+          },
+          "answerLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the answer (an ISO 639-1 code) when it is not the question's language.\nNull when they are the same or the texts are too short to tell."
+          },
+          "draftSources": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DraftingSource"
+            },
+            "description": "The records an AI draft was written from."
+          },
+          "matchedTopics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why the source was suggested: the topics (IDs of the server's topic list) the question and\nits source share. Empty when they matched on their words, or a person chose the answer."
           },
           "position": {
             "type": "integer",

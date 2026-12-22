@@ -12651,6 +12651,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/security-questionnaires/{id}/questions/{position}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["draftSecurityQuestionAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/security-questionnaires/{id}/suggestions": {
         parameters: {
             query?: never;
@@ -16424,7 +16440,7 @@ export interface components {
          * @description Where an answer came from, when it did not start with a person.
          * @enum {string}
          */
-        AnswerSourceKind: "library" | "policy";
+        AnswerSourceKind: "library" | "policy" | "draft";
         AnswerSuggestionRequest: {
             question: string;
         };
@@ -24769,6 +24785,16 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description Drafts an answer to one question with no answer. */
+        DraftSecurityAnswer: {
+            memberId: string;
+            /**
+             * Format: int32
+             * @description The question's revision the draft was asked for.
+             */
+            revision: number;
+            workspaceId: string;
+        };
         DraftSource: {
             detail: string;
             id: string;
@@ -24798,6 +24824,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @description A record a draft was written from. */
         DraftingSource: {
             id: string;
             kind: string;
@@ -42441,6 +42468,18 @@ export interface components {
         /** @description One question of a questionnaire with its answer. */
         SecurityQuestion: {
             answer: string | null;
+            /**
+             * @description The language of the answer (an ISO 639-1 code) when it is not the question's language.
+             *     Null when they are the same or the texts are too short to tell.
+             */
+            answerLanguage: string | null;
+            /** @description The records an AI draft was written from. */
+            draftSources: components["schemas"]["DraftingSource"][] | null;
+            /**
+             * @description Why the source was suggested: the topics (IDs of the server's topic list) the question and
+             *     its source share. Empty when they matched on their words, or a person chose the answer.
+             */
+            matchedTopics: string[];
             /**
              * Format: int32
              * @description The question's place in the file, from 1.
@@ -113472,6 +113511,98 @@ export interface operations {
             };
             /** @description Answer could not be stored */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    draftSecurityQuestionAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Security questionnaire ID */
+                id: string;
+                /** @description The question's place in the file, from 1 */
+                position: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftSecurityAnswer"];
+            };
+        };
+        responses: {
+            /** @description The questionnaire as it stands now; filled is 1 when the question holds a draft to review and 0 when no library answer or in-force policy matches it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityQuestionnaireSuggestions"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Questionnaire or question unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description AI drafting is off or its settings changed (drafting_not_configured, draft_unavailable), the questionnaire is completed (questionnaire_completed), or the question changed or already has an answer (stale_revision) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Model unavailable (draft_unavailable) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

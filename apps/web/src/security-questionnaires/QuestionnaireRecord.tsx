@@ -1,3 +1,4 @@
+import { useDraftingAction } from "../ai-drafting/DraftAction";
 import { BackLink } from "../ui/layout/BackLink";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
@@ -21,7 +22,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, InlineFacts, Page, PageFailure, PageHeaderMenu, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, Notice, Page, PageFailure, PageHeaderMenu, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -30,6 +31,7 @@ import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import AnswerQuestionDrawer from "./AnswerQuestionDrawer";
+import { languageName } from "./AnswerSource";
 import { questionnaireProgress, questionnaireState } from "./QuestionnaireList";
 import { questionnaireKeys, questionnaireQuery, refreshAnswers, rememberQuestionnaire } from "./queries";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
@@ -39,6 +41,7 @@ import {
   completeQuestionnaire, exportQuestionnaire, manageVisitorQuestionnaire, suggestAnswers, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
 import { saveBlob } from "../shared/download";
+import { useBulkDraft } from "./useBulkDraft";
 
 type QuestionTab = "to_review" | "unanswered" | "approved";
 /** A question as a table row, keyed by its place in the file. */
@@ -69,7 +72,7 @@ function emptyTab(tab: QuestionTab, open: boolean): { title: string; description
 /**
  * DESIGN.md pattern 1 (record detail) with pattern 11 (confirm): one questionnaire with the facts the person
  * answering needs (who sent it, when it is due, progress), its questions as list rows under To review, Unanswered
- * and Approved tabs, a row click to answer, Suggest answers and Export CSV as header actions, and Complete as the one
+ * and Approved tabs, a row click to answer, Suggest answers (and Draft with AI, when drafting is on) over the unanswered questions, Export CSV as a header action, and Complete as the one
  * primary action once every answer is approved.
  */
 export default function QuestionnaireRecord({
@@ -97,6 +100,11 @@ export default function QuestionnaireRecord({
   const [completeError, setCompleteError] = useState("");
   const [suggesting, setSuggesting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const drafting = useDraftingAction(access);
+  const [confirmingDraft, setConfirmingDraft] = useState(false);
+  const answeringPosition = useRef<number | null>(null);
+  answeringPosition.current = answering?.position ?? null;
+  const bulk = useBulkDraft(access, questionnaireId, answeringPosition, (next) => rememberQuestionnaire(queryClient, access, next));
   const [action, setAction] = useState<"decline" | "erase_contact" | null>(null);
   const manage = useMutation({
     mutationFn: (choice: "decline" | "erase_contact") =>
@@ -192,16 +200,28 @@ export default function QuestionnaireRecord({
     ?? (!open ? "approved" : counts.to_review > 0 ? "to_review" : counts.unanswered > 0 ? "unanswered" : "approved");
   const shown = questions.filter((question) => inTab(question, tab));
 
+  // Over the questions it fills while they are on screen, else with the page's other actions.
+  const onUnanswered = open && tab === "unanswered" && counts.unanswered > 0;
+  const suggestButton = (
+    <Button label={t("questionnaires.suggest")} variant="secondary" isLoading={suggesting} isDisabled={bulk.progress !== null} onClick={suggest} />
+  );
+
   const refuse = (error: unknown) => {
     if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChange(error);
     else if (error instanceof ControlScopeError) onAccessChange();
     else return false;
     return true;
   };
+  const readAgain = () => queryClient.invalidateQueries({ queryKey: questionnaireKeys.detail(access, questionnaireId), exact: true });
   const stale = () => {
-    setAnswering(null);
     toast.failed(t("questionnaires.stale"));
-    void queryClient.invalidateQueries({ queryKey: questionnaireKeys.detail(access, questionnaireId), exact: true });
+    void readAgain();
+  };
+  /** Gives the open panel the question as it stands now; what the person wrote there stays. */
+  const refreshAnswering = async (position: number) => {
+    const latest = await query.refetch();
+    const question = latest.data?.questions.find((entry) => entry.position === position);
+    if (question) setAnswering((current) => current?.position === position ? question : current);
   };
   const saved = (next: QuestionnaireDetail) => rememberQuestionnaire(queryClient, access, next);
 
@@ -220,6 +240,25 @@ export default function QuestionnaireRecord({
         else toast.failed(t("questionnaires.suggestFailed"));
       },
     ).finally(() => setSuggesting(false));
+  }
+
+  function draftAll() {
+    setConfirmingDraft(false);
+    void bulk.start(counts.unanswered).then((end) => {
+      if (!end) return;
+      if (end.kind === "stopped") {
+        // The server may have stored the draft it was asked for last.
+        void readAgain();
+      } else if (end.kind === "done") {
+        if (end.filled > 0) setTab("to_review");
+        if (end.failed > 0) toast.failed(t("questionnaires.draftsFailed", { count: end.failed, value: formatInlineCount(end.failed) }));
+        else toast.done(t("questionnaires.drafted", { count: end.filled, value: formatInlineCount(end.filled) }));
+      } else if (end.kind === "off") toast.failed(t("questionnaires.draftAllOff"));
+      else if (!refuse(end.error)) {
+        if (apiErrorCode(end.error) === "questionnaire_completed") stale();
+        else toast.failed(t("questionnaires.draftAllFailed"));
+      }
+    });
   }
 
   async function download(reply = false) {
@@ -268,7 +307,9 @@ export default function QuestionnaireRecord({
     header: t("questionnaires.question"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (question) => {
-      const facts = [question.answer ? <bdi key="answer">{question.answer}</bdi> : question.section && <bdi key="section">{question.section}</bdi>];
+      const facts = [question.answerLanguage && question.state !== "approved"
+        && t("questionnaires.answerLanguage", { language: languageName(question.answerLanguage) }),
+      question.answer ? <bdi key="answer">{question.answer}</bdi> : question.section && <bdi key="section">{question.section}</bdi>];
       return (
         <RowSummary
           title={open ? (
@@ -293,6 +334,11 @@ export default function QuestionnaireRecord({
     },
   }];
 
+  // An open question shows its section, an answered one its answer. A column no row fills has no name.
+  const factHeaders = shown.some((question) => question.answer) ? [{ key: "answer", label: t("questionnaires.answer") }]
+    : shown.some((question) => question.section) ? [{ key: "answer", label: t("questionnaires.section") }]
+    : undefined;
+
   return (
     <Page
       type="record"
@@ -313,7 +359,7 @@ export default function QuestionnaireRecord({
       ) : undefined}
       secondaryActions={(
         <>
-          {open && <Button label={t("questionnaires.suggest")} variant="secondary" isLoading={suggesting} onClick={suggest} />}
+          {open && !onUnanswered && suggestButton}
           <Button
             label={t("questionnaires.export")}
             variant="secondary"
@@ -337,6 +383,13 @@ export default function QuestionnaireRecord({
       )}
       notice={query.isRefetchError ? (
         <PageFailure kind="refresh" title={t("questionnaires.refreshFailed")} action={retry} />
+      ) : bulk.progress ? (
+        <Notice
+          status="info"
+          title={t("questionnaires.draftingProgress", { done: formatNumber(bulk.progress.done), total: formatNumber(bulk.progress.total) })}
+          description={t("questionnaires.draftingKeepOpen")}
+          action={<Button label={t("questionnaires.draftStop")} variant="secondary" onClick={bulk.stop} />}
+        />
       ) : undefined}
       facts={(
         <Facts placement="page">
@@ -366,7 +419,7 @@ export default function QuestionnaireRecord({
                 questionnaireId={questionnaireId}
                 question={question}
                 onClose={() => setAnswering(null)}
-                onStale={stale}
+                onStale={() => refreshAnswering(question.position)}
                 onAuthFailure={onAccessChange}
                 onSaved={(next, addedToLibrary) => {
                   saved(next);
@@ -388,6 +441,16 @@ export default function QuestionnaireRecord({
             error={manage.isError ? t("questionnaires.actionFailed") : undefined}
             onClose={() => { if (!manage.isPending) setAction(null); }}
             onConfirm={() => { if (action && !manage.isPending) manage.mutate(action); }}
+          />
+          <ConfirmDialog
+            isOpen={confirmingDraft}
+            title={t("questionnaires.draftAllTitle", { count: counts.unanswered, value: formatInlineCount(counts.unanswered) })}
+            description={t("questionnaires.draftAllHint")}
+            cancelLabel={t("actions.cancel")}
+            actionLabel={t("questionnaires.draftAll")}
+            actionVariant="primary"
+            onClose={() => setConfirmingDraft(false)}
+            onConfirm={draftAll}
           />
           <ConfirmDialog
             isOpen={completing}
@@ -421,6 +484,15 @@ export default function QuestionnaireRecord({
             </Text>
           )}
         />
+        {onUnanswered && (
+          <Actions sharePair>
+            {suggestButton}
+            {drafting.available && (
+              <Button label={t("questionnaires.draftAll")} variant="secondary" isDisabled={suggesting || bulk.progress !== null}
+                onClick={() => setConfirmingDraft(true)} />
+            )}
+          </Actions>
+        )}
         {shown.length === 0 ? (
           <EmptyState isCompact headingLevel={2} title={emptyTab(tab, open).title} description={emptyTab(tab, open).description} />
         ) : (
@@ -430,6 +502,7 @@ export default function QuestionnaireRecord({
             data={shown.map((question) => ({ ...question, id: String(question.position) }))}
             idKey="id"
             columns={columns}
+            factHeaders={factHeaders}
             isOneColumnList
           />
         )}
