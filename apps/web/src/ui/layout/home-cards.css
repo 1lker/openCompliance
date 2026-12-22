@@ -706,6 +706,27 @@
   .oc-home-below > .oc-home-setup {
     grid-area: 1 / 2 / span 2;
   }
+
+  /* Every stage at once needs the width: the checklist takes a row of its own, its stages side by side. */
+  .oc-home-below:has(> .oc-home-setup .oc-step-group) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .oc-home-below:has(.oc-step-group) > .oc-home-setup {
+    grid-area: auto;
+  }
+
+  .oc-home-setup .oc-home-card-body:has(> .oc-step-group) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--spacing-8) var(--spacing-10);
+  }
+
+  .oc-home-setup .oc-home-card-body:has(> .oc-step-group) > .astryx-progress-bar {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (width >= 64rem) {
