@@ -160,14 +160,14 @@ pub(crate) fn limit_fields(
                     for item in items {
                         let field = match item["kind"].as_str() {
                             Some("offboarding_overdue") => "title",
-                            // A sampled request's title holds the sampled person's name. A row
-                            // for a whole engagement holds the engagement's title instead.
+                            // A sampled request's second line holds the sampled person's name. A
+                            // row for a whole engagement counts its requests there.
                             Some("audit_request")
                                 if !item["id"]
                                     .as_str()
                                     .is_some_and(|id| id.starts_with("engagement:")) =>
                             {
-                                "title"
+                                "detail"
                             }
                             // The excerpt starts with the comment author's display name.
                             Some("mention") => "detail",
@@ -2608,9 +2608,9 @@ mod tests {
             json!({"items":[safe_mention,safe_overdue,notification,safe_signin],"unread":4});
         // A sampled request's title holds the sampled person's name, and these rows and events
         // do not say which requests are samples.
-        let work_request = json!({"kind":"audit_request","id":"7","parentId":"a","title":"Sample 7: Private","detail":"Audit"});
+        let work_request = json!({"kind":"audit_request","id":"7","parentId":"a","title":"Sample 7","detail":"Private · Audit"});
         let safe_work_request =
-            json!({"kind":"audit_request","id":"7","parentId":"a","detail":"Audit"});
+            json!({"kind":"audit_request","id":"7","parentId":"a","title":"Sample 7"});
         let work_requests = json!({"kind":"audit_request","id":"engagement:a","parentId":"a","title":"Audit","detail":"2 requests"});
         let request_link = "/audits/engagements?engagement=a&section=requests&request=7";
         let setting_event = json!({"id":"9","testSettingBefore":{"state":"operator","value":{"kind":"names","names":["old@example.test"]}},"testSettingAfter":{"state":"operator","value":{"kind":"names","names":["new@example.test","login"]}}});
