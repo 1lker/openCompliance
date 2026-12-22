@@ -215,7 +215,10 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
             to_assign.clone()
         ]
     );
-    assert_eq!(work(&app, &operator).await, [to_assign.clone()]);
+    assert_eq!(
+        work(&app, &operator).await,
+        std::slice::from_ref(&to_assign)
+    );
     for (cookie, member, thread, body) in [
         (
             &second,
@@ -301,7 +304,7 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
             to_assign.clone()
         ]
     );
-    assert_eq!(work(&app, &second).await, [to_assign.clone()]);
+    assert_eq!(work(&app, &second).await, std::slice::from_ref(&to_assign));
     assert!(work(&app, &reviewer).await.is_empty());
 
     // The preparer cannot send their own answer unless they say they are the only operator.
