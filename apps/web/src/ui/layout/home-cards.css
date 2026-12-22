@@ -770,9 +770,10 @@
   background: var(--color-overlay-hover);
 }
 
+/* The current kind wears the page tabs' current marker, so a chosen tab reads the same everywhere. */
 .oc-home-tab[aria-pressed="true"] {
-  background: var(--color-background-gray);
-  color: var(--color-text-primary);
+  background: var(--oc-current-bg);
+  color: var(--oc-current-ink);
 }
 
 .oc-home-tab:focus-visible {
@@ -787,6 +788,18 @@
 
 .oc-home-tab[data-tone="danger"] .oc-home-tab-count {
   color: var(--color-text-error);
+}
+
+.oc-home-tab[aria-pressed="true"] .oc-home-tab-count {
+  color: inherit;
+  opacity: 0.85;
+}
+
+/* Forced colours drop the fill, so the current kind keeps an underline. */
+@media (forced-colors: active) {
+  .oc-home-tab[aria-pressed="true"] {
+    text-decoration: underline;
+  }
 }
 
 .oc-home-tab-foot {

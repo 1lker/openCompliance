@@ -16,6 +16,7 @@
 .oc-guide-label {
   display: inline-block;
   max-inline-size: 100%;
+  padding-block: var(--spacing-1-5);
   text-wrap: balance;
 }
 
@@ -24,7 +25,12 @@
   align-items: center;
   max-inline-size: 100%;
   gap: var(--spacing-1);
-  vertical-align: bottom;
+  vertical-align: baseline;
+}
+
+/* The mark is taller than the text: with no height of its own it cannot push the last word off the label's line. */
+.oc-guide-label .astryx-icon {
+  block-size: 0;
 }
 
 /* A localized guide label may need two lines beside its external-link mark. */
