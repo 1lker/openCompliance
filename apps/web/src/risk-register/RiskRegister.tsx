@@ -767,6 +767,11 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
       ...sortHeader(currentSort, sortFromHeader, t("risks.rating"), "rating_asc", "rating_desc"),
     }] : [],
   };
+  const factHeaders = ([
+    { key: "rating", label: t("risks.rating") },
+    { key: "treatment", label: t("risks.treatment") },
+    { key: "owner", label: t("risks.owner") },
+  ] as const).filter(({ key }) => shown(key));
   const sortControl = (
     <SortMenu
       settings={{
@@ -992,6 +997,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
         <ContentStack>
           {matrixView}
           <RiskRegisterTable
+            factHeaders={factHeaders}
             sortHeaders={sortHeaders}
             commentCounts={commentCounts}
             matrix={matrix}

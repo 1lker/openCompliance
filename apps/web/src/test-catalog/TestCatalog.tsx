@@ -1,3 +1,4 @@
+import { CodeTags, PersonCell } from "../ui/layout/RowFacts";
 import { SortMenu } from "../ui/SortMenu";
 import { visibleProperties } from "../ui/listDisplay";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
@@ -103,15 +104,24 @@ type NavigateSearch = (nextSearch: string, options?: NavigateSearchOptions) => v
  * shown (the active ones, every one with "All frameworks", plus a filtered one) and how many more; else nothing
  * (inactive frameworks are listed only on the test's Mappings tab).
  */
+function supportsCodes(
+  entry: TestCatalogEntry,
+  activeFrameworks: ReadonlySet<string> | null,
+  allFrameworks: boolean,
+  explicitFrameworks: readonly string[],
+): string[] {
+  const { shown, ordered } = partitionRequirementGroups(entry.requirements, activeFrameworks, explicitFrameworks);
+  const groups = allFrameworks ? ordered : shown;
+  return [...new Set(groups.flatMap((group) => group.codes.map((requirement) => requirement.identifier)))];
+}
+
 function supportsFact(
   entry: TestCatalogEntry,
   activeFrameworks: ReadonlySet<string> | null,
   allFrameworks: boolean,
   explicitFrameworks: readonly string[],
 ): string | undefined {
-  const { shown, ordered } = partitionRequirementGroups(entry.requirements, activeFrameworks, explicitFrameworks);
-  const groups = allFrameworks ? ordered : shown;
-  const codes = [...new Set(groups.flatMap((group) => group.codes.map((requirement) => requirement.identifier)))];
+  const codes = supportsCodes(entry, activeFrameworks, allFrameworks, explicitFrameworks);
   if (codes.length > 0) {
     const lead = codes.slice(0, 2).join(", ");
     return codes.length > 2 ? translate("tests.moreCodes", { lead, number: formatInlineCount(codes.length - 2) }) : lead;
@@ -401,6 +411,11 @@ function CatalogList({
     const opensForAction = (section: CatalogSection) => section !== NOT_NEEDED && OPEN_SECTIONS.includes(section);
     return groups.map((group) => ({ ...group, startsOpen: opensForAction(group.section) }));
   }, [filtered, filters.status.length, grouped, reviewer]);
+  const factHeaders = useMemo(() => [
+    { key: "owner", label: t("common.owner") },
+    { key: "supports", label: t("tests.requirements") },
+    { key: "run", label: t("tests.lastCompleteRun") },
+  ], [t]);
   const { groupOpen, toggle: toggleGroup, setOpen } = usePageGroups(access, "tests");
   const openGroups = useMemo(
     () => (sections ?? []).filter(({ section, startsOpen }) => groupOpen(section, startsOpen)),
@@ -542,8 +557,8 @@ function CatalogList({
             columns={[
               // The source's place holds why a disabled test waits, so only a table with disabled tests keeps it.
               ...(hasDisabledRows ? [{ key: "source", size: "text" as const, content: source }] : []),
-              ...(hasOwners ? [{ key: "owner", size: "person" as const, content: owner }] : []),
-              ...(shown("supports") ? [{ key: "supports", size: "content" as const, content: supports }] : []),
+              ...(hasOwners ? [{ key: "owner", size: "person" as const, content: entry.owner && owner ? <PersonCell person={entry.owner.person} label={owner} /> : owner }] : []),
+              ...(shown("supports") ? [{ key: "supports", size: "reference" as const, content: <CodeTags codes={supportsCodes(entry, activeFrameworks, filters.allFrameworks, filters.framework)} /> }] : []),
               // Why a test waits gets a place only in a table where some test waits, so no table keeps an empty column.
               ...(hasReasons ? [{ key: "cadence", size: "reason" as const, content: reason }] : []),
               ...(shown("run") ? [{ key: "run", size: "person" as const, content: run }] : []),
@@ -659,6 +674,7 @@ function CatalogList({
             >
               <RegisterTable
                 kind="records"
+                factHeaders={section === openGroups[0]?.section ? factHeaders : undefined}
                 aria-label={section === NOT_NEEDED
                   ? t("tests.notNeeded")
                   : section === "disabled" ? t("tests.disabled") : CHECK_RESULT_FORMS[section].label}

@@ -1,0 +1,42 @@
+import type { ReactNode } from "react";
+
+/**
+ * The status marks: one family of solid shapes on a 16 px grid, drawn in the current ink with the sign cut out of them, so a
+ * state reads from its shape before its colour. `StatusMark` chooses one; no screen draws its own.
+ */
+function Glyph({ children }: { children: ReactNode }) {
+  return <svg width="1em" height="1em" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">{children}</svg>;
+}
+
+/** The sign's line, in the surface colour of whatever chip the mark stands on. */
+const sign = { fill: "none", stroke: "var(--oc-glyph-sign, var(--color-background-surface))", strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+
+export const statusGlyphs = {
+  /** Good: a disc with a check. */
+  "oc:glyphDone": <Glyph><circle cx="8" cy="8" r="7" /><path d="m5 8.3 2.1 2.1L11 6" {...sign} /></Glyph>,
+  /** Someone should look: a rounded triangle with an exclamation mark. */
+  "oc:glyphAttention": (
+    <Glyph>
+      <path d="M6.5 1.9a1.75 1.75 0 0 1 3 0l5.2 9.2a1.75 1.75 0 0 1-1.5 2.6H2.8a1.75 1.75 0 0 1-1.5-2.6z" />
+      <path d="M8 5.6v3.1M8 11.1v.01" {...sign} />
+    </Glyph>
+  ),
+  /** Failed: a disc with a cross. */
+  "oc:glyphFailure": <Glyph><circle cx="8" cy="8" r="7" /><path d="m5.7 5.7 4.6 4.6m0-4.6-4.6 4.6" {...sign} /></Glyph>,
+  /** Under way: a ring half filled. */
+  "oc:glyphProgress": (
+    <Glyph>
+      <circle cx="8" cy="8" r="6.1" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M8 4.2a3.8 3.8 0 0 1 0 7.6z" />
+    </Glyph>
+  ),
+  /** Not started or not active: an open, broken ring. */
+  "oc:glyphIdle": <Glyph><circle cx="8" cy="8" r="6.1" fill="none" stroke="currentColor" strokeWidth="1.8" strokeDasharray="2.4 2.4" /></Glyph>,
+  /** Not enough evidence to say: a disc with a question mark. */
+  "oc:glyphGap": (
+    <Glyph>
+      <circle cx="8" cy="8" r="7" />
+      <path d="M6.2 6.3a1.85 1.85 0 1 1 2.7 1.6c-.6.3-.9.6-.9 1.2M8 11.4v.01" {...sign} />
+    </Glyph>
+  ),
+} as const;

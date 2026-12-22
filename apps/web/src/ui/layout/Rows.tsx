@@ -258,8 +258,10 @@ export function RowSections({ children, "aria-label": label }: { children?: Reac
 /**
  * Keep the optional create action outside the fold button so it works even on a folded group.
  */
-export function RowSection({ label, count, description, meta, add, help, compact, defaultIsOpen = true, isOpen, onOpenChange, children }: {
+export function RowSection({ label, mark, count, description, meta, add, help, compact, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
+  /** The group's state before its name (`GroupMark`). */
+  mark?: ReactNode;
   /** Visible context for the whole group, below its label and count even when folded. */
   description?: string;
   /** A compact band that can place its metadata beneath the label on phones. */
@@ -279,6 +281,7 @@ export function RowSection({ label, count, description, meta, add, help, compact
 }) {
   const heading = (
     <HStack as="span" gap={2} vAlign="center" className={compact ? "oc-compact-group" : undefined}>
+      {mark}
       <Text weight="medium" maxLines={compact && !meta ? 1 : undefined}>{compact && typeof label === "string" ? <span title={label}>{label}</span> : label}</Text>
       {count === undefined ? null : (
         <>
@@ -485,7 +488,7 @@ export function RowSummary({
               </div>
             ))}
           </div>}
-          {statusSize !== "none" && <span className="oc-list-row-status" id={statusId}>{status}</span>}
+          {statusSize !== "none" && <span className="oc-list-row-status" id={statusId} data-oc-fact="status">{status}</span>}
           {keepsActionSlot ? (
             <span className="oc-list-row-action" data-reserved="true">
               {action}

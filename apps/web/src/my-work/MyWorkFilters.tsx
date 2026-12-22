@@ -158,16 +158,7 @@ export function MyWorkFilterBar({
     </>
   ) : null;
 
-  return (
-    <WorkToolbar>
-      {canManageTeam && (
-        <ViewTabs
-          label={t("myWork.filters.scope")}
-          tabs={SCOPE_TABS.map((id) => ({ id, label: t(`myWork.scope.${id}`), href: scopeHref(id) }))}
-          currentId={scope}
-          onSelect={(id) => onScopeChange(id as WorkScope)}
-        />
-      )}
+  const filterBar = (
       <FilterBar label={t("myWork.filters.queue")}>
         <TextInput
           label={t("myWork.filters.search")}
@@ -187,6 +178,19 @@ export function MyWorkFilterBar({
           <Button label={t("myWork.filters.clear")} variant="ghost" icon={<Icon icon="close" />} onClick={onClearFilters} />
         )}
       </FilterBar>
+  );
+  return (
+    <WorkToolbar>
+      {canManageTeam && (
+        <ViewTabs
+          label={t("myWork.filters.scope")}
+          tabs={SCOPE_TABS.map((id) => ({ id, label: t(`myWork.scope.${id}`), href: scopeHref(id) }))}
+          currentId={scope}
+          onSelect={(id) => onScopeChange(id as WorkScope)}
+          end={filterBar}
+        />
+      )}
+      {!canManageTeam && filterBar}
     </WorkToolbar>
   );
 }

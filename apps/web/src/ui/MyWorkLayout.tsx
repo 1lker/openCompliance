@@ -1,8 +1,8 @@
 import { Trans, useTranslation } from "react-i18next";
-import { Avatar } from "@astryxdesign/core/Avatar";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Icon } from "@astryxdesign/core/Icon";
+import { PersonAvatar } from "./PersonAvatar";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import {
   AtSign, Building2, Bug, CalendarCheck, CircleAlert, CircleCheck, ClipboardCheck, ClipboardList, FileText, FileUp,
@@ -15,6 +15,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { memberLabel } from "../members/memberText";
 import { DateText } from "./DateText";
 import { ListRow, RowHoverActions, Rows, UrgencyText } from "./layout";
+import { GroupMark } from "./layout/GroupMark";
 import { Mark } from "./marks/Mark";
 import { Person, type PersonRecord } from "./Person";
 import "../my-work/work.css";
@@ -41,10 +42,26 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   training: GraduationCap, mention: AtSign, ad_hoc_task: CircleCheck, offboarding_overdue: UserMinus, access_review: UserCheck,
 };
 
+/**
+ * The families whose tile carries a tint, by hue. None is a status hue (red, amber, green), so a tile never reads as a
+ * result; a kind that is about something wrong stays neutral and lets its date or badge say so.
+ */
+const WORK_TINTS: Record<string, "violet" | "blue" | "teal" | "pink"> = {
+  control_review: "violet", control_owner: "violet",
+  evidence_request: "blue", setup_evidence: "blue",
+  policy_acknowledgement: "teal", policy_approval: "teal", setup_policy: "teal",
+  policy_acknowledgements_overdue: "teal", policy_acknowledgement_renewal: "teal",
+  engagement: "blue", review_follow_up: "blue", management_review: "blue", internal_audit: "blue",
+  processing_activity: "pink", data_subject_request: "pink", offboarding_overdue: "pink", training: "pink",
+  remediation_task: "teal", corrective_action: "teal",
+  vulnerability: "violet", risk_owner: "violet", risk_acceptance_decision: "violet",
+  risk_acceptance_review: "violet", risk_owner_acceptance: "violet",
+};
+
 /** Use the same work-kind mark in the Home queue and My work. */
 export function WorkGlyph({ kind }: { kind: string }) {
   const Glyph = WORK_GLYPHS[kind] ?? CircleCheck;
-  return <Glyph size={16} strokeWidth={1.75} aria-hidden="true" />;
+  return <span className="oc-kind-tile" data-tint={WORK_TINTS[kind]}><Glyph size={16} strokeWidth={2} aria-hidden="true" /></span>;
 }
 
 /** The queue's groups, one under the other. */
@@ -86,7 +103,7 @@ export function WorkGroup({ title, headingId, tone = "neutral", count, meta, sel
           icon={<Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />}
           onClick={() => onOpenChange(!isOpen)}
         />
-        <span className="work-group-dot" data-tone={tone} aria-hidden="true" />
+        <GroupMark tone={tone} />
         <h2 className="work-group-title" id={headingId} tabIndex={-1}>{title}</h2>
         {count !== undefined && <span className="work-group-count">{count}</span>}
         {meta !== undefined && <span className="work-group-meta">{meta}</span>}
@@ -182,7 +199,7 @@ export function WorkListRow({
             <span className="work-unassigned"><Person person={null} size="supporting" emptyLabel={t("myWork.scope.no_owner")} /></span>
           ) : (
             <span className="work-owner" title={ownerLabel} role="img" aria-label={ownerLabel}>
-              {owner ? <Avatar name={memberLabel(owner)} size="xsm" tooltip={false} aria-hidden />
+              {owner ? <PersonAvatar name={memberLabel(owner)} />
                 : <Icon icon="oc:members" size="sm" />}
               <span>{ownerLabel}</span>
             </span>

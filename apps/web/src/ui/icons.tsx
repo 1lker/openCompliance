@@ -1,5 +1,7 @@
 import { registerIcons } from "@astryxdesign/core/Icon";
+import { statusGlyphs } from "./status/statusGlyphs";
 import {
+  Activity,
   Archive,
   ArchiveX,
   ArrowRight,
@@ -22,6 +24,7 @@ import {
   CirclePlay,
   CircleSlash,
   CircleStop,
+  CircleUserRound,
   ClipboardList,
   Cloud,
   Code,
@@ -30,7 +33,10 @@ import {
   FileCheck,
   FileClock,
   FileText,
+  FlaskConical,
   Gavel,
+  GitCommitHorizontal,
+  HeartPulse,
   History,
   Hourglass,
   House,
@@ -60,6 +66,7 @@ import {
   Stamp,
   Sun,
   Target,
+  TextQuote,
   Undo2,
   Unplug,
   Users,
@@ -148,6 +155,14 @@ const ocIcons = {
   "oc:zoomOut": <ZoomOut {...iconProps} />,
   /** Before the label of an action that creates or adds something (`New control`, `Add risk`), as shadcn's and Linear's create buttons draw it. */
   "oc:add": <Plus {...iconProps} />,
+  ...statusGlyphs,
+  "oc:tests": <FlaskConical {...iconProps} />,
+  "oc:partDetails": <TextQuote {...iconProps} />,
+  "oc:partActivity": <Activity {...iconProps} />,
+  "oc:factOwner": <CircleUserRound {...iconProps} />,
+  "oc:factHealth": <HeartPulse {...iconProps} />,
+  "oc:factDate": <CalendarClock {...iconProps} />,
+  "oc:factRevision": <GitCommitHorizontal {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

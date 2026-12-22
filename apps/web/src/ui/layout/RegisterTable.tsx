@@ -553,9 +553,12 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const columnsScopeId = useId();
   const reportColumns = columnsScope?.report;
   const showsRowColumns = boxFitsColumns && !forcedNarrow && columnsCutAt === null && !columnsScope?.isBlocked;
-  const sortHeaders = useMemo(() => sortable ?? (showsRowColumns && factHeaders
-    ? { facts: factHeaders, title: undefined }
-    : undefined), [sortable, showsRowColumns, factHeaders]);
+  const sortHeaders = useMemo(() => {
+    if (!showsRowColumns || !factHeaders) return sortable;
+    // Every column is named, in the columns' order; one the list sorts by keeps its sort button.
+    const sorted = new Map(sortable?.facts.map((fact) => [fact.key, fact]));
+    return { title: sortable?.title, facts: factHeaders.map((fact) => sorted.get(fact.key) ?? fact) };
+  }, [sortable, showsRowColumns, factHeaders]);
   const hasPagination = Boolean(pagination);
   const checkRowColumnsRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {

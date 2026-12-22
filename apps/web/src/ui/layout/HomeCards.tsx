@@ -10,6 +10,8 @@ import { Mark } from "../marks/Mark";
 import { PageSlot } from "./PageSlot";
 import { GroupBand, ListRow, type ListRowProps } from "./Rows";
 import { useId, useRef, type ReactNode } from "react";
+import type { OcIconName } from "../icons";
+import { GroupMark } from "./GroupMark";
 import "../ui.css";
 import "./home-cards.css";
 
@@ -108,7 +110,7 @@ export function HomeGroup({
       <h3 className="oc-home-group-head" id={headId}>
         <button type="button" className="oc-home-group-trigger" aria-expanded={isOpen} aria-controls={bodyId} onClick={() => onOpenChange(!isOpen)}>
           <GroupBand
-            leading={<span className="oc-home-group-dot" data-tone={tone} aria-hidden />}
+            leading={<GroupMark tone={tone} />}
             label={label}
             count={count !== undefined ? formatCount(count) : undefined}
             end={<Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />}
@@ -164,6 +166,20 @@ export function StatLines({ items, label }: { items: readonly HomeStat[]; label:
         );
       })}
     </ul>
+  );
+}
+
+/** The parts of a `StackedBar` in words, each with its swatch, name and count. */
+export function HomeLegend({ parts }: { parts: readonly { key: string; label: string; count: number; swatch: HomeSwatch }[] }) {
+  return (
+    <span className="oc-home-legend">
+      {parts.map((part) => (
+        <span key={part.key} className="oc-home-legend-item">
+          <span className="oc-home-swatch" data-swatch={part.swatch} aria-hidden="true" />
+          {part.label} <strong>{formatCount(part.count)}</strong>
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -325,8 +341,10 @@ export function HomeSummary({ label, children }: { label: string; children?: Rea
  * One figure of the summary band: a quiet label, the figure with its unit, then a few quiet lines (`details`) and
  * a small chart (`chart`). With `href` the whole tile is the link to the records counted.
  */
-export function HomeSummaryTile({ label, value, unit, featured, tone = "neutral", details, chart, action, href, linkLabel }: {
+export function HomeSummaryTile({ label, icon, value, unit, featured, tone = "neutral", details, chart, action, href, linkLabel }: {
   label: string;
+  /** What the figure counts, as an icon on a tile beside the label. */
+  icon?: OcIconName;
   value?: ReactNode;
   unit?: ReactNode;
   /** Give a wide timeline its own row when the summary is narrow. */
@@ -344,7 +362,10 @@ export function HomeSummaryTile({ label, value, unit, featured, tone = "neutral"
   const lines = (details ?? []).filter((line) => line !== false && line !== null && line !== undefined);
   const body = (
     <span className="oc-home-summary-tile-body">
-      <span className="oc-home-summary-label">{label}</span>
+      <span className="oc-home-summary-label">
+        {icon && <span className="oc-kind-tile" data-tint={tone === "danger" ? undefined : "violet"} data-tone={tone} aria-hidden="true"><Icon icon={icon} size="sm" color="inherit" /></span>}
+        {label}
+      </span>
       {value !== undefined && (
         <span className="oc-home-figure" data-tone={tone}>
           <span className="oc-home-figure-value">{value}</span>

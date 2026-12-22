@@ -3,6 +3,7 @@ import { isSharedByAll, visibleProperties } from "../ui/listDisplay";
 import { GroupedRegister, type PageGroups } from "../ui/layout/GroupedRegister";
 import type { SelectAllState } from "../ui/layout/useBulkSelection";
 import { useTranslation } from "react-i18next";
+import { PersonCell } from "../ui/layout/RowFacts";
 import { formatInlineCount, signalCount } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -166,7 +167,7 @@ export function VendorList({
   const showCertificate = vendors.some((vendor) => vendor.certificateExpiresOn);
   const rowColumns = (vendor: Vendor): RowColumn[] => [
     { key: "tier", size: "short", content: vendor.tier ? tVendor("tierLevel", { level: tierLabels[vendor.tier] }) : tVendor("noTier") },
-    { key: "owner", size: "person", content: personInSentence(vendor.owner) },
+    { key: "owner", size: "person", content: <PersonCell person={vendor.owner} label={personInSentence(vendor.owner)} /> },
     { key: "review", size: "date", content: <ReviewFact vendor={vendor} inColumn /> },
     // A count of public facts, never a rating; vendors without a listed domain say nothing.
     { key: "signals", size: "short", content: vendor.publicSignals ? signalCount(vendor.publicSignals) : undefined },
@@ -232,6 +233,13 @@ export function VendorList({
       ...sortHeader(route.sort, changeSort, tVendor("nextReview"), "next_review_asc", "next_review_desc"),
     }] : [],
   };
+  const factHeaders = [
+    { key: "tier", label: tVendor("tier") },
+    { key: "owner", label: tVendor("owner") },
+    { key: "review", label: tVendor("nextReview") },
+    { key: "signals", label: tVendor("publicSignals") },
+    ...(showCertificate ? [{ key: "certificate", label: tVendor("certificate") }] : []),
+  ].filter(({ key }) => shown(key as "tier"));
   const sortControl = (
     <SortMenu
       settings={{
@@ -389,6 +397,7 @@ export function VendorList({
             data={vendors}
             idKey="id"
             columns={columns}
+            factHeaders={factHeaders}
             sortHeaders={sortHeaders}
             isOneColumnList
             plugins={tablePlugins}

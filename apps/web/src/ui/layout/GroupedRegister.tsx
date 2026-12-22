@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { RegisterTable, type RegisterTableProps } from "./RegisterTable";
 import { type GroupAddAction, RowSection, RowSections } from "./Rows";
@@ -79,10 +79,12 @@ export function usePageGroups<T extends { id: string }>(
 }
 
 export function GroupedRegister<T extends Record<string, unknown>>({
-  groups, groupLabel, groupAdd, selectAll, ...table
+  groups, groupLabel, groupMark, groupAdd, selectAll, ...table
 }: RegisterTableProps<T> & {
   groups: PageGroups<T>;
   groupLabel: (row: T) => string;
+  /** The group's state before its name (`GroupMark`). */
+  groupMark?: (row: T) => ReactNode;
   groupAdd?: (row: T, label: string) => GroupAddAction | undefined;
   selectAll?: SelectAllState;
 }) {
@@ -98,6 +100,7 @@ export function GroupedRegister<T extends Record<string, unknown>>({
             <RowSection
               key={section.key}
               label={label}
+              mark={groupMark?.(section.rows[0]!)}
               add={groupAdd?.(section.rows[0]!, label)}
               count={section.rows.length}
               isOpen={section.open}
@@ -110,6 +113,7 @@ export function GroupedRegister<T extends Record<string, unknown>>({
                 tableRef={section === first ? table.tableRef : undefined}
                 // The column header is said once, above the first open group, as Linear does.
                 sortHeaders={section === first ? table.sortHeaders : undefined}
+                factHeaders={section === first ? table.factHeaders : undefined}
                 hasSelectAll={false}
                 pagination={undefined}
               />

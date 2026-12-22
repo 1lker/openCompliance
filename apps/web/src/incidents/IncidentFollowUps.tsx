@@ -1,3 +1,4 @@
+import { PersonCell } from "../ui/layout/RowFacts";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
@@ -191,7 +192,7 @@ export default function IncidentFollowUps({
         ) : undefined}
         columns={[
           { key: "incident", size: "time", content: <><MachineText as="span" type="supporting">{item.incidentReference}</MachineText> {item.incidentTitle}</> },
-          { key: "owner", size: "person", content: personFact(item.owner, [], item.ownerActive ? undefined : false) },
+          { key: "owner", size: "person", content: <PersonCell person={item.owner} label={personFact(item.owner, [], item.ownerActive ? undefined : false)} /> },
           { key: "date", size: "date", content: item.status === "open" ? <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix={t("due")} size="supporting" /> : item.completedAt ? <Trans ns="incidents-actions-registers" i18nKey="completed" components={{ date: <DateText value={item.completedAt} /> }} /> : undefined },
         ]}
       />

@@ -1873,7 +1873,11 @@ ol.oc-rows {
   --oc-row-column-size: 7.5rem;
 }
 
-.oc-list-row-column[data-size="reference"],
+/* Two requirement codes as tags and the count of the rest. */
+.oc-list-row-column[data-size="reference"] {
+  --oc-row-column-size: 9.75rem;
+}
+
 .oc-list-row-column[data-size="text"] {
   --oc-row-column-size: 9rem;
 }
@@ -1908,7 +1912,7 @@ ol.oc-rows {
 
 /* The longest chip a register shows, `Required evidence missing`, on one line. */
 .oc-list-row-head[data-oc-row-columns][data-oc-status-size="long"] > .oc-list-row-status {
-  inline-size: 13.5rem;
+  inline-size: 13rem;
 }
 
 /* Keep the connector's run time and cause together. The target takes the remaining space. */
@@ -2214,7 +2218,7 @@ button.oc-list-row-trigger {
   outline-offset: calc(-1 * var(--focus-outline-width));
 }
 
-.oc-row-section > button[aria-expanded] .astryx-text:first-child {
+.oc-row-section > button[aria-expanded] :is(.astryx-text:first-child, .oc-group-mark + .astryx-text) {
   font-size: var(--oc-text-row-size);
   line-height: var(--oc-text-row-leading);
   font-weight: var(--font-weight-semibold);
@@ -2580,7 +2584,7 @@ button.oc-list-row-trigger {
 }
 
 /* A linked record and its framework references must remain readable at every width. */
-.oc-list-row-summary[data-wrap-facts] {
+.oc-list-row-summary[data-wrap-facts]:not(:has(.oc-list-row-column)) {
   padding-block: var(--spacing-2);
   gap: var(--spacing-2);
 }

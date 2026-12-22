@@ -1,3 +1,4 @@
+import { Icon } from "@astryxdesign/core/Icon";
 import { useTranslation } from "react-i18next";
 import { CommentCount } from "../comments/CommentCount";
 import { TabCount } from "../ui/layout/TabCount";
@@ -82,7 +83,7 @@ export function ControlFactsStrip({ control }: { control: Control }) {
   const narrow = useIsNarrow();
   return (
     <Facts aria-label={t("controlFacts")}>
-      <MetadataListItem label={t("owner")}>
+      <MetadataListItem label={t("owner")} icon={<Icon icon="oc:factOwner" size="sm" color="secondary" />}>
         <MemberPerson person={control.owner} operator={control.ownerActive} />
       </MetadataListItem>
       {control.applicability === "excluded" && control.health?.state !== "excluded" && (
@@ -91,7 +92,7 @@ export function ControlFactsStrip({ control }: { control: Control }) {
         </MetadataListItem>
       )}
       {!control.retirement && (
-        <MetadataListItem label={t("evidenceHealth")}>
+        <MetadataListItem label={t("evidenceHealth")} icon={<Icon icon="oc:factHealth" size="sm" color="secondary" />}>
           {control.health || control.freshness ? (
             <ControlHealthMark control={control} stacked={!narrow} />
           ) : (
@@ -102,11 +103,11 @@ export function ControlFactsStrip({ control }: { control: Control }) {
         </MetadataListItem>
       )}
       {!control.retirement && (
-        <MetadataListItem label={t("nextReview")}>
+        <MetadataListItem label={t("nextReview")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
           <NextReview control={control} showInterval stacked={!narrow} />
         </MetadataListItem>
       )}
-      <MetadataListItem label={t("revision")}>
+      <MetadataListItem label={t("revision")} icon={<Icon icon="oc:factRevision" size="sm" color="secondary" />}>
         {narrow ? (
           <InlineFacts tone="body" items={[t("revisionNumber", { value: control.revision }), <DateText value={control.revisedAt} />]} />
         ) : (

@@ -1,3 +1,4 @@
+import { PersonTitle } from "../ui/layout/RowFacts";
 import { ConnectorTrainingState } from "./ConnectorTrainingState";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { useTranslation } from "react-i18next";
@@ -258,7 +259,7 @@ export default function PeopleList({
                 open(person.id);
               }}
             >
-              <bdi>{person.displayName}</bdi>
+              <PersonTitle name={person.displayName} />
             </Link>
           )}
           status={sectioned ? undefined : <PersonState person={person} />}
