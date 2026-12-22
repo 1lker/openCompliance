@@ -810,7 +810,7 @@
 @media (width >= 64rem) {
   .oc-portal[data-design="classic"] .oc-portal-section:not([data-section="frameworks"]) {
     display: grid;
-    grid-template-columns: 14rem minmax(0, 1fr);
+    grid-template-columns: 16rem minmax(0, 1fr);
     align-items: start;
     column-gap: var(--spacing-12);
   }
@@ -876,12 +876,30 @@
     padding: 0 var(--spacing-3) var(--spacing-8);
   }
 
+  /* A logo can be as wide as the panel, so the page's name stands under it. */
+  .oc-portal-side .oc-portal-brand:has(> .oc-public-logo) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-2);
+  }
+
+  .oc-portal-side .oc-public-logo {
+    max-inline-size: 100%;
+  }
+
+  .oc-portal-side .oc-portal-brand-tagline {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    white-space: normal;
+  }
+
   .oc-portal-side .oc-portal-nav {
     order: 2;
     flex: none;
     flex-direction: column;
     align-items: stretch;
     gap: var(--spacing-0-5);
+    overflow-x: visible;
   }
 
   .oc-portal-side .oc-portal-nav-link {
@@ -939,10 +957,17 @@
 
 /* A reference is scanned: the facts of each file stand in one column down the list. */
 @media (width >= 64rem) {
-  .oc-portal[data-design="sidebar"] .oc-portal-row {
-    grid-template-columns: auto minmax(0, 1fr) 17rem 6rem;
-    align-items: start;
+  .oc-portal[data-design="sidebar"] .oc-portal-rows {
+    display: grid;
+    grid-template-columns: auto minmax(0, 3fr) minmax(0, 2fr) auto;
     column-gap: var(--spacing-5);
+  }
+
+  /* The rows share the list's columns, so the last one is as wide as the longest action in the visitor's language. */
+  .oc-portal[data-design="sidebar"] .oc-portal-row {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: start;
   }
 
   .oc-portal[data-design="sidebar"] .oc-portal-row-facts {
@@ -1113,17 +1138,18 @@
   --color-text-primary: var(--oc-portal-fill-ink);
   --color-text-secondary: color-mix(in srgb, var(--oc-portal-fill-ink) 84%, var(--oc-portal-fill));
   --color-icon-secondary: var(--color-text-secondary);
-  --color-accent: var(--oc-portal-fill-ink);
-  --color-on-accent: var(--oc-portal-fill);
   --color-text-accent: var(--oc-portal-fill-ink);
-  --color-background-surface: color-mix(in srgb, var(--oc-portal-fill-ink) 10%, var(--oc-portal-fill));
-  --oc-gray-a7: color-mix(in srgb, var(--oc-portal-fill-ink) 32%, transparent);
   --focus-outline-color: var(--oc-portal-fill-ink);
   block-size: 100%;
   color: var(--color-text-primary);
 }
 
+/* Only the buttons trade the accent and the surface: a date's tooltip is drawn inside the introduction and keeps its own. */
 .oc-portal[data-design="grid"] .oc-portal-actions {
+  --color-accent: var(--oc-portal-fill-ink);
+  --color-on-accent: var(--oc-portal-fill);
+  --color-background-surface: color-mix(in srgb, var(--oc-portal-fill-ink) 10%, var(--oc-portal-fill));
+  --oc-gray-a7: color-mix(in srgb, var(--oc-portal-fill-ink) 32%, transparent);
   margin-block-start: auto;
 }
 

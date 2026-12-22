@@ -234,7 +234,7 @@
     "hint": "Présentation de votre organisation et apparence du Trust Center public.",
     "heading": "En-tête public",
     "design": "Mise en page",
-    "designHint": "Chaque mise en page affiche les mêmes sections. Seuls l’emplacement des liens et le cadre des sections changent.",
+    "designHint": "Chaque mise en page affiche les mêmes sections dans le même ordre. Seules la disposition et l’apparence changent.",
     "accent": "Couleur d’accentuation",
     "colour": "Cette couleur s’applique aux boutons, aux liens et aux contours de focus de la page publique.",
     "icon": "Favicon",

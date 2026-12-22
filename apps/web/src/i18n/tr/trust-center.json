@@ -231,7 +231,7 @@
     "hint": "Herkese açık Güven Merkezi’nin görünümü ve kuruluşunuzu nasıl tanıttığı.",
     "heading": "Herkese açık sayfanın başlığı",
     "design": "Tasarım",
-    "designHint": "Her tasarım aynı bölümleri gösterir. Yalnızca bağlantıların yeri ve bölümlerin çerçevesi değişir.",
+    "designHint": "Her tasarım aynı bölümleri aynı sırayla gösterir. Yalnızca yerleşim ve görünüm değişir.",
     "accent": "Vurgu rengi",
     "colour": "Herkese açık sayfadaki düğmeler, bağlantılar ve odak çerçeveleri bu rengi kullanır.",
     "icon": "Sekme simgesi",

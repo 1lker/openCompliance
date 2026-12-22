@@ -86,8 +86,7 @@ function SectionNav({ nav, label, current, withCounts }: {
  * The public Trust Center in one of its three designs (DESIGN.md, "The public Trust Center"). Every design has the
  * bar (the organisation, the visitor's language and theme), the introduction (the title, the organisation's own
  * summary, its actions, how to reach it), the sections and a quiet footer. In the sidebar design the bar and the links
- * to the sections form the panel beside the text, and fold back into a top bar and a strip of links on a narrow
- * window. The link of the section being read carries the current marker.
+ * in it form the panel beside the text, and fold back into a top bar and a strip of links on a narrow window. The link of the section being read carries the current marker.
  */
 export function PublicPortalFrame({
   design,
@@ -152,7 +151,7 @@ export function PublicPortalFrame({
     <header role="banner" className="oc-portal-bar" data-scrolled={scrolled || undefined}>
       <div className="oc-portal-bar-inner">
         <PublicBrand logo={logo} name={name} tagline={tagline} />
-        {hasNav && !isBeside && <SectionNav nav={nav} label={navLabel} current={current} withCounts={false} />}
+        {hasNav && <SectionNav nav={nav} label={navLabel} current={current} withCounts={isBeside} />}
         <div className="oc-portal-controls">
           {languageMenu}
           {appearanceMenu}
@@ -166,7 +165,6 @@ export function PublicPortalFrame({
       {isBeside ? (
         <div className="oc-portal-side" data-accented={isAccented || undefined}>
           {bar}
-          {hasNav && <SectionNav nav={nav} label={navLabel} current={current} withCounts />}
         </div>
       ) : bar}
       <main role="main" className="oc-portal-main" id={PORTAL_MAIN_ID} tabIndex={-1}>

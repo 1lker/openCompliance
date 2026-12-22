@@ -16,6 +16,7 @@ import {
 import { PageHeader } from "../../ui/PageHeader";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { WrittenText } from "../../ui/WrittenText";
+import { namesThePage } from "./pageName";
 import { PUBLIC_SECTIONS } from "./sections";
 import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { useVisitorLanguage, VisitorLanguageMenu } from "./VisitorLanguageMenu";
@@ -107,7 +108,7 @@ export function AccessGrantPage({
   return (
     <PublicTrustCenterShell
       name={grant.title}
-      tagline={tv("trustCenter")}
+      tagline={namesThePage(grant.title, tv("trustCenter")) ? undefined : tv("trustCenter")}
       languageMenu={languageMenu} appearanceMenu={appearanceMenu}
       pageHeader={<PageHeader title={grant.title} />}
       notice={state.acceptError ? (

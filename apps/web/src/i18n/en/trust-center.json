@@ -231,7 +231,7 @@
     "hint": "How the public Trust Center introduces you and looks.",
     "heading": "Public heading",
     "design": "Design",
-    "designHint": "Every design shows the same sections. Only where the links to them stand and how they are framed differ.",
+    "designHint": "Every design shows the same sections in the same order. Only the layout and the look differ.",
     "accent": "Accent",
     "colour": "Buttons, links and focus rings on the public page take this colour.",
     "icon": "Favicon",
