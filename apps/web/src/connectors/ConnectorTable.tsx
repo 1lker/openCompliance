@@ -16,7 +16,7 @@ import {
 import { DateText, RelativeTime } from "../ui/DateText";
 import { formatDate, parseInstant } from "../ui/format";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { InlineFacts, InlineRow, RegisterTable, RowSection, RowSections, RowSummary, TightStack } from "../ui/layout";
+import { InlineFacts, InlineRow, RegisterTable, RowSection, RowSections, RowSummary, TightStack, type RowColumn } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
@@ -234,8 +234,8 @@ function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string; 
   }
   if (row.kind !== "inventory") return undefined;
   const { connector } = row;
-  const plain = (title: string | undefined) => (title ? { fact: title, title } : undefined);
-  if (connector.secretProblem) return plain(connectionState(connector).detail);
+  const plain = (title: string | undefined, attention = false) => (title ? { fact: title, title, attention } : undefined);
+  if (connector.secretProblem) return plain(connectionState(connector).detail, true);
   if (connector.disconnected) return { fact: <DisconnectedBy connector={connector} />, title: connectorText("connectors.disconnected") };
   const notSelected = connector.collectedResource?.selected === false
     ? connectorText("connectors.isTheConfiguredRepositoryAndIsNot", { repository: connector.collectedResource.resource })
@@ -247,7 +247,8 @@ function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string; 
   if (notSelected) return plain(notSelected);
   if (connector.health === "disconnected") return undefined;
   const { state, detail } = connectionState(connector);
-  if (state !== "verified") return plain(detail);
+  // A connection that reads too little or nothing carries the mark; one that only waits for setup does not.
+  if (state !== "verified") return plain(detail, state === "degraded" || state === "failing");
   return connector.lastCompleteRunAt !== null ? undefined : plain(detail);
 }
 
@@ -455,6 +456,24 @@ function canTurnOff(provider: ConnectorProvider): boolean {
   return provider !== "email_domain" && provider !== "people_joins";
 }
 
+/** Which columns a table of connectors keeps. */
+type TableShape = {
+  /** Every row is still to connect: the columns say what connecting needs. */
+  toConnect: boolean;
+  /** Some row says what needs a look; without one the table keeps no place for it. */
+  hasIssues: boolean;
+};
+
+function hasIssue(row: ConnectorListRow): boolean {
+  return statusDetail(row) !== undefined
+    || (row.kind === "own" && row.read.status === "ready" && row.read.connection.summaryTone !== undefined);
+}
+
+function tableShape(rows: readonly ConnectorListRow[]): TableShape {
+  const hasIssues = rows.some(hasIssue);
+  return { toConnect: !hasIssues && rows.length > 0 && rows.every((row) => row.kind === "not_enabled"), hasIssues };
+}
+
 /**
  * Every connector the release ships, one row each at every width (list-row spec): the logo and name (its own page) with
  * one status at the end of the title line, over what it reads, its test count (its tests peek) and its last complete run
@@ -525,7 +544,11 @@ export default function ConnectorTable({
     ];
   };
   const anyMenu = rows.some((row) => rowItems(row).length > 0);
-  const column: TableColumn<ConnectorListRow> = {
+  // A missing setting adds a second chip, so the whole list keeps room for both.
+  const statusSize = rows.some((row) => row.kind !== "file_import" && row.kind !== "task_sync" && coverageByProvider?.get(row.provider)?.settingsMissing)
+    ? "long" as const
+    : undefined;
+  const columnFor = (shape: TableShape): TableColumn<ConnectorListRow> => ({
     key: "connector",
     header: t("connectors.connector"),
     width: proportional(1, { minWidth: 0 }),
@@ -566,34 +589,29 @@ export default function ConnectorTable({
       const state = detail?.attention ? <AttentionFact form="attention">{detail.title}</AttentionFact> : detail?.fact;
       const ranAt = lastRun ?? lastImport;
       const ranLabel = connectorText(fileImport ? "connectors.lastScanLabel" : row.kind === "inventory" ? "connectors.lastCompleteRun" : "connectors.lastRunLabel");
-      // On a wide list the row is one line (DESIGN.md 4.3, "Columns on a wide register"; Linear's one-line rows): the
-      // state that needs a look, the tests, what it reads and when it last ran, each in its own place. Every fact of
-      // the meta line below is in one of them.
       const ran = ranAt && ranRecently(ranAt)
         ? <><VisuallyHidden>{`${ranLabel} `}</VisuallyHidden><RelativeTime value={ranAt} isCompact /></>
         : lastRunFact(row);
-      const columns = connected ? [
-        {
-          // A collection gap never replaces the time of the last complete run.
-          key: "state",
-          size: "long-time" as const,
-          content: <InlineFacts items={[
-            summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined,
-            state,
-            detail?.note,
-            ran,
-          ]} />,
-        },
-        { key: "tests", size: "short" as const, content: tests },
-        { key: "reads", size: "content" as const, content: summaryTone ? undefined : summary },
-      ] : [
-        { key: "state", size: "long-time" as const, content: <InlineFacts items={[state, detail?.note, ran]} /> },
-        { key: "tests", size: "short" as const, content: tests },
-        { key: "reads", size: "content" as const, content: <InlineFacts items={[requirements, summary, effort]} /> },
+      const attention = summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined;
+      // On a wide list the row is one line (DESIGN.md 4.3, "Columns on a wide register"): what needs a look, what it
+      // reads, its tests and its last run, each under its own column name. Every fact of the meta line below is in one
+      // of them. Connectors still to connect say what connecting one needs in the first place, and how many
+      // requirements it would support in the last, so the places between stand on one x in every group.
+      const columns: RowColumn[] = [
+        ...(shape.toConnect ? [{ key: "setup", size: "detail" as const, content: effort }] : []),
+        ...(shape.hasIssues ? [{
+          key: "issue",
+          size: "detail" as const,
+          content: <InlineFacts items={[attention, state, detail?.note, ...(connected ? [] : [requirements, effort])]} />,
+        }] : []),
+        { key: "target", size: "detail", content: attention ? undefined : summary },
+        { key: "tests", size: "short", content: tests },
+        shape.toConnect ? { key: "requirements", size: "reference", content: requirements } : { key: "run", size: "reference", content: ran },
       ];
       return (
         <RowSummary
           columns={columns}
+          statusSize={statusSize}
           statusOnTitleLine={!coverage?.settingsMissing}
           title={<ConnectorTitle row={row} />}
           status={coverage?.settingsMissing ? (
@@ -635,11 +653,27 @@ export default function ConnectorTable({
         />
       );
     },
-  };
+  });
+  const headersFor = (shape: TableShape) => [
+    ...(shape.toConnect ? [{ key: "setup", label: t("connectors.neededToConnect") }] : []),
+    ...(shape.hasIssues ? [{ key: "issue", label: t("connectors.issue") }] : []),
+    { key: "target", label: t("connectors.reads") },
+    { key: "tests", label: t("connectors.testsDetail") },
+    ...(shape.toConnect
+      ? hasFrameworks ? [{ key: "requirements", label: t("connectors.requirements") }] : []
+      : [{ key: "run", label: t("connectors.lastCompleteRun") }]),
+    { key: "status", label: t("connectors.status") },
+  ];
   if (sections && sections.length > 0) {
+    const open = sections.filter((section) => section.isOpen);
+    // The column names stand once, over the first open group, and again where a group's own columns differ from it.
+    const isNamed = (section: ConnectorSection) =>
+      section === open.find((other) => tableShape(other.rows).toConnect === tableShape(section.rows).toConnect);
     return (
       <RowSections>
-        {sections.map((section) => (
+        {sections.map((section) => {
+          const shape = tableShape(section.rows);
+          return (
           <RowSection
             key={section.id}
             label={section.label}
@@ -654,11 +688,13 @@ export default function ConnectorTable({
               data={section.rows}
               idKey="provider"
               verticalAlign="top"
-              columns={[column]}
+              columns={[columnFor(shape)]}
+              factHeaders={isNamed(section) ? headersFor(shape) : undefined}
               isOneColumnList
             />
           </RowSection>
-        ))}
+          );
+        })}
       </RowSections>
     );
   }
@@ -669,7 +705,8 @@ export default function ConnectorTable({
       data={rows}
       idKey="provider"
       verticalAlign="top"
-      columns={[column]}
+      columns={[columnFor(tableShape(rows))]}
+      factHeaders={headersFor(tableShape(rows))}
       isOneColumnList
       emptyState={emptyState}
     />

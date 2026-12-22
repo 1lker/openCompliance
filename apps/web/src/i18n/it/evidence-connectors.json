@@ -290,7 +290,6 @@
     "checksPages": "Pagine delle verifiche",
     "newestChecks": "Verifiche più recenti",
     "olderChecks": "Verifiche precedenti",
-    "filterChecks": "Filtra verifiche",
     "searchChecks": "Cerca verifiche",
     "noChecksOnThisPage": "Nessuna verifica in questa pagina",
     "noChecksMatch": "Nessuna verifica corrispondente",
@@ -603,7 +602,9 @@
       "open": "Anteprima",
       "openVersion": "Anteprima della versione {{version}}",
       "close": "Chiudi"
-    }
+    },
+    "source": "Origine",
+    "uploadedColumn": "Caricato"
   },
   "connectors": {
     "checked": "Data verifica",
@@ -2050,7 +2051,10 @@
     "whichTestsCount": "Quali test contano",
     "editConnection": "Modifica connessione",
     "connectionSaved": "Salvato. {{name}} rilegge l'account.",
-    "saveConnection": "Salva connessione"
+    "saveConnection": "Salva connessione",
+    "issue": "Problema",
+    "neededToConnect": "Necessario per collegare",
+    "requirements": "Requisiti"
   },
   "providers": {
     "aws": {

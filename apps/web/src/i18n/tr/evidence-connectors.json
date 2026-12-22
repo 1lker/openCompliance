@@ -280,7 +280,6 @@
     "checksPages": "Doğrulama sayfaları",
     "newestChecks": "İlk sayfa",
     "olderChecks": "Sonraki sayfa",
-    "filterChecks": "Doğrulamaları filtrele",
     "searchChecks": "Doğrulamalarda ara",
     "noChecksOnThisPage": "Bu sayfada doğrulama yok",
     "noChecksMatch": "Eşleşen doğrulama yok",
@@ -592,7 +591,9 @@
       "open": "Önizle",
       "openVersion": "{{version}}. sürümü önizle",
       "close": "Kapat"
-    }
+    },
+    "source": "Kaynak",
+    "uploadedColumn": "Yüklenme"
   },
   "connectors": {
     "checked": "Kontrol edildi",
@@ -2013,7 +2014,10 @@
     "whichTestsCount": "Hangi testler sayılır",
     "editConnection": "Bağlantıyı düzenle",
     "connectionSaved": "Kaydedildi. {{name}} hesabı yeniden okuyor.",
-    "saveConnection": "Bağlantıyı kaydet"
+    "saveConnection": "Bağlantıyı kaydet",
+    "issue": "Sorun",
+    "neededToConnect": "Bağlamak için gereken",
+    "requirements": "Gereksinimler"
   },
   "providers": {
     "aws": {

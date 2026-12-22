@@ -12,7 +12,7 @@ import { useConnectorRemediation, type Assignment } from "../connector-remediati
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { PeekBand, PeekDetails } from "../ui/overlay/ResultCard";
-import { ResultPeek } from "../test-catalog/ResultPeek";
+import { ResultPeek, summarySentence } from "../test-catalog/ResultPeek";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
@@ -132,6 +132,9 @@ export default function CheckPeek({
         && activeTask.checkId !== check.id
         && Date.parse(check.checkedAt) > Date.parse(activeTask.verifiedAt))),
   );
+  // The result card already shows a one-sentence description word for word, so the description only follows when it says more.
+  const repeatsResult = check?.status === "failed" && !check.finding && !!check.description
+    && summarySentence(check)?.trim() === check.description.trim();
   const canAssignNow = Boolean(mayAssignRemediation && tasks !== undefined && (activeTask === null || failedAgain));
 
   async function handleAssign(choice: Assignment) {
@@ -223,7 +226,7 @@ export default function CheckPeek({
           </ContentStack>
 
           {/* The summary is this run's finding; the test's fixed rule is on the test page, so the peek does not repeat it. */}
-          {check.description && (omitRowFacts ? (
+          {check.description && (omitRowFacts ? !repeatsResult && (
             <PeekDetails title={t("evidence.peekDescription")}>
               <WrittenText>{check.description}</WrittenText>
             </PeekDetails>

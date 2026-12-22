@@ -32,7 +32,7 @@ function operatorCode(member: string): string {
 test("reads the bundled approval outcomes and exact evidence", async ({ page }, info) => {
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Checks", exact: true })).toHaveCount(0);
   await expect(page.getByText(repository, { exact: true })).toHaveCount(0);
   expect((await page.request.get("/api/check-summaries")).status()).toBe(401);
 
@@ -42,7 +42,7 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
   const identityNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   await expect(identityNav.getByRole("button", { name: /Administrator, Compliance manager/ })).toBeVisible();
 
-  const table = page.getByRole("list", { name: "Checks", exact: true });
+  const table = page.getByRole("region", { name: "Checks", exact: true });
   // Three real pull requests of the Open Compliance repository, bundled as snapshots.
   const scenarios = [
     {
@@ -65,7 +65,7 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
   await expect(table.getByRole("link", { name: /^Change approval #/ })).toHaveCount(scenarios.length);
   for (const [index, { number, outcome, headSha, reviewedSha, dismissals }] of scenarios.entries()) {
     const title = `Change approval #${number}`;
-    const row = table.getByRole("listitem").filter({
+    const row = table.getByRole("row").filter({
       has: page.getByRole("link", { name: `${title} ${repository}`, exact: true }),
     });
     await expect(row.getByText(outcome, { exact: true })).toBeVisible();

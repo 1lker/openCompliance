@@ -2,6 +2,7 @@ import { CodeTags, PersonCell } from "../ui/layout/RowFacts";
 import { SortMenu } from "../ui/SortMenu";
 import { visibleProperties } from "../ui/listDisplay";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
+import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { searchText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
@@ -14,7 +15,7 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useCallback, useEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import CustomRuleRecord from "../custom-rules/CustomRuleRecord";
@@ -54,7 +55,7 @@ import {
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { personFact, personName } from "../ui/Person";
-import { CHECK_RESULT_FORMS, CheckResultBadge, CheckResultText } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -161,10 +162,21 @@ function resultSection(entry: TestCatalogEntry, reviewer: boolean): CatalogSecti
   return testEntryResult(entry, reviewer) ?? "disabled";
 }
 
-function sectionLabel(section: CatalogSection): ReactNode {
-  if (section === NOT_NEEDED) return <Text color="secondary">{translate("tests.notNeeded")}</Text>;
-  return section === "disabled" ? <LifecycleText kind="test" state="disabled" /> : <CheckResultText result={section} />;
+function sectionLabel(section: CatalogSection): string {
+  if (section === NOT_NEEDED) return translate("tests.notNeeded");
+  return section === "disabled" ? translate("tests.disabled") : CHECK_RESULT_FORMS[section].label;
 }
+
+/** The mark each group's heading carries, the one its rows' results have. */
+const SECTION_TONES: Record<CatalogSection, GroupTone> = {
+  failed: "danger",
+  insufficient_evidence: "gap",
+  passed: "good",
+  not_run: "idle",
+  not_applicable: "idle",
+  disabled: "idle",
+  [NOT_NEEDED]: "idle",
+};
 
 /** Values of the Framework filter that are not a framework: which frameworks' codes the rows show. */
 const ACTIVE_FRAMEWORKS = "active";
@@ -411,11 +423,6 @@ function CatalogList({
     const opensForAction = (section: CatalogSection) => section !== NOT_NEEDED && OPEN_SECTIONS.includes(section);
     return groups.map((group) => ({ ...group, startsOpen: opensForAction(group.section) }));
   }, [filtered, filters.status.length, grouped, reviewer]);
-  const factHeaders = useMemo(() => [
-    { key: "owner", label: t("common.owner") },
-    { key: "supports", label: t("tests.requirements") },
-    { key: "run", label: t("tests.lastCompleteRun") },
-  ], [t]);
   const { groupOpen, toggle: toggleGroup, setOpen } = usePageGroups(access, "tests");
   const openGroups = useMemo(
     () => (sections ?? []).filter(({ section, startsOpen }) => groupOpen(section, startsOpen)),
@@ -510,6 +517,24 @@ function CatalogList({
     // Keep the reason and last run on every row, even when the whole group shares them.
     // Inside a result group the header already names the result, so its rows do not say it again.
     const shown = visibleProperties(filters);
+    // The columns' names, in the columns' order; a reason or a missing source is named only where a row gives one.
+    const headersFor = (rows: readonly TestCatalogEntry[], inResultGroup: boolean) => [
+      ...(!reviewer && rows.some((entry) => entry.state === "disabled") ? [{ key: "source", label: t("tests.source") }] : []),
+      ...(shown("owner") && rows.some((entry) => entry.owner) ? [{ key: "owner", label: t("common.owner") }] : []),
+      ...(shown("supports") ? [{ key: "supports", label: t("tests.requirements") }] : []),
+      ...(rows.some((entry) => undecidedReason(entry, reviewer) !== undefined) ? [{ key: "cadence", label: t("tests.reason") }] : []),
+      ...(shown("run") ? [{ key: "run", label: t("tests.lastCompleteRun") }] : []),
+      ...(inResultGroup ? [] : [{ key: "status", label: t("tests.result") }]),
+    ];
+    // The names stand over the first open group, and again over a group with a column that one does not have.
+    const named = new Set<string>();
+    const groupHeaders = (section: CatalogSection, rows: TestCatalogEntry[], inResultGroup: boolean) => {
+      if (!openGroups.some((group) => group.section === section)) return undefined;
+      const headers = headersFor(rows, inResultGroup);
+      if (named.size > 0 && headers.every(({ key }) => named.has(key))) return undefined;
+      for (const { key } of headers) named.add(key);
+      return headers;
+    };
     const columnsFor = (inResultGroup: boolean, rows: readonly TestCatalogEntry[]): TableColumn<TestCatalogEntry>[] => {
       const hasDisabledRows = !reviewer && rows.some((entry) => entry.state === "disabled");
       const hasOwners = shown("owner") && rows.some((entry) => entry.owner);
@@ -563,6 +588,7 @@ function CatalogList({
               ...(hasReasons ? [{ key: "cadence", size: "reason" as const, content: reason }] : []),
               ...(shown("run") ? [{ key: "run", size: "person" as const, content: run }] : []),
             ]}
+            factsUnderTitle
             stackedDetail={reason}
             meta={source || owner || supports ? <InlineFacts items={[source, owner, supports]} /> : undefined}
             date={run}
@@ -664,23 +690,25 @@ function CatalogList({
     if (sections) {
       return (
         <RowSections>
-          {sections.map(({ section, rows }) => (
+          {sections.map(({ section, rows }) => {
+            const inResultGroup = section !== NOT_NEEDED && !(reviewer && section === "disabled");
+            const listed = sectionRows({ section, rows });
+            return (
             <RowSection
               key={section}
               label={sectionLabel(section)}
+              mark={<GroupMark tone={SECTION_TONES[section]} />}
               count={rows.length}
               isOpen={openGroups.some((group) => group.section === section)}
               onOpenChange={(isOpen) => toggleGroup(section, isOpen)}
             >
               <RegisterTable
                 kind="records"
-                factHeaders={section === openGroups[0]?.section ? factHeaders : undefined}
-                aria-label={section === NOT_NEEDED
-                  ? t("tests.notNeeded")
-                  : section === "disabled" ? t("tests.disabled") : CHECK_RESULT_FORMS[section].label}
-                data={sectionRows({ section, rows })}
+                factHeaders={groupHeaders(section, listed, inResultGroup)}
+                aria-label={sectionLabel(section)}
+                data={listed}
                 idKey="ruleId"
-                columns={columnsFor(section !== NOT_NEEDED && !(reviewer && section === "disabled"), sectionRows({ section, rows }))}
+                columns={columnsFor(inResultGroup, listed)}
                 isOneColumnList
               />
               {section !== NOT_NEEDED && rows.length > CATALOG_PAGE_SIZE ? (
@@ -697,7 +725,8 @@ function CatalogList({
                 </Actions>
               ) : null}
             </RowSection>
-          ))}
+            );
+          })}
         </RowSections>
       );
     }
@@ -710,6 +739,7 @@ function CatalogList({
           aria-label={t("tests.tests")}
           data={pageRows}
           idKey="ruleId"
+          factHeaders={headersFor(pageRows, false)}
           columns={columnsFor(false, pageRows)}
           isOneColumnList
           emptyState={emptyTable}

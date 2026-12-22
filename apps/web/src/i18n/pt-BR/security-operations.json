@@ -637,7 +637,10 @@
     "versionLabel": "Versão",
     "openConnector": "Abrir conector",
     "notNeeded": "Não exigidos pelos seus frameworks",
-    "notCounted": "Não conta"
+    "notCounted": "Não conta",
+    "reason": "Motivo",
+    "result": "Resultado",
+    "source": "Origem"
   },
   "scope": {
     "noChecks": "Nenhuma verificação fixada",

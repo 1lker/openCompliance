@@ -628,7 +628,10 @@
     "versionLabel": "バージョン",
     "openConnector": "コネクタを開く",
     "notNeeded": "フレームワークで不要",
-    "notCounted": "カウント対象外"
+    "notCounted": "カウント対象外",
+    "reason": "理由",
+    "result": "結果",
+    "source": "ソース"
   },
   "scope": {
     "noChecks": "固定されたチェックなし",
