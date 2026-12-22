@@ -31,9 +31,9 @@
   gap: var(--spacing-2);
   min-block-size: var(--spacing-9);
   padding-inline: var(--spacing-3);
-  border-radius: var(--radius-element);
-  background: var(--color-background-muted);
-  font-size: var(--oc-text-meta-size);
+  background: var(--color-background-surface);
+  font-size: var(--oc-text-row-size);
+  font-weight: var(--font-weight-semibold);
 }
 
 .work-group-band > button:first-of-type {
@@ -127,7 +127,7 @@
 
 .work-list .oc-list-row-title {
   min-inline-size: 0;
-  font-size: var(--text-body-size);
+  font-size: var(--oc-text-row-size);
 }
 
 .work-list .oc-list-row-trigger {
