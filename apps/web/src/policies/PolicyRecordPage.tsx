@@ -136,7 +136,7 @@ export default function PolicyRecordPage({
             areaBreadcrumbs={host?.areaBreadcrumbs}
             screenBreadcrumbs={crumbs(recordTitle ?? t("policies.loading"))}
           />
-          <PageSkeleton kind="record" label={t("policies.loadingPolicy")} />
+          <PageSkeleton kind="record" label={t("policies.loadingPolicy")} hasOutcome hasTabs />
         </ContentStack>
       </Page>
     );

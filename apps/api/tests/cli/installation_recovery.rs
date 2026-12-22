@@ -12,6 +12,7 @@ use std::{
     panic::AssertUnwindSafe,
     path::{Path, PathBuf},
     process::Command,
+    time::{Duration, Instant},
 };
 
 use aws_lc_rs::signature::{KeyPair as _, ML_DSA_65_SIGNING, PqdsaKeyPair};
@@ -122,6 +123,13 @@ fn write_private_file(path: &Path, content: &str) {
     fs::write(path, content).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
 }
+
+/// What `rotate-encryption-secret` prints when another session or a table lock is in its way.
+const ROTATION_BUSY: &str = "Stop all servers and disconnect other database clients";
+/// How long a test repeats a rotation refused as busy.
+const ROTATION_BUSY_LIMIT: Duration = Duration::from_secs(20);
+/// Pause between two such attempts.
+const ROTATION_BUSY_PAUSE: Duration = Duration::from_millis(100);
 
 fn run_api_cli(
     database_url: &str,
@@ -1139,7 +1147,7 @@ async fn verify_recovery_verifies_notification_sealed_secrets_and_detects_tamper
             .await
             .unwrap();
             check_verify(Some(&good_secret_file), "verified", false);
-            let rotate = |old: &std::path::Path, new: &std::path::Path, success: bool| {
+            let rotate_once = |old: &std::path::Path, new: &std::path::Path| {
                 let (code, stdout, stderr) = run_api_cli(
                     &db_url,
                     &["rotate-encryption-secret"],
@@ -1157,10 +1165,25 @@ async fn verify_recovery_verifies_notification_sealed_secrets_and_detects_tamper
                 for marker in sentinels {
                     assert!(!stdout.contains(marker) && !stderr.contains(marker));
                 }
-                assert_eq!(code == 0, success);
+                (code, stderr)
+            };
+            // Autovacuum can hold one of the tables for a moment, which refuses the rotation as
+            // busy. Repeat only that refusal, so each case reaches the outcome it is about.
+            let rotate = |old: &std::path::Path, new: &std::path::Path, success: bool| {
+                let deadline = Instant::now() + ROTATION_BUSY_LIMIT;
+                let (code, stderr) = loop {
+                    let (code, stderr) = rotate_once(old, new);
+                    if !stderr.contains(ROTATION_BUSY) || Instant::now() >= deadline {
+                        break (code, stderr);
+                    }
+                    std::thread::sleep(ROTATION_BUSY_PAUSE);
+                };
+                assert!(!stderr.contains(ROTATION_BUSY), "still busy: {stderr}");
+                assert_eq!(code == 0, success, "{stderr}");
             };
             // The scratch pool itself must block rotation.
-            rotate(&good_secret_file, &wrong_secret_file, false);
+            let (code, stderr) = rotate_once(&good_secret_file, &wrong_secret_file);
+            assert!(code != 0 && stderr.contains(ROTATION_BUSY), "{stderr}");
             pool.close().await;
             rotate(&wrong_secret_file, &good_secret_file, false);
             check_verify(Some(&good_secret_file), "verified", false);

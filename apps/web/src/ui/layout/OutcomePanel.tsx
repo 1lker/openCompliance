@@ -1,0 +1,118 @@
+import { ChevronRight } from "lucide-react";
+import type { ReactNode } from "react";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { useTranslation } from "react-i18next";
+import { DateText } from "../DateText";
+import { GroupMark } from "./GroupMark";
+import "./outcome-panel.css";
+
+/**
+ * A record's answer in one panel, the first thing on its page: a sentence that says what happened or what needs doing,
+ * said from the record's own data, then the bar that shows it (`SegmentedBar isLead`) and, for a record that went
+ * through steps, `OutcomeSteps`. `lead` is the answer in primary ink, `rest` follows in secondary ink. A fact the data
+ * does not hold is said to be missing, never left to read as good news, and the sentence never gives a verdict on
+ * compliance. Work to do under the panel stays in sight with `isSlim`, which holds the sentence and the bar only.
+ */
+export function OutcomePanel({ lead, rest, isSlim = false, children }: {
+  lead: string;
+  rest?: string;
+  isSlim?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="oc-outcome-panel" data-slim={isSlim || undefined}>
+      <p className="oc-outcome-sentence">{lead}{rest && <>{" "}<span>{rest}</span></>}</p>
+      {children}
+    </div>
+  );
+}
+
+type OutcomeTarget = { sectionId: string } | { href: string } | { onSelect: () => void };
+
+export type OutcomeStep = {
+  key: string;
+  label: string;
+  /**
+   * `late` is a step whose day has passed without it. A step not started or late says so in words under its name; a
+   * `note` that says it better ("7 days late") takes their place on screen.
+   */
+  state: "done" | "now" | "todo" | "late";
+  /** The day it happened, or is due. */
+  date?: string | null;
+  /** Who did it, or what it waits for. */
+  note?: ReactNode;
+  /** Where the step's name goes: the `id` of a section on this page, an address, or an action. Without one it is text. */
+  target?: OutcomeTarget;
+};
+
+function goTo(sectionId: string) {
+  const section = document.getElementById(sectionId);
+  if (!section) return;
+  const isStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  section.scrollIntoView({ behavior: isStill ? "auto" : "smooth", block: "start" });
+  section.focus({ preventScroll: true });
+}
+
+function TargetText({ className, target, children }: { className: string; target?: OutcomeTarget; children: ReactNode }) {
+  if (!target) return <span className={className}>{children}</span>;
+  if ("href" in target) return <a className={className} href={target.href}>{children}</a>;
+  const select = "sectionId" in target ? () => goTo(target.sectionId) : target.onSelect;
+  return <button type="button" className={className} onClick={select}>{children}</button>;
+}
+
+/**
+ * What the answer leaves open, in the attention ink under the bar, so a good-looking result never hides it. Each count
+ * stands alone and goes to the records it counts. Nothing is drawn when nothing is open.
+ */
+export function OutcomeAttention({ items }: { items: readonly { key: string; label: string; target?: OutcomeTarget }[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="oc-outcome-attention">
+      {items.map(({ key, label, target }) => (
+        <TargetText key={key} className="oc-outcome-attention-text" target={target}>
+          <GroupMark tone="attention" />
+          <span>{label}{target && <ChevronRight className="oc-outcome-attention-go" aria-hidden="true" />}</span>
+        </TargetText>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * What a record went through or still has ahead, first to last: across the panel, or down it on a phone. `action` is
+ * the one quiet button that changes the steps themselves, such as their dates.
+ */
+export function OutcomeSteps({ label, steps, action }: { label: string; steps: readonly OutcomeStep[]; action?: ReactNode }) {
+  const { t } = useTranslation("shell-home");
+  const states = { done: t("home.done"), now: null, todo: t("home.notStarted"), late: t("stepLate") };
+  const list = (
+    <ol className="oc-outcome-steps" role="list" aria-label={label}>
+      {steps.map((step) => (
+        <li key={step.key} data-state={step.state} aria-current={step.state === "now" ? "step" : undefined}>
+          <TargetText className="oc-outcome-step-label" target={step.target}>{step.label}</TargetText>
+          {states[step.state] && (step.state === "done" || step.note
+            ? <VisuallyHidden>{states[step.state]}</VisuallyHidden>
+            : <span className="oc-outcome-step-note">{states[step.state]}</span>)}
+          {step.date && <span className="oc-outcome-step-date"><DateText value={step.date} /></span>}
+          {step.note && <span className="oc-outcome-step-note"><bdi>{step.note}</bdi></span>}
+        </li>
+      ))}
+    </ol>
+  );
+  return action ? <>{list}<div className="oc-outcome-steps-action">{action}</div></> : list;
+}
+
+/** A titled part of a record's page under the panel, which a step can go to. */
+export function OutcomeSection({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
+  return (
+    <section className="oc-outcome-section" id={id} tabIndex={id ? -1 : undefined} aria-label={title}>
+      <h2>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** The page under the panel: its groups and sections, evenly apart. */
+export function OutcomeBody({ children }: { children: ReactNode }) {
+  return <div className="oc-outcome-body">{children}</div>;
+}

@@ -335,25 +335,91 @@
   padding-block-end: 0;
 }
 /*
+ * Facts beside an outcome panel (`plainFacts`): the panel is the page's one surface, so they stand on the page itself,
+ * each label over its value, in a column just wide enough for a name and a date.
+ */
+.oc-record-columns[data-properties="plain"] > .oc-record-properties {
+  padding: var(--spacing-2) 0 0;
+  border-radius: 0;
+  background: none;
+}
+.oc-record-columns[data-properties="plain"] > .oc-record-properties > h2 {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts > dl,
+.oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
+  grid-template-columns: minmax(0, 1fr);
+}
+.oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts > dl > dt {
+  padding-block: 0;
+}
+.oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts > dl > dd {
+  padding-block: 0 var(--spacing-5);
+}
+/* The one or two facts a phone shows under the title (`leadFacts`), each label beside its value on one wrapping line. */
+.oc-lead-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-5);
+  margin: 0;
+}
+.oc-lead-facts > div {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+.oc-lead-facts dt {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+.oc-lead-facts dd { margin: 0; min-inline-size: 0; }
+@container (width >= 50rem) {
+  .oc-record-columns[data-properties="plain"] {
+    grid-template-columns: minmax(0, 1fr) 13rem;
+    gap: 3.5rem;
+  }
+}
+/* Two facts on a row. Each label and its value share a column, and dense packing puts the value right under its label. */
+@container (24rem <= width < 50rem) {
+  .oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts > dl,
+  .oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row dense;
+    align-items: start;
+  }
+  .oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts > dl > :is(dt, dd):nth-of-type(odd) {
+    grid-column: 1;
+  }
+  .oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts > dl > :is(dt, dd):nth-of-type(even) {
+    grid-column: 2;
+  }
+}
+/*
  * The card above the content (the page column under 50rem) in a column of at least 44rem: two facts on a row, each a
  * label beside its value, so five facts take three rows, not five, and the content starts sooner. The facts read row
  * by row in their own order. An odd last fact takes the whole row.
  */
 @container (44rem <= width < 50rem) {
-  .oc-record-columns > .oc-record-properties .oc-facts > dl,
-  .oc-record-columns > .oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
+  .oc-record-columns:not([data-properties="plain"]) > .oc-record-properties .oc-facts > dl,
+  .oc-record-columns:not([data-properties="plain"]) > .oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
     grid-template-columns: var(--oc-properties-label) minmax(0, 1fr) calc(var(--oc-properties-label) + var(--spacing-6)) minmax(0, 1fr);
   }
-  .oc-record-columns > .oc-record-properties .oc-facts > dl > dt:nth-of-type(even) {
+  .oc-record-columns:not([data-properties="plain"]) > .oc-record-properties .oc-facts > dl > dt:nth-of-type(even) {
     padding-inline-start: var(--spacing-6);
   }
-  .oc-record-columns > .oc-record-properties .oc-facts > dl > :is(dt, dd):nth-of-type(2) {
+  .oc-record-columns:not([data-properties="plain"]) > .oc-record-properties .oc-facts > dl > :is(dt, dd):nth-of-type(2) {
     padding-block-start: 0;
   }
-  .oc-record-columns > .oc-record-properties .oc-facts > dl > dd:last-of-type:nth-of-type(odd) {
+  .oc-record-columns:not([data-properties="plain"]) > .oc-record-properties .oc-facts > dl > dd:last-of-type:nth-of-type(odd) {
     grid-column: 2 / -1;
   }
-  .oc-record-columns > .oc-record-properties .oc-facts > dl > :is(dt, dd):nth-last-of-type(2):nth-of-type(odd) {
+  .oc-record-columns:not([data-properties="plain"]) > .oc-record-properties .oc-facts > dl > :is(dt, dd):nth-last-of-type(2):nth-of-type(odd) {
     padding-block-end: 0;
   }
 }

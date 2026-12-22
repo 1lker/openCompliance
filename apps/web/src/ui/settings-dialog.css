@@ -88,11 +88,19 @@
 /* SideNav sets its width but no flex-shrink, so without this the pane would take its width back. */
 .oc-settings-dialog-nav {
   flex-shrink: 0;
+  /* Astryx's own width, which grows with larger text up to about a third of the dialog. */
+  inline-size: max(260px, min(16.25rem, 32%));
   border-inline-end: var(--border-width) solid var(--color-border);
 }
 
 .oc-settings-dialog-nav-divider {
   padding: var(--spacing-2);
+}
+
+/* A long section name wraps; it is never cut. */
+.oc-settings-nav-item > span:not(.astryx-icon) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* The current section takes the sidebar's own current look: a neutral fill and primary ink, no weight change. */
