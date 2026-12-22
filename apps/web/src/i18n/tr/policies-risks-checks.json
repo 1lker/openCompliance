@@ -1352,7 +1352,6 @@
     "matrixLabel": "{{name}} risk matrisi, olasılık ve etki",
     "matrixHint": "Satırlar olasılığı, sütunlar etkiyi 1 ile 5 arasında gösterir.",
     "unassessedButton": "Değerlendirilmedi ({{value}})",
-    "highCount": "{{value}} yüksek risk",
     "withoutResidualCount": "Artık risk puanı yok ({{value}})",
     "unassessedCount": "{{value}} risk değerlendirilmedi",
     "matrix": "Risk matrisi",
